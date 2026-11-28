@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **The editor says what to do on a first visit.** Above Composer's suggestions, a short guide gives three things to know: try a suggestion (and what "a check holds this" means), bring your own code with Open a folder and Open from GitHub right there, and that answers on this site are recorded runs on the sample project, free and with no key, while Aperture Bot runs a real model on your own repository (on a host with live models it points to adding a key instead). Got it, or the ×, hides it for good in that browser, and How this editor works opens the full help ([#286](https://github.com/Hankaws/aperture/pull/286)).
+
 ### Changed
 
 - **Every link and button is at least 24 by 24 pixels, and the Open project menu works from the keyboard.** The site's top bar and footer links were 20px tall (Bot was 22 by 20), and so were the project names on `/scoreboard`, Choose its face, Only some repositories?, and the editor's breadcrumb and status bar for a mouse; all now meet the 24px minimum (WCAG 2.5.8) without looking any different. The editor's Open project menu is a real menu for screen readers, takes focus when it opens, moves with the arrows, Home and End, and closes with Escape back onto its button or with Tab ([#286](https://github.com/Hankaws/aperture/pull/286)).

@@ -1,0 +1,80 @@
+# Reads the agent scoreboard again every week and opens a pull request with
+# it, so /scoreboard never goes stale. It only proposes: the pull request is
+# merged by a person, after CI.
+#
+# A pull request opened with the workflow's own token does not start CI, so
+# the workflow starts CI on the branch itself (workflow_dispatch is the one
+# event that token may start). The repository must allow GitHub Actions to
+# create pull requests: Settings → Actions → General → Workflow permissions.
+name: Scoreboard
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: scoreboard
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the scoreboard/weekly branch
+  pull-requests: write # the pull request
+  actions: write # starting CI on that branch
+
+env:
+  BRANCH: scoreboard/weekly
+  SNAPSHOT: src/lib/bot/scoreboard-data.json
+
+jobs:
+  refresh:
+    name: read the scoreboard again
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Each project is cloned with commits only; keeping the clones makes next week's read a fetch.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/aperture-scoreboard
+          key: scoreboard-${{ github.run_id }}
+          restore-keys: scoreboard-
+
+      # Reads git history only: no packages to install.
+      - name: Read the projects' git history
+        run: npm run -s scoreboard -- --summary "$RUNNER_TEMP/summary.md"
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- "$SNAPSHOT"; then
+            echo "Nothing but the date changed: no pull request."
+            exit 0
+          fi
+          day=$(date -u +%Y-%m-%d)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add "$SNAPSHOT"
+          git commit -q -m "Read the agent scoreboard again ($day)"
+          # The branch is this workflow's own, written fresh from main each week.
+          git push -q --force origin "$BRANCH"
+          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --title "Agent scoreboard, $day" --body-file "$RUNNER_TEMP/summary.md"
+          elif ! gh pr create --base main --head "$BRANCH" --title "Agent scoreboard, $day" --body-file "$RUNNER_TEMP/summary.md"; then
+            {
+              echo
+              echo "Could not open the pull request: allow GitHub Actions to create pull requests in Settings → Actions → General, or open it by hand:"
+              echo "https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"

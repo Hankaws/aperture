@@ -7,13 +7,27 @@
  * to a little before the window. The result is a dated snapshot the
  * `/scoreboard` page shows as it is.
  *
- *   npm run scoreboard -- [--cache <dir>] [--days 90] [--out <file>]
+ * A week where nothing but the date would change leaves the file as it was,
+ * and so does a run that could not read every project (it fails instead).
+ * `--summary <file>` writes what changed, in Markdown, for the weekly pull
+ * request (`.github/workflows/scoreboard.yml`).
+ *
+ * `--repos owner/a,owner/b` reads those instead of the usual list.
+ *
+ *   npm run scoreboard -- [--cache <dir>] [--days 90] [--out <file>] [--summary <file>] [--repos <list>]
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseGitLog, scoreboard, type GitCommit } from "../src/lib/bot/scoreboard.ts";
+import {
+  boardChanged,
+  boardSummary,
+  parseGitLog,
+  scoreboard,
+  type GitCommit,
+  type ScoreboardSnapshot,
+} from "../src/lib/bot/scoreboard.ts";
 
 /** Busy projects where agents' pull requests merge, from several ecosystems. */
 export const REPOS = [
@@ -94,7 +108,8 @@ function main() {
   const since = new Date(now - (days + 30) * DAY).toISOString().slice(0, 10);
   mkdirSync(cache, { recursive: true });
   const histories: Array<{ repo: string; commits: GitCommit[] }> = [];
-  for (const repo of REPOS) {
+  const repos = flag("repos")?.split(",").filter(Boolean) ?? REPOS;
+  for (const repo of repos) {
     try {
       const commits = history(repo, cache, since);
       histories.push({ repo, commits });
@@ -105,11 +120,31 @@ function main() {
       );
     }
   }
-  const board = scoreboard(histories, now, days);
-  writeFileSync(
-    out,
-    `${JSON.stringify({ ...board, read: histories.map((h) => h.repo) }, null, 1)}\n`,
-  );
+  // A project left out would look as if its agents had stopped: better no snapshot than that one.
+  const missed = repos.filter((repo) => !histories.some((h) => h.repo === repo));
+  if (missed.length > 0)
+    throw new Error(
+      `Not read: ${missed.join(", ")}. The snapshot is left as it was; run it again.`,
+    );
+  const board: ScoreboardSnapshot = {
+    ...scoreboard(histories, now, days),
+    read: histories.map((h) => h.repo),
+  };
+  let before: ScoreboardSnapshot | null = null;
+  try {
+    before = JSON.parse(readFileSync(out, "utf8")) as ScoreboardSnapshot;
+  } catch {
+    // No snapshot yet, or not one this script wrote: this is the first.
+  }
+  const summary = flag("summary");
+  if (summary) writeFileSync(summary, `${boardSummary(before, board)}\n`);
+  if (!boardChanged(before, board)) {
+    console.log(
+      `Nothing changed since ${before?.generatedAt.slice(0, 10)}: ${out} is left as it was.`,
+    );
+    return;
+  }
+  writeFileSync(out, `${JSON.stringify(board, null, 1)}\n`);
   for (const total of board.totals) {
     console.log(
       `${total.agent}: ${total.merged} merged, ${total.reverted.length} reverted, ${total.fixedAfter.length} fixed soon after`,
@@ -120,4 +155,9 @@ function main() {
   );
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

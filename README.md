@@ -245,6 +245,7 @@ environment settings, never in a committed file.
 | `APERTURE_SECRETS_KEY` | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database |
 | `APERTURE_SECRETS_KEY_PREVIOUS` | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key |
 | `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | "Sign in with Grok". Only apps hosted by Grok App Builder have these; email and password sign-in works without them |
+| `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET` | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged |
 | `APERTURE_LOCAL_ENDPOINTS` | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine |
 | `APERTURE_SANDBOX=vercel-oidc` | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel |
 | `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | Vercel Sandbox from any other host |

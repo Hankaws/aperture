@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The shared Grok live-preview sign-in secret is no longer in the source.** "Sign in with Grok" in the App Builder preview now reads `GROK_PREVIEW_CLIENT_SECRET` from the environment. If that is unset, preview sign-in stays off; production still uses the per-app `GROK_AUTH_*` values the host injects.
+
 ### Added
 
 - **The agent scoreboard is read again every week.** A workflow reads the projects' git history every Monday and opens a pull request with the new numbers, a table of each agent's totals and what moved since the last snapshot, and starts CI on it, so `/scoreboard` stays current once a person merges it. A week where nothing but the date changed opens nothing, and a run that cannot read every project fails instead of proposing a board where that project's agents seem to have stopped. `npm run scoreboard` takes `--summary <file>` for that table and `--repos` to read other projects, and the page says it is read weekly ([#284](https://github.com/Hankaws/aperture/pull/284)).

@@ -15,6 +15,8 @@ import type { ImportResult } from "@/lib/workspace/project-files";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import { ConnectWithGithub } from "@/components/site/github-connect";
+import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 
 function applyImport(result: ImportResult, source?: GithubSource | null) {
   const count = Object.keys(result.files).length;
@@ -40,6 +42,8 @@ export function OpenProjectHost() {
   const [busy, setBusy] = useState(false);
   const githubOpen = useIdeUi((s) => s.githubOpen);
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
+  // Back from Connect with GitHub: the dialog opens again, with the account's repositories listed.
+  useGithubOutcome(() => setGithubOpen(true));
 
   useEffect(() => {
     const input = folderRef.current;
@@ -162,6 +166,8 @@ function GithubDialog({
   const [token, setToken] = useState("");
   const [login, setLogin] = useState<string | null>(null);
   const [repos, setRepos] = useState<GithubRepoSummary[]>([]);
+  const canConnect = useGithubConnectAvailable();
+  const [showToken, setShowToken] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -270,6 +276,17 @@ function GithubDialog({
                   Disconnect
                 </button>
               </div>
+            ) : canConnect && !showToken ? (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <ConnectWithGithub next="/app" />
+                <button
+                  type="button"
+                  onClick={() => setShowToken(true)}
+                  className="inline-flex min-h-6 items-center text-[12px] text-muted underline-offset-2 hover:text-fg hover:underline"
+                >
+                  Or paste a token
+                </button>
+              </div>
             ) : (
               <div className="mt-3 flex gap-2">
                 <Input
@@ -304,7 +321,7 @@ function GithubDialog({
                 </Button>
               </div>
             )}
-            {!login && (
+            {!login && (!canConnect || showToken) && (
               <p className="mt-1.5 text-[11px] text-subtle">
                 No token yet?{" "}
                 <a

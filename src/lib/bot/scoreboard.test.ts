@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   agentOfCommit,
+  boardChanged,
+  boardSummary,
   parseGitLog,
   pullsFromCommits,
   scoreboard,
   type GitCommit,
+  type ScoreboardSnapshot,
 } from "./scoreboard.ts";
 
 const DAY = 86_400_000;
@@ -185,4 +188,76 @@ test("git log's records are read back field by field, a body with blank lines in
     body: "First line.\n\nCo-authored-by: x <x@y>",
   });
   assert.equal(commits[1]!.body, "");
+});
+
+function snapshot(
+  at: string,
+  totals: Array<[string, number, number]>,
+  people = 100,
+  read = ["a/b", "c/d"],
+): ScoreboardSnapshot {
+  return {
+    generatedAt: at,
+    days: 90,
+    fixDays: 14,
+    repos: [],
+    totals: totals.map(([agent, merged, reverted]) => ({
+      agent,
+      merged,
+      reverted: Array.from({ length: reverted }, (_, i) => i + 1),
+      fixedAfter: [],
+    })),
+    people: { merged: people, reverted: 3, fixedAfter: 2 },
+    read,
+  };
+}
+
+test("a snapshot has changed only when more than its date did", () => {
+  const before = snapshot("2026-11-23T05:00:00.000Z", [["Copilot", 10, 1]]);
+  assert.equal(boardChanged(null, before), true);
+  assert.equal(boardChanged(before, { ...before, generatedAt: "2026-11-30T05:00:00.000Z" }), false);
+  assert.equal(
+    boardChanged(before, snapshot("2026-11-30T05:00:00.000Z", [["Copilot", 11, 1]])),
+    true,
+  );
+  assert.equal(
+    boardChanged(before, snapshot("2026-11-23T05:00:00.000Z", [["Copilot", 10, 1]], 100, ["a/b"])),
+    true,
+  );
+});
+
+test("the weekly summary gives each agent's totals and what moved since the last snapshot", () => {
+  const before = snapshot(
+    "2026-11-23T05:00:00.000Z",
+    [
+      ["Copilot", 10, 1],
+      ["Devin", 4, 0],
+    ],
+    100,
+    ["a/b", "c/d"],
+  );
+  const after = snapshot(
+    "2026-11-30T05:00:00.000Z",
+    [
+      ["Copilot", 12, 1],
+      ["Codex", 3, 0],
+    ],
+    95,
+    ["a/b"],
+  );
+  const text = boardSummary(before, after);
+  assert.match(
+    text,
+    /read from 1 projects' git history on 2026-11-30; the last snapshot was 2026-11-23\./,
+  );
+  assert.match(text, /\| Copilot \| 12 \(\+2\) \| 1 \(±0\) \| 0 \|/);
+  assert.match(text, /\| Codex \| 3 \(new\) \| 0 \| 0 \|/);
+  assert.match(text, /\| People \| 95 \(−5\) \| 3 \| 2 \|/);
+  assert.match(text, /No longer on the board: Devin\./);
+  assert.match(text, /Not read this time, so left out: c\/d\./);
+  // The first snapshot has nothing to compare with.
+  const first = boardSummary(null, after);
+  assert.match(first, /on 2026-11-30\.\n/);
+  assert.match(first, /\| Copilot \| 12 \(new\) \| 1 \| 0 \|/);
+  assert.doesNotMatch(first, /last snapshot|No longer|Not read/);
 });

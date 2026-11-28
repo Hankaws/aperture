@@ -193,3 +193,57 @@ export function parseGitLog(text: string): GitCommit[] {
       return { sha, date, author, email, subject, body: body.replace(/\n+$/, "") };
     });
 }
+
+/** The snapshot as `npm run scoreboard` writes it: the board and the projects it read. */
+export type ScoreboardSnapshot = Scoreboard & { read: string[] };
+
+/** Whether two snapshots differ in anything but when they were read. */
+export function boardChanged(
+  before: ScoreboardSnapshot | null,
+  after: ScoreboardSnapshot,
+): boolean {
+  if (!before) return true;
+  const strip = ({ generatedAt: _, ...rest }: ScoreboardSnapshot) => JSON.stringify(rest);
+  return strip(before) !== strip(after);
+}
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0";
+}
+
+/**
+ * What changed, for the weekly pull request: each agent's totals and the
+ * people's, with the change since the snapshot before, and the projects
+ * that could not be read this time.
+ */
+export function boardSummary(before: ScoreboardSnapshot | null, after: ScoreboardSnapshot): string {
+  const day = (iso: string) => iso.slice(0, 10);
+  const was = new Map(before?.totals.map((t) => [t.agent, t]) ?? []);
+  const rows = after.totals.map((t) => {
+    const old = was.get(t.agent);
+    const merged = old ? ` (${signed(t.merged - old.merged)})` : " (new)";
+    const reverted = old ? ` (${signed(t.reverted.length - old.reverted.length)})` : "";
+    return `| ${t.agent} | ${t.merged}${merged} | ${t.reverted.length}${reverted} | ${t.fixedAfter.length} |`;
+  });
+  const gone = [...was.keys()].filter((agent) => !after.totals.some((t) => t.agent === agent));
+  const people = before ? ` (${signed(after.people.merged - before.people.merged)})` : "";
+  const missing = before ? before.read.filter((repo) => !after.read.includes(repo)) : [];
+  return [
+    `The agent scoreboard, read from ${after.read.length} projects' git history on ${day(after.generatedAt)}` +
+      (before ? `; the last snapshot was ${day(before.generatedAt)}.` : "."),
+    "",
+    `| Agent | Merged in ${after.days} days | Reverted | Fixed within ${after.fixDays} days |`,
+    "|---|---|---|---|",
+    ...rows,
+    `| People | ${after.people.merged}${people} | ${after.people.reverted} | ${after.people.fixedAfter} |`,
+    ...(gone.length ? ["", `No longer on the board: ${gone.join(", ")}.`] : []),
+    ...(missing.length
+      ? [
+          "",
+          `Not read this time, so left out: ${missing.join(", ")}. Re-run the workflow before merging if that looks wrong.`,
+        ]
+      : []),
+    "",
+    "Only `src/lib/bot/scoreboard-data.json` changes. `/scoreboard` shows it once this merges and the site is published.",
+  ].join("\n");
+}

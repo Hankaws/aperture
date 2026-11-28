@@ -130,7 +130,7 @@ export function AgentScoreboardPage() {
         <p className="mx-auto mt-3 max-w-2xl text-pretty text-muted">
           Every pull request merged in {board.repos.length} busy open-source projects over{" "}
           {board.days} days, and how many were reverted, by who wrote it. Read from each
-          project&apos;s git history on {when}.
+          project&apos;s git history on {when}, and read again every week.
         </p>
         <p className="mx-auto mt-4 max-w-2xl text-sm text-pretty text-fg" data-summary>
           Agents: {agentReverted.toLocaleString("en-US")} of {agentMerged.toLocaleString("en-US")}{" "}
@@ -242,7 +242,8 @@ export function AgentScoreboardPage() {
           </li>
         </ul>
         <p className="mt-4 text-xs text-subtle">
-          Projects read: {board.read.join(", ")}. Anyone can read it again with git alone:{" "}
+          Projects read: {board.read.join(", ")}. A workflow reads them again every Monday and
+          proposes the new numbers as a pull request. Anyone can read it again with git alone:{" "}
           <code className="font-mono">npm run scoreboard</code> in{" "}
           <a
             href="https://github.com/Hankaws/aperture"

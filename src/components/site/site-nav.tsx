@@ -42,7 +42,7 @@ export function SiteNav({ overlay = false }: { overlay?: boolean }) {
   return (
     <header className={`${overlay ? "absolute inset-x-0 top-0" : "sticky top-0"} z-30 bg-bg`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5">
-        <Link to="/" className="shrink-0 text-sm font-medium tracking-tight text-fg">
+        <Link to="/" className="inline-flex min-h-6 items-center shrink-0 text-sm font-medium tracking-tight text-fg">
           Aperture
         </Link>
         <SiteTabs />

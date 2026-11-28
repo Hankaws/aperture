@@ -23,7 +23,7 @@ export function Breadcrumbs() {
             {i > 0 && <span className="text-subtle">/</span>}
             <button
               type="button"
-              className={last ? "truncate font-medium text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11" : "truncate text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"}
+              className={last ? "min-h-6 min-w-6 truncate font-medium text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11" : "min-h-6 min-w-6 truncate text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"}
               title={`Copy ${acc}`}
               onClick={() => copy(acc)}
             >

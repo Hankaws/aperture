@@ -494,7 +494,7 @@ function MeetYourBot({
           <button
             type="button"
             onClick={() => setFaces(true)}
-            className="mt-5 text-sm text-accent hover:underline"
+            className="mt-5 inline-flex min-h-6 items-center text-sm text-accent hover:underline"
           >
             Choose its face
           </button>

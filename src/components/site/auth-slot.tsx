@@ -15,7 +15,7 @@ export function AuthSlot({ compact = false, plain = false }: { compact?: boolean
     return (
       <div className="flex min-w-0 items-center gap-5">
         {!compact && (
-          <Link to="/app" className={plain ? "text-sm text-fg hover:text-muted" : cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
+          <Link to="/app" className={plain ? "inline-flex min-h-6 items-center text-sm text-fg hover:text-muted" : cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
             {plain ? "Open →" : "Open editor"}
           </Link>
         )}
@@ -27,7 +27,7 @@ export function AuthSlot({ compact = false, plain = false }: { compact?: boolean
   if (plain) {
     // The editor needs no account: "Open" goes straight there. Sign-in is for sending and saving.
     return (
-      <Link to="/app" className="shrink-0 text-sm text-fg hover:text-muted">
+      <Link to="/app" className="inline-flex min-h-6 items-center shrink-0 text-sm text-fg hover:text-muted">
         Open →
       </Link>
     );

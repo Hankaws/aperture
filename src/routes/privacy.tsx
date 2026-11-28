@@ -28,10 +28,10 @@ function PrivacyPage() {
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Data handling</p>
         <nav className="mt-3 flex flex-wrap gap-4 text-sm">
           <span className="text-fg">Privacy</span>
-          <Link to="/security" className="text-muted underline-offset-2 hover:text-fg hover:underline">
+          <Link to="/security" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:text-fg hover:underline">
             Security
           </Link>
-          <Link to="/terms" className="text-muted underline-offset-2 hover:text-fg hover:underline">
+          <Link to="/terms" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:text-fg hover:underline">
             Terms
           </Link>
         </nav>

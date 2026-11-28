@@ -6,6 +6,7 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { deleteFileWithUndo } from "@/lib/workspace/delete-file";
 import { useIdeUi } from "@/lib/ui-store";
+import { menuKeyTarget } from "@/lib/ui/menu-keys";
 import { pickFolder, pickZip } from "@/lib/workspace/import-bridge";
 import { downloadCurrentWorkspace } from "@/lib/workspace/download";
 import { Button } from "@/components/ui/button";
@@ -180,23 +181,9 @@ async function saveZip() {
 function OpenMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as HTMLElement)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    window.addEventListener("mousedown", onPointer);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
 
   const items = [
     { label: "Open folder", icon: FolderOpen, run: () => pickFolder() },
@@ -205,33 +192,86 @@ function OpenMenu() {
     { label: "Download zip", icon: Download, run: () => void saveZip() },
   ];
 
+  function close(refocus: boolean) {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    // Opened from the keyboard or a click, the first item takes focus so arrows work at once.
+    itemRefs.current[0]?.focus();
+    function onPointer(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as HTMLElement)) setOpen(false);
+    }
+    window.addEventListener("mousedown", onPointer);
+    return () => window.removeEventListener("mousedown", onPointer);
+  }, [open]);
+
   return (
     <div ref={rootRef} className="relative">
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="sm"
         className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0"
         aria-label="Open project"
         title="Open project"
+        aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? "open-project-menu" : undefined}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
       >
         <FolderOpen className="size-3.5" />
         <span className="md:hidden">Open</span>
       </Button>
       {open && (
-        <div className="absolute right-0 top-8 z-20 w-48 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]">
-          {items.map((item) => (
+        <div
+          id="open-project-menu"
+          role="menu"
+          aria-label="Open project"
+          className="absolute right-0 top-8 z-20 w-48 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              close(true);
+              return;
+            }
+            if (e.key === "Tab") {
+              close(false);
+              return;
+            }
+            const at = itemRefs.current.findIndex((el) => el === document.activeElement);
+            const next = menuKeyTarget(e.key, at, items.length);
+            if (next !== null) {
+              e.preventDefault();
+              itemRefs.current[next]?.focus();
+            }
+          }}
+        >
+          {items.map((item, i) => (
             <button
               key={item.label}
+              ref={(el) => {
+                itemRefs.current[i] = el;
+              }}
               type="button"
-              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg"
+              role="menuitem"
+              tabIndex={-1}
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg outline-none hover:bg-bg focus-visible:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
               onClick={() => {
                 setOpen(false);
                 item.run();
               }}
             >
-              <item.icon className="size-3.5 text-subtle" />
+              <item.icon className="size-3.5 text-subtle" aria-hidden />
               {item.label}
             </button>
           ))}

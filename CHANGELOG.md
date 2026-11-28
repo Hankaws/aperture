@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Every link and button is at least 24 by 24 pixels, and the Open project menu works from the keyboard.** The site's top bar and footer links were 20px tall (Bot was 22 by 20), and so were the project names on `/scoreboard`, Choose its face, Only some repositories?, and the editor's breadcrumb and status bar for a mouse; all now meet the 24px minimum (WCAG 2.5.8) without looking any different. The editor's Open project menu is a real menu for screen readers, takes focus when it opens, moves with the arrows, Home and End, and closes with Escape back onto its button or with Tab ([#286](https://github.com/Hankaws/aperture/pull/286)).
+
 ### Added
 
 - **The agent scoreboard is read again every week.** A workflow reads the projects' git history every Monday and opens a pull request with the new numbers, a table of each agent's totals and what moved since the last snapshot, and starts CI on it, so `/scoreboard` stays current once a person merges it. A week where nothing but the date changed opens nothing, and a run that cannot read every project fails instead of proposing a board where that project's agents seem to have stopped. `npm run scoreboard` takes `--summary <file>` for that table and `--repos` to read other projects, and the page says it is read weekly ([#284](https://github.com/Hankaws/aperture/pull/284)).

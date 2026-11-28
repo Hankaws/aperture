@@ -1010,7 +1010,10 @@ function EmptyComposer({
     <div className="flex h-full min-h-0 flex-col justify-end gap-3 py-2">
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
-        <p className="text-sm font-medium text-fg">Every change the agent makes is checked before it touches your files.</p>
+        <p className="text-sm font-medium text-fg">
+          Every change is checked before it touches your files. You&apos;ll see what
+          passed, what failed, and what could not be checked.
+        </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
           to add a file, or click part of the Preview.

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { PAGES, pageHead, pageTitle, type PageKey } from "./page-head.ts";
 
 const keys = Object.keys(PAGES) as PageKey[];
-const ROOT_TITLE = "Aperture: an AI code editor that checks its own work";
+const ROOT_TITLE = "Aperture: open-source, deterministic checks for AI agents' pull requests";
 
 test("every page has its own title, and none is the root's", () => {
   const titles = keys.map(pageTitle);

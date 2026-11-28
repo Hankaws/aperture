@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **The agent scoreboard is read again every week.** A workflow reads the projects' git history every Monday and opens a pull request with the new numbers, a table of each agent's totals and what moved since the last snapshot, and starts CI on it, so `/scoreboard` stays current once a person merges it. A week where nothing but the date changed opens nothing, and a run that cannot read every project fails instead of proposing a board where that project's agents seem to have stopped. `npm run scoreboard` takes `--summary <file>` for that table and `--repos` to read other projects, and the page says it is read weekly ([#284](https://github.com/Hankaws/aperture/pull/284)).
 
+### Changed
+
+- **The one-line pitch is now "Open-source, deterministic checks for AI agents' pull requests."** It opens the README, the landing page, the tab title and the share-card description, and Agent Check's README and marketplace line. The landing page points first at `/check` and adding one GitHub Action step, then the editor. `/check` and the empty Composer say what could not be checked, and the Tests bullet in Agent Check leads with a change that weakens the tests.
+
 ## 0.37.0 - 2026-11-28
 
 ### Added

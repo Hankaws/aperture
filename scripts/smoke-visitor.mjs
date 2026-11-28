@@ -164,11 +164,11 @@ const marker = `// smoke ${stamp}: saved to the account`;
 try {
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [
-    ["/", /Agent mistakes, caught\. Never twice\./],
+    ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
     ["/pricing", /Hobby is free\. Pro and Team add a server sandbox/],
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
-    ["/agent-check", /Catches AI agents.{1,2}mistakes in pull requests, before they merge\./],
+    ["/agent-check", /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./],
     ["/bot", /The coding bot that checks before it pushes\./],
     ["/changelog", new RegExp(pkg.version.replace(/\./g, "\\."))],
     ["/security", /security/i],

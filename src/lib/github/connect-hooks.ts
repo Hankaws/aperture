@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { githubConnectAvailable } from "./api";
 import { outcomeMessage } from "./oauth";
@@ -29,6 +29,11 @@ export function useGithubConnectAvailable(): boolean {
  * address so a reload does not say it again. `onConnected` runs on success.
  */
 export function useGithubOutcome(onConnected?: () => void): void {
+  // The latest callback, so the effect below runs once, on arrival, and still calls the current one.
+  const latest = useRef(onConnected);
+  useEffect(() => {
+    latest.current = onConnected;
+  });
   useEffect(() => {
     const url = new URL(window.location.href);
     const outcome = url.searchParams.get("github");
@@ -42,9 +47,7 @@ export function useGithubOutcome(onConnected?: () => void): void {
     );
     if (message.ok) {
       toast.success(message.text);
-      onConnected?.();
+      latest.current?.();
     } else toast.error(message.text);
-    // Once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }

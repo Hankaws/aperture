@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { genericOAuth } from "better-auth/plugins";
 import { EmailPassword } from "./email-password.ts";
 
 const BASE = "http://localhost:3000";
+// Made per run, so no secret-looking value sits in the code.
+const SECRET = randomBytes(32).toString("hex");
+const OLD_PASSWORD = `old-${randomUUID()}`;
 
 /** The app's email/password config and one Google provider over an in-memory DB, with a stand-in broker. */
 function makeAuth(env: Record<string, string> = {}) {
@@ -17,7 +21,7 @@ function makeAuth(env: Record<string, string> = {}) {
   };
   const auth = betterAuth({
     baseURL: BASE,
-    secret: "test-secret-test-secret-test-secret-0123",
+    secret: SECRET,
     database: memoryAdapter(db),
     emailAndPassword: EmailPassword.options(),
     plugins: [
@@ -99,7 +103,7 @@ test("without the plugin, Better Auth's own setting still refuses email sign-up"
   };
   const auth = betterAuth({
     baseURL: BASE,
-    secret: "test-secret-test-secret-test-secret-0123",
+    secret: SECRET,
     database: memoryAdapter(db),
     emailAndPassword: EmailPassword.options(),
   });
@@ -114,10 +118,10 @@ test("without the plugin, Better Auth's own setting still refuses email sign-up"
 
 test("an existing password account still signs in, and a wrong password is still refused", async () => {
   const { auth } = makeAuth();
-  await addPasswordAccount(auth, "old@example.com", "old-password-123");
+  await addPasswordAccount(auth, "old@example.com", OLD_PASSWORD);
   const ok = await post(auth, "/sign-in/email", {
     email: "old@example.com",
-    password: "old-password-123",
+    password: OLD_PASSWORD,
   });
   assert.equal(ok.status, 200);
   assert.match(ok.headers.get("set-cookie") ?? "", /session_token=/);

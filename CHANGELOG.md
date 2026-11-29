@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.40.0 - 2026-11-29
+
 ### Added
 
 - **Maintainer mode for Agent Check and `/check`.** An opt-in set of reviews for open-source projects that get a lot of agent pull requests: a possible duplicate (another open pull request with largely the same files, a similar title, or the same linked issue), a missing AI disclosure when the repository's CONTRIBUTING or pull request template asks for one, source changed with no test touched, and a diff over a size the project sets (40 files or 800 lines unless set otherwise). Findings are always amber, never red, so they cannot fail the Action or block a merge on their own, and they stay one Maintainer row rather than a thread of comments. Off unless the Action is run with `mode: maintainer` or `.aperture/checks.json` enables it; each review can be turned off or set there. The base branch's file is the one in force. The possible-duplicate review lists other open pull requests through GitHub's API, read-only, with the workflow's token; `/check` does the same when a read token is present, and otherwise compares titles from the public pulls page ([#295](https://github.com/Hankaws/aperture/pull/295)).

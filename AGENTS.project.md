@@ -92,8 +92,8 @@ test imports, directly or transitively, must use a relative path **with the
 `.ts` extension**:
 
 ```ts
-import { planById } from "../billing/plans.ts";   // resolves in both
-import { planById } from "@/lib/billing/plans";   // typechecks, dies in tests
+import { planById } from "../billing/plans.ts"; // resolves in both
+import { planById } from "@/lib/billing/plans"; // typechecks, dies in tests
 ```
 
 `tsc --noEmit` passes either way, so the test suite is the only thing that
@@ -259,7 +259,7 @@ that did not run reads "not run" with the reason and never counts as a pass.
   argument count against a function declared in the same file, a name that is
   not declared, imported or a known global). Do not describe a pass as "the
   types check" in user-facing copy without saying it is this light check.
-- **Preview renders** renders the *staged* page in a hidden
+- **Preview renders** renders the _staged_ page in a hidden
   `sandbox="allow-scripts"` frame (`renderProbeDocument` in `design-mode.ts`).
   The live preview shows applied files, so its errors say nothing about the
   change. Scripts run only when the preview's Scripts toggle is on. Resource
@@ -342,6 +342,12 @@ code: with `/app` unsplit (a `splitBehavior` exception in `vite.config.ts`, or
 `codeSplitGroupings: []` on the route), every page downloaded about 1.7 MB of
 JavaScript; split, the landing page needs about 0.5 MB. `scripts/e2e-demo.mjs`
 fails above 800 KB, so do not bring either setting back.
+
+The root shell also keeps app-only chrome off the first paint: `SiteBotChrome`
+in `__root.tsx` loads the chat heads and summonable bot with a dynamic import
+after mount, and `PreviewHostBridge` loads the zod installer only when the
+page is actually framed. Do not statically import `bot-bubbles`, `summon`, or
+`lib/preview-host-bridge` from `__root.tsx`.
 
 ## Server function inputs are schemas
 
@@ -765,7 +771,7 @@ the runner's limits and is "not run", never a pass, when it needs a real Node.
 - **Stage hooks** are rows in `changeChecks` (`hookRow`, id `hook:<id>`).
   They are judged like the tests: a failure the applied files already have is
   amber. `useStageHooks` in `check-results.tsx` reads the hooks from the
-  *applied* `hooks.json`, never the staged one, so a change cannot disable
+  _applied_ `hooks.json`, never the staged one, so a change cannot disable
   its own judge.
 - **Save hooks** run on Ctrl/Cmd+S (`runSaveHooks` in `hooks-badge.tsx`) and
   show in the status bar.
@@ -835,7 +841,7 @@ HTTP, JSON answers, no sessions, no SDK); `check.server.ts` runs the checks;
   session. Five tokens per account; deleting the account deletes them.
 - **One-click install.** `installLinks` in `agent-setup.ts` builds Add to
   Cursor (`cursor://anysphere.cursor-deeplink/mcp/install?name=…&config=<base64
-  JSON>`) and Add to VS Code (`vscode:mcp/install?<url-encoded JSON>`), shown
+JSON>`) and Add to VS Code (`vscode:mcp/install?<url-encoded JSON>`), shown
   only right after a token is made, since that is the only time it is known.
   Never Cursor's https install page: the token would go to cursor.com in the URL.
 - **Discovery is open.** `initialize`, `notifications/initialized`, `ping`,
@@ -1042,7 +1048,7 @@ fixture rather than this workspace's configuration. Keep them that way rather
 than re-pinning them to whatever the repo currently holds.
 
 Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
-user and PGLite. Never set that flag false *and* a `DATABASE_URL` — the auth
+user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
 
 ## Saved secrets have their own key

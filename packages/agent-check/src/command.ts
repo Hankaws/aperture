@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { hookOutput, isHookAdapter, parseHookInput, type HookAdapter } from "./hook.ts";
-import { check, main, parseOptions, type Result } from "./main.ts";
+import { checkWithRegistry, main, parseOptions, type Result } from "./main.ts";
 import { consoleText } from "./report.ts";
 
 export const USAGE = `Aperture Agent Check: open-source, deterministic checks for AI agents' pull requests.
@@ -27,6 +27,7 @@ Options:
   --timeout-minutes <n>     How long one test run may take (default: 10)
   --fail-on red|never       Exit 1 when a check is red (default: red). never only reports
   --json                    Print the result as JSON on stdout
+  --no-registry             Do not look up newly added packages on the npm registry
   --baseline recompute|cache
   --baseline-dir <dir>
   --adapter <name>          hook only: claude, cursor, codex or copilot
@@ -113,11 +114,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function runCheck(argv: string[], env: NodeJS.ProcessEnv): number {
+async function runCheck(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {
   const json = stripFlag(argv, "json");
   if (!json) return main(argv, env);
   try {
-    const result = check(parseOptions(argv, env));
+    const result = await checkWithRegistry(parseOptions(argv, env));
     print("stdout", `${JSON.stringify(jsonPayload(result), null, 2)}\n`);
     return result.exitCode;
   } catch (error) {
@@ -136,25 +137,22 @@ function readStdin(provided?: string): string {
   }
 }
 
-export function runHook(
+export async function runHook(
   argv: string[],
   env: NodeJS.ProcessEnv,
   stdin?: string,
-): number {
+): Promise<number> {
   const rest = argv.slice();
   const adapterFlag = takeFlag(rest, "adapter");
   if (!adapterFlag || !isHookAdapter(adapterFlag)) {
-    print(
-      "stderr",
-      `hook needs --adapter ${["claude", "cursor", "codex", "copilot"].join("|")}.`,
-    );
+    print("stderr", `hook needs --adapter ${["claude", "cursor", "codex", "copilot"].join("|")}.`);
     return 2;
   }
   const adapter: HookAdapter = adapterFlag;
   const input = parseHookInput(readStdin(stdin));
   let result: Result;
   try {
-    result = check(parseOptions(rest, env));
+    result = await checkWithRegistry(parseOptions(rest, env));
   } catch (error) {
     // Same one-time send-back as a red check: the agent can often fix this
     // (fetch the base, or pass --base). A second attempt on the same turn stops.
@@ -173,7 +171,7 @@ export function runHook(
 }
 
 /** Entry the published binary and the tests call. */
-export function run(argv: string[], env: NodeJS.ProcessEnv, stdin?: string): number {
+export async function run(argv: string[], env: NodeJS.ProcessEnv, stdin?: string): Promise<number> {
   let command: string;
   let rest: string[];
   try {

@@ -40,11 +40,11 @@ const shop = {
     'import { formatPrice } from "./price";\n\nexport const label = formatPrice(100);\n',
 };
 
-function capture(argv: string[], env: NodeJS.ProcessEnv = {}, stdin?: string): {
-  code: number;
-  stdout: string;
-  stderr: string;
-} {
+async function capture(
+  argv: string[],
+  env: NodeJS.ProcessEnv = {},
+  stdin?: string,
+): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdout: string[] = [];
   const stderr: string[] = [];
   const outWrite = process.stdout.write.bind(process.stdout);
@@ -64,7 +64,7 @@ function capture(argv: string[], env: NodeJS.ProcessEnv = {}, stdin?: string): {
     stdout.push(`${args.map(String).join(" ")}\n`);
   };
   try {
-    return { code: run(argv, env, stdin), stdout: stdout.join(""), stderr: stderr.join("") };
+    return { code: await run(argv, env, stdin), stdout: stdout.join(""), stderr: stderr.join("") };
   } finally {
     process.stdout.write = outWrite;
     process.stderr.write = errWrite;
@@ -85,20 +85,20 @@ test("splitArgv takes a known command and leaves flags, and rejects an unknown o
   assert.throws(() => splitArgv(["roast", "--base", "main"]), /Unknown command "roast"/);
 });
 
-test("--help and the help command print usage and exit 0", () => {
+test("--help and the help command print usage and exit 0", async () => {
   for (const argv of [["--help"], ["-h"], ["help"], ["check", "--help"]]) {
-    const out = capture(argv);
+    const out = await capture(argv);
     assert.equal(out.code, 0, String(argv));
     assert.equal(out.stdout, USAGE.endsWith("\n") ? USAGE : `${USAGE}\n`);
   }
 });
 
-test("npx aperture-agent-check check --json reports a red working tree and a clear one", () => {
+test("npx aperture-agent-check check --json reports a red working tree and a clear one", async () => {
   const broken = repo(shop, {
     "src/cart.ts":
       'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
   });
-  const red = capture(["check", "--cwd", broken, "--base", "main", "--no-tests", "--json"]);
+  const red = await capture(["check", "--cwd", broken, "--base", "main", "--no-tests", "--json"]);
   assert.equal(red.code, 1);
   const payload = JSON.parse(red.stdout) as ReturnType<typeof jsonPayload>;
   assert.equal(payload.verdict, "red");
@@ -111,30 +111,30 @@ test("npx aperture-agent-check check --json reports a red working tree and a cle
     "src/cart.ts":
       'import { formatPrice } from "./price";\n\nexport const label = formatPrice(250);\n',
   });
-  const clear = capture(["check", "--cwd", fine, "--base", "main", "--no-tests", "--json"]);
+  const clear = await capture(["check", "--cwd", fine, "--base", "main", "--no-tests", "--json"]);
   assert.equal(clear.code, 0);
   assert.equal(JSON.parse(clear.stdout).verdict, "clear");
 });
 
-test("an unknown command exits 2, and a missing base exits 2 as JSON when asked", () => {
-  const unknown = capture(["nope"]);
+test("an unknown command exits 2, and a missing base exits 2 as JSON when asked", async () => {
+  const unknown = await capture(["nope"]);
   assert.equal(unknown.code, 2);
   assert.match(unknown.stderr, /Unknown command "nope"/);
 
   const empty = mkdtempSync(join(tmpdir(), "agent-check-empty-"));
-  const missing = capture(["check", "--cwd", empty, "--base", "main", "--json"]);
+  const missing = await capture(["check", "--cwd", empty, "--base", "main", "--json"]);
   assert.equal(missing.code, 2);
   const body = JSON.parse(missing.stdout) as { error: string; exitCode: number };
   assert.equal(body.exitCode, 2);
   assert.match(body.error, /Cannot find where main and this checkout meet|not a git/);
 });
 
-test("the Claude hook script sends the agent back once on red, then lets it stop", () => {
+test("the Claude hook script sends the agent back once on red, then lets it stop", async () => {
   const dir = repo(shop, {
     "src/cart.ts":
       'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
   });
-  const first = capture(
+  const first = await capture(
     ["hook", "--adapter", "claude", "--cwd", dir, "--base", "main", "--no-tests"],
     {},
     "{}",
@@ -144,7 +144,7 @@ test("the Claude hook script sends the agent back once on red, then lets it stop
   assert.match(first.stderr, /Imports resolve/);
   assert.equal(first.stdout, "");
 
-  const second = capture(
+  const second = await capture(
     ["hook", "--adapter", "claude", "--cwd", dir, "--base", "main", "--no-tests"],
     {},
     JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }),
@@ -154,8 +154,8 @@ test("the Claude hook script sends the agent back once on red, then lets it stop
   assert.equal(second.stderr, "");
 });
 
-test("hook --adapter is required, and Cursor prints followup_message on a completed turn", () => {
-  const missing = capture(["hook", "--cwd", ".", "--no-tests"]);
+test("hook --adapter is required, and Cursor prints followup_message on a completed turn", async () => {
+  const missing = await capture(["hook", "--cwd", ".", "--no-tests"]);
   assert.equal(missing.code, 2);
   assert.match(missing.stderr, /--adapter/);
 
@@ -163,7 +163,7 @@ test("hook --adapter is required, and Cursor prints followup_message on a comple
     "src/cart.ts":
       'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
   });
-  const out = capture(
+  const out = await capture(
     ["hook", "--adapter", "cursor", "--cwd", dir, "--base", "main", "--no-tests"],
     {},
     JSON.stringify({ status: "completed", loop_count: 0 }),

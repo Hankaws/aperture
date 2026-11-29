@@ -8,7 +8,7 @@ Copilot, Codex, Claude Code, Grok Bot and other agents now open pull requests on
 - **Imports resolve**: `import`, `export … from` and `require()` point at files that exist and packages in `package.json`, including in files that imported something the change deleted.
 - **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
 - **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change.
-- **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. Amber, to look at and not held, for a new dependency, one installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
+- **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. A new dependency that does not exist on the npm registry is red (likely a made-up name). One published in the last 7 days, or with very few downloads, is amber. Established packages are checked and not held. Amber, to look at and not held, also for a package installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Turn the registry lookup off with `check-registry: false`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
 - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept.
 
 A red check puts an annotation on the line in the pull request's **Files changed** tab and fails the step; the run's summary lists everything, under a badge that says how it went:
@@ -72,6 +72,7 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`. |
 | `comment`           | `false`                 | `true` keeps one comment on the pull request with the result. |
 | `github-token`      | the workflow's token    | What the comment is posted with. |
+| `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 
 Output: `verdict`, `red` or `clear`.
 
@@ -83,11 +84,11 @@ The same checks run locally, including uncommitted edits:
 npx aperture-agent-check check --base origin/main
 ```
 
-`--json` prints the result as JSON. Exit 0 means clear, 1 means a check is red, 2 means the check could not run. To send Claude Code, Cursor, Codex or Copilot back once when a change is red, copy a config from [`packages/agent-check/hooks`](https://github.com/Hankaws/aperture/tree/main/packages/agent-check/hooks).
+`--json` prints the result as JSON, and `--no-registry` skips the npm registry lookup. Exit 0 means clear, 1 means a check is red, 2 means the check could not run. To send Claude Code, Cursor, Codex or Copilot back once when a change is red, copy a config from [`packages/agent-check/hooks`](https://github.com/Hankaws/aperture/tree/main/packages/agent-check/hooks).
 
 ## What leaves the runner
 
-Nothing, unless you turn on `comment`. The checks run in this step: no network, no account. Free. With `comment: true`, the one comment goes to GitHub's own API with the workflow's token, and nowhere else. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
+With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
 
 **Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does. Under `pull_request_target` that code would run with your repository's secrets.
 

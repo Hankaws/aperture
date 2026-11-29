@@ -8,7 +8,8 @@
  *
  * scripts/e2e-demo.mjs covers the editor with sign-in off. This covers what
  * only the signed-in site does: every public page on a laptop and a phone,
- * sign-up, Composer on the public demo host playing recordings, the server
+ * email sign-up closed (no form, and the API refuses it), sign-in with an
+ * existing password account, Composer on the public demo host playing recordings, the server
  * refusing a paid plan, the project saved to the account and opened on a
  * second device, an agent token checking a change through the MCP server, and
  * Composer on any other host refusing to run without the visitor's own key.
@@ -17,6 +18,12 @@
  * (Better Auth only trusts origins it knows) and a decoy XAI_API_KEY, so the
  * last check proves a key in the server's environment is never spent on a
  * visitor. A server you start yourself needs the same, and no APERTURE_MODEL.
+ *
+ * New accounts are made only with Google or X, which a runner cannot sign in
+ * to, so the smoke's two password accounts are handed to the server in
+ * APERTURE_TEST_PASSWORD_ACCOUNTS, which it honours only with no DATABASE_URL
+ * and a loopback BETTER_AUTH_URL (see src/lib/auth/email-password.ts). Against
+ * a server you started, set the same variable for both and the smoke uses it.
  * Set PW_CHROMIUM to use a browser binary that is already installed.
  */
 import { spawn } from "node:child_process";
@@ -87,18 +94,12 @@ async function profile(browser, { demoHost, phone = false }) {
   return context;
 }
 
-async function emailAuth(page, mode, account) {
+async function emailSignIn(page, account) {
   await page.goto(`${base}/login?next=%2Fapp`, { waitUntil: "networkidle" });
-  if (mode === "up") {
-    await page.getByRole("button", { name: "Create account", exact: true }).first().click();
-    await page.getByPlaceholder("Name").fill(account.name);
-  }
+  await page.getByRole("button", { name: "Have an Aperture password? Sign in with email" }).click();
   await page.getByPlaceholder("you@studio.dev").fill(account.email);
   await page.getByPlaceholder("Password").fill(account.password);
-  await page
-    .locator("form")
-    .getByRole("button", { name: mode === "up" ? "Create account" : "Sign in with email" })
-    .click();
+  await page.locator("form").getByRole("button", { name: "Sign in with email" }).click();
   return page.waitForURL(/\/app$/, { timeout: 30_000 }).then(
     () => true,
     () => false,
@@ -106,7 +107,12 @@ async function emailAuth(page, mode, account) {
 }
 
 async function startOwnServer() {
-  const env = { ...process.env, BETTER_AUTH_URL: base, XAI_API_KEY: "smoke-decoy-key-never-used" };
+  const env = {
+    ...process.env,
+    BETTER_AUTH_URL: base,
+    XAI_API_KEY: "smoke-decoy-key-never-used",
+    APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
+  };
   for (const name of [
     "APERTURE_MODEL",
     "APERTURE_PUBLIC_DEMO",
@@ -149,16 +155,23 @@ function stopOwnServer(server) {
   }
 }
 
+const stamp = Date.now();
+// The visitor, and a second account for another host. Fresh unless a server you started was given its own.
+const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
+  ? JSON.parse(process.env.APERTURE_TEST_PASSWORD_ACCOUNTS)
+  : [
+      { name: "Smoke", email: `smoke-${stamp}@example.com`, password: `smoke-${stamp}-password` },
+      {
+        name: "Smoke two",
+        email: `smoke-${stamp}-2@example.com`,
+        password: `smoke-${stamp}-password`,
+      },
+    ];
+const [visitor, other] = accounts;
 const server = given ? null : await startOwnServer();
 const browser = await chromium.launch(
   process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
 );
-const stamp = Date.now();
-const visitor = {
-  name: "Smoke",
-  email: `smoke-${stamp}@example.com`,
-  password: `smoke-${stamp}-password`,
-};
 const marker = `// smoke ${stamp}: saved to the account`;
 
 try {
@@ -244,12 +257,63 @@ try {
     await context.close();
   }
 
-  // 2. On the live site's host: sign up, Composer plays a recording, a paid plan is refused, the project is saved.
+  // Email sign-up is closed: no form offers it, and the server refuses it when called directly.
   {
     const context = await profile(browser, { demoHost: true });
     const page = await context.newPage();
     const errors = watch(page);
-    check(await emailAuth(page, "up", visitor), "Create account signs you up and opens the editor");
+    await page.goto(`${base}/login?next=%2Fapp`, { waitUntil: "networkidle" });
+    await page
+      .getByRole("button", { name: "Have an Aperture password? Sign in with email" })
+      .click();
+    await page.getByPlaceholder("you@studio.dev").waitFor({ timeout: 10_000 });
+    check(
+      (await page.getByRole("button", { name: /Create account/i }).count()) === 0 &&
+        (await page.getByPlaceholder("Name").count()) === 0 &&
+        (await page.locator('input[autocomplete="new-password"]').count()) === 0,
+      "/login has no email sign-up form",
+    );
+    check(
+      (await page.getByRole("button", { name: "Continue with Google" }).count()) === 1 &&
+        (await page.getByRole("button", { name: "Continue with X" }).count()) === 1,
+      "/login offers Continue with Google and Continue with X",
+    );
+    const signUp = await fetch(`${base}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({
+        name: "Smoke sign-up",
+        email: `smoke-${stamp}-signup@example.com`,
+        password: `smoke-${stamp}-password`,
+      }),
+    });
+    const refusal = await signUp.json().catch(() => ({}));
+    check(
+      signUp.status === 403 && /Google or X/.test(refusal?.message ?? ""),
+      `the server refuses a direct email sign-up (${signUp.status})`,
+    );
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({
+        email: `smoke-${stamp}-signup@example.com`,
+        password: `smoke-${stamp}-password`,
+      }),
+    });
+    check(signIn.status === 401, `the refused sign-up made no account (${signIn.status})`);
+    clean(errors, "sign-up closed");
+    await context.close();
+  }
+
+  // 2. On the live site's host: sign in, Composer plays a recording, a paid plan is refused, the project is saved.
+  {
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    check(
+      await emailSignIn(page, visitor),
+      "an existing password account signs in and opens the editor",
+    );
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     const build = page.getByRole("button", { name: /Build it/ }).first();
@@ -406,7 +470,7 @@ try {
     const context = await profile(browser, { demoHost: true });
     const page = await context.newPage();
     const errors = watch(page);
-    check(await emailAuth(page, "in", visitor), "Sign in on a second device opens the editor");
+    check(await emailSignIn(page, visitor), "Sign in on a second device opens the editor");
     await page.waitForLoadState("networkidle");
     // Which file is open is not saved with the project, so open the edited one.
     await page.getByRole("button", { name: "store.ts", exact: true }).first().click();
@@ -430,12 +494,7 @@ try {
     const context = await profile(browser, { demoHost: false });
     const page = await context.newPage();
     const errors = watch(page);
-    const other = {
-      name: "Smoke two",
-      email: `smoke-${stamp}-2@example.com`,
-      password: visitor.password,
-    };
-    check(await emailAuth(page, "up", other), "a second visitor signs up off the demo host");
+    check(await emailSignIn(page, other), "a second visitor signs in off the demo host");
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     check(

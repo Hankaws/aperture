@@ -40,10 +40,10 @@ export const Route = createFileRoute("/login")({
 function Login() {
   const { next, error: providerError } = Route.useSearch();
   const { user, isPending } = useCurrentUserState();
-  const [mode, setMode] = useState<"in" | "up">("in");
+  // New accounts come from Google or X; the email form is for accounts that already have a password.
+  const [emailOpen, setEmailOpen] = useState(providerError === "account_not_linked");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,13 +65,8 @@ function Login() {
     setError(null);
     setBusy(true);
     try {
-      if (mode === "up") {
-        const res = await authClient.signUp.email({ email, password, name: name || email.split("@")[0]! });
-        if (res.error) throw new Error(res.error.message);
-      } else {
-        const res = await authClient.signIn.email({ email, password });
-        if (res.error) throw new Error(res.error.message);
-      }
+      const res = await authClient.signIn.email({ email, password });
+      if (res.error) throw new Error(res.error.message);
       window.location.assign(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
@@ -87,7 +82,10 @@ function Login() {
         <div className="w-full rounded-2xl border border-border bg-surface p-6">
           <ApertureMark className="size-7" />
           <h1 className="mt-4 text-xl font-medium tracking-tight">Sign in to Aperture</h1>
-          <p className="mt-1 text-sm text-muted">One account for the editor and your API keys.</p>
+          <p className="mt-1 text-sm text-muted">
+            One account for the editor and your API keys. New here? Continue with Google or X to
+            create it.
+          </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             Before you open a repo or add a key, read{" "}
             <Link to="/privacy" className="text-fg underline-offset-2 underline">
@@ -142,84 +140,61 @@ function Login() {
             <p className="mt-6 text-sm text-muted">Sign-in is disabled.</p>
           )}
 
-          <div className="my-6 flex items-center gap-3 text-[11px] tracking-wide text-subtle uppercase">
-            <span className="h-px flex-1 bg-border" />
-            Email
-            <span className="h-px flex-1 bg-border" />
-          </div>
-
-          <div className="mb-3 flex rounded-lg border border-border p-0.5">
-            <button
-              type="button"
-              aria-pressed={mode === "in"}
-              className={`h-10 flex-1 rounded-md text-sm ${mode === "in" ? "bg-elevated text-fg" : "text-muted"}`}
-              onClick={() => setMode("in")}
+          {emailOpen ? (
+            <form
+              className="mt-6 space-y-3 border-t border-border pt-6"
+              onSubmit={(event) => void onEmail(event)}
             >
-              Sign in
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "up"}
-              className={`h-10 flex-1 rounded-md text-sm ${mode === "up" ? "bg-elevated text-fg" : "text-muted"}`}
-              onClick={() => setMode("up")}
-            >
-              Create account
-            </button>
-          </div>
-
-          <form className="space-y-3" onSubmit={(event) => void onEmail(event)}>
-            {mode === "up" && (
+              <p className="text-xs text-muted">
+                For accounts that already have a password. New accounts are made with Google or X.
+              </p>
               <div>
-                <label htmlFor="login-name" className="mb-1 block text-xs text-muted">
-                  Name
+                <label htmlFor="login-email" className="mb-1 block text-xs text-muted">
+                  Email
                 </label>
                 <Input
-                  id="login-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Name"
-                  autoComplete="name"
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@studio.dev"
+                  autoComplete="email"
                 />
               </div>
-            )}
-            <div>
-              <label htmlFor="login-email" className="mb-1 block text-xs text-muted">
-                Email
-              </label>
-              <Input
-                id="login-email"
-                type="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@studio.dev"
-                autoComplete="email"
-              />
-            </div>
-            <div>
-              <label htmlFor="login-password" className="mb-1 block text-xs text-muted">
-                Password{mode === "up" ? " (at least 8 characters)" : ""}
-              </label>
-              <Input
-                id="login-password"
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Password"
-                autoComplete={mode === "up" ? "new-password" : "current-password"}
-              />
-            </div>
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-            <Button type="submit" className="h-11 w-full" disabled={busy}>
-              {busy ? "Working…" : mode === "up" ? "Create account" : "Sign in with email"}
-            </Button>
-          </form>
+              <div>
+                <label htmlFor="login-password" className="mb-1 block text-xs text-muted">
+                  Password
+                </label>
+                <Input
+                  id="login-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                />
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-danger">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" variant="outline" className="h-10 w-full" disabled={busy}>
+                {busy ? "Working…" : "Sign in with email"}
+              </Button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="mt-4 w-full text-center text-xs text-muted underline-offset-2 hover:text-fg hover:underline"
+              onClick={() => setEmailOpen(true)}
+            >
+              Have an Aperture password? Sign in with email
+            </button>
+          )}
 
           <p className="mt-4 text-center text-xs text-subtle">
             New accounts start on Hobby, which is free.{" "}

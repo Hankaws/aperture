@@ -343,26 +343,19 @@ export const githubStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<GithubAccount> => accountGithub(context.userId));
 
+/** Whether this deployment can connect GitHub with GitHub's approval screen, rather than only a pasted token. */
+export const githubConnectAvailable = createServerFn({ method: "GET" }).handler(async (): Promise<boolean> => {
+  const { githubOAuthConfig } = await import("./oauth.server");
+  return githubOAuthConfig() !== null;
+});
+
 export const saveGithubToken = createServerFn({ method: "POST" })
   .validator(githubSaveTokenInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<GithubAccount & { ok: true } | { ok: false; error: string }> => {
-    const token = cleanGithubToken(data.token);
-    if (!token) return { ok: false, error: "That does not look like a GitHub token." };
-    const who = await githubJson("https://api.github.com/user", token);
-    if (who.status === 401) return { ok: false, error: "GitHub rejected that token." };
-    if (who.status !== 200) return { ok: false, error: `GitHub returned ${who.status}.` };
-    const login = String((who.body as { login?: string }).login ?? "");
-    if (!login) return { ok: false, error: "GitHub did not return an account." };
-    const { encryptSecret } = await import("@/lib/security/secrets.server");
-    await ensureSettings(context.userId);
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    await sql`
-      update user_settings
-      set github_token = ${encryptSecret(token)}, github_login = ${login}, updated_at = now()
-      where user_id = ${context.userId}
-    `;
+    const { storeGithubToken } = await import("./token-store.server");
+    const saved = await storeGithubToken(context.userId, data.token);
+    if (!saved.ok) return saved;
     return { ok: true, ...(await accountGithub(context.userId)) };
   });
 
@@ -527,14 +520,8 @@ async function accountGithub(userId: string): Promise<GithubAccount> {
 }
 
 async function ensureSettings(userId: string) {
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  const month = new Date().toISOString().slice(0, 7);
-  await sql`
-    insert into user_settings (user_id, plan, usage_month, model_source)
-    values (${userId}, 'hobby', ${month}, 'hosted')
-    on conflict (user_id) do nothing
-  `;
+  const { ensureSettings: ensure } = await import("./token-store.server");
+  await ensure(userId);
 }
 
 function githubHeaders(token: string | null): Record<string, string> {

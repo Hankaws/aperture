@@ -157,7 +157,7 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" className="flex items-center gap-2 text-sm font-medium">
+              <Link to="/app" className="flex min-h-6 items-center gap-2 text-sm font-medium">
                 <ApertureMark className="size-4" />
                 Aperture
               </Link>
@@ -265,7 +265,7 @@ function Sidebar({
         {!folded && (
           <Link
             to="/app"
-            className="flex min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
+            className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
           >
             <ApertureMark className="size-4 shrink-0" />
             Aperture

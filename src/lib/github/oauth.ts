@@ -1,0 +1,138 @@
+/**
+ * Connect GitHub with GitHub's own approval screen (OAuth, web flow) instead
+ * of a pasted token. Pure, for tests: the routes in `src/routes/api/github/`
+ * read the request, call GitHub and store the token.
+ *
+ * The flow: `/api/github/connect?next=/bot` sets a short-lived cookie with a
+ * random state and where to come back to, and sends the browser to GitHub.
+ * GitHub sends it to `/api/github/callback?code=…&state=…`; the state must
+ * match the cookie (so only the browser that started it can finish it), the
+ * code is traded for a token, and the token is saved on the signed-in
+ * account exactly as a pasted one is. The browser lands back on `next` with
+ * `?github=connected`, `denied` or `failed`.
+ */
+
+/** What the token can do: the same scopes the pasted token asks for. */
+export const GITHUB_OAUTH_SCOPES = "repo workflow";
+export const GITHUB_CONNECT_PATH = "/api/github/connect";
+export const GITHUB_CALLBACK_PATH = "/api/github/callback";
+export const STATE_COOKIE = "aperture_github_oauth";
+/** Ten minutes to approve on GitHub; after that the cookie is gone and the flow starts again. */
+export const STATE_MAX_AGE = 600;
+
+export type ConnectOutcome = "connected" | "denied" | "failed" | "unavailable";
+
+/** GitHub's approval page for this app. */
+export function authorizeUrl(input: {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+}): string {
+  const query = new URLSearchParams({
+    client_id: input.clientId,
+    redirect_uri: input.redirectUri,
+    scope: GITHUB_OAUTH_SCOPES,
+    state: input.state,
+    allow_signup: "true",
+  });
+  return `https://github.com/login/oauth/authorize?${query.toString()}`;
+}
+
+/**
+ * Where to come back to: a path on this site, or `/bot`. A full URL, a
+ * protocol-relative `//host`, a backslash trick or anything that is not a
+ * path is refused, so the flow cannot be used to send someone elsewhere.
+ */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || next.length > 300) return "/bot";
+  if (!next.startsWith("/") || next.startsWith("//") || /[\\\s]/.test(next)) return "/bot";
+  try {
+    const url = new URL(next, "https://aperture.invalid");
+    if (url.origin !== "https://aperture.invalid") return "/bot";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/bot";
+  }
+}
+
+/** `next` with `github=<outcome>` in its query, keeping what was there. */
+export function withOutcome(next: string, outcome: ConnectOutcome): string {
+  const url = new URL(safeNext(next), "https://aperture.invalid");
+  url.searchParams.set("github", outcome);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** The cookie's value: the state and where to come back to. */
+export function stateCookieValue(state: string, next: string): string {
+  return `${state}.${encodeURIComponent(safeNext(next))}`;
+}
+
+/** The state and `next` back from the cookie, or null when it is missing or malformed. */
+export function readStateCookie(
+  value: string | null | undefined,
+): { state: string; next: string } | null {
+  if (!value) return null;
+  const dot = value.indexOf(".");
+  if (dot < 1) return null;
+  const state = value.slice(0, dot);
+  if (!/^[0-9a-f]{32,128}$/.test(state)) return null;
+  let next: string;
+  try {
+    next = decodeURIComponent(value.slice(dot + 1));
+  } catch {
+    return null;
+  }
+  return { state, next: safeNext(next) };
+}
+
+/** One cookie's value from a `Cookie` header. */
+export function cookieFrom(header: string | null | undefined, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+  }
+  return null;
+}
+
+/** Whether the state GitHub sent back is the one this browser started with, compared in constant time. */
+export function stateMatches(expected: string, got: string | null | undefined): boolean {
+  if (!got || got.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ got.charCodeAt(i);
+  return diff === 0;
+}
+
+/** A `Set-Cookie` header for the state cookie; `maxAge` 0 clears it. Scoped to the GitHub routes. */
+export function stateCookieHeader(value: string, maxAge: number, secure: boolean): string {
+  return [
+    `${STATE_COOKIE}=${value}`,
+    "Path=/api/github",
+    `Max-Age=${maxAge}`,
+    "HttpOnly",
+    // Lax: the cookie must come back on GitHub's top-level redirect to the callback.
+    "SameSite=Lax",
+    ...(secure ? ["Secure"] : []),
+  ].join("; ");
+}
+
+/** What the page says for each outcome, once it is back. */
+export function outcomeMessage(
+  outcome: string | null | undefined,
+): { ok: boolean; text: string } | null {
+  if (outcome === "connected") return { ok: true, text: "GitHub connected." };
+  if (outcome === "denied")
+    return { ok: false, text: "GitHub was not connected: the request was cancelled on GitHub." };
+  if (outcome === "failed")
+    return {
+      ok: false,
+      text: "GitHub could not be connected. Try again, or paste a token instead.",
+    };
+  if (outcome === "unavailable")
+    return {
+      ok: false,
+      text: "Connecting with GitHub is not set up on this site. Paste a token instead.",
+    };
+  return null;
+}

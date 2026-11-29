@@ -18,7 +18,7 @@ export function LearnMore({
 }) {
   return (
     <details className={cn("group mt-1.5 text-xs text-subtle", className)}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-accent hover:underline [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-0.5 text-accent hover:underline [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3 transition-transform group-open:rotate-90" aria-hidden />
         {label}
       </summary>

@@ -547,6 +547,10 @@ html[data-theme="light"] {
     font-size: 11px;
     color: var(--color-subtle);
   }
+  /* A 24px hit area for a mouse too (the bar is 24 to 28px tall); touch gets 44px below. */
+  .ide-status :is(button, a) {
+    line-height: 1.5rem;
+  }
 
   @media (min-width: 768px) {
     .ide-status {

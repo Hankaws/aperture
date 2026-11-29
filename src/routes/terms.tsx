@@ -151,10 +151,10 @@ function TermsPage() {
       <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Using Aperture</p>
         <nav className="mt-3 flex flex-wrap gap-4 text-sm">
-          <Link to="/privacy" className="text-muted underline-offset-2 hover:underline hover:text-fg">
+          <Link to="/privacy" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg">
             Privacy
           </Link>
-          <Link to="/security" className="text-muted underline-offset-2 hover:underline hover:text-fg">
+          <Link to="/security" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg">
             Security
           </Link>
           <span className="text-fg">Terms</span>

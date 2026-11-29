@@ -53,6 +53,8 @@ export type PullFacts = {
   body: string;
   /** The repository's default branch, from the page's data; the pull request's base when it says none. */
   defaultBranch: string | null;
+  /** The head commit, from the page's data, when it is there. */
+  headSha: string | null;
 };
 
 function decode(text: string): string {
@@ -108,5 +110,6 @@ export function pullPageFacts(html: string, number: number): PullFacts | null {
     // The summary is escaped twice: once as markdown text, once as an attribute.
     body,
     defaultBranch: branch ?? null,
+    headSha: /"headSha":"([a-f0-9]{40})"/.exec(html)?.[1] ?? null,
   };
 }

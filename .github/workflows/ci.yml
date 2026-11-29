@@ -143,6 +143,9 @@ jobs:
       - name: The bundle catches a broken change and passes a correct one
         run: node packages/agent-check/smoke.mjs packages/agent-check/dist/index.cjs
 
+      - name: Pack the CLI and run it from the tarball
+        run: node packages/agent-check/pack-smoke.mjs
+
       # Aperture's own pull requests are checked by it, run the way users run
       # it: through its action.yml, with the comment on, so the inputs and the
       # comment are tried on every pull request. The tests run in the job

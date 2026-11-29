@@ -143,6 +143,13 @@ export function AgentScoreboardPage() {
 
       <div className="mt-10">
         <Totals />
+        <p className="mx-auto mt-4 max-w-2xl text-center text-sm text-pretty text-muted">
+          Paste any of them into{" "}
+          <Link to="/check" className="text-fg underline underline-offset-2">
+            /check
+          </Link>{" "}
+          to run Aperture&apos;s deterministic checks, including what could not be checked.
+        </p>
       </div>
 
       <h2 className="mt-14 text-lg font-medium tracking-tight">Project by project</h2>

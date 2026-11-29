@@ -156,6 +156,7 @@ test("what is read first: the changed files the diff does not hold, and what des
     "src/tsconfig.json",
     "tsconfig.json",
     ".aperture/checks.json",
+    ".npmrc",
     "pnpm-workspace.yaml",
     "lerna.json",
   ]);
@@ -407,6 +408,7 @@ test("the pull request's page gives its title, author, state and description", (
     state: "merged",
     body: "Fixes #12. 🤖 Generated with [Claude Code](https://claude.com/claude-code)",
     defaultBranch: "trunk",
+    headSha: null,
   });
   // With no repository data the pull request's base is the branch; with neither, none is known.
   assert.equal(
@@ -421,6 +423,11 @@ test("the pull request's page gives its title, author, state and description", (
     null,
   );
   // Another number's page, or a page with no such title, says nothing.
+  assert.equal(
+    pullPageFacts(html.replace("</script>", ',"headSha":"02b2d7bb88951aa75c830b52f1e83f6bb88befc7"</script>'), 42)
+      ?.headSha,
+    "02b2d7bb88951aa75c830b52f1e83f6bb88befc7",
+  );
   assert.equal(pullPageFacts(html, 43), null);
   assert.equal(pullPageFacts("<title>Page not found · GitHub</title>", 42), null);
   assert.equal(

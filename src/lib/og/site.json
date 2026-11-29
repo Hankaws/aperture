@@ -1,4 +1,5 @@
 {
-  "title": "Aperture",
+  "title": "Aperture: checks for AI agents' pull requests",
+  "description": "Paste a public pull request, or add one GitHub Action step. Deterministic checks say what the agent got wrong, and what they could not check.",
   "card": "custom"
 }

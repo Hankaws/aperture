@@ -12,6 +12,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { BrowserTests, CheckRow } from "../../../src/lib/workspace/checks.ts";
+import {
+  addedDependencies,
+  lookupPackages,
+  skipReason,
+  type RegistryFetch,
+} from "../../../src/lib/workspace/package-registry.ts";
+import {
+  applyLookupsToSafety,
+  replaceSafetyRow,
+} from "../../../src/lib/workspace/package-safety.ts";
+import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
@@ -60,7 +71,7 @@ export type Options = {
   baseline: BaselineMode;
   /** Where a cached baseline is written. Ignored when `baseline` is `recompute`. */
   baselineDir: string;
-  /** Keep one comment on the pull request with the result (off unless asked: it is the only thing sent anywhere). */
+  /** Keep one comment on the pull request with the result (off unless asked). */
   comment?: boolean;
   /** The token the comment is posted with: the workflow's own. Also used, read-only, to list other open pull requests in maintainer mode. */
   token?: string;
@@ -77,6 +88,13 @@ export type Options = {
   neighborsUnavailable?: boolean;
   /** Contributing guides and pull request templates, when already read. */
   policies?: Record<string, string>;
+  /**
+   * Look up newly added package names on the public npm registry (on unless
+   * turned off). Only the package name is sent, never the project's code.
+   */
+  checkRegistry?: boolean;
+  /** The fetch used for registry lookups, when one is injected (tests). */
+  registryFetch?: RegistryFetch;
 };
 
 /** The runner can afford a bigger project than a browser tab. */
@@ -238,7 +256,9 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const mode = flag(argv, "mode") ?? input(env, "mode") ?? "default";
   if (mode !== "default" && mode !== "maintainer")
     throw new Error(`mode must be "maintainer" when set, not "${mode}".`);
-  const cwd = resolve(flag(argv, "cwd") ?? input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd());
+  const cwd = resolve(
+    flag(argv, "cwd") ?? input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd(),
+  );
   return {
     cwd,
     base:
@@ -251,13 +271,17 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
     failOn,
     baseline,
-    baselineDir: resolve(flag(argv, "baseline-dir") ?? input(env, "baseline-dir") ?? join(cwd, ".aperture", "check-baseline")),
+    baselineDir: resolve(
+      flag(argv, "baseline-dir") ??
+        input(env, "baseline-dir") ??
+        join(cwd, ".aperture", "check-baseline"),
+    ),
     comment: argv.includes("--comment") || input(env, "comment") === "true",
     token: input(env, "github-token"),
     mode,
+    checkRegistry: !argv.includes("--no-registry") && input(env, "check-registry") !== "false",
   };
 }
-
 
 function peekChecks(cwd: string, base: string): string | undefined {
   try {
@@ -292,12 +316,23 @@ function testsFor(options: Options, rev: string): BrowserTests {
     where: options.testsWhere ?? "on this runner",
   };
   if (head.passed) return { ...done, passed: true, detail: "" };
-  const base = baseFromCacheOrRun(options.baseline, options.baselineDir, rev, options.testScript, () =>
-    runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
+  const base = baseFromCacheOrRun(
+    options.baseline,
+    options.baselineDir,
+    rev,
+    options.testScript,
+    () =>
+      runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
   );
   const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   const note = base.cached ? " Compared with a cached baseline for this base." : "";
-  return { ...done, passed: false, detail: `${head.detail}${note}`, evidence: head.evidence, preexisting };
+  return {
+    ...done,
+    passed: false,
+    detail: `${head.detail}${note}`,
+    evidence: head.evidence,
+    preexisting,
+  };
 }
 
 export function check(options: Options): Result {
@@ -364,6 +399,58 @@ export function check(options: Options): Result {
   };
 }
 
+function safetyInputs(project: ReturnType<typeof loadProject>): {
+  files: Record<string, string>;
+  edits: Array<{ path: string; newText: string; deleted?: boolean }>;
+} {
+  const files = { ...project.before };
+  const edits: Array<{ path: string; newText: string; deleted?: boolean }> = [
+    ...Object.entries(project.changes).map(([path, newText]) => ({ path, newText })),
+    ...project.deleted.map((path) => ({ path, newText: "", deleted: true as const })),
+    ...project.safetyOnly,
+  ];
+  for (const other of project.safetyOnly) files[other.path] = other.oldText;
+  return { files, edits };
+}
+
+function readNpmrc(cwd: string, files: Record<string, string>): string | undefined {
+  if (files[".npmrc"]) return files[".npmrc"];
+  try {
+    return readFileSync(join(cwd, ".npmrc"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The check, then a registry lookup of any newly added package names, unless
+ * that lookup was turned off.
+ */
+export async function checkWithRegistry(options: Options): Promise<Result> {
+  const result = check(options);
+  if (options.checkRegistry === false || result.rows.length === 0) return result;
+  const rev = mergeBase(options.base, options.cwd);
+  const project = loadProject(options.cwd, rev);
+  const { files, edits } = safetyInputs(project);
+  const added = addedDependencies(files, edits);
+  const npmrc = readNpmrc(options.cwd, files);
+  const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
+  if (toCheck.length === 0) return result;
+  const lookups = await lookupPackages(toCheck, { fetch: options.registryFetch });
+  const rows = replaceSafetyRow(
+    result.rows,
+    applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
+  );
+  const decided = verdict(rows);
+  return {
+    rows,
+    meta: result.meta,
+    verdict: decided,
+    exitCode: decided === "red" && options.failOn === "red" ? 1 : 0,
+    text: consoleText(rows, result.meta),
+  };
+}
+
 /** The pull request comment being posted, if one is: the CLI waits for it before it exits. */
 export let pendingComment: Promise<void> | null = null;
 
@@ -391,7 +478,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
       if ("error" in listed) options.neighborsUnavailable = true;
       else options.neighbors = listed.pulls;
     }
-    result = check(options);
+    result = await checkWithRegistry(options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.log(
@@ -411,7 +498,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     }));
     for (const line of workflowCommands(annotations)) console.log(line);
   }
-  const pull = env.GITHUB_ACTIONS ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY) : null;
+  const pull = env.GITHUB_ACTIONS
+    ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY)
+    : null;
   if (env.GITHUB_STEP_SUMMARY) {
     const summary =
       result.rows.length > 0
@@ -422,7 +511,10 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `verdict=${result.verdict}\n`);
   if (options.comment && result.rows.length > 0) {
     if (!pull) console.log("Comment: not posted, this run is not for a pull request.");
-    else if (!options.token) console.log('Comment: not posted, no token. Pass "github-token" (the default is the workflow\'s own).');
+    else if (!options.token)
+      console.log(
+        'Comment: not posted, no token. Pass "github-token" (the default is the workflow\'s own).',
+      );
     else {
       const runUrl =
         env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
@@ -432,7 +524,11 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
         { api: env.GITHUB_API_URL ?? "https://api.github.com", token: options.token, ...pull },
         commentMarkdown(result.rows, result.meta, pull, runUrl),
       ).then((outcome) =>
-        console.log(outcome.ok ? `Comment: ${outcome.action} on #${pull.number}.` : `Comment: ${outcome.note}`),
+        console.log(
+          outcome.ok
+            ? `Comment: ${outcome.action} on #${pull.number}.`
+            : `Comment: ${outcome.note}`,
+        ),
       );
     }
   }

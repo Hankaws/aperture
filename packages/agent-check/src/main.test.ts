@@ -4,7 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { baseFromEvent, check, main, parseOptions, type Options } from "./main.ts";
+import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
+import {
+  baseFromEvent,
+  check,
+  checkWithRegistry,
+  main,
+  parseOptions,
+  type Options,
+} from "./main.ts";
 import { annotationsFor, summaryMarkdown, workflowCommands } from "./report.ts";
 import { testEnv } from "./tests.ts";
 
@@ -484,6 +492,9 @@ test("settings come from flags, then action inputs, then the pull request event"
   const cached = parseOptions(["--baseline", "cache"], { GITHUB_WORKSPACE: "/repo" });
   assert.equal(cached.baseline, "cache");
   assert.equal(cached.baselineDir, join("/repo", ".aperture", "check-baseline"));
+  assert.equal(fromEnv.checkRegistry, true);
+  assert.equal(parseOptions(["--no-registry"], { GITHUB_WORKSPACE: "/repo" }).checkRegistry, false);
+  assert.equal(parseOptions([], { "INPUT_CHECK-REGISTRY": "false" }).checkRegistry, false);
 });
 
 test("on a GitHub runner it prints annotations and writes the summary and the verdict output", async () => {
@@ -587,6 +598,95 @@ test("without maintainer mode the row is absent, and a red check is still red", 
       'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
   });
   const off = check(options(dir));
-  assert.equal(off.rows.some((row) => row.id === "maintainer"), false);
+  assert.equal(
+    off.rows.some((row) => row.id === "maintainer"),
+    false,
+  );
   assert.equal(off.verdict, "red");
+});
+
+test("a package that does not exist on the registry is red, and a failed lookup is not", async () => {
+  const dir = repo(
+    {
+      ...shop,
+      "package.json": JSON.stringify({ name: "shop", private: true, dependencies: { zod: "^3" } }),
+    },
+    {
+      "package.json": JSON.stringify({
+        name: "shop",
+        private: true,
+        dependencies: { zod: "^3", "no-such-pkg-aperture-test": "1.0.0" },
+      }),
+    },
+  );
+  const without = check(options(dir, { checkRegistry: false }));
+  assert.equal(without.rows.find((row) => row.id === "safety")!.status, "warn");
+  const red = await checkWithRegistry(
+    options(dir, {
+      checkRegistry: true,
+      registryFetch: async (url) => {
+        if (url.includes("no-such-pkg-aperture-test"))
+          return { ok: false, status: 404, json: async () => ({}) };
+        return { ok: false, status: 500, json: async () => ({}) };
+      },
+    }),
+  );
+  const safety = red.rows.find((row) => row.id === "safety")!;
+  assert.equal(safety.status, "fail", safety.detail);
+  assert.match(safety.detail, /no-such-pkg-aperture-test does not exist on the npm registry/);
+  assert.equal(red.verdict, "red");
+  resetRegistryCache();
+  const failed = await checkWithRegistry(
+    options(dir, {
+      checkRegistry: true,
+      registryFetch: async () => {
+        throw new Error("network");
+      },
+    }),
+  );
+  const skipped = failed.rows.find((row) => row.id === "safety")!;
+  assert.equal(skipped.status, "skip", skipped.detail);
+  assert.match(skipped.detail, /Couldn't check no-such-pkg-aperture-test on the npm registry/);
+  assert.equal(failed.verdict, "clear");
+  assert.equal(failed.exitCode, 0);
+});
+
+test("maintainer mode and the registry lookup together: both rows stand", async () => {
+  // Earlier tests leave this name cached as a failed lookup.
+  resetRegistryCache();
+  const dir = repo(
+    {
+      ...shop,
+      "package.json": JSON.stringify({ name: "shop", private: true, dependencies: { zod: "^3" } }),
+      ".aperture/checks.json": JSON.stringify({ maintainer: true }),
+    },
+    {
+      "package.json": JSON.stringify({
+        name: "shop",
+        private: true,
+        dependencies: { zod: "^3", "no-such-pkg-aperture-test": "1.0.0" },
+      }),
+      "src/cart.ts":
+        'import { formatPrice } from "./price";\n\nexport const label = formatPrice(200);\n',
+    },
+  );
+  const result = await checkWithRegistry(
+    options(dir, {
+      checkRegistry: true,
+      registryFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+      pull: {
+        repo: "acme/shop",
+        number: 10,
+        title: "Add a package",
+        body: "",
+        author: "copilot-swe-agent[bot]",
+      },
+      neighbors: [],
+    }),
+  );
+  // The lookup replaced Safety (red: the name is not on the registry) and kept the maintainer row.
+  const safetyRow = result.rows.find((row) => row.id === "safety");
+  assert.equal(safetyRow?.status, "fail", safetyRow?.detail);
+  assert.equal(result.rows.find((row) => row.id === "maintainer")?.status, "warn");
+  assert.equal(result.verdict, "red");
 });

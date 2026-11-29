@@ -77,7 +77,7 @@ export function firstReads(diff: DiffFile[]): string[] {
     reads.add(dir ? `${dir}/package.json` : "package.json");
     if (dir) reads.add(`${dir}/tsconfig.json`);
   }
-  for (const path of ["tsconfig.json", CHECKS_PATH, ...WORKSPACE_FILES]) reads.add(path);
+  for (const path of ["tsconfig.json", CHECKS_PATH, ".npmrc", ...WORKSPACE_FILES]) reads.add(path);
   return [...reads];
 }
 
@@ -87,7 +87,7 @@ function describes(path: string): boolean {
     path === "package.json" ||
     path.endsWith("/package.json") ||
     path.endsWith("/tsconfig.json") ||
-    ["tsconfig.json", CHECKS_PATH, ...WORKSPACE_FILES].includes(path)
+    ["tsconfig.json", CHECKS_PATH, ".npmrc", ...WORKSPACE_FILES].includes(path)
   );
 }
 
@@ -213,18 +213,12 @@ const TESTS_HERE =
  * parser reports (it lags behind the language: `catch (e: unknown)`, JSX
  * generics, `let x!: T`, …).
  */
-export function publicRows(input: {
-  diff: DiffFile[];
-  assembled: Assembled;
-  partial?: boolean;
-  parse?: ParseCheck;
-  /** The pull request, when `/check` has read it: used only if maintainer mode is on. */
-  pull?: MaintainerPull;
-  neighbors?: NeighborPull[];
-  neighborsUnavailable?: boolean;
-  policies?: Record<string, string>;
-}): CheckRow[] {
-  const { base, head, known } = input.assembled;
+/** The files and edits /check judges, so the registry lookup can reuse them. */
+export function publicChange(
+  diff: DiffFile[],
+  assembled: Assembled,
+): { files: Record<string, string>; edits: ProposedEdit[] } {
+  const { base, head, known } = assembled;
   const files: Record<string, string> = { ...known, ...base };
   const edits: ProposedEdit[] = [];
   const edit = (
@@ -241,7 +235,7 @@ export function publicRows(input: {
     status: "pending",
     ...(deleted ? { deleted: true } : {}),
   });
-  for (const file of input.diff) {
+  for (const file of diff) {
     if (file.status === "removed") {
       if (base[file.path] !== undefined) edits.push(edit(file.path, base[file.path]!, "", true));
       continue;
@@ -255,6 +249,22 @@ export function publicRows(input: {
     if (was && was !== file.path) files[file.path] = before;
     if (before !== now) edits.push(edit(file.path, before, now));
   }
+  return { files, edits };
+}
+
+export function publicRows(input: {
+  diff: DiffFile[];
+  assembled: Assembled;
+  partial?: boolean;
+  parse?: ParseCheck;
+  /** The pull request, when `/check` has read it: used only if maintainer mode is on. */
+  pull?: MaintainerPull;
+  neighbors?: NeighborPull[];
+  neighborsUnavailable?: boolean;
+  policies?: Record<string, string>;
+}): CheckRow[] {
+  const { base, head, known } = input.assembled;
+  const { files, edits } = publicChange(input.diff, input.assembled);
   if (edits.length === 0) return [];
 
   const monorepo = isMonorepo(known);

@@ -5,35 +5,14 @@
  * may happen: plan allowance, monthly count, and a configured backend. It answers
  * in the agent's own terms, because its reply is what the model reads next.
  */
-import { planById, type PlanId } from "../billing/plans.ts";
 import { effectivePlan, runPeriod, type BillingRow } from "../billing/subscription.ts";
 import { spendOwnerId } from "../auth/visitor.ts";
 import { approvalForRun, clampTimeout, planRun, runnableScripts, SANDBOX_ALLOWED_DOMAINS, sandboxEnv } from "./policy.ts";
+import { checkAllowance, consumeSandboxRun, loadSandboxQuota } from "./quota.ts";
 import { formatOutcome, type RunOutcome, type SandboxRunner } from "./runner.ts";
 import type { WorkspaceFiles } from "../workspace/sync.ts";
 
-export type RunGate = { ok: true; remaining: number } | { ok: false; reason: string };
-
-/** Pure half of the gate, so the counting rules are testable without a database. */
-export function checkAllowance(
-  plan: PlanId,
-  used: number,
-  period: string,
-  thisPeriod = runPeriod(),
-): RunGate {
-  const cap = planById(plan).sandboxRuns;
-  if (cap <= 0) {
-    return { ok: false, reason: "The server sandbox is not on this plan. Tests run free in your browser, or in your own CI with Agent Check." };
-  }
-  const counted = period === thisPeriod ? used : 0;
-  if (counted >= cap) {
-    return {
-      ok: false,
-      reason: `Out of sandbox runs for this month (${cap}). They start again on the 1st, 00:00 UTC. Tests still run free in your browser.`,
-    };
-  }
-  return { ok: true, remaining: cap - counted - 1 };
-}
+export { checkAllowance, type RunGate } from "./quota.ts";
 
 export type RunContext = {
   userId: string;
@@ -78,30 +57,31 @@ export async function runScript(
 
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
+  const query = sql.query.bind(sql);
   // Runs bill the operator: anonymous visitors share one monthly allowance.
   const payer = spendOwnerId(ctx.userId);
-  const rows = await sql<BillingRow & { sandbox_runs_used: number; sandbox_run_period: string }>`
+  const rows = await sql<BillingRow>`
     select plan, billing_subscription_id, billing_status, billing_period_end, billing_cancel_at,
-           billing_past_due_since, sandbox_runs_used, sandbox_run_period
+           billing_past_due_since
     from user_settings where user_id = ${payer}
   `;
-  const row = rows[0];
-  const gate = checkAllowance(effectivePlan(row), row?.sandbox_runs_used ?? 0, row?.sandbox_run_period ?? "");
+  const accountPlan = effectivePlan(rows[0]);
+  const period = runPeriod();
+  const quota = await loadSandboxQuota(query, payer, accountPlan, period);
+  const gate = checkAllowance(accountPlan, quota.used, quota.period, period, quota.seats);
   if (!gate.ok) return { text: gate.reason, passed: false, counted: false, ran: false };
 
-  const period = runPeriod();
   // Count before running: a crash mid-run must not hand out a free retry loop.
-  await sql`
-    insert into user_settings (user_id, sandbox_runs_used, sandbox_run_period)
-    values (${payer}, 1, ${period})
-    on conflict (user_id) do update set
-      sandbox_runs_used = case
-        when user_settings.sandbox_run_period = ${period} then user_settings.sandbox_runs_used + 1
-        else 1
-      end,
-      sandbox_run_period = ${period},
-      updated_at = now()
-  `;
+  // consumeSandboxRun also refuses if a concurrent request took the last slot.
+  const counted = await consumeSandboxRun(query, payer, quota, period);
+  if (!counted) {
+    return {
+      text: `Out of sandbox runs for this month (${quota.cap}). They start again on the 1st, 00:00 UTC. Tests still run free in your browser.`,
+      passed: false,
+      counted: false,
+      ran: false,
+    };
+  }
 
   const outcome: RunOutcome = await ctx.runner.run({
     files: ctx.files,

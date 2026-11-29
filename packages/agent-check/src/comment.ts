@@ -1,9 +1,9 @@
 /**
  * The one comment Agent Check keeps on a pull request, when the workflow
  * turns it on (`comment: true`): found by its marker and updated in place,
- * so a pull request pushed ten times still has one. It is the only thing
- * the action sends anywhere, through GitHub's own API with the workflow's
- * token, and it never fails the run: without `pull-requests: write`, or on a
+ * so a pull request pushed ten times still has one. With `comment: true` it
+ * is posted through GitHub's own API with the workflow's token, and it never
+ * fails the run: without `pull-requests: write`, or on a
  * fork's pull request, it says how to turn it on and the checks stand.
  */
 import { COMMENT_MARKER } from "./report.ts";

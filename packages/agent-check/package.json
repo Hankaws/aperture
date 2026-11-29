@@ -1,0 +1,44 @@
+{
+  "name": "aperture-agent-check",
+  "version": "1.0.0",
+  "description": "Open-source, deterministic checks for AI agents' pull requests.",
+  "license": "MIT",
+  "author": "Hankaws",
+  "type": "module",
+  "bin": {
+    "aperture-agent-check": "dist/index.cjs"
+  },
+  "files": [
+    "dist",
+    "hooks",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hankaws/aperture.git",
+    "directory": "packages/agent-check"
+  },
+  "homepage": "https://github.com/Hankaws/aperture/tree/main/packages/agent-check",
+  "bugs": {
+    "url": "https://github.com/Hankaws/aperture/issues"
+  },
+  "keywords": [
+    "aperture",
+    "agent-check",
+    "github-action",
+    "cli",
+    "typescript",
+    "pull-request"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

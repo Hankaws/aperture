@@ -26,7 +26,7 @@ const CHECKS = [
   ],
   [
     "Tests",
-    "Your own test script, on the runner. A failure the base already had is reported as one, not blamed on the change. Skipping, deleting, narrowing or cutting short the tests is red even when what is left passes.",
+    "Skipping, deleting, narrowing or cutting short the tests is red even when what is left passes. Your own test script also runs on the runner. A failure the base already had is reported as one, not blamed on the change.",
   ],
 ] as const;
 
@@ -41,6 +41,7 @@ const INPUTS: Array<[name: string, fallback: string, what: string]> = [
   ["baseline-dir", ".aperture/check-baseline", "Where the cache is written, when baseline is cache."],
   ["comment", "false", "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write."],
   ["github-token", "the workflow's token", "What the comment is posted with, and what maintainer mode uses to list other open pull requests."],
+  ["check-registry", "true", "Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. false turns it off."],
   ["mode", "off", "maintainer turns on opt-in reviews for possible duplicates, missing AI disclosure, code with no test, and oversized diffs. Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json."],
 ];
 
@@ -69,7 +70,7 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
         Aperture Agent Check
       </h2>
       <p className="mt-3 text-lg text-pretty text-fg">
-        Catches AI agents&apos; mistakes in pull requests, before they merge.
+        Open-source, deterministic checks for AI agents&apos; pull requests, before they merge.
       </p>
       <p className="mt-4 text-pretty text-muted">
         Copilot, Codex, Claude Code, Grok Bot and other agents open pull requests on their own now.
@@ -196,10 +197,12 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
 
       <h3 className="mt-14 text-xl font-medium tracking-tight">What leaves the runner</h3>
       <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
-        The checks run in the step, with no network. The one exception is the comment, when the
-        workflow turns it on: it goes to GitHub&apos;s own API with the workflow&apos;s token, and
-        nowhere else. Leave <span className="font-mono text-xs">comment</span> off and nothing
-        leaves the runner. With tests on, it runs the pull
+        With <span className="font-mono text-xs">check-registry</span> on (the default), the
+        action looks up each newly added package name on the public npm registry. It sends only
+        the package name, never the project&apos;s code. Turn it off with{" "}
+        <span className="font-mono text-xs">check-registry: false</span>. With{" "}
+        <span className="font-mono text-xs">comment</span> on, one comment goes to GitHub&apos;s
+        own API with the workflow&apos;s token, and nowhere else. With tests on, it runs the pull
         request&apos;s code, as any test step does, so use it on{" "}
         <span className="font-mono text-xs">pull_request</span>, never{" "}
         <span className="font-mono text-xs">pull_request_target</span>, where that code would run

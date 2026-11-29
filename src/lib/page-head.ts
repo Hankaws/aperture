@@ -71,9 +71,9 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description: "Aperture's plans. Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture Bot, and a server sandbox for tests that need real Node.",
+    description: "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.",
   },
-  pay: { title: "Checkout", description: "Pay for an Aperture plan through Paddle." },
+  pay: { title: "Checkout", description: "Checkout is not open. Paid plans are not sold yet." },
   privacy: {
     title: "Privacy",
     description: "What leaves your browser when you use Aperture, and what does not.",

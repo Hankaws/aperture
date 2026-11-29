@@ -31,7 +31,7 @@ export function SiteSearch() {
   const items = useMemo(() => {
     const all: Item[] = [
       ...PAGES,
-      ...(showPricing ? [{ label: "Pricing", hint: "Hobby is free and open source. Pro and Team add hosted Agent Check.", to: "/pricing" }] : []),
+      ...(showPricing ? [{ label: "Pricing", hint: "Hobby is free and open source. Pro and Team are coming soon.", to: "/pricing" }] : []),
       { label: "Open the editor", hint: user ? "Go to your project." : "Try the demo. No account needed.", to: "/app" },
     ];
     const needle = q.trim().toLowerCase();

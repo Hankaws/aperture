@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
 import type { BenchResults } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
+import { PRICING_INTRO } from "@/lib/billing/plans";
 import benchData from "@/lib/bench/results.json";
 import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
@@ -41,7 +42,7 @@ const FAQ = [
   },
   {
     q: "Is it paid?",
-    a: "Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture Bot, and a server sandbox for tests that need real Node.",
+    a: PRICING_INTRO,
   },
 ];
 
@@ -142,8 +143,7 @@ export function Landing() {
               Plans
             </h2>
             <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-muted sm:text-xl">
-              Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check /
-              Aperture Bot, and a server sandbox for tests that need real Node.
+              {PRICING_INTRO}
             </p>
             <div className="mt-10">
               <PricingTable />

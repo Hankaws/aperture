@@ -22,7 +22,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **The Agent Check install steps work before the npm release.** The README and Agent Check's README now show how to build the CLI from source and run it with `node`, because `npx aperture-agent-check` returns a 404 until the package is published. The `npx` line stays as the step to use once it is.
+- **The Agent Check install steps work before the npm release.** The README and Agent Check's README now show how to build the CLI from source and run it with `node`, because `npx aperture-agent-check` returns a 404 until the package is published. The `npx` line stays as the step to use once it is ([#300](https://github.com/Hankaws/aperture/pull/300)).
 
 ## 0.39.0 - 2026-11-29
 

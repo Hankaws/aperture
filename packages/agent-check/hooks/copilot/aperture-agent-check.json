@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "npx --yes aperture-agent-check hook --adapter copilot",
+        "timeoutSec": 600
+      }
+    ]
+  }
+}

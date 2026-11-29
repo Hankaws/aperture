@@ -1,0 +1,16 @@
+{
+  "description": "Send the agent back once when Aperture Agent Check is red.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --yes aperture-agent-check hook --adapter codex",
+            "statusMessage": "Aperture Agent Check"
+          }
+        ]
+      }
+    ]
+  }
+}

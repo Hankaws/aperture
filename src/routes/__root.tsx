@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
@@ -10,8 +10,6 @@ import plexSans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400
 import plexSans500 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url";
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
 import { NotFound } from "@/components/site/not-found";
-import { BotBubbles } from "@/components/bot/bot-bubbles";
-import { SummonBot } from "@/components/bot/summon";
 import { PAGES, pageTitle } from "@/lib/page-head";
 
 const APP_NAME = "Aperture";
@@ -44,6 +42,25 @@ function ToastHost() {
       }}
     />
   );
+}
+
+/**
+ * Chat heads and Ctrl/⌘+J load after first paint. They pull in bot chat,
+ * private chat, and markdown preview used by the editor, which the landing
+ * pages do not need in order to paint.
+ */
+function SiteBotChrome() {
+  const [chrome, setChrome] = useState<ReactNode>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void import("@/components/bot/site-bot-chrome").then((m) => {
+      if (!cancelled) setChrome(<m.SiteBotChrome />);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return chrome;
 }
 
 export const Route = createRootRoute({
@@ -106,8 +123,7 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <AuthProvider>
           <Outlet />
-          <BotBubbles />
-          <SummonBot />
+          <SiteBotChrome />
           <ToastHost />
         </AuthProvider>
         <Scripts />

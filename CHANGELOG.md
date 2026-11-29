@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Landing pages no longer download the bot or the preview bridge up front.** Chat heads, the summonable bot, and the zod-backed preview-host installer load after first paint (the preview bridge only if the page is framed). That keeps editor-adjacent chat code and zod out of the first JavaScript the home, /check and /pricing pages need to paint.
+
 - **Pages draw sooner because the stylesheet comes inside the page.** The site's styles are now part of the HTML itself instead of a separate file the browser had to fetch before drawing anything, so the first paint no longer waits on a second request and pages are styled from the first frame ([#299](https://github.com/Hankaws/aperture/pull/299)).
 - **Pages draw sooner because the fonts are served by Aperture itself.** IBM Plex Sans and Mono now come from the site instead of Google Fonts, so the first paint no longer waits on a stylesheet from another server, the body and heading fonts are fetched together with the page, and text shows in a fallback font until they arrive. Only the latin faces the site uses are shipped. Nothing is requested from Google Fonts anymore ([#298](https://github.com/Hankaws/aperture/pull/298)).
 - **Sandbox allowances are 70 runs a month on Pro and 200 per seat on Team, pooled across the org.** Founding prices use the same caps. A Team billing org shares one monthly counter (200 × seats). Until checkout creates orgs and invitations add members, a Team account without an org is one seat (200 runs) on its own counter ([#292](https://github.com/Hankaws/aperture/pull/292)).

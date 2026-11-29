@@ -3,7 +3,9 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Toaster } from "sonner";
-import appCss from "../styles.css?url";
+// A side-effect import, not `?url`, so the stylesheet is route CSS in the Start manifest,
+// which `inlineCss` in vite.config.ts renders as a <style> in the SSR HTML.
+import "../styles.css";
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
 import { NotFound } from "@/components/site/not-found";
 import { BotBubbles } from "@/components/bot/bot-bubbles";
@@ -68,7 +70,6 @@ export const Route = createRootRoute({
       ],
       links: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-        { rel: "stylesheet", href: appCss },
         { rel: "manifest", href: "/__grok/manifest.webmanifest" },
         { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
         {

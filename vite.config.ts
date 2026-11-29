@@ -171,7 +171,11 @@ export default defineConfig(({ command, isPreview }) => ({
     tailwindcss(),
     // Every route is code-split, /app included: the editor is most of the
     // client code, and the landing page must not download it.
-    tanstackStart(),
+    tanstackStart({
+      // The app stylesheet arrives inside the SSR HTML as a <style>, not as a
+      // render-blocking <link>: first paint stops waiting on a second round trip.
+      server: { build: { inlineCss: true } },
+    }),
     ...(command === "build" || isPreview
       ? [
           nitro({

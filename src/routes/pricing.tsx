@@ -43,7 +43,7 @@ function PricingPage() {
             </li>
             <li>
               Tests that need real Node run in your own CI: Agent Check runs them on your GitHub Actions runner.
-              Pro adds a server sandbox for them.
+              Pro adds a server sandbox for them (70 a month). Team shares 200 runs per seat a month across the org.
             </li>
             <li>The public demo plays recorded runs. It calls no model and uses no key.</li>
             <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>

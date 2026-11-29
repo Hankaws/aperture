@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Sandbox allowances are 70 runs a month on Pro and 200 per seat on Team, pooled across the org.** Founding prices use the same caps. A Team billing org shares one monthly counter (200 × seats). Until checkout creates orgs and invitations add members, a Team account without an org is one seat (200 runs) on its own counter ([#292](https://github.com/Hankaws/aperture/pull/292)).
+
 ## 0.39.0 - 2026-11-29
 
 ### Changed

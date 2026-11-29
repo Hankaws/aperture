@@ -73,7 +73,7 @@ export const PLANS: Plan[] = [
     tab: true,
     tabDaily: 250,
     backgroundJobs: 1,
-    sandboxRuns: 300,
+    sandboxRuns: 70,
     acp: true,
     featured: true,
     cta: "Get Pro",
@@ -83,7 +83,7 @@ export const PLANS: Plan[] = [
     features: [
       "Hosted Agent Check / Aperture Bot on your pull requests",
       "A red check blocks the merge; a skipped check never shows as a pass",
-      "Tests that need real Node run in a sandbox (300 a month)",
+      "Tests that need real Node run in a sandbox (70 a month)",
     ],
   },
   {
@@ -97,7 +97,7 @@ export const PLANS: Plan[] = [
     tab: true,
     tabDaily: 600,
     backgroundJobs: 3,
-    sandboxRuns: 1000,
+    sandboxRuns: 200,
     acp: true,
     perSeat: true,
     cta: "Get Team",
@@ -105,7 +105,7 @@ export const PLANS: Plan[] = [
     foundingLimit: 50,
     foundingLockMonths: 12,
     features: [
-      "Sandbox tests (1,000 a month)",
+      "Sandbox tests (200 per seat a month, shared across your team)",
       "Three concurrent background jobs",
       "Org billing for your team",
     ],
@@ -128,6 +128,16 @@ export const PROVIDERS: Array<{
 
 export function planById(id: string): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[0]!;
+}
+
+/**
+ * Monthly sandbox cap for a plan. Pro is a flat 70. Team is 200 per seat,
+ * pooled: an org of N seats shares 200 × N runs, not 200 each.
+ */
+export function sandboxAllowance(plan: Pick<Plan, "sandboxRuns" | "perSeat">, seats = 1): number {
+  if (plan.sandboxRuns <= 0) return 0;
+  const n = Number.isFinite(seats) ? Math.max(1, Math.floor(seats)) : 1;
+  return plan.perSeat ? plan.sandboxRuns * n : plan.sandboxRuns;
 }
 
 /** The unit shown after the dollar amount, e.g. " / mo" or " / seat / mo". */

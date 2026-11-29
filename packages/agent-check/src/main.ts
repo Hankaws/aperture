@@ -40,7 +40,7 @@ import {
   type Meta,
   type PullRef,
 } from "./report.ts";
-import { runTests, runTestsAtBase, type TestRunner } from "./tests.ts";
+import { runTests, runTestsAtBase, TestPlans, type TestPlan, type TestRunner } from "./tests.ts";
 import { fetchOpenPulls, listOpenPulls } from "../../../src/lib/github/open-pulls.ts";
 import {
   maintainerRow,
@@ -58,6 +58,16 @@ export type Options = {
   base: string;
   runTests: boolean;
   testScript: string;
+  /**
+   * A shell command that runs the tests instead of `npm run <testScript>`.
+   * Unset, `.aperture/checks.json` on the base may name one (`tests.command`).
+   */
+  testCommand?: string;
+  /**
+   * The folder the tests run in, relative to `cwd`. Unset, `.aperture/checks.json`
+   * on the base may name one (`tests.directory`), and otherwise `cwd` itself.
+   */
+  testDir?: string;
   timeoutMs: number;
   failOn: "red" | "never";
   /** Where the tests run. Unset, on this machine. */
@@ -242,6 +252,11 @@ function input(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return value === undefined || value.trim() === "" ? undefined : value.trim();
 }
 
+function optional<K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> {
+  const text = value?.trim();
+  return text ? ({ [key]: text } as Record<K, string>) : {};
+}
+
 /** Settings from flags first, then action inputs, then the defaults. */
 export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const failOn = flag(argv, "fail-on") ?? input(env, "fail-on") ?? "red";
@@ -268,6 +283,8 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
       "origin/main",
     runTests: !argv.includes("--no-tests") && testsInput !== "false",
     testScript: flag(argv, "test-script") ?? input(env, "test-script") ?? "test",
+    ...optional("testCommand", flag(argv, "test-command") ?? input(env, "test-command")),
+    ...optional("testDir", flag(argv, "test-dir") ?? input(env, "test-directory")),
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
     failOn,
     baseline,
@@ -299,8 +316,33 @@ export type Result = {
   text: string;
 };
 
-function testsFor(options: Options, rev: string): BrowserTests {
+/**
+ * What runs the tests: the command and folder from the flags or inputs, else
+ * from `.aperture/checks.json` on the base (so a pull request cannot swap the
+ * command for one that always passes), else `npm run <testScript>` in `cwd`.
+ * A `testRunner` (Aperture Bot's sandbox) runs a script only.
+ */
+function testPlan(options: Options, checks: string | undefined): TestPlan {
+  if (options.testRunner) return { script: options.testScript };
+  const fromFile = TestPlans.fromChecks(checks);
+  const command = options.testCommand ?? fromFile.command;
+  const dir = options.testDir ?? fromFile.dir;
+  return {
+    script: command ? "test" : options.testScript,
+    ...(command ? { command } : {}),
+    ...(dir ? { dir } : {}),
+  };
+}
+
+function testsFor(options: Options, rev: string, checks: string | undefined): BrowserTests {
   if (!options.runTests) return { state: "unsupported", reason: "turned off (run-tests: false)." };
+  if (options.testRunner && (options.testCommand || options.testDir)) {
+    return {
+      state: "unsupported",
+      reason: `a test command or folder runs on this machine only, not ${options.testsWhere ?? "in the sandbox"}.`,
+    };
+  }
+  const plan = testPlan(options, checks);
   const head = options.testRunner
     ? options.testRunner(
         options.cwd,
@@ -308,21 +350,21 @@ function testsFor(options: Options, rev: string): BrowserTests {
         options.timeoutMs,
         join(options.cwd, "node_modules"),
       )
-    : runTests(options.cwd, options.testScript, options.timeoutMs);
+    : runTests(options.cwd, plan, options.timeoutMs);
   if (!head.ran) return { state: "unsupported", reason: head.reason };
   const done = {
     state: "done" as const,
-    script: options.testScript,
+    script: plan.script,
     where: options.testsWhere ?? "on this runner",
+    ...(plan.command || plan.dir ? { ran: TestPlans.describe(plan) } : {}),
   };
   if (head.passed) return { ...done, passed: true, detail: "" };
   const base = baseFromCacheOrRun(
     options.baseline,
     options.baselineDir,
     rev,
-    options.testScript,
-    () =>
-      runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
+    TestPlans.key(plan),
+    () => runTestsAtBase(options.cwd, rev, plan, options.timeoutMs, options.testRunner),
   );
   const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   const note = base.cached ? " Compared with a cached baseline for this base." : "";
@@ -365,7 +407,7 @@ export function check(options: Options): Result {
       changes: project.changes,
       deleted: project.deleted,
       tests: code
-        ? testsFor(options, rev)
+        ? testsFor(options, rev, project.before[CHECKS_PATH])
         : { state: "unsupported", reason: "this change touches no code." },
       description: "Pull request",
       tscLimits: RUNNER_TSC_LIMITS,

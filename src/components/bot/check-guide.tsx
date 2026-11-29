@@ -33,6 +33,8 @@ const CHECKS = [
 const INPUTS: Array<[name: string, fallback: string, what: string]> = [
   ["run-tests", "true", "Run npm run <test-script>. Install dependencies in an earlier step."],
   ["test-script", "test", "The package.json script that runs the tests."],
+  ["test-command", "npm run <test-script>", "A shell command that runs the tests instead, such as pnpm -r test for a monorepo. Also tests.command in .aperture/checks.json."],
+  ["test-directory", "the project's folder", "The folder the tests run in, inside the project. Also tests.directory in .aperture/checks.json."],
   ["timeout-minutes", "10", "How long one test run may take."],
   ["fail-on", "red", "red fails the step when a check is red; never only reports."],
   ["base", "the pull request's base", "Branch, tag or commit to compare against."],

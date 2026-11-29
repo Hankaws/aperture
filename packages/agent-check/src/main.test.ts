@@ -461,6 +461,83 @@ test("deleting a test file is red even when what is left passes", () => {
   assert.match(row.detail, /deletes more\.test\.js and its 1 test/);
 });
 
+const monorepo = {
+  "package.json": JSON.stringify({ name: "mono", private: true, workspaces: ["packages/*"] }),
+  "packages/api/package.json": JSON.stringify({
+    name: "api",
+    private: true,
+    scripts: { test: "node test.js" },
+  }),
+  "packages/api/math.js": "exports.add = (a, b) => a + b;\n",
+  "packages/api/test.js":
+    'const assert = require("node:assert");\nconst { add } = require("./math.js");\nassert.equal(add(1, 2), 3);\nconsole.log("ok");\n',
+};
+const breakApi = { "packages/api/math.js": "exports.add = (a, b) => a - b;\n" };
+const testsRow = (result: { rows: Array<{ id: string; status: string; detail: string }> }) =>
+  result.rows.find((row) => row.id === "tests")!;
+
+test("a monorepo with no root test script says how to reach its tests, instead of passing them by", () => {
+  const dir = repo(monorepo, breakApi);
+  const row = testsRow(check(options(dir, { runTests: true })));
+  assert.equal(row.status, "skip");
+  assert.match(
+    row.detail,
+    /package\.json has no "test" script\. This looks like a monorepo: set "test-command"/,
+  );
+});
+
+test("a test command the project sets runs instead of npm test, and catches what it breaks", () => {
+  const command = "npm test --workspaces --if-present";
+  const red = check(options(repo(monorepo, breakApi), { runTests: true, testCommand: command }));
+  assert.equal(red.verdict, "red");
+  assert.match(
+    testsRow(red).detail,
+    /^`npm test --workspaces --if-present` fails on this runner: /,
+  );
+  const fine = repo(monorepo, { "packages/api/math.js": "exports.add = (a, b) => b + a;\n" });
+  const green = testsRow(check(options(fine, { runTests: true, testCommand: command })));
+  assert.equal(green.status, "pass");
+  assert.equal(green.detail, "`npm test --workspaces --if-present` passed on this runner.");
+});
+
+test("a test folder runs npm test there, and the base runs in the same folder", () => {
+  const red = testsRow(
+    check(options(repo(monorepo, breakApi), { runTests: true, testDir: "packages/api" })),
+  );
+  assert.equal(red.status, "fail");
+  assert.match(red.detail, /^npm run test in packages\/api fails on this runner: /);
+  const failing = { ...monorepo, "packages/api/math.js": "exports.add = (a, b) => a * b;\n" };
+  const already = repo(failing, {
+    "packages/api/math.js": "exports.add = (a, b) => a * b; // still\n",
+  });
+  const amber = testsRow(check(options(already, { runTests: true, testDir: "packages/api" })));
+  assert.equal(amber.status, "warn");
+  assert.match(amber.detail, /^Already failing before this change/);
+  // The same for a project in a subfolder (working-directory): its base runs there, not at the root.
+  const nested = testsRow(check(options(join(already, "packages/api"), { runTests: true })));
+  assert.equal(nested.status, "warn");
+  const outside = testsRow(
+    check(options(repo(monorepo, breakApi), { runTests: true, testDir: "../elsewhere" })),
+  );
+  assert.equal(outside.status, "skip");
+  assert.match(outside.detail, /is not inside the project/);
+});
+
+test("the tests settings in .aperture/checks.json come from the base, so a pull request cannot swap them", () => {
+  const settings = JSON.stringify({ tests: { command: "npm test", directory: "packages/api" } });
+  const dir = repo({ ...monorepo, ".aperture/checks.json": settings }, breakApi);
+  const red = check(options(dir, { runTests: true }));
+  assert.equal(testsRow(red).status, "fail");
+  assert.match(testsRow(red).detail, /^`npm test` in packages\/api fails on this runner: /);
+  // No Project checks error for a file that only says how the tests run.
+  assert.notEqual(red.rows.find((row) => row.id === "project")?.status, "fail");
+  const swapped = repo(
+    { ...monorepo, ".aperture/checks.json": settings },
+    { ...breakApi, ".aperture/checks.json": JSON.stringify({ tests: { command: "true" } }) },
+  );
+  assert.equal(testsRow(check(options(swapped, { runTests: true }))).status, "fail");
+});
+
 test("settings come from flags, then action inputs, then the pull request event", () => {
   const event = join(mkdtempSync(join(tmpdir(), "agent-check-event-")), "event.json");
   writeFileSync(event, JSON.stringify({ pull_request: { base: { sha: "abc123" } } }));
@@ -477,6 +554,13 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.equal(fromEnv.runTests, false);
   assert.equal(fromEnv.testScript, "test:unit");
   assert.equal(fromEnv.failOn, "never");
+  assert.equal(fromEnv.testCommand, undefined);
+  const testing = parseOptions(["--test-command", "pnpm -r test"], {
+    "INPUT_TEST-COMMAND": "npm test",
+    "INPUT_TEST-DIRECTORY": "packages/api",
+  });
+  assert.equal(testing.testCommand, "pnpm -r test");
+  assert.equal(testing.testDir, "packages/api");
   const fromFlags = parseOptions(["--base", "origin/dev", "--fail-on", "red"], {
     "INPUT_FAIL-ON": "never",
   });

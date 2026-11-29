@@ -64,6 +64,8 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | ------------------- | ----------------------- | -------------------------------------------- |
 | `run-tests`         | `true`                  | Run `npm run <test-script>`.                 |
 | `test-script`       | `test`                  | The package.json script that runs the tests. |
+| `test-command`      | `npm run <test-script>` | A shell command that runs the tests instead, such as `pnpm -r test` or `npx turbo run test`. |
+| `test-directory`    | the project's folder    | The folder the tests run in, relative to `working-directory`. |
 | `timeout-minutes`   | `10`                    | How long one test run may take.              |
 | `fail-on`           | `red`                   | `never` reports without failing the step.    |
 | `base`              | the pull request's base | Branch, tag or commit to compare against.    |
@@ -74,6 +76,18 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | `github-token`      | the workflow's token    | What the comment is posted with, and what maintainer mode uses to list other open pull requests. |
 | `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 | `mode`              | off                     | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`. |
+
+### Tests in a monorepo, or behind another command
+
+By default the tests are `npm run test` at the project's root. When they are not (a monorepo whose root has no `test` script, or a CI job that runs something else), say what runs them, with the inputs above or in `.aperture/checks.json`:
+
+```json
+{
+  "tests": { "command": "npm test --workspaces --if-present", "directory": "." }
+}
+```
+
+`command` replaces `npm run <test-script>`; `directory` is where it runs, inside the project. The inputs win over the file. The file is read from the base branch, like the project checks, so a pull request cannot swap the command for one that always passes. The base runs the same command when the pull request's tests fail.
 
 Output: `verdict`, `red` or `clear`. Maintainer findings are amber and never change this to `red`.
 

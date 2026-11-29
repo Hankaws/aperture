@@ -75,6 +75,16 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 
 Output: `verdict`, `red` or `clear`.
 
+## On your machine
+
+The same checks run locally, including uncommitted edits:
+
+```bash
+npx aperture-agent-check check --base origin/main
+```
+
+`--json` prints the result as JSON. Exit 0 means clear, 1 means a check is red, 2 means the check could not run. To send Claude Code, Cursor, Codex or Copilot back once when a change is red, copy a config from [`packages/agent-check/hooks`](https://github.com/Hankaws/aperture/tree/main/packages/agent-check/hooks).
+
 ## What leaves the runner
 
 Nothing, unless you turn on `comment`. The checks run in this step: no network, no account. Free. With `comment: true`, the one comment goes to GitHub's own API with the workflow's token, and nowhere else. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.

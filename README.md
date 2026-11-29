@@ -226,6 +226,9 @@ local in-process database (PGlite), so nothing else needs setting up.
   request, an agent's or yours, gets Parses, Imports resolve, Types with
   your installed packages' real types, your own tests, and Safety, with red lines
   on the files it changed. It runs on your runner; nothing leaves it.
+  The same checks run locally with `npx aperture-agent-check check --base origin/main`,
+  and [stop hooks](packages/agent-check/hooks) send Claude Code, Cursor, Codex
+  or Copilot back once when a change is red.
 
 ## Using a real model
 

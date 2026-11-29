@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --yes aperture-agent-check hook --adapter claude"
+          }
+        ]
+      }
+    ]
+  }
+}

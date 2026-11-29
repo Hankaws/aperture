@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **The Agent Check CLI is ready to publish on npm, with stop hooks for Claude Code, Cursor, Codex and Copilot.** `npx aperture-agent-check check --base origin/main` checks the local working tree (commits, staged and unstaged edits, and untracked files) with the same checks as the GitHub Action, exits 1 when a check is red, and prints JSON with `--json`. Copy-paste hook configs in `packages/agent-check/hooks` send the agent back once on red so it can fix the change before it finishes. The package is not published from this pull request: after merge, a tag `agent-check-v1.0.0` and the `NPM_TOKEN` secret start the publish workflow, with provenance.
+
 ## 0.38.0 - 2026-11-29
 
 ### Added

@@ -38,9 +38,9 @@ The `check` command is optional when you already pass flags:
 | `--cwd <dir>` | Project folder (default: the current directory) |
 | `--no-tests` | Skip the project's tests |
 | `--test-script <name>` | `package.json` script that runs the tests (default: `test`) |
-| `--test-command <cmd>` | Shell command that runs the tests instead of `npm run <script>`, e.g. `"pnpm -r test"` |
+| `--test-command <cmd>` | Shell command that runs the tests, e.g. `"pnpm -r test"` (default: detected, see the Action's README) |
 | `--test-dir <dir>` | Folder the tests run in, relative to `--cwd` (default: the project folder) |
-| `--timeout-minutes <n>` | How long one test run may take (default: `10`) |
+| `--timeout-minutes <n>` | How long one test run may take (default: `10`). Not finishing is amber, red only when the base finishes |
 | `--fail-on red\|never` | Exit 1 when a check is red (default: `red`). `never` only reports |
 | `--json` | Print the result as JSON on stdout |
 | `--help` | Print usage |

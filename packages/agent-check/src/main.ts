@@ -41,6 +41,7 @@ import {
   type PullRef,
 } from "./report.ts";
 import { runTests, runTestsAtBase, TestPlans, type TestPlan, type TestRunner } from "./tests.ts";
+import { TestCommands } from "./detect.ts";
 import { fetchOpenPulls, listOpenPulls } from "../../../src/lib/github/open-pulls.ts";
 import {
   maintainerRow,
@@ -316,25 +317,36 @@ export type Result = {
   text: string;
 };
 
+/** Changed files besides JS and TS that a project's own test command is there for. */
+const OTHER_CODE = /\.(py|rs|go|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php)$/;
+
+type Planned = { plan: TestPlan; files: RegExp | null } | { reason: string };
+
 /**
  * What runs the tests: the command and folder from the flags or inputs, else
  * from `.aperture/checks.json` on the base (so a pull request cannot swap the
- * command for one that always passes), else `npm run <testScript>` in `cwd`.
- * A `testRunner` (Aperture Bot's sandbox) runs a script only.
+ * command for one that always passes). Without a command, the one the project
+ * looks like it uses (`TestCommands.detect`), which is `npm run <testScript>`
+ * for a project with that script and npm. A `testRunner` (Aperture Bot's
+ * sandbox) runs the script only. `files` are the changed files besides JS and
+ * TS that make the tests worth running.
  */
-function testPlan(options: Options, checks: string | undefined): TestPlan {
-  if (options.testRunner) return { script: options.testScript };
+function testPlan(options: Options, checks: string | undefined): Planned {
+  if (options.testRunner) return { plan: { script: options.testScript }, files: null };
   const fromFile = TestPlans.fromChecks(checks);
   const command = options.testCommand ?? fromFile.command;
   const dir = options.testDir ?? fromFile.dir;
-  return {
-    script: command ? "test" : options.testScript,
-    ...(command ? { command } : {}),
-    ...(dir ? { dir } : {}),
-  };
+  const at = dir ? { dir } : {};
+  if (command) return { plan: { script: "test", command, ...at }, files: OTHER_CODE };
+  const folder = TestPlans.folder(options.cwd, dir);
+  if ("error" in folder) return { reason: folder.error };
+  const found = TestCommands.detect(folder.path, options.testScript);
+  if (found.kind === "none") return { reason: found.reason };
+  if (found.kind === "npm-script") return { plan: { script: found.script, ...at }, files: null };
+  return { plan: { script: "test", command: found.command, ...at }, files: found.files };
 }
 
-function testsFor(options: Options, rev: string, checks: string | undefined): BrowserTests {
+function testsFor(options: Options, rev: string, planned: Planned): BrowserTests {
   if (!options.runTests) return { state: "unsupported", reason: "turned off (run-tests: false)." };
   if (options.testRunner && (options.testCommand || options.testDir)) {
     return {
@@ -342,7 +354,8 @@ function testsFor(options: Options, rev: string, checks: string | undefined): Br
       reason: `a test command or folder runs on this machine only, not ${options.testsWhere ?? "in the sandbox"}.`,
     };
   }
-  const plan = testPlan(options, checks);
+  if ("reason" in planned) return { state: "unsupported", reason: planned.reason };
+  const { plan } = planned;
   const head = options.testRunner
     ? options.testRunner(
         options.cwd,
@@ -366,8 +379,32 @@ function testsFor(options: Options, rev: string, checks: string | undefined): Br
     TestPlans.key(plan),
     () => runTestsAtBase(options.cwd, rev, plan, options.timeoutMs, options.testRunner),
   );
-  const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   const note = base.cached ? " Compared with a cached baseline for this base." : "";
+  if (head.timedOut) {
+    // A run that did not finish says nothing about the change, unless the base finishes in the same time.
+    const finished = base.run !== null && base.run.ran && !base.run.timedOut;
+    if (finished) {
+      return {
+        ...done,
+        passed: false,
+        detail: `${head.detail.replace(/\.$/, "")}, and the base finished in that time.${note}`,
+        evidence: head.evidence,
+      };
+    }
+    const why =
+      base.run !== null && base.run.ran
+        ? "the base did not finish either"
+        : "the base could not be run to compare";
+    return {
+      ...done,
+      passed: false,
+      detail: `${head.detail.replace(/\.$/, "")}, and ${why}.${note}`,
+      evidence: head.evidence,
+      preexisting: true,
+      timedOut: true,
+    };
+  }
+  const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   return {
     ...done,
     passed: false,
@@ -397,7 +434,12 @@ export function check(options: Options): Result {
     return { rows: [], meta, verdict: "clear", exitCode: 0, text };
   }
   // A change with no code in it (a workflow, a .env, docs) gets Safety; its tests are as they were.
-  const code = Object.keys(project.changes).length + project.deleted.length > 0;
+  // Python, Rust or Go counts when that is what the project's tests run.
+  const planned = options.runTests ? testPlan(options, project.before[CHECKS_PATH]) : null;
+  const testedFiles = planned && "plan" in planned ? planned.files : null;
+  const code =
+    Object.keys(project.changes).length + project.deleted.length > 0 ||
+    (testedFiles !== null && others.some((file) => testedFiles.test(file.path)));
   const rows = shownRows(
     staticChangeChecks({
       tsc: ts,
@@ -407,7 +449,7 @@ export function check(options: Options): Result {
       changes: project.changes,
       deleted: project.deleted,
       tests: code
-        ? testsFor(options, rev, project.before[CHECKS_PATH])
+        ? testsFor(options, rev, planned ?? { reason: "turned off (run-tests: false)." })
         : { state: "unsupported", reason: "this change touches no code." },
       description: "Pull request",
       tscLimits: RUNNER_TSC_LIMITS,

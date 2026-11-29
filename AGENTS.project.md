@@ -887,8 +887,11 @@ Check").
 - **Tests run for real** (`tests.ts`): `npm run <test-script>` in the
   checkout, or the project's `test-command` in its `test-directory` (inputs,
   flags, or `tests` in `.aperture/checks.json` read from the base, so a pull
-  request cannot swap the command). Aperture Bot's `testRunner` still runs a
-  script only. When it fails, the base runs in a `git worktree` that borrows
+  request cannot swap the command). Unset, `detect.ts` picks the command in
+  a fixed order (root script with the package manager, turbo/nx/workspaces,
+  uv/tox/pytest, cargo, go), only with a tool on the runner. A run that times
+  out is amber unless the base finishes in the same limit. Aperture Bot's
+  `testRunner` still runs a script only. When it fails, the base runs in a `git worktree` that borrows
   `node_modules`, and a failure the base shares is amber. That runs the
   pull request's code, so the README says `pull_request`, never
   `pull_request_target`.

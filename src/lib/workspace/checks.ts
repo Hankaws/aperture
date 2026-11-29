@@ -57,6 +57,8 @@ export type BrowserTests =
       script: string;
       /** What ran, when it was not `npm run <script>` in the project's folder: a project's own test command, or another folder. */
       ran?: string;
+      /** With `preexisting`: it hit the time limit and the base did not finish either, so it is not blamed on the change. */
+      timedOut?: boolean;
       passed: boolean;
       /** What failed, one line. */
       detail: string;
@@ -496,7 +498,9 @@ function browserRow(browser: Exclude<BrowserTests, null>): CheckRow {
       // Not "Tests pass": they do not, this change just did not break them.
       label: "Tests",
       status: "warn",
-      detail: `Already failing before this change: ${browser.detail}`,
+      detail: browser.timedOut
+        ? `Timed out ${where}, not blamed on this change: ${browser.detail}`
+        : `Already failing before this change: ${browser.detail}`,
     };
   }
   return {

@@ -82,7 +82,15 @@ export class TestPlans {
 }
 
 export type TestRun =
-  { ran: false; reason: string } | { ran: true; passed: boolean; detail: string; evidence: string };
+  | { ran: false; reason: string }
+  | {
+      ran: true;
+      passed: boolean;
+      detail: string;
+      evidence: string;
+      /** Cut off at the time limit: it did not finish, which is not the same as failing. */
+      timedOut?: boolean;
+    };
 
 const FAILURE_LINE = /(✗|✖|×|\bFAIL\b|^not ok\b|AssertionError|\bError:|failed)/;
 
@@ -195,6 +203,7 @@ export function runTests(cwd: string, plan: TestPlan, timeoutMs: number): TestRu
       passed: false,
       detail: `did not finish in ${Math.round(timeoutMs / 60_000)} minutes.`,
       evidence: `${run.stdout ?? ""}${run.stderr ?? ""}`.split("\n").slice(-60).join("\n"),
+      timedOut: true,
     };
   }
   if (run.error) {

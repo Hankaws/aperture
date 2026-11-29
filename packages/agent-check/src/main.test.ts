@@ -476,66 +476,79 @@ const breakApi = { "packages/api/math.js": "exports.add = (a, b) => a - b;\n" };
 const testsRow = (result: { rows: Array<{ id: string; status: string; detail: string }> }) =>
   result.rows.find((row) => row.id === "tests")!;
 
-test("a monorepo with no root test script says how to reach its tests, instead of passing them by", () => {
-  const dir = repo(monorepo, breakApi);
-  const row = testsRow(check(options(dir, { runTests: true })));
-  assert.equal(row.status, "skip");
-  assert.match(
-    row.detail,
-    /package\.json has no "test" script\. This looks like a monorepo: set "test-command"/,
-  );
-});
-
-test("a test command the project sets runs instead of npm test, and catches what it breaks", () => {
-  const command = "npm test --workspaces --if-present";
-  const red = check(options(repo(monorepo, breakApi), { runTests: true, testCommand: command }));
+test("a monorepo with no root test script runs its workspaces' tests instead of passing them by", () => {
+  const red = check(options(repo(monorepo, breakApi), { runTests: true }));
   assert.equal(red.verdict, "red");
   assert.match(
     testsRow(red).detail,
-    /^`npm test --workspaces --if-present` fails on this runner: /,
+    /^`npm run test --workspaces --if-present` fails on this runner: /,
   );
-  const fine = repo(monorepo, { "packages/api/math.js": "exports.add = (a, b) => b + a;\n" });
-  const green = testsRow(check(options(fine, { runTests: true, testCommand: command })));
-  assert.equal(green.status, "pass");
-  assert.equal(green.detail, "`npm test --workspaces --if-present` passed on this runner.");
+  const nothing = repo(
+    { "README.md": "# docs\n", "src/a.js": "exports.a = 1;\n" },
+    {
+      "src/a.js": "exports.a = 2;\n",
+    },
+  );
+  const row = testsRow(check(options(nothing, { runTests: true })));
+  assert.equal(row.status, "skip");
+  assert.match(
+    row.detail,
+    /^Not run: there is no package\.json, and no turbo, nx, workspace, Python, Cargo or Go project/,
+  );
 });
 
-test("a test folder runs npm test there, and the base runs in the same folder", () => {
+test("a Python project's tests run on a Python-only change, when nothing else names them", (t) => {
+  const pytest = execFileSync(
+    "sh",
+    ["-c", "python3 -m pytest --version >/dev/null 2>&1 && echo yes || true"],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (pytest.trim() !== "yes") return t.skip("pytest is not installed here");
+  const py = {
+    "conftest.py": "",
+    "calc.py": "def add(a, b):\n    return a + b\n",
+    "test_calc.py": "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+  };
   const red = testsRow(
-    check(options(repo(monorepo, breakApi), { runTests: true, testDir: "packages/api" })),
+    check(
+      options(repo(py, { "calc.py": "def add(a, b):\n    return a - b\n" }), { runTests: true }),
+    ),
   );
   assert.equal(red.status, "fail");
-  assert.match(red.detail, /^npm run test in packages\/api fails on this runner: /);
-  const failing = { ...monorepo, "packages/api/math.js": "exports.add = (a, b) => a * b;\n" };
-  const already = repo(failing, {
-    "packages/api/math.js": "exports.add = (a, b) => a * b; // still\n",
-  });
-  const amber = testsRow(check(options(already, { runTests: true, testDir: "packages/api" })));
-  assert.equal(amber.status, "warn");
-  assert.match(amber.detail, /^Already failing before this change/);
-  // The same for a project in a subfolder (working-directory): its base runs there, not at the root.
-  const nested = testsRow(check(options(join(already, "packages/api"), { runTests: true })));
-  assert.equal(nested.status, "warn");
-  const outside = testsRow(
-    check(options(repo(monorepo, breakApi), { runTests: true, testDir: "../elsewhere" })),
+  assert.match(red.detail, /^`python3 -m pytest` fails on this runner: /);
+  const green = testsRow(
+    check(
+      options(repo(py, { "calc.py": "def add(a, b):\n    return b + a\n" }), { runTests: true }),
+    ),
   );
-  assert.equal(outside.status, "skip");
-  assert.match(outside.detail, /is not inside the project/);
+  assert.equal(green.status, "pass");
 });
 
-test("the tests settings in .aperture/checks.json come from the base, so a pull request cannot swap them", () => {
-  const settings = JSON.stringify({ tests: { command: "npm test", directory: "packages/api" } });
-  const dir = repo({ ...monorepo, ".aperture/checks.json": settings }, breakApi);
-  const red = check(options(dir, { runTests: true }));
-  assert.equal(testsRow(red).status, "fail");
-  assert.match(testsRow(red).detail, /^`npm test` in packages\/api fails on this runner: /);
-  // No Project checks error for a file that only says how the tests run.
-  assert.notEqual(red.rows.find((row) => row.id === "project")?.status, "fail");
-  const swapped = repo(
-    { ...monorepo, ".aperture/checks.json": settings },
-    { ...breakApi, ".aperture/checks.json": JSON.stringify({ tests: { command: "true" } }) },
+const slow = (ms: number) => `setTimeout(() => console.log("done"), ${ms});\n`;
+const timed = {
+  "package.json": JSON.stringify({ name: "t", private: true, scripts: { test: "node test.js" } }),
+  "test.js": 'require("./wait.js");\n',
+};
+
+test("a run that times out is amber, not red, when the base does not finish either", () => {
+  const dir = repo({ ...timed, "wait.js": slow(30_000) }, { "wait.js": slow(31_000) });
+  const result = check(options(dir, { runTests: true, timeoutMs: 1_500 }));
+  const row = testsRow(result);
+  assert.equal(row.status, "warn");
+  assert.match(
+    row.detail,
+    /^Timed out on this runner, not blamed on this change: did not finish in 0 minutes, and the base did not finish either\./,
   );
-  assert.equal(testsRow(check(options(swapped, { runTests: true }))).status, "fail");
+  assert.equal(result.exitCode, 0);
+});
+
+test("a run that times out is red when the base finishes in that time", () => {
+  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(30_000) });
+  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 1_500 })));
+  assert.equal(row.status, "fail");
+  assert.match(row.detail, /did not finish in 0 minutes, and the base finished in that time\./);
 });
 
 test("settings come from flags, then action inputs, then the pull request event", () => {

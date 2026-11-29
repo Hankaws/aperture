@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { clearGithubAccount, githubStatus, saveGithubToken, type GithubAccount } from "@/lib/github/api";
 import { clearGithubToken } from "@/lib/github/roundtrip";
+import { ConnectWithGithub } from "./github-connect";
+import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 
 /** GitHub's new-token form with the scopes this card asks for already ticked. */
 const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Aperture";
@@ -21,6 +23,13 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
   // account shown as "Not connected" invites pasting over a working token.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // With GitHub's approval screen on offer, the token box waits behind "Or paste a token".
+  const canConnect = useGithubConnectAvailable();
+  const [showToken, setShowToken] = useState(false);
+  // Back from GitHub on the page that asked: the Bot page, or Settings on its own tab.
+  const [here, setHere] = useState("/bot");
+  useEffect(() => setHere(`${window.location.pathname}${window.location.search}`), []);
+  useGithubOutcome(() => setAttempt((n) => n + 1));
 
   useEffect(() => {
     let cancel = false;
@@ -111,6 +120,21 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
             Disconnect
           </Button>
         </div>
+      ) : canConnect && !showToken ? (
+        <div className="mt-4">
+          <ConnectWithGithub next={here} />
+          <p className="mt-2 max-w-xl text-xs text-pretty text-subtle">
+            GitHub asks you to approve access to your repositories and workflows, then sends you back here. The token
+            it gives is saved on this account, encrypted.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowToken(true)}
+            className="mt-1 inline-flex min-h-6 items-center text-xs text-muted underline-offset-2 hover:text-fg hover:underline"
+          >
+            Or paste a token
+          </button>
+        </div>
       ) : (
         <form
           className="mt-4 flex flex-col gap-2 sm:flex-row"
@@ -133,7 +157,7 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
           </Button>
         </form>
       )}
-      {account && !account.connected && (
+      {account && !account.connected && (!canConnect || showToken) && (
         <div className="mt-2">
           <p className="text-xs text-subtle">
             No token yet?{" "}

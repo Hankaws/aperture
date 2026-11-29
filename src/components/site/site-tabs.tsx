@@ -24,11 +24,11 @@ const ITEMS: Item[] = [
 ];
 
 export function SiteLinks() {
-  const base = "shrink-0 text-sm text-muted hover:text-fg";
+  const base = "inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center text-sm text-muted hover:text-fg";
   return (
     <nav className="hidden min-w-0 flex-1 items-center gap-5 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Sections">
       {ITEMS.filter((item) => !item.menu).map((item) => {
-        const className = item.wide ? `${base} hidden xl:inline` : base;
+        const className = item.wide ? `${base} hidden xl:inline-flex` : base;
         return item.to ? (
           <Link key={item.label} to={item.to} className={className}>
             {item.label}

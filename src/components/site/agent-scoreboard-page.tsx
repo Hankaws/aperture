@@ -168,7 +168,7 @@ export function AgentScoreboardPage() {
                 href={`https://github.com/${repo}`}
                 target="_blank"
                 rel="noreferrer"
-                className="hover:underline"
+                className="inline-flex min-h-6 items-center hover:underline"
               >
                 {repo}
               </a>

@@ -12,11 +12,11 @@ function SecurityPage() {
       <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Trust boundaries</p>
         <nav className="mt-3 flex flex-wrap gap-4 text-sm">
-          <Link to="/privacy" className="text-muted underline-offset-2 hover:text-fg hover:underline">
+          <Link to="/privacy" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:text-fg hover:underline">
             Privacy
           </Link>
           <span className="text-fg">Security</span>
-          <Link to="/terms" className="text-muted underline-offset-2 hover:text-fg hover:underline">
+          <Link to="/terms" className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:text-fg hover:underline">
             Terms
           </Link>
         </nav>

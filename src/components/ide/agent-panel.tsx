@@ -10,6 +10,7 @@ import { useAttachedImages } from "./use-attached-images";
 import { ArrowUp, Check, RotateCcw, FileDiff, FileSearch, FlaskConical, History, LayoutGrid, ListTodo, MessageSquare, MousePointer2, Play, ScrollText, Search, Sparkles, Square, Trash2, Undo2, Wrench, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { FirstRunGuide } from "./first-run-guide";
 import { ApertureMark } from "./logo";
 import { PlanCard } from "./plan-card";
 import { SlashPopover } from "./slash-popover";
@@ -1001,13 +1002,17 @@ function EmptyComposer({
   suggestions,
   onPick,
   planFirst,
+  replay,
 }: {
   suggestions: string[];
   onPick: (s: string) => void;
   planFirst: boolean;
+  replay: boolean;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col justify-end gap-3 py-2">
+    // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
+    <div className="flex min-h-full flex-col justify-end gap-3 py-2">
+      <FirstRunGuide replay={replay} />
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">
@@ -1306,7 +1311,7 @@ function MessageList({
       }}
     >
       {messages.length === 0 ? (
-        <EmptyComposer suggestions={suggestions} onPick={onPick} planFirst={planFirst} />
+        <EmptyComposer suggestions={suggestions} onPick={onPick} planFirst={planFirst} replay={replay} />
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (

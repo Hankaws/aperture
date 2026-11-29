@@ -215,6 +215,35 @@ try {
     }
   }
 
+  // The signed-out demo on the live site's host: a red check is a hard stop, with Send back and no Apply anyway.
+  {
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await page.getByText("Make listTasks return a number", { exact: true }).first().click();
+    const build = page.locator("button:visible", { hasText: /^Build it$/ });
+    const planned = await build.first().waitFor({ timeout: 60_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (planned) await build.last().click();
+    const held = await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
+    check(held, "signed out, the demo's red change is held back");
+    check(
+      held &&
+        (await page.locator('[data-apply="anyway"]').count()) === 0 &&
+        (await page.getByRole("button", { name: /^Apply anyway/ }).count()) === 0,
+      "signed out, a red check offers no Apply anyway",
+    );
+    check(
+      held && (await page.getByRole("button", { name: "Send back" }).first().isVisible()),
+      "signed out, Send back is the way on from a red check",
+    );
+    clean(errors, "signed-out demo");
+    await context.close();
+  }
+
   // 2. On the live site's host: sign up, Composer plays a recording, a paid plan is refused, the project is saved.
   {
     const context = await profile(browser, { demoHost: true });

@@ -17,6 +17,8 @@ import { ghostText } from "@/lib/editor/ghost-text";
 import { workspaceComplete } from "@/lib/editor/workspace-complete";
 import { toast } from "sonner";
 import { applyHeldBecause } from "@/lib/workspace/checks";
+import { ApplyOverride } from "@/lib/workspace/apply-override";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { collectMarks, lineMarkEffect, lineMarkExtension, placeMark, shownMarks } from "@/lib/editor/marks";
 import { firstHunkPos, pendingDiff } from "@/lib/editor/pending-diff";
 import { gotoImport } from "@/lib/editor/goto-import";
@@ -221,6 +223,8 @@ export function CodePane() {
   const writeFileRef = useRef(useWorkspace.getState().writeFile);
   const setSelectionRef = useRef(useWorkspace.getState().setSelection);
   const applyRef = useRef(useWorkspace.getState().applyEdit);
+  const overrideRef = useRef(false);
+  const user = useCurrentUser();
   const rejectRef = useRef(useWorkspace.getState().rejectEdit);
   const langConf = useRef(new Compartment()).current;
   const listenerConf = useRef(new Compartment()).current;
@@ -268,6 +272,7 @@ export function CodePane() {
   writeFileRef.current = writeFile;
   setSelectionRef.current = setSelection;
   applyRef.current = applyEdit;
+  overrideRef.current = ApplyOverride.offered(user);
   rejectRef.current = rejectEdit;
   pendingRef.current = pendingEdit;
   const lintMarks = useMemo(() => {
@@ -526,7 +531,11 @@ export function CodePane() {
       effects: diffConf.reconfigure(
         pendingDiff(pendingEdit, {
           apply: (edit) => {
-            const held = applyHeldBecause(useIdeUi.getState().checkHint?.state, useWorkspace.getState().agentRunning);
+            const held = applyHeldBecause(
+              useIdeUi.getState().checkHint?.state,
+              useWorkspace.getState().agentRunning,
+              overrideRef.current,
+            );
             if (held) {
               toast(held);
               return;

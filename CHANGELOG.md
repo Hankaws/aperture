@@ -10,6 +10,11 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Plans, prices and checkout wording on the pricing page.** Hobby stays free ($0 / mo). Pro is $12 / mo (founding price $9 / mo for the first 50 customers, locked for 12 months) and Team is $29 / seat / mo (founding price $19 / seat / mo for the first 50 customers, locked for 12 months). Pro and Team add hosted Agent Check / Aperture Bot and a server sandbox; their buttons say "Checkout opening soon" until an https checkout URL is set in `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM` (`src/lib/billing/checkout-urls.ts`), at which point the button becomes a link to it. There is no live checkout yet, and no GitHub Sponsors link ([#289](https://github.com/Hankaws/aperture/pull/289)).
+- **The one-line pitch is now "Open-source, deterministic checks for AI agents' pull requests."** It opens the README, the landing page, the tab title and the share-card description, and Agent Check's README and marketplace line. The landing page points first at `/check` and adding one GitHub Action step, then the editor. `/check` and the empty Composer say what could not be checked, and the Tests bullet in Agent Check leads with a change that weakens the tests ([#288](https://github.com/Hankaws/aperture/pull/288)).
+
+### Fixed
+
+- **The shared Grok live-preview sign-in secret is no longer in the source.** "Sign in with Grok" in the App Builder preview now reads `GROK_PREVIEW_CLIENT_SECRET` from the environment. If that is unset, preview sign-in stays off; production still uses the per-app `GROK_AUTH_*` values the host injects ([#286](https://github.com/Hankaws/aperture/pull/286)).
 
 ## 0.38.0 - 2026-11-29
 

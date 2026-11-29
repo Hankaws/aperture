@@ -1,13 +1,13 @@
 # Aperture Agent Check
 
-**Catches AI agents' mistakes in pull requests, before they merge.**
+**Open-source, deterministic checks for AI agents' pull requests, before they merge.**
 
 Copilot, Codex, Claude Code, Grok Bot and other agents now open pull requests on their own. Aperture Agent Check runs on every one of them, and on yours, and answers with the checks the [Aperture](https://aperturesais.grok.me) editor runs on every staged change:
 
 - **Parses**: every changed file parses.
 - **Imports resolve**: `import`, `export … from` and `require()` point at files that exist and packages in `package.json`, including in files that imported something the change deleted.
 - **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
-- **Tests**: the project's own test script on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change. A change that skips, deletes, narrows or cuts short the tests is red even when what is left passes.
+- **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change.
 - **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. Amber, to look at and not held, for a new dependency, one installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
 - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept.
 

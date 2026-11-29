@@ -26,8 +26,9 @@ function CheckPage() {
             What did the agent get wrong?
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-pretty text-muted">
-            Paste any public GitHub pull request. Aperture reads it and checks its imports, keys,
-            switched-off tests and the project&apos;s own rules. No sign-in, nothing to install.
+            Paste any public pull request. Deterministic checks say what the agent got wrong,
+            including tests weakened to get a pass, and what could not be checked. No sign-in,
+            nothing to install.
           </p>
         </div>
         <div className="mt-8">

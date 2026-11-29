@@ -1,9 +1,9 @@
 # Aperture
 
-An AI code editor that checks its own work. Composer plans a change and
-stages it as a diff. Every staged change is then checked before you apply it:
-it parses, its imports resolve, the TypeScript compiler passes, the page
-renders, and the tests pass. The tests run in your browser tab, free, in about a second.
+Open-source, deterministic checks for AI agents' pull requests. Paste a
+public pull request, add one GitHub Action step, or use the editor. It
+says what the agent got wrong, including a change that weakens the tests,
+and what it could not check.
 
 ![Aperture demo, 25 seconds. It opens on "Every change, checked before you apply it." and then walks through four steps in the editor. 01 Plan: Composer reads your code and posts a plan, and nothing is written yet. 02 Check: five checks run on the staged edit (parses, imports, types, preview, tests). 03 Tests: a test that was already failing before the edit is marked as such, not blamed on it. 04 Apply: nothing touches your files until you apply it.](docs/demo.gif)
 
@@ -245,6 +245,7 @@ environment settings, never in a committed file.
 | `APERTURE_SECRETS_KEY` | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database |
 | `APERTURE_SECRETS_KEY_PREVIOUS` | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key |
 | `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | "Sign in with Grok". Only apps hosted by Grok App Builder have these; email and password sign-in works without them |
+| `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET` | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
 | `APERTURE_LOCAL_ENDPOINTS` | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine |
 | `APERTURE_SANDBOX=vercel-oidc` | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel |

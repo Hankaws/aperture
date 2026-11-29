@@ -129,8 +129,7 @@ test("nothing to run says why, and never passes", () => {
   });
 });
 
-test("a tool counts as here when PATH has it as a program, without running it", (t) => {
-  if (process.platform === "win32") return t.skip("POSIX permissions");
+test("a tool counts as here when PATH has it as a program, without running it", () => {
   const bin = project({ "fake-go": "#!/bin/sh\nexit 1\n", "not-a-program": "" });
   chmodSync(join(bin, "fake-go"), 0o755);
   const path = process.env.PATH;

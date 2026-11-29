@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
 import {
@@ -497,33 +497,34 @@ test("a monorepo with no root test script runs its workspaces' tests instead of 
   );
 });
 
-test("a Python project's tests run on a Python-only change, when nothing else names them", (t) => {
-  const pytest = execFileSync(
-    "sh",
-    ["-c", "python3 -m pytest --version >/dev/null 2>&1 && echo yes || true"],
-    {
-      encoding: "utf8",
-    },
+test("a Python project's tests run on a Python-only change, when nothing else names them", () => {
+  // A stand-in tox on PATH, so this runs the same with or without Python here: it fails when calc.py subtracts.
+  const bin = mkdtempSync(join(tmpdir(), "agent-check-bin-"));
+  writeFileSync(
+    join(bin, "tox"),
+    '#!/bin/sh\nif grep -q "a - b" calc.py; then echo "FAIL test_add"; exit 1; fi\necho passed\n',
   );
-  if (pytest.trim() !== "yes") return t.skip("pytest is not installed here");
-  const py = {
-    "conftest.py": "",
-    "calc.py": "def add(a, b):\n    return a + b\n",
-    "test_calc.py": "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n",
-  };
-  const red = testsRow(
-    check(
-      options(repo(py, { "calc.py": "def add(a, b):\n    return a - b\n" }), { runTests: true }),
-    ),
-  );
-  assert.equal(red.status, "fail");
-  assert.match(red.detail, /^`python3 -m pytest` fails on this runner: /);
-  const green = testsRow(
-    check(
-      options(repo(py, { "calc.py": "def add(a, b):\n    return b + a\n" }), { runTests: true }),
-    ),
-  );
-  assert.equal(green.status, "pass");
+  chmodSync(join(bin, "tox"), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${path ?? ""}`;
+  try {
+    const py = { "tox.ini": "[tox]\n", "calc.py": "def add(a, b):\n    return a + b\n" };
+    const red = testsRow(
+      check(
+        options(repo(py, { "calc.py": "def add(a, b):\n    return a - b\n" }), { runTests: true }),
+      ),
+    );
+    assert.equal(red.status, "fail");
+    assert.match(red.detail, /^`tox` fails on this runner: FAIL test_add/);
+    const green = testsRow(
+      check(
+        options(repo(py, { "calc.py": "def add(a, b):\n    return b + a\n" }), { runTests: true }),
+      ),
+    );
+    assert.equal(green.status, "pass");
+  } finally {
+    process.env.PATH = path;
+  }
 });
 
 const slow = (ms: number) => `setTimeout(() => console.log("done"), ${ms});\n`;

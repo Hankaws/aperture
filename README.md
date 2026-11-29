@@ -238,6 +238,8 @@ local in-process database (PGlite), so nothing else needs setting up.
 
 Leave out `APERTURE_MODEL=replay`. Sign in and add your own key under **Settings → Models**.
 
+New accounts are made only with "Continue with Google" or "Continue with X", which need the `GROK_AUTH_*` variables that Grok App Builder provides. Self-hosted sign-up isn't available yet: on your own server, only accounts that already have a password can sign in.
+
 ## Configuration
 
 Everything is optional for local use. Set these in your shell or your host's

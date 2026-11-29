@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -31,7 +32,7 @@ async function site(options: { mail?: boolean } = {}) {
   const transport: MailTransport = { name: "outbox", send: async (m) => void outbox.push(m) };
   const auth = betterAuth({
     baseURL: BASE,
-    secret: "test-secret-test-secret-test-secret-123",
+    secret: randomBytes(32).toString("hex"),
     database: { dialect: pgliteDialect(() => pg), type: "postgres" },
     emailAndPassword: { enabled: true, autoSignIn: false },
     rateLimit: { enabled: false },

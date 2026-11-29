@@ -1,5 +1,3 @@
-import { acpAgentNames } from "../acp/kinds.ts";
-
 export type PlanId = "hobby" | "pro" | "team";
 export type ProviderId = "grok" | "openai" | "anthropic" | "gemini" | "deepseek";
 /** `local`: a model on the person's own machine, called from their browser (see agent/local-model.ts). */
@@ -22,13 +20,22 @@ export type Plan = {
   featured?: boolean;
   cta: string;
   features: string[];
+  /** When true, the list price is per seat. */
+  perSeat?: boolean;
+  /**
+   * Founding price for the first `foundingLimit` customers, locked for
+   * `foundingLockMonths`. The list price remains `monthly`.
+   */
+  foundingMonthly?: number;
+  foundingLimit?: number;
+  foundingLockMonths?: number;
 };
 
 export const PLANS: Plan[] = [
   {
     id: "hobby",
     name: "Hobby",
-    blurb: "The editor and agents, on your own key.",
+    blurb: "You bring your own model key.",
     monthly: 0,
     yearlyMonthly: 0,
     hostedTurns: 50,
@@ -43,58 +50,64 @@ export const PLANS: Plan[] = [
     acp: true,
     cta: "Start free",
     features: [
-      "Composer, Chat, and Inline — not gated",
+      "Composer, Chat, and Inline, not gated",
       "Plan before the first diff",
       "One send = one call on your key",
       "Up to five bring-your-own keys",
-      "Tab ghost-text — fast model, on your key",
       "Tests run free in your browser",
+      "Agent Check in your own GitHub Actions",
+      "MCP check_change for your own agent",
       "One background job",
-      `ACP: ${acpAgentNames()} in the same diffs`,
-      "Session cap on by default",
       "Download a zip of the project",
     ],
   },
   {
     id: "pro",
     name: "Pro",
-    blurb: "Everything in Hobby, and a server sandbox for tests that need real Node.",
-    monthly: 20,
-    yearlyMonthly: 16,
+    blurb: "Everything in Hobby, and:",
+    monthly: 12,
+    // No yearly price is published yet; keep the field for existing billing code.
+    yearlyMonthly: 12,
     hostedTurns: 500,
     byokSlots: 5,
     tab: true,
     tabDaily: 250,
     backgroundJobs: 1,
-    // Sized so a month of the longest runs still costs less than the price (plans/020).
-    sandboxRuns: 300,
+    sandboxRuns: 70,
     acp: true,
     featured: true,
     cta: "Get Pro",
+    foundingMonthly: 9,
+    foundingLimit: 50,
+    foundingLockMonths: 12,
     features: [
-      "Unlimited Composer on your GPT, Claude, Gemini, DeepSeek, Grok keys",
-      "You pick the model. No Auto",
-      "Tests that need real Node run in a sandbox (300 a month)",
+      "Hosted Agent Check / Aperture Bot on your pull requests",
+      "A red check blocks the merge; a skipped check never shows as a pass",
+      "Tests that need real Node run in a sandbox (70 a month)",
     ],
   },
   {
     id: "team",
     name: "Team",
-    blurb: "Headroom for people who live in the agent.",
-    monthly: 40,
-    yearlyMonthly: 32,
+    blurb: "Everything in Pro, and:",
+    monthly: 29,
+    yearlyMonthly: 29,
     hostedTurns: 2000,
     byokSlots: 5,
     tab: true,
     tabDaily: 600,
     backgroundJobs: 3,
-    sandboxRuns: 1000,
+    sandboxRuns: 200,
     acp: true,
+    perSeat: true,
     cta: "Get Team",
+    foundingMonthly: 19,
+    foundingLimit: 50,
+    foundingLockMonths: 12,
     features: [
-      "Everything in Pro",
-      "Tests that need real Node run in a sandbox (1,000 a month)",
+      "Sandbox tests (200 per seat a month, shared across your team)",
       "Three concurrent background jobs",
+      "Org billing for your team",
     ],
   },
 ];
@@ -115,6 +128,30 @@ export const PROVIDERS: Array<{
 
 export function planById(id: string): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[0]!;
+}
+
+/**
+ * Monthly sandbox cap for a plan. Pro is a flat 70. Team is 200 per seat,
+ * pooled: an org of N seats shares 200 × N runs, not 200 each.
+ */
+export function sandboxAllowance(plan: Pick<Plan, "sandboxRuns" | "perSeat">, seats = 1): number {
+  if (plan.sandboxRuns <= 0) return 0;
+  const n = Number.isFinite(seats) ? Math.max(1, Math.floor(seats)) : 1;
+  return plan.perSeat ? plan.sandboxRuns * n : plan.sandboxRuns;
+}
+
+/** The unit shown after the dollar amount, e.g. " / mo" or " / seat / mo". */
+export function planPriceUnit(plan: Pick<Plan, "perSeat">): string {
+  return plan.perSeat ? " / seat / mo" : " / mo";
+}
+
+/**
+ * The founding-price sentence on a paid card, or null when the plan has none.
+ * Wording matches the published pricing copy.
+ */
+export function foundingPriceNote(plan: Pick<Plan, "foundingMonthly" | "foundingLimit" | "foundingLockMonths" | "perSeat">): string | null {
+  if (!plan.foundingMonthly || !plan.foundingLimit || !plan.foundingLockMonths) return null;
+  return `Founding price $${plan.foundingMonthly}${planPriceUnit(plan)} for the first ${plan.foundingLimit} customers, locked for ${plan.foundingLockMonths} months.`;
 }
 
 export function isProvider(value: string): value is ProviderId {

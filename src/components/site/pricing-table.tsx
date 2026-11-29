@@ -1,17 +1,19 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { PLANS, planAvailable, type PlanId } from "@/lib/billing/plans";
-import { billingOpen, changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
+import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
+import { foundingPriceNote, PLANS, planPriceUnit, type Plan, type PlanId } from "@/lib/billing/plans";
+import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
 
 type Period = "monthly" | "yearly";
 type Quote = { plan: "pro" | "team"; period: Period; action: "charge" | "credit"; amount: string; currency: string };
+type PaidPlanId = "pro" | "team";
 
 /** Paddle's amount, in the currency's minor units ("1850" USD), as the person reads it ("$18.50"). */
 function money(amount: string, currency: string): string {
@@ -20,41 +22,26 @@ function money(amount: string, currency: string): string {
   return format.format(Number(amount) / 10 ** digits);
 }
 
+function isPaidPlan(id: PlanId): id is PaidPlanId {
+  return id === "pro" || id === "team";
+}
+
 export function PricingTable({
   currentPlan,
-  checkoutOpen,
   billing,
 }: {
   currentPlan?: PlanId;
+  /** Kept so callers can still pass the account's checkout flag; public CTAs use PLAN_CHECKOUT_URLS. */
   checkoutOpen?: boolean;
   /** The account's subscription: with one, a paid plan is switched to, not bought again. */
   billing?: BillingView | null;
 }) {
-  const [yearly, setYearly] = useState(true);
   const [busy, setBusy] = useState<PlanId | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const subscribed = Boolean(billing && billing.status !== "ended");
-  const period: Period = yearly ? "yearly" : "monthly";
-  // Signed out there is no account to say whether paid plans are on sale: ask.
-  const [asked, setAsked] = useState<boolean | null>(null);
+  const period: Period = billing?.period === "yearly" ? "yearly" : "monthly";
   const { user, isPending } = useCurrentUserState();
   const navigate = useNavigate();
-  const open = checkoutOpen ?? asked ?? false;
-
-  useEffect(() => {
-    if (checkoutOpen !== undefined) return;
-    let cancel = false;
-    billingOpen()
-      .then((next) => {
-        if (!cancel) setAsked(next);
-      })
-      .catch(() => {
-        if (!cancel) setAsked(false);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [checkoutOpen]);
 
   async function activate(id: PlanId) {
     if (isPending) return;
@@ -88,8 +75,9 @@ export function PricingTable({
         setBusy(null);
         return;
       }
-      // Paddle's checkout; the plan changes when Paddle confirms the payment.
-      const { url } = await startCheckout({ data: { plan: id, period: yearly ? "yearly" : "monthly" } });
+      // Paid public checkout is a Polar URL on the button, not this path.
+      // A forced click still reaches the server, which refuses when checkout is closed.
+      const { url } = await startCheckout({ data: { plan: id, period: "monthly" } });
       window.location.assign(url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update plan");
@@ -109,43 +97,11 @@ export function PricingTable({
     setBusy(null);
   }
 
-  const sellable = PLANS.some((plan) => planAvailable(plan, open) && plan.monthly > 0);
-
   return (
     <div>
-      {sellable && (
-      <div className="mb-8 flex justify-center">
-        <div className="flex rounded-lg border border-border p-1">
-          <button
-            type="button"
-            className={cn("h-10 rounded-md px-4 text-sm", !yearly ? "bg-elevated text-fg" : "text-muted")}
-            onClick={() => {
-              setYearly(false);
-              setQuote(null);
-            }}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            className={cn("h-10 rounded-md px-4 text-sm", yearly ? "bg-elevated text-fg" : "text-muted")}
-            onClick={() => {
-              setYearly(true);
-              setQuote(null);
-            }}
-          >
-            Yearly · 20% off
-          </button>
-        </div>
-      </div>
-      )}
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
-          const price = yearly ? plan.yearlyMonthly : plan.monthly;
-          // A subscriber is on one plan and one period; anything else on a paid card is a switch.
-          const active =
-            currentPlan === plan.id &&
-            (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
+          const active = currentPlan === plan.id && (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
           const switchLabel =
             subscribed && plan.monthly > 0 && !active
               ? currentPlan === plan.id
@@ -153,7 +109,6 @@ export function PricingTable({
                 : `Switch to ${plan.name}`
               : null;
           const asking = quote && quote.plan === plan.id && quote.period === period ? quote : null;
-          const comingSoon = !planAvailable(plan, open);
           return (
             <article
               key={plan.id}
@@ -164,31 +119,21 @@ export function PricingTable({
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-medium">{plan.name}</p>
-                {comingSoon && (
-                  <span className="rounded-md border border-border px-2 py-0.5 text-xs text-subtle">Coming soon</span>
-                )}
               </div>
               <p className="mt-1 text-sm text-muted">{plan.blurb}</p>
               <p className="mt-5 font-medium tracking-tight">
-                {comingSoon ? (
-                  <span className="text-2xl">Not for sale</span>
-                ) : (
-                  <>
-                    <span className="text-4xl">${price}</span>
-                    <span className="text-sm text-muted"> / mo</span>
-                  </>
-                )}
+                <span className="text-4xl">${plan.monthly}</span>
+                <span className="text-sm text-muted">{planPriceUnit(plan)}</span>
               </p>
-              {comingSoon ? (
-                <p className="mt-1 text-xs text-subtle">Not available yet. Nothing is charged.</p>
+              {plan.monthly === 0 ? (
+                <p className="mt-1 text-xs text-subtle">No card required</p>
               ) : (
-                yearly && plan.monthly > 0 && <p className="mt-1 text-xs text-subtle">Billed annually at ${price * 12}</p>
+                foundingPriceNote(plan) && <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
               )}
-              {plan.monthly === 0 && <p className="mt-1 text-xs text-subtle">No card required</p>}
               <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-ok" />
+                    <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
                     <span>{feature}</span>
                   </li>
                 ))}
@@ -199,11 +144,11 @@ export function PricingTable({
                     {asking.action === "charge"
                       ? `You pay ${money(asking.amount, asking.currency)} now for the rest of this period.`
                       : `${money(asking.amount, asking.currency)} of what you paid goes toward your next payments.`}{" "}
-                    Then {plan.name} is ${yearly ? price * 12 : price} a {yearly ? "year" : "month"}.
+                    Then {plan.name} is ${plan.monthly} a month.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" disabled={busy === plan.id} onClick={() => void confirmSwitch(asking)}>
-                      {busy === plan.id ? "Switching…" : `Switch to ${plan.name} ${period}`}
+                      {busy === plan.id ? "Switching…" : `Switch to ${plan.name}`}
                     </Button>
                     <Button size="sm" variant="ghost" disabled={busy === plan.id} onClick={() => setQuote(null)}>
                       Keep current plan
@@ -211,42 +156,110 @@ export function PricingTable({
                   </div>
                 </div>
               ) : (
-                <Button
-                  className="mt-6 h-11 w-full"
-                  variant={plan.featured ? "default" : "outline"}
-                  // Until the session loads a click would do nothing, so it cannot be made yet.
-                  disabled={active || comingSoon || busy === plan.id || isPending}
-                  onClick={() => void activate(plan.id)}
-                >
-                  {active
-                    ? "Current plan"
-                    : comingSoon
-                      ? "Coming soon"
-                      : busy === plan.id
-                        ? switchLabel
-                          ? "Pricing the change…"
-                          : plan.monthly > 0
-                            ? "Opening checkout…"
-                            : "Activating…"
-                        : (switchLabel ?? plan.cta)}
-                </Button>
+                <PlanButton
+                  plan={plan}
+                  active={active}
+                  busy={busy === plan.id}
+                  pending={isPending}
+                  switchLabel={switchLabel}
+                  subscribed={subscribed}
+                  onActivate={() => void activate(plan.id)}
+                />
               )}
             </article>
           );
         })}
       </div>
       <p className="mt-6 text-center text-xs text-subtle">
-        {open
-          ? "Payments are handled by Paddle, which also handles sales tax. Cancel any time in Settings → Plan."
-          : "Paid plans are not available yet: there is no checkout, and no card is charged."}{" "}
         <Link
           to="/settings"
           search={{ tab: "models" }}
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-auto px-1")}
+          className="inline-flex min-h-6 items-center text-subtle underline decoration-border underline-offset-2 hover:text-fg"
         >
           Bring your own key
         </Link>
+        {". We don't mark up tokens on a key you attached. Prices exclude VAT, which is added at checkout where it applies. Cancel anytime."}
       </p>
     </div>
+  );
+}
+
+function PlanButton({
+  plan,
+  active,
+  busy,
+  pending,
+  switchLabel,
+  subscribed,
+  onActivate,
+}: {
+  plan: Plan;
+  active: boolean;
+  busy: boolean;
+  pending: boolean;
+  switchLabel: string | null;
+  subscribed: boolean;
+  onActivate: () => void;
+}) {
+  const checkout = isPaidPlan(plan.id) ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS) : null;
+  const buttonClass = "mt-6 h-11 w-full";
+
+  if (active) {
+    return (
+      <Button className={buttonClass} variant={plan.featured ? "default" : "outline"} disabled>
+        Current plan
+      </Button>
+    );
+  }
+
+  // A subscriber already paying switches through the existing billing path.
+  if (subscribed && isPaidPlan(plan.id)) {
+    return (
+      <Button
+        className={buttonClass}
+        variant={plan.featured ? "default" : "outline"}
+        disabled={busy || pending}
+        onClick={onActivate}
+      >
+        {busy ? "Pricing the change…" : (switchLabel ?? plan.cta)}
+      </Button>
+    );
+  }
+
+  if (checkout?.kind === "link") {
+    return (
+      <a
+        href={checkout.href}
+        className={cn(buttonVariants({ variant: plan.featured ? "default" : "outline" }), buttonClass)}
+      >
+        {checkout.label}
+      </a>
+    );
+  }
+
+  if (checkout?.kind === "soon") {
+    return (
+      <Button
+        className={buttonClass}
+        variant={plan.featured ? "default" : "outline"}
+        disabled
+        // A forced handler still reaches the server so smoke tests can prove
+        // paid plans are refused while checkout is closed.
+        onClick={onActivate}
+      >
+        {checkout.label}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      className={buttonClass}
+      variant={plan.featured ? "default" : "outline"}
+      disabled={busy || pending}
+      onClick={onActivate}
+    >
+      {busy ? "Activating…" : plan.cta}
+    </Button>
   );
 }

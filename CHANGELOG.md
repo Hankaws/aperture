@@ -9,7 +9,22 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **The Agent Check CLI is ready to publish on npm, with stop hooks for Claude Code, Cursor, Codex and Copilot.** `npx aperture-agent-check check --base origin/main` checks the local working tree (commits, staged and unstaged edits, and untracked files) with the same checks as the GitHub Action, exits 1 when a check is red, and prints JSON with `--json`. Copy-paste hook configs in `packages/agent-check/hooks` send the agent back once on red so it can fix the change before it finishes. The package is not published from this pull request: after merge, a tag `agent-check-v1.0.0` and the `NPM_TOKEN` secret start the publish workflow, with provenance.
+- **The Agent Check CLI is ready to publish on npm, with stop hooks for Claude Code, Cursor, Codex and Copilot.** `npx aperture-agent-check check --base origin/main` checks the local working tree (commits, staged and unstaged edits, and untracked files) with the same checks as the GitHub Action, exits 1 when a check is red, and prints JSON with `--json`. Copy-paste hook configs in `packages/agent-check/hooks` send the agent back once on red so it can fix the change before it finishes. The package is not published from this pull request: after merge, a tag `agent-check-v1.0.0` and the `NPM_TOKEN` secret start the publish workflow, with provenance ([#293](https://github.com/Hankaws/aperture/pull/293)).
+
+### Changed
+
+- **Sandbox allowances are 70 runs a month on Pro and 200 per seat on Team, pooled across the org.** Founding prices use the same caps. A Team billing org shares one monthly counter (200 × seats). Until checkout creates orgs and invitations add members, a Team account without an org is one seat (200 runs) on its own counter ([#292](https://github.com/Hankaws/aperture/pull/292)).
+
+## 0.39.0 - 2026-11-29
+
+### Changed
+
+- **Plans, prices and checkout wording on the pricing page.** Hobby stays free ($0 / mo). Pro is $12 / mo (founding price $9 / mo for the first 50 customers, locked for 12 months) and Team is $29 / seat / mo (founding price $19 / seat / mo for the first 50 customers, locked for 12 months). Pro and Team add hosted Agent Check / Aperture Bot and a server sandbox; their buttons say "Checkout opening soon" until an https checkout URL is set in `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM` (`src/lib/billing/checkout-urls.ts`), at which point the button becomes a link to it. There is no live checkout yet, and no GitHub Sponsors link ([#289](https://github.com/Hankaws/aperture/pull/289)).
+- **The one-line pitch is now "Open-source, deterministic checks for AI agents' pull requests."** It opens the README, the landing page, the tab title and the share-card description, and Agent Check's README and marketplace line. The landing page points first at `/check` and adding one GitHub Action step, then the editor. `/check` and the empty Composer say what could not be checked, and the Tests bullet in Agent Check leads with a change that weakens the tests ([#288](https://github.com/Hankaws/aperture/pull/288)).
+
+### Fixed
+
+- **The shared Grok live-preview sign-in secret is no longer in the source.** "Sign in with Grok" in the App Builder preview now reads `GROK_PREVIEW_CLIENT_SECRET` from the environment. If that is unset, preview sign-in stays off; production still uses the per-app `GROK_AUTH_*` values the host injects ([#286](https://github.com/Hankaws/aperture/pull/286)).
 
 ## 0.38.0 - 2026-11-29
 

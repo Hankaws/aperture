@@ -1,5 +1,5 @@
 name: Aperture Agent Check
-description: Catches AI agents' mistakes in pull requests before merge. Parse, imports, types and tests, the checks of the Aperture editor.
+description: Open-source, deterministic checks for AI agents' pull requests, before they merge.
 author: Hankaws
 branding:
   icon: aperture

@@ -1,9 +1,9 @@
 # Aperture
 
-An AI code editor that checks its own work. Composer plans a change and
-stages it as a diff. Every staged change is then checked before you apply it:
-it parses, its imports resolve, the TypeScript compiler passes, the page
-renders, and the tests pass. The tests run in your browser tab, free, in about a second.
+Open-source, deterministic checks for AI agents' pull requests. Paste a
+public pull request, add one GitHub Action step, or use the editor. It
+says what the agent got wrong, including a change that weakens the tests,
+and what it could not check.
 
 ![Aperture demo, 25 seconds. It opens on "Every change, checked before you apply it." and then walks through four steps in the editor. 01 Plan: Composer reads your code and posts a plan, and nothing is written yet. 02 Check: five checks run on the staged edit (parses, imports, types, preview, tests). 03 Tests: a test that was already failing before the edit is marked as such, not blamed on it. 04 Apply: nothing touches your files until you apply it.](docs/demo.gif)
 
@@ -248,6 +248,7 @@ environment settings, never in a committed file.
 | `APERTURE_SECRETS_KEY` | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database |
 | `APERTURE_SECRETS_KEY_PREVIOUS` | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key |
 | `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | "Sign in with Grok". Only apps hosted by Grok App Builder have these; email and password sign-in works without them |
+| `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET` | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
 | `APERTURE_LOCAL_ENDPOINTS` | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine |
 | `APERTURE_SANDBOX=vercel-oidc` | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel |
@@ -255,7 +256,8 @@ environment settings, never in a committed file.
 | `PADDLE_ENVIRONMENT` | `sandbox` (Paddle's test mode) or `production`. Paid plans stay off unless it is one of the two |
 | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` | Paddle's API key and the webhook destination's secret. Server only |
 | `PADDLE_CLIENT_TOKEN` | Paddle's client-side token, which loads the checkout. Paddle makes it to be public |
-| `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | The Paddle price IDs (`pri_…`) for each plan and period |
+| `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | The Paddle price IDs (`pri_…`) for each plan and period. Server-side billing still uses these; the public pricing buttons do not |
+| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM` | Public https checkout URLs for Pro and Team. When set, that plan's button becomes a link to the URL; when unset, it stays "Checkout opening soon". Polar.sh will be the merchant of record and will handle VAT. Leave both unset until those URLs exist |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
@@ -263,10 +265,21 @@ without sign-in.
 
 ### Selling Pro and Team
 
-Pro and Team sell server sandbox runs (300 and 1,000 a month), so they can be
-bought only when both Paddle **and** the sandbox are configured. Until then the
-pricing page shows them as coming soon. Paddle is the seller of record and
-handles payment and sales tax.
+Hobby is $0 / mo. Pro is $12 / mo (founding price $9 / mo for the first 50
+customers, locked for 12 months). Team is $29 / seat / mo (founding price $19 /
+seat / mo for the first 50 customers, locked for 12 months). Pro and Team add
+hosted Agent Check / Aperture Bot and a server sandbox (70 runs a month on Pro,
+and 200 per seat a month on Team, shared across the org).
+
+The public pricing buttons do not open a checkout until a URL is set in
+`VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM`. Those values are read
+in `src/lib/billing/checkout-urls.ts`, which is the place to plug them in.
+Polar.sh will be the merchant of record and will handle VAT. Leave both unset
+until you are ready to sell.
+
+The server-side Paddle integration below is still in the codebase for
+subscriptions billed that way. The pricing page no longer starts a Paddle
+checkout from the Pro or Team button.
 
 1. In Paddle, create a Pro and a Team product, each with a monthly and a yearly
    price, and put the four price IDs in the variables above.

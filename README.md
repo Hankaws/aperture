@@ -264,8 +264,8 @@ without sign-in.
 Hobby is $0 / mo. Pro is $12 / mo (founding price $9 / mo for the first 50
 customers, locked for 12 months). Team is $29 / seat / mo (founding price $19 /
 seat / mo for the first 50 customers, locked for 12 months). Pro and Team add
-hosted Agent Check / Aperture Bot and a server sandbox (300 and 1,000 runs a
-month).
+hosted Agent Check / Aperture Bot and a server sandbox (70 runs a month on Pro,
+and 200 per seat a month on Team, shared across the org).
 
 The public pricing buttons do not open a checkout until a URL is set in
 `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM`. Those values are read

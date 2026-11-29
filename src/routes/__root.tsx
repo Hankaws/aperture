@@ -3,7 +3,9 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Toaster } from "sonner";
-import appCss from "../styles.css?url";
+// A side-effect import, not `?url`, so the stylesheet is route CSS in the Start manifest,
+// which `inlineCss` in vite.config.ts renders as a <style> in the SSR HTML.
+import "../styles.css";
 import plexSans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
 import plexSans500 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url";
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
@@ -70,7 +72,6 @@ export const Route = createRootRoute({
       ],
       links: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-        { rel: "stylesheet", href: appCss },
         { rel: "manifest", href: "/__grok/manifest.webmanifest" },
         { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
         // Body text and every page heading: fetch them with the stylesheet, not after it.

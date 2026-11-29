@@ -53,7 +53,7 @@ export function AgentsStory() {
             <p className="mt-4 max-w-[13rem] text-sm leading-relaxed text-muted sm:max-w-[15rem] sm:text-base">
               Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
             </p>
-            <Link to="/bot" search={{ tab: "agents" }} className="mt-6 inline-block text-sm text-fg sm:text-base">
+            <Link to="/bot" search={{ tab: "agents" }} className="mt-6 inline-flex min-h-6 items-center text-sm text-fg sm:text-base">
               Connect an agent →
             </Link>
           </div>

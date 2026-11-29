@@ -7,6 +7,12 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Plans, prices and checkout wording on the pricing page.** Hobby stays free ($0 / mo). Pro is $12 / mo (founding price $9 / mo for the first 50 customers, locked for 12 months) and Team is $29 / seat / mo (founding price $19 / seat / mo for the first 50 customers, locked for 12 months). Pro and Team add hosted Agent Check / Aperture Bot and a server sandbox; their buttons say "Checkout opening soon" until an https checkout URL is set in `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM` (`src/lib/billing/checkout-urls.ts`), at which point the button becomes a link to it. There is no live checkout yet, and no GitHub Sponsors link ([#289](https://github.com/Hankaws/aperture/pull/289)).
+
+## 0.38.0 - 2026-11-29
+
 ### Added
 
 - **Connect with GitHub instead of pasting a token.** The Bot page, Settings and the editor's Open GitHub offer Connect with GitHub: GitHub's own approval screen, then straight back with the account connected (and, in the editor, the repository list open). The token GitHub gives is saved on the account, encrypted, exactly as a pasted one is, and the pasted token stays one click away under "Or paste a token". A one-time state in a short-lived cookie means only the browser that started it can finish it, and the way back only goes to a page on this site. It turns on when the deployment has a GitHub OAuth app (`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`); without one, nothing changes ([#287](https://github.com/Hankaws/aperture/pull/287)).
@@ -14,8 +20,6 @@ release notes are every line from there down to the previous version.
 - **The agent scoreboard is read again every week.** A workflow reads the projects' git history every Monday and opens a pull request with the new numbers, a table of each agent's totals and what moved since the last snapshot, and starts CI on it, so `/scoreboard` stays current once a person merges it. A week where nothing but the date changed opens nothing, and a run that cannot read every project fails instead of proposing a board where that project's agents seem to have stopped. `npm run scoreboard` takes `--summary <file>` for that table and `--repos` to read other projects, and the page says it is read weekly ([#284](https://github.com/Hankaws/aperture/pull/284)).
 
 ### Changed
-
-- **Plans, prices and checkout wording on the pricing page.** Hobby stays free ($0 / mo). Pro is $12 / mo (founding price $9 / mo for the first 50 customers, locked for 12 months) and Team is $29 / seat / mo (founding price $19 / seat / mo for the first 50 customers, locked for 12 months). Pro and Team add hosted Agent Check / Aperture Bot and a server sandbox; their buttons say "Checkout opening soon" until an https checkout URL is set in `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM` (`src/lib/billing/checkout-urls.ts`), at which point the button becomes a link to it. There is no live checkout yet, and no GitHub Sponsors link.
 
 - **Every link and button is at least 24 by 24 pixels, and the Open project menu works from the keyboard.** The site's top bar and footer links were 20px tall (Bot was 22 by 20), and so were the project names on `/scoreboard`, Choose its face, Only some repositories?, and the editor's breadcrumb and status bar for a mouse; all now meet the 24px minimum (WCAG 2.5.8) without looking any different. The editor's Open project menu is a real menu for screen readers, takes focus when it opens, moves with the arrows, Home and End, and closes with Escape back onto its button or with Tab ([#287](https://github.com/Hankaws/aperture/pull/287)).
 

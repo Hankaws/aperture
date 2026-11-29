@@ -230,7 +230,8 @@ local in-process database (PGlite), so nothing else needs setting up.
   oversized diff. It runs on your runner; nothing leaves it except the names
   of newly added packages, looked up on the npm registry, a comment you ask for,
   and, in maintainer mode, a read-only list of other open pull requests.
-  The same checks run locally with `npx aperture-agent-check check --base origin/main`,
+  The same checks run locally from a source build (the npm package isn't
+  published yet; see [Agent Check's README](packages/agent-check/README.md#install)),
   and [stop hooks](packages/agent-check/hooks) send Claude Code, Cursor, Codex
   or Copilot back once when a change is red.
 

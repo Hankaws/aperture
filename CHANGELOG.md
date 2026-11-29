@@ -16,6 +16,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Pro and Team are coming soon, with no checkout or prices.** Hobby stays free (the editor, your own model key, and the self-hosted Agent Check Action). The pricing page, landing plans section, and README no longer show prices, run counts, or seat counts for Pro and Team, and nothing on those cards opens checkout. The README no longer documents a Paddle setup; when paid plans are sold, billing will go through Polar ([#306](https://github.com/Hankaws/aperture/pull/306)).
 - **Landing pages no longer download the bot or the preview bridge up front.** Chat heads, the summonable bot, and the zod-backed preview-host installer load after first paint (the preview bridge only if the page is framed). That keeps editor-adjacent chat code and zod out of the first JavaScript the home, /check and /pricing pages need to paint.
 
 - **Pages draw sooner because the stylesheet comes inside the page.** The site's styles are now part of the HTML itself instead of a separate file the browser had to fetch before drawing anything, so the first paint no longer waits on a second request and pages are styled from the first frame ([#299](https://github.com/Hankaws/aperture/pull/299)).

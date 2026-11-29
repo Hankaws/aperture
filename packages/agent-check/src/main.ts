@@ -12,6 +12,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { BrowserTests, CheckRow } from "../../../src/lib/workspace/checks.ts";
+import {
+  addedDependencies,
+  lookupPackages,
+  skipReason,
+  type RegistryFetch,
+} from "../../../src/lib/workspace/package-registry.ts";
+import { applyLookupsToSafety, replaceSafetyRow } from "../../../src/lib/workspace/package-safety.ts";
+import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { mergeBase, repoPrefix } from "./git.ts";
@@ -50,10 +58,17 @@ export type Options = {
   baseline: BaselineMode;
   /** Where a cached baseline is written. Ignored when `baseline` is `recompute`. */
   baselineDir: string;
-  /** Keep one comment on the pull request with the result (off unless asked: it is the only thing sent anywhere). */
+  /** Keep one comment on the pull request with the result (off unless asked). */
   comment?: boolean;
   /** The token the comment is posted with: the workflow's own. */
   token?: string;
+  /**
+   * Look up newly added package names on the public npm registry (on unless
+   * turned off). Only the package name is sent, never the project's code.
+   */
+  checkRegistry?: boolean;
+  /** The fetch used for registry lookups, when one is injected (tests). */
+  registryFetch?: RegistryFetch;
 };
 
 /** The runner can afford a bigger project than a browser tab. */
@@ -154,6 +169,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     baselineDir: resolve(flag(argv, "baseline-dir") ?? input(env, "baseline-dir") ?? join(cwd, ".aperture", "check-baseline")),
     comment: argv.includes("--comment") || input(env, "comment") === "true",
     token: input(env, "github-token"),
+    checkRegistry: !argv.includes("--no-registry") && input(env, "check-registry") !== "false",
   };
 }
 
@@ -239,17 +255,69 @@ export function check(options: Options): Result {
   };
 }
 
+function safetyInputs(project: ReturnType<typeof loadProject>): {
+  files: Record<string, string>;
+  edits: Array<{ path: string; newText: string; deleted?: boolean }>;
+} {
+  const files = { ...project.before };
+  const edits: Array<{ path: string; newText: string; deleted?: boolean }> = [
+    ...Object.entries(project.changes).map(([path, newText]) => ({ path, newText })),
+    ...project.deleted.map((path) => ({ path, newText: "", deleted: true as const })),
+    ...project.safetyOnly,
+  ];
+  for (const other of project.safetyOnly) files[other.path] = other.oldText;
+  return { files, edits };
+}
+
+function readNpmrc(cwd: string, files: Record<string, string>): string | undefined {
+  if (files[".npmrc"]) return files[".npmrc"];
+  try {
+    return readFileSync(join(cwd, ".npmrc"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The check, then a registry lookup of any newly added package names, unless
+ * that lookup was turned off.
+ */
+export async function checkWithRegistry(options: Options): Promise<Result> {
+  const result = check(options);
+  if (options.checkRegistry === false || result.rows.length === 0) return result;
+  const rev = mergeBase(options.base, options.cwd);
+  const project = loadProject(options.cwd, rev);
+  const { files, edits } = safetyInputs(project);
+  const added = addedDependencies(files, edits);
+  const npmrc = readNpmrc(options.cwd, files);
+  const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
+  if (toCheck.length === 0) return result;
+  const lookups = await lookupPackages(toCheck, { fetch: options.registryFetch });
+  const rows = replaceSafetyRow(
+    result.rows,
+    applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
+  );
+  const decided = verdict(rows);
+  return {
+    rows,
+    meta: result.meta,
+    verdict: decided,
+    exitCode: decided === "red" && options.failOn === "red" ? 1 : 0,
+    text: consoleText(rows, result.meta),
+  };
+}
+
 /** The pull request comment being posted, if one is: the CLI waits for it before it exits. */
 export let pendingComment: Promise<void> | null = null;
 
 /** Runs the check and reports it where it runs: a GitHub runner, or a terminal. */
-export function main(argv: string[], env: NodeJS.ProcessEnv): number {
+export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {
   pendingComment = null;
   let options: Options;
   let result: Result;
   try {
     options = parseOptions(argv, env);
-    result = check(options);
+    result = await checkWithRegistry(options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.log(

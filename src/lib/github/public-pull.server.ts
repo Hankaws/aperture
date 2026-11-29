@@ -12,9 +12,14 @@
 import { getRequest } from "@tanstack/react-start/server";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "@/lib/bot/scorecard";
+import { addedDependencies, lookupPackages, skipReason } from "@/lib/workspace/package-registry";
+import { applyLookupsToSafety, replaceSafetyRow } from "@/lib/workspace/package-safety";
+import { safetyFindings } from "@/lib/workspace/safety";
 import { installOf, LOCKFILES, type Install } from "./agent-check-workflow";
+import { checksFromGithub } from "./ci";
 import { verdictOf, type Verdict } from "./check-summary";
-import { assemble, firstReads, importProbes, PUBLIC_LIMITS, publicRows } from "./public-check";
+import { claimsVsCi, headShaFromPage, prCiLine, prCiUnread, type PrCi } from "./pr-ci";
+import { assemble, firstReads, importProbes, publicChange, PUBLIC_LIMITS, publicRows } from "./public-check";
 import { parseDiff } from "./pull-diff";
 import { pullPageFacts, type PullLink } from "./pull-link";
 import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
@@ -52,6 +57,8 @@ export type PublicCheckResult =
       notChecked: string[];
       /** What the result cannot see, in a sentence each. */
       notes: string[];
+      /** How the pull request's own CI went, and that Aperture did not run it. */
+      ci: string;
       checkedAt: string;
     }
   | { ok: false; error: string };
@@ -182,6 +189,45 @@ function loadParser(): Promise<ParseCheck | undefined> {
   return tsParser;
 }
 
+async function jsonOf(res: Response | null): Promise<unknown> {
+  if (!res || res.status !== 200) {
+    await res?.body?.cancel();
+    return null;
+  }
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/** The pull request's own check runs and commit statuses at the head, when GitHub will serve them. */
+async function readPrCi(
+  link: PullLink,
+  sha: string | null,
+  token: string | null,
+): Promise<PrCi> {
+  const ref = sha ?? `pull/${link.number}/head`;
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const [runsRes, statusRes] = await Promise.all([
+    get(`${API}/repos/${link.owner}/${link.repo}/commits/${ref}/check-runs?per_page=100`, headers),
+    get(`${API}/repos/${link.owner}/${link.repo}/commits/${ref}/status`, headers),
+  ]);
+  const limited = (res: Response | null) =>
+    res !== null &&
+    (res.status === 403 || res.status === 429) &&
+    res.headers.get("x-ratelimit-remaining") === "0";
+  if (limited(runsRes) && limited(statusRes)) return prCiUnread();
+  const [runs, statuses] = await Promise.all([jsonOf(runsRes), jsonOf(statusRes)]);
+  if (runs === null && statuses === null) return prCiUnread();
+  const { checks } = checksFromGithub(runs, statuses);
+  return prCiLine(checks);
+}
+
 const kept = new Map<string, { at: number; result: PublicCheckResult }>();
 
 export async function readAndCheck(
@@ -216,6 +262,13 @@ export async function readAndCheck(
 
   const diff = parseDiff(diffGot.text);
   const assembled = assemble(diff, await readAll(link, firstReads(diff)));
+  const { files, edits } = publicChange(diff, assembled);
+  const added = addedDependencies(files, edits);
+  const npmrc = assembled.head[".npmrc"] ?? assembled.known[".npmrc"] ?? assembled.base[".npmrc"];
+  const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
+  const registryPromise =
+    toCheck.length > 0 ? lookupPackages(toCheck) : Promise.resolve(new Map());
+  const ciPromise = readPrCi(link, facts?.headSha ?? headShaFromPage(page ?? ""), token);
   const probes = importProbes(assembled);
   const looked = probes.slice(0, PUBLIC_LIMITS.importProbes);
   // The root package.json as the pull request leaves it; its lockfile says how to install.
@@ -235,7 +288,11 @@ export async function readAndCheck(
     .map((path) =>
       path.replace(/\.(m|c)?jsx?$/, (_, kind: string | undefined) => `.d.${kind ?? ""}ts`),
     );
-  Object.assign(assembled.known, await readAll(link, typings));
+  const [lookups, ci] = await Promise.all([
+    registryPromise,
+    ciPromise,
+    readAll(link, typings).then((texts) => Object.assign(assembled.known, texts)),
+  ]);
   const partial = probes.length > looked.length;
   let rows = publicRows({ diff, assembled, partial });
   // The fast parser lags behind TypeScript; before a parse error is called red, TypeScript's own parser must agree.
@@ -243,6 +300,13 @@ export async function readAndCheck(
     const parse = await loadParser();
     if (parse) rows = publicRows({ diff, assembled, partial, parse });
   }
+  if (added.length > 0 && toCheck.length > 0)
+    rows = replaceSafetyRow(
+      rows,
+      applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
+    );
+  const claims = facts ? claimsVsCi(facts.body, ci) : null;
+  if (claims) rows = [...rows, claims];
 
   const notes: string[] = [];
   if (diff.length > PUBLIC_LIMITS.changedFiles)
@@ -273,6 +337,7 @@ export async function readAndCheck(
     verdict: verdictOf(rows),
     notChecked: assembled.notChecked,
     notes,
+    ci: ci.line,
     checkedAt: new Date(now).toISOString(),
   };
   if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);

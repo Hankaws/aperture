@@ -148,7 +148,7 @@ export function PullCheck({ pr }: { pr?: string }) {
         {busy
           ? "Reading the pull request from GitHub and checking it."
           : result
-            ? `${verdictSentence(result.rows).headline}.`
+            ? `${verdictSentence(result.rows).headline}. ${result.ci}`
             : ""}
       </p>
       {/* A shared ?pr= link fills this in after load: hold a screen's height so the footer does not jump. */}
@@ -232,6 +232,11 @@ function Result({ result }: { result: Ok }) {
               {sentence.headline}
             </p>
             {sentence.detail && <p className="mt-1 text-sm text-muted">{sentence.detail}</p>}
+            {result.ci && (
+              <p className="mt-1 text-sm text-muted" data-pr-ci="">
+                {result.ci}
+              </p>
+            )}
           </div>
         </header>
         {rows.length === 0 ? (
@@ -315,7 +320,7 @@ function Result({ result }: { result: Ok }) {
         </div>
       </div>
       <CopyBlock title="A comment for the pull request" className="mt-4">
-        {shareMarkdown(rows, shareUrl, setupUrl)}
+        {shareMarkdown(rows, shareUrl, setupUrl, result.ci)}
       </CopyBlock>
     </section>
   );

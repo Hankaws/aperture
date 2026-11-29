@@ -7,6 +7,11 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **New packages are looked up on the npm registry.** A name a pull request adds that the registry does not have is red, as a likely made-up name. One first published in the last 7 days, or with 100 or fewer downloads in the last week, is amber. Established packages are checked and not held. Workspace, file, git and private-registry packages are skipped. A failed lookup says it couldn't check, and is never a pass and never red. Lookups are cached. The same rule runs on `/check` and in Agent Check, where `check-registry` is on by default and can be turned off. The Action's README now says the lookup sends only the package name, never the project's code, and that a comment is no longer the only thing that leaves the runner.
+- **`/check` shows the pull request's own CI.** Under the verdict, a line such as "This PR's CI: 2 failing (lint-and-test, Vercel). Aperture didn't run those." is taken from GitHub's check runs and statuses for the head commit, so a clear Aperture result is never read as covering jobs it did not run. When the description claims the tests pass and that CI is failing, Description is amber with the same caveat.
+
 ## 0.38.0 - 2026-11-29
 
 ### Added

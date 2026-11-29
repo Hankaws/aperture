@@ -5,7 +5,7 @@
  */
 import * as run from "./main.ts";
 
-process.exitCode = run.main(process.argv.slice(2), process.env);
+process.exitCode = await run.main(process.argv.slice(2), process.env);
 // The pull request comment, when asked for, is still in flight: Node waits for it before the step
 // ends. It reports its own outcome and never throws.
 void run.pendingComment;

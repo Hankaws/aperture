@@ -22,6 +22,7 @@ import { Route as EditorRouteImport } from './routes/editor'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProofRouteImport } from './routes/proof'
 import { Route as ScoreboardRouteImport } from './routes/scoreboard'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -100,6 +101,11 @@ const PricingRoute = PricingRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProofRoute = ProofRouteImport.update({
+  id: '/proof',
+  path: '/proof',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ScoreboardRoute = ScoreboardRouteImport.update({
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/proof': typeof ProofRoute
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
@@ -216,6 +223,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/proof': typeof ProofRoute
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
@@ -246,6 +254,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/proof': typeof ProofRoute
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
@@ -277,6 +286,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/privacy'
+    | '/proof'
     | '/scoreboard'
     | '/security'
     | '/settings'
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/privacy'
+    | '/proof'
     | '/scoreboard'
     | '/security'
     | '/settings'
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/privacy'
+    | '/proof'
     | '/scoreboard'
     | '/security'
     | '/settings'
@@ -365,6 +377,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
+  ProofRoute: typeof ProofRoute
   ScoreboardRoute: typeof ScoreboardRoute
   SecurityRoute: typeof SecurityRoute
   SettingsRoute: typeof SettingsRoute
@@ -472,6 +485,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proof': {
+      id: '/proof'
+      path: '/proof'
+      fullPath: '/proof'
+      preLoaderRoute: typeof ProofRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/scoreboard': {
@@ -589,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
+  ProofRoute: ProofRoute,
   ScoreboardRoute: ScoreboardRoute,
   SecurityRoute: SecurityRoute,
   SettingsRoute: SettingsRoute,

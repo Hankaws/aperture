@@ -20,6 +20,9 @@ export function SiteFooter() {
           <Link to="/benchmark" className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
             Benchmark
           </Link>
+          <Link to="/proof" className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
+            Proof
+          </Link>
           <Link to="/bot" className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
             Bot
           </Link>

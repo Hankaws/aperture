@@ -32,6 +32,11 @@ export function NotFound() {
             </Link>
           </li>
           <li>
+            <Link to="/proof" className="text-fg underline underline-offset-2">
+              Proof
+            </Link>
+          </li>
+          <li>
             <Link to="/bot" className="text-fg underline underline-offset-2">
               Bot
             </Link>

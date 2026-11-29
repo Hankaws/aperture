@@ -21,6 +21,7 @@ export type PageKey =
   | "scoreboard"
   | "botAgents"
   | "benchmark"
+  | "proof"
   | "changelog"
   | "pricing"
   | "pay"
@@ -68,6 +69,10 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
     title: "Benchmark",
     description: "How often Aperture's checks stop a bad edit, with the full list of what they caught and what they missed.",
   },
+  proof: {
+    title: "Proof",
+    description: "How the Agent Check Action did on 137 real agent pull requests, including what it missed and what it flagged by mistake.",
+  },
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
@@ -99,6 +104,7 @@ export const CANONICAL_PATH: Partial<Record<PageKey, string>> = {
   check: "/check",
   scoreboard: "/scoreboard",
   benchmark: "/benchmark",
+  proof: "/proof",
   changelog: "/changelog",
   pricing: "/pricing",
   privacy: "/privacy",

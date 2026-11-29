@@ -1,0 +1,113 @@
+/** Shape of the Agent Check Action measurement published at /proof. */
+export type ProofJudgment =
+  | "true-positive"
+  | "false-positive"
+  | "same-problem"
+  | "fair-flag"
+  | "uncertain"
+  | "miss"
+  | "not-checked"
+  | "couldn't-run"
+  | "";
+
+export type ProofResults = {
+  measuredOn: string;
+  measuredZone: string;
+  finishedAt: string;
+  apertureSha: string;
+  apertureVersion: string;
+  testTimeoutMinutes: number;
+  actionDefaultTestMinutes: number;
+  dataset: number;
+  sets: { "A-recent": number; "B-ci-failed": number };
+  subsetSize: number;
+  subsetDefinition: string;
+  counts: {
+    dataset: number;
+    ran: number;
+    fullyChecked: number;
+    notChecked: number;
+    couldntRun: number;
+    red: number;
+    clearFullyChecked: number;
+    typesRan: number;
+    testsRan: number;
+    installFailed: number;
+    in71: {
+      total: number;
+      ran: number;
+      fullyChecked: number;
+      notChecked: number;
+      couldntRun: number;
+      red: number;
+      clearFullyChecked: number;
+    };
+    subset: {
+      total: number;
+      ran: number;
+      fullyChecked: number;
+      red: number;
+      clear: number;
+    };
+  };
+  headlines: {
+    precisionCiPassing: { true: number; false: number; total: number };
+    recallSubsetSameProblem: { caught: number; total: number };
+    recall71SameProblem: { caught: number; ran: number; couldntRun: number; notChecked: number };
+    checkPrecision: { true: number; total: number };
+    checkRecall71: { caught: number; total: number };
+    checkOnThisSet: { clear: number; look: number; red: number };
+  };
+  ciPassingReds: {
+    slug: string;
+    url: string;
+    verdict: string;
+    note: string;
+    flags: string;
+    detail: string;
+  }[];
+  sameProblem: { slug: string; url: string; scope: string; note: string; flags: string }[];
+  subsetMisses: { slug: string; url: string; ciFailed: string; flags: string; note: string }[];
+  otherReds: {
+    slug: string;
+    url: string;
+    verdict: string;
+    in71: boolean;
+    inSubset: boolean;
+    ciCategory: string;
+    ciFailed: string;
+    flags: string;
+    note: string;
+  }[];
+  couldntRun: { slug: string; url: string; reason: string; ciCategory: string; in71: boolean }[];
+  notChecked: {
+    slug: string;
+    url: string;
+    reason: string | null;
+    in71: boolean;
+    ciCategory: string;
+  }[];
+  missCauses: { title: string; detail: string; fix: string }[];
+  limits: string[];
+  prs: {
+    slug: string;
+    url: string;
+    title: string;
+    set: string;
+    agent: string;
+    ciCategory: string;
+    ciFailed: string;
+    in71: boolean;
+    inSubset: boolean;
+    status: string;
+    skipReason: string;
+    actionVerdict: string | null;
+    flags: string;
+    checks: Record<string, string>;
+    checkVerdict: string;
+    checkFlags: string;
+    installFailed: boolean;
+    judgment: ProofJudgment;
+    note: string;
+  }[];
+};

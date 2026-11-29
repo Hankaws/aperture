@@ -5,9 +5,7 @@ Copy one of these configs into your repository so the agent is sent back
 runs `npx aperture-agent-check hook --adapter …`, which checks the working
 tree against `--base` (default `origin/main`).
 
-Install the CLI first, or let `npx --yes` fetch it. Until the package is on
-npm, build it from source as the [Agent Check README](../README.md#install)
-shows and point the hook command at `dist/index.cjs`. Once it's published:
+Install the CLI first, or let `npx --yes` fetch it:
 
 ```bash
 npm install -D aperture-agent-check

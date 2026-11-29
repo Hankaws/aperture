@@ -22,6 +22,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The README's one-line Agent Check install works again.** `aperture-agent-check` 1.0.0 is on npm, so the README, Agent Check's README and the hooks README point back to `npx aperture-agent-check check --base origin/main`, and the from-source steps from [#300](https://github.com/Hankaws/aperture/pull/300) are gone ([#303](https://github.com/Hankaws/aperture/pull/303)).
 - **The Terms page names Polar, not Paddle, as the seller of Pro and Team.** Section 8 now says Polar is the merchant of record and handles payment and VAT, that Polar's buyer terms apply, and that a plan is cancelled in Polar's customer portal, matching the pricing page's Polar checkout links ([#301](https://github.com/Hankaws/aperture/pull/301)).
 - **The Agent Check install steps work before the npm release.** The README and Agent Check's README now show how to build the CLI from source and run it with `node`, because `npx aperture-agent-check` returns a 404 until the package is published. The `npx` line stays as the step to use once it is ([#300](https://github.com/Hankaws/aperture/pull/300)).
 

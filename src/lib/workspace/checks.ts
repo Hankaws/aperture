@@ -55,6 +55,10 @@ export type BrowserTests =
   | {
       state: "done";
       script: string;
+      /** What ran, when it was not `npm run <script>` in the project's folder: a project's own test command, or another folder. */
+      ran?: string;
+      /** With `preexisting`: it hit the time limit and the base did not finish either, so it is not blamed on the change. */
+      timedOut?: boolean;
       passed: boolean;
       /** What failed, one line. */
       detail: string;
@@ -483,9 +487,10 @@ function browserRow(browser: Exclude<BrowserTests, null>): CheckRow {
     return { id: "tests", label: testLabel(browser.script), status: "running", detail: `Running npm run ${browser.script} in the browser…` };
   }
   const label = testLabel(browser.script);
+  const ran = browser.ran ?? `npm run ${browser.script}`;
   if (browser.passed) {
     const count = browser.pass ? ` (${browser.pass} test${browser.pass === 1 ? "" : "s"})` : "";
-    return { id: "tests", label, status: "pass", detail: `npm run ${browser.script} passed ${where}${count}.` };
+    return { id: "tests", label, status: "pass", detail: `${ran} passed ${where}${count}.` };
   }
   if (browser.preexisting) {
     return {
@@ -493,14 +498,16 @@ function browserRow(browser: Exclude<BrowserTests, null>): CheckRow {
       // Not "Tests pass": they do not, this change just did not break them.
       label: "Tests",
       status: "warn",
-      detail: `Already failing before this change: ${browser.detail}`,
+      detail: browser.timedOut
+        ? `Timed out ${where}, not blamed on this change: ${browser.detail}`
+        : `Already failing before this change: ${browser.detail}`,
     };
   }
   return {
     id: "tests",
     label,
     status: "fail",
-    detail: `npm run ${browser.script} fails ${where}: ${browser.detail}`,
+    detail: `${ran} fails ${where}: ${browser.detail}`,
     ...(browser.evidence ? { evidence: browser.evidence } : {}),
   };
 }

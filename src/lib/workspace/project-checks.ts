@@ -95,6 +95,17 @@ function list(value: unknown): string[] {
   return [];
 }
 
+/** `{ "tests": { … } }` with no "checks" list: Agent Check's test command and folder, nothing else. */
+function isTestsOnlyConfig(data: unknown): boolean {
+  return (
+    data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    "tests" in (data as object) &&
+    (data as { checks?: unknown }).checks === undefined
+  );
+}
+
 /** The checks in the file, and the first thing wrong with it. A broken entry is left out and named, not guessed at. */
 export function parseChecks(raw: string | undefined): ChecksConfig {
   if (raw === undefined || !raw.trim()) return { checks: [], error: null };
@@ -106,8 +117,8 @@ export function parseChecks(raw: string | undefined): ChecksConfig {
   }
   const entries = Array.isArray(data) ? data : (data as { checks?: unknown })?.checks;
   if (!Array.isArray(entries)) {
-    // A file that only turns on maintainer mode has no project-check list: that is fine.
-    if (isMaintainerOnlyConfig(data)) return { checks: [], error: null };
+    // A file that only holds settings (maintainer mode, how Agent Check runs the tests) has no project-check list: that is fine.
+    if (isMaintainerOnlyConfig(data) || isTestsOnlyConfig(data)) return { checks: [], error: null };
     return { checks: [], error: `${CHECKS_PATH} needs a "checks" list.` };
   }
   const checks: ProjectCheck[] = [];

@@ -16,8 +16,14 @@ inputs:
     description: The package.json script that runs the tests.
     required: false
     default: test
+  test-command:
+    description: A shell command that runs the tests, such as "pnpm -r test" or "npx turbo run test". Unset, tests.command in .aperture/checks.json on the base branch, and otherwise the command the project looks like it uses (the root test script with its package manager, then turbo, nx or workspaces, then uv, tox or pytest, then cargo test --workspace, then go test ./...).
+    required: false
+  test-directory:
+    description: The folder the tests run in, relative to working-directory. Unset, tests.directory in .aperture/checks.json on the base branch, or working-directory itself.
+    required: false
   timeout-minutes:
-    description: How long one test run may take.
+    description: How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time.
     required: false
     default: "10"
   fail-on:

@@ -64,7 +64,9 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | ------------------- | ----------------------- | -------------------------------------------- |
 | `run-tests`         | `true`                  | Run `npm run <test-script>`.                 |
 | `test-script`       | `test`                  | The package.json script that runs the tests. |
-| `timeout-minutes`   | `10`                    | How long one test run may take.              |
+| `test-command`      | detected (below)        | A shell command that runs the tests, such as `pnpm -r test` or `npx turbo run test`. |
+| `test-directory`    | the project's folder    | The folder the tests run in, relative to `working-directory`. |
+| `timeout-minutes`   | `10`                    | How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time. |
 | `fail-on`           | `red`                   | `never` reports without failing the step.    |
 | `base`              | the pull request's base | Branch, tag or commit to compare against.    |
 | `working-directory` | repository root         | The project's folder in a monorepo.          |
@@ -74,6 +76,32 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | `github-token`      | the workflow's token    | What the comment is posted with, and what maintainer mode uses to list other open pull requests. |
 | `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 | `mode`              | off                     | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`. |
+
+### Which tests run
+
+With no `test-command`, Agent Check runs the first of these the project has, and only with a tool that is on the runner:
+
+1. The root `test` script (`test-script`), with the package manager the project uses: `npm run test`, or `pnpm`, `yarn` or `bun` from `packageManager` or the lockfile.
+2. A monorepo's runner: `turbo run test` (when `turbo.json` has the task), `nx run-many -t test`, `pnpm -r --if-present run test`, or `npm run test --workspaces --if-present`.
+3. Python: `uv run pytest` (`uv.lock`), `tox` (`tox.ini`), or `python3 -m pytest` (a pytest config or `conftest.py`).
+4. `cargo test --workspace` (`Cargo.toml`).
+5. `go test ./...` (`go.mod`).
+
+Nothing found is a skip that says why, never a pass. For Python, Rust and Go projects, a change to those files runs the tests too. `--affected` modes are never used: they need the whole history.
+
+A run that does not finish in `timeout-minutes` is not a failure on its own. It is amber, with the reason, when the base does not finish either (or cannot be run), and red only when the base finishes in that time: then the change made the tests hang or much slower.
+
+### Tests behind another command
+
+When the guess is wrong (a CI job that runs something else), say what runs the tests, with the inputs above or in `.aperture/checks.json`:
+
+```json
+{
+  "tests": { "command": "npm test --workspaces --if-present", "directory": "." }
+}
+```
+
+`command` replaces `npm run <test-script>`; `directory` is where it runs, inside the project. The inputs win over the file. The file is read from the base branch, like the project checks, so a pull request cannot swap the command for one that always passes. The base runs the same command when the pull request's tests fail.
 
 Output: `verdict`, `red` or `clear`. Maintainer findings are amber and never change this to `red`.
 

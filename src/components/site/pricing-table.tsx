@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
-import { foundingPriceNote, PLANS, planPriceUnit, type Plan, type PlanId } from "@/lib/billing/plans";
+import { foundingPriceNote, paidPlansForSale, PLANS, planPriceUnit, publicPlanCard, type Plan, type PlanId } from "@/lib/billing/plans";
 import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -56,7 +56,7 @@ export function PricingTable({
       return;
     }
     setBusy(id);
-    if (subscribed && id !== "hobby") {
+    if (paidPlansForSale && subscribed && id !== "hobby") {
       // A subscriber switches: show what Paddle will charge or credit before anything changes.
       try {
         const next = await previewPlanChange({ data: { plan: id, period } });
@@ -101,14 +101,15 @@ export function PricingTable({
     <div>
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
+          const card = publicPlanCard(plan);
           const active = currentPlan === plan.id && (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
           const switchLabel =
-            subscribed && plan.monthly > 0 && !active
+            subscribed && plan.monthly > 0 && !active && paidPlansForSale
               ? currentPlan === plan.id
                 ? `Switch to ${period}`
                 : `Switch to ${plan.name}`
               : null;
-          const asking = quote && quote.plan === plan.id && quote.period === period ? quote : null;
+          const asking = !card.comingSoon && quote && quote.plan === plan.id && quote.period === period ? quote : null;
           return (
             <article
               key={plan.id}
@@ -120,24 +121,32 @@ export function PricingTable({
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-medium">{plan.name}</p>
               </div>
-              <p className="mt-1 text-sm text-muted">{plan.blurb}</p>
-              <p className="mt-5 font-medium tracking-tight">
-                <span className="text-4xl">${plan.monthly}</span>
-                <span className="text-sm text-muted">{planPriceUnit(plan)}</span>
-              </p>
-              {plan.monthly === 0 ? (
-                <p className="mt-1 text-xs text-subtle">No card required</p>
+              <p className="mt-1 text-sm text-muted">{card.blurb}</p>
+              {card.showPrice ? (
+                <>
+                  <p className="mt-5 font-medium tracking-tight">
+                    <span className="text-4xl">${plan.monthly}</span>
+                    <span className="text-sm text-muted">{planPriceUnit(plan)}</span>
+                  </p>
+                  {plan.monthly === 0 ? (
+                    <p className="mt-1 text-xs text-subtle">No card required</p>
+                  ) : (
+                    foundingPriceNote(plan) && <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
+                  )}
+                </>
               ) : (
-                foundingPriceNote(plan) && <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
+                <div className="mt-5 flex-1" />
               )}
-              <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
-                    <span>{feature}</span>
-                  </li>
-                ))}
-              </ul>
+              {card.features.length > 0 && (
+                <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
+                  {card.features.map((feature) => (
+                    <li key={feature} className="flex gap-2">
+                      <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {asking ? (
                 <div className="mt-6 rounded-xl border border-border bg-elevated p-3 text-sm" aria-live="polite">
                   <p className="text-fg">
@@ -163,6 +172,7 @@ export function PricingTable({
                   pending={isPending}
                   switchLabel={switchLabel}
                   subscribed={subscribed}
+                  comingSoon={card.comingSoon}
                   onActivate={() => void activate(plan.id)}
                 />
               )}
@@ -178,7 +188,9 @@ export function PricingTable({
         >
           Bring your own key
         </Link>
-        {". We don't mark up tokens on a key you attached. Prices exclude VAT, which is added at checkout where it applies. Cancel anytime."}
+        {paidPlansForSale
+          ? ". We don't mark up tokens on a key you attached. Prices exclude VAT, which is added at checkout where it applies. Cancel anytime."
+          : ". We don't mark up tokens on a key you attached."}
       </p>
     </div>
   );
@@ -191,6 +203,7 @@ function PlanButton({
   pending,
   switchLabel,
   subscribed,
+  comingSoon,
   onActivate,
 }: {
   plan: Plan;
@@ -199,10 +212,29 @@ function PlanButton({
   pending: boolean;
   switchLabel: string | null;
   subscribed: boolean;
+  comingSoon: boolean;
   onActivate: () => void;
 }) {
-  const checkout = isPaidPlan(plan.id) ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS) : null;
+  // Paid plans are not sold: never turn the button into a checkout link,
+  // even if a Polar URL is set in the environment.
+  const checkout =
+    !comingSoon && isPaidPlan(plan.id) ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS) : null;
   const buttonClass = "mt-6 h-11 w-full";
+
+  if (comingSoon) {
+    return (
+      <Button
+        className={buttonClass}
+        variant="outline"
+        disabled
+        // A forced handler still reaches the server so smoke tests can prove
+        // paid plans are refused while checkout is closed.
+        onClick={onActivate}
+      >
+        Coming soon
+      </Button>
+    );
+  }
 
   if (active) {
     return (

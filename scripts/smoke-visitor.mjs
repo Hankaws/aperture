@@ -260,7 +260,7 @@ try {
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: forcing it any sooner tests the race, not the server.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Checkout opening soon" }).first();
+    const pro = page.getByRole("button", { name: "Coming soon" }).first();
     check(await pro.isDisabled(), "Pro cannot be picked on the pricing page");
     await pro.evaluate((el) => {
       const props = Object.keys(el).find((key) => key.startsWith("__reactProps$"));

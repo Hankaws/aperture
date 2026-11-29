@@ -15,6 +15,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Plans, prices and checkout wording on the pricing page.** Hobby stays free ($0 / mo). Pro is $12 / mo (founding price $9 / mo for the first 50 customers, locked for 12 months) and Team is $29 / seat / mo (founding price $19 / seat / mo for the first 50 customers, locked for 12 months). Pro and Team add hosted Agent Check / Aperture Bot and a server sandbox; their buttons say "Checkout opening soon" until an https checkout URL is set in `VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM` (`src/lib/billing/checkout-urls.ts`), at which point the button becomes a link to it. There is no live checkout yet, and no GitHub Sponsors link.
+
 - **Every link and button is at least 24 by 24 pixels, and the Open project menu works from the keyboard.** The site's top bar and footer links were 20px tall (Bot was 22 by 20), and so were the project names on `/scoreboard`, Choose its face, Only some repositories?, and the editor's breadcrumb and status bar for a mouse; all now meet the 24px minimum (WCAG 2.5.8) without looking any different. The editor's Open project menu is a real menu for screen readers, takes focus when it opens, moves with the arrows, Home and End, and closes with Escape back onto its button or with Tab ([#287](https://github.com/Hankaws/aperture/pull/287)).
 
 ## 0.37.0 - 2026-11-28

@@ -29,7 +29,7 @@ import { BEST_OF } from "@/lib/agent/best-of";
 import { BackgroundTray } from "./background-runs";
 import { clearStanding, readStanding, saveStanding, subscribeStanding } from "@/lib/workspace/lessons";
 import { listAgents, type AgentConnection } from "@/lib/acp/api";
-import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { billedWorkers } from "@/lib/agent/fanout";
@@ -55,6 +55,7 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
 import { nextAction } from "@/lib/workspace/next-action";
+import { ApplyOverride } from "@/lib/workspace/apply-override";
 import type { AgentMode, AgentDebug, ChatMessage, ToolTrace } from "@/lib/workspace/types";
 import type { AgentPhase } from "@/lib/agent/phase";
 import { nextComposerPhase, isBuildIntent } from "@/lib/agent/phase";
@@ -1143,7 +1144,7 @@ function PlanChrome({
   const crew = selectedSeats(seats, crewIds);
   const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
   const checkHint = useIdeUi((s) => s.checkHint);
-  const hint = nextAction({
+  const next = nextAction({
     running: agentRunning,
     awaiting: Boolean(awaitingMsg),
     pending: pendingCount,
@@ -1162,6 +1163,8 @@ function PlanChrome({
         ? checkHint.headline
         : undefined,
   });
+  // Signed out, the demo's red check is a hard stop: no Apply anyway beside Send back.
+  const hint = ApplyOverride.gate(next, ApplyOverride.offered(useCurrentUser()));
 
   function actOnHint() {
     if (hint.kind === "workers" && awaitingMsg) {

@@ -18,6 +18,7 @@ import { excerpt } from "../runner/stack.ts";
 import { testChanges } from "../runner/tampering.ts";
 import { projectChecksRow } from "./project-checks.ts";
 import { safetyFindings, type SafetyFinding } from "./safety.ts";
+import { ApplyOverride } from "./apply-override.ts";
 
 /** Real `tsc` on the staged change: running, its findings, or why it could not run. Null: not asked. */
 export type TscCheck = null | { state: "running" } | TscOutcome;
@@ -192,9 +193,10 @@ export function mayApply(state: "running" | "clear" | "failed" | null | undefine
 export function applyHeldBecause(
   state: "running" | "clear" | "failed" | null | undefined,
   agentRunning: boolean,
+  override = true,
 ): string | null {
   if (agentRunning) return "Wait until this turn finishes.";
-  if (state === "failed") return "A check is red. Send it back, or choose Apply anyway in Composer.";
+  if (state === "failed") return ApplyOverride.heldMessage(override);
   if (!canApply(state)) return "Waiting for the checks.";
   return null;
 }

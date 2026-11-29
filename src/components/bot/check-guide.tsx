@@ -26,7 +26,7 @@ const CHECKS = [
   ],
   [
     "Tests",
-    "Your own test script, on the runner. A failure the base already had is reported as one, not blamed on the change. Skipping, deleting, narrowing or cutting short the tests is red even when what is left passes.",
+    "Skipping, deleting, narrowing or cutting short the tests is red even when what is left passes. Your own test script also runs on the runner. A failure the base already had is reported as one, not blamed on the change.",
   ],
 ] as const;
 
@@ -68,7 +68,7 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
         Aperture Agent Check
       </h2>
       <p className="mt-3 text-lg text-pretty text-fg">
-        Catches AI agents&apos; mistakes in pull requests, before they merge.
+        Open-source, deterministic checks for AI agents&apos; pull requests, before they merge.
       </p>
       <p className="mt-4 text-pretty text-muted">
         Copilot, Codex, Claude Code, Grok Bot and other agents open pull requests on their own now.

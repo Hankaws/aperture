@@ -49,8 +49,10 @@ Without `--test-command` or `--test-dir`, `tests.command` and
 `tests.directory` in `.aperture/checks.json` on the base are used, when set
 (see the Action's README).
 
-Install the project's dependencies first if you want Types to use the real
-package typings, and if you want the tests to run.
+Install the project's dependencies first. Types then uses the real package
+typings, and the tests can run: when `package.json` declares packages and
+they are not installed, or only some are, Tests is red and says which are
+missing. Pass `--no-tests` to check without them.
 
 ## Exit codes
 

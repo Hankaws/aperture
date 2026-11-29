@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } 
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { git, repoPrefix } from "./git.ts";
+import { Install } from "./installed.ts";
 
 /**
  * What runs the project's tests: `npm run <script>` unless the project set a
@@ -145,16 +146,8 @@ export function testsRunnable(cwd: string, script: string): string | null {
       : "";
     return `package.json has no "${script}" script.${hint}`;
   }
-  if (pkg.hasDeps && !existsSync(join(cwd, "node_modules"))) return NOT_INSTALLED;
-  return null;
-}
-
-/** Whether a command the project set can run in `dir`, or why not. */
-function commandRunnable(dir: string): string | null {
-  const pkg = readScripts(dir);
-  // A command needs no package.json of its own; when there is one, its packages must be installed.
-  if (typeof pkg !== "string" && pkg.hasDeps && !existsSync(join(dir, "node_modules")))
-    return NOT_INSTALLED;
+  // A monorepo package's node_modules may be hoisted to the repository's root.
+  if (pkg.hasDeps && Install.state(cwd).state === "absent") return NOT_INSTALLED;
   return null;
 }
 
@@ -185,7 +178,9 @@ export function runTests(cwd: string, plan: TestPlan, timeoutMs: number): TestRu
   const folder = TestPlans.folder(cwd, plan.dir);
   if ("error" in folder) return { ran: false, reason: folder.error };
   const where = folder.path;
-  const why = plan.command ? commandRunnable(where) : testsRunnable(where, plan.script);
+  // A command's install, when it runs on the project's packages, is judged before it runs (`Install` in main.ts):
+  // a tox or cargo command needs no node_modules, even beside a package.json.
+  const why = plan.command ? null : testsRunnable(where, plan.script);
   if (why) return { ran: false, reason: why };
   const settings = {
     cwd: where,

@@ -895,6 +895,10 @@ Check").
   `node_modules`, and a failure the base shares is amber. That runs the
   pull request's code, so the README says `pull_request`, never
   `pull_request_target`.
+- **The install is checked** (`Install` in `installed.ts`): packages that
+  `package.json` declares and that are not in `node_modules` (here or hoisted
+  up to the repository root) make Tests red, never a skip, and Types then
+  runs as with no install. Agent Check installs nothing itself.
 - **Installed types.** With `node_modules` present (`installed.ts`), the
   compiler reads the packages' real `.d.ts` files and keeps the project's
   `types` and `noImplicitAny` (`compilerOptions(…, { installed: true })`).

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.38.0 - 2026-11-29
+
 ### Added
 
 - **Connect with GitHub instead of pasting a token.** The Bot page, Settings and the editor's Open GitHub offer Connect with GitHub: GitHub's own approval screen, then straight back with the account connected (and, in the editor, the repository list open). The token GitHub gives is saved on the account, encrypted, exactly as a pasted one is, and the pasted token stays one click away under "Or paste a token". A one-time state in a short-lived cookie means only the browser that started it can finish it, and the way back only goes to a page on this site. It turns on when the deployment has a GitHub OAuth app (`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`); without one, nothing changes ([#287](https://github.com/Hankaws/aperture/pull/287)).

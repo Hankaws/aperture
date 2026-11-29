@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
+import { PricingTable } from "@/components/site/pricing-table";
 import type { BenchResults } from "@/lib/bench/run";
+import { showPricing } from "@/lib/billing/pricing-visible";
 import benchData from "@/lib/bench/results.json";
 import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
@@ -39,7 +41,7 @@ const FAQ = [
   },
   {
     q: "Is it paid?",
-    a: "Hobby is free. Pro and Team add a server sandbox for tests that need real Node; the pricing page shows whether they are on sale.",
+    a: "Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture Bot, and a server sandbox for tests that need real Node.",
   },
 ];
 
@@ -130,6 +132,24 @@ export function Landing() {
         <Vision />
         <AgentsStory />
         <AgentCheckStory />
+
+        {showPricing && (
+          <section className="mx-auto max-w-6xl px-4 py-16 sm:px-5 sm:py-28" aria-labelledby="plans-heading">
+            <h2
+              id="plans-heading"
+              className="text-center text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]"
+            >
+              Plans
+            </h2>
+            <p className="mx-auto mt-6 max-w-2xl text-center text-lg text-muted sm:text-xl">
+              Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check /
+              Aperture Bot, and a server sandbox for tests that need real Node.
+            </p>
+            <div className="mt-10">
+              <PricingTable />
+            </div>
+          </section>
+        )}
 
         <section className="mx-auto max-w-3xl px-4 py-16 sm:px-5 sm:py-28">
           <h2 className="text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]">Questions</h2>

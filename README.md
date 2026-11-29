@@ -253,7 +253,8 @@ environment settings, never in a committed file.
 | `PADDLE_ENVIRONMENT` | `sandbox` (Paddle's test mode) or `production`. Paid plans stay off unless it is one of the two |
 | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` | Paddle's API key and the webhook destination's secret. Server only |
 | `PADDLE_CLIENT_TOKEN` | Paddle's client-side token, which loads the checkout. Paddle makes it to be public |
-| `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | The Paddle price IDs (`pri_…`) for each plan and period |
+| `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | The Paddle price IDs (`pri_…`) for each plan and period. Server-side billing still uses these; the public pricing buttons do not |
+| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM` | Public https checkout URLs for Pro and Team. When set, that plan's button becomes a link to the URL; when unset, it stays "Checkout opening soon". Polar.sh will be the merchant of record and will handle VAT. Leave both unset until those URLs exist |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
@@ -261,10 +262,21 @@ without sign-in.
 
 ### Selling Pro and Team
 
-Pro and Team sell server sandbox runs (300 and 1,000 a month), so they can be
-bought only when both Paddle **and** the sandbox are configured. Until then the
-pricing page shows them as coming soon. Paddle is the seller of record and
-handles payment and sales tax.
+Hobby is $0 / mo. Pro is $12 / mo (founding price $9 / mo for the first 50
+customers, locked for 12 months). Team is $29 / seat / mo (founding price $19 /
+seat / mo for the first 50 customers, locked for 12 months). Pro and Team add
+hosted Agent Check / Aperture Bot and a server sandbox (300 and 1,000 runs a
+month).
+
+The public pricing buttons do not open a checkout until a URL is set in
+`VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM`. Those values are read
+in `src/lib/billing/checkout-urls.ts`, which is the place to plug them in.
+Polar.sh will be the merchant of record and will handle VAT. Leave both unset
+until you are ready to sell.
+
+The server-side Paddle integration below is still in the codebase for
+subscriptions billed that way. The pricing page no longer starts a Paddle
+checkout from the Pro or Team button.
 
 1. In Paddle, create a Pro and a Team product, each with a monthly and a yearly
    price, and put the four price IDs in the variables above.

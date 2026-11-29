@@ -166,7 +166,7 @@ try {
   const pages = [
     ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
-    ["/pricing", /Hobby is free\. Pro and Team add a server sandbox/],
+    ["/pricing", /Hobby is free and open source\. You bring your own model key/],
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
     ["/agent-check", /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./],
     ["/bot", /The coding bot that checks before it pushes\./],
@@ -260,7 +260,7 @@ try {
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: forcing it any sooner tests the race, not the server.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Coming soon" }).first();
+    const pro = page.getByRole("button", { name: "Checkout opening soon" }).first();
     check(await pro.isDisabled(), "Pro cannot be picked on the pricing page");
     await pro.evaluate((el) => {
       const props = Object.keys(el).find((key) => key.startsWith("__reactProps$"));

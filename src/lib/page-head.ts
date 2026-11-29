@@ -71,7 +71,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description: "Aperture's plans. Hobby is free; Pro and Team add a server sandbox for tests that need real Node.",
+    description: "Aperture's plans. Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture Bot, and a server sandbox for tests that need real Node.",
   },
   pay: { title: "Checkout", description: "Pay for an Aperture plan through Paddle." },
   privacy: {

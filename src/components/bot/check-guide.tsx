@@ -39,8 +39,9 @@ const INPUTS: Array<[name: string, fallback: string, what: string]> = [
   ["working-directory", "the repository root", "The project's folder in a monorepo."],
   ["baseline", "recompute", "cache stores the base test result by commit and reuses it while that commit stays the base. A GitHub-hosted runner starts empty each time: keep baseline-dir with actions/cache, keyed on the base commit."],
   ["baseline-dir", ".aperture/check-baseline", "Where the cache is written, when baseline is cache."],
-  ["comment", "false", "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write. It is the only thing the action sends anywhere, to GitHub's API."],
-  ["github-token", "the workflow's token", "What the comment is posted with."],
+  ["comment", "false", "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write."],
+  ["github-token", "the workflow's token", "What the comment is posted with, and what maintainer mode uses to list other open pull requests."],
+  ["mode", "off", "maintainer turns on opt-in reviews for possible duplicates, missing AI disclosure, code with no test, and oversized diffs. Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json."],
 ];
 
 const MARK: Record<string, string> = { pass: "✓", fail: "✗", warn: "!", skip: "–" };

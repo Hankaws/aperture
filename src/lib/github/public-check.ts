@@ -21,6 +21,13 @@ import {
   packageDeclared,
   resolveSpecifier,
 } from "../workspace/module-graph.ts";
+import {
+  linesOfHunks,
+  maintainerRow,
+  parseMaintainerConfig,
+  type MaintainerPull,
+  type NeighborPull,
+} from "../workspace/maintainer-checks.ts";
 import { CHECKS_PATH } from "../workspace/project-checks.ts";
 import type { ParseCheck } from "../workspace/ts-parse.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
@@ -211,6 +218,11 @@ export function publicRows(input: {
   assembled: Assembled;
   partial?: boolean;
   parse?: ParseCheck;
+  /** The pull request, when `/check` has read it: used only if maintainer mode is on. */
+  pull?: MaintainerPull;
+  neighbors?: NeighborPull[];
+  neighborsUnavailable?: boolean;
+  policies?: Record<string, string>;
 }): CheckRow[] {
   const { base, head, known } = input.assembled;
   const files: Record<string, string> = { ...known, ...base };
@@ -255,7 +267,7 @@ export function publicRows(input: {
     // In a monorepo the packages beside this one are not in view: an import of one is not called missing.
     ...(monorepo ? { outsidePackages: importedPackages(head, { ...files, ...head }) } : {}),
   });
-  return rows
+  const mapped = rows
     .filter((row) => row.id !== "preview")
     .map((row): CheckRow => {
       if (row.id === "types" && row.status === "pass")
@@ -271,4 +283,15 @@ export function publicRows(input: {
         };
       return row;
     });
+  // The base file is the one in force, so a pull request cannot turn maintainer mode off to get past it.
+  const raw = base[CHECKS_PATH] ?? known[CHECKS_PATH];
+  const row = maintainerRow({
+    config: parseMaintainerConfig(raw),
+    files: input.diff.map((file) => ({ path: file.path, ...linesOfHunks(file.hunks) })),
+    pull: input.pull,
+    neighbors: input.neighbors,
+    neighborsUnavailable: input.neighborsUnavailable,
+    policies: input.policies ?? {},
+  });
+  return row ? [...mapped, row] : mapped;
 }

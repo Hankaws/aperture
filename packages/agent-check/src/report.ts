@@ -92,11 +92,14 @@ export function workflowCommands(annotations: Annotation[]): string[] {
 }
 
 function headline(rows: CheckRow[], meta: Meta): string {
-  const red = shownRows(rows).filter((row) => row.status === "fail").length;
+  const shown = shownRows(rows);
+  const red = shown.filter((row) => row.status === "fail").length;
+  const look = shown.filter((row) => row.status === "warn").length;
   const files = `${meta.changed} changed file${meta.changed === 1 ? "" : "s"}${meta.deleted ? ` and ${meta.deleted} deleted` : ""}`;
+  const looking = look > 0 ? `, ${look} to look at` : "";
   return red > 0
-    ? `${red} check${red === 1 ? "" : "s"} red on ${files}. Do not merge this as it is.`
-    : `Nothing red on ${files}.`;
+    ? `${red} check${red === 1 ? "" : "s"} red on ${files}${looking}. Do not merge this as it is.`
+    : `Nothing red on ${files}${looking}.`;
 }
 
 export function consoleText(rows: CheckRow[], meta: Meta): string {

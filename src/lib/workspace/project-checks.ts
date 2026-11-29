@@ -31,6 +31,7 @@
  */
 import { globMatches } from "./scoped-rules.ts";
 import { addedLines } from "./safety.ts";
+import { isMaintainerOnlyConfig } from "./maintainer-checks.ts";
 
 export const CHECKS_PATH = ".aperture/checks.json";
 export const CHECK_LIMIT = 50;
@@ -104,8 +105,11 @@ export function parseChecks(raw: string | undefined): ChecksConfig {
     return { checks: [], error: `${CHECKS_PATH} is not valid JSON.` };
   }
   const entries = Array.isArray(data) ? data : (data as { checks?: unknown })?.checks;
-  if (!Array.isArray(entries))
+  if (!Array.isArray(entries)) {
+    // A file that only turns on maintainer mode has no project-check list: that is fine.
+    if (isMaintainerOnlyConfig(data)) return { checks: [], error: null };
     return { checks: [], error: `${CHECKS_PATH} needs a "checks" list.` };
+  }
   const checks: ProjectCheck[] = [];
   let error: string | null = null;
   entries.forEach((entry: unknown, index) => {

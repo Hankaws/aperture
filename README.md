@@ -225,7 +225,10 @@ local in-process database (PGlite), so nothing else needs setting up.
   GitHub Action (`packages/agent-check`): add one step, and every pull
   request, an agent's or yours, gets Parses, Imports resolve, Types with
   your installed packages' real types, your own tests, and Safety, with red lines
-  on the files it changed. It runs on your runner; nothing leaves it.
+  on the files it changed. An opt-in maintainer mode adds amber reviews for
+  possible duplicates, a missing AI disclosure, code with no test, and an
+  oversized diff. It runs on your runner; nothing leaves it except a comment
+  you ask for, or the read-only list of other open pull requests in maintainer mode.
 
 ## Using a real model
 

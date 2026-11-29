@@ -62,6 +62,13 @@ test("parseChecks reads each check and names the first broken one", () => {
   assert.equal(parseChecks(config({ ...AWAIT_CHECK, forbid: "" }, AWAIT_CHECK)).checks.length, 1);
 });
 
+test("a checks.json that only turns on maintainer mode is valid", () => {
+  const only = parseChecks(JSON.stringify({ maintainer: true }));
+  assert.equal(only.error, null);
+  assert.equal(only.checks.length, 0);
+  assert.match(parseChecks(JSON.stringify({ typo: true })).error!, /needs a "checks" list/);
+});
+
 test("a check reads only the lines a change adds, in the files it names", () => {
   const { checks } = parseChecks(config(AWAIT_CHECK));
   const files = { "src/ci.test.ts": TEST_FILE, "src/ci.ts": "export const ci = 1;\n" };

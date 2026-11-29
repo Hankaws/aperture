@@ -65,6 +65,21 @@ export function changedFiles(rev: string, cwd: string): Change[] {
   return out;
 }
 
+/** Added and removed lines per path between `rev` and the working tree. A binary is 0 and 0. */
+export function diffNumstat(rev: string, cwd: string): Array<{ path: string; added: number; removed: number }> {
+  const out: Array<{ path: string; added: number; removed: number }> = [];
+  for (const line of git(["diff", "--numstat", "--no-renames", "--relative", rev], cwd).split("\n")) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line);
+    if (!match) continue;
+    out.push({
+      path: match[3]!,
+      added: match[1] === "-" ? 0 : Number(match[1]),
+      removed: match[2] === "-" ? 0 : Number(match[2]),
+    });
+  }
+  return out;
+}
+
 /** Every file in `rev` under `cwd`, relative to it, with its size in bytes. */
 export function filesAt(rev: string, cwd: string): Array<{ path: string; bytes: number }> {
   const out: Array<{ path: string; bytes: number }> = [];

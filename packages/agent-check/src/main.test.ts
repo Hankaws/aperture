@@ -159,7 +159,7 @@ test("valid TypeScript its fast parser misreads passes Parses", () => {
   );
 });
 
-test("a project in a subfolder of its repository is checked there (working-directory)", () => {
+test("a project in a subfolder of its repository is checked there (working-directory)", async () => {
   const nested = Object.fromEntries(
     Object.entries(shop).map(([path, text]) => [`apps/web/${path}`, text]),
   );
@@ -181,7 +181,7 @@ test("a project in a subfolder of its repository is checked there (working-direc
   const log = console.log;
   console.log = (line: string) => printed.push(line);
   try {
-    main(["--cwd", join(dir, "apps/web"), "--base", "main", "--no-tests"], {
+    await main(["--cwd", join(dir, "apps/web"), "--base", "main", "--no-tests"], {
       GITHUB_ACTIONS: "true",
     });
   } finally {
@@ -476,6 +476,9 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.equal(fromFlags.failOn, "red");
   assert.equal(fromFlags.runTests, true);
   assert.equal(fromFlags.baseline, "recompute");
+  assert.equal(fromFlags.mode, "default");
+  assert.equal(parseOptions(["--mode", "maintainer"], { INPUT_BASE: "main" }).mode, "maintainer");
+  assert.throws(() => parseOptions(["--mode", "strict"], {}), /mode/);
   assert.throws(() => parseOptions(["--fail-on", "sometimes"], {}), /fail-on/);
   assert.throws(() => parseOptions(["--baseline", "branch"], {}), /baseline/);
   const cached = parseOptions(["--baseline", "cache"], { GITHUB_WORKSPACE: "/repo" });
@@ -483,7 +486,7 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.equal(cached.baselineDir, join("/repo", ".aperture", "check-baseline"));
 });
 
-test("on a GitHub runner it prints annotations and writes the summary and the verdict output", () => {
+test("on a GitHub runner it prints annotations and writes the summary and the verdict output", async () => {
   const dir = repo(shop, {
     "src/cart.ts":
       'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
@@ -498,7 +501,7 @@ test("on a GitHub runner it prints annotations and writes the summary and the ve
   console.log = (line: string) => printed.push(line);
   let code: number;
   try {
-    code = main(["--cwd", dir, "--base", "main", "--no-tests"], {
+    code = await main(["--cwd", dir, "--base", "main", "--no-tests"], {
       GITHUB_ACTIONS: "true",
       GITHUB_STEP_SUMMARY: summary,
       GITHUB_OUTPUT: output,
@@ -534,4 +537,56 @@ test("the project's tests never inherit a parent test runner's context", () => {
   assert.equal(env.NODE_TEST_CONTEXT, undefined);
   assert.equal(env.PATH, "/bin");
   assert.equal(env.CI, "true");
+});
+
+test("maintainer mode is amber, never fails the step, and can be set from the config file", () => {
+  const dir = repo(
+    {
+      ...shop,
+      "CONTRIBUTING.md": "All AI usage in any form must be disclosed.\n",
+      ".aperture/checks.json": JSON.stringify({ maintainer: true }),
+    },
+    {
+      "src/cart.ts":
+        'import { formatPrice } from "./price";\n\nexport const label = formatPrice(200);\n',
+    },
+  );
+  const result = check(
+    options(dir, {
+      pull: {
+        repo: "acme/shop",
+        number: 10,
+        title: "Fix the cart total rounding",
+        body: "The total was off.",
+        author: "copilot-swe-agent[bot]",
+      },
+      neighbors: [
+        {
+          number: 8,
+          title: "Fix cart total rounding",
+          files: ["src/cart.ts"],
+          body: "",
+        },
+      ],
+    }),
+  );
+  const row = result.rows.find((item) => item.id === "maintainer");
+  assert.ok(row, result.text);
+  assert.equal(row.status, "warn");
+  assert.equal(result.verdict, "clear");
+  assert.equal(result.exitCode, 0);
+  assert.match(result.text, /Nothing red on 1 changed file, 1 to look at/);
+  assert.match(row.detail, /possible duplicate of #8/i);
+  assert.match(row.detail, /Copilot left no AI disclosure/);
+  assert.match(row.detail, /no test touched/);
+});
+
+test("without maintainer mode the row is absent, and a red check is still red", () => {
+  const dir = repo(shop, {
+    "src/cart.ts":
+      'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
+  });
+  const off = check(options(dir));
+  assert.equal(off.rows.some((row) => row.id === "maintainer"), false);
+  assert.equal(off.verdict, "red");
 });

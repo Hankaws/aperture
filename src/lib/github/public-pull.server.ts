@@ -14,10 +14,17 @@ import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "@/lib/bot/scorecard";
 import { installOf, LOCKFILES, type Install } from "./agent-check-workflow";
 import { verdictOf, type Verdict } from "./check-summary";
+import { fetchOpenPulls, listOpenPulls } from "./open-pulls";
 import { assemble, firstReads, importProbes, PUBLIC_LIMITS, publicRows } from "./public-check";
 import { parseDiff } from "./pull-diff";
 import { pullPageFacts, type PullLink } from "./pull-link";
 import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
+import {
+  parseMaintainerConfig,
+  POLICY_PATHS,
+  type NeighborPull,
+} from "@/lib/workspace/maintainer-checks";
+import { CHECKS_PATH } from "@/lib/workspace/project-checks";
 
 const API = "https://api.github.com";
 const RAW = "https://raw.githubusercontent.com";
@@ -125,6 +132,13 @@ function rawUrl(link: PullLink, path: string): string {
 
 function readOne(link: PullLink, path: string): Promise<string | null> {
   return get(rawUrl(link, path)).then((res) => textOf(res, PUBLIC_LIMITS.fileBytes));
+}
+
+/** A policy file from the default branch, so a pull request cannot remove the rule to get past it. */
+function policyUrl(link: PullLink, branch: string | null, path: string): string {
+  if (!branch) return rawUrl(link, path);
+  const file = path.split("/").map(encodeURIComponent).join("/");
+  return `${RAW}/${link.owner}/${link.repo}/${encodeURIComponent(branch)}/${file}`;
 }
 
 /** A script's text to judge it by; any other file only needs to be there (an image is imported, not read). */
@@ -237,11 +251,42 @@ export async function readAndCheck(
     );
   Object.assign(assembled.known, await readAll(link, typings));
   const partial = probes.length > looked.length;
-  let rows = publicRows({ diff, assembled, partial });
+  const maintainer = parseMaintainerConfig(assembled.base[CHECKS_PATH] ?? assembled.known[CHECKS_PATH]);
+  const policies: Record<string, string> = {};
+  let neighbors: NeighborPull[] | undefined;
+  let neighborsUnavailable = false;
+  if (maintainer.enabled && maintainer.disclosure) {
+    const branch = facts?.defaultBranch ?? null;
+    await Promise.all(
+      POLICY_PATHS.map(async (path) => {
+        const text = await textOf(await get(policyUrl(link, branch, path)), PUBLIC_LIMITS.fileBytes);
+        if (text !== null) policies[path] = text;
+      }),
+    );
+  }
+  if (maintainer.enabled && maintainer.duplicate) {
+    const listed = await listOpenPulls({
+      repo: `${link.owner}/${link.repo}`,
+      except: link.number,
+      token: token ?? undefined,
+      get: fetchOpenPulls,
+    });
+    if ("error" in listed) neighborsUnavailable = true;
+    else neighbors = listed.pulls;
+  }
+  const pull = {
+    number: link.number,
+    title: facts?.title.slice(0, 300) ?? `Pull request #${link.number}`,
+    body: facts?.body ?? "",
+    author: facts?.author ?? "",
+    agent: facts ? agentOf({ author: facts.author, body: facts.body }) : null,
+  };
+  const extra = { pull, neighbors, neighborsUnavailable, policies };
+  let rows = publicRows({ diff, assembled, partial, ...extra });
   // The fast parser lags behind TypeScript; before a parse error is called red, TypeScript's own parser must agree.
   if (rows.some((row) => row.id === "parse" && row.status === "fail")) {
     const parse = await loadParser();
-    if (parse) rows = publicRows({ diff, assembled, partial, parse });
+    if (parse) rows = publicRows({ diff, assembled, partial, parse, ...extra });
   }
 
   const notes: string[] = [];

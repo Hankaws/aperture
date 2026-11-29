@@ -35,13 +35,16 @@ inputs:
     description: Where a cached baseline is written. Ignored when baseline is recompute.
     required: false
   comment:
-    description: '"true" keeps one comment on the pull request with the badge and the result, updated on every push. Needs "permissions: pull-requests: write". Off by default: it is the only thing the action sends anywhere.'
+    description: '"true" keeps one comment on the pull request with the badge and the result, updated on every push. Needs "permissions: pull-requests: write". Off by default.'
     required: false
     default: "false"
   github-token:
-    description: The token the comment is posted with. The workflow's own is enough.
+    description: The token the comment is posted with, and the one maintainer mode uses (read-only) to list other open pull requests. The workflow's own is enough.
     required: false
     default: ${{ github.token }}
+  mode:
+    description: '"maintainer" turns on opt-in reviews for open-source maintainers (possible duplicates, missing AI disclosure, code with no test, oversized diffs). Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json.'
+    required: false
 outputs:
   verdict:
     description: '"red" or "clear".'

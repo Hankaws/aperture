@@ -23,7 +23,7 @@ import { safetyFindings, type SafetyFinding } from "./safety.ts";
 export type TscCheck = null | { state: "running" } | TscOutcome;
 
 /** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). */
-export type CheckId = "parse" | "imports" | "types" | "preview" | "tests" | "safety" | "project" | `hook:${string}` | `skill:${string}`;
+export type CheckId = "parse" | "imports" | "types" | "preview" | "tests" | "safety" | "project" | "maintainer" | `hook:${string}` | `skill:${string}`;
 /** `warn`: failing, but failing the same way before this change. On the Safety row: worth a look, not wrong by itself. */
 export type CheckStatus = "pass" | "fail" | "warn" | "skip" | "running";
 

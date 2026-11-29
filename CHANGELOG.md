@@ -20,6 +20,10 @@ release notes are every line from there down to the previous version.
 - **Pages draw sooner because the fonts are served by Aperture itself.** IBM Plex Sans and Mono now come from the site instead of Google Fonts, so the first paint no longer waits on a stylesheet from another server, the body and heading fonts are fetched together with the page, and text shows in a fallback font until they arrive. Only the latin faces the site uses are shipped. Nothing is requested from Google Fonts anymore ([#298](https://github.com/Hankaws/aperture/pull/298)).
 - **Sandbox allowances are 70 runs a month on Pro and 200 per seat on Team, pooled across the org.** Founding prices use the same caps. A Team billing org shares one monthly counter (200 × seats). Until checkout creates orgs and invitations add members, a Team account without an org is one seat (200 runs) on its own counter ([#292](https://github.com/Hankaws/aperture/pull/292)).
 
+### Fixed
+
+- **The Agent Check install steps work before the npm release.** The README and Agent Check's README now show how to build the CLI from source and run it with `node`, because `npx aperture-agent-check` returns a 404 until the package is published. The `npx` line stays as the step to use once it is ([#300](https://github.com/Hankaws/aperture/pull/300)).
+
 ## 0.39.0 - 2026-11-29
 
 ### Changed

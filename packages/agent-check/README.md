@@ -11,6 +11,19 @@ uploaded. The change is read from git on this machine.
 
 ## Install
 
+The npm package isn't published yet, so for now build it from source:
+
+```bash
+git clone https://github.com/Hankaws/aperture.git
+cd aperture
+npm ci
+npm run build:agent-check
+# then, from the project you want to check:
+node /path/to/aperture/packages/agent-check/dist/index.cjs check --base origin/main
+```
+
+Once it's on npm, this is all it takes:
+
 ```bash
 npx aperture-agent-check check --base origin/main
 ```

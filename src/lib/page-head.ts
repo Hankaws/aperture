@@ -1,7 +1,8 @@
 /**
  * One title and description per page. Without them every tab, history entry
- * and search result reads "Aperture: an AI code editor that checks its own
- * work": the root route's. The root's Open Graph tags are left alone.
+ * and search result reads "Aperture: open-source, deterministic checks for
+ * AI agents' pull requests": the root route's. The root's Open Graph tags
+ * are left alone.
  *
  * Titles read "<page> · Aperture", the page first so a row of tabs stays
  * readable. Kept in one table so a test can check that none repeat.
@@ -53,7 +54,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   },
   check: {
     title: "Check a pull request",
-    description: "Paste any public GitHub pull request and see Aperture's checks on it: imports, keys, switched-off tests and the project's own rules. No sign-in, nothing installed.",
+    description: "Paste any public pull request. Deterministic checks say what the agent got wrong, including tests weakened to get a pass, and what could not be checked. No sign-in, nothing to install.",
   },
   scoreboard: {
     title: "Agent scoreboard",
@@ -70,7 +71,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description: "Aperture's plans. Hobby is free; Pro and Team add a server sandbox for tests that need real Node.",
+    description: "Aperture's plans. Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture Bot, and a server sandbox for tests that need real Node.",
   },
   pay: { title: "Checkout", description: "Pay for an Aperture plan through Paddle." },
   privacy: {

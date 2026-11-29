@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [
+      {
+        "command": "npx --yes aperture-agent-check hook --adapter cursor",
+        "loop_limit": 1
+      }
+    ]
+  }
+}

@@ -24,13 +24,13 @@ import {
   type PlanId,
   type ProviderId,
 } from "./plans";
+import { quotaFromRow } from "@/lib/sandbox/quota";
 import {
   billingView,
   checkoutVerdict,
   effectivePlan,
   recentCheckout,
   switchRefusal,
-  runPeriod,
   type BillingRow,
   type BillingView,
 } from "./subscription";
@@ -160,6 +160,10 @@ type SettingsRow = {
   billing_past_due_since: Date | string | null;
   sandbox_runs_used: unknown;
   sandbox_run_period: string | null;
+  billing_org_id: string | null;
+  billing_org_seats: unknown;
+  billing_org_sandbox_runs_used: unknown;
+  billing_org_sandbox_run_period: string | null;
   billing_interval: string | null;
   billing_checkout_txn: string | null;
   billing_checkout_price: string | null;
@@ -181,14 +185,19 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
   const month = monthStamp();
   const day = dayStamp();
   const existing = await sql<SettingsRow>`
-    select plan, preferred_provider, model_source, grok_key, openai_key, anthropic_key, gemini_key, deepseek_key,
-           custom_base, custom_model, custom_key,
-           hosted_used, usage_month, session_cap_on, session_cap_turns, session_cap_cents,
-           session_id, session_turns, session_cents, session_started_at, tab_used, tab_day,
-           billing_customer_id, billing_subscription_id, billing_status, billing_period_end, billing_cancel_at,
-           billing_past_due_since, sandbox_runs_used, sandbox_run_period, billing_interval,
-           billing_checkout_txn, billing_checkout_price, billing_checkout_at
-    from user_settings where user_id = ${userId}
+    select us.plan, us.preferred_provider, us.model_source, us.grok_key, us.openai_key, us.anthropic_key, us.gemini_key, us.deepseek_key,
+           us.custom_base, us.custom_model, us.custom_key,
+           us.hosted_used, us.usage_month, us.session_cap_on, us.session_cap_turns, us.session_cap_cents,
+           us.session_id, us.session_turns, us.session_cents, us.session_started_at, us.tab_used, us.tab_day,
+           us.billing_customer_id, us.billing_subscription_id, us.billing_status, us.billing_period_end, us.billing_cancel_at,
+           us.billing_past_due_since, us.sandbox_runs_used, us.sandbox_run_period, us.billing_org_id, us.billing_interval,
+           us.billing_checkout_txn, us.billing_checkout_price, us.billing_checkout_at,
+           o.seats as billing_org_seats,
+           o.sandbox_runs_used as billing_org_sandbox_runs_used,
+           o.sandbox_run_period as billing_org_sandbox_run_period
+    from user_settings us
+    left join billing_orgs o on o.id = us.billing_org_id
+    where us.user_id = ${userId}
   `;
   if (!existing[0]) {
     await sql`
@@ -226,6 +235,10 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
       billing_past_due_since: null,
       sandbox_runs_used: 0,
       sandbox_run_period: "",
+      billing_org_id: null,
+      billing_org_seats: null,
+      billing_org_sandbox_runs_used: null,
+      billing_org_sandbox_run_period: null,
       billing_interval: null,
       billing_checkout_txn: null,
       billing_checkout_price: null,
@@ -301,6 +314,10 @@ async function loadAccount(userId: string): Promise<SettingsRow> {
     billing_past_due_since: pool.billing_past_due_since,
     sandbox_runs_used: pool.sandbox_runs_used,
     sandbox_run_period: pool.sandbox_run_period,
+    billing_org_id: pool.billing_org_id,
+    billing_org_seats: pool.billing_org_seats,
+    billing_org_sandbox_runs_used: pool.billing_org_sandbox_runs_used,
+    billing_org_sandbox_run_period: pool.billing_org_sandbox_run_period,
     billing_interval: pool.billing_interval,
   };
 }
@@ -382,10 +399,10 @@ function snapshot(
     secrets,
     billing: billingView(row),
     checkoutOpen,
-    sandbox: {
-      used: row.sandbox_run_period === runPeriod() ? Math.max(0, asInt(row.sandbox_runs_used, 0)) : 0,
-      cap: plan.sandboxRuns,
-    },
+    sandbox: (() => {
+      const quota = quotaFromRow(plan.id, row);
+      return { used: quota.used, cap: quota.cap };
+    })(),
   };
 }
 

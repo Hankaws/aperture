@@ -19,10 +19,11 @@ function PricingPage() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav />
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">Pricing</p>
+        <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">Plans</p>
         <h1 className="mt-4 text-center text-4xl font-medium tracking-tight sm:text-5xl">Plans</h1>
-        <p className="mx-auto mt-3 max-w-lg text-center text-muted">
-          Hobby is free. Pro and Team add a server sandbox for tests that need real Node.
+        <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
+          Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture
+          Bot, and a server sandbox for tests that need real Node.
         </p>
         <div className="mt-10">
           <PricingTable currentPlan={account?.plan} checkoutOpen={account?.checkoutOpen} billing={account?.billing} />
@@ -42,7 +43,7 @@ function PricingPage() {
             </li>
             <li>
               Tests that need real Node run in your own CI: Agent Check runs them on your GitHub Actions runner.
-              Pro adds a server sandbox for them.
+              Pro adds a server sandbox for them (70 a month). Team shares 200 runs per seat a month across the org.
             </li>
             <li>The public demo plays recorded runs. It calls no model and uses no key.</li>
             <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>

@@ -11,9 +11,10 @@ import { SummonBot } from "@/components/bot/summon";
 import { PAGES, pageTitle } from "@/lib/page-head";
 
 const APP_NAME = "Aperture";
-const TITLE = "Aperture: an AI code editor that checks its own work";
+const TITLE = "Aperture: open-source, deterministic checks for AI agents' pull requests";
+const OG_TITLE = "Aperture: checks for AI agents' pull requests";
 const DESCRIPTION =
-  "Every staged change is checked before you apply it: it parses, its imports resolve, the TypeScript compiler passes, the preview renders, and the tests pass. The tests run free in your browser tab.";
+  "Paste a public pull request, or add one GitHub Action step. Deterministic checks say what the agent got wrong, and what they could not check.";
 
 function ToastHost() {
   const [theme, setTheme] = useState<"light" | "dark">("dark");
@@ -54,13 +55,13 @@ export const Route = createRootRoute({
         { name: "description", content: missing ? PAGES.notFound.description : DESCRIPTION },
         { property: "og:type", content: "website" },
         { property: "og:site_name", content: APP_NAME },
-        { property: "og:title", content: TITLE },
+        { property: "og:title", content: OG_TITLE },
         { property: "og:description", content: DESCRIPTION },
         { property: "og:image", content: "/og.jpg" },
         { property: "og:image:width", content: "1200" },
         { property: "og:image:height", content: "630" },
         { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: TITLE },
+        { name: "twitter:title", content: OG_TITLE },
         { name: "twitter:description", content: DESCRIPTION },
         { name: "twitter:image", content: "/og.jpg" },
         { name: "theme-color", content: "#09090b" },

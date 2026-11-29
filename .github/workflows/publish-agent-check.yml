@@ -1,0 +1,62 @@
+# Publishes packages/agent-check to npm when a tag agent-check-v* is pushed.
+# The tag must match the version in packages/agent-check/package.json
+# (agent-check-v1.0.0 publishes 1.0.0).
+#
+# Before the first release:
+# 1. Create an npm account (npmjs.com) and enable 2FA.
+# 2. Create a granular access token with permission to publish
+#    "aperture-agent-check" (or an automation token).
+# 3. Add it as the repository secret NPM_TOKEN
+#    (Settings → Secrets and variables → Actions).
+# 4. Merge this workflow to main, then:
+#      git tag agent-check-v1.0.0
+#      git push origin agent-check-v1.0.0
+# 5. After the first publish, you can switch the npm package to trusted
+#    publishing (GitHub Actions, this workflow) and remove NPM_TOKEN.
+#    Provenance is already requested here (id-token: write).
+#
+# This workflow never runs npm publish from a pull request.
+name: Publish Agent Check
+
+on:
+  push:
+    tags:
+      - "agent-check-v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: npm publish aperture-agent-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+
+      - name: The tag matches package.json
+        run: |
+          tag="${GITHUB_REF_NAME#agent-check-v}"
+          version="$(node -p "require('./packages/agent-check/package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "Tag agent-check-v${tag} does not match package.json version ${version}."
+            exit 1
+          fi
+
+      - name: Build, pack and run the packed CLI
+        run: node packages/agent-check/pack-smoke.mjs
+
+      - name: Publish
+        working-directory: packages/agent-check
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public

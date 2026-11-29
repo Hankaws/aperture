@@ -26,7 +26,7 @@ import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
-import { installedFiles } from "./installed.ts";
+import { Install, installedFiles } from "./installed.ts";
 import { loadProject } from "./project.ts";
 import { upsertComment } from "./comment.ts";
 import {
@@ -320,7 +320,12 @@ export type Result = {
 /** Changed files besides JS and TS that a project's own test command is there for. */
 const OTHER_CODE = /\.(py|rs|go|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php)$/;
 
-type Planned = { plan: TestPlan; files: RegExp | null } | { reason: string };
+/**
+ * `files`: changed files besides JS and TS that make the tests worth running.
+ * `usesPackages`: the tests run on the project's installed packages, so a
+ * missing install is red (a detected pytest, cargo or go run does not).
+ */
+type Planned = { plan: TestPlan; files: RegExp | null; usesPackages: boolean } | { reason: string };
 
 /**
  * What runs the tests: the command and folder from the flags or inputs, else
@@ -332,18 +337,25 @@ type Planned = { plan: TestPlan; files: RegExp | null } | { reason: string };
  * TS that make the tests worth running.
  */
 function testPlan(options: Options, checks: string | undefined): Planned {
-  if (options.testRunner) return { plan: { script: options.testScript }, files: null };
+  if (options.testRunner)
+    return { plan: { script: options.testScript }, files: null, usesPackages: true };
   const fromFile = TestPlans.fromChecks(checks);
   const command = options.testCommand ?? fromFile.command;
   const dir = options.testDir ?? fromFile.dir;
   const at = dir ? { dir } : {};
-  if (command) return { plan: { script: "test", command, ...at }, files: OTHER_CODE };
+  if (command)
+    return { plan: { script: "test", command, ...at }, files: OTHER_CODE, usesPackages: true };
   const folder = TestPlans.folder(options.cwd, dir);
   if ("error" in folder) return { reason: folder.error };
   const found = TestCommands.detect(folder.path, options.testScript);
   if (found.kind === "none") return { reason: found.reason };
-  if (found.kind === "npm-script") return { plan: { script: found.script, ...at }, files: null };
-  return { plan: { script: "test", command: found.command, ...at }, files: found.files };
+  if (found.kind === "npm-script")
+    return { plan: { script: found.script, ...at }, files: null, usesPackages: true };
+  return {
+    plan: { script: "test", command: found.command, ...at },
+    files: found.files,
+    usesPackages: found.files === null,
+  };
 }
 
 function testsFor(options: Options, rev: string, planned: Planned): BrowserTests {
@@ -440,6 +452,16 @@ export function check(options: Options): Result {
   const code =
     Object.keys(project.changes).length + project.deleted.length > 0 ||
     (testedFiles !== null && others.some((file) => testedFiles.test(file.path)));
+  // A missing or half-finished install is red, never a skip that reads as clear: the tests could not
+  // say anything, and the pull request's own CI would have failed on it. Only for tests that run on
+  // the project's packages (not a detected pytest, cargo or go), and never for Aperture Bot's
+  // sandbox (`testRunner`), which does its own install checks.
+  const install = Install.problem(options.cwd);
+  const installRed =
+    code && planned && "plan" in planned && planned.usesPackages && !options.testRunner
+      ? (install ??
+        (planned.plan.dir ? Install.problem(join(options.cwd, planned.plan.dir)) : null))
+      : null;
   const rows = shownRows(
     staticChangeChecks({
       tsc: ts,
@@ -448,15 +470,22 @@ export function check(options: Options): Result {
       before: project.before,
       changes: project.changes,
       deleted: project.deleted,
-      tests: code
-        ? testsFor(options, rev, planned ?? { reason: "turned off (run-tests: false)." })
-        : { state: "unsupported", reason: "this change touches no code." },
+      tests: !code
+        ? { state: "unsupported", reason: "this change touches no code." }
+        : installRed
+          ? { state: "unsupported", reason: installRed }
+          : testsFor(options, rev, planned ?? { reason: "turned off (run-tests: false)." }),
       description: "Pull request",
       tscLimits: RUNNER_TSC_LIMITS,
-      installed: installedFiles(options.cwd),
+      // Half an install's types report errors tsc would not: Types then checks as it does with none.
+      installed: install ? undefined : installedFiles(options.cwd),
       safetyOnly: others,
       outsidePackages: project.outsidePackages,
     }),
+  ).map((row) =>
+    installRed && row.id === "tests"
+      ? { ...row, status: "fail" as const, detail: `Not run: ${installRed}` }
+      : row,
   );
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
   const maintainer = maintainerRow({

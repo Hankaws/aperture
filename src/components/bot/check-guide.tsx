@@ -31,7 +31,7 @@ const CHECKS = [
 ] as const;
 
 const INPUTS: Array<[name: string, fallback: string, what: string]> = [
-  ["run-tests", "true", "Run npm run <test-script>. Install dependencies in an earlier step."],
+  ["run-tests", "true", "Run npm run <test-script>. Install dependencies in an earlier step: declared packages that are not installed, or an install that did not finish, make Tests red."],
   ["test-script", "test", "The package.json script that runs the tests."],
   ["test-command", "detected", "A shell command that runs the tests, such as pnpm -r test. Also tests.command in .aperture/checks.json. Unset: the root test script with the project's package manager, then turbo, nx or workspaces, then uv, tox or pytest, then cargo test --workspace, then go test ./...."],
   ["test-directory", "the project's folder", "The folder the tests run in, inside the project. Also tests.directory in .aperture/checks.json."],

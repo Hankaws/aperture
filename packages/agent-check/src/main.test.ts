@@ -522,6 +522,23 @@ test("a Python project's tests run on a Python-only change, when nothing else na
       ),
     );
     assert.equal(green.status, "pass");
+    // A package.json for tooling, never installed, does not make a tox project's tests red: tox does not use it.
+    const tooling = {
+      ...py,
+      "package.json": JSON.stringify({
+        name: "py",
+        private: true,
+        devDependencies: { prettier: "3.0.0" },
+      }),
+    };
+    const pyRed = testsRow(
+      check(
+        options(repo(tooling, { "calc.py": "def add(a, b):\n    return a - b\n" }), {
+          runTests: true,
+        }),
+      ),
+    );
+    assert.match(pyRed.detail, /^`tox` fails on this runner: FAIL test_add/);
   } finally {
     process.env.PATH = path;
   }
@@ -550,6 +567,107 @@ test("a run that times out is red when the base finishes in that time", () => {
   const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 1_500 })));
   assert.equal(row.status, "fail");
   assert.match(row.detail, /did not finish in 0 minutes, and the base finished in that time\./);
+});
+
+const declared = {
+  "package.json": JSON.stringify({
+    name: "t",
+    private: true,
+    scripts: { test: "node test.js" },
+    dependencies: { kit: "1.0.0", other: "1.0.0" },
+  }),
+  "tsconfig.json": TSCONFIG,
+  ".gitignore": "node_modules\n",
+  "test.js": 'console.log("ok");\n',
+  "src/a.ts": "export const a = 1;\n",
+};
+const usesBoth = {
+  "src/a.ts":
+    'import { make } from "other";\nimport { kit } from "kit";\nexport const a = make((x) => x);\nexport const b: string = kit;\n',
+};
+const installKit = (dir: string) => {
+  mkdirSync(join(dir, "node_modules", "kit"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "kit", "package.json"),
+    JSON.stringify({ name: "kit", version: "1.0.0", types: "index.d.ts" }),
+  );
+  writeFileSync(
+    join(dir, "node_modules", "kit", "index.d.ts"),
+    "export declare const kit: string;\n",
+  );
+};
+const rowOf = (
+  result: { rows: Array<{ id: string; status: string; detail: string }> },
+  id: string,
+) => result.rows.find((row) => row.id === id)!;
+
+test("dependencies declared and not installed: Tests is red, not a skip that reads as clear", () => {
+  const dir = repo(declared, usesBoth);
+  const result = check(options(dir, { runTests: true }));
+  const tests = rowOf(result, "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(tests.detail, /^Not run: package\.json declares 2 packages and none are installed/);
+  assert.equal(result.verdict, "red");
+  assert.equal(result.exitCode, 1);
+  // Tests turned off: nothing to install for, so nothing red.
+  assert.equal(rowOf(check(options(dir)), "tests").status, "skip");
+});
+
+test("a detected JS command with its packages missing is red too, not run on half an install", () => {
+  const withDeps = {
+    ...monorepo,
+    "package.json": JSON.stringify({
+      name: "mono",
+      private: true,
+      workspaces: ["packages/*"],
+      devDependencies: { kit: "1.0.0" },
+    }),
+  };
+  const row = testsRow(check(options(repo(withDeps, breakApi), { runTests: true })));
+  assert.equal(row.status, "fail");
+  assert.match(row.detail, /^Not run: package\.json declares 1 package and none are installed/);
+});
+
+test("a half-finished install is red, and Types does not blame the change for the missing packages", () => {
+  const dir = repo(declared, usesBoth);
+  installKit(dir);
+  const result = check(options(dir, { runTests: true }));
+  const tests = rowOf(result, "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(
+    tests.detail,
+    /^Not run: the install did not finish: 1 of 2 packages in package\.json are not in node_modules \(other\)\./,
+  );
+  // With half the types, strict Types would call make((x) => x) an implicit any (TS7006): tsc with the install would not.
+  assert.equal(rowOf(result, "types").status, "pass");
+});
+
+test("a finished install runs the tests as before, also when a monorepo hoists the packages to its root", () => {
+  const dir = repo(declared, { "src/a.ts": "export const a = 2;\n" });
+  installKit(dir);
+  mkdirSync(join(dir, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  assert.equal(rowOf(check(options(dir, { runTests: true })), "tests").status, "pass");
+  const nested = Object.fromEntries(
+    Object.entries(declared).map(([path, text]) => [`apps/web/${path}`, text]),
+  );
+  const mono = repo(
+    { ...nested, ".gitignore": "node_modules\n" },
+    { "apps/web/src/a.ts": "export const a = 2;\n" },
+  );
+  installKit(mono);
+  mkdirSync(join(mono, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(mono, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  assert.equal(
+    rowOf(check(options(join(mono, "apps/web"), { runTests: true })), "tests").status,
+    "pass",
+  );
 });
 
 test("settings come from flags, then action inputs, then the pull request event", () => {

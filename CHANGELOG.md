@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **The one-line pitch is now "Open-source, deterministic checks for AI agents' pull requests."** It opens the README, the landing page, the tab title and the share-card description, and Agent Check's README and marketplace line. The landing page points first at `/check` and adding one GitHub Action step, then the editor. `/check` and the empty Composer say what could not be checked, and the Tests bullet in Agent Check leads with a change that weakens the tests ([#288](https://github.com/Hankaws/aperture/pull/288)).
 
+### Fixed
+
+- **The shared Grok live-preview sign-in secret is no longer in the source.** "Sign in with Grok" in the App Builder preview now reads `GROK_PREVIEW_CLIENT_SECRET` from the environment. If that is unset, preview sign-in stays off; production still uses the per-app `GROK_AUTH_*` values the host injects ([#286](https://github.com/Hankaws/aperture/pull/286)).
+
 ## 0.38.0 - 2026-11-29
 
 ### Added

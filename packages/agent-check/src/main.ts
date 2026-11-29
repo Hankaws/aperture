@@ -6,7 +6,7 @@
  * As a GitHub Action its settings arrive as INPUT_* variables; on a machine
  * they are flags (see `parseOptions`).
  */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,11 +18,14 @@ import {
   skipReason,
   type RegistryFetch,
 } from "../../../src/lib/workspace/package-registry.ts";
-import { applyLookupsToSafety, replaceSafetyRow } from "../../../src/lib/workspace/package-safety.ts";
+import {
+  applyLookupsToSafety,
+  replaceSafetyRow,
+} from "../../../src/lib/workspace/package-safety.ts";
 import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
-import { mergeBase, repoPrefix } from "./git.ts";
+import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
 import { installedFiles } from "./installed.ts";
 import { loadProject } from "./project.ts";
 import { upsertComment } from "./comment.ts";
@@ -38,6 +41,16 @@ import {
   type PullRef,
 } from "./report.ts";
 import { runTests, runTestsAtBase, type TestRunner } from "./tests.ts";
+import { fetchOpenPulls, listOpenPulls } from "../../../src/lib/github/open-pulls.ts";
+import {
+  maintainerRow,
+  parseMaintainerConfig,
+  POLICY_PATHS,
+  type ChangedFile,
+  type MaintainerPull,
+  type NeighborPull,
+} from "../../../src/lib/workspace/maintainer-checks.ts";
+import { CHECKS_PATH } from "../../../src/lib/workspace/project-checks.ts";
 
 export type Options = {
   cwd: string;
@@ -60,8 +73,21 @@ export type Options = {
   baselineDir: string;
   /** Keep one comment on the pull request with the result (off unless asked). */
   comment?: boolean;
-  /** The token the comment is posted with: the workflow's own. */
+  /** The token the comment is posted with: the workflow's own. Also used, read-only, to list other open pull requests in maintainer mode. */
   token?: string;
+  /**
+   * `maintainer` turns on the opt-in reviews for open-source maintainers.
+   * Unset, they stay off unless `.aperture/checks.json` enables them.
+   */
+  mode?: "default" | "maintainer";
+  /** The pull request this run is for, when the GitHub event names one. */
+  pull?: PullRef & MaintainerPull;
+  /** Other open pull requests, already fetched. */
+  neighbors?: NeighborPull[];
+  /** Other open pull requests were asked for and could not be listed. */
+  neighborsUnavailable?: boolean;
+  /** Contributing guides and pull request templates, when already read. */
+  policies?: Record<string, string>;
   /**
    * Look up newly added package names on the public npm registry (on unless
    * turned off). Only the package name is sent, never the project's code.
@@ -116,6 +142,80 @@ export function pullFromEvent(eventPath: string | undefined, repository?: string
   }
 }
 
+/** The pull request's title, body and author, for maintainer mode. A push has none. */
+export function pullContextFromEvent(
+  eventPath: string | undefined,
+  repository?: string,
+): (PullRef & MaintainerPull) | null {
+  if (!eventPath) return null;
+  try {
+    const event = JSON.parse(readFileSync(eventPath, "utf8")) as {
+      pull_request?: {
+        number?: number;
+        title?: string;
+        body?: string | null;
+        user?: { login?: string; type?: string };
+      };
+      repository?: { full_name?: string };
+    };
+    const number = event.pull_request?.number;
+    const repo = event.repository?.full_name ?? repository;
+    if (typeof number !== "number" || !repo) return null;
+    return {
+      repo,
+      number,
+      title: event.pull_request?.title ?? `Pull request #${number}`,
+      body: event.pull_request?.body ?? "",
+      author: event.pull_request?.user?.login ?? "",
+      authorType: event.pull_request?.user?.type,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Contributing guides and pull request templates in the checkout. */
+export function readPolicies(cwd: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const take = (path: string) => {
+    const full = join(cwd, path);
+    try {
+      if (!existsSync(full) || !statSync(full).isFile()) return;
+      out[path] = readFileSync(full, "utf8").slice(0, 200_000);
+    } catch {
+      // An unreadable file is left out: the disclosure review then sees one less policy.
+    }
+  };
+  for (const path of POLICY_PATHS) take(path);
+  const folder = join(cwd, ".github", "PULL_REQUEST_TEMPLATE");
+  try {
+    if (existsSync(folder) && statSync(folder).isDirectory()) {
+      for (const name of readdirSync(folder)) {
+        if (!/\.(?:md|txt)$/i.test(name)) continue;
+        take(`.github/PULL_REQUEST_TEMPLATE/${name}`);
+      }
+    }
+  } catch {
+    // The folder is optional.
+  }
+  return out;
+}
+
+function changedForMaintainer(cwd: string, rev: string, extra: string[]): ChangedFile[] {
+  const files: ChangedFile[] = [];
+  const seen = new Set<string>();
+  for (const row of diffNumstat(rev, cwd)) {
+    files.push(row);
+    seen.add(row.path);
+  }
+  for (const path of extra) {
+    if (seen.has(path)) continue;
+    files.push({ path, added: 0, removed: 0 });
+    seen.add(path);
+  }
+  return files;
+}
+
 /** The base a GitHub event names: the pull request's base, or the commit before a push. */
 export function baseFromEvent(eventPath: string | undefined): string | null {
   if (!eventPath) return null;
@@ -153,7 +253,12 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   if (baseline !== "recompute" && baseline !== "cache") {
     throw new Error(`baseline must be "recompute" or "cache", not "${baseline}".`);
   }
-  const cwd = resolve(flag(argv, "cwd") ?? input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd());
+  const mode = flag(argv, "mode") ?? input(env, "mode") ?? "default";
+  if (mode !== "default" && mode !== "maintainer")
+    throw new Error(`mode must be "maintainer" when set, not "${mode}".`);
+  const cwd = resolve(
+    flag(argv, "cwd") ?? input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd(),
+  );
   return {
     cwd,
     base:
@@ -166,11 +271,24 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
     failOn,
     baseline,
-    baselineDir: resolve(flag(argv, "baseline-dir") ?? input(env, "baseline-dir") ?? join(cwd, ".aperture", "check-baseline")),
+    baselineDir: resolve(
+      flag(argv, "baseline-dir") ??
+        input(env, "baseline-dir") ??
+        join(cwd, ".aperture", "check-baseline"),
+    ),
     comment: argv.includes("--comment") || input(env, "comment") === "true",
     token: input(env, "github-token"),
+    mode,
     checkRegistry: !argv.includes("--no-registry") && input(env, "check-registry") !== "false",
   };
+}
+
+function peekChecks(cwd: string, base: string): string | undefined {
+  try {
+    return readAt(mergeBase(base, cwd), [CHECKS_PATH], cwd)[CHECKS_PATH];
+  } catch {
+    return undefined;
+  }
 }
 
 export type Result = {
@@ -198,12 +316,23 @@ function testsFor(options: Options, rev: string): BrowserTests {
     where: options.testsWhere ?? "on this runner",
   };
   if (head.passed) return { ...done, passed: true, detail: "" };
-  const base = baseFromCacheOrRun(options.baseline, options.baselineDir, rev, options.testScript, () =>
-    runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
+  const base = baseFromCacheOrRun(
+    options.baseline,
+    options.baselineDir,
+    rev,
+    options.testScript,
+    () =>
+      runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
   );
   const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   const note = base.cached ? " Compared with a cached baseline for this base." : "";
-  return { ...done, passed: false, detail: `${head.detail}${note}`, evidence: head.evidence, preexisting };
+  return {
+    ...done,
+    passed: false,
+    detail: `${head.detail}${note}`,
+    evidence: head.evidence,
+    preexisting,
+  };
 }
 
 export function check(options: Options): Result {
@@ -245,6 +374,21 @@ export function check(options: Options): Result {
       outsidePackages: project.outsidePackages,
     }),
   );
+  // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
+  const maintainer = maintainerRow({
+    config: parseMaintainerConfig(project.before[CHECKS_PATH], options.mode ?? "default"),
+    files: changedForMaintainer(options.cwd, rev, [
+      ...Object.keys(project.changes),
+      ...project.deleted,
+      ...others.map((file) => file.path),
+      ...project.notChecked,
+    ]),
+    pull: options.pull,
+    neighbors: options.neighbors,
+    neighborsUnavailable: options.neighborsUnavailable,
+    policies: options.policies ?? readPolicies(options.cwd),
+  });
+  if (maintainer) rows.push(maintainer);
   const result = verdict(rows);
   return {
     rows,
@@ -317,6 +461,23 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   let result: Result;
   try {
     options = parseOptions(argv, env);
+    const ctx = pullContextFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY);
+    if (ctx) options.pull = ctx;
+    const config = parseMaintainerConfig(
+      peekChecks(options.cwd, options.base),
+      options.mode ?? "default",
+    );
+    if (config.enabled && config.duplicate && ctx) {
+      const listed = await listOpenPulls({
+        repo: ctx.repo,
+        except: ctx.number,
+        token: options.token,
+        api: env.GITHUB_API_URL,
+        get: fetchOpenPulls,
+      });
+      if ("error" in listed) options.neighborsUnavailable = true;
+      else options.neighbors = listed.pulls;
+    }
     result = await checkWithRegistry(options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -337,7 +498,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     }));
     for (const line of workflowCommands(annotations)) console.log(line);
   }
-  const pull = env.GITHUB_ACTIONS ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY) : null;
+  const pull = env.GITHUB_ACTIONS
+    ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY)
+    : null;
   if (env.GITHUB_STEP_SUMMARY) {
     const summary =
       result.rows.length > 0
@@ -348,7 +511,10 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `verdict=${result.verdict}\n`);
   if (options.comment && result.rows.length > 0) {
     if (!pull) console.log("Comment: not posted, this run is not for a pull request.");
-    else if (!options.token) console.log('Comment: not posted, no token. Pass "github-token" (the default is the workflow\'s own).');
+    else if (!options.token)
+      console.log(
+        'Comment: not posted, no token. Pass "github-token" (the default is the workflow\'s own).',
+      );
     else {
       const runUrl =
         env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
@@ -358,7 +524,11 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
         { api: env.GITHUB_API_URL ?? "https://api.github.com", token: options.token, ...pull },
         commentMarkdown(result.rows, result.meta, pull, runUrl),
       ).then((outcome) =>
-        console.log(outcome.ok ? `Comment: ${outcome.action} on #${pull.number}.` : `Comment: ${outcome.note}`),
+        console.log(
+          outcome.ok
+            ? `Comment: ${outcome.action} on #${pull.number}.`
+            : `Comment: ${outcome.note}`,
+        ),
       );
     }
   }

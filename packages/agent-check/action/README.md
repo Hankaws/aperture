@@ -71,10 +71,41 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | `baseline`          | `recompute`             | `cache` stores the base test result by commit and reuses it while that commit stays the base. |
 | `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`. |
 | `comment`           | `false`                 | `true` keeps one comment on the pull request with the result. |
-| `github-token`      | the workflow's token    | What the comment is posted with. |
+| `github-token`      | the workflow's token    | What the comment is posted with, and what maintainer mode uses to list other open pull requests. |
 | `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
+| `mode`              | off                     | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`. |
 
-Output: `verdict`, `red` or `clear`.
+Output: `verdict`, `red` or `clear`. Maintainer findings are amber and never change this to `red`.
+
+## Maintainer mode
+
+Opt-in reviews for open-source projects that get a lot of agent pull requests. They are off unless you set `mode: maintainer` or turn them on in `.aperture/checks.json`. Every finding is amber, worth a look and never red, so they cannot fail the step or block a merge on their own. The result stays one verdict and one Maintainer row, not a thread of comments.
+
+- **Possible duplicate**: another open pull request touches largely the same files, has a similar title, or names the same issue. The Action lists other open pull requests through GitHub's API, read-only, with the workflow's token.
+- **AI disclosure**: the repository's CONTRIBUTING, `AI_POLICY.md` or pull request template asks for a disclosure (Ghostty-style), and this pull request is from a known agent or left a disclosure checkbox unchecked, with no disclosure in the body.
+- **Tests touched**: source files changed and no test file was added, edited or deleted.
+- **Diff size**: more files or lines than the project sets (default 40 files or 800 lines; lockfiles are not counted).
+
+Each one can be turned off, and the size can be set, in the same file as project checks:
+
+```json
+{
+  "maintainer": {
+    "duplicate": true,
+    "disclosure": true,
+    "noTests": true,
+    "oversized": { "files": 40, "lines": 800 }
+  }
+}
+```
+
+`"maintainer": true` turns them all on with those defaults. The base branch's file is the one in force, so a pull request cannot turn the mode off to get past it. `/check` reads the same file and runs the same reviews on a public pull request.
+
+```yaml
+      - uses: hankaws/aperture-agent-check@v1
+        with:
+          mode: maintainer
+```
 
 ## On your machine
 
@@ -88,7 +119,7 @@ npx aperture-agent-check check --base origin/main
 
 ## What leaves the runner
 
-With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
+With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. With `mode: maintainer` (or the same setting in `.aperture/checks.json`), the Action lists other open pull requests in this repository, read-only, with that token, and only when the duplicate review is on. Nothing else leaves the step: no account. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
 
 **Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does. Under `pull_request_target` that code would run with your repository's secrets.
 

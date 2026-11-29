@@ -39,13 +39,16 @@ inputs:
     required: false
     default: "false"
   github-token:
-    description: The token the comment is posted with. The workflow's own is enough.
+    description: The token the comment is posted with, and the one maintainer mode uses (read-only) to list other open pull requests. The workflow's own is enough.
     required: false
     default: ${{ github.token }}
   check-registry:
     description: Look up newly added package names on the public npm registry ("true" or "false"). Only the package name is sent, never the project's code. On by default.
     required: false
     default: "true"
+  mode:
+    description: '"maintainer" turns on opt-in reviews for open-source maintainers (possible duplicates, missing AI disclosure, code with no test, oversized diffs). Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json.'
+    required: false
 outputs:
   verdict:
     description: '"red" or "clear".'

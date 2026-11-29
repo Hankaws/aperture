@@ -31,6 +31,7 @@ Options:
   --baseline recompute|cache
   --baseline-dir <dir>
   --adapter <name>          hook only: claude, cursor, codex or copilot
+  --mode maintainer         Also run the opt-in maintainer reviews (amber, never red)
   --comment                 GitHub Action: keep one comment on the pull request
 
 Exit codes:

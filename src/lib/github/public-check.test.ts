@@ -641,3 +641,35 @@ test("the page's full description names the agent, and a draft is open", () => {
   assert.match(facts.body, /Generated with \[Claude Code\]/);
   assert.equal(facts.state, "open");
 });
+
+test("maintainer mode on a public pull request is amber and never red", () => {
+  const rows = publicRows({
+    diff: parseDiff(diffOf("src/cart.ts", CART_AFTER, `${CART_AFTER}// ok\n`)),
+    assembled: assemble(parseDiff(diffOf("src/cart.ts", CART_AFTER, `${CART_AFTER}// ok\n`)), {
+      "package.json": PKG,
+      "src/cart.ts": `${CART_AFTER}// ok\n`,
+      ".aperture/checks.json": JSON.stringify({ maintainer: true }),
+    }),
+    pull: {
+      number: 10,
+      title: "Fix the cart total rounding",
+      body: "The total was off.",
+      author: "copilot-swe-agent[bot]",
+    },
+    neighbors: [{ number: 8, title: "Fix cart total rounding", files: ["src/cart.ts"], body: "" }],
+    policies: { "CONTRIBUTING.md": "All AI usage in any form must be disclosed." },
+  });
+  const row = rows.find((item) => item.id === "maintainer");
+  assert.ok(row);
+  assert.equal(row.status, "warn");
+  assert.notEqual(row.status, "fail");
+  assert.equal(verdictOf(rows), "look");
+  assert.match(row.detail, /possible duplicate of #8/i);
+  assert.match(row.detail, /Copilot left no AI disclosure/);
+  assert.match(row.detail, /no test touched/);
+});
+
+test("without a maintainer setting, /check does not add the row", () => {
+  const rows = check([["src/cart.ts", CART_AFTER, `${CART_AFTER}// ok\n`]]);
+  assert.equal(rows.some((row) => row.id === "maintainer"), false);
+});

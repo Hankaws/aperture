@@ -225,7 +225,11 @@ local in-process database (PGlite), so nothing else needs setting up.
   GitHub Action (`packages/agent-check`): add one step, and every pull
   request, an agent's or yours, gets Parses, Imports resolve, Types with
   your installed packages' real types, your own tests, and Safety, with red lines
-  on the files it changed. It runs on your runner; nothing leaves it.
+  on the files it changed. An opt-in maintainer mode adds amber reviews for
+  possible duplicates, a missing AI disclosure, code with no test, and an
+  oversized diff. It runs on your runner; nothing leaves it except the names
+  of newly added packages, looked up on the npm registry, a comment you ask for,
+  and, in maintainer mode, a read-only list of other open pull requests.
   The same checks run locally with `npx aperture-agent-check check --base origin/main`,
   and [stop hooks](packages/agent-check/hooks) send Claude Code, Cursor, Codex
   or Copilot back once when a change is red.

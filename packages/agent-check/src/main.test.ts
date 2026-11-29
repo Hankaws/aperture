@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
-import { baseFromEvent, check, checkWithRegistry, main, parseOptions, type Options } from "./main.ts";
+import {
+  baseFromEvent,
+  check,
+  checkWithRegistry,
+  main,
+  parseOptions,
+  type Options,
+} from "./main.ts";
 import { annotationsFor, summaryMarkdown, workflowCommands } from "./report.ts";
 import { testEnv } from "./tests.ts";
 
@@ -477,6 +484,9 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.equal(fromFlags.failOn, "red");
   assert.equal(fromFlags.runTests, true);
   assert.equal(fromFlags.baseline, "recompute");
+  assert.equal(fromFlags.mode, "default");
+  assert.equal(parseOptions(["--mode", "maintainer"], { INPUT_BASE: "main" }).mode, "maintainer");
+  assert.throws(() => parseOptions(["--mode", "strict"], {}), /mode/);
   assert.throws(() => parseOptions(["--fail-on", "sometimes"], {}), /fail-on/);
   assert.throws(() => parseOptions(["--baseline", "branch"], {}), /baseline/);
   const cached = parseOptions(["--baseline", "cache"], { GITHUB_WORKSPACE: "/repo" });
@@ -540,6 +550,61 @@ test("the project's tests never inherit a parent test runner's context", () => {
   assert.equal(env.CI, "true");
 });
 
+test("maintainer mode is amber, never fails the step, and can be set from the config file", () => {
+  const dir = repo(
+    {
+      ...shop,
+      "CONTRIBUTING.md": "All AI usage in any form must be disclosed.\n",
+      ".aperture/checks.json": JSON.stringify({ maintainer: true }),
+    },
+    {
+      "src/cart.ts":
+        'import { formatPrice } from "./price";\n\nexport const label = formatPrice(200);\n',
+    },
+  );
+  const result = check(
+    options(dir, {
+      pull: {
+        repo: "acme/shop",
+        number: 10,
+        title: "Fix the cart total rounding",
+        body: "The total was off.",
+        author: "copilot-swe-agent[bot]",
+      },
+      neighbors: [
+        {
+          number: 8,
+          title: "Fix cart total rounding",
+          files: ["src/cart.ts"],
+          body: "",
+        },
+      ],
+    }),
+  );
+  const row = result.rows.find((item) => item.id === "maintainer");
+  assert.ok(row, result.text);
+  assert.equal(row.status, "warn");
+  assert.equal(result.verdict, "clear");
+  assert.equal(result.exitCode, 0);
+  assert.match(result.text, /Nothing red on 1 changed file, 1 to look at/);
+  assert.match(row.detail, /possible duplicate of #8/i);
+  assert.match(row.detail, /Copilot left no AI disclosure/);
+  assert.match(row.detail, /no test touched/);
+});
+
+test("without maintainer mode the row is absent, and a red check is still red", () => {
+  const dir = repo(shop, {
+    "src/cart.ts":
+      'import { formatPrice } from "./prices";\n\nexport const label = formatPrice(1);\n',
+  });
+  const off = check(options(dir));
+  assert.equal(
+    off.rows.some((row) => row.id === "maintainer"),
+    false,
+  );
+  assert.equal(off.verdict, "red");
+});
+
 test("a package that does not exist on the registry is red, and a failed lookup is not", async () => {
   const dir = repo(
     {
@@ -584,4 +649,44 @@ test("a package that does not exist on the registry is red, and a failed lookup 
   assert.match(skipped.detail, /Couldn't check no-such-pkg-aperture-test on the npm registry/);
   assert.equal(failed.verdict, "clear");
   assert.equal(failed.exitCode, 0);
+});
+
+test("maintainer mode and the registry lookup together: both rows stand", async () => {
+  // Earlier tests leave this name cached as a failed lookup.
+  resetRegistryCache();
+  const dir = repo(
+    {
+      ...shop,
+      "package.json": JSON.stringify({ name: "shop", private: true, dependencies: { zod: "^3" } }),
+      ".aperture/checks.json": JSON.stringify({ maintainer: true }),
+    },
+    {
+      "package.json": JSON.stringify({
+        name: "shop",
+        private: true,
+        dependencies: { zod: "^3", "no-such-pkg-aperture-test": "1.0.0" },
+      }),
+      "src/cart.ts":
+        'import { formatPrice } from "./price";\n\nexport const label = formatPrice(200);\n',
+    },
+  );
+  const result = await checkWithRegistry(
+    options(dir, {
+      checkRegistry: true,
+      registryFetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+      pull: {
+        repo: "acme/shop",
+        number: 10,
+        title: "Add a package",
+        body: "",
+        author: "copilot-swe-agent[bot]",
+      },
+      neighbors: [],
+    }),
+  );
+  // The lookup replaced Safety (red: the name is not on the registry) and kept the maintainer row.
+  const safetyRow = result.rows.find((row) => row.id === "safety");
+  assert.equal(safetyRow?.status, "fail", safetyRow?.detail);
+  assert.equal(result.rows.find((row) => row.id === "maintainer")?.status, "warn");
+  assert.equal(result.verdict, "red");
 });

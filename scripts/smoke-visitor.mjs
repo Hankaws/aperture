@@ -17,10 +17,17 @@
  * (Better Auth only trusts origins it knows) and a decoy XAI_API_KEY, so the
  * last check proves a key in the server's environment is never spent on a
  * visitor. A server you start yourself needs the same, and no APERTURE_MODEL.
+ *
+ * Sign-up confirms the email: the server writes its emails to the file in
+ * APERTURE_MAIL_OUTBOX (a temporary file when it serves the build itself) and
+ * the smoke opens the link from there. A server you start yourself needs
+ * APERTURE_MAIL_OUTBOX set, to the same path, for both.
  * Set PW_CHROMIUM to use a browser binary that is already installed.
  */
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
 
 const PUBLIC_DEMO_HOST = "aperturesais.grok.me";
@@ -33,6 +40,13 @@ const benchCases = JSON.parse(
 const given = process.argv[2]?.replace(/\/$/, "");
 const base = given ?? `http://127.0.0.1:${OWN_PORT}`;
 const failures = [];
+const outbox =
+  process.env.APERTURE_MAIL_OUTBOX ??
+  (given ? null : join(mkdtempSync(join(tmpdir(), "aperture-smoke-")), "outbox.jsonl"));
+if (!outbox) {
+  console.error("Set APERTURE_MAIL_OUTBOX to the file the server writes its emails to.");
+  process.exit(2);
+}
 
 function check(ok, what) {
   console.log(`${ok ? "✓" : "✗"} ${what}`);
@@ -99,16 +113,93 @@ async function emailAuth(page, mode, account) {
     .locator("form")
     .getByRole("button", { name: mode === "up" ? "Create account" : "Sign in with email" })
     .click();
+  if (mode === "up") return checkYourEmail(page);
   return page.waitForURL(/\/app$/, { timeout: 30_000 }).then(
     () => true,
     () => false,
   );
 }
 
+/** The "Check your email" screen is up, and the editor is not open. */
+async function checkYourEmail(page) {
+  const shown = await page
+    .locator("[data-check-email]")
+    .getByText("Check your email", { exact: true })
+    .waitFor({ timeout: 15_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  return shown && !/\/app$/.test(page.url());
+}
+
+/** The newest confirmation link the server emailed to `email`. */
+async function emailedLink(email) {
+  for (let i = 0; i < 20; i++) {
+    const lines = existsSync(outbox) ? readFileSync(outbox, "utf8").trim().split("\n") : [];
+    const sent = lines
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter((m) => m.to === email);
+    const link = sent.at(-1)?.text.match(/https?:\/\/\S+/)?.[0];
+    if (link) return { link, count: sent.length };
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return { link: null, count: 0 };
+}
+
+/**
+ * Sign up with email, prove the account is held at "Check your email" (sign-in
+ * refused, signed-in pages closed, resend paced), confirm from the emailed link,
+ * and sign in. True when the editor opens.
+ */
+async function signUpAndConfirm(page, account, where) {
+  if (!check(await emailAuth(page, "up", account), `${where}: Create account asks you to check your email`))
+    return false;
+  const { link } = await emailedLink(account.email);
+  if (!check(Boolean(link), `${where}: the confirmation email is sent`)) return false;
+
+  await page.getByRole("button", { name: "Resend the link" }).click();
+  check(
+    await waitForText(page, /A link was sent recently\. Try again in \d+ seconds/, 10_000),
+    `${where}: resending at once is refused and says when to try again`,
+  );
+  check(
+    (await emailedLink(account.email)).count === 1,
+    `${where}: a refused resend sends nothing`,
+  );
+
+  check(
+    (await emailAuth(page, "in", account)) === false && (await checkYourEmail(page)),
+    `${where}: signing in before confirming shows "Check your email", not the editor`,
+  );
+  await page.goto(`${base}/settings`, { waitUntil: "networkidle" });
+  check(/\/login/.test(page.url()), `${where}: unconfirmed, /settings sends you to sign in`);
+
+  await page.goto(link, { waitUntil: "networkidle" });
+  check(
+    /\/login\?/.test(page.url()) &&
+      /Your email is confirmed\. Sign in to continue\./.test(await bodyText(page)),
+    `${where}: the emailed link confirms the email`,
+  );
+  await page.goto(link, { waitUntil: "networkidle" });
+  check(
+    /confirm_error=used/.test(page.url()) && /already used/.test(await bodyText(page)),
+    `${where}: the link works only once`,
+  );
+  return emailAuth(page, "in", account);
+}
+
 async function startOwnServer() {
-  const env = { ...process.env, BETTER_AUTH_URL: base, XAI_API_KEY: "smoke-decoy-key-never-used" };
+  const env = {
+    ...process.env,
+    BETTER_AUTH_URL: base,
+    XAI_API_KEY: "smoke-decoy-key-never-used",
+    APERTURE_MAIL_OUTBOX: outbox,
+  };
   for (const name of [
     "APERTURE_MODEL",
+    "RESEND_API_KEY",
     "APERTURE_PUBLIC_DEMO",
     "VITE_PUBLIC_HOSTNAME",
     "DATABASE_URL",
@@ -249,7 +340,10 @@ try {
     const context = await profile(browser, { demoHost: true });
     const page = await context.newPage();
     const errors = watch(page);
-    check(await emailAuth(page, "up", visitor), "Create account signs you up and opens the editor");
+    check(
+      await signUpAndConfirm(page, visitor, "demo host"),
+      "Create account, then the emailed link, then sign in opens the editor",
+    );
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     const build = page.getByRole("button", { name: /Build it/ }).first();
@@ -435,7 +529,10 @@ try {
       email: `smoke-${stamp}-2@example.com`,
       password: visitor.password,
     };
-    check(await emailAuth(page, "up", other), "a second visitor signs up off the demo host");
+    check(
+      await signUpAndConfirm(page, other, "other host"),
+      "a second visitor signs up off the demo host",
+    );
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     check(

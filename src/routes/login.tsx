@@ -28,17 +28,28 @@ function providerErrorMessage(code: string): string {
   return "That sign-in didn't complete. Try again.";
 }
 
+/** What `/api/auth/email-confirmation/confirm` says about a link it could not use. */
+function confirmErrorMessage(code: string): string {
+  if (code === "expired") return "That confirmation link has expired. Sign in below and we'll send you a new one.";
+  if (code === "used") return "That confirmation link was already used. If your email is confirmed, sign in below.";
+  return "That confirmation link isn't valid. Sign in below and we'll send you a new one.";
+}
+
+type LoginSearch = { next: NextRoute; error?: string; confirmed?: boolean; confirm_error?: string };
+
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>): { next: NextRoute; error?: string } => ({
+  validateSearch: (s: Record<string, unknown>): LoginSearch => ({
     next: parseNext(s.next),
     ...(typeof s.error === "string" && s.error ? { error: s.error } : {}),
+    ...(s.confirmed === "1" || s.confirmed === 1 || s.confirmed === true ? { confirmed: true } : {}),
+    ...(typeof s.confirm_error === "string" && s.confirm_error ? { confirm_error: s.confirm_error } : {}),
   }),
   head: () => pageHead("login"),
   component: Login,
 });
 
 function Login() {
-  const { next, error: providerError } = Route.useSearch();
+  const { next, error: providerError, confirmed, confirm_error: confirmError } = Route.useSearch();
   const { user, isPending } = useCurrentUserState();
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
@@ -46,6 +57,8 @@ function Login() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The address a confirmation link went to, while that account waits on it.
+  const [awaiting, setAwaiting] = useState<string | null>(null);
 
   if (isPending) {
     return (
@@ -68,10 +81,16 @@ function Login() {
       if (mode === "up") {
         const res = await authClient.signUp.email({ email, password, name: name || email.split("@")[0]! });
         if (res.error) throw new Error(res.error.message);
-      } else {
-        const res = await authClient.signIn.email({ email, password });
-        if (res.error) throw new Error(res.error.message);
+        // No session yet: the account confirms its email first.
+        setAwaiting(email);
+        return;
       }
+      const res = await authClient.signIn.email({ email, password });
+      if (res.error?.code === "EMAIL_NOT_VERIFIED") {
+        setAwaiting(email);
+        return;
+      }
+      if (res.error) throw new Error(res.error.message);
       window.location.assign(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
@@ -103,6 +122,17 @@ function Login() {
             </Link>
             .
           </p>
+
+          {confirmed && (
+            <p role="status" className="mt-4 rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg">
+              Your email is confirmed. Sign in to continue.
+            </p>
+          )}
+          {confirmError && (
+            <p role="alert" className="mt-4 rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg">
+              {confirmErrorMessage(confirmError)}
+            </p>
+          )}
 
           {providerError && (
             <p role="alert" className="mt-4 rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg">
@@ -148,7 +178,7 @@ function Login() {
             <span className="h-px flex-1 bg-border" />
           </div>
 
-          <div className="mb-3 flex rounded-lg border border-border p-0.5">
+          <div hidden={awaiting !== null} className="mb-3 flex rounded-lg border border-border p-0.5">
             <button
               type="button"
               aria-pressed={mode === "in"}
@@ -167,7 +197,17 @@ function Login() {
             </button>
           </div>
 
-          <form className="space-y-3" onSubmit={(event) => void onEmail(event)}>
+          {awaiting && (
+            <CheckYourEmail
+              email={awaiting}
+              onBack={() => {
+                setAwaiting(null);
+                setMode("in");
+              }}
+            />
+          )}
+
+          <form hidden={awaiting !== null} className="space-y-3" onSubmit={(event) => void onEmail(event)}>
             {mode === "up" && (
               <div>
                 <label htmlFor="login-name" className="mb-1 block text-xs text-muted">
@@ -230,6 +270,57 @@ function Login() {
           </p>
         </div>
       </main>
+    </div>
+  );
+}
+
+/**
+ * Shown after an email/password sign-up, and when an account that has not
+ * confirmed its email tries to sign in. Resend is paced by the server (a minute
+ * apart, five a day); its answer is shown as it comes.
+ */
+function CheckYourEmail({ email, onBack }: { email: string; onBack: () => void }) {
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function resend() {
+    setSending(true);
+    setNote(null);
+    try {
+      const res = await authClient.$fetch<{ status: boolean }>("/email-confirmation/resend", {
+        method: "POST",
+        body: { email },
+      });
+      if (res.error) setNote({ ok: false, text: res.error.message ?? "We couldn't send the email. Try again in a minute." });
+      else setNote({ ok: true, text: "Sent. Check your inbox for a new link." });
+    } catch {
+      setNote({ ok: false, text: "We couldn't send the email. Try again in a minute." });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div data-check-email className="space-y-3 rounded-lg border border-border bg-elevated p-4">
+      <h2 className="text-base font-medium tracking-tight">Check your email</h2>
+      <p className="text-sm leading-relaxed text-muted">
+        We sent a confirmation link to <span className="break-all text-fg">{email}</span>. Click it to finish
+        creating your account, then sign in. The link works once and expires in 24 hours.
+      </p>
+      <p className="text-sm leading-relaxed text-muted">Nothing there? Check your spam folder, or send a new link.</p>
+      {note && (
+        <p role={note.ok ? "status" : "alert"} className={`text-sm ${note.ok ? "text-fg" : "text-danger"}`}>
+          {note.text}
+        </p>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="button" variant="outline" className="h-11 flex-1" disabled={sending} onClick={() => void resend()}>
+          {sending ? "Sending…" : "Resend the link"}
+        </Button>
+        <Button type="button" variant="ghost" className="h-11 flex-1" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </div>
     </div>
   );
 }

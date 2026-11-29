@@ -1,4 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
+import { getSql } from "../db";
+import { EmailConfirmation, type Query } from "./email-confirmation";
 import { gateIdentityEnabled } from "./gate-identity.server";
 import { auth, authConfigured } from "./server";
 import {
@@ -18,6 +20,8 @@ import {
  * via `auth.api.getSession` (no client-minted JWT needed). Never trust a
  * client-supplied user id — only the result of this verification.
  */
+
+const sqlQuery: Query = async (text, params) => (await getSql()).query(text, params);
 
 /** True when a real database is configured server-side. */
 const databaseConfigured = Boolean(process.env.DATABASE_URL?.trim());
@@ -100,6 +104,9 @@ export async function getSessionUser(
   }
   const session = await auth.api.getSession({ headers });
   if (!session?.user) return null;
+  // An email/password account that has not confirmed its email is signed out
+  // everywhere, even if a session for it exists (see `./email-confirmation`).
+  if (!(await EmailConfirmation.sessionAllowed(sqlQuery, session.user))) return null;
   return { id: session.user.id, email: session.user.email ?? null };
 }
 

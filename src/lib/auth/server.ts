@@ -37,7 +37,10 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { accountLinkingPolicy } from "./account-linking";
+import { getSql } from "../db";
+import { EmailConfirmationPlugin } from "./email-confirmation-plugin";
 import { emailAndPasswordEnabled } from "./email-password";
+import { Mailer } from "./mailer";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
@@ -139,6 +142,15 @@ const database = databaseUrl
   ? new Pool({ connectionString: databaseUrl })
   : { dialect: pgliteDialect(() => getPglite()), type: "postgres" as const };
 
+const sqlQuery = async (text: string, params?: unknown[]) => (await getSql()).query(text, params);
+
+if (emailAndPasswordEnabled && !Mailer.configured()) {
+  console.error(
+    `[auth] ${Mailer.notConfiguredReason()} Email/password sign-up is refused until it is ` +
+      "(it needs a confirmation email); Google, X and existing accounts still sign in.",
+  );
+}
+
 /** Session token cookie name — also read by the live-preview popup completion page. */
 export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
@@ -181,8 +193,8 @@ export const auth = betterAuth({
   // Encrypt broker-issued OAuth tokens at rest, and treat the broker's upstreams
   // as trusted first-party identities (X emails are synthetic/unverified).
   // Linking still refuses to join an account whose email was never confirmed:
-  // email/password sign-up sends no confirmation, so that account may belong to
-  // someone who signed up with another person's address. See `./account-linking`.
+  // accounts made before sign-up confirmed emails may belong to someone who
+  // signed up with another person's address. See `./account-linking`.
   account: {
     encryptOAuthTokens: true,
     accountLinking: accountLinkingPolicy([
@@ -206,7 +218,9 @@ export const auth = betterAuth({
   rateLimit: { customRules: { "/get-session": false } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  // Sign-up returns no session: the account confirms its email first
+  // (`./email-confirmation-plugin`), then signs in.
+  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true, autoSignIn: false } } : {}),
 
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
@@ -228,6 +242,11 @@ export const auth = betterAuth({
 
   plugins: [
     gateIdentitySessions(),
+
+    // Email/password accounts get no session until they confirm their email.
+    ...(emailAndPasswordEnabled
+      ? [EmailConfirmationPlugin.create({ query: sqlQuery, transport: () => Mailer.transport() })]
+      : []),
 
     // One genericOAuth provider per upstream (when auth is on), all federating
     // to the broker with the SAME client and differing only by the `idp` hint.

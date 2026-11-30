@@ -179,6 +179,7 @@ try {
   const pages = [
     ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
+    ["/proof", /137 real agent pull requests/],
     ["/pricing", /Hobby is free and open source\. You bring your own model key/],
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
     ["/agent-check", /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./],

@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";
+import { PRICING_INTRO } from "@/lib/billing/plans";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
@@ -22,8 +23,7 @@ function PricingPage() {
         <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">Plans</p>
         <h1 className="mt-4 text-center text-4xl font-medium tracking-tight sm:text-5xl">Plans</h1>
         <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
-          Hobby is free and open source. You bring your own model key. Pro and Team add hosted Agent Check / Aperture
-          Bot, and a server sandbox for tests that need real Node.
+          {PRICING_INTRO}
         </p>
         <div className="mt-10">
           <PricingTable currentPlan={account?.plan} checkoutOpen={account?.checkoutOpen} billing={account?.billing} />
@@ -31,7 +31,7 @@ function PricingPage() {
         <div className="mx-auto mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
           <h2 className="text-lg font-medium tracking-tight">What the plan actually limits</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
-            <li>Composer, Chat, and Inline on Hobby, Pro, and Team.</li>
+            <li>Composer, Chat, and Inline on Hobby.</li>
             <li>One send is one call on the key you attached.</li>
             <li>You pick your Grok, GPT, Claude, Gemini, or DeepSeek key. No silent Auto.</li>
             <li>Or a custom OpenAI-compatible endpoint, such as Ollama, LM Studio, or OpenRouter.</li>
@@ -43,7 +43,6 @@ function PricingPage() {
             </li>
             <li>
               Tests that need real Node run in your own CI: Agent Check runs them on your GitHub Actions runner.
-              Pro adds a server sandbox for them (70 a month). Team shares 200 runs per seat a month across the org.
             </li>
             <li>The public demo plays recorded runs. It calls no model and uses no key.</li>
             <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>

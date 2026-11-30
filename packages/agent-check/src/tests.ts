@@ -8,13 +8,90 @@
  * `pull_request_target`, where the code would run with the base's secrets.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { git } from "./git.ts";
+import { isAbsolute, join, normalize, sep } from "node:path";
+import { git, repoPrefix } from "./git.ts";
+import { Install } from "./installed.ts";
+
+/**
+ * What runs the project's tests: `npm run <script>` unless the project set a
+ * command (`pnpm -r test`, `npx turbo run test`), in the project's folder
+ * unless it named another one inside it.
+ */
+export type TestPlan = {
+  script: string;
+  /** A shell command that runs instead of `npm run <script>`. */
+  command?: string;
+  /** The folder the tests run in, relative to the project's. */
+  dir?: string;
+};
+
+/** The `tests` settings in `.aperture/checks.json`, as read from the base. */
+export type TestSettings = { command?: string; dir?: string };
+
+export class TestPlans {
+  /** What ran, as the report says it: `npm run test`, or the command, and the folder when it is not the project's. */
+  static describe(plan: TestPlan): string {
+    const what = plan.command ? `\`${plan.command}\`` : `npm run ${plan.script}`;
+    return plan.dir ? `${what} in ${plan.dir}` : what;
+  }
+
+  /** The baseline cache's key: the script alone for the default, so caches written before stay valid. */
+  static key(plan: TestPlan): string {
+    if (!plan.command && !plan.dir) return plan.script;
+    return `${plan.dir ?? ""}\0${plan.command ?? `npm run ${plan.script}`}`;
+  }
+
+  /**
+   * `{ "tests": { "command": "…", "directory": "…" } }` in `.aperture/checks.json`.
+   * Anything else in the file is the project checks' and maintainer mode's to read.
+   */
+  static fromChecks(raw: string | undefined): TestSettings {
+    if (raw === undefined || !raw.trim()) return {};
+    let data: unknown;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+    const tests = (data as { tests?: unknown } | null)?.tests;
+    if (tests === null || typeof tests !== "object" || Array.isArray(tests)) return {};
+    const item = tests as Record<string, unknown>;
+    const text = (value: unknown) =>
+      typeof value === "string" && value.trim() ? value.trim() : undefined;
+    const command = text(item.command);
+    const dir = text(item.directory);
+    return { ...(command ? { command } : {}), ...(dir ? { dir } : {}) };
+  }
+
+  /** The folder the tests run in, inside `root`, or why it cannot be used. */
+  static folder(root: string, dir: string | undefined): { path: string } | { error: string } {
+    if (!dir) return { path: root };
+    const clean = normalize(dir).replace(/[\\/]+$/, "");
+    if (isAbsolute(clean) || clean === ".." || clean.startsWith(`..${sep}`)) {
+      return { error: `the test folder "${dir}" is not inside the project.` };
+    }
+    const path = join(root, clean);
+    try {
+      if (statSync(path).isDirectory()) return { path };
+    } catch {
+      // Reported below.
+    }
+    return { error: `the test folder "${dir}" is not a folder in the project.` };
+  }
+}
 
 export type TestRun =
-  { ran: false; reason: string } | { ran: true; passed: boolean; detail: string; evidence: string };
+  | { ran: false; reason: string }
+  | {
+      ran: true;
+      passed: boolean;
+      detail: string;
+      evidence: string;
+      /** Cut off at the time limit: it did not finish, which is not the same as failing. */
+      timedOut?: boolean;
+    };
 
 const FAILURE_LINE = /(✗|✖|×|\bFAIL\b|^not ok\b|AssertionError|\bError:|failed)/;
 
@@ -29,7 +106,9 @@ export function summarizeOutput(
   return { detail, evidence: lines.filter(Boolean).slice(-60).join("\n") };
 }
 
-function readScripts(cwd: string): { scripts: Record<string, string>; hasDeps: boolean } | string {
+type Manifest = { scripts: Record<string, string>; hasDeps: boolean; workspaces: boolean };
+
+function readScripts(cwd: string): Manifest | string {
   let text: string;
   try {
     text = readFileSync(join(cwd, "package.json"), "utf8");
@@ -41,24 +120,34 @@ function readScripts(cwd: string): { scripts: Record<string, string>; hasDeps: b
       scripts?: Record<string, string>;
       dependencies?: object;
       devDependencies?: object;
+      workspaces?: unknown;
     };
     const hasDeps =
       Object.keys(pkg.dependencies ?? {}).length + Object.keys(pkg.devDependencies ?? {}).length >
       0;
-    return { scripts: pkg.scripts ?? {}, hasDeps };
+    const workspaces = pkg.workspaces !== undefined || existsSync(join(cwd, "pnpm-workspace.yaml"));
+    return { scripts: pkg.scripts ?? {}, hasDeps, workspaces };
   } catch {
     return "package.json is not valid JSON.";
   }
 }
 
+const NOT_INSTALLED =
+  "the dependencies are not installed. Run npm ci (or your package manager's install) before this step.";
+
 /** Whether `npm run <script>` can run in `cwd`, or why not. */
 export function testsRunnable(cwd: string, script: string): string | null {
   const pkg = readScripts(cwd);
   if (typeof pkg === "string") return pkg;
-  if (!pkg.scripts[script]) return `package.json has no "${script}" script.`;
-  if (pkg.hasDeps && !existsSync(join(cwd, "node_modules"))) {
-    return "the dependencies are not installed. Run npm ci (or your package manager's install) before this step.";
+  if (!pkg.scripts[script]) {
+    // A monorepo's tests usually live in its packages: say how to reach them.
+    const hint = pkg.workspaces
+      ? ' This looks like a monorepo: set "test-command" (for example "npm test --workspaces --if-present") or "test-directory".'
+      : "";
+    return `package.json has no "${script}" script.${hint}`;
   }
+  // A monorepo package's node_modules may be hoisted to the repository's root.
+  if (pkg.hasDeps && Install.state(cwd).state === "absent") return NOT_INSTALLED;
   return null;
 }
 
@@ -85,26 +174,37 @@ export type TestRunner = (
   modules: string,
 ) => TestRun;
 
-export function runTests(cwd: string, script: string, timeoutMs: number): TestRun {
-  const why = testsRunnable(cwd, script);
+export function runTests(cwd: string, plan: TestPlan, timeoutMs: number): TestRun {
+  const folder = TestPlans.folder(cwd, plan.dir);
+  if ("error" in folder) return { ran: false, reason: folder.error };
+  const where = folder.path;
+  // A command's install, when it runs on the project's packages, is judged before it runs (`Install` in main.ts):
+  // a tox or cargo command needs no node_modules, even beside a package.json.
+  const why = plan.command ? null : testsRunnable(where, plan.script);
   if (why) return { ran: false, reason: why };
-  const run = spawnSync("npm", ["run", script], {
-    cwd,
+  const settings = {
+    cwd: where,
     env: testEnv(process.env),
-    encoding: "utf8",
+    encoding: "utf8" as const,
     timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
-    shell: process.platform === "win32",
-  });
+  };
+  const run = plan.command
+    ? spawnSync(plan.command, { ...settings, shell: true })
+    : spawnSync("npm", ["run", plan.script], { ...settings, shell: process.platform === "win32" });
   if (run.error && (run.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
     return {
       ran: true,
       passed: false,
       detail: `did not finish in ${Math.round(timeoutMs / 60_000)} minutes.`,
       evidence: `${run.stdout ?? ""}${run.stderr ?? ""}`.split("\n").slice(-60).join("\n"),
+      timedOut: true,
     };
   }
-  if (run.error) return { ran: false, reason: `npm could not be started: ${run.error.message}` };
+  if (run.error) {
+    const what = plan.command ? "the test command" : "npm";
+    return { ran: false, reason: `${what} could not be started: ${run.error.message}` };
+  }
   if (run.status === 0) return { ran: true, passed: true, detail: "", evidence: "" };
   return {
     ran: true,
@@ -114,13 +214,14 @@ export function runTests(cwd: string, script: string, timeoutMs: number): TestRu
 }
 
 /**
- * The same script on the base, in a throwaway worktree that borrows this
- * checkout's node_modules. Null when it could not be set up.
+ * The same tests on the base, in a throwaway worktree that borrows this
+ * checkout's node_modules: the repository's, the project's and the test
+ * folder's, where they exist. Null when it could not be set up.
  */
 export function runTestsAtBase(
   cwd: string,
   rev: string,
-  script: string,
+  plan: TestPlan,
   timeoutMs: number,
   runner?: TestRunner,
 ): TestRun | null {
@@ -133,10 +234,19 @@ export function runTestsAtBase(
   }
   try {
     const modules = join(cwd, "node_modules");
-    if (runner) return runner(dir, script, timeoutMs, modules);
-    if (existsSync(modules) && !existsSync(join(dir, "node_modules")))
-      symlinkSync(modules, join(dir, "node_modules"), "dir");
-    return runTests(dir, script, timeoutMs);
+    if (runner) return runner(dir, plan.script, timeoutMs, modules);
+    // The worktree is the whole repository: the project is where it is in this checkout.
+    const prefix = repoPrefix(cwd).replace(/\/$/, "");
+    const project = prefix ? join(dir, prefix) : dir;
+    const root = prefix ? join(cwd, ...prefix.split("/").map(() => "..")) : cwd;
+    const borrowed = new Set(["", prefix, plan.dir ? join(prefix, plan.dir) : prefix]);
+    for (const rel of borrowed) {
+      const from = join(root, rel, "node_modules");
+      const to = join(dir, rel, "node_modules");
+      if (existsSync(from) && existsSync(join(dir, rel)) && !existsSync(to))
+        symlinkSync(from, to, "dir");
+    }
+    return runTests(project, plan, timeoutMs);
   } finally {
     try {
       git(["worktree", "remove", "--force", dir], cwd);

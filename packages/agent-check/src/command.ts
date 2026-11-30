@@ -24,6 +24,8 @@ Options:
   --cwd <dir>               Project folder (default: the current directory)
   --no-tests                Skip the project's tests
   --test-script <name>      package.json script that runs the tests (default: test)
+  --test-command <cmd>      Shell command that runs the tests (default: detected, e.g. "pnpm -r test")
+  --test-dir <dir>          Folder the tests run in, relative to --cwd (default: --cwd)
   --timeout-minutes <n>     How long one test run may take (default: 10)
   --fail-on red|never       Exit 1 when a check is red (default: red). never only reports
   --json                    Print the result as JSON on stdout

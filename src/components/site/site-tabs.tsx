@@ -16,6 +16,7 @@ const ITEMS: Item[] = [
   { label: "Check a PR", to: "/check" },
   { label: "Scoreboard", to: "/scoreboard" },
   { label: "Benchmark", to: "/benchmark" },
+  { label: "Proof", to: "/proof", menu: true },
   { label: "Chat", to: "/chat" },
   { label: "Bot", to: "/bot" },
   { label: "Privacy", to: "/privacy", menu: true },

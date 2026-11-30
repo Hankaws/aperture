@@ -10,6 +10,7 @@ const PAGES: Item[] = [
   { label: "How it works", hint: "You ask. It waits.", href: "/#how" },
   { label: "Checks", hint: "Six checks, then Apply.", href: "/#checks" },
   { label: "Benchmark", hint: "What the checks caught, and what they missed.", to: "/benchmark" },
+  { label: "Proof", hint: "How the Action did on 137 real pull requests.", to: "/proof" },
   { label: "Chat", hint: "Your own bot: ask it anything.", to: "/chat" },
   { label: "Bot", hint: "Ask the coding bot, watch it work.", to: "/bot" },
   { label: "Agent Check", hint: "The checks on every pull request, in the Bot.", href: "/bot?tab=check" },

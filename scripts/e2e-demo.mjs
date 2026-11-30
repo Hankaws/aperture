@@ -232,6 +232,7 @@ try {
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],
+      ["/proof", "Proof · Aperture"],
       ["/editor", "What the editor knows · Aperture"],
       ["/scoreboard", "Agent scoreboard · Aperture"],
       // Last: the check page's own test below starts on it.

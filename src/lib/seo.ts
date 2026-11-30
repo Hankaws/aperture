@@ -16,6 +16,7 @@ export const SITEMAP_PATHS = [
   "/app",
   "/editor",
   "/benchmark",
+  "/proof",
   "/pricing",
   "/changelog",
   "/security",

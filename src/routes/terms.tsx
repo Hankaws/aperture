@@ -37,9 +37,9 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     title: "3. Accounts",
     body: (
       <>
-        You sign in with email, or with Grok where that button is offered. The account holds your settings, the plan
-        label, and the secrets you choose to save. You are responsible for the password and for what is done with the
-        account. Signing out ends the session in that browser.
+        You make an account with Google or X. An account made earlier with an email and password still signs in with
+        them. The account holds your settings, the plan label, and the secrets you choose to save. You are responsible
+        for your sign-in and for what is done with the account. Signing out ends the session in that browser.
       </>
     ),
   },

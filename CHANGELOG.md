@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **/proof reports how the Agent Check Action did on 137 real agent pull requests.** The Action was run in full, locally, against Aperture 8f2ab36 (v0.38.0), with a 4-minute test cap (the Action default is 10). Of 7 reds on pull requests whose own CI passed, 3 were real defects and 4 were false. On 29 pull requests whose CI failed a build, test or lint job, it was red on the same problem for 2 of them, and on 3 of the 70 CI-failed pull requests that ran. Misses, false reds, the two clone timeouts and the nine repositories over the size limit are listed. The fake-package check and maintainer mode were not in the measured SHA ([#304](https://github.com/Hankaws/aperture/pull/304)).
 
+### Changed
+
+- **New accounts are made with Google or X only.** Email and password sign-up is closed on the server: a direct call to the sign-up API is refused with a message pointing to Google or X, and the sign-in page no longer has a Create account form. Accounts that already have a password still sign in, from a quieter "Sign in with email" link under the Google and X buttons. The terms and README say the same ([#310](https://github.com/Hankaws/aperture/pull/310)).
+
 ## 0.40.0 - 2026-11-30
 
 ### Added

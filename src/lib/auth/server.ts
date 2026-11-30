@@ -37,7 +37,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { accountLinkingPolicy } from "./account-linking";
-import { emailAndPasswordEnabled } from "./email-password";
+import { EmailPassword } from "./email-password";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
@@ -205,8 +205,9 @@ export const auth = betterAuth({
   // through it; sign-in and sign-up keep their stricter limits.
   rateLimit: { customRules: { "/get-session": false } },
 
-  // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  // Email/password: existing accounts sign in, new ones come from Google or X
+  // only. See `./email-password`.
+  emailAndPassword: EmailPassword.options(),
 
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
@@ -228,6 +229,9 @@ export const auth = betterAuth({
 
   plugins: [
     gateIdentitySessions(),
+
+    // Refuses email sign-up with a clear message (see `./email-password`).
+    EmailPassword.plugin(),
 
     // One genericOAuth provider per upstream (when auth is on), all federating
     // to the broker with the SAME client and differing only by the `idp` hint.

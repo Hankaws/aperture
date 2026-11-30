@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
 import {
@@ -461,6 +461,215 @@ test("deleting a test file is red even when what is left passes", () => {
   assert.match(row.detail, /deletes more\.test\.js and its 1 test/);
 });
 
+const monorepo = {
+  "package.json": JSON.stringify({ name: "mono", private: true, workspaces: ["packages/*"] }),
+  "packages/api/package.json": JSON.stringify({
+    name: "api",
+    private: true,
+    scripts: { test: "node test.js" },
+  }),
+  "packages/api/math.js": "exports.add = (a, b) => a + b;\n",
+  "packages/api/test.js":
+    'const assert = require("node:assert");\nconst { add } = require("./math.js");\nassert.equal(add(1, 2), 3);\nconsole.log("ok");\n',
+};
+const breakApi = { "packages/api/math.js": "exports.add = (a, b) => a - b;\n" };
+const testsRow = (result: { rows: Array<{ id: string; status: string; detail: string }> }) =>
+  result.rows.find((row) => row.id === "tests")!;
+
+test("a monorepo with no root test script runs its workspaces' tests instead of passing them by", () => {
+  const red = check(options(repo(monorepo, breakApi), { runTests: true }));
+  assert.equal(red.verdict, "red");
+  assert.match(
+    testsRow(red).detail,
+    /^`npm run test --workspaces --if-present` fails on this runner: /,
+  );
+  const nothing = repo(
+    { "README.md": "# docs\n", "src/a.js": "exports.a = 1;\n" },
+    {
+      "src/a.js": "exports.a = 2;\n",
+    },
+  );
+  const row = testsRow(check(options(nothing, { runTests: true })));
+  assert.equal(row.status, "skip");
+  assert.match(
+    row.detail,
+    /^Not run: there is no package\.json, and no turbo, nx, workspace, Python, Cargo or Go project/,
+  );
+});
+
+test("a Python project's tests run on a Python-only change, when nothing else names them", () => {
+  // A stand-in tox on PATH, so this runs the same with or without Python here: it fails when calc.py subtracts.
+  const bin = mkdtempSync(join(tmpdir(), "agent-check-bin-"));
+  writeFileSync(
+    join(bin, "tox"),
+    '#!/bin/sh\nif grep -q "a - b" calc.py; then echo "FAIL test_add"; exit 1; fi\necho passed\n',
+  );
+  chmodSync(join(bin, "tox"), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${path ?? ""}`;
+  try {
+    const py = { "tox.ini": "[tox]\n", "calc.py": "def add(a, b):\n    return a + b\n" };
+    const red = testsRow(
+      check(
+        options(repo(py, { "calc.py": "def add(a, b):\n    return a - b\n" }), { runTests: true }),
+      ),
+    );
+    assert.equal(red.status, "fail");
+    assert.match(red.detail, /^`tox` fails on this runner: FAIL test_add/);
+    const green = testsRow(
+      check(
+        options(repo(py, { "calc.py": "def add(a, b):\n    return b + a\n" }), { runTests: true }),
+      ),
+    );
+    assert.equal(green.status, "pass");
+    // A package.json for tooling, never installed, does not make a tox project's tests red: tox does not use it.
+    const tooling = {
+      ...py,
+      "package.json": JSON.stringify({
+        name: "py",
+        private: true,
+        devDependencies: { prettier: "3.0.0" },
+      }),
+    };
+    const pyRed = testsRow(
+      check(
+        options(repo(tooling, { "calc.py": "def add(a, b):\n    return a - b\n" }), {
+          runTests: true,
+        }),
+      ),
+    );
+    assert.match(pyRed.detail, /^`tox` fails on this runner: FAIL test_add/);
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
+const slow = (ms: number) => `setTimeout(() => console.log("done"), ${ms});\n`;
+const timed = {
+  "package.json": JSON.stringify({ name: "t", private: true, scripts: { test: "node test.js" } }),
+  "test.js": 'require("./wait.js");\n',
+};
+
+test("a run that times out is amber, not red, when the base does not finish either", () => {
+  const dir = repo({ ...timed, "wait.js": slow(30_000) }, { "wait.js": slow(31_000) });
+  const result = check(options(dir, { runTests: true, timeoutMs: 1_500 }));
+  const row = testsRow(result);
+  assert.equal(row.status, "warn");
+  assert.match(
+    row.detail,
+    /^Timed out on this runner, not blamed on this change: did not finish in 0 minutes, and the base did not finish either\./,
+  );
+  assert.equal(result.exitCode, 0);
+});
+
+test("a run that times out is red when the base finishes in that time", () => {
+  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(30_000) });
+  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 1_500 })));
+  assert.equal(row.status, "fail");
+  assert.match(row.detail, /did not finish in 0 minutes, and the base finished in that time\./);
+});
+
+const declared = {
+  "package.json": JSON.stringify({
+    name: "t",
+    private: true,
+    scripts: { test: "node test.js" },
+    dependencies: { kit: "1.0.0", other: "1.0.0" },
+  }),
+  "tsconfig.json": TSCONFIG,
+  ".gitignore": "node_modules\n",
+  "test.js": 'console.log("ok");\n',
+  "src/a.ts": "export const a = 1;\n",
+};
+const usesBoth = {
+  "src/a.ts":
+    'import { make } from "other";\nimport { kit } from "kit";\nexport const a = make((x) => x);\nexport const b: string = kit;\n',
+};
+const installKit = (dir: string) => {
+  mkdirSync(join(dir, "node_modules", "kit"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "kit", "package.json"),
+    JSON.stringify({ name: "kit", version: "1.0.0", types: "index.d.ts" }),
+  );
+  writeFileSync(
+    join(dir, "node_modules", "kit", "index.d.ts"),
+    "export declare const kit: string;\n",
+  );
+};
+const rowOf = (
+  result: { rows: Array<{ id: string; status: string; detail: string }> },
+  id: string,
+) => result.rows.find((row) => row.id === id)!;
+
+test("dependencies declared and not installed: Tests is red, not a skip that reads as clear", () => {
+  const dir = repo(declared, usesBoth);
+  const result = check(options(dir, { runTests: true }));
+  const tests = rowOf(result, "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(tests.detail, /^Not run: package\.json declares 2 packages and none are installed/);
+  assert.equal(result.verdict, "red");
+  assert.equal(result.exitCode, 1);
+  // Tests turned off: nothing to install for, so nothing red.
+  assert.equal(rowOf(check(options(dir)), "tests").status, "skip");
+});
+
+test("a detected JS command with its packages missing is red too, not run on half an install", () => {
+  const withDeps = {
+    ...monorepo,
+    "package.json": JSON.stringify({
+      name: "mono",
+      private: true,
+      workspaces: ["packages/*"],
+      devDependencies: { kit: "1.0.0" },
+    }),
+  };
+  const row = testsRow(check(options(repo(withDeps, breakApi), { runTests: true })));
+  assert.equal(row.status, "fail");
+  assert.match(row.detail, /^Not run: package\.json declares 1 package and none are installed/);
+});
+
+test("a half-finished install is red, and Types does not blame the change for the missing packages", () => {
+  const dir = repo(declared, usesBoth);
+  installKit(dir);
+  const result = check(options(dir, { runTests: true }));
+  const tests = rowOf(result, "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(
+    tests.detail,
+    /^Not run: the install did not finish: 1 of 2 packages in package\.json are not in node_modules \(other\)\./,
+  );
+  // With half the types, strict Types would call make((x) => x) an implicit any (TS7006): tsc with the install would not.
+  assert.equal(rowOf(result, "types").status, "pass");
+});
+
+test("a finished install runs the tests as before, also when a monorepo hoists the packages to its root", () => {
+  const dir = repo(declared, { "src/a.ts": "export const a = 2;\n" });
+  installKit(dir);
+  mkdirSync(join(dir, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  assert.equal(rowOf(check(options(dir, { runTests: true })), "tests").status, "pass");
+  const nested = Object.fromEntries(
+    Object.entries(declared).map(([path, text]) => [`apps/web/${path}`, text]),
+  );
+  const mono = repo(
+    { ...nested, ".gitignore": "node_modules\n" },
+    { "apps/web/src/a.ts": "export const a = 2;\n" },
+  );
+  installKit(mono);
+  mkdirSync(join(mono, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(mono, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  assert.equal(
+    rowOf(check(options(join(mono, "apps/web"), { runTests: true })), "tests").status,
+    "pass",
+  );
+});
+
 test("settings come from flags, then action inputs, then the pull request event", () => {
   const event = join(mkdtempSync(join(tmpdir(), "agent-check-event-")), "event.json");
   writeFileSync(event, JSON.stringify({ pull_request: { base: { sha: "abc123" } } }));
@@ -477,6 +686,13 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.equal(fromEnv.runTests, false);
   assert.equal(fromEnv.testScript, "test:unit");
   assert.equal(fromEnv.failOn, "never");
+  assert.equal(fromEnv.testCommand, undefined);
+  const testing = parseOptions(["--test-command", "pnpm -r test"], {
+    "INPUT_TEST-COMMAND": "npm test",
+    "INPUT_TEST-DIRECTORY": "packages/api",
+  });
+  assert.equal(testing.testCommand, "pnpm -r test");
+  assert.equal(testing.testDir, "packages/api");
   const fromFlags = parseOptions(["--base", "origin/dev", "--fail-on", "red"], {
     "INPUT_FAIL-ON": "never",
   });

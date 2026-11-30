@@ -293,6 +293,8 @@ try {
       await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 30_000),
       "once every check is in, the red change is held back with its count",
     );
+    // Sign-in is off here, so this is the signed-in editor: it keeps its one-confirm override.
+    check(await page.locator('[data-apply="anyway"]').isVisible(), "signed in, a red check still offers Apply anyway beside Send back");
     // The cursor lands on the first changed line, so in this demo the deleted line is the active one.
     const tint = await page.evaluate(() => {
       const active = document.querySelector(".cm-activeLine.cm-aperture-del");

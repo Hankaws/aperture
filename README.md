@@ -257,11 +257,8 @@ environment settings, never in a committed file.
 | `APERTURE_LOCAL_ENDPOINTS` | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine |
 | `APERTURE_SANDBOX=vercel-oidc` | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel |
 | `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | Vercel Sandbox from any other host |
-| `PADDLE_ENVIRONMENT` | `sandbox` (Paddle's test mode) or `production`. Paid plans stay off unless it is one of the two |
-| `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` | Paddle's API key and the webhook destination's secret. Server only |
-| `PADDLE_CLIENT_TOKEN` | Paddle's client-side token, which loads the checkout. Paddle makes it to be public |
-| `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | The Paddle price IDs (`pri_…`) for each plan and period. Server-side billing still uses these; the public pricing buttons do not |
-| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM` | Public https checkout URLs for Pro and Team. When set, that plan's button becomes a link to the URL; when unset, it stays "Checkout opening soon". Polar.sh will be the merchant of record and will handle VAT. Leave both unset until those URLs exist |
+| `PADDLE_ENVIRONMENT`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | Unused. These belong to a Paddle billing integration that remains in the codebase. Paid plans are not sold, and setting them does not open checkout |
+| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM` | Unused. Polar checkout URLs for when paid plans are sold. The pricing page does not use them, and setting them does not open checkout |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
@@ -269,42 +266,14 @@ without sign-in.
 
 ### Selling Pro and Team
 
-Hobby is $0 / mo. Pro is $12 / mo (founding price $9 / mo for the first 50
-customers, locked for 12 months). Team is $29 / seat / mo (founding price $19 /
-seat / mo for the first 50 customers, locked for 12 months). Pro and Team add
-hosted Agent Check / Aperture Bot and a server sandbox (70 runs a month on Pro,
-and 200 per seat a month on Team, shared across the org).
+Paid plans are not sold yet. Hobby is free: the editor, your own model key, and
+the self-hosted Agent Check Action. Pro and Team are shown as "Coming soon",
+with no prices, run counts, or checkout.
 
-The public pricing buttons do not open a checkout until a URL is set in
-`VITE_POLAR_CHECKOUT_PRO` or `VITE_POLAR_CHECKOUT_TEAM`. Those values are read
-in `src/lib/billing/checkout-urls.ts`, which is the place to plug them in.
-Polar.sh will be the merchant of record and will handle VAT. Leave both unset
-until you are ready to sell.
-
-The server-side Paddle integration below is still in the codebase for
-subscriptions billed that way. The pricing page no longer starts a Paddle
-checkout from the Pro or Team button.
-
-1. In Paddle, create a Pro and a Team product, each with a monthly and a yearly
-   price, and put the four price IDs in the variables above.
-2. **Checkout settings → default payment link:** `https://<your site>/billing/pay`.
-   Paddle reviews the site before approving it for live payments.
-3. **Notifications → new destination:** `https://<your site>/api/billing/webhook`,
-   with the `subscription.*` events. Its secret is `PADDLE_WEBHOOK_SECRET`.
-4. Test end to end with `PADDLE_ENVIRONMENT=sandbox` and Paddle's test cards,
-   then switch to `production` keys.
-
-A plan changes only when a signed webhook confirms the payment. A failed renewal
-keeps the plan for 7 days, a cancellation keeps it to the end of the period paid
-for, and both then move the account to Hobby without deleting anything.
-
-Subscribers switch plan or period (Pro to Team, monthly to yearly) on the pricing
-table: Paddle prices the change first, then charges or credits the rest of the
-period at once. Paddle's own billing page has no plan change. If one account ever
-ends up with a second live subscription (two checkouts both paid), the webhook
-cancels the second one immediately and logs
-`[billing] cancelled a second subscription`: refund that payment in Paddle →
-Transactions.
+When paid plans are sold, billing will go through Polar (polar.sh), which will
+be the merchant of record and will handle payment and VAT. The Paddle
+integration remains in the codebase but is unused, and setting Paddle or Polar
+environment variables does not open checkout.
 
 ## Development
 

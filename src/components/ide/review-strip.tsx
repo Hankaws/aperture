@@ -13,6 +13,8 @@ import { downloadDiffReport, filesFromEdits } from "@/lib/workspace/diff-report"
 import { lineOfIssue } from "@/lib/editor/marks";
 import { useWorkspace } from "@/lib/workspace/store";
 import { applyAnywayQuestion, applyBlockReason, applyLabel, type Verdict } from "@/lib/workspace/verdict";
+import { ApplyOverride } from "@/lib/workspace/apply-override";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 
 /** How the headline looks: a red row that came in before the rest still reads as checking, not as a verdict. */
 function verdictLook(verdict: Verdict): Verdict["state"] {
@@ -90,6 +92,7 @@ function VerdictBar({
   onDismissNotes,
   onReport,
   onApplyAnyway,
+  override,
   next,
 }: {
   verdict: Verdict;
@@ -103,6 +106,8 @@ function VerdictBar({
   onDismissNotes: () => void;
   onReport: () => void;
   onApplyAnyway: () => void;
+  /** Signed in: Apply anyway is offered. The signed-out demo leaves it out, so a red check is a hard stop. */
+  override: boolean;
   next: HeldActions;
 }) {
   const blocked = applyBlockReason({ agentRunning: running, checks: checkState, notes: noteCount });
@@ -156,18 +161,20 @@ function VerdictBar({
       </Button>
       {held ? (
         <>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-8 px-2 text-muted"
-            title="Keep the change with its failing checks"
-            data-apply="anyway"
-            onClick={() => {
-              if (window.confirm(applyAnywayQuestion(verdict.failed))) onApplyAnyway();
-            }}
-          >
-            Apply anyway…
-          </Button>
+          {override && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 px-2 text-muted"
+              title="Keep the change with its failing checks"
+              data-apply="anyway"
+              onClick={() => {
+                if (window.confirm(applyAnywayQuestion(verdict.failed))) onApplyAnyway();
+              }}
+            >
+              Apply anyway…
+            </Button>
+          )}
           {/* Until the last check is in, hold Make it a check's place so the row does not shift when it arrives. */}
           {!next.makeCheck && !verdict.settled && (
             <Button
@@ -263,6 +270,7 @@ export function ReviewStrip() {
   const noteCount = notesOn(rows);
   const openIds = openCopyIds(messages.flatMap((m) => m.edits ?? []));
   const checkState = useIdeUi((s) => s.checkHint?.state);
+  const override = ApplyOverride.offered(useCurrentUser());
   const checksOpen = checkState === "clear";
   const shownCopy = activeCopyOf(openIds, activeCopyId);
   if (rows.length === 0) return null;
@@ -318,6 +326,7 @@ export function ReviewStrip() {
             checkState={checkState}
             onApply={() => applyAllPending()}
             onApplyAnyway={() => applyAllPending({ anyway: true })}
+            override={override}
             onRejectAll={() => rejectAllPending()}
             onDismissNotes={() => rows.forEach((edit) => clearPendingNotes(edit.id))}
             onReport={() =>

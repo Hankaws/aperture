@@ -7,7 +7,7 @@ Copilot, Codex, Claude Code, Grok Bot and other agents now open pull requests on
 - **Parses**: every changed file parses.
 - **Imports resolve**: `import`, `export … from` and `require()` point at files that exist and packages in `package.json`, including in files that imported something the change deleted.
 - **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
-- **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change.
+- **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change. When the tests run on the project's packages, `package.json` declares some, and the install is missing or did not finish (some of them are not in `node_modules`), Tests is red and names what is missing, rather than a skip that would read as clear; Types then checks without the half-installed packages' types, as it does with none, so it does not blame the change for them.
 - **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. A new dependency that does not exist on the npm registry is red (likely a made-up name). One published in the last 7 days, or with very few downloads, is amber. Established packages are checked and not held. Amber, to look at and not held, also for a package installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Turn the registry lookup off with `check-registry: false`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
 - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept.
 
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci # only needed for the tests
+      - run: npm ci # the tests need it: declared packages left uninstalled make Tests red
       - uses: hankaws/aperture-agent-check@v1
 ```
 
@@ -64,7 +64,9 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | ------------------- | ----------------------- | -------------------------------------------- |
 | `run-tests`         | `true`                  | Run `npm run <test-script>`.                 |
 | `test-script`       | `test`                  | The package.json script that runs the tests. |
-| `timeout-minutes`   | `10`                    | How long one test run may take.              |
+| `test-command`      | detected (below)        | A shell command that runs the tests, such as `pnpm -r test` or `npx turbo run test`. |
+| `test-directory`    | the project's folder    | The folder the tests run in, relative to `working-directory`. |
+| `timeout-minutes`   | `10`                    | How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time. |
 | `fail-on`           | `red`                   | `never` reports without failing the step.    |
 | `base`              | the pull request's base | Branch, tag or commit to compare against.    |
 | `working-directory` | repository root         | The project's folder in a monorepo.          |
@@ -74,6 +76,32 @@ Without the permission, or on a pull request from a fork (whose token GitHub kee
 | `github-token`      | the workflow's token    | What the comment is posted with, and what maintainer mode uses to list other open pull requests. |
 | `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 | `mode`              | off                     | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`. |
+
+### Which tests run
+
+With no `test-command`, Agent Check runs the first of these the project has, and only with a tool that is on the runner:
+
+1. The root `test` script (`test-script`), with the package manager the project uses: `npm run test`, or `pnpm`, `yarn` or `bun` from `packageManager` or the lockfile.
+2. A monorepo's runner: `turbo run test` (when `turbo.json` has the task), `nx run-many -t test`, `pnpm -r --if-present run test`, or `npm run test --workspaces --if-present`.
+3. Python: `uv run pytest` (`uv.lock`), `tox` (`tox.ini`), or `python3 -m pytest` (a pytest config or `conftest.py`).
+4. `cargo test --workspace` (`Cargo.toml`).
+5. `go test ./...` (`go.mod`).
+
+Nothing found is a skip that says why, never a pass. For Python, Rust and Go projects, a change to those files runs the tests too. `--affected` modes are never used: they need the whole history.
+
+A run that does not finish in `timeout-minutes` is not a failure on its own. It is amber, with the reason, when the base does not finish either (or cannot be run), and red only when the base finishes in that time: then the change made the tests hang or much slower.
+
+### Tests behind another command
+
+When the guess is wrong (a CI job that runs something else), say what runs the tests, with the inputs above or in `.aperture/checks.json`:
+
+```json
+{
+  "tests": { "command": "npm test --workspaces --if-present", "directory": "." }
+}
+```
+
+`command` replaces `npm run <test-script>`; `directory` is where it runs, inside the project. The inputs win over the file. The file is read from the base branch, like the project checks, so a pull request cannot swap the command for one that always passes. The base runs the same command when the pull request's tests fail.
 
 Output: `verdict`, `red` or `clear`. Maintainer findings are amber and never change this to `red`.
 

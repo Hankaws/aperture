@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Toaster } from "sonner";
-import appCss from "../styles.css?url";
+// A side-effect import, not `?url`, so the stylesheet is route CSS in the Start manifest,
+// which `inlineCss` in vite.config.ts renders as a <style> in the SSR HTML.
+import "../styles.css";
+import plexSans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
+import plexSans500 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url";
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
 import { NotFound } from "@/components/site/not-found";
-import { BotBubbles } from "@/components/bot/bot-bubbles";
-import { SummonBot } from "@/components/bot/summon";
 import { PAGES, pageTitle } from "@/lib/page-head";
 
 const APP_NAME = "Aperture";
@@ -42,6 +44,25 @@ function ToastHost() {
   );
 }
 
+/**
+ * Chat heads and Ctrl/⌘+J load after first paint. They pull in bot chat,
+ * private chat, and markdown preview used by the editor, which the landing
+ * pages do not need in order to paint.
+ */
+function SiteBotChrome() {
+  const [chrome, setChrome] = useState<ReactNode>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void import("@/components/bot/site-bot-chrome").then((m) => {
+      if (!cancelled) setChrome(<m.SiteBotChrome />);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return chrome;
+}
+
 export const Route = createRootRoute({
   notFoundComponent: NotFound,
   head: ({ matches }) => {
@@ -68,26 +89,22 @@ export const Route = createRootRoute({
       ],
       links: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-        { rel: "stylesheet", href: appCss },
         { rel: "manifest", href: "/__grok/manifest.webmanifest" },
         { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+        // Body text and every page heading: fetch them with the stylesheet, not after it.
         {
-          rel: "preconnect",
-          href: "https://fonts.googleapis.com",
-        },
-        {
-          rel: "preconnect",
-          href: "https://fonts.gstatic.com",
+          rel: "preload",
+          as: "font",
+          type: "font/woff2",
+          href: plexSans400,
           crossOrigin: "anonymous",
         },
         {
           rel: "preload",
-          as: "style",
-          href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap",
-        },
-        {
-          rel: "stylesheet",
-          href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap",
+          as: "font",
+          type: "font/woff2",
+          href: plexSans500,
+          crossOrigin: "anonymous",
         },
       ],
     };
@@ -106,8 +123,7 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <AuthProvider>
           <Outlet />
-          <BotBubbles />
-          <SummonBot />
+          <SiteBotChrome />
           <ToastHost />
         </AuthProvider>
         <Scripts />

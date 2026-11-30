@@ -26,7 +26,7 @@ import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
-import { installedFiles } from "./installed.ts";
+import { Install, installedFiles } from "./installed.ts";
 import { loadProject } from "./project.ts";
 import { upsertComment } from "./comment.ts";
 import {
@@ -40,7 +40,8 @@ import {
   type Meta,
   type PullRef,
 } from "./report.ts";
-import { runTests, runTestsAtBase, type TestRunner } from "./tests.ts";
+import { runTests, runTestsAtBase, TestPlans, type TestPlan, type TestRunner } from "./tests.ts";
+import { TestCommands } from "./detect.ts";
 import { fetchOpenPulls, listOpenPulls } from "../../../src/lib/github/open-pulls.ts";
 import {
   maintainerRow,
@@ -58,6 +59,16 @@ export type Options = {
   base: string;
   runTests: boolean;
   testScript: string;
+  /**
+   * A shell command that runs the tests instead of `npm run <testScript>`.
+   * Unset, `.aperture/checks.json` on the base may name one (`tests.command`).
+   */
+  testCommand?: string;
+  /**
+   * The folder the tests run in, relative to `cwd`. Unset, `.aperture/checks.json`
+   * on the base may name one (`tests.directory`), and otherwise `cwd` itself.
+   */
+  testDir?: string;
   timeoutMs: number;
   failOn: "red" | "never";
   /** Where the tests run. Unset, on this machine. */
@@ -242,6 +253,11 @@ function input(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return value === undefined || value.trim() === "" ? undefined : value.trim();
 }
 
+function optional<K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> {
+  const text = value?.trim();
+  return text ? ({ [key]: text } as Record<K, string>) : {};
+}
+
 /** Settings from flags first, then action inputs, then the defaults. */
 export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const failOn = flag(argv, "fail-on") ?? input(env, "fail-on") ?? "red";
@@ -268,6 +284,8 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
       "origin/main",
     runTests: !argv.includes("--no-tests") && testsInput !== "false",
     testScript: flag(argv, "test-script") ?? input(env, "test-script") ?? "test",
+    ...optional("testCommand", flag(argv, "test-command") ?? input(env, "test-command")),
+    ...optional("testDir", flag(argv, "test-dir") ?? input(env, "test-directory")),
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? minutes : 10) * 60_000,
     failOn,
     baseline,
@@ -299,8 +317,57 @@ export type Result = {
   text: string;
 };
 
-function testsFor(options: Options, rev: string): BrowserTests {
+/** Changed files besides JS and TS that a project's own test command is there for. */
+const OTHER_CODE = /\.(py|rs|go|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php)$/;
+
+/**
+ * `files`: changed files besides JS and TS that make the tests worth running.
+ * `usesPackages`: the tests run on the project's installed packages, so a
+ * missing install is red (a detected pytest, cargo or go run does not).
+ */
+type Planned = { plan: TestPlan; files: RegExp | null; usesPackages: boolean } | { reason: string };
+
+/**
+ * What runs the tests: the command and folder from the flags or inputs, else
+ * from `.aperture/checks.json` on the base (so a pull request cannot swap the
+ * command for one that always passes). Without a command, the one the project
+ * looks like it uses (`TestCommands.detect`), which is `npm run <testScript>`
+ * for a project with that script and npm. A `testRunner` (Aperture Bot's
+ * sandbox) runs the script only. `files` are the changed files besides JS and
+ * TS that make the tests worth running.
+ */
+function testPlan(options: Options, checks: string | undefined): Planned {
+  if (options.testRunner)
+    return { plan: { script: options.testScript }, files: null, usesPackages: true };
+  const fromFile = TestPlans.fromChecks(checks);
+  const command = options.testCommand ?? fromFile.command;
+  const dir = options.testDir ?? fromFile.dir;
+  const at = dir ? { dir } : {};
+  if (command)
+    return { plan: { script: "test", command, ...at }, files: OTHER_CODE, usesPackages: true };
+  const folder = TestPlans.folder(options.cwd, dir);
+  if ("error" in folder) return { reason: folder.error };
+  const found = TestCommands.detect(folder.path, options.testScript);
+  if (found.kind === "none") return { reason: found.reason };
+  if (found.kind === "npm-script")
+    return { plan: { script: found.script, ...at }, files: null, usesPackages: true };
+  return {
+    plan: { script: "test", command: found.command, ...at },
+    files: found.files,
+    usesPackages: found.files === null,
+  };
+}
+
+function testsFor(options: Options, rev: string, planned: Planned): BrowserTests {
   if (!options.runTests) return { state: "unsupported", reason: "turned off (run-tests: false)." };
+  if (options.testRunner && (options.testCommand || options.testDir)) {
+    return {
+      state: "unsupported",
+      reason: `a test command or folder runs on this machine only, not ${options.testsWhere ?? "in the sandbox"}.`,
+    };
+  }
+  if ("reason" in planned) return { state: "unsupported", reason: planned.reason };
+  const { plan } = planned;
   const head = options.testRunner
     ? options.testRunner(
         options.cwd,
@@ -308,24 +375,48 @@ function testsFor(options: Options, rev: string): BrowserTests {
         options.timeoutMs,
         join(options.cwd, "node_modules"),
       )
-    : runTests(options.cwd, options.testScript, options.timeoutMs);
+    : runTests(options.cwd, plan, options.timeoutMs);
   if (!head.ran) return { state: "unsupported", reason: head.reason };
   const done = {
     state: "done" as const,
-    script: options.testScript,
+    script: plan.script,
     where: options.testsWhere ?? "on this runner",
+    ...(plan.command || plan.dir ? { ran: TestPlans.describe(plan) } : {}),
   };
   if (head.passed) return { ...done, passed: true, detail: "" };
   const base = baseFromCacheOrRun(
     options.baseline,
     options.baselineDir,
     rev,
-    options.testScript,
-    () =>
-      runTestsAtBase(options.cwd, rev, options.testScript, options.timeoutMs, options.testRunner),
+    TestPlans.key(plan),
+    () => runTestsAtBase(options.cwd, rev, plan, options.timeoutMs, options.testRunner),
   );
-  const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   const note = base.cached ? " Compared with a cached baseline for this base." : "";
+  if (head.timedOut) {
+    // A run that did not finish says nothing about the change, unless the base finishes in the same time.
+    const finished = base.run !== null && base.run.ran && !base.run.timedOut;
+    if (finished) {
+      return {
+        ...done,
+        passed: false,
+        detail: `${head.detail.replace(/\.$/, "")}, and the base finished in that time.${note}`,
+        evidence: head.evidence,
+      };
+    }
+    const why =
+      base.run !== null && base.run.ran
+        ? "the base did not finish either"
+        : "the base could not be run to compare";
+    return {
+      ...done,
+      passed: false,
+      detail: `${head.detail.replace(/\.$/, "")}, and ${why}.${note}`,
+      evidence: head.evidence,
+      preexisting: true,
+      timedOut: true,
+    };
+  }
+  const preexisting = base.run !== null && base.run.ran && !base.run.passed;
   return {
     ...done,
     passed: false,
@@ -355,7 +446,22 @@ export function check(options: Options): Result {
     return { rows: [], meta, verdict: "clear", exitCode: 0, text };
   }
   // A change with no code in it (a workflow, a .env, docs) gets Safety; its tests are as they were.
-  const code = Object.keys(project.changes).length + project.deleted.length > 0;
+  // Python, Rust or Go counts when that is what the project's tests run.
+  const planned = options.runTests ? testPlan(options, project.before[CHECKS_PATH]) : null;
+  const testedFiles = planned && "plan" in planned ? planned.files : null;
+  const code =
+    Object.keys(project.changes).length + project.deleted.length > 0 ||
+    (testedFiles !== null && others.some((file) => testedFiles.test(file.path)));
+  // A missing or half-finished install is red, never a skip that reads as clear: the tests could not
+  // say anything, and the pull request's own CI would have failed on it. Only for tests that run on
+  // the project's packages (not a detected pytest, cargo or go), and never for Aperture Bot's
+  // sandbox (`testRunner`), which does its own install checks.
+  const install = Install.problem(options.cwd);
+  const installRed =
+    code && planned && "plan" in planned && planned.usesPackages && !options.testRunner
+      ? (install ??
+        (planned.plan.dir ? Install.problem(join(options.cwd, planned.plan.dir)) : null))
+      : null;
   const rows = shownRows(
     staticChangeChecks({
       tsc: ts,
@@ -364,15 +470,22 @@ export function check(options: Options): Result {
       before: project.before,
       changes: project.changes,
       deleted: project.deleted,
-      tests: code
-        ? testsFor(options, rev)
-        : { state: "unsupported", reason: "this change touches no code." },
+      tests: !code
+        ? { state: "unsupported", reason: "this change touches no code." }
+        : installRed
+          ? { state: "unsupported", reason: installRed }
+          : testsFor(options, rev, planned ?? { reason: "turned off (run-tests: false)." }),
       description: "Pull request",
       tscLimits: RUNNER_TSC_LIMITS,
-      installed: installedFiles(options.cwd),
+      // Half an install's types report errors tsc would not: Types then checks as it does with none.
+      installed: install ? undefined : installedFiles(options.cwd),
       safetyOnly: others,
       outsidePackages: project.outsidePackages,
     }),
+  ).map((row) =>
+    installRed && row.id === "tests"
+      ? { ...row, status: "fail" as const, detail: `Not run: ${installRed}` }
+      : row,
   );
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
   const maintainer = maintainerRow({

@@ -136,6 +136,7 @@ function outcome(
       passed: false,
       detail: `did not finish in ${minutes(timeoutMs)} minutes.`,
       evidence: output.split("\n").slice(-60).join("\n"),
+      timedOut: true,
     };
   if (status === 0) return { ran: true, passed: true, detail: "", evidence: "" };
   return { ran: true, passed: false, ...summarizeOutput(output, status) };

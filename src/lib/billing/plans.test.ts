@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLANS, foundingPriceNote, planAvailable, planById, planChangeRefusal, planPriceUnit, pricingVisible, sandboxAllowance } from "./plans.ts";
+import { PLANS, foundingPriceNote, paidPlansForSale, planAvailable, planById, planChangeRefusal, planPriceUnit, PRICING_INTRO, pricingVisible, publicPlanCard, sandboxAllowance } from "./plans.ts";
 
 test("only the free plan can be had while checkout is closed; every plan once it opens", () => {
   assert.deepEqual(PLANS.filter((p) => planAvailable(p)).map((p) => p.id), ["hobby"]);
@@ -103,4 +103,24 @@ test("Hobby, the plan anyone can choose, has Tab, five keys, a background job an
   assert.ok(hobby.byokSlots >= 5);
   // The sandbox is the one cost that is not the person's key: it stays on the paid plans.
   assert.equal(hobby.sandboxRuns, 0);
+});
+
+test("paid plans are not for sale, and public cards hide prices, caps and checkout wording", () => {
+  assert.equal(paidPlansForSale, false);
+  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
+  assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
+  const hobby = publicPlanCard(planById("hobby"));
+  assert.equal(hobby.comingSoon, false);
+  assert.equal(hobby.showPrice, true);
+  assert.ok(hobby.features.length > 0);
+  assert.equal(hobby.cta, "Start free");
+  for (const id of ["pro", "team"]) {
+    const card = publicPlanCard(planById(id));
+    assert.equal(card.comingSoon, true, id);
+    assert.equal(card.showPrice, false, id);
+    assert.equal(card.cta, "Coming soon", id);
+    assert.equal(card.blurb, "Coming soon.", id);
+    assert.deepEqual(card.features, [], id);
+    assert.doesNotMatch(card.blurb, /\$\d|seat|runs?|hosted/i);
+  }
 });

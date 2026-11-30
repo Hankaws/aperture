@@ -18,6 +18,15 @@ export type ReleaseLink = {
   withNotes: boolean;
 };
 
+/**
+ * A query string that survives being pasted into Markdown or a chat: the form
+ * encoding leaves `*` and `_` as they are, and a renderer reads `**…**` or
+ * `_…_` in the notes as formatting and breaks the link. GitHub decodes both.
+ */
+function pasteSafe(params: Record<string, string>): string {
+  return new URLSearchParams(params).toString().replace(/\*/g, "%2A").replace(/_/g, "%5F");
+}
+
 export function newReleaseUrl({
   repo = RELEASE_REPO,
   version,
@@ -31,9 +40,9 @@ export function newReleaseUrl({
 }): ReleaseLink {
   const base = `https://github.com/${repo}/releases/new`;
   const fields = { tag: `v${version}`, target, title: `Aperture ${version}` };
-  const full = `${base}?${new URLSearchParams({ ...fields, body: notes.trim() })}`;
+  const full = `${base}?${pasteSafe({ ...fields, body: notes.trim() })}`;
   if (full.length <= MAX_RELEASE_URL) return { url: full, withNotes: true };
-  return { url: `${base}?${new URLSearchParams(fields)}`, withNotes: false };
+  return { url: `${base}?${pasteSafe(fields)}`, withNotes: false };
 }
 
 /** Runs git with these arguments and returns what it printed. */

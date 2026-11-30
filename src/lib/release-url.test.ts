@@ -51,3 +51,13 @@ test("the release commit is the first merge on main whose package.json has the v
     "not merged yet",
   );
 });
+
+test("the link survives Markdown: bold and underscores in the notes are encoded, and decode back", () => {
+  const sha = "a".repeat(40);
+  const notes = "**Bold lead.** Uses `snake_case` and *emphasis*.";
+  const { url } = newReleaseUrl({ version: "0.40.0", target: sha, notes });
+  // No raw * or _ left for a renderer to read as formatting.
+  assert.doesNotMatch(url, /[*_]/);
+  assert.equal(new URL(url).searchParams.get("body"), notes);
+  assert.equal(new URL(url).searchParams.get("title"), "Aperture 0.40.0");
+});

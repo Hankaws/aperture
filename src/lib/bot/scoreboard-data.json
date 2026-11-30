@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-28T20:06:51.699Z",
+ "generatedAt": "2026-11-30T16:52:21.289Z",
  "days": 90,
  "fixDays": 14,
  "repos": [
@@ -9,20 +9,20 @@
     "agents": [
      {
       "agent": "Copilot",
-      "merged": 117,
+      "merged": 114,
       "reverted": [],
       "fixedAfter": []
      },
      {
       "agent": "Claude Code",
-      "merged": 32,
+      "merged": 34,
       "reverted": [],
       "fixedAfter": []
      }
     ],
     "people": {
      "agent": "People",
-     "merged": 1726,
+     "merged": 1719,
      "reverted": [
       136934,
       134919,
@@ -41,7 +41,7 @@
      ]
     },
     "days": 90,
-    "read": 2475
+    "read": 2480
    }
   },
   {
@@ -56,14 +56,14 @@
      },
      {
       "agent": "Claude Code",
-      "merged": 14,
+      "merged": 15,
       "reverted": [],
       "fixedAfter": []
      }
     ],
     "people": {
      "agent": "People",
-     "merged": 842,
+     "merged": 839,
      "reverted": [],
      "fixedAfter": [
       21914,
@@ -75,7 +75,7 @@
      ]
     },
     "days": 90,
-    "read": 1200
+    "read": 1210
    }
   },
   {
@@ -97,12 +97,12 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 445,
+     "merged": 439,
      "reverted": [],
      "fixedAfter": []
     },
     "days": 90,
-    "read": 803
+    "read": 804
    }
   },
   {
@@ -117,14 +117,14 @@
      },
      {
       "agent": "Claude Code",
-      "merged": 9,
+      "merged": 8,
       "reverted": [],
       "fixedAfter": []
      }
     ],
     "people": {
      "agent": "People",
-     "merged": 387,
+     "merged": 375,
      "reverted": [
       86452,
       86056
@@ -177,7 +177,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 1807,
+     "merged": 1928,
      "reverted": [
       349670,
       348526,
@@ -185,11 +185,12 @@
       345739
      ],
      "fixedAfter": [
+      351065,
       348123
      ]
     },
     "days": 90,
-    "read": 1870
+    "read": 1991
    }
   },
   {
@@ -211,7 +212,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 118,
+     "merged": 116,
      "reverted": [],
      "fixedAfter": [
       1979,
@@ -241,7 +242,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 580,
+     "merged": 578,
      "reverted": [
       43713,
       43692,
@@ -257,7 +258,7 @@
      "fixedAfter": []
     },
     "days": 90,
-    "read": 970
+    "read": 969
    }
   },
   {
@@ -279,12 +280,12 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 119,
+     "merged": 139,
      "reverted": [],
      "fixedAfter": []
     },
     "days": 90,
-    "read": 149
+    "read": 172
    }
   },
   {
@@ -293,7 +294,7 @@
     "agents": [
      {
       "agent": "Copilot",
-      "merged": 27,
+      "merged": 26,
       "reverted": [],
       "fixedAfter": []
      },
@@ -306,7 +307,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 542,
+     "merged": 529,
      "reverted": [
       63137,
       63032
@@ -314,7 +315,7 @@
      "fixedAfter": []
     },
     "days": 90,
-    "read": 1552
+    "read": 1549
    }
   },
   {
@@ -330,10 +331,9 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 1034,
+     "merged": 1026,
      "reverted": [
-      22342,
-      20043
+      22342
      ],
      "fixedAfter": [
       12968,
@@ -342,7 +342,7 @@
      ]
     },
     "days": 90,
-    "read": 2094
+    "read": 2096
    }
   },
   {
@@ -351,7 +351,7 @@
     "agents": [
      {
       "agent": "Claude Code",
-      "merged": 6512,
+      "merged": 6535,
       "reverted": [
        135451
       ],
@@ -359,14 +359,14 @@
      },
      {
       "agent": "Claude",
-      "merged": 14,
+      "merged": 15,
       "reverted": [],
       "fixedAfter": []
      }
     ],
     "people": {
      "agent": "People",
-     "merged": 12842,
+     "merged": 12795,
      "reverted": [
       105555,
       92714
@@ -376,7 +376,7 @@
      ]
     },
     "days": 90,
-    "read": 26398
+    "read": 26696
    }
   },
   {
@@ -385,7 +385,7 @@
     "agents": [
      {
       "agent": "Claude Code",
-      "merged": 676,
+      "merged": 666,
       "reverted": [
        131874,
        126993,
@@ -399,8 +399,9 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 4875,
+     "merged": 4781,
      "reverted": [
+      132181,
       131961,
       130721,
       129686,
@@ -439,7 +440,7 @@
      ]
     },
     "days": 90,
-    "read": 8485
+    "read": 8511
    }
   },
   {
@@ -448,7 +449,7 @@
     "agents": [
      {
       "agent": "Claude Code",
-      "merged": 245,
+      "merged": 246,
       "reverted": [
        50001
       ],
@@ -456,7 +457,7 @@
      },
      {
       "agent": "Claude",
-      "merged": 66,
+      "merged": 63,
       "reverted": [
        51445
       ],
@@ -465,7 +466,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 1696,
+     "merged": 1668,
      "reverted": [
       52000,
       51996,
@@ -478,12 +479,11 @@
       51800,
       50820,
       50270,
-      50269,
-      49763
+      50269
      ]
     },
     "days": 90,
-    "read": 2611
+    "read": 2634
    }
   },
   {
@@ -492,7 +492,7 @@
     "agents": [
      {
       "agent": "Claude Code",
-      "merged": 1902,
+      "merged": 1879,
       "reverted": [],
       "fixedAfter": []
      }
@@ -504,7 +504,7 @@
      "fixedAfter": []
     },
     "days": 90,
-    "read": 5809
+    "read": 5895
    }
   },
   {
@@ -520,14 +520,14 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 160,
+     "merged": 158,
      "reverted": [
       11940
      ],
      "fixedAfter": []
     },
     "days": 90,
-    "read": 309
+    "read": 308
    }
   },
   {
@@ -549,7 +549,7 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 33,
+     "merged": 32,
      "reverted": [],
      "fixedAfter": []
     },
@@ -570,19 +570,19 @@
     ],
     "people": {
      "agent": "People",
-     "merged": 31,
+     "merged": 29,
      "reverted": [],
      "fixedAfter": []
     },
     "days": 90,
-    "read": 38
+    "read": 36
    }
   }
  ],
  "totals": [
   {
    "agent": "Claude Code",
-   "merged": 9453,
+   "merged": 9446,
    "reverted": [
     135451,
     131874,
@@ -597,13 +597,13 @@
   },
   {
    "agent": "Copilot",
-   "merged": 224,
+   "merged": 220,
    "reverted": [],
    "fixedAfter": []
   },
   {
    "agent": "Claude",
-   "merged": 118,
+   "merged": 116,
    "reverted": [
     51445
    ],
@@ -611,7 +611,7 @@
   }
  ],
  "people": {
-  "merged": 34072,
+  "merged": 33934,
   "reverted": 57,
   "fixedAfter": 36
  },

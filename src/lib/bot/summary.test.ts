@@ -83,3 +83,23 @@ test("a run's skills and their checks read back, and only as skill files and pla
   assert.equal(none.skills, undefined);
   assert.equal(none.skillChecks, undefined);
 });
+
+test("a rule that refused a run reads back, clipped", () => {
+  const body = summaryMarker({
+    v: 1,
+    state: "declined",
+    asked: 1,
+    run: "https://github.com/acme/shop/actions/runs/1",
+    rule: "A tick does not push.",
+  });
+  assert.equal(readSummary(body)?.rule, "A tick does not push.");
+  const long = readSummary(
+    `<!-- aperture-bot ${JSON.stringify({ v: 1, state: "declined", asked: 1, run: "", rule: "x".repeat(400) })} -->`,
+  );
+  assert.equal(long?.rule?.length, 300);
+  assert.equal(
+    readSummary(`<!-- aperture-bot ${JSON.stringify({ v: 1, state: "declined", asked: 1, run: "", rule: 5 })} -->`)
+      ?.rule,
+    undefined,
+  );
+});

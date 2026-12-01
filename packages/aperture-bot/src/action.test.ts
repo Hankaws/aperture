@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 import { isSealed, sealBody, sealKey } from "./seal.ts";
@@ -280,10 +280,17 @@ async function act(
     /** The bot's pull requests with their reviews (see fakeGitHub). */
     reviewed?: Reviewed;
     closedPulls?: Array<{ title: string; ref: string; merged?: boolean; closedAt: string }>;
+    /** Files on the default-branch checkout, such as `.aperture/bot.json`. */
+    files?: Record<string, string>;
   } = {},
 ) {
   const { action } = await bundled();
   const { origin, ws, root } = checkout(options.branches);
+  for (const [path, text] of Object.entries(options.files ?? {})) {
+    const full = join(ws, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, text);
+  }
   const gh = fakeGitHub({
     permission: options.permission,
     pull: options.pull,
@@ -2130,4 +2137,76 @@ test("ticking it saves the skill: the run gets the draft, and its pull request a
   assert.equal((opened!.body as { title: string }).title, "Add the show-prices-in-dollars skill");
   // Saving a skill is not itself a kind of task to save.
   assert.doesNotMatch(run.replied(), /- \[ \] Save tasks like this as a skill/);
+});
+
+const refuse = async () => {
+  throw new Error("the model should not run");
+};
+
+test("a bot rule that denies opening a pull request stops the run and names the rule", async () => {
+  const rule = "People do not open pull requests here.";
+  const run = await act({
+    files: {
+      ".aperture/bot.json": JSON.stringify({
+        deny: [{ action: "open-pr", initiator: "person", why: rule }],
+        allow: [{ action: "*", initiator: "*", why: "Anything else." }],
+      }),
+    },
+    model: refuse,
+  });
+  assert.equal(run.code, 0, run.lines.join("\n"));
+  assert.deepEqual(branchesOf(run.origin), ["main"]);
+  assert.equal(run.posted(/\/pulls$/).length, 0);
+  assert.match(run.replied(), /People do not open pull requests here\./);
+  const summary = readSummary(run.replied())!;
+  assert.equal(summary.state, "declined");
+  assert.equal(summary.rule, rule);
+  assert.match(run.output, /^outcome=declined\n$/);
+  assert.match(run.lines.join("\n"), /refused: People do not open pull requests here\./);
+});
+
+test("a bot rule that denies a push onto a pull request does not push", async () => {
+  const rule = "No more commits on this pull request.";
+  const run = await act({
+    pull: { headRef: "feature" },
+    branches: { feature: { "README.md": "feature work\n" } },
+    files: {
+      ".aperture/bot.json": JSON.stringify({
+        deny: [{ action: "push", initiator: "person", why: rule }],
+      }),
+    },
+    model: refuse,
+  });
+  assert.equal(run.code, 0, run.lines.join("\n"));
+  assert.equal(git(run.origin, "log", "-1", "--format=%s", "feature").trim(), "feature");
+  assert.equal(run.posted(/\/pulls$/).length, 0);
+  assert.equal(readSummary(run.replied())?.rule, rule);
+  assert.match(run.output, /^outcome=declined\n$/);
+});
+
+test("ticking a suggestion on a pull request does not push; the reply names the rule", async () => {
+  const ticked = ticking();
+  const payload = { ...ticked, issue: { ...ticked.issue, pull_request: {} } };
+  const run = await act({
+    eventName: "issue_comment",
+    payload,
+    pull: { headRef: "feature" },
+    branches: { feature: { "README.md": "feature work\n" } },
+    model: refuse,
+  });
+  assert.equal(run.code, 0, run.lines.join("\n"));
+  assert.equal(git(run.origin, "log", "-1", "--format=%s", "feature").trim(), "feature");
+  assert.equal(run.posted(/\/pulls$/).length, 0);
+  assert.equal(
+    run.gh.calls.some(
+      (c) => c.method === "PATCH" && c.path === "/repos/acme/shop/issues/comments/900",
+    ),
+    false,
+    "a refused tick is not marked started",
+  );
+  const summary = readSummary(run.replied())!;
+  assert.equal(summary.state, "declined");
+  assert.match(summary.rule ?? "", /A tick does not push/);
+  assert.match(run.replied(), /Comment on that pull request to ask for another commit/);
+  assert.match(run.output, /^outcome=declined\n$/);
 });

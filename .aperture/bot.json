@@ -1,0 +1,81 @@
+{
+  "deny": [
+    {
+      "action": "push",
+      "initiator": "schedule",
+      "why": "A schedule does not push to a pull request while it waits for review."
+    },
+    {
+      "action": "push",
+      "initiator": "always-allow",
+      "why": "Work started without a tick does not push to a pull request while it waits for review."
+    },
+    {
+      "action": "push",
+      "initiator": "tick",
+      "why": "A tick does not push to a pull request while it waits for review. Comment on that pull request to ask for another commit."
+    },
+    {
+      "action": "do-brief",
+      "initiator": "schedule",
+      "why": "A schedule does not do the daily brief's idea. That takes always-allow: brief, or a tick."
+    },
+    {
+      "action": "do-brief",
+      "initiator": "person",
+      "why": "Only always-allow: brief starts the daily brief's idea on its own. A person ticks a suggestion, or comments the task."
+    },
+    {
+      "action": "do-brief",
+      "initiator": "tick",
+      "why": "A tick opens a pull request for a suggestion. It does not start the daily brief's idea on its own."
+    },
+    {
+      "action": "fix-red",
+      "initiator": "schedule",
+      "why": "A schedule does not fix a red run at once. Nightly fix-ci opens a pull request; fixing a red run at once takes always-allow: red, and a rule that allows it."
+    }
+  ],
+  "allow": [
+    {
+      "action": "reply",
+      "initiator": "*",
+      "why": "A reply is always allowed."
+    },
+    {
+      "action": "open-pr",
+      "initiator": "person",
+      "why": "A person may open a pull request."
+    },
+    {
+      "action": "open-pr",
+      "initiator": "tick",
+      "why": "A tick may open a pull request."
+    },
+    {
+      "action": "open-pr",
+      "initiator": "schedule",
+      "why": "A schedule may open a pull request."
+    },
+    {
+      "action": "open-pr",
+      "initiator": "always-allow",
+      "why": "Work started without a tick may open a pull request."
+    },
+    {
+      "action": "push",
+      "initiator": "person",
+      "why": "A person's comment may push to a pull request."
+    },
+    {
+      "action": "fix-red",
+      "initiator": "always-allow",
+      "why": "always-allow: red may fix a red run, as a new pull request."
+    },
+    {
+      "action": "do-brief",
+      "initiator": "always-allow",
+      "why": "always-allow: brief may do the daily brief's first idea."
+    }
+  ]
+}

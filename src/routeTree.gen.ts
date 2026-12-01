@@ -18,6 +18,7 @@ import { Route as BotRouteImport } from './routes/bot'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CheckRouteImport } from './routes/check'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as EditorRouteImport } from './routes/editor'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
@@ -81,6 +82,11 @@ const ChatRoute = ChatRouteImport.update({
 const CheckRoute = CheckRouteImport.update({
   id: '/check',
   path: '/check',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EditorRoute = EditorRouteImport.update({
@@ -189,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/check': typeof CheckRoute
+  '/docs': typeof DocsRoute
   '/editor': typeof EditorRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/check': typeof CheckRoute
+  '/docs': typeof DocsRoute
   '/editor': typeof EditorRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/changelog': typeof ChangelogRoute
   '/chat': typeof ChatRoute
   '/check': typeof CheckRoute
+  '/docs': typeof DocsRoute
   '/editor': typeof EditorRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
@@ -282,6 +291,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/check'
+    | '/docs'
     | '/editor'
     | '/login'
     | '/pricing'
@@ -312,6 +322,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/check'
+    | '/docs'
     | '/editor'
     | '/login'
     | '/pricing'
@@ -342,6 +353,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/chat'
     | '/check'
+    | '/docs'
     | '/editor'
     | '/login'
     | '/pricing'
@@ -373,6 +385,7 @@ export interface RootRouteChildren {
   ChangelogRoute: typeof ChangelogRoute
   ChatRoute: typeof ChatRoute
   CheckRoute: typeof CheckRoute
+  DocsRoute: typeof DocsRoute
   EditorRoute: typeof EditorRoute
   LoginRoute: typeof LoginRoute
   PricingRoute: typeof PricingRoute
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       path: '/check'
       fullPath: '/check'
       preLoaderRoute: typeof CheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/editor': {
@@ -605,6 +625,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangelogRoute: ChangelogRoute,
   ChatRoute: ChatRoute,
   CheckRoute: CheckRoute,
+  DocsRoute: DocsRoute,
   EditorRoute: EditorRoute,
   LoginRoute: LoginRoute,
   PricingRoute: PricingRoute,

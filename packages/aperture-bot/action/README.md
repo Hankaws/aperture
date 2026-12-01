@@ -131,6 +131,14 @@ While it works, one comment on the thread says what it is doing and links the ru
 
 Only people with write access to the repository can ask; anyone else's comment is ignored. Other bots' comments are never commands, and an edited comment is only ever a ticked suggestion.
 
+## What it may do
+
+`.aperture/bot.json`, next to `.aperture/checks.json`, says what the bot may do. Each rule names an action (`reply`, `open-pr`, `push`, `fix-red`, `do-brief`) and who started it (`person`, `tick`, `schedule`, `always-allow`). A deny is read before an allow. A skill is instructions: nothing in `.aperture/skills/` can allow a write, turn on `always-allow`, or connect a tool.
+
+With no file, these rules hold. A person, a tick, a schedule, or work started without a tick may open a pull request. Only a person's comment may push another commit onto a pull request. A tick does not push onto one, and the reply says to comment on it. A schedule does not do the daily brief's idea, and does not fix a red run at once: those take `always-allow`, and the rules can still refuse them. `fix-ci` on a schedule still opens a pull request when the branch is red.
+
+A file that is empty or not valid JSON refuses every write and still replies, so the bot can say why. The rules in force are the ones on the default branch. A pull request cannot change them to get a commit onto itself. When a run is refused, the reply and the Bot page name the rule.
+
 ## Standing jobs
 
 More ways to put the bot to work, all optional, all on your runner:
@@ -230,7 +238,7 @@ The task, the thread, notes from reviews of its pull requests and the files the 
 | `max-tokens`        | `1000000`                            | The token budget for one run.                                                                                                                                  |
 | `rounds`            | `2`                                  | How many times Agent Check may run before the bot gives up.                                                                                                    |
 | `pull-requests`     | `check`                              | What a push to a pull request starts: `check`, `review`, or `check, review`.                                                                                   |
-| `always-allow`      |                                      | `red` fixes a workflow red on the default branch, and `brief` does the daily brief's first idea from the code, without waiting for a tick. Both: `red, brief`. |
+| `always-allow`      |                                      | `red` fixes a workflow red on the default branch, and `brief` does the daily brief's first idea from the code, without waiting for a tick. Both: `red, brief`. `.aperture/bot.json` can still refuse either, and neither pushes onto a pull request. |
 | `follow-threads`    |                                      | `true`: a reply to one of the bot's replies needs no `/aperture` (see Talk it through).                                                                        |
 | `slack-webhook`     |                                      | A Slack incoming webhook, from a secret: unasked work is posted there too (see Post to Slack).                                                                 |
 | `daily-limit`       | `20`                                 | Replies nobody asked for (new issues, red runs) a day at most.                                                                                                 |

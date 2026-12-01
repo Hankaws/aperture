@@ -10,6 +10,7 @@ import { quoteRun, replayQuote } from "@/lib/billing/cost";
 import { useWorkspace } from "@/lib/workspace/store";
 import { HOOKS_PATH, type HookRun } from "@/lib/workspace/hooks";
 import { openHooksFile, runSaveHooks, useSaveHooks } from "./save-hooks";
+import { useModal } from "@/components/ui/use-modal";
 
 const ICON = {
   pass: Check,
@@ -91,6 +92,7 @@ export function HooksBadge() {
   const { user } = useCurrentUserState();
   const { account, refresh: refreshAccount } = useAccount();
   const replay = useIdeUi((s) => s.aiReplay);
+  const modal = useModal<HTMLDivElement>(() => setOpen(false));
 
   if (runs.length === 0) return null;
   const running = runs.some((run) => run.state === "running");
@@ -149,14 +151,15 @@ export function HooksBadge() {
           <button
             type="button"
             aria-label="Close"
+            tabIndex={-1}
             className="absolute inset-0 bg-bg/70"
             onClick={() => setOpen(false)}
           />
           <div
-            role="dialog"
-            aria-modal="true"
+            ref={modal.ref}
+            {...modal.dialogProps}
             aria-labelledby="save-hooks-title"
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
           >
             <div className="flex items-center gap-2">
               <h2 id="save-hooks-title" className="min-w-0 flex-1 truncate text-base font-medium">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Github } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -13,9 +13,12 @@ import { receiptMarkdown, receiptsForSend } from "@/lib/workspace/receipt";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useWorkspace } from "@/lib/workspace/store";
 import { cn } from "@/lib/utils";
+import { useModal } from "@/components/ui/use-modal";
 
 /** Commit the files that changed since the repo was opened, or open a pull request. */
 export function GithubSendDialog({ onClose }: { onClose: () => void }) {
+  const modal = useModal<HTMLDivElement>(onClose);
+  const title = useId();
   const github = useWorkspace((s) => s.github);
   const files = useWorkspace((s) => s.files);
   const commits = useWorkspace((s) => s.commits);
@@ -162,11 +165,16 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4">
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onClose} />
+      <div
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+      >
         <div className="flex items-center gap-2">
-          <Github className="size-4" />
-          <h2 className="text-base font-medium">Send to GitHub</h2>
+          <Github className="size-4" aria-hidden />
+          <h2 id={title} className="text-base font-medium">Send to GitHub</h2>
         </div>
         {!github ? (
           <p className="mt-2 text-sm text-muted">Open a GitHub repo first. A dropped folder has nowhere to go back to.</p>

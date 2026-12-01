@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useModal } from "@/components/ui/use-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useIdeUi } from "@/lib/ui-store";
@@ -11,13 +12,18 @@ export function NewFileDialog() {
   const setOpen = useIdeUi((s) => s.setNewFileOpen);
   const createFile = useWorkspace((s) => s.createFile);
   const [path, setPath] = useState("src/");
+  const modal = useModal<HTMLFormElement>(() => setOpen(false));
+  const title = useId();
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
       <form
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
         className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -28,7 +34,7 @@ export function NewFileDialog() {
           setPath("src/");
         }}
       >
-        <h2 className="text-base font-medium">New file</h2>
+        <h2 id={title} className="text-base font-medium">New file</h2>
         <p className="mt-1 text-sm text-muted">Path is relative to the workspace root.</p>
         <Input
           autoFocus
@@ -67,11 +73,14 @@ function RenameForm({ from }: { from: string }) {
   const [path, setPath] = useState(from);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const modal = useModal<HTMLFormElement>(() => setFrom(null));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={() => setFrom(null)} />
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setFrom(null)} />
       <form
+        ref={modal.ref}
+        {...modal.dialogProps}
         aria-label={folder ? "Rename folder" : "Rename file"}
         className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4"
         onSubmit={async (e) => {
@@ -131,6 +140,8 @@ export function HelpDialog() {
   const open = useIdeUi((s) => s.helpOpen);
   const setOpen = useIdeUi((s) => s.setHelpOpen);
   const mod = modSymbol();
+  const modal = useModal<HTMLDivElement>(() => setOpen(false));
+  const title = useId();
   if (!open) return null;
 
   const steps = [
@@ -145,6 +156,7 @@ export function HelpDialog() {
     [`${mod}⇧F`, "Search and replace in every file"],
     [`F12 · ${mod}click`, "Go to definition (TypeScript) · hover a name for its type"],
     ["F2", "Rename a TypeScript name everywhere it is used"],
+    ["F2 · Delete in Files", "Rename or move the file you are on in the tree, or delete it (Undo brings it back)"],
     ["Shift+F12", "Find every reference to a TypeScript name"],
     [`${mod}.`, "Problems in this file, with TypeScript's quick fixes"],
     [`${mod}⇧M`, "Problems: every type error in the project"],
@@ -167,9 +179,24 @@ export function HelpDialog() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-5">
-        <h2 className="text-base font-medium">How this editor works</h2>
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <div
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
+        // Taller than most screens: it scrolls, and starts with focus on itself so the arrow keys scroll it.
+        data-autofocus
+        className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-5 outline-none"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 id={title} className="text-base font-medium">
+            How this editor works
+          </h2>
+          {/* A keyboard needs a way out it can reach: Escape, or this. */}
+          <Button variant="ghost" size="sm" className="-mt-1 -mr-2" onClick={() => setOpen(false)}>
+            Close
+          </Button>
+        </div>
         <ol className="mt-4 space-y-3">
           {steps.map((step) => (
             <li key={step.n} className="flex gap-3">

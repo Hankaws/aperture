@@ -17,6 +17,7 @@ import { fuzzyMatch } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
 import type { EditorTheme } from "@/lib/appearance";
+import { useModal } from "@/components/ui/use-modal";
 
 const THEME_CHOICES: Array<{ id: EditorTheme; label: string }> = [
   { id: "cursor", label: "Dark (cool)" },
@@ -91,6 +92,7 @@ export function CommandPalette() {
   const symbols = useSymbolSearch(symbolQuery);
   const goto = parseGoto(query);
   const gotoPath = goto ? resolveGotoPath(fileList, goto.path, activePath) : null;
+  const modal = useModal<HTMLDivElement>(() => setCommandOpen(false));
 
   if (!open) return null;
 
@@ -103,10 +105,14 @@ export function CommandPalette() {
       <button
         type="button"
         aria-label="Close command palette"
+        tabIndex={-1}
         className="absolute inset-0 bg-bg/70"
         onClick={close}
       />
       <Command
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-label="Go to file, symbol or command"
         className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)] max-md:max-w-none max-md:rounded-none max-md:border-0"
         shouldFilter={false}
         loop

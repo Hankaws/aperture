@@ -27,6 +27,7 @@ import { pulseLine } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { useBotsPulse } from "@/components/bot/use-bots-pulse";
 import { DrawerContext } from "./sidebar-context";
+import { useModal } from "@/components/ui/use-modal";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
 const FOLD_KEY = "aperture-sidebar-folded";
@@ -87,12 +88,8 @@ export function AppShell({
   }, []);
   // Somewhere else: the phone's sidebar gets out of the way.
   useEffect(() => setDrawer(false), [path, search]);
-  useEffect(() => {
-    if (!drawer) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDrawer(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawer]);
+  // The phone's menu is a modal: focus goes in, stays in, leaves on Escape, and comes back to the menu button.
+  const menu = useModal<HTMLElement>(() => setDrawer(false));
 
   const fold = (next: boolean) => {
     setFolded(next);
@@ -122,14 +119,20 @@ export function AppShell({
           />
         </aside>
         {drawer && (
-          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-label="Menu">
+          <div className="fixed inset-0 z-50 md:hidden">
             <button
               type="button"
+              tabIndex={-1}
               className="absolute inset-0 bg-bg/70"
               onClick={() => setDrawer(false)}
               aria-label="Close the menu"
             />
-            <aside className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl">
+            <aside
+              ref={menu.ref}
+              {...menu.dialogProps}
+              aria-label="Menu"
+              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl outline-none"
+            >
               <Sidebar
                 path={path}
                 folded={false}

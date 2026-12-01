@@ -22,6 +22,8 @@ function verdictLook(verdict: Verdict): Verdict["state"] {
 }
 import { ApplyDockContext } from "./apply-dock";
 import { CheckResults, type HeldActions } from "./check-results";
+import { MoreBelowHint } from "./more-below-hint";
+import { useMoreBelow } from "./use-more-below";
 
 /**
  * The verdict and the one Apply, pinned under the code on a phone, so the
@@ -273,6 +275,8 @@ export function ReviewStrip() {
   const override = ApplyOverride.offered(useCurrentUser());
   const checksOpen = checkState === "clear";
   const shownCopy = activeCopyOf(openIds, activeCopyId);
+  // Capped on a phone, the strip says what is below its edge instead of leaving a cut-off row as the only sign.
+  const below = useMoreBelow();
   if (rows.length === 0) return null;
 
   function jump(path: string, detail?: string) {
@@ -287,7 +291,10 @@ export function ReviewStrip() {
     // On a phone the strip is capped and scrolls on its own: uncapped, a red result (verdict actions, three
     // rows, the guide, the legend) pushed the code to a single line and the Apply/Send back bar off the
     // bottom, under the tab bar.
-    <div className="border-b border-border bg-elevated max-md:max-h-[44dvh] max-md:overflow-y-auto max-md:overscroll-contain">
+    <div
+      ref={below.ref}
+      className="border-b border-border bg-elevated max-md:max-h-[44dvh] max-md:overflow-y-auto max-md:overscroll-contain"
+    >
       {openIds.length > 1 && (
         <div className="flex gap-1 overflow-x-auto px-2.5 pt-1.5">
           {openIds.map((id) => {
@@ -349,6 +356,7 @@ export function ReviewStrip() {
             // small grey and green text fell under 4.5:1 in the light theme.
             <li
               key={edit.id}
+              data-strip-file
               className={cn("flex items-center gap-1 px-1.5", active && "bg-bg shadow-[inset_2px_0_0_var(--color-accent)]")}
               aria-current={active ? "true" : undefined}
             >
@@ -414,6 +422,7 @@ export function ReviewStrip() {
           );
         })}
       </ul>
+      <MoreBelowHint more={below.more} onMore={below.scrollMore} />
     </div>
   );
 }

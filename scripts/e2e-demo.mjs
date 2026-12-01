@@ -218,6 +218,30 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
+    // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
+    await page.getByText("Make listTasks return a number", { exact: true }).first().click();
+    const build = page.locator("button:visible", { hasText: /^Build it$/ });
+    await build.first().waitFor({ timeout: 60_000 });
+    await build.last().click();
+    const settled = Date.now() + 90_000;
+    while (Date.now() < settled) {
+      const statuses = await page.locator("[data-check]").evaluateAll((rows) => rows.map((row) => row.dataset.status));
+      if (statuses.length && !statuses.includes("running") && statuses.includes("fail")) break;
+      await page.waitForTimeout(200);
+    }
+    const hint = page.locator("[data-more-below] button");
+    const said = (await hint.isVisible()) ? await hint.innerText() : "";
+    check(/more checks? below|files? below|More below/.test(said), `on a phone the capped check strip says what is below its edge (${said || "no hint"})`);
+    const stripTop = () => page.evaluate(() => document.querySelector("[data-strip-file]")?.closest("ul")?.parentElement?.scrollTop ?? -1);
+    if (said) {
+      const before = await stripTop();
+      for (let tap = 0; tap < 5 && (await hint.isVisible()); tap += 1) {
+        await hint.click();
+        await page.waitForTimeout(700);
+      }
+      const after = await stripTop();
+      check(after > before && !(await hint.isVisible()), `tapping it scrolls the strip to its end, and the hint goes (${before} → ${after})`);
+    }
     check(errors.length === 0, `phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
   }

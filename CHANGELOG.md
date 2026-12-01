@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **On a phone, the check strip says what is below its edge.** Since [#275](https://github.com/Hankaws/aperture/pull/275) it is capped and scrolls on its own, and a row cut off at the bottom was the only sign of more. A fade now covers the edge with a button that names what is under it ("1 more check below", or the files) and scrolls there; it goes once the strip is at its end, and does not show on a computer ([#314](https://github.com/Hankaws/aperture/pull/314)).
+
 ## 0.41.0 - 2026-11-30
 
 ### Added

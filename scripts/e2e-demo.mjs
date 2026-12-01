@@ -505,6 +505,72 @@ try {
       await context.close();
     }
   }
+
+  // 11. The keyboard: each dialog takes focus, keeps Tab inside, closes on Escape and gives focus back; a pressed
+  // button that goes away leaves focus in Composer; a file in the tree is one Tab stop, with F2 and Delete on keys.
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    const named = (el) => (el?.getAttribute("aria-label") || el?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    for (const [label, opener, key] of [
+      ["the file palette", 'button:has-text("Search harbor-api")', "Control+p"],
+      ["File history", 'button[aria-label="File history"]', "Enter"],
+      ["the agent board", 'button[aria-label="Agent board"]', "Enter"],
+      ["New file", 'button[aria-label="New file"]', "Enter"],
+      ["Open from GitHub", 'button[aria-label="Open project"]', null],
+    ]) {
+      await page.locator(opener).first().focus();
+      const from = await page.evaluate(`(${named})(document.activeElement)`);
+      if (key) await page.keyboard.press(key);
+      else {
+        // The Open project menu, then its GitHub item, by keyboard.
+        await page.keyboard.press("Enter");
+        await page.getByRole("menuitem", { name: /GitHub/ }).first().focus();
+        await page.keyboard.press("Enter");
+      }
+      await page.waitForTimeout(400);
+      if ((await page.locator('[role="dialog"][aria-modal="true"]').count()) === 0) {
+        check(false, `${label} by keyboard opens as a modal dialog a screen reader knows about (no role="dialog" with aria-modal)`);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+        continue;
+      }
+      const dialog = page.locator('[role="dialog"][aria-modal="true"]').last();
+      const named_ = (await dialog.getAttribute("aria-label")) || (await dialog.getAttribute("aria-labelledby")) || "";
+      let inside = await dialog.evaluate((el) => el.contains(document.activeElement)).catch(() => false);
+      for (let tab = 0; tab < 12 && inside; tab += 1) {
+        await page.keyboard.press(tab % 3 === 2 ? "Shift+Tab" : "Tab");
+        inside = await dialog.evaluate((el) => el.contains(document.activeElement));
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      const closed = (await page.locator('[role="dialog"][aria-modal="true"]').count()) === 0;
+      const back = await page.evaluate(`(${named})(document.activeElement)`);
+      check(
+        Boolean(named_) && inside && closed && back === from,
+        `${label} by keyboard: a named dialog, focus stays inside it, Escape closes it, focus goes back (${[named_ ? "named" : "no name", inside ? "kept focus" : "focus left", closed ? "closed" : "still open", `back on "${back}"`].join(", ")})`,
+      );
+    }
+
+    const pick = page.getByRole("button", { name: /Make listTasks return a number/ }).first();
+    await pick.focus();
+    await page.keyboard.press("Enter");
+    check(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "choosing a suggestion by keyboard leaves focus in Composer's box, not at the top of the page");
+    await page.locator("button:visible", { hasText: /^Build it$/ }).first().waitFor({ timeout: 60_000 });
+    await page.locator("button:visible", { hasText: /^Build it$/ }).last().focus();
+    await page.keyboard.press("Enter");
+    check(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "Build it by keyboard leaves focus in Composer's box");
+
+    const row = page.getByRole("button", { name: "types.ts", exact: true });
+    check((await page.getByRole("button", { name: "Rename types.ts" }).getAttribute("tabindex", { timeout: 5_000 })) === "-1", "a file's Rename button is not a Tab stop of its own");
+    await row.focus();
+    await page.keyboard.press("F2");
+    await page.waitForTimeout(300);
+    check((await page.locator('[role="dialog"][aria-label="Rename file"]').count()) === 1, "F2 on a file in the tree opens Rename");
+    await page.keyboard.press("Escape");
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

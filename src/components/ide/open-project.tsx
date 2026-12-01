@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FolderOpen, Github, LoaderCircle } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -17,6 +17,7 @@ import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
+import { useModal } from "@/components/ui/use-modal";
 
 function applyImport(result: ImportResult, source?: GithubSource | null) {
   const count = Object.keys(result.files).length;
@@ -168,6 +169,8 @@ function GithubDialog({
   const [repos, setRepos] = useState<GithubRepoSummary[]>([]);
   const canConnect = useGithubConnectAvailable();
   const [showToken, setShowToken] = useState(false);
+  const modal = useModal<HTMLFormElement>(onClose);
+  const title = useId();
 
   useEffect(() => {
     if (!user) return;
@@ -197,14 +200,6 @@ function GithubDialog({
     };
   }, [user]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   async function submit() {
     if (!user) return;
     setError(null);
@@ -226,17 +221,20 @@ function GithubDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={onClose} />
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onClose} />
       <form
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4"
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
         <div className="flex items-center gap-2">
-          <Github className="size-4" />
-          <h2 className="text-base font-medium">Open a GitHub repo</h2>
+          <Github className="size-4" aria-hidden />
+          <h2 id={title} className="text-base font-medium">Open a GitHub repo</h2>
         </div>
         <p className="mt-1 text-sm text-muted">
           {login

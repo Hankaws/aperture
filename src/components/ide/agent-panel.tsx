@@ -484,8 +484,20 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     void refresh();
   }
 
+  /**
+   * The button just pressed (a suggestion, Build it) goes away once it has done its job, and focus with it,
+   * back to the top of the page: a keyboard then needs some eighty Tabs to get back. Focus moves to Composer's
+   * box first, which stays. Not on a touch screen, where focusing the box would open the keyboard.
+   */
+  function keepFocusInComposer() {
+    const pressed = document.activeElement;
+    if (pressed instanceof HTMLButtonElement && !window.matchMedia("(pointer: coarse)").matches)
+      composerRef.current?.focus({ preventScroll: true });
+  }
+
   async function buildPlan(message: ChatMessage, workers?: WorkerSpec[]) {
     if (agentRunning || !canSend || !message.plan?.length) return;
+    keepFocusInComposer();
     useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
     await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
       agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
@@ -714,6 +726,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
         fileList={fileList}
         suggestions={suggestions}
         onPick={(text) => {
+          keepFocusInComposer();
           setDraft(text);
           if (canSend && !blocked && !acpBlocked) void send(text);
         }}

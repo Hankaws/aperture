@@ -13,6 +13,7 @@ import { ciFixLabel, ciFixPrompt, type CiCheck, type CiOverall } from "@/lib/git
 import { changesSince, readGithubToken, sendable, stampsAfterSend } from "@/lib/github/roundtrip";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useModal } from "@/components/ui/use-modal";
 
 /** How often a pull request still running CI is asked again, while this tab is in view. */
 const POLL_MS = 30_000;
@@ -184,6 +185,7 @@ export function PrChecksBadge() {
 function PrChecks() {
   const { github, current, busy, refresh, waiting } = usePrChecks();
   const [open, setOpen] = useState(false);
+  const modal = useModal<HTMLDivElement>(() => setOpen(false));
   const files = useWorkspace((s) => s.files);
   const messages = useWorkspace((s) => s.messages);
   const agentRunning = useWorkspace((s) => s.agentRunning);
@@ -290,14 +292,15 @@ function PrChecks() {
           <button
             type="button"
             aria-label="Close"
+            tabIndex={-1}
             className="absolute inset-0 bg-bg/70"
             onClick={() => setOpen(false)}
           />
           <div
-            role="dialog"
-            aria-modal="true"
+            ref={modal.ref}
+            {...modal.dialogProps}
             aria-labelledby="pr-checks-title"
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
           >
             <div className="flex items-center gap-2">
               <h2 id="pr-checks-title" className="min-w-0 flex-1 truncate text-base font-medium">

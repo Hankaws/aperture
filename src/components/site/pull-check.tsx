@@ -111,7 +111,6 @@ export function PullCheck({ pr }: { pr?: string }) {
               key={example.pr}
               type="button"
               data-example={example.verdict}
-              aria-label={`${example.pr}, by ${example.agent}: ${example.label}`}
               onClick={() => {
                 setText(example.pr);
                 submit(example.pr);
@@ -119,6 +118,7 @@ export function PullCheck({ pr }: { pr?: string }) {
               className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-muted hover:bg-elevated hover:text-fg"
             >
               <span className="font-mono">{example.pr}</span>
+              <span className="sr-only">, by</span>
               <span
                 className={cn(
                   "font-medium",

@@ -63,7 +63,6 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
             task.kind === "awaiting" && "text-ok",
             task.kind === "ready" && "text-fg",
           )}
-          aria-label={`${task.label}${task.detail ? ` · ${task.detail}` : ""}`}
         >
           <Sparkles className="size-3 shrink-0" />
           <span className="shrink-0">{task.label}</span>

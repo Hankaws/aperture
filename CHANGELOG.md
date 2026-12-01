@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The site passes axe's WCAG 2.2 A and AA rules, and CI keeps it that way.** A run of every page and the editor's plan, red result and Apply anyway states, on a computer and a phone, found five kinds of problem, all fixed. Buttons whose spoken name did not contain the words on them, so a voice-control user saying what they see got no answer: the editor's check rows, the /check examples, the editor's search box, the status bar's task and Ask Aperture Bot. Settings, Agents had an unlabelled agent-kind list and a "How it works" link marked only by colour, 2.3:1 against the text around it. It is now underlined. The /agent-check settings table, which scrolls sideways on a phone, could not be reached from the keyboard. The /scoreboard pull request links on a phone (15px tall) and a plan step's move and remove buttons (20px) were under 24px. The end-to-end run now checks those rules on eleven pages and the editor's plan and red result, on a computer and a phone ([#318](https://github.com/Hankaws/aperture/pull/318)).
+
 ## 0.42.0 - 2026-12-01
 
 ### Changed

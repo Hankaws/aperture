@@ -271,7 +271,6 @@ function CheckRowItem({
         type="button"
         disabled={!onClick}
         title={problem ? undefined : row.detail}
-        aria-label={`${row.label}: ${row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}. ${row.detail}`}
         aria-expanded={expanded}
         data-check={row.id}
         data-status={row.status}
@@ -299,6 +298,9 @@ function CheckRowItem({
           )}
         >
           {row.label}
+          {/* The name is the row's own words, with the status said after the label: an aria-label that rewords
+              them leaves a voice-control user saying text the button does not answer to (WCAG 2.5.3). */}
+          <span className="sr-only">: {row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}. </span>
           {expanded !== undefined && (
             <span className="ml-1 font-normal text-subtle">{expanded ? "· hide output" : "· output"}</span>
           )}

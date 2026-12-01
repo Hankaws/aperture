@@ -219,9 +219,9 @@ function SetUpSteps({ children }: { children: React.ReactNode }) {
             <div className="mt-3">{children}</div>
           </div>
         </li>
-        {/* Not yet: dimmed by colour (muted, subtle), not by opacity, which dropped the text under 4.5:1. */}
+        {/* Not yet: dimmed by colour (muted, subtle), not by opacity, which dropped the text under 4.5:1. The number too: at opacity 60 it was 3.2:1 dark and 2.7:1 light. */}
         <li className="flex gap-3">
-          <span className={cn(step, "bg-elevated text-muted opacity-60 ring-1 ring-border")} aria-hidden>
+          <span className={cn(step, "bg-elevated text-subtle ring-1 ring-border")} aria-hidden>
             2
           </span>
           <div className="min-w-0 flex-1">

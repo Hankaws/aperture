@@ -10,7 +10,12 @@
  * editor), so CI runs this too. Set PW_CHROMIUM to use a browser binary that
  * is already installed.
  */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { chromium } from "playwright";
+
+/** axe-core, injected into each page for the contrast step (9). */
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
 const base = (process.argv[2] ?? "http://127.0.0.1:8080").replace(/\/$/, "");
 /** The landing page must not download the editor: about 540 KB today, the editor alone is over 800. */
@@ -382,6 +387,80 @@ try {
     await page.waitForURL(/\/check\?pr=/, { timeout: 10_000 }).catch(() => {});
     check(new URL(page.url()).searchParams.get("pr") === "acme/shop/42", `the landing paste box opens the check for that link (${page.url()})`);
     await page.close();
+  }
+
+  // 9. Text contrast, measured by axe, in the dark and light themes: the main pages, and the editor holding a red result.
+  {
+    /**
+     * Text failing 4.5:1 (3:1 when large) on the page as it stands. Most pages scroll inside a panel, not the
+     * window, and axe cannot measure text scrolled out of a panel, so the window is first made as tall as the
+     * content.
+     */
+    async function contrastFailures(page) {
+      const size = page.viewportSize();
+      const tall = await page.evaluate(() =>
+        Math.max(
+          document.documentElement.scrollHeight,
+          ...[...document.querySelectorAll("body *")]
+            .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4)
+            .map((el) => el.scrollHeight - el.clientHeight + window.innerHeight),
+        ),
+      );
+      if (tall > size.height) {
+        await page.setViewportSize({ width: size.width, height: Math.min(tall + 40, 16_000) });
+        await page.waitForTimeout(300);
+      }
+      await page.addScriptTag({ content: AXE_SOURCE });
+      const found = await page.evaluate(async () => {
+        const result = await window.axe.run(document, {
+          runOnly: { type: "rule", values: ["color-contrast"] },
+          resultTypes: ["violations", "incomplete"],
+        });
+        // axe leaves text of a character or two undecided (a step number, a count) even when it has measured
+        // it: one with a measured ratio under the one it needs counts as failing too.
+        const measuredLow = (node) => {
+          const data = node.any[0]?.data;
+          return Boolean(data?.contrastRatio) && data.contrastRatio < Number.parseFloat(data.expectedContrastRatio ?? "4.5");
+        };
+        const describe = (node) =>
+          `${node.target.join(" ")} ${node.any[0]?.data?.contrastRatio ?? "?"}:1 ("${node.html.replace(/<[^>]+>/g, "").trim().slice(0, 40)}")`;
+        return [
+          ...result.violations.flatMap((rule) => rule.nodes.map(describe)),
+          ...result.incomplete.flatMap((rule) => rule.nodes.filter(measuredLow).map(describe)),
+        ];
+      });
+      await page.setViewportSize(size);
+      return found;
+    }
+    for (const theme of ["dark", "light"]) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await context.addInitScript((value) => {
+        try {
+          if (value === "light") window.localStorage.setItem("aperture-theme", value);
+          else window.localStorage.removeItem("aperture-theme");
+        } catch {
+          // Storage blocked: the page keeps its default theme, and the check below says which one it got.
+        }
+      }, theme);
+      const page = await context.newPage();
+      for (const path of ["/", "/app", "/bot", "/check", "/pricing", "/settings", "/scoreboard", "/proof", "/agent-check"]) {
+        await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+        const got = await page.evaluate(() => document.documentElement.getAttribute("data-theme") ?? "dark");
+        const failing = await contrastFailures(page);
+        check(failing.length === 0, `${path} in the ${theme} theme has no text under 4.5:1${got === theme || path === "/app" ? "" : ` (theme was ${got})`}${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      }
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await page.getByText("Make listTasks return a number", { exact: true }).first().click();
+      const build = page.locator("button:visible", { hasText: /^Build it$/ });
+      await build.first().waitFor({ timeout: 60_000 });
+      await build.last().click();
+      await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
+      const all = page.getByRole("button", { name: /^Show all \d+ checks$/ });
+      if (await all.first().isVisible()) await all.first().click();
+      const failing = await contrastFailures(page);
+      check(failing.length === 0, `the editor's red result in the ${theme} theme has no text under 4.5:1${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      await context.close();
+    }
   }
 } finally {
   await browser.close();

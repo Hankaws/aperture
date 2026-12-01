@@ -172,7 +172,13 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
       </div>
 
       <h3 className="mt-14 text-xl font-medium tracking-tight">The action&apos;s settings</h3>
-      <div className="mt-3 overflow-x-auto rounded-xl border border-border">
+      {/* Focusable, so a keyboard can scroll it sideways on a phone. */}
+      <div
+        className="mt-3 overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-accent"
+        tabIndex={0}
+        role="region"
+        aria-label="The action's settings"
+      >
         <table className="w-full text-left text-sm">
           <thead className="bg-surface text-xs text-subtle">
             <tr>

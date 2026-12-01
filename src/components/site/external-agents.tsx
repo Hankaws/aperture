@@ -93,6 +93,7 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
             <select
+              aria-label="Kind of agent"
               value={kind}
               onChange={(e) => setKind(e.target.value as AcpKind)}
               className="h-10 rounded-lg border border-border bg-bg px-3 text-sm text-fg"

@@ -187,7 +187,7 @@ function StepButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-5 place-items-center rounded text-subtle hover:bg-elevated hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:size-8"
+      className="grid size-6 place-items-center rounded text-subtle hover:bg-elevated hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:size-8"
     >
       {children}
     </button>

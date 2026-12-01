@@ -321,7 +321,8 @@ export function SummonButton({ className }: { className?: string }) {
       type="button"
       onClick={() => useSummon.getState().toggle()}
       aria-pressed={open}
-      aria-label={`Ask ${name}`}
+      // The shortcut is on screen beside the words, so it is in the name too (WCAG 2.5.3).
+      aria-label={`Ask ${name}, ${key}`}
       title={`Ask ${name} about your code (${key})`}
       className={cn(
         "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] text-subtle transition-colors hover:bg-elevated hover:text-fg pointer-coarse:h-11",
@@ -332,9 +333,12 @@ export function SummonButton({ className }: { className?: string }) {
       {bot ? (
         <MascotAvatar mascot={bot.mascot} size={20} label="" />
       ) : (
-        <BotAvatar size="sm" className="size-5" />
+        // Decorative here: the words beside it name the button, and its own label read "Aperture Bot" twice.
+        <span aria-hidden>
+          <BotAvatar size="sm" className="size-5" />
+        </span>
       )}
-      <span className="hidden max-w-28 truncate lg:inline">Ask {name}</span>
+      <span className="hidden max-w-28 truncate lg:inline">Ask {name}</span>{" "}
       <kbd className="hidden font-mono text-[10px] text-subtle lg:inline">{key}</kbd>
     </button>
   );

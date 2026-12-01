@@ -21,14 +21,14 @@ function Pulls({ repo, numbers }: { repo: string; numbers: number[] }) {
             href={`https://github.com/${repo}/pull/${n}`}
             target="_blank"
             rel="noreferrer"
-            className="hover:text-fg hover:underline"
+            className="inline-flex min-h-6 items-center hover:text-fg hover:underline"
           >
             #{n}
           </a>{" "}
           <Link
             to="/check"
             search={{ pr: `${repo}/${n}` }}
-            className="text-accent hover:underline"
+            className="inline-flex min-h-6 items-center text-accent hover:underline"
             aria-label={`Check ${repo}#${n}`}
           >
             check

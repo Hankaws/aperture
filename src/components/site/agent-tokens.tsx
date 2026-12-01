@@ -82,7 +82,8 @@ export function AgentTokens({ guide = true }: { guide?: boolean }) {
             <Link
               to="/bot"
               search={{ tab: "agents" }}
-              className="text-fg underline-offset-2 hover:underline"
+              // Underlined: in a paragraph of muted text, colour alone (2.3:1 against it) did not mark it as a link.
+              className="text-fg underline underline-offset-2"
             >
               How it works
             </Link>

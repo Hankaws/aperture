@@ -121,7 +121,8 @@ try {
         timeout: 90_000,
       })
       .catch(() => {});
-    const typesLabel = (await types.getAttribute("aria-label")) ?? "";
+    // The row is named by its own words, with the status said after the label: what a screen reader reads.
+    const typesLabel = (await types.evaluate((el) => el.textContent ?? "")).replace(/\s+/g, " ").trim();
     check(/Types: passed\. tsc found no errors in \d+ files? this change touches/.test(typesLabel), `Types runs real tsc on the change (${typesLabel.slice(0, 90)})`);
     // The demo's stage hook (.aperture/hooks.json) is one more check, and its rule for src/store.ts was followed.
     await page
@@ -459,6 +460,48 @@ try {
       if (await all.first().isVisible()) await all.first().click();
       const failing = await contrastFailures(page);
       check(failing.length === 0, `the editor's red result in the ${theme} theme has no text under 4.5:1${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      await context.close();
+    }
+  }
+
+  // 10. The rest of WCAG 2.2 A and AA that axe can test (names, labels, roles, target size), on a computer and a phone.
+  {
+    /** axe's WCAG A/AA violations on the page as it stands; contrast has its own step (9). */
+    async function wcagFailures(page) {
+      await page.addScriptTag({ content: AXE_SOURCE });
+      return page.evaluate(async () => {
+        const result = await window.axe.run(document, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+          rules: { "color-contrast": { enabled: false } },
+          resultTypes: ["violations"],
+        });
+        return result.violations.flatMap((rule) => rule.nodes.map((node) => `${rule.id} on ${node.target.join(" ")}`));
+      });
+    }
+    for (const phone of [false, true]) {
+      const where = phone ? "on a phone" : "on a computer";
+      const context = await browser.newContext(
+        phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } },
+      );
+      const page = await context.newPage();
+      for (const path of ["/", "/app", "/bot", "/check", "/pricing", "/settings", "/settings?tab=agents", "/scoreboard", "/proof", "/agent-check", "/login"]) {
+        await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+        const failing = await wcagFailures(page);
+        check(failing.length === 0, `${path} ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      }
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      if (phone) await page.locator("button").filter({ hasText: /^Composer$/ }).last().click();
+      await page.getByText("Make listTasks return a number", { exact: true }).first().click();
+      const build = page.locator("button:visible", { hasText: /^Build it$/ });
+      await build.first().waitFor({ timeout: 60_000 });
+      let failing = await wcagFailures(page);
+      check(failing.length === 0, `the editor's plan ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      await build.last().click();
+      await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
+      const all = page.getByRole("button", { name: /^Show all \d+ checks$/ });
+      if (await all.first().isVisible()) await all.first().click();
+      failing = await wcagFailures(page);
+      check(failing.length === 0, `the editor's red result ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
       await context.close();
     }
   }

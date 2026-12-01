@@ -19,6 +19,7 @@ export type PageKey =
   | "botCheck"
   | "check"
   | "scoreboard"
+  | "docs"
   | "botAgents"
   | "benchmark"
   | "proof"
@@ -60,6 +61,10 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   scoreboard: {
     title: "Agent scoreboard",
     description: "How agents' pull requests held up in busy open-source projects: merged, reverted and fixed soon after, by Copilot, Claude, Claude Code and people, read from git history.",
+  },
+  docs: {
+    title: "Docs",
+    description: "A short overview of Aperture: the editor that checks a change before you apply it, Agent Check on every pull request, and the bot.",
   },
   botAgents: {
     title: "Connect an agent",

@@ -1,9 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
+import { pageHead } from "@/lib/page-head";
 import { ACTION_USES } from "../../packages/agent-check/src/run-example.ts";
 
-export const Route = createFileRoute("/docs")({ component: DocsPage });
+export const Route = createFileRoute("/docs")({
+  head: () => pageHead("docs"),
+  component: DocsPage,
+});
 
 const LOCAL = `git clone https://github.com/Hankaws/aperture.git
 cd aperture

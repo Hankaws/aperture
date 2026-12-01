@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.41.0 - 2026-11-30
+
 ### Added
 
 - **/proof reports how the Agent Check Action did on 137 real agent pull requests.** The Action was run in full, locally, against Aperture 8f2ab36 (v0.38.0), with a 4-minute test cap (the Action default is 10). Of 7 reds on pull requests whose own CI passed, 3 were real defects and 4 were false. On 29 pull requests whose CI failed a build, test or lint job, it was red on the same problem for 2 of them, and on 3 of the 70 CI-failed pull requests that ran. Misses, false reds, the two clone timeouts and the nine repositories over the size limit are listed. The fake-package check and maintainer mode were not in the measured SHA ([#304](https://github.com/Hankaws/aperture/pull/304)).

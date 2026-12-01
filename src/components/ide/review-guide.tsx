@@ -58,7 +58,7 @@ export function ReviewGuide({
               <button
                 type="button"
                 onClick={() => onOpen(file.path)}
-                className="max-w-full truncate font-mono text-[11px] text-fg underline-offset-2 hover:underline"
+                className="min-h-6 max-w-full truncate align-middle font-mono text-[11px] text-fg underline-offset-2 hover:underline"
               >
                 {file.path}
               </button>

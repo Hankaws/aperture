@@ -290,10 +290,12 @@ export function ReviewStrip() {
   return (
     // On a phone the strip is capped and scrolls on its own: uncapped, a red result (verdict actions, three
     // rows, the guide, the legend) pushed the code to a single line and the Apply/Send back bar off the
-    // bottom, under the tab bar.
+    // bottom, under the tab bar. On a short phone 44dvh still left the code a line or two, so the cap also
+    // leaves 26.25rem for the rest of the screen, and never goes under 9rem.
     <div
       ref={below.ref}
-      className="border-b border-border bg-elevated max-md:max-h-[44dvh] max-md:overflow-y-auto max-md:overscroll-contain"
+      data-review-strip
+      className="border-b border-border bg-elevated max-md:max-h-[max(9rem,min(44dvh,calc(100dvh-26.25rem)))] max-md:overflow-y-auto max-md:overscroll-contain"
     >
       {openIds.length > 1 && (
         <div className="flex gap-1 overflow-x-auto px-2.5 pt-1.5">

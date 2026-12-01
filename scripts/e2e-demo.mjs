@@ -218,6 +218,13 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
+    // On a first visit the guide comes after the suggestions: above them, it pushed them out of sight.
+    const seen = await page.getByText("Make listTasks return a number", { exact: true }).first().evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+    });
+    check(seen, "on a phone's first visit the demo suggestions are on screen, not under the guide");
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });
@@ -243,6 +250,32 @@ try {
       check(after > before && !(await hint.isVisible()), `tapping it scrolls the strip to its end, and the hint goes (${before} → ${after})`);
     }
     check(errors.length === 0, `phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    await page.close();
+  }
+
+  // 5b. A short phone: Composer's controls fit, and a red result still leaves room for the code.
+  {
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    const gap = await page.evaluate(() => {
+      const select = document.querySelector("form select");
+      const send = [...document.querySelectorAll("form button[type=submit]")].pop();
+      return select && send ? send.getBoundingClientRect().left - select.getBoundingClientRect().right : null;
+    });
+    check(gap !== null && gap >= 0, `on a 360px phone the model picker stops before the send button (${gap}px apart)`);
+    await page.getByText("Make listTasks return a number", { exact: true }).first().click();
+    const build = page.locator("button:visible", { hasText: /^Build it$/ });
+    await build.first().waitFor({ timeout: 60_000 });
+    await build.last().click();
+    await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
+    await page.waitForTimeout(500);
+    const code = await page.evaluate(() => {
+      const scroller = [...document.querySelectorAll(".cm-scroller")].find((el) => el.getBoundingClientRect().height > 0);
+      return scroller ? Math.round(scroller.getBoundingClientRect().height) : 0;
+    });
+    check(code >= 120, `with a red result on a 640px-tall phone the code keeps at least 120px (${code}px)`);
+    check(errors.length === 0, `short phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
   }
 

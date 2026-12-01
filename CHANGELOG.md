@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The editor fits a phone better.** On a first visit the demo suggestions come before the "New here?" guide, which above them filled the screen and pushed them out of sight. On a 360px phone the model picker no longer slides under the Plan button. With a change under check on a short phone the file path row gives its height to the code, and the check strip leaves room for the rest of the screen, so a red result on a 640px-tall phone shows 170px of code instead of 64. The empty progress bar beside "Build this plan" is gone until a step is done. The rule, skill and feedback buttons in Composer, the file links in the review guide and the check legend's Got it are at least 24px tall ([#315](https://github.com/Hankaws/aperture/pull/315)).
 - **On a phone, the check strip says what is below its edge.** Since [#275](https://github.com/Hankaws/aperture/pull/275) it is capped and scrolls on its own, and a row cut off at the bottom was the only sign of more. A fade now covers the edge with a button that names what is under it ("1 more check below", or the files) and scrolls there; it goes once the strip is at its end, and does not show on a computer ([#314](https://github.com/Hankaws/aperture/pull/314)).
 
 ## 0.41.0 - 2026-11-30

@@ -1375,7 +1375,7 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
         <button
           type="button"
           title={`Open ${saved.path}`}
-          className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+          className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
           onClick={() => {
             useWorkspace.getState().openFile(saved.path);
             useIdeUi.getState().setMobilePane("editor");
@@ -1413,7 +1413,7 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
       <button
         type="button"
         title="Turn this run into a skill in .aperture/skills/: the agent, and Aperture Bot, load it for tasks like this one"
-        className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg"
+        className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg"
         onClick={() => save(repeat ?? undefined)}
       >
         Save as skill
@@ -1469,7 +1469,7 @@ function LessonBar({
         <button
           type="button"
           disabled={disabled}
-          className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
+          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
           onClick={() => useWorkspace.getState().recordLesson(messageId, "up", "")}
         >
           Worked
@@ -1477,7 +1477,7 @@ function LessonBar({
         <button
           type="button"
           disabled={disabled}
-          className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
+          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
           onClick={() => setMissed(true)}
         >
           Missed
@@ -1544,8 +1544,9 @@ function TaskStrip({
 
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-2.5">
-      {/* Progress only while there is some: a finished plan's full bar would just squeeze the title. */}
-      {task.total > 0 && task.done < task.total && (
+      {/* Progress only while there is some: an empty bar before the first step read as a blank box, and a
+          finished plan's full bar would just squeeze the title. */}
+      {task.done > 0 && task.done < task.total && (
         <span className="relative h-1 w-12 shrink-0 overflow-hidden rounded-full bg-elevated">
           <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
         </span>
@@ -1740,7 +1741,7 @@ const MessageBlock = memo(function MessageBlock({
               key={path}
               type="button"
               title={`Open ${path}`}
-              className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
               onClick={() => useWorkspace.getState().openFile(path)}
             >
               {skillName(path.replace(/\/SKILL\.md$/i, "").split("/").pop() ?? path)}
@@ -1756,7 +1757,7 @@ const MessageBlock = memo(function MessageBlock({
               key={path}
               type="button"
               title={`Open ${path}`}
-              className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
               onClick={() => useWorkspace.getState().openFile(path)}
             >
               {path.split("/").pop()}

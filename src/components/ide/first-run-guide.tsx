@@ -36,7 +36,8 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
   const tips = firstRunTips(replay);
   return (
     <section
-      className="relative rounded-xl border border-accent/30 bg-accent/5 p-3"
+      // On a phone it comes after the suggestions: above them, it filled the screen and pushed them out of sight.
+      className="relative rounded-xl border border-accent/30 bg-accent/5 p-3 max-md:order-last"
       aria-labelledby="first-run-title"
       data-first-run
     >

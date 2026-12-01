@@ -33,7 +33,7 @@ function CodeChrome() {
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   return (
     <ApplyDockContext.Provider value={dock}>
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="group/code flex h-full min-h-0 min-w-0 flex-col">
         <TabBar />
         <Breadcrumbs />
         <ReviewStrip />

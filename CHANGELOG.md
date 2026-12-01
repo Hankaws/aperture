@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.42.0 - 2026-12-01
+
 ### Changed
 
 - **Text contrast is now checked on every pull request, and the one failure it found is fixed.** An axe audit of every page, in all four themes, at desktop and phone width, and of the editor's plan, green, red and Apply anyway states, found one piece of text under 4.5:1: the dimmed step number on the Bot page, at 3.2:1 dark and 2.7:1 light. It is now dimmed by colour, not opacity. The end-to-end run now measures text contrast on nine pages and the editor's red result, in the dark and light themes, and fails on any text under 4.5:1. That includes short text axe leaves undecided but measures low ([#316](https://github.com/Hankaws/aperture/pull/316)).

@@ -349,7 +349,7 @@ function ChecksExplainer() {
         Green passed. Red holds Apply and goes back to Composer once. Amber was already failing before this change, or is worth a look; it holds nothing.
         A dash could not run here, and says why.
       </p>
-      <button type="button" onClick={dismiss} className="shrink-0 rounded px-1.5 py-0.5 text-fg hover:bg-elevated">
+      <button type="button" onClick={dismiss} className="min-h-6 shrink-0 rounded px-1.5 py-0.5 text-fg hover:bg-elevated">
         Got it
       </button>
     </div>

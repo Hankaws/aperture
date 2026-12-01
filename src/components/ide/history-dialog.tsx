@@ -1,9 +1,11 @@
+import { useId } from "react";
 import { History, RotateCcw, FileDiff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useIdeUi } from "@/lib/ui-store";
 import { downloadDiffReport, filesFromCheckpoint } from "@/lib/workspace/diff-report";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useModal } from "@/components/ui/use-modal";
 
 function ago(ts: number): string {
   const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -23,18 +25,25 @@ export function HistoryDialog() {
   const agentRunning = useWorkspace((s) => s.agentRunning);
   const undoCheckpoint = useWorkspace((s) => s.undoCheckpoint);
 
+  const modal = useModal<HTMLDivElement>(() => setOpen(false));
+  const title = useId();
   if (!open) return null;
 
   const rows = [...checkpoints].reverse();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
-      <div className="relative z-10 flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-5">
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <div
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
+        className="relative z-10 flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-5 outline-none"
+      >
         <div className="flex items-start gap-3">
           <History className="mt-0.5 size-4 text-subtle" />
           <div>
-            <h2 className="text-base font-medium">File history</h2>
+            <h2 id={title} className="text-base font-medium">File history</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">
               Apply snapshots the files first. Restore any of the last 8 runs, or download an HTML diff.
             </p>

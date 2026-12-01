@@ -110,6 +110,19 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
           onDoubleClick={() => {
             if (!isFolder) openFile(node.path);
           }}
+          // One Tab stop a row: Rename and Delete are on keys here, as in other editors, not two more stops each,
+          // which put Composer some eighty Tabs from the top of the page.
+          aria-expanded={isFolder ? open : undefined}
+          aria-keyshortcuts={isFolder ? "F2" : "F2 Delete"}
+          onKeyDown={(e) => {
+            if (e.key === "F2") {
+              e.preventDefault();
+              useIdeUi.getState().setRenamePath(node.path);
+            } else if (e.key === "Delete" && !isFolder) {
+              e.preventDefault();
+              deleteFileWithUndo(node.path);
+            }
+          }}
         >
           {isFolder ? (
             <ChevronRight
@@ -133,6 +146,7 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
         </button>
         <button
           type="button"
+          tabIndex={-1}
           aria-label={`Rename ${node.name}`}
           title={
             isFolder
@@ -140,7 +154,7 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
               : "Rename or move (updates its imports)"
           }
           className={cn(
-            "flex size-9 items-center justify-center rounded-md text-subtle hover:text-fg md:size-7 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
+            "flex size-9 items-center justify-center rounded-md text-subtle hover:text-fg md:size-7 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
             // Phones have no hover: a file shows it once selected, a folder once opened.
             (isFolder ? open : active) ? "max-md:flex" : "max-md:hidden",
           )}
@@ -151,9 +165,10 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
         {!isFolder && (
           <button
             type="button"
+            tabIndex={-1}
             aria-label={`Delete ${node.name}`}
             className={cn(
-              "flex size-9 items-center justify-center rounded-md text-subtle hover:text-danger md:size-7 md:opacity-0 md:group-hover:opacity-100",
+              "flex size-9 items-center justify-center rounded-md text-subtle hover:text-danger md:size-7 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
               active ? "max-md:flex" : "max-md:hidden",
             )}
             onClick={() => deleteFileWithUndo(node.path)}
@@ -267,6 +282,9 @@ function OpenMenu() {
               tabIndex={-1}
               className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg outline-none hover:bg-bg focus-visible:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
               onClick={() => {
+                // Focus back on the menu's button before the item runs, as a menu does: a dialog it opens
+                // then gives focus back there when it closes, not to the top of the page.
+                triggerRef.current?.focus();
                 setOpen(false);
                 item.run();
               }}

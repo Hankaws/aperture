@@ -79,6 +79,19 @@ export function SummonBot() {
     return () => cancelAnimationFrame(frame);
   }, [open, chat]);
 
+  // Closed: focus goes back to where it was when the panel opened (the code, a button), unless it has moved
+  // on to something else. Without this, closing from inside the panel left focus on nothing.
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement;
+    const opener = before instanceof HTMLElement && before !== document.body && !panel.current?.contains(before) ? before : null;
+    const box = panel.current;
+    return () => {
+      const active = document.activeElement;
+      if (opener?.isConnected && (!active || active === document.body || box?.contains(active))) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   // Off to a page it does not open over: it closes, and stays closed there.
   useEffect(() => {
     if (!here && open) useSummon.getState().setOpen(false);

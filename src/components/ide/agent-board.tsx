@@ -23,6 +23,7 @@ import { BackgroundCard, CheckDots } from "./background-runs";
 import { openRun as openAttempt } from "./open-background-run";
 import { BestOfCard } from "./best-of-card";
 import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
+import { useModal } from "@/components/ui/use-modal";
 
 function ago(ts: number): string {
   const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -399,6 +400,7 @@ export function AgentBoard() {
     [messages, activeCopyId],
   );
 
+  const modal = useModal<HTMLDivElement>(() => setOpen(false));
   if (!open) return null;
 
   const staged = comparable(runs);
@@ -424,14 +426,15 @@ export function AgentBoard() {
       <button
         type="button"
         aria-label="Close"
+        tabIndex={-1}
         className="absolute inset-0 bg-bg/70"
         onClick={() => setOpen(false)}
       />
       <div
-        role="dialog"
-        aria-modal="true"
+        ref={modal.ref}
+        {...modal.dialogProps}
         aria-labelledby="agent-board-title"
-        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-surface p-4"
+        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
       >
         <div className="mb-3 flex items-center gap-2">
           {comparing ? (

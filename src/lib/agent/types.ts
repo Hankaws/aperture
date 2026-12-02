@@ -1,7 +1,7 @@
 import type { AgentQuestion } from "./ask";
 import type { AgentImage } from "./images";
 import type { ModelSource } from "@/lib/billing/plans";
-import type { AgentMode, AgentDebug, McpCall, PlanEntry, ProposedEdit, ToolTrace, VerifyReport } from "@/lib/workspace/types";
+import type { AgentMode, AgentDebug, McpCall, PlanEntry, ProposedEdit, SandboxApproval, ToolTrace, VerifyReport } from "@/lib/workspace/types";
 import type { AgentPhase } from "./phase";
 import type { WorkerRole, WorkerSpec } from "./crew";
 import type { BrowserRuns } from "./browser-handoff";
@@ -61,6 +61,11 @@ export type AgentInput = {
   unattended?: boolean;
   /** Skills an earlier turn of this change loaded, by path: their checks still have to pass (`skill-checks.ts`). */
   skillsInRun?: string[];
+  /**
+   * Scripts the person already allowed to leave the registries, with the hosts
+   * the card showed. A script whose body names a new host is not covered.
+   */
+  approvedScripts?: Array<{ script: string; hosts: string[] }>;
 };
 
 export type AgentResult =
@@ -80,6 +85,8 @@ export type AgentResult =
       rules?: string[];
       /** The agent stopped to ask this; the answer is the next message (`ask.ts`). */
       question?: AgentQuestion;
+      /** `npm run` would leave the registries. The card is the only way it starts. */
+      sandboxApproval?: SandboxApproval;
       /** Skills from .aperture/skills this turn loaded, by path. */
       skills?: string[];
     }

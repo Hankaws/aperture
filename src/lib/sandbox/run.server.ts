@@ -7,7 +7,7 @@
  */
 import { effectivePlan, runPeriod, type BillingRow } from "../billing/subscription.ts";
 import { spendOwnerId } from "../auth/visitor.ts";
-import { approvalForRun, clampTimeout, planRun, runnableScripts, SANDBOX_ALLOWED_DOMAINS, sandboxEnv } from "./policy.ts";
+import { approvalForRun, clampTimeout, planRun, runnableScripts, sandboxAsk, SANDBOX_ALLOWED_DOMAINS, sandboxEnv } from "./policy.ts";
 import { checkAllowance, consumeSandboxRun, loadSandboxQuota } from "./quota.ts";
 import { formatOutcome, type RunOutcome, type SandboxRunner } from "./runner.ts";
 import type { WorkspaceFiles } from "../workspace/sync.ts";
@@ -37,9 +37,19 @@ export async function runScript(
   const plan = planRun(ctx.files, script);
   if (!plan.ok) return { text: plan.error, passed: false, counted: false, ran: false };
 
+  const ask = sandboxAsk(ctx.files, script);
+  if (ask && !ctx.approved) {
+    return {
+      text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
+      passed: false,
+      counted: false,
+      ran: false,
+    };
+  }
+  const network = [...SANDBOX_ALLOWED_DOMAINS, ...(ask && ctx.approved ? ask.hosts : [])];
   const gateRun = approvalForRun({
     env: sandboxEnv(),
-    network: SANDBOX_ALLOWED_DOMAINS,
+    network,
     approved: ctx.approved,
   });
   if (!gateRun.ok) return { text: gateRun.reason, passed: false, counted: false, ran: false };
@@ -89,6 +99,8 @@ export async function runScript(
     env: sandboxEnv(),
     timeoutMs: clampTimeout(timeoutMs),
     signal: ctx.signal,
+    network,
+    approved: ctx.approved,
   });
   const text = formatOutcome(outcome);
   const full = formatOutcome(outcome, true);

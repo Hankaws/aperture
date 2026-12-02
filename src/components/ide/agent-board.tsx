@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Columns2, LayoutGrid, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -100,6 +100,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
     <li>
       <button
         type="button"
+        data-run-id={run.id}
         onClick={() => openRun(run)}
         className="w-full rounded-xl border border-border bg-bg p-3 text-left transition-colors hover:border-accent/60 focus-visible:border-accent"
       >
@@ -379,6 +380,7 @@ function AttemptCompare({
  */
 export function AgentBoard() {
   const open = useIdeUi((s) => s.boardOpen);
+  const focusId = useIdeUi((s) => s.boardFocusId);
   const setOpen = useIdeUi((s) => s.setBoardOpen);
   const jobs = useIdeUi((s) => s.boardJobs);
   const checkState = useIdeUi((s) => s.checkHint?.state);
@@ -401,6 +403,11 @@ export function AgentBoard() {
   );
 
   const modal = useModal<HTMLDivElement>(() => setOpen(false));
+  useEffect(() => {
+    if (!open || !focusId) return;
+    document.querySelector(`[data-run-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "nearest" });
+    useIdeUi.getState().setBoardFocusId(null);
+  }, [open, focusId, runs]);
   if (!open) return null;
 
   const staged = comparable(runs);

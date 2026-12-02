@@ -14,13 +14,13 @@ import { turnDeadline } from "./turn-budget";
 const SERVER_HOST: LoopHost = {
   complete,
   completeStreaming,
-  runScript: async (userId, files, script, signal, maxMs) => {
+  runScript: async (userId, files, script, signal, maxMs, approved) => {
     const { resolveRunner, runScript } = await import("@/lib/sandbox/run.server");
     const { DEFAULT_RUN_MS } = await import("@/lib/sandbox/policy");
     const runner = await resolveRunner();
     // The run's usual timeout, shortened when the turn has less time left than that.
     const timeoutMs = maxMs === undefined ? undefined : Math.min(DEFAULT_RUN_MS, maxMs);
-    const result = await runScript({ userId, runner, files, signal }, script, timeoutMs);
+    const result = await runScript({ userId, runner, files, signal, approved }, script, timeoutMs);
     return { text: result.text, passed: result.passed, ran: result.ran, ...(result.full ? { full: result.full } : {}) };
   },
   webFetch: async (url, hosts, signal) => {

@@ -3,7 +3,7 @@ import { useLatest } from "@/lib/use-keyed-async";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ImageTray, MessageImages } from "./image-tray";
-import { QuestionCard } from "./question-card";
+import { QuestionCard, SandboxCard } from "./question-card";
 import { isSkillPath, projectSkills, skillName } from "@/lib/workspace/skills";
 import { isLastReplyOfRun, repeatOf, requestOf, skillFromRun } from "@/lib/workspace/skill-draft";
 import { useAttachedImages } from "./use-attached-images";
@@ -1792,6 +1792,18 @@ const MessageBlock = memo(function MessageBlock({
       )}
       {message.question && onAnswer && (
         <QuestionCard question={message.question} answerable={answerable} onAnswer={onAnswer} />
+      )}
+      {message.sandboxApproval && onAnswer && (
+        <SandboxCard
+          ask={message.sandboxApproval}
+          answerable={answerable}
+          onRun={() => {
+            const ask = message.sandboxApproval;
+            if (!ask) return;
+            useIdeUi.getState().allowScript(ask.script, ask.hosts);
+            onAnswer(`Run \`npm run ${ask.script}\`. It is approved.`);
+          }}
+        />
       )}
       {content.trim() && !message.automatic && !live && !message.failed && (
         <LessonBar messageId={message.id} saved={message.lesson} disabled={running} />

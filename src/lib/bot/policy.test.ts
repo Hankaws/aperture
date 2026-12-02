@@ -6,11 +6,13 @@ import { test } from "node:test";
 import { parseSkill } from "../workspace/skills.ts";
 import {
   BOT_POLICY_PATH,
+  allowAction,
   decide,
   defaultPolicy,
   initiatorOf,
   loadBotPolicy,
   parseBotPolicy,
+  policyFile,
   type BotAction,
   type Initiator,
 } from "./policy.ts";
@@ -161,4 +163,45 @@ test("who started a run: a tick stays a tick, and unasked work is always-allow",
   assert.equal(initiatorOf("schedule", false), "schedule");
   assert.equal(initiatorOf("schedule", true), "always-allow");
   assert.equal(initiatorOf("red", true), "always-allow");
+});
+
+test("allowing a pair removes only that exact deny, and leaves a deny of everything", () => {
+  const blocked = parseBotPolicy(
+    JSON.stringify({
+      deny: [
+        { action: "push", initiator: "tick", why: "No tick push." },
+        { action: "*", initiator: "*", why: "Nothing else." },
+      ],
+      allow: [],
+    }),
+  );
+  const next = allowAction(blocked, "push", "tick");
+  assert.equal(next.deny.some((entry) => entry.action === "push" && entry.initiator === "tick"), false);
+  assert.equal(next.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(decide(next, "push", "tick").ok, false);
+  assert.equal(decide(allowAction(defaultPolicy(), "sandbox", "person"), "sandbox", "person").ok, true);
+  assert.equal(policyFile(allowAction(defaultPolicy(), "sandbox", "person")), policyFile(defaultPolicy()));
+});
+
+test("allowing one pair drops that deny and leaves the others, and the file round-trips", () => {
+  const next = allowAction(defaultPolicy(), "push", "tick");
+  assert.equal(next.source, "file");
+  assert.equal(decide(next, "push", "tick").ok, true);
+  assert.equal(decide(next, "push", "schedule").ok, false);
+  assert.equal(decide(next, "push", "person").ok, true);
+  const again = parseBotPolicy(policyFile(next));
+  assert.equal(again.source, "file");
+  assert.equal(decide(again, "push", "tick").ok, true);
+  assert.equal(decide(again, "push", "schedule").ok, false);
+  const starred = parseBotPolicy(
+    JSON.stringify({
+      deny: [{ action: "*", initiator: "*", why: "Nothing." }],
+      allow: [],
+    }),
+  );
+  const kept = allowAction(starred, "reply", "person");
+  assert.equal(kept.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(decide(kept, "reply", "person").ok, false);
+  assert.equal(decide(kept, "push", "person").ok, false);
+  assert.equal(policyFile(defaultPolicy()).endsWith("\n"), true);
 });

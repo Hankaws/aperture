@@ -6,6 +6,7 @@ import type { Result as CheckResult } from "../../agent-check/src/main.ts";
 import { shownRows, summaryMarkdown } from "../../agent-check/src/report.ts";
 import {
   phaseLine,
+  readSummary,
   summaryMarker,
   type BotPhase,
   type BotSummary,
@@ -430,10 +431,28 @@ export function decisionLine(action: string, initiator: string, rule: string, sh
   return `Decision: \`${quiet(action)}\` by ${quiet(initiator)}. ${quiet(rule)} Commit \`${short}\`.`;
 }
 
+/** Puts the decision in the hidden summary, and the visible line once. */
+export function withDecision(
+  body: string,
+  line: string,
+  decision: NonNullable<BotSummary["decision"]>,
+): string {
+  const summary = readSummary(body);
+  let next = body;
+  if (summary) {
+    const marker = summaryMarker({ ...summary, decision });
+    const start = body.lastIndexOf("<!-- aperture-bot ");
+    const end = body.indexOf(" -->", start);
+    if (start >= 0 && end > start) next = `${body.slice(0, start)}${marker}${body.slice(end + 4)}`;
+  }
+  if (next.includes(line)) return next;
+  return `${next.trimEnd()}\n\n${line}`;
+}
+
 export function refusedReply(
   ctx: Asked,
   rule: string,
-  decision?: { action: string; initiator: string; sha: string },
+  decision?: { action: string; initiator: string; sha: string; ok: boolean },
 ): string {
   const line = decision
     ? decisionLine(decision.action, decision.initiator, rule, decision.sha)
@@ -453,6 +472,7 @@ export function refusedReply(
         run: ctx.run,
         ...askedFields(ctx),
         rule,
+        ...(decision ? { decision } : {}),
       }),
     ],
   );

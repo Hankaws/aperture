@@ -25,8 +25,12 @@ import { cn } from "@/lib/utils";
 type BotTab = "team" | "check" | "agents";
 
 export const Route = createFileRoute("/bot")({
-  validateSearch: (s: Record<string, unknown>): { tab?: "check" | "agents" } =>
-    s.tab === "check" || s.tab === "agents" ? { tab: s.tab } : {},
+  validateSearch: (s: Record<string, unknown>): { tab?: "check" | "agents"; repo?: string } => {
+    const out: { tab?: "check" | "agents"; repo?: string } = {};
+    if (s.tab === "check" || s.tab === "agents") out.tab = s.tab;
+    if (typeof s.repo === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s.repo)) out.repo = s.repo;
+    return out;
+  },
   head: ({ match }) => pageHead(match.search.tab === "check" ? "botCheck" : match.search.tab === "agents" ? "botAgents" : "bot"),
   component: BotPage,
 });
@@ -55,7 +59,8 @@ const STEPS = [
 ] as const;
 
 function BotPage() {
-  const tab: BotTab = Route.useSearch().tab ?? "team";
+  const search = Route.useSearch();
+  const tab: BotTab = search.tab ?? "team";
   const { user, isPending } = useCurrentUserState();
   const [github, setGithub] = useState<GithubAccount | null>(null);
 
@@ -169,7 +174,7 @@ function BotPage() {
               name="Aperture Bot"
               className="rounded-2xl border border-border bg-surface"
             >
-              <BotTeam />
+              <BotTeam repo={search.repo} />
             </PanelBoundary>
           )}
         </div>

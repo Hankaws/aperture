@@ -141,8 +141,22 @@ export function boardOf(
 /** What the dot on the sidebar's Bots says: how many are working, how many need you. */
 export type Pulse = { working: number; needs: number };
 
-/** One thing the sidebar lists under Needs you. `href` is a site path or a GitHub URL. */
-export type NeedRow = { id: string; title: string; line: string; href: string };
+/** One thing the sidebar lists under Needs you. `href` is a page in the app. `github` is the pull request, when there is one. */
+export type NeedRow = {
+  id: string;
+  title: string;
+  line: string;
+  href: string;
+  github?: string;
+  /** The bot's repository, so the row opens that bot. */
+  repo?: string;
+  /** An editor run to open, and whether the row should apply it once the checks are clear. */
+  runId?: string;
+  move?: "apply" | "open";
+  /** The pair a refusal named, so Allow this or Keep this deny can edit the default branch. */
+  action?: string;
+  initiator?: string;
+};
 
 /**
  * Pull requests waiting for review, and runs a rule refused. The editor's own
@@ -152,7 +166,14 @@ export function needRows(items: Activity[], pulls: WaitingPull[], now: number): 
   const board = boardOf(items, pulls, now, 8);
   const waiting = board.needs
     .filter((card) => card.line.startsWith("Review pull request"))
-    .map((card) => ({ id: `pr:${card.id}`, title: card.title, line: card.line, href: card.url }));
+    .map((card) => ({
+      id: `pr:${card.id}`,
+      title: card.title,
+      line: card.line,
+      href: "/bot",
+      github: card.url,
+      repo: card.repo,
+    }));
   const refused = items
     .filter((item) => item.kind === "declined" && item.rule)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
@@ -161,7 +182,12 @@ export function needRows(items: Activity[], pulls: WaitingPull[], now: number): 
       id: `no:${item.id}`,
       title: item.title ?? item.task,
       line: `Refused: ${item.rule}`,
-      href: item.url,
+      href: "/bot",
+      github: item.url,
+      repo: item.repo,
+      ...(item.decision && !item.decision.ok
+        ? { action: item.decision.action, initiator: item.decision.initiator }
+        : {}),
     }));
   return [...waiting, ...refused].slice(0, 8);
 }

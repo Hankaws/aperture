@@ -102,6 +102,14 @@ export const githubChecksInput = z.object({
   sha: text(64),
 });
 export const botRepoInput = z.object({ owner: repoName, repo: repoName });
+/** A deny in `.aperture/bot.json`, allowed or kept by a pull request on the default branch. */
+export const botRulePullInput = z.object({
+  owner: repoName,
+  repo: repoName,
+  intent: z.enum(["allow", "keep"]),
+  action: z.enum(["reply", "open-pr", "push", "fix-red", "do-brief", "comment", "slack", "sandbox"]),
+  initiator: z.enum(["person", "tick", "schedule", "always-allow", "*"]),
+});
 /** Strikes an idea out of the bot's reply on GitHub, or puts its box back (`struck.ts`). */
 export const botIdeaInput = z.object({
   owner: repoName,
@@ -310,6 +318,10 @@ export const agentInput = z
     userMove: z.string().optional(),
     runtime: z.string().max(4000).optional(),
     browserRuns: object<BrowserRuns>().optional(),
+    approvedScripts: z
+      .array(z.object({ script: z.string().max(80), hosts: z.array(z.string().max(253)).max(8) }))
+      .max(8)
+      .optional(),
     unattended: z.boolean().optional(),
     images: z
       .array(z.object({ name: z.string().max(200), mediaType: z.string().max(40), data: z.string() }))

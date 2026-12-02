@@ -234,6 +234,22 @@ export function initiatorOf(
   return "person";
 }
 
+/** Drops only an exact action and initiator deny. A `*` deny stays, so one click cannot allow everything. */
+export function allowAction(policy: BotPolicy, action: BotAction, initiator: Initiator): BotPolicy {
+  const deny = policy.deny.filter((entry) => !(entry.action === action && entry.initiator === initiator));
+  const allow = policy.allow.some((entry) => matches(entry, action, initiator))
+    ? policy.allow
+    : [...policy.allow, rule(action, initiator, `Allowed ${action} by ${initiator}.`)];
+  return { ...policy, deny, allow, error: null, source: "file" };
+}
+
+/** The rules as a file, so a pull request can put the built-in ones on the default branch. */
+export function policyFile(policy: BotPolicy): string {
+  const list = (rows: PolicyRule[]) =>
+    rows.map((entry) => ({ action: entry.action, initiator: entry.initiator, why: entry.why }));
+  return `${JSON.stringify({ deny: list(policy.deny), allow: list(policy.allow) }, null, 2)}\n`;
+}
+
 /** The rules in the order they are read: every deny, then every allow. */
 export function policyLines(
   policy: BotPolicy,

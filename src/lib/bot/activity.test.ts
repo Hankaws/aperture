@@ -336,3 +336,38 @@ test("a refusal names the rule, and a fork decline stays a fork decline", () => 
   );
   assert.equal(status?.line, `Refused: ${rule}`);
 });
+
+test("a decision stays on the feed after the visible line is gone, except a refusal keeps the rule", () => {
+  const sha = "abcdef1234567890";
+  const items = activityFrom("acme/shop", [
+    make({
+      id: 11,
+      state: "clear",
+      summary: {
+        v: 1,
+        state: "clear",
+        asked: 11,
+        run: RUN,
+        decision: { action: "push", initiator: "person", sha, ok: true },
+      },
+    }),
+    make({
+      id: 12,
+      state: "declined",
+      summary: {
+        v: 1,
+        state: "declined",
+        asked: 12,
+        run: RUN,
+        rule: "A tick does not push.",
+        decision: { action: "push", initiator: "tick", sha, ok: false },
+      },
+    }),
+  ]);
+  const allowed = items.find((item) => item.id === "acme/shop#11:replied");
+  assert.match(allowed?.detail ?? "", /Allowed push by person at abcdef1/);
+  const refused = items.find((item) => item.id === "acme/shop#12:declined");
+  assert.equal(refused?.detail, "A tick does not push. · Refused push by tick at abcdef1");
+  assert.equal(refused?.decision?.ok, false);
+  assert.equal(refused?.detail?.includes("Allowed"), false);
+});

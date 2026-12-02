@@ -28,13 +28,19 @@ import { usePulse } from "@/lib/bot/pulse-store";
 import { useBotsPulse } from "@/components/bot/use-bots-pulse";
 import { DrawerContext } from "./sidebar-context";
 import { useModal } from "@/components/ui/use-modal";
+import { RulePull } from "@/components/bot/bot-rules";
 import { boardRuns } from "@/lib/workspace/board";
+import { pendingForRun } from "@/lib/workspace/copies";
+import { listPendingEdits } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useIdeUi } from "@/lib/ui-store";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
 const FOLD_KEY = "aperture-sidebar-folded";
 /** Chats the sidebar lists outside the chat page, after the pinned ones. */
 const RECENT = 12;
+/** Set when a Needs you row should open that bot's tasks. BotTeam reads it once. */
+const OPEN_REPO = "aperture-bot-open-repo";
 
 type NavItem = { to: "/app" | "/check" | "/bot" | "/chat"; label: string; icon: LucideIcon };
 // Checks first, as the site says: the editor that checks agent changes, then a pull request's check,
@@ -92,6 +98,29 @@ export function AppShell({
   useEffect(() => setDrawer(false), [path, search]);
   // The phone's menu is a modal: focus goes in, stays in, leaves on Escape, and comes back to the menu button.
   const menu = useModal<HTMLElement>(() => setDrawer(false));
+  const applyRunId = useIdeUi((s) => s.applyRunId);
+  const checksReady = useIdeUi((s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false);
+  // A Needs you row that said Apply waits here until the checks for that run are clear.
+  useEffect(() => {
+    if (!applyRunId || !checksReady) return;
+    const ws = useWorkspace.getState();
+    const run = boardRuns(ws.messages, null).find((item) => item.id === applyRunId);
+    if (!run) {
+      useIdeUi.getState().setApplyRunId(null);
+      return;
+    }
+    if (run.copyId) ws.setActiveCopy(run.copyId);
+    const count = () => {
+      const live = useWorkspace.getState();
+      return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
+    };
+    const before = count();
+    useWorkspace.getState().applyAllPending();
+    if (count() < before) {
+      useIdeUi.getState().setApplyRunId(null);
+      useIdeUi.getState().setBoardOpen(false);
+    }
+  }, [applyRunId, checksReady]);
 
   const fold = (next: boolean) => {
     setFolded(next);
@@ -381,18 +410,30 @@ function Sidebar({
 function NeedsYou({ folded }: { folded: boolean }) {
   const remote = usePulse((s) => s.rows);
   const messages = useWorkspace((s) => s.messages);
+  const ready = useIdeUi((s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false);
   useEffect(() => {
     useWorkspace.getState().hydrate();
   }, []);
   const editor: NeedRow[] = boardRuns(messages, null)
     .filter((run) => run.stage === "review")
     .slice(0, 4)
-    .map((run) => ({
-      id: `run:${run.id}`,
-      title: run.title,
-      line: "Review in the editor",
-      href: "/app",
-    }));
+    .map((run) => {
+      const pending = run.files.filter((file) => file.status === "pending").length;
+      const short = run.title.length > 48 ? `${run.title.slice(0, 47)}…` : run.title;
+      const apply = ready && pending > 0;
+      return {
+        id: `run:${run.id}`,
+        title: run.title,
+        line: apply
+          ? `Apply ${short}`
+          : pending > 0
+            ? `Open review · ${pending} ${pending === 1 ? "file" : "files"}`
+            : run.status,
+        href: "/app",
+        runId: run.id,
+        move: apply ? ("apply" as const) : ("open" as const),
+      };
+    });
   const rows = [...editor, ...remote].slice(0, 8);
   if (rows.length === 0) return null;
   if (folded) {
@@ -423,24 +464,79 @@ function NeedsYou({ folded }: { folded: boolean }) {
   );
 }
 
+function pendingCount(): number {
+  const live = useWorkspace.getState();
+  return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
+}
+
+/** Opens the run or the bot the row names. A page link is not the thing. */
+function openNeed(row: NeedRow) {
+  if (row.repo) {
+    try {
+      sessionStorage.setItem(OPEN_REPO, row.repo);
+    } catch {
+      // Private windows: the Bot page opens on the last bot instead.
+    }
+    window.dispatchEvent(new CustomEvent("aperture-bot-open", { detail: row.repo }));
+  }
+  if (!row.runId) return;
+  const ws = useWorkspace.getState();
+  if (ws.messages.length === 0) ws.hydrate();
+  const run = boardRuns(useWorkspace.getState().messages, null).find((item) => item.id === row.runId);
+  if (!run) return;
+  if (run.copyId) ws.setActiveCopy(run.copyId);
+  const first = run.files.find((file) => file.status === "pending");
+  if (first) ws.openFile(first.path);
+  useIdeUi.getState().setBoardFocusId(run.id);
+  useIdeUi.getState().setBoardOpen(true);
+  useIdeUi.setState({ chatOpen: true });
+  if (row.move !== "apply") return;
+  const hint = useIdeUi.getState().checkHint;
+  if (hint?.state === "clear" && hint.settled !== false) {
+    const before = pendingCount();
+    useWorkspace.getState().applyAllPending();
+    if (pendingCount() < before) {
+      useIdeUi.getState().setBoardOpen(false);
+      useIdeUi.getState().setApplyRunId(null);
+      return;
+    }
+  }
+  useIdeUi.getState().setApplyRunId(run.id);
+}
+
 function NeedLink({ row }: { row: NeedRow }) {
-  const className = "block rounded-lg px-2.5 py-1 hover:bg-elevated";
-  const inner = (
+  const to = row.href === "/bot" ? "/bot" : "/app";
+  const label = (
     <>
       <span className="block truncate text-sm text-fg">{row.title}</span>
       <span className="block truncate text-xs text-muted">{row.line}</span>
     </>
   );
-  if (row.href.startsWith("/"))
-    return (
-      <Link to="/app" className={className}>
-        {inner}
-      </Link>
-    );
   return (
-    <a href={row.href} className={className}>
-      {inner}
-    </a>
+    <div className="rounded-lg px-2.5 py-1 hover:bg-elevated">
+      {to === "/bot" ? (
+        <Link to="/bot" search={row.repo ? { repo: row.repo } : {}} className="block" onClick={() => openNeed(row)}>
+          {label}
+        </Link>
+      ) : (
+        <Link to="/app" className="block" onClick={() => openNeed(row)}>
+          {label}
+        </Link>
+      )}
+      {row.github && (
+        <a
+          href={row.github}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-0.5 block truncate text-[11px] text-subtle hover:text-fg"
+        >
+          On GitHub
+        </a>
+      )}
+      {row.repo && row.action && row.initiator && (
+        <RulePull repo={row.repo} action={row.action} initiator={row.initiator} />
+      )}
+    </div>
   );
 }
 

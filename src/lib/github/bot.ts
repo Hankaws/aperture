@@ -18,6 +18,7 @@ import {
   botTeamBriefInput,
   botTeamInput,
   botRepoInput,
+  botRulePullInput,
   botSetupInput,
 } from "@/lib/security/inputs";
 import { activityFrom, feedOf, type Activity } from "@/lib/bot/activity";
@@ -207,6 +208,191 @@ export const botRules = createServerFn({ method: "POST" })
       lines: policyLines(policy),
     };
   });
+
+const RULE_WHO = {
+  person: "a person",
+  tick: "a tick",
+  schedule: "a schedule",
+  "always-allow": "work the bot starts itself",
+  "*": "anyone",
+} as const;
+
+/**
+ * Opens a pull request that edits `.aperture/bot.json` on the default branch.
+ * The file is read again here. A pull request cannot loosen the copy that
+ * judges it, because the bot reads this file before it checks that pull request out.
+ */
+export const botRulePull = createServerFn({ method: "POST" })
+  .validator(botRulePullInput)
+  .middleware([authMiddleware])
+  .handler(async ({ data, context }): Promise<{ ok: true; url: string } | Failure> => {
+    const busy = overLimit("botAsk", context.userId);
+    if (busy) return { ok: false, error: busy };
+    const { accountToken, githubJson } = await github();
+    const token = await accountToken(context.userId);
+    if (!token) return { ok: false, error: "Connect GitHub first, in Settings." };
+    const base = repoBase(data.owner, data.repo);
+    if (!base) return { ok: false, error: "That repo name is not valid." };
+    const call: Call = (url, init) => githubJson(url, token, init);
+    try {
+      const repo = await call(base);
+      if (repo.status !== 200)
+        return { ok: false, error: "Repo not found, or the token cannot see it." };
+      const branch = String((repo.body as { default_branch?: string }).default_branch ?? "main");
+      const file = await call(`${base}/contents/.aperture/bot.json?ref=${encodeURIComponent(branch)}`);
+      const { allowAction, decide, defaultPolicy, parseBotPolicy, policyFile } = await import("@/lib/bot/policy.ts");
+      let policy = defaultPolicy();
+      let sha: string | undefined;
+      if (file.status === 404) policy = defaultPolicy();
+      else if (file.status !== 200) return { ok: false, error: `GitHub returned ${file.status}.` };
+      else {
+        const body = file.body as { content?: string; sha?: string };
+        sha = typeof body.sha === "string" ? body.sha : undefined;
+        policy = parseBotPolicy(typeof body.content === "string" ? fromBase64(body.content) : "");
+      }
+      if (policy.error)
+        return {
+          ok: false,
+          error: "The file on the default branch could not be read. Fix it before a pull request replaces it.",
+        };
+      const action = data.action;
+      const initiator = data.initiator;
+      const who = RULE_WHO[initiator];
+      let content: string;
+      let title: string;
+      let message: string;
+      let stillDenied = false;
+      if (data.intent === "keep") {
+        const exact = policy.deny.some((entry) => entry.action === action && entry.initiator === initiator);
+        if (policy.source === "file" && exact)
+          return { ok: false, error: "That deny is already in the file." };
+        const base = policy.source === "default" ? defaultPolicy() : policy;
+        content = policyFile({
+          ...base,
+          deny: exact
+            ? base.deny
+            : [...base.deny, { action, initiator, why: `Denied ${action} by ${initiator}.` }],
+          error: null,
+          source: "file",
+        });
+        title =
+          policy.source === "default" && exact
+            ? "Write the bot rules into .aperture/bot.json"
+            : `Keep the deny of ${action} by ${who}`;
+        message = title;
+      } else if (initiator === "*") {
+        const deny = policy.deny.filter((entry) => !(entry.action === action && entry.initiator === "*"));
+        const allow = policy.allow.some((entry) => entry.action === action && entry.initiator === "*")
+          ? policy.allow
+          : [...policy.allow, { action, initiator: "*" as const, why: `Allowed ${action} by anyone.` }];
+        content = policyFile({ ...policy, deny, allow, error: null, source: "file" });
+        title = `Allow ${action} by ${who}`;
+        message = title;
+      } else {
+        const next = allowAction(policy, action, initiator);
+        content = policyFile(next);
+        stillDenied = !decide(next, action, initiator).ok;
+        if (policy.source === "file" && content === policyFile(policy)) {
+          return {
+            ok: false,
+            error: stillDenied
+              ? "A broader deny still covers this. It is not removed automatically."
+              : "That is already in the file.",
+          };
+        }
+        title = `Allow ${action} by ${who}`;
+        message = title;
+      }
+      const body = [
+        data.intent === "keep" && policy.source === "default"
+          ? "Writes the built-in bot rules into `.aperture/bot.json`, so a deny that is only implied today is a line in the file."
+          : data.intent === "keep"
+            ? `Keeps the deny of \`${action}\` by ${who} in \`.aperture/bot.json\`.`
+            : `Allows \`${action}\` by ${who} in \`.aperture/bot.json\`. An exact deny of that pair is removed. A deny of everything is left as it is.`,
+        ...(stillDenied
+          ? ["", `A broader deny still covers \`${action}\` by ${who}. This pull request does not remove it.`]
+          : []),
+        "",
+        "A pull request cannot change the rules that judge it. This file is read from the default branch before a pull request is checked out.",
+        "",
+        "Opened from Aperture.",
+      ].join("\n");
+      return await proposeBotRules(call, base, {
+        content,
+        sha,
+        branch: `aperture-bot-rules-${action}-${initiator === "*" ? "anyone" : initiator}`,
+        message,
+        title,
+        body,
+      });
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not reach GitHub." };
+    }
+  });
+
+/** Writes `.aperture/bot.json` on a new branch and opens a pull request. Merging is left to people. */
+async function proposeBotRules(
+  call: Call,
+  base: string,
+  change: { content: string; sha?: string; branch: string; message: string; title: string; body: string },
+): Promise<{ ok: true; url: string } | Failure> {
+  const repo = await call(base);
+  if (repo.status !== 200) return { ok: false, error: "Repo not found, or the token cannot see it." };
+  const defaultBranch = String((repo.body as { default_branch?: string }).default_branch ?? "main");
+  const head = await call(`${base}/git/ref/heads/${encodeURIComponent(defaultBranch)}`);
+  const tip = (head.body as { object?: { sha?: string } }).object?.sha;
+  if (head.status !== 200 || !tip) return { ok: false, error: `Could not read ${defaultBranch}.` };
+
+  let branch = change.branch;
+  let made = await call(`${base}/git/refs`, {
+    method: "POST",
+    body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: tip }),
+  });
+  if (made.status === 422) {
+    branch = `${change.branch}-${Date.now().toString(36)}`;
+    made = await call(`${base}/git/refs`, {
+      method: "POST",
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: tip }),
+    });
+  }
+  if (made.status === 403 || made.status === 404)
+    return { ok: false, error: "This token cannot push to that repo." };
+  if (made.status !== 201) return { ok: false, error: `GitHub would not make a branch (${made.status}).` };
+
+  const dropBranch = () =>
+    call(`${base}/git/refs/heads/${encodeURIComponent(branch)}`, { method: "DELETE" }).catch(() => undefined);
+  const file = await call(`${base}/contents/.aperture/bot.json`, {
+    method: "PUT",
+    body: JSON.stringify({
+      message: change.message,
+      content: Buffer.from(change.content).toString("base64"),
+      branch,
+      ...(change.sha ? { sha: change.sha } : {}),
+    }),
+  });
+  if (file.status === 403 || file.status === 404) {
+    await dropBranch();
+    return { ok: false, error: "This token cannot write .aperture/bot.json." };
+  }
+  if (file.status === 409 || file.status === 422) {
+    await dropBranch();
+    return { ok: false, error: ".aperture/bot.json already says that, or it changed. Check again." };
+  }
+  if (file.status !== 201 && file.status !== 200) {
+    await dropBranch();
+    return { ok: false, error: `GitHub would not write the rules (${file.status}).` };
+  }
+  const pull = await call(`${base}/pulls`, {
+    method: "POST",
+    body: JSON.stringify({ title: change.title, head: branch, base: defaultBranch, body: change.body }),
+  });
+  if (pull.status !== 201)
+    return {
+      ok: false,
+      error: `The rules are on ${branch}, but GitHub would not open the pull request (${pull.status}).`,
+    };
+  return { ok: true, url: String((pull.body as { html_url?: string }).html_url ?? "") };
+}
 
 export const botSetup = createServerFn({ method: "POST" })
   .validator(botRepoInput)

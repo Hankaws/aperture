@@ -54,6 +54,18 @@ import { useLocalBot } from "./use-my-bot";
 import { useTeamActivity } from "./use-team-activity";
 
 const SELECTED_KEY = "aperture-bot-selected";
+/** Set by a Needs you row so this page opens that bot's tasks. */
+const OPEN_REPO = "aperture-bot-open-repo";
+
+function readOpenRepo(): string {
+  try {
+    const repo = window.sessionStorage.getItem(OPEN_REPO) ?? "";
+    if (repo) window.sessionStorage.removeItem(OPEN_REPO);
+    return repo;
+  } catch {
+    return "";
+  }
+}
 
 function readSelected(): string {
   try {
@@ -95,7 +107,7 @@ const TONE: Record<BotStatus["tone"], string> = {
  * chosen bot's conversation in the middle, its profile, tasks and setup in a
  * panel. On a phone the roster and a conversation take turns.
  */
-export function BotTeam() {
+export function BotTeam({ repo: askedRepo }: { repo?: string }) {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
   const [bots, setBots] = useState<BotProfile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,21 +163,40 @@ export function BotTeam() {
           ),
         );
         const kept = readSelected();
+        const asked = readOpenRepo();
+        const named = asked ? team.find((b) => b.repo === asked) : undefined;
         const first = team.find((b) => b.id === kept) ?? team[0];
-        // With a main bot, the page opens on its plan unless a bot was open last.
-        setView(
-          team.some((b) => b.main) && (kept === "next" || !team.some((b) => b.id === kept))
-            ? { kind: "next" }
-            : first
-              ? { kind: "bot", id: first.id }
-              : { kind: "new" },
-        );
+        if (named) {
+          setView({ kind: "bot", id: named.id });
+          setPanel("tasks");
+          setMobileMain(true);
+          keepSelected(named.id);
+        } else {
+          // With a main bot, the page opens on its plan unless a bot was open last.
+          setView(
+            team.some((b) => b.main) && (kept === "next" || !team.some((b) => b.id === kept))
+              ? { kind: "next" }
+              : first
+                ? { kind: "bot", id: first.id }
+                : { kind: "new" },
+          );
+        }
       })
       .catch((err) => !cancel && setError(err instanceof Error ? err.message : "Could not load."));
     return () => {
       cancel = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!bots || !askedRepo) return;
+    const bot = bots.find((item) => item.repo === askedRepo);
+    if (!bot) return;
+    setView({ kind: "bot", id: bot.id });
+    setPanel("tasks");
+    setMobileMain(true);
+    keepSelected(bot.id);
+  }, [askedRepo, bots]);
 
   const open = useCallback((next: View) => {
     setView(next);
@@ -175,6 +206,24 @@ export function BotTeam() {
     if (next.kind === "next") keepSelected("next");
     if (next.kind !== "bot") setPanel(null);
   }, []);
+
+  useEffect(() => {
+    if (!bots) return;
+    const onOpen = (event: Event) => {
+      const repo = (event as CustomEvent<string>).detail;
+      const bot = bots.find((item) => item.repo === repo);
+      if (!bot) return;
+      try {
+        sessionStorage.removeItem(OPEN_REPO);
+      } catch {
+        // Already read, or storage is blocked.
+      }
+      open({ kind: "bot", id: bot.id });
+      setPanel("tasks");
+    };
+    window.addEventListener("aperture-bot-open", onOpen);
+    return () => window.removeEventListener("aperture-bot-open", onOpen);
+  }, [bots, open]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();

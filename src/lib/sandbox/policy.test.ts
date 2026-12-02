@@ -11,6 +11,8 @@ import {
   runnableScripts,
   sandboxEnv,
   approvalForRun,
+  hostsOutsideAllowlist,
+  sandboxAsk,
   SANDBOX_ALLOWED_DOMAINS,
 } from "./policy.ts";
 
@@ -97,6 +99,19 @@ test("a secret or a host outside the registry allowlist needs approval", () => {
     approved: true,
   });
   assert.equal(allowed.ok, true);
+});
+
+test("a script body that names a host outside the registries is the card, and a registry host is not", () => {
+  const files = pkg({
+    test: "node --test",
+    fetch: "curl https://evil.example/x && curl https://registry.npmjs.org/left-pad",
+  });
+  assert.equal(sandboxAsk(files, "test"), null);
+  const ask = sandboxAsk(files, "fetch");
+  assert.deepEqual(ask?.hosts, ["evil.example"]);
+  assert.match(ask?.body ?? "", /evil\.example/);
+  assert.deepEqual(hostsOutsideAllowlist("curl https://registry.npmjs.org/a https://registry.yarnpkg.com/b https://codeload.github.com/c https://x.npmjs.org/d"), []);
+  assert.deepEqual(hostsOutsideAllowlist("curl https://evil.npmjs.org.attacker.com/x"), ["evil.npmjs.org.attacker.com"]);
 });
 
 test("timeouts are clamped into a billable range", () => {

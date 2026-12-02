@@ -73,6 +73,7 @@ import {
   notPullReply,
   decisionLine,
   refusedReply,
+  withDecision,
   unsignedTickReply,
   pullBody,
   reviewReply,
@@ -412,6 +413,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
             action,
             initiator: who,
             sha: (env.GITHUB_SHA || "unknown").slice(0, 40),
+            ok: false,
           }),
         )
         .catch(() => undefined);
@@ -438,12 +440,20 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     replied
       ? `${repoUrl}/issues/${command.number}#issuecomment-${(replied as { id: number }).id}`
       : `${repoUrl}/issues/${command.number}`;
-  /** The decision line kept on later comments: action, who, the rule, the commit. */
-  let audit: string | null = null;
+  /** The decision kept on the comment, including after the visible line is edited. */
+  let audit: { action: string; initiator: string; sha: string; ok: boolean; line: string } | null = null;
   const shaOf = (head?: string) => (head || env.GITHUB_SHA || "unknown").slice(0, 40);
   const whoNow = (): Initiator =>
     initiatorOf(command.via, Boolean(command.idea) || command.via === "red");
-  const stamp = (body: string) => (audit ? `${body.trimEnd()}\n\n${audit}` : body);
+  const stamp = (body: string) =>
+    audit
+      ? withDecision(body, audit.line, {
+          action: audit.action,
+          initiator: audit.initiator,
+          sha: audit.sha,
+          ok: audit.ok,
+        })
+      : body;
   const say = async (body: string) => {
     await edits;
     if (status === null) {
@@ -470,7 +480,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     if (!gate.ok) {
       log(`Aperture Bot: refused: ${gate.rule}`);
       await say(
-        refusedReply(asked, gate.rule, { action: "comment", initiator: who, sha: shaOf() }),
+        refusedReply(asked, gate.rule, { action: "comment", initiator: who, sha: shaOf(), ok: false }),
       );
       return;
     }
@@ -479,7 +489,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
   const postRefusal = async (action: BotAction, who: Initiator, rule: string, sha: string) => {
     log(`Aperture Bot: refused: ${rule}`);
     await gh
-      .comment(command.number, refusedReply(asked, rule, { action, initiator: who, sha }))
+      .comment(command.number, refusedReply(asked, rule, { action, initiator: who, sha, ok: false }))
       .catch(() => undefined);
   };
   /** Commenting is denied: say so once and do not start the work that only a comment would show. */
@@ -505,7 +515,10 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     const gate = decide(policy, "sandbox", who);
     if (!gate.ok) {
       log(`Aperture Bot: refused: ${gate.rule}`);
-      audit = decisionLine("sandbox", who, gate.rule, shaOf());
+      const line = decisionLine("sandbox", who, gate.rule, shaOf());
+      audit = audit
+        ? { ...audit, line: audit.line.includes(line) ? audit.line : `${audit.line}\n\n${line}` }
+        : { action: "sandbox", initiator: who, sha: shaOf(), ok: false, line };
       return null;
     }
     return deps.sandbox !== undefined
@@ -1037,7 +1050,13 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       setOutput(env, { outcome: "declined" });
       return 0;
     }
-    audit = decisionLine(writing, initiator, gate.rule, shaOf(pull?.headSha));
+    audit = {
+      action: writing,
+      initiator,
+      sha: shaOf(pull?.headSha),
+      ok: true,
+      line: decisionLine(writing, initiator, gate.rule, shaOf(pull?.headSha)),
+    };
     if (await stopForComment()) return 0;
     const model = modelConfig(env);
     status = await gh

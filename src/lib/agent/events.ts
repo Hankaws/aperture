@@ -1,5 +1,5 @@
 import type { AgentQuestion } from "./ask.ts";
-import type { AgentDebug, McpCall, PlanEntry, ProposedEdit, ToolTrace, VerifyReport } from "../workspace/types.ts";
+import type { AgentDebug, McpCall, PlanEntry, ProposedEdit, SandboxApproval, ToolTrace, VerifyReport } from "../workspace/types.ts";
 
 export type AgentStreamEvent =
   | { type: "status"; text: string }
@@ -7,5 +7,5 @@ export type AgentStreamEvent =
   | { type: "text"; delta: string }
   | { type: "plan"; entries: PlanEntry[] }
   | { type: "edits"; edits: ProposedEdit[] }
-  | { type: "done"; text: string; traces: ToolTrace[]; edits: ProposedEdit[]; plan?: PlanEntry[]; awaitingBuild?: boolean; debug?: AgentDebug; verify?: VerifyReport; browserRun?: { script: string }; mcpCalls?: McpCall[]; rules?: string[]; question?: AgentQuestion; skills?: string[] }
+  | { type: "done"; text: string; traces: ToolTrace[]; edits: ProposedEdit[]; plan?: PlanEntry[]; awaitingBuild?: boolean; debug?: AgentDebug; verify?: VerifyReport; browserRun?: { script: string }; mcpCalls?: McpCall[]; rules?: string[]; question?: AgentQuestion; sandboxApproval?: SandboxApproval; skills?: string[] }
   | { type: "error"; error: string };

@@ -60,6 +60,7 @@ const sent: Required<AgentInput> = {
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
   skillsInRun: [".aperture/skills/prices.md"],
+  approvedScripts: [{ script: "test", hosts: ["evil.example"] }],
 };
 
 /** Fields the server works out itself, so what the request says is not used. */
@@ -84,6 +85,7 @@ test("what the editor sends keeps its meaning on the way in", () => {
   assert.equal(kept.workers?.length, 2);
   assert.deepEqual(kept.spot, sent.spot);
   assert.deepEqual(kept.browserRuns, sent.browserRuns);
+  assert.deepEqual(kept.approvedScripts, sent.approvedScripts);
   assert.equal(kept.images?.length, 1);
   // A file sent is kept, and nothing is left out of a request this small.
   assert.deepEqual(

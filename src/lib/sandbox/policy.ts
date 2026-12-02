@@ -154,6 +154,52 @@ export function approvalForRun(input: {
   return { ok: false, reason: `Needs approval before it runs: ${why.join("; ")}.` };
 }
 
+const SCRIPT_HOST = /https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi;
+
+function hostAllowed(host: string): boolean {
+  return SANDBOX_ALLOWED_DOMAINS.some((rule) => {
+    if (rule.startsWith("*.")) {
+      const suffix = rule.slice(1);
+      return host === rule.slice(2) || host.endsWith(suffix);
+    }
+    return host === rule;
+  });
+}
+
+/** Hosts a script body would reach that are not package registries. */
+export function hostsOutsideAllowlist(body: string): string[] {
+  const found = new Set<string>();
+  for (const match of body.matchAll(SCRIPT_HOST)) {
+    const host = match[1]!.toLowerCase().replace(/\.$/, "");
+    if (!hostAllowed(host)) found.add(host);
+  }
+  return [...found].slice(0, 8);
+}
+
+export function scriptBody(files: Record<string, string>, script: string): string | null {
+  const raw = files["package.json"];
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { scripts?: Record<string, string> };
+    const body = parsed.scripts?.[script];
+    return typeof body === "string" ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a card must show before this script may run. Null when the registries are enough. */
+export function sandboxAsk(
+  files: Record<string, string>,
+  script: string,
+): { script: string; body: string; hosts: string[] } | null {
+  const body = scriptBody(files, script);
+  if (!body) return null;
+  const hosts = hostsOutsideAllowlist(body);
+  if (hosts.length === 0) return null;
+  return { script, body: body.slice(0, 500), hosts };
+}
+
 export function clampTimeout(requested: number | undefined): number {
   if (!requested || !Number.isFinite(requested)) return DEFAULT_RUN_MS;
   return Math.max(10_000, Math.min(MAX_RUN_MS, Math.floor(requested)));

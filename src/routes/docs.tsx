@@ -1,0 +1,114 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { SiteNav } from "@/components/site/site-nav";
+import { SiteFooter } from "@/components/site/site-footer";
+import { pageHead } from "@/lib/page-head";
+import { ACTION_USES } from "../../packages/agent-check/src/run-example.ts";
+
+export const Route = createFileRoute("/docs")({
+  head: () => pageHead("docs"),
+  component: DocsPage,
+});
+
+const LOCAL = `git clone https://github.com/Hankaws/aperture.git
+cd aperture
+npm ci
+APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev`;
+
+function DocsPage() {
+  return (
+    <div className="min-h-dvh bg-bg text-fg">
+      <SiteNav />
+      <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
+        <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Docs</p>
+        <h1 className="mt-4 text-4xl font-medium tracking-tight text-balance sm:text-5xl">
+          An editor that checks a change before you apply it.
+        </h1>
+        <p className="mt-4 text-sm leading-relaxed text-pretty text-muted">
+          Nothing is written until you press Apply.
+        </p>
+
+        <h2 className="mt-12 text-lg font-medium tracking-tight">The editor</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Five checks, in the browser. The change parses, its imports resolve, the types hold, the page is not blank,
+          and the tests pass. A red check leaves Apply off.
+        </p>
+        <p className="mt-3 text-sm">
+          <a href="/#checks" className="text-fg underline-offset-2 hover:underline">
+            See the checks
+          </a>
+        </p>
+
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Agent Check</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The same checks on a pull request, on your runner.
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+          {`- uses: ${ACTION_USES}`}
+        </pre>
+        <p className="mt-3 text-sm">
+          <Link to="/bot" search={{ tab: "check" }} className="text-fg underline-offset-2 hover:underline">
+            Add it to a repository
+          </Link>
+        </p>
+
+        <h2 className="mt-10 text-lg font-medium tracking-tight">The bot</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          It opens a pull request only when nothing is red.
+        </p>
+        <p className="mt-3 text-sm">
+          <Link to="/bot" className="text-fg underline-offset-2 hover:underline">
+            Ask it
+          </Link>
+        </p>
+
+        <h2 className="mt-12 text-lg font-medium tracking-tight">Jump straight in</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          On your computer. No key. Needs Node 22.6 or newer.
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+          {LOCAL}
+        </pre>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Open localhost:8080/app. Click Fix the off-by-one in listTasks, then Build it. The run is a recording. It
+          calls no model.
+        </p>
+        <p className="mt-6 text-sm leading-relaxed text-muted">On a pull request.</p>
+        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+          {`- uses: ${ACTION_USES}`}
+        </pre>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          It compares the change with the base. The tests use the packages you install.
+        </p>
+
+        <h2 className="mt-12 text-lg font-medium tracking-tight">Also</h2>
+        <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
+          <li>
+            <Link to="/benchmark" className="text-fg underline-offset-2 hover:underline">
+              Benchmark
+            </Link>
+            . What the checks caught, and what they missed.
+          </li>
+          <li>
+            <Link to="/bot" search={{ tab: "agents" }} className="text-fg underline-offset-2 hover:underline">
+              Connecting an agent
+            </Link>
+            . Claude Code, Cursor, or Grok Bot asks for the same checks.
+          </li>
+          <li>
+            <Link to="/security" className="text-fg underline-offset-2 hover:underline">
+              Security
+            </Link>
+            . What the checks are allowed to reach.
+          </li>
+          <li>
+            <Link to="/changelog" className="text-fg underline-offset-2 hover:underline">
+              Changelog
+            </Link>
+            . What changed.
+          </li>
+        </ul>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

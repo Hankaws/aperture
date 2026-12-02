@@ -38,6 +38,8 @@ export type Activity = {
   pull: number | null;
   /** One line under the task: checks, files, the phase or the error. */
   detail: string | null;
+  /** The rule that refused the run, when `kind` is `declined` for that reason. */
+  rule?: string;
 };
 
 function who(task: BotTask): string {
@@ -113,6 +115,8 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
     const kind = outcome(task);
     if (!kind) continue;
     const s = task.summary;
+    const rule =
+      kind === "declined" && s?.rule?.trim() ? s.rule.trim().slice(0, 300) : undefined;
     const detail =
       kind === "working"
         ? phaseLine(s ?? {})
@@ -120,9 +124,11 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
           ? suggestions(s?.next?.length ?? 0)
           : kind === "reviewed"
             ? (s?.note ?? null)
-            : kind === "error" || kind === "stopped"
-              ? (s?.error ?? checksLine(task))
-              : checksLine(task);
+            : kind === "declined"
+              ? (rule ?? null)
+              : kind === "error" || kind === "stopped"
+                ? (s?.error ?? checksLine(task))
+                : checksLine(task);
     out.push({
       ...base,
       id: `${repo}#${task.id}:${kind}`,
@@ -132,6 +138,7 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
       url: s?.link?.url ?? task.replyUrl ?? task.askedUrl,
       pull: kind === "opened" ? pullNumber(s?.link?.url) : null,
       detail,
+      ...(rule ? { rule } : {}),
     });
   }
   return out;
@@ -190,7 +197,7 @@ export function headline(a: Activity): string {
     case "no-change":
       return "Found nothing to change";
     case "declined":
-      return "Declined: the pull request is from a fork";
+      return a.rule ? `Refused: ${a.rule}` : "Declined: the pull request is from a fork";
     case "error":
       return "Hit an error";
     case "ended":
@@ -302,7 +309,7 @@ export function statusOf(items: Activity[], repo: string, now: number): BotStatu
     case "no-change":
       return was("idle", `Nothing to change on ${n}`, "muted");
     case "declined":
-      return was("idle", `Declined ${n}`, "muted");
+      return was("idle", a.rule ? `Refused: ${a.rule}` : `Declined ${n}`, "muted");
     case "replied":
       return was("idle", `Answered on ${n}`, "muted");
   }

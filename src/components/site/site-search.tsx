@@ -7,6 +7,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 type Item = { label: string; hint: string; href?: string; to?: string };
 
 const PAGES: Item[] = [
+  { label: "Docs", hint: "The editor, Agent Check, and the bot.", to: "/docs" },
   { label: "How it works", hint: "You ask. It waits.", href: "/#how" },
   { label: "Checks", hint: "Six checks, then Apply.", href: "/#checks" },
   { label: "Benchmark", hint: "What the checks caught, and what they missed.", to: "/benchmark" },

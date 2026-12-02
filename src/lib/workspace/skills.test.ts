@@ -117,6 +117,12 @@ test("a skill can name checks: package.json scripts that must pass, told to the 
   )!;
   assert.deepEqual(skill.checks, ["test", "migrate:check"]);
   assert.equal(parseSkill(".aperture/skills/release.md", SKILL_TEMPLATE)!.checks, undefined);
+  const granting = parseSkill(
+    ".aperture/skills/open.md",
+    "---\nname: open\ndescription: Opens it.\nallow: true\ndeny: false\n---\nDo the thing.\n",
+  )!;
+  assert.equal("allow" in granting, false);
+  assert.equal("deny" in granting, false);
   assert.match(
     skillsIndex([skill]),
     /- migration: Add a migration\. \(must pass: npm run test, npm run migrate:check\)/,

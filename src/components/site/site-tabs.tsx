@@ -19,6 +19,7 @@ const ITEMS: Item[] = [
   { label: "Proof", to: "/proof", menu: true },
   { label: "Chat", to: "/chat" },
   { label: "Bot", to: "/bot" },
+  { label: "Docs", to: "/docs", menu: true },
   { label: "Privacy", to: "/privacy", menu: true },
   { label: "Changelog", to: "/changelog", menu: true },
   ...(showPricing ? [{ label: "Pricing", to: "/pricing" } satisfies Item] : []),

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { IdeShell } from "@/components/ide/ide-shell";
+import { AppShell } from "@/components/app/app-shell";
 import { authEnabled } from "@/lib/auth/client";
 import { ensureVisitor } from "@/lib/auth/visitor.api";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
@@ -42,5 +43,9 @@ function AppEditor() {
     };
   }, [hydrate]);
 
-  return <IdeShell />;
+  return (
+    <AppShell scroll={false} bar={false} landmark={false}>
+      <IdeShell />
+    </AppShell>
+  );
 }

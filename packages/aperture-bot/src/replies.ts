@@ -424,6 +424,27 @@ export function notPullReply(ctx: Asked, what: "check" | "review" = "check"): st
   );
 }
 
+/** A write `.aperture/bot.json` refused. The rule is the sentence the Bot page shows. */
+export function refusedReply(ctx: Asked, rule: string): string {
+  return join(
+    [
+      "Aperture Bot changed nothing. The repository's bot rules refused this:",
+      "",
+      `> ${quiet(rule)}`,
+    ],
+    [
+      summaryMarker({
+        v: 1,
+        state: "declined",
+        asked: ctx.asked,
+        run: ctx.run,
+        ...askedFields(ctx),
+        rule,
+      }),
+    ],
+  );
+}
+
 export function errorReply(message: string, ctx: Asked): string {
   return join(
     ["Aperture Bot stopped with an error and changed nothing:", "", `> ${quiet(message)}`],

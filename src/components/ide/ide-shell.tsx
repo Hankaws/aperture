@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Code2, FolderTree, Keyboard, LogOut, Search, Settings, Sparkles } from "lucide-react";
+import { Code2, FolderTree, Keyboard, LogOut, Menu, Search, Settings, Sparkles } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { ApertureMark } from "./logo";
 import { FileTree } from "./file-tree";
@@ -17,6 +17,7 @@ import { runSaveHooks } from "./save-hooks";
 import { OpenProjectHost } from "./open-project";
 import { useSummonBridge } from "./summon-bridge";
 import { SummonButton } from "@/components/bot/summon";
+import { useOpenSidebar } from "@/components/app/sidebar-context";
 import { PreviewToggle } from "./tab-bar";
 import { LayoutMenu, PanelToggles } from "./layout-controls";
 import { AuthSlot } from "@/components/site/auth-slot";
@@ -165,6 +166,7 @@ function TitleBar() {
   const staged = useWorkspace((s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length);
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
   const setCommandOpen = useIdeUi((s) => s.setCommandOpen);
+  const openSidebar = useOpenSidebar();
   const [mod, setMod] = useState("Ctrl");
   useEffect(() => setMod(modSymbol()), []);
   const modKey = mod === "⌘" ? "⌘" : "Ctrl+";
@@ -173,6 +175,16 @@ function TitleBar() {
   return (
     <div className="ide-title">
       <div className="flex min-w-0 items-center gap-2">
+        {openSidebar && (
+          <button
+            type="button"
+            onClick={openSidebar}
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-elevated hover:text-fg pointer-coarse:size-11 md:hidden"
+            aria-label="Open the menu"
+          >
+            <Menu className="size-4" aria-hidden />
+          </button>
+        )}
         <Link to="/" className="grid size-6 shrink-0 place-items-center text-fg pointer-coarse:size-11" aria-label="Aperture home">
           <ApertureMark className="size-3.5" />
         </Link>
@@ -413,7 +425,8 @@ export function IdeShell() {
           : "grok-4.5";
 
   return (
-    <div className="relative h-dvh bg-bg text-fg">
+    <div className="relative min-h-0 w-full flex-1">
+      <div className="absolute inset-0 bg-bg text-fg">
       <div className="ide-shell">
         <TitleBar />
 
@@ -511,6 +524,7 @@ export function IdeShell() {
       <HelpDialog />
       <HistoryDialog />
       <AgentBoard />
+      </div>
     </div>
   );
 }

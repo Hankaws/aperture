@@ -65,6 +65,11 @@ export type BotSummary = {
   skills?: string[];
   /** How the checks those skills name went on the change (`agent/skill-checks.ts`). */
   skillChecks?: BotSkillCheck[];
+  /**
+   * The rule in `.aperture/bot.json` that refused the run, when it changed
+   * nothing for that reason. The Bot page shows it.
+   */
+  rule?: string;
 };
 
 export type BotSkillCheck = {
@@ -117,6 +122,7 @@ function bounded(summary: BotSummary): BotSummary {
       script: clip(c.script, LIMITS.name),
       status: c.status,
     })),
+    rule: summary.rule?.trim() ? clip(summary.rule.trim(), LIMITS.text) : undefined,
   };
 }
 
@@ -231,6 +237,7 @@ export function readSummary(body: string): BotSummary | null {
     });
     if (checks.length) out.skillChecks = checks.slice(0, LIMITS.skills);
   }
+  if (typeof r.rule === "string" && r.rule.trim()) out.rule = clip(r.rule.trim(), LIMITS.text);
   return out;
 }
 

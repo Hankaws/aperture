@@ -32,6 +32,9 @@ export function SiteFooter() {
           <Link to="/bot" search={{ tab: "agents" }} className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
             Agents
           </Link>
+          <Link to="/docs" className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
+            Docs
+          </Link>
           <Link to="/privacy" className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
             Privacy
           </Link>

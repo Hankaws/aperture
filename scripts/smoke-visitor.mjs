@@ -184,6 +184,7 @@ try {
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
     ["/agent-check", /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./],
     ["/bot", /The coding bot that checks before it pushes\./],
+    ["/docs", /Nothing is written until you press Apply\./],
     ["/changelog", new RegExp(pkg.version.replace(/\./g, "\\."))],
     ["/security", /security/i],
     ["/privacy", /privacy/i],

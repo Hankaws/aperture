@@ -307,3 +307,32 @@ test("a look-over reads as one, with how many suggestions it made", () => {
   const status = statusOf(feedOf([items]), "acme/shop", NOW);
   assert.deepEqual([status?.line, status?.mood], ["Looked things over", "done"]);
 });
+
+test("a refusal names the rule, and a fork decline stays a fork decline", () => {
+  const rule = "A tick does not push to a pull request while it waits for review.";
+  const items = activityFrom("acme/shop", [
+    make({
+      id: 8,
+      state: "declined",
+      summary: { v: 1, state: "declined", asked: 8, run: RUN, rule },
+    }),
+    make({
+      id: 9,
+      state: "declined",
+      summary: { v: 1, state: "declined", asked: 9, run: RUN },
+    }),
+  ]);
+  const refused = items.find((a) => a.id === "acme/shop#8:declined")!;
+  const fork = items.find((a) => a.id === "acme/shop#9:declined")!;
+  assert.equal(headline(refused), `Refused: ${rule}`);
+  assert.equal(refused.detail, rule);
+  assert.equal(refused.rule, rule);
+  assert.equal(headline(fork), "Declined: the pull request is from a fork");
+  assert.equal(fork.rule, undefined);
+  const status = statusOf(
+    feedOf([items.filter((a) => a.id.startsWith("acme/shop#8:"))]),
+    "acme/shop",
+    NOW,
+  );
+  assert.equal(status?.line, `Refused: ${rule}`);
+});

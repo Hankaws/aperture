@@ -5,7 +5,10 @@
  * The bot runs it on the checkout and, only when Aperture Agent Check is
  * clear, opens a pull request (asked on an issue) or pushes to the pull
  * request (asked on one). Otherwise it replies with what it tried and why it
- * stopped. `/aperture check` on a pull request, or a push to one, runs Agent
+ * stopped. `.aperture/bot.json` is a second gate, read from the default
+ * branch before any pull request is checked out: it can refuse the open or
+ * the push, and with no file only a person's comment may push onto a pull
+ * request. `/aperture check` on a pull request, or a push to one, runs Agent
  * Check alone and replies with its report: no model, and no change. A
  * question (`/aperture why …?`) is answered on the thread, changing nothing,
  * and a suggestion ticked in one of the bot's replies is a task like any other.
@@ -44,6 +47,7 @@ import type { Model } from "./model.ts";
 import { check } from "../../agent-check/src/main.ts";
 import { summaryMarkdown } from "../../agent-check/src/report.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
+import { decide, initiatorOf, loadBotPolicy } from "../../../src/lib/bot/policy.ts";
 import { alreadySaid, bugCount, commentBody, fixTask, placeNotes } from "./review.ts";
 import { reviewChanges } from "./reviewer.ts";
 import {
@@ -67,6 +71,7 @@ import {
   lookReply,
   notDoneReply,
   notPullReply,
+  refusedReply,
   unsignedTickReply,
   pullBody,
   reviewReply,
@@ -369,6 +374,8 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
   const repoUrl = `${server}/${command.owner}/${command.repo}`;
   const runUrl = env.GITHUB_RUN_ID ? `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID}` : repoUrl;
   const cwd = resolve(input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd());
+  // The default branch's rules, before any pull request is checked out.
+  const policy = loadBotPolicy(cwd);
   const asked: Asked = {
     asked: command.commentId ?? 0,
     run: runUrl,
@@ -392,6 +399,15 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     return 0;
   }
   if (command.ticked) {
+    const gate = decide(policy, command.isPull ? "push" : "open-pr", "tick");
+    if (!gate.ok) {
+      log(`Aperture Bot: refused: ${gate.rule}`);
+      await gh
+        .comment(command.number, refusedReply(asked, gate.rule))
+        .catch(() => undefined);
+      setOutput(env, { outcome: "declined" });
+      return 0;
+    }
     // Marked before the work starts, so ticking it again cannot start a second run.
     const marked = markStarted(command.ticked.body, command.task, command.author, runUrl);
     if (marked) await gh.editComment(command.ticked.commentId, marked).catch(() => undefined);
@@ -871,6 +887,11 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         );
         return code;
       }
+      const briefGate = decide(policy, "do-brief", "always-allow");
+      if (!briefGate.ok) {
+        log(`Aperture Bot: refused: ${briefGate.rule}`);
+        return code;
+      }
       const said = replied as { id: number; body: string } | null;
       if (said) {
         const marked = markStarted(said.body, idea, "always-allow: brief", runUrl);
@@ -912,6 +933,11 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
           }),
         );
       if (!fixing) return code;
+      const redGate = decide(policy, "fix-red", "always-allow");
+      if (!redGate.ok) {
+        log(`Aperture Bot: refused: ${redGate.rule}`);
+        return code;
+      }
       // Always allowed: the fix starts now, as if its box were ticked, and its box says so.
       const said = replied as { id: number; body: string } | null;
       if (said) {
@@ -922,7 +948,6 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       log(`Aperture Bot: always-allow red: fixing ${command.red.branch} at ${sha}`);
     }
     if (command.check) return await checkPull();
-    const model = modelConfig(env);
     let pull: Pull | null = null;
     let diff: string | null = null;
     if (command.isPull) {
@@ -933,6 +958,17 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         return 0;
       }
     }
+    // Read before the pull request is checked out, so its copy of the file cannot loosen these.
+    const writing = pull ? "push" : "open-pr";
+    const initiator = initiatorOf(command.via, Boolean(command.idea) || command.via === "red");
+    const gate = decide(policy, writing, initiator);
+    if (!gate.ok) {
+      log(`Aperture Bot: refused: ${gate.rule}`);
+      await reply(refusedReply(asked, gate.rule));
+      setOutput(env, { outcome: "declined" });
+      return 0;
+    }
+    const model = modelConfig(env);
     status = await gh
       .comment(command.number, workingReply({ phase: "starting" }, asked))
       .then((posted) => {

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.43.0 - 2026-12-02
+
 ### Added
 
 - **Rules for what the bot may do.** A repository can say, in `.aperture/bot.json`, what a person, a tick, a schedule, or work the bot started on its own may do. A deny is read before an allow. With no file, the bot works as it does today, except one thing: while a pull request waits for review, only a person's comment on it may push another commit. A tick does not push onto it, and the reply says to comment there instead. A schedule still opens a pull request for red CI, and `always-allow` still does the brief's idea or a red fix, but neither of those pushes onto a pull request that is waiting. A file that is empty or broken refuses every write and still replies, so the bot can say why. A skill cannot allow a write. When a run is refused, the reply and the Bot page name the rule ([#319](https://github.com/Hankaws/aperture/pull/319)).

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { safetyFindings } from "./safety.ts";
+import { lockVersionBump, safetyFindings } from "./safety.ts";
 
 // Every fake key is put together here, at run time: this file's own text holds none, so the
 // check reading this repository's pull requests has nothing to find in it.
@@ -183,6 +183,64 @@ test("a lockfile that moves with no dependency change is worth a look", () => {
     found.map((f) => f.what),
     ["moves with no dependency change in package.json"],
   );
+});
+
+test("a release's version bump in package-lock.json is not a lockfile moving on its own", () => {
+  const lock = (version: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify(
+      {
+        name: "app",
+        version,
+        lockfileVersion: 3,
+        packages: {
+          "": { name: "app", version, dependencies: { react: "^19.0.0" } },
+          "node_modules/react": { version: "19.0.0" },
+        },
+        ...extra,
+      },
+      null,
+      2,
+    );
+  const pkg = (version: string) =>
+    JSON.stringify({ name: "app", version, dependencies: { react: "^19.0.0" } }, null, 2);
+  const files = { "package.json": pkg("0.42.0"), "package-lock.json": lock("0.42.0") };
+  // `npm version 0.43.0`: both files carry the new version, nothing else moves.
+  assert.deepEqual(
+    safetyFindings(files, [
+      edit("package.json", pkg("0.43.0")),
+      edit("package-lock.json", lock("0.43.0")),
+    ]),
+    [],
+  );
+  // The lockfile's version without package.json's agreeing is still worth a look.
+  assert.deepEqual(
+    safetyFindings(files, [edit("package-lock.json", lock("0.43.0"))]).map((f) => f.what),
+    ["moves with no dependency change in package.json"],
+  );
+  // A version bump that also moves a package is still worth a look.
+  const moved = lock("0.43.0").replace('"version": "19.0.0"', '"version": "19.0.1"');
+  assert.deepEqual(
+    safetyFindings(files, [
+      edit("package.json", pkg("0.43.0")),
+      edit("package-lock.json", moved),
+    ]).map((f) => f.what),
+    ["moves with no dependency change in package.json"],
+  );
+});
+
+test("lockVersionBump reads only the project's own version", () => {
+  const was = JSON.stringify({
+    version: "1.0.0",
+    packages: { "": { version: "1.0.0" }, "node_modules/a": { version: "2.0.0" } },
+  });
+  const now = JSON.stringify({
+    version: "1.1.0",
+    packages: { "": { version: "1.1.0" }, "node_modules/a": { version: "2.0.0" } },
+  });
+  assert.equal(lockVersionBump(was, now), "1.1.0");
+  assert.equal(lockVersionBump(was, now.replace('"2.0.0"', '"2.0.1"')), null);
+  assert.equal(lockVersionBump(undefined, now), null);
+  assert.equal(lockVersionBump("not json", now), null);
 });
 
 test("editing or deleting the CI that judges the change is worth a look", () => {

@@ -7,11 +7,6 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-### Added
-
-- **Rules for what the bot may do.** A repository can say, in `.aperture/bot.json`, what a person, a tick, a schedule, or work the bot started on its own may do. A deny is read before an allow. With no file, the bot works as it does today, except one thing: while a pull request waits for review, only a person's comment on it may push another commit. A tick does not push onto it, and the reply says to comment there instead. A schedule still opens a pull request for red CI, and `always-allow` still does the brief's idea or a red fix, but neither of those pushes onto a pull request that is waiting. A file that is empty or broken refuses every write and still replies, so the bot can say why. A skill cannot allow a write. When a run is refused, the reply and the Bot page name the rule ([#319](https://github.com/Hankaws/aperture/pull/319)).
-- **A docs overview at `/docs`.** The editor, Agent Check, and the bot, then the two commands that start them ([#319](https://github.com/Hankaws/aperture/pull/319)).
-
 ### Changed
 
 - **The editor uses the same sidebar as Bots and Chat.** Editor, Check a PR, Bots, Chat and New chat stay on the left, with recent chats under them, so opening the editor does not leave the rest of Aperture. It folds to icons, and that choice is the one already remembered. On a phone the editor's title bar opens the same menu ([#319](https://github.com/Hankaws/aperture/pull/319)). Signed in, Check a PR, the scoreboard, the proof and the docs use that sidebar too, and the editor's title bar no longer repeats the logo, Settings or the account.
@@ -24,6 +19,23 @@ release notes are every line from there down to the previous version.
 - **A script that leaves the package registries waits for a card.** The card names the script, shows the script from `package.json`, and names the extra host. Nothing runs until Run it. Allowing it starts the run and lets the sandbox reach the hosts the card showed. A script that later names a new host waits again.
 - **A bot rule changes by a pull request.** On a deny, Allow this or Keep this deny opens a pull request that edits `.aperture/bot.json` on the default branch. The running pull request still cannot loosen the file that judges it, because that file is read from the default branch before checkout. With no file, the exceptions are the built-in ones (a tick cannot push, a person can); the rest sit behind All rules.
 - **A decision stays after the visible line is edited away.** The hidden `<!-- aperture-bot -->` summary keeps the action, who started it, and the commit. The Bot page's feed still says what was allowed. A refusal keeps the rule as the line, not the allow.
+
+## 0.43.1 - 2026-12-02
+
+### Fixed
+
+- **A release no longer gets a lockfile warning.** `npm version` writes the project's new version into `package-lock.json` as well as `package.json`, and Agent Check called that "package-lock.json moves with no dependency change in package.json" on every release pull request (Aperture's own #317 and #321 among them). An npm lockfile whose only change is the project's own version, matching `package.json`, is no longer worth a look. A lockfile that moves anything else, or whose version `package.json` does not share, still is ([#322](https://github.com/Hankaws/aperture/pull/322)).
+
+## 0.43.0 - 2026-12-02
+
+### Added
+
+- **Rules for what the bot may do.** A repository can say, in `.aperture/bot.json`, what a person, a tick, a schedule, or work the bot started on its own may do. A deny is read before an allow. With no file, the bot works as it does today, except one thing: while a pull request waits for review, only a person's comment on it may push another commit. A tick does not push onto it, and the reply says to comment there instead. A schedule still opens a pull request for red CI, and `always-allow` still does the brief's idea or a red fix, but neither of those pushes onto a pull request that is waiting. A file that is empty or broken refuses every write and still replies, so the bot can say why. A skill cannot allow a write. When a run is refused, the reply and the Bot page name the rule ([#319](https://github.com/Hankaws/aperture/pull/319)).
+- **A docs overview at `/docs`.** The editor, Agent Check, and the bot, then the two commands that start them ([#319](https://github.com/Hankaws/aperture/pull/319)).
+
+### Changed
+
+- **The editor uses the same sidebar as Bots and Chat.** Editor, Check a PR, Bots, Chat and New chat stay on the left, with recent chats under them, so opening the editor does not leave the rest of Aperture. It folds to icons, and that choice is the one already remembered. On a phone the editor's title bar opens the same menu ([#319](https://github.com/Hankaws/aperture/pull/319)).
 
 ### Fixed
 

@@ -73,6 +73,7 @@ const LOCKFILE =
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
 const TSCONFIG = /(^|\/)[jt]sconfig(\.[\w-]+)?\.json$/;
 const PACKAGE = /(^|\/)package\.json$/;
+const NPM_LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json)$/;
 
 const DEP_FIELDS = [
   "dependencies",
@@ -348,6 +349,44 @@ function projectChecksEdited(before: string | undefined, after: string): SafetyF
   return out;
 }
 
+/**
+ * The new version, when an npm lockfile's only change is the project's own version: the top-level "version"
+ * and the root package's, which `npm version` rewrites on every release. Null when anything else moved, the
+ * file is new, or it does not parse.
+ */
+export function lockVersionBump(before: string | undefined, after: string): string | null {
+  if (before === undefined) return null;
+  try {
+    const was = JSON.parse(before) as Record<string, unknown>;
+    const now = JSON.parse(after) as Record<string, unknown>;
+    if (typeof now.version !== "string") return null;
+    const rest = (lock: Record<string, unknown>) => {
+      const copy = structuredClone(lock) as Record<string, unknown> & {
+        packages?: Record<string, Record<string, unknown>>;
+      };
+      delete copy.version;
+      if (copy.packages?.[""]) delete copy.packages[""].version;
+      return JSON.stringify(copy);
+    };
+    return rest(was) === rest(now) ? now.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The "version" a package.json has after the change, or null when there is none to read. */
+function versionAfter(path: string, files: Record<string, string>, edits: Edit[]): string | null {
+  const edited = edits.find((edit) => edit.path === path && !edit.deleted);
+  const text = edited ? edited.newText : files[path];
+  if (text === undefined) return null;
+  try {
+    const version = (JSON.parse(text) as { version?: unknown }).version;
+    return typeof version === "string" ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Everything worth saying about a change, red first, in the order of the files. */
 export function safetyFindings(files: Record<string, string>, edits: Edit[]): SafetyFinding[] {
   const out: SafetyFinding[] = [];
@@ -368,7 +407,14 @@ export function safetyFindings(files: Record<string, string>, edits: Edit[]): Sa
       depsMoved ||= pkg.deps;
     }
     if (edit.path === PROJECT_CHECKS) out.push(...projectChecksEdited(before, after));
-    if (LOCKFILE.test(edit.path)) lockfiles.push(edit.path);
+    if (LOCKFILE.test(edit.path)) {
+      // A release: the lockfile carries the project's new version and nothing else, and package.json agrees.
+      // Every `npm version` does this, so it is not a lockfile moving on its own.
+      const bump = NPM_LOCK.test(edit.path) ? lockVersionBump(before, after) : null;
+      const pkg = edit.path.replace(/[^/]*$/, "package.json");
+      const released = bump !== null && versionAfter(pkg, files, edits) === bump;
+      if (!released) lockfiles.push(edit.path);
+    }
     if (CI_FILE.test(edit.path)) ci.push(edit.path);
   }
   for (const edit of edits) if (edit.deleted && CI_FILE.test(edit.path)) ci.push(edit.path);

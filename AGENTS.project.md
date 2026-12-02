@@ -724,11 +724,13 @@ holds a queue slot.
 
 ## What is sent to GitHub
 
-`sendable` leaves `.aperture/lessons.md` out unless the person ticks it in.
+A send includes `.aperture/lessons.md` unless the person leaves it out.
 The PR checks push always leaves it out, so lessons never block or ride along
 with a CI fix. After a send, `stampsAfterSend` updates only what was sent;
 re-stamping every file would mark a held-back file as already in the
-repository.
+repository. Aperture Bot reads that file from the default branch before it
+checks out a pull request. The notes are not rules, and a note saved for
+every project is not in the file.
 
 ## Pull request checks
 

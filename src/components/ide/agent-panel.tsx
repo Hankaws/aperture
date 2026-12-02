@@ -1527,7 +1527,9 @@ function LessonBar({
   if (standing && !missed) {
     return (
       <div className="mt-2 flex items-center gap-2 text-[11px] text-subtle">
-        <span>Saved for every project</span>
+        <span title="On this account, for every project. Not written into the repository, and not a bot rule.">
+          Saved for every project
+        </span>
         <button type="button" className="underline disabled:opacity-40" disabled={disabled} onClick={() => clearStanding(messageId)}>
           Undo
         </button>
@@ -1537,7 +1539,9 @@ function LessonBar({
   if (saved && !missed) {
     return (
       <div className="mt-2 flex items-center gap-2 text-[11px] text-subtle">
-        <span>{saved === "up" ? "Saved as a lesson" : "Saved what it missed"}</span>
+        <span title="In .aperture/lessons.md. The GitHub bot reads it once the file is in the repository. It is not a permission.">
+          Saved in this project
+        </span>
         <button
           type="button"
           className="underline disabled:opacity-40"
@@ -1586,12 +1590,18 @@ function LessonBar({
             placeholder="What should it do next time?"
             className="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg outline-none"
           />
-          <button type="submit" disabled={disabled || !note.trim()} className="rounded-md border border-border px-2 text-[11px] text-fg disabled:opacity-40">
+          <button
+            type="submit"
+            disabled={disabled || !note.trim()}
+            title="Writes .aperture/lessons.md. The GitHub bot reads it from the repository. It is not a permission."
+            className="rounded-md border border-border px-2 text-[11px] text-fg disabled:opacity-40"
+          >
             This project
           </button>
           <button
             type="button"
             disabled={disabled || !note.trim()}
+            title="Stays on this account, in every project. It is not written into the repository or the bot's rules."
             className="rounded-md border border-border px-2 text-[11px] text-fg disabled:opacity-40"
             onClick={() => {
               saveStanding(messageId, note);

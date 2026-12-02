@@ -189,9 +189,11 @@ local in-process database (PGlite), so nothing else needs setting up.
     rules that style the element and the page's tokens.
   - Every edit session is one undo step, and the preview can be shown at
     phone and tablet widths.
-- **Composer's lessons stay yours.** What Composer learns in a project
-  (`.aperture/lessons.md`) is left out of what is sent to GitHub unless you
-  tick it in, so a shared repository does not fill with one person's notes.
+- **Lessons for this project are in the project.** Saving one writes
+  `.aperture/lessons.md`. Sending to GitHub includes that file unless you
+  leave it out, and Aperture Bot reads it from the default branch. The notes
+  are not rules: they cannot allow a write. A note saved for every project
+  stays on the account. It is not in the file, and it is not a bot rule.
 - **Pull requests driven to green.** After **Open PR**, the status bar shows
   the pull request's CI. When a check fails, the dialog lists where GitHub
   pinned it and the end of the job's log. **Fix with Composer** sends all of

@@ -29,7 +29,7 @@ import type { CompletionCfg, EngineId } from "../../../src/lib/agent/complete.se
 import { failingContext } from "./answer.ts";
 import { answerQuestion } from "./ask.ts";
 import { threadContext } from "./context.ts";
-import { LESSON_DAYS, LESSON_PULLS, lessonsContext, lessonsFrom } from "./lessons.ts";
+import { LESSON_DAYS, LESSON_PULLS, lessonsContext, lessonsFrom, loadProjectLessons, projectLessonsContext } from "./lessons.ts";
 import { DEFAULT_LABEL, DEFAULT_TRIGGER, parseEvent, type Command, type Parsed } from "./event.ts";
 import { askerOf, followKind, mentionsSomeone } from "./follow.ts";
 import { canWrite, GitHub, GitHubError, type Fetch, type Pull } from "./github.ts";
@@ -376,8 +376,10 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
   const repoUrl = `${server}/${command.owner}/${command.repo}`;
   const runUrl = env.GITHUB_RUN_ID ? `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID}` : repoUrl;
   const cwd = resolve(input(env, "working-directory") ?? env.GITHUB_WORKSPACE ?? process.cwd());
-  // The default branch's rules, before any pull request is checked out.
+  // The default branch's rules, and its lessons, before any pull request is checked out.
+  // Lessons are notes. They are not permissions, and a pull request cannot change them.
   const policy = loadBotPolicy(cwd);
+  const projectLessons = loadProjectLessons(cwd);
   const asked: Asked = {
     asked: command.commentId ?? 0,
     run: runUrl,
@@ -724,7 +726,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       {
         cwd,
         question: brief.question,
-        context: brief.context,
+        context: [brief.context, projectLessonsContext(projectLessons)].filter(Boolean).join("\n\n"),
         model: modelConfig(env),
         maxTokens: number(env, "max-tokens", 1_000_000),
         maxNext: MAX_IDEAS,
@@ -1079,6 +1081,10 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       log(
         `Aperture Bot: keeping in mind ${lessons.length} notes from reviews of its pull requests`,
       );
+    if (projectLessons.length)
+      log(
+        `Aperture Bot: keeping in mind ${projectLessons.length} ${projectLessons.length === 1 ? "lesson" : "lessons"} from .aperture/lessons.md`,
+      );
     // A ticked "save as skill" box: the run saves the skill, from the draft its tasks make.
     const saving = command.via === "tick" ? SAVE_SKILL.exec(command.task.trim()) : null;
     const repoName = `${command.owner}/${command.repo}`;
@@ -1097,7 +1103,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       {
         cwd,
         task,
-        context: [threadContext(command, comments, diff), lessonsContext(lessons)]
+        context: [threadContext(command, comments, diff), lessonsContext(lessons), projectLessonsContext(projectLessons)]
           .filter(Boolean)
           .join("\n\n"),
         model,

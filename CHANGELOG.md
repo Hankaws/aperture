@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A lesson for this project is the project's.** Saving one writes `.aperture/lessons.md`, and sending to GitHub includes it unless you leave it out. Aperture Bot reads that file from the default branch, before it checks out a pull request, and follows the notes. They are not rules: they cannot allow a write, and a pull request cannot change them. A note saved for every project stays on the account. It is not in the file, and it is not a bot rule.
 - **One next move in Composer.** When the box is empty, its button is the next step: Build it, Send back, or Apply. A plan no longer offers a second Build it, and those three are not repeated above the thread. On a phone, a diff or the preview stays on screen, and Composer sits as a pill above the dock. The Composer tab still opens the thread.
 - **The editor starts empty.** Until you open a folder, open a GitHub repository, or try the demo, it does not call harbor-api yours. It asks what to change, offers a few examples, and keeps the file tree folded. The sidebar names the open project. Chat with a GitHub repository open goes to that bot; otherwise it stays your own chat.
 - **Signed-in pages use that sidebar too.** Check a PR, the scoreboard, the proof and the docs use it, and the editor's title bar no longer repeats the logo, Settings or the account.

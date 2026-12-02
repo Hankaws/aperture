@@ -33,18 +33,18 @@ export function stampFiles(files: Record<string, string>): Record<string, string
 }
 
 /**
- * The agent's lessons for this project (`.aperture/lessons.md`): what Composer
- * learned in this editor. They stay out of what is sent to GitHub unless the
- * person ticks them in, so a teammate's repository does not fill with one
- * person's notes.
+ * The project's lessons (`.aperture/lessons.md`): what was saved for this
+ * project. A send includes them unless the person leaves them out, so the
+ * GitHub bot can read them from the repository. Left out, they stay in this
+ * editor. A note saved for every project is not this file, and it is not a
+ * bot rule.
  */
 export const LESSONS_FILE = LESSONS_PATH;
 
 /**
- * What to send; what is held back because it is only this editor's (the
- * lessons, unless ticked in); and secret files such as `.env`, which are
- * never sent, whatever is ticked. Deleting a secret file is sent: that takes
- * it out of the repository.
+ * What to send; the project's lessons, held back only when the person leaves
+ * them out; and secret files such as `.env`, which are never sent. Deleting
+ * a secret file is sent: that takes it out of the repository.
  */
 export function sendable(
   changes: GithubChange[],

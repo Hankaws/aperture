@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextAction } from "./next-action.ts";
+import { composerVerb, nextAction } from "./next-action.ts";
 
 test("nextAction prefers confirm workers over a single build", () => {
   const next = nextAction({
@@ -149,4 +149,19 @@ test("nextAction keeps its own words when there is no verdict yet", () => {
   const safe = nextAction({ ...base, checks: "clear" });
   assert.equal(safe.title, "Checks done. Review the diff?");
   assert.equal(safe.tone, undefined);
+});
+
+test("composerVerb is Build it, Send back, or Apply, and only when the box is empty", () => {
+  assert.equal(composerVerb("build", true), "build");
+  assert.equal(composerVerb("fix", true), "fix");
+  assert.equal(composerVerb("apply", true), "apply");
+  assert.equal(composerVerb("reviewer", true, "apply"), "apply");
+  assert.equal(composerVerb("reviewer", true), null);
+  assert.equal(composerVerb("build", false), null);
+  assert.equal(composerVerb("workers", true), null);
+  assert.equal(composerVerb("notes", true), null);
+  assert.equal(composerVerb("review", true), null);
+  assert.equal(composerVerb("compose", true), null);
+  assert.equal(composerVerb("wait", true), null);
+  assert.equal(composerVerb("crew", true), null);
 });

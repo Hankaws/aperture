@@ -39,7 +39,7 @@ import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
-import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
+import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
 import {
   activeMention,
   filterMentions,
@@ -52,9 +52,10 @@ import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/st
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
-import { nextAction } from "@/lib/workspace/next-action";
+import { nextAction, composerVerb } from "@/lib/workspace/next-action";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import type { AgentMode, AgentDebug, ChatMessage, ToolTrace } from "@/lib/workspace/types";
 import type { AgentPhase } from "@/lib/agent/phase";
@@ -67,11 +68,11 @@ import { LearnMore } from "@/components/ui/learn-more";
 const HELD_DEMO = "Make listTasks return a number";
 
 const DEMO_SUGGESTIONS = [
-  "Fix the off-by-one in listTasks",
+  DEMO_PLAIN_EXAMPLES[0],
   // The demo's bad change: the checks hold it back, so the Held back / Send back path is one click.
   HELD_DEMO,
-  "Return 404 from getTask when the id is missing",
-  "Reject titles longer than 80 characters",
+  DEMO_PLAIN_EXAMPLES[1],
+  DEMO_PLAIN_EXAMPLES[2],
   "Explain @src/store.ts",
 ];
 
@@ -117,6 +118,20 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     }
     draftLoaded.current = true;
   }, []);
+  const seed = useIdeUi((s) => s.composerSeed);
+  useEffect(() => {
+    // After the saved draft is read, so an example replaces it instead of losing the race.
+    if (!seed || !draftLoaded.current) return;
+    setDraft(seed);
+    useIdeUi.getState().setComposerSeed(null);
+    requestAnimationFrame(() => {
+      const el = composerRef.current;
+      if (!el) return;
+      el.focus();
+      const end = el.value.length;
+      el.setSelectionRange(end, end);
+    });
+  }, [seed, composerRef]);
   useEffect(() => {
     // Not before the saved draft is read, or the empty first render would erase it.
     if (!draftLoaded.current) return;
@@ -612,6 +627,31 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     phaseHint === "awaiting" && isBuildIntent(draft) ? "build" : phaseHint === "edits" ? "skip" : "plan";
   const sendPhase: AgentPhase = mode === "composer" ? (phaseLock === "auto" ? autoPhase : phaseLock) : "plan";
   const sendLabel = mode === "chat" ? "Ask" : sendPhase === "build" ? "Build" : sendPhase === "skip" ? "Iterate" : "Plan";
+  // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
+  const move = useComposerMove(account, source, crewIds, fileList);
+  const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
+  const verbKind = composerVerb(move.hint.kind, boxEmpty && mode !== "chat", move.hint.altKind);
+  const verbLabel =
+    verbKind === "apply" && move.hint.kind === "reviewer"
+      ? move.hint.altCta === "Keep now"
+        ? "Keep now"
+        : "Apply"
+      : move.hint.cta;
+  const verbDisabled = isPending || shots.busy || (verbKind === "build" && (!canSend || blocked || acpBlocked || !move.awaitingMsg));
+
+  function runVerb() {
+    if (!verbKind) return;
+    if (verbKind === "build" && move.awaitingMsg) {
+      void buildPlan(move.awaitingMsg);
+      return;
+    }
+    keepFocusInComposer();
+    if (verbKind === "fix") {
+      sendBack(source, move.pendingEdits);
+      return;
+    }
+    if (verbKind === "apply") useWorkspace.getState().applyAllPending();
+  }
 
   const sendRef = useLatest(send);
   useEffect(() => {
@@ -730,7 +770,6 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
           setDraft(text);
           if (canSend && !blocked && !acpBlocked) void send(text);
         }}
-        onBuild={buildPlan}
         onSendNotes={sendNotes}
         onAnswer={(text) => {
           if (canSend && !blocked && !acpBlocked) void send(text);
@@ -774,7 +813,20 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
         />
       )}
 
-      <div className="border-t border-border p-2.5">
+      <div className="border-t border-border p-2.5" data-composer-pill data-verb={verbKind ?? "off"}>
+        {verbKind && (
+          <p
+            data-composer-verdict
+            className={cn(
+              "mb-1.5 hidden px-1 text-[12px] leading-snug font-medium line-clamp-2",
+              move.hint.tone === "ok" && "text-ok",
+              move.hint.tone === "danger" && "text-danger",
+              !move.hint.tone && "text-muted",
+            )}
+          >
+            {move.hint.title}
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -959,6 +1011,24 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
                     <Square className="size-3.5 fill-current" />
                     Stop
                   </Button>
+                ) : verbKind ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 rounded-full"
+                    disabled={verbDisabled}
+                    aria-label={verbLabel}
+                    onClick={runVerb}
+                  >
+                    {verbKind === "build" ? (
+                      <Play className="size-3.5" />
+                    ) : verbKind === "fix" ? (
+                      <Undo2 className="size-3.5" />
+                    ) : (
+                      <Check className="size-3.5" />
+                    )}
+                    {verbLabel}
+                  </Button>
                 ) : (
                   <Button type="submit" size="sm" className="h-8 rounded-full" disabled={sendBlocked} aria-label={sendLabel}>
                     {sendPhase === "build" ? <Play className="size-3.5" /> : <ArrowUp className="size-3.5" />}
@@ -970,7 +1040,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             </div>
           </div>
           {/* One quiet line under the box: what goes along, and what a send costs; why it cannot, only when it cannot. */}
-          <div className="mt-1.5 flex min-w-0 items-center gap-3 px-1 text-[11px] text-subtle">
+          <div className="mt-1.5 flex min-w-0 items-center gap-3 px-1 text-[11px] text-subtle" data-composer-meta>
             {autoPaths.length > 0 && (
               <p className="max-w-[45%] min-w-0 shrink-0 truncate" title={autoPaths.join(" · ")}>
                 With {autoPaths.map((p) => basename(p)).join(" · ")}
@@ -1023,10 +1093,11 @@ function EmptyComposer({
   planFirst: boolean;
   replay: boolean;
 }) {
+  const fresh = useProjectFace().fresh;
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
-      <FirstRunGuide replay={replay} />
+      {fresh ? null : <FirstRunGuide replay={replay} />}
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">
@@ -1121,6 +1192,52 @@ function DemoNext() {
   );
 }
 
+/** What Composer should do next, shared by the strip and the one button. */
+function useComposerMove(
+  account: AccountSnapshot | null | undefined,
+  source: Parameters<typeof quoteRuns>[1],
+  crewIds: string[],
+  fileList: string[],
+) {
+  const messages = useWorkspace((s) => s.messages);
+  const activeCopyId = useWorkspace((s) => s.activeCopyId);
+  const running = useWorkspace((s) => s.agentRunning);
+  const awaitingMsg = [...messages].reverse().find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
+  const pendingEdits = pendingForRun(
+    messages.flatMap((m) => m.edits ?? []),
+    undefined,
+    activeCopyId,
+  );
+  const pendingCount = pendingEdits.length;
+  const copyCount = openCopyIds(messages.flatMap((m) => m.edits ?? [])).length;
+  const seats = availableSeats(account);
+  const crew = selectedSeats(seats, crewIds);
+  const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
+  const checkHint = useIdeUi((s) => s.checkHint);
+  const next = nextAction({
+    running,
+    awaiting: Boolean(awaitingMsg),
+    pending: pendingCount,
+    workerCount: proposed.length,
+    crewModels: modelSeats(crew).length,
+    keyReady: seats.filter((s) => s.kind === "model" && s.ready).length,
+    messages: messages.length,
+    noteCount: notesOn(pendingEdits),
+    reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
+    checks: pendingCount > 0 ? (checkHint?.state ?? "running") : undefined,
+    copies: copyCount,
+    reviewed: pendingCount > 0 && pendingEdits.every((edit) => edit.reviewed),
+    // The strip's own sentence, once every check is in.
+    verdict:
+      pendingCount > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
+        ? checkHint.headline
+        : undefined,
+  });
+  // Signed out, the demo's red check is a hard stop: no Apply anyway beside Send back.
+  const hint = ApplyOverride.gate(next, ApplyOverride.offered(useCurrentUser()));
+  return { hint, awaitingMsg, pendingEdits, proposed, crew, running };
+}
+
 function PlanChrome({
   actDisabled,
   account,
@@ -1142,42 +1259,7 @@ function PlanChrome({
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   onFocus: () => void;
 }) {
-  const messages = useWorkspace((s) => s.messages);
-  const activeCopyId = useWorkspace((s) => s.activeCopyId);
-  const agentRunning = useWorkspace((s) => s.agentRunning);
-  const awaitingMsg = [...messages].reverse().find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
-  const pendingEdits = pendingForRun(
-    messages.flatMap((m) => m.edits ?? []),
-    undefined,
-    activeCopyId,
-  );
-  const pendingCount = pendingEdits.length;
-  const copyCount = openCopyIds(messages.flatMap((m) => m.edits ?? [])).length;
-  const seats = availableSeats(account);
-  const crew = selectedSeats(seats, crewIds);
-  const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
-  const checkHint = useIdeUi((s) => s.checkHint);
-  const next = nextAction({
-    running: agentRunning,
-    awaiting: Boolean(awaitingMsg),
-    pending: pendingCount,
-    workerCount: proposed.length,
-    crewModels: modelSeats(crew).length,
-    keyReady: seats.filter((s) => s.kind === "model" && s.ready).length,
-    messages: messages.length,
-    noteCount: notesOn(pendingEdits),
-    reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
-    checks: pendingCount > 0 ? (checkHint?.state ?? "running") : undefined,
-    copies: copyCount,
-    reviewed: pendingCount > 0 && pendingEdits.every((edit) => edit.reviewed),
-    // The strip's own sentence, once every check is in.
-    verdict:
-      pendingCount > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
-        ? checkHint.headline
-        : undefined,
-  });
-  // Signed out, the demo's red check is a hard stop: no Apply anyway beside Send back.
-  const hint = ApplyOverride.gate(next, ApplyOverride.offered(useCurrentUser()));
+  const { hint, awaitingMsg, pendingEdits, proposed, crew, running } = useComposerMove(account, source, crewIds, fileList);
 
   function actOnHint() {
     if (hint.kind === "workers" && awaitingMsg) {
@@ -1243,7 +1325,7 @@ function PlanChrome({
         onAlt={() => useWorkspace.getState().applyAllPending({ anyway: hint.kind === "fix" })}
         actDisabled={actDisabled}
       />
-      {awaitingMsg && !agentRunning && proposed.length > 0 && (
+      {awaitingMsg && !running && proposed.length > 0 && (
         <WorkerConfirm
           plan={awaitingMsg.plan ?? []}
           account={account}
@@ -1266,7 +1348,6 @@ function MessageList({
   suggestions,
   onPick,
   planFirst,
-  onBuild,
   onSendNotes,
   onAnswer,
 }: {
@@ -1278,7 +1359,6 @@ function MessageList({
   suggestions: string[];
   onPick: (text: string) => void;
   planFirst: boolean;
-  onBuild: (message: ChatMessage) => void;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   /** Sends an answer to the agent's question as the next message. */
   onAnswer: (text: string) => void;
@@ -1287,10 +1367,8 @@ function MessageList({
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const messageCount = useRef(0);
-  const buildRef = useRef(onBuild);
   const notesRef = useRef(onSendNotes);
   const answerRef = useRef(onAnswer);
-  buildRef.current = onBuild;
   notesRef.current = onSendNotes;
   answerRef.current = onAnswer;
   const answer = useCallback((text: string) => answerRef.current(text), []);
@@ -1307,10 +1385,6 @@ function MessageList({
     el.scrollTop = el.scrollHeight;
   }, [streamKey, messages.length]);
 
-  const buildById = useCallback((id: string) => {
-    const msg = useWorkspace.getState().messages.find((m) => m.id === id);
-    if (msg) buildRef.current(msg);
-  }, []);
   const notesById = useCallback((id: string) => {
     const msg = useWorkspace.getState().messages.find((m) => m.id === id);
     if (msg) notesRef.current(msg.edits);
@@ -1344,7 +1418,6 @@ function MessageList({
                       ).label
                     : quoteLabel
                 }
-                onBuild={buildById}
                 onSendNotes={notesById}
                 answerable={!running && message.id === last?.id}
                 onAnswer={answer}
@@ -1554,6 +1627,8 @@ function TaskStrip({
   // Nothing asked yet: the empty Composer says what to do, so a second "Describe the change" above it is noise.
   if (hint.kind === "compose" && messages.length === 0 && !agentRunning) return null;
   const VerdictIcon = hint.tone === "ok" ? Check : hint.tone === "danger" ? X : null;
+  // Build it, Apply and Send back are the composer's one button. The sentence stays.
+  const verb = hint.kind === "build" || hint.kind === "apply" || hint.kind === "fix";
 
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-2.5">
@@ -1577,7 +1652,7 @@ function TaskStrip({
         {VerdictIcon && <VerdictIcon className="size-3.5 shrink-0" aria-hidden />}
         <span className="truncate">{hint.title}</span>
       </span>
-      {hint.kind !== "wait" && hint.altCta && (
+      {hint.kind !== "wait" && hint.altCta && !verb && hint.altKind !== "apply" && (
         <Button
           type="button"
           size="sm"
@@ -1591,7 +1666,7 @@ function TaskStrip({
           {hint.altCta}
         </Button>
       )}
-      {hint.kind !== "wait" && hint.kind !== "compose" && (
+      {hint.kind !== "wait" && hint.kind !== "compose" && !verb && (
         <Button
           type="button"
           size="sm"
@@ -1665,7 +1740,6 @@ const MessageBlock = memo(function MessageBlock({
   message,
   running,
   quoteLabel,
-  onBuild,
   onSendNotes,
   answerable = false,
   onAnswer,
@@ -1673,7 +1747,6 @@ const MessageBlock = memo(function MessageBlock({
   message: ChatMessage;
   running: boolean;
   quoteLabel: string;
-  onBuild: (id: string) => void;
   onSendNotes: (id: string) => void;
   /** The latest reply, and nothing running: its question's answers can be clicked. */
   answerable?: boolean;
@@ -1824,13 +1897,9 @@ const MessageBlock = memo(function MessageBlock({
         </Button>
       )}
       {waiting && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
-          <p className="min-w-0 text-xs text-muted">Nothing is written until you build. {quoteLabel}.</p>
-          <Button size="sm" disabled={running} onClick={() => onBuild(message.id)}>
-            <Play className="size-3.5" />
-            Build it
-          </Button>
-        </div>
+        <p className="mt-3 rounded-xl border border-border bg-bg px-3 py-2 text-xs text-muted">
+          Nothing is written until you build. {quoteLabel}.
+        </p>
       )}
       {edits.length > 0 && (
         <div className="mt-3 space-y-2">

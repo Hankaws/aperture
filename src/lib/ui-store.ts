@@ -142,6 +142,8 @@ type IdeUiState = {
   composerHandoff: string | null;
   /** Why the last hand-off could not run (signed out, no key, the plan); null when it ran. */
   handoffBlocked: string | null;
+  /** An example from the empty start, dropped into Composer. Not remembered. */
+  composerSeed: string | null;
   crewIds: string[];
   toggleSidebar: () => void;
   toggleChat: () => void;
@@ -193,6 +195,7 @@ type IdeUiState = {
   clearSteer: () => void;
   /** Opens Composer and has it send this, as if typed: Composer makes the change and checks it. */
   handToComposer: (text: string | null) => void;
+  setComposerSeed: (text: string | null) => void;
   toggleCrew: (id: string) => void;
   setCrew: (ids: string[]) => void;
 };
@@ -241,6 +244,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   steerQueue: [],
   composerHandoff: null,
   handoffBlocked: null,
+  composerSeed: null,
   crewIds: ["hosted"],
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
@@ -388,6 +392,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   clearSteer: () => set({ steerQueue: [] }),
   handToComposer: (text) =>
     set(text?.trim() ? { composerHandoff: text.trim(), handoffBlocked: null, chatOpen: true } : { composerHandoff: null }),
+  setComposerSeed: (text) => set({ composerSeed: text }),
   toggleCrew: (id) =>
     set((s) => {
       const on = s.crewIds.includes(id);

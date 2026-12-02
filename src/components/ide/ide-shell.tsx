@@ -26,6 +26,7 @@ import { listPendingEdits } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { jumpReview } from "@/lib/editor/review-jump";
 import { useIdeUi, hydrateAppearance } from "@/lib/ui-store";
+import { hydrateProjectOnce, projectFaceNow, useProjectFace } from "@/lib/workspace/use-project-face";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -63,7 +64,8 @@ function useIsDesktop() {
 }
 
 function TitleBar() {
-  const name = useWorkspace((s) => s.name);
+  const face = useProjectFace();
+  const title = face.label ?? "No project";
   const running = useWorkspace((s) => s.agentRunning);
   const staged = useWorkspace((s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length);
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
@@ -87,7 +89,7 @@ function TitleBar() {
             <Menu className="size-4" aria-hidden />
           </button>
         )}
-        <span className="min-w-0 truncate text-[12px] font-medium text-muted">{name}</span>
+        <span className="min-w-0 truncate text-[12px] font-medium text-muted">{title}</span>
         {status && (
           <span
             className={cn(
@@ -107,12 +109,12 @@ function TitleBar() {
         type="button"
         onClick={() => setCommandOpen(true)}
         className="hidden h-6 min-w-0 items-center gap-2 rounded-md border border-border bg-bg px-2.5 text-[12px] text-subtle transition-colors hover:border-subtle/60 hover:text-muted md:flex"
-        // Named by its own words ("Search harbor-api"), which is what a voice-control user says; the title says what it opens.
+        // Named by its own words ("Search files", or the project), which is what a voice-control user says; the title says what it opens.
         title="Go to file"
         aria-keyshortcuts={modKey === "⌘" ? "Meta+P" : "Control+P"}
       >
         <Search className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">Search {name}</span>
+        <span className="min-w-0 flex-1 truncate text-left">Search {face.label ?? "files"}</span>
         <kbd className="shrink-0 font-mono text-[10px] text-subtle">{modKey}P</kbd>
       </button>
       <div className="flex items-center justify-end gap-1">
@@ -138,10 +140,12 @@ function TitleBar() {
 
 const WORKSPACE_SIZES = { files: 18, editor: 54, agent: 28 } as const;
 const WORKSPACE_ORDER = ["files", "editor", "agent"] as const;
+/** Fold the empty start's file tree once. A later open, in this page, is left alone. */
+let foldedFreshTree = false;
 
 export function IdeShell() {
   useSummonBridge();
-  const workspaceName = useWorkspace((s) => s.name);
+  const face = useProjectFace();
   const sidebarOpen = useIdeUi((s) => s.sidebarOpen);
   const chatOpen = useIdeUi((s) => s.chatOpen);
   const mobilePane = useIdeUi((s) => s.mobilePane);
@@ -165,14 +169,25 @@ export function IdeShell() {
   const agentRunning = useWorkspace((s) => s.agentRunning);
   const composerAlert =
     useWorkspace((s) => s.messages.some((m) => m.awaitingBuild)) || captureCount > 0 || agentRunning || composerUnread;
+  const stagedForPill = useWorkspace(
+    (s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length,
+  );
+  const previewOpen = useIdeUi((s) => s.designOpen);
   const runningRef = useRef(false);
 
   useLayoutEffect(() => {
     hydrateAppearance();
-    // A phone shows one pane. With nothing in the thread yet, that pane is Composer and its demo
-    // tasks: a first visit should see where to start, not a file it did not open.
-    if (window.matchMedia("(max-width: 767px)").matches && useWorkspace.getState().messages.length === 0) {
-      useIdeUi.getState().setMobilePane("agent");
+    hydrateProjectOnce();
+    const fresh = projectFaceNow().fresh;
+    // The sample tree stays folded until there is a project. One shot, so opening it by hand sticks.
+    if (fresh && !foldedFreshTree) {
+      foldedFreshTree = true;
+      useIdeUi.setState({ sidebarOpen: false });
+    }
+    // A phone shows one pane. The empty start is that pane. After it, an empty thread opens Composer.
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      if (fresh) useIdeUi.getState().setMobilePane("editor");
+      else if (useWorkspace.getState().messages.length === 0) useIdeUi.getState().setMobilePane("agent");
     }
     setLayoutReady(true);
   }, []);
@@ -320,10 +335,11 @@ export function IdeShell() {
           data-pane={mobilePane}
           data-files={sidebarOpen ? "on" : "off"}
           data-agent={chatOpen ? "on" : "off"}
+          data-pill={layoutReady && !desktopMq && mobilePane === "editor" && (stagedForPill > 0 || previewOpen) ? "on" : "off"}
           style={!desktop && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
         >
           {/* The page's one heading, for screen readers: the title bar already shows the project. */}
-          <h1 className="sr-only">{workspaceName} in the Aperture editor</h1>
+          <h1 className="sr-only">{face.label ?? "No project"} in the Aperture editor</h1>
           {/* Mounted in the browser only, once the saved layout is known: the
               panel library can't reorder panels as they first mount, so they
               start in the saved order at the saved sizes. Nothing in them works

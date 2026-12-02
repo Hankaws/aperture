@@ -33,6 +33,7 @@ import { boardRuns } from "@/lib/workspace/board";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
@@ -51,6 +52,14 @@ const NAV: NavItem[] = [
   { to: "/bot", label: "Bots", icon: Bot },
   { to: "/chat", label: "Chat", icon: MessageCircle },
 ];
+
+/** The bot page only keeps a repo search that matches this. */
+const BOT_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function repoFromSearch(search: string): string | null {
+  const repo = new URLSearchParams(search.replace(/^\?/, "")).get("repo");
+  return repo && BOT_REPO.test(repo) ? repo : null;
+}
 
 /**
  * The app's frame when signed in, as Grok's: a sidebar down the left with a
@@ -86,6 +95,7 @@ export function AppShell({
   useBotsPulse(true);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.searchStr });
+  const face = useProjectFace();
 
   useEffect(() => {
     try {
@@ -147,6 +157,8 @@ export function AppShell({
             onFold={() => fold(!folded)}
             section={section}
             onNewChat={onNewChat}
+            projectLabel={face.label}
+            projectRepo={face.repo}
           />
         </aside>
         {drawer && (
@@ -176,6 +188,8 @@ export function AppShell({
                       }
                     : undefined
                 }
+                projectLabel={face.label}
+                projectRepo={face.repo}
               />
             </aside>
           </div>
@@ -191,9 +205,9 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" className="flex min-h-6 items-center gap-2 text-sm font-medium">
-                <ApertureMark className="size-4" />
-                Aperture
+              <Link to="/app" className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                <ApertureMark className="size-4 shrink-0" />
+                <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
               <NewChat onNewChat={onNewChat} className="ml-auto size-10" icon />
             </div>
@@ -277,33 +291,48 @@ function Sidebar({
   onFold,
   section,
   onNewChat,
+  projectLabel,
+  projectRepo,
 }: {
   path: string;
   folded: boolean;
   onFold?: () => void;
   section?: ReactNode;
   onNewChat?: () => void;
+  projectLabel: string | null;
+  projectRepo: string | null;
 }) {
   const item =
     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors hover:bg-elevated hover:text-fg";
   const pulse = usePulse((s) => s.pulse);
   const pulseText = pulse ? pulseLine(pulse) : null;
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const urlRepo = repoFromSearch(searchStr);
+  const chatRepo = projectRepo && BOT_REPO.test(projectRepo) ? projectRepo : null;
+  const onProjectThread = chatRepo != null && path === "/bot" && urlRepo === chatRepo;
   return (
     <>
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center gap-2 px-3",
-          folded && "justify-center px-0",
+          "flex shrink-0 items-center gap-2 px-3",
+          folded ? "h-14 justify-center px-0" : "min-h-14 py-2",
         )}
       >
         {!folded && (
-          <Link
-            to="/app"
-            className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
-          >
-            <ApertureMark className="size-4 shrink-0" />
-            Aperture
-          </Link>
+          <div className="min-w-0 flex-1">
+            <Link
+              to="/app"
+              className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
+            >
+              <ApertureMark className="size-4 shrink-0" />
+              Aperture
+            </Link>
+            {projectLabel && (
+              <Link to="/app" className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg" title={projectLabel}>
+                {projectLabel}
+              </Link>
+            )}
+          </div>
         )}
         {onFold && (
           <button
@@ -324,24 +353,35 @@ function Sidebar({
         {/* The places lead, checks first; New chat is a row under them, not the sidebar's headline. */}
         <nav aria-label="Places" className="space-y-0.5">
           {NAV.map(({ to, label, icon: Icon }) => {
-            const on = path === to || path.startsWith(`${to}/`);
-            return (
-              <Link
-                key={to}
-                to={to}
-                className={cn(
-                  item,
-                  folded && "justify-center px-0",
-                  on ? "bg-elevated font-medium text-fg" : "text-muted",
-                )}
-                aria-current={on ? "page" : undefined}
-                aria-label={
-                  to === "/bot" && pulseText ? `${label}: ${pulseText}` : folded ? label : undefined
-                }
-                title={
-                  to === "/bot" && pulseText ? `${label}: ${pulseText}` : folded ? label : undefined
-                }
-              >
+            const on =
+              to === "/chat"
+                ? path === "/chat" || path.startsWith("/chat/") || onProjectThread
+                : to === "/bot"
+                  ? (path === "/bot" || path.startsWith("/bot/")) && !onProjectThread
+                  : path === to || path.startsWith(`${to}/`);
+            const named =
+              to === "/bot" && pulseText
+                ? `${label}: ${pulseText}`
+                : folded && to === "/app" && projectLabel
+                  ? `Editor, ${projectLabel}`
+                  : folded
+                    ? label
+                    : undefined;
+            const titled =
+              to === "/bot" && pulseText
+                ? `${label}: ${pulseText}`
+                : folded && to === "/app" && projectLabel
+                  ? projectLabel
+                  : folded
+                    ? label
+                    : undefined;
+            const className = cn(
+              item,
+              folded && "justify-center px-0",
+              on ? "bg-elevated font-medium text-fg" : "text-muted",
+            );
+            const body = (
+              <>
                 <span className="relative">
                   <Icon className="size-4 shrink-0" aria-hidden />
                   {/* Bots: amber when something needs you, a pulsing blue while one works. */}
@@ -361,6 +401,33 @@ function Sidebar({
                     {pulse.needs}
                   </span>
                 )}
+              </>
+            );
+            if (to === "/chat" && chatRepo) {
+              return (
+                <Link
+                  key={to}
+                  to="/bot"
+                  search={{ repo: chatRepo }}
+                  className={className}
+                  aria-current={on ? "page" : undefined}
+                  aria-label={named}
+                  title={titled}
+                >
+                  {body}
+                </Link>
+              );
+            }
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={className}
+                aria-current={on ? "page" : undefined}
+                aria-label={named}
+                title={titled}
+              >
+                {body}
               </Link>
             );
           })}
@@ -410,7 +477,6 @@ function Sidebar({
 function NeedsYou({ folded }: { folded: boolean }) {
   const remote = usePulse((s) => s.rows);
   const messages = useWorkspace((s) => s.messages);
-  const ready = useIdeUi((s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false);
   useEffect(() => {
     useWorkspace.getState().hydrate();
   }, []);
@@ -420,15 +486,12 @@ function NeedsYou({ folded }: { folded: boolean }) {
     .map((run) => {
       const pending = run.files.filter((file) => file.status === "pending").length;
       const short = run.title.length > 48 ? `${run.title.slice(0, 47)}…` : run.title;
-      const apply = ready && pending > 0;
+      // Staged files are the next move. The click applies only once the checks are clear.
+      const apply = pending > 0;
       return {
         id: `run:${run.id}`,
         title: run.title,
-        line: apply
-          ? `Apply ${short}`
-          : pending > 0
-            ? `Open review · ${pending} ${pending === 1 ? "file" : "files"}`
-            : run.status,
+        line: apply ? `Apply ${short}` : run.status,
         href: "/app",
         runId: run.id,
         move: apply ? ("apply" as const) : ("open" as const),

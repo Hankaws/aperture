@@ -7,6 +7,7 @@ import { checkpointLabel, pushCheckpoint, restoreFiles, snapshotPaths } from "./
 import { commitMessage, editsAfterRevert, revertConflicts, stampsAfter } from "./commits";
 import { LESSONS_PATH, lessonAfterKeep, lessonsForPrompt, rememberRefusal, refusalLine, removeLesson, upsertLesson } from "./lessons";
 import { useIdeUi } from "@/lib/ui-store";
+import { markProjectStarted } from "./project";
 import { trimHistory, validCheckpoints, validFiles, validMessages } from "./persist";
 import { toast } from "sonner";
 import { copyLabel, keepSet, type RunCopy } from "./copies";
@@ -553,6 +554,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     loadDemo: () => {
+      markProjectStarted();
       const files = applyStackMemory({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
       set({
         name: DEMO_WORKSPACE_NAME,
@@ -585,6 +587,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       // save is a fresh write, not an edit on top of the old revision.
       const paths = Object.keys(nextFiles).sort();
       if (paths.length === 0) return;
+      markProjectStarted();
+      useIdeUi.setState({ sidebarOpen: true });
       const preferred =
         paths.find((p) => /^(readme\.md|readme)$/i.test(p.split("/").pop() ?? "")) ??
         paths.find((p) => p === ".aperture.md") ??

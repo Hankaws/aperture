@@ -25,7 +25,15 @@ import { join } from "node:path";
 export const BOT_POLICY_PATH = ".aperture/bot.json";
 
 export type Initiator = "person" | "tick" | "schedule" | "always-allow";
-export type BotAction = "reply" | "open-pr" | "push" | "fix-red" | "do-brief";
+export type BotAction =
+  | "reply"
+  | "open-pr"
+  | "push"
+  | "fix-red"
+  | "do-brief"
+  | "comment"
+  | "slack"
+  | "sandbox";
 
 export type PolicyRule = {
   action: BotAction | "*";
@@ -41,9 +49,19 @@ export type BotPolicy = {
   source: "default" | "file" | "broken";
 };
 
-export type Decision = { ok: true } | { ok: false; rule: string };
+export type Decision = { ok: true; rule: string } | { ok: false; rule: string };
 
-const ACTIONS = new Set<string>(["reply", "open-pr", "push", "fix-red", "do-brief", "*"]);
+const ACTIONS = new Set<string>([
+  "reply",
+  "open-pr",
+  "push",
+  "fix-red",
+  "do-brief",
+  "comment",
+  "slack",
+  "sandbox",
+  "*",
+]);
 const INITIATORS = new Set<string>(["person", "tick", "schedule", "always-allow", "*"]);
 const MAX_RULES = 40;
 const MAX_WHY = 300;
@@ -94,6 +112,9 @@ export function defaultPolicy(): BotPolicy {
       rule("push", "person", "A person's comment may push to a pull request."),
       rule("fix-red", "always-allow", "always-allow: red may fix a red run, as a new pull request."),
       rule("do-brief", "always-allow", "always-allow: brief may do the daily brief's first idea."),
+      rule("comment", "*", "A comment on the pull request is allowed."),
+      rule("slack", "*", "A Slack message is allowed."),
+      rule("sandbox", "*", "A sandbox run is allowed."),
     ],
     error: null,
     source: "default",
@@ -191,8 +212,9 @@ export function decide(policy: BotPolicy, action: BotAction, initiator: Initiato
   if (policy.error && action !== "reply") return { ok: false, rule: policy.error };
   const denied = policy.deny.find((r) => matches(r, action, initiator));
   if (denied) return { ok: false, rule: denied.why };
-  if (policy.allow.some((r) => matches(r, action, initiator))) return { ok: true };
-  if (action === "reply") return { ok: true };
+  const allowed = policy.allow.find((r) => matches(r, action, initiator));
+  if (allowed) return { ok: true, rule: allowed.why };
+  if (action === "reply") return { ok: true, rule: "A reply is always allowed." };
   return { ok: false, rule: `No rule allows ${action} by ${initiator}.` };
 }
 
@@ -210,4 +232,24 @@ export function initiatorOf(
   if (via === "tick") return "tick";
   if (via === "schedule") return "schedule";
   return "person";
+}
+
+/** The rules in the order they are read: every deny, then every allow. */
+export function policyLines(
+  policy: BotPolicy,
+): Array<{ effect: "deny" | "allow"; action: string; initiator: string; why: string }> {
+  return [
+    ...policy.deny.map((r) => ({
+      effect: "deny" as const,
+      action: r.action,
+      initiator: r.initiator,
+      why: r.why,
+    })),
+    ...policy.allow.map((r) => ({
+      effect: "allow" as const,
+      action: r.action,
+      initiator: r.initiator,
+      why: r.why,
+    })),
+  ];
 }

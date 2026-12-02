@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Code2, FolderTree, Keyboard, LogOut, Menu, Search, Settings, Sparkles } from "lucide-react";
+import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
-import { ApertureMark } from "./logo";
 import { FileTree } from "./file-tree";
 import { EditorColumn } from "./editor-column";
 import { StatusBar } from "./status-bar";
@@ -20,13 +18,9 @@ import { SummonButton } from "@/components/bot/summon";
 import { useOpenSidebar } from "@/components/app/sidebar-context";
 import { PreviewToggle } from "./tab-bar";
 import { LayoutMenu, PanelToggles } from "./layout-controls";
-import { AuthSlot } from "@/components/site/auth-slot";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { getAiStatus } from "@/lib/agent/api";
-import { authEnabled, signOut } from "@/lib/auth/client";
-import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAccount, modelCaption } from "@/lib/billing/use-account";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
@@ -68,98 +62,6 @@ function useIsDesktop() {
   );
 }
 
-function MobileAccount() {
-  // Server-rendered: the hydrated state, or the server's "Sign in" and the browser's
-  // signed-in menu differ on first render (a hydration mismatch). As AuthSlot does.
-  const { user, isPending } = useCurrentUserState();
-  const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
-  const [open, setOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    window.addEventListener("mousedown", onPointer);
-    return () => window.removeEventListener("mousedown", onPointer);
-  }, [open]);
-
-  if (isPending) return <div className="size-8 animate-pulse rounded-full bg-elevated" aria-hidden />;
-
-  if (!user) {
-    return (
-      <Link
-        to="/login"
-        search={{ next: "/app" }}
-        className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 px-2.5 text-xs")}
-      >
-        Sign in
-      </Link>
-    );
-  }
-
-  const label = user.displayName ?? user.primaryEmail ?? "Account";
-
-  return (
-    <div ref={rootRef} className="relative">
-      <button
-      type="button"
-      aria-label="Account"
-      aria-expanded={open}
-      className="rounded-full pointer-coarse:grid pointer-coarse:size-11 pointer-coarse:place-items-center"
-      onClick={() => setOpen((v) => !v)}
-    >
-        {user.profileImageUrl ? (
-          <img src={user.profileImageUrl} alt="" className="size-8 rounded-full object-cover" />
-        ) : (
-          <span className="grid size-8 place-items-center rounded-full bg-elevated text-xs font-medium">{label.charAt(0)}</span>
-        )}
-      </button>
-      {open && (
-        <div className="absolute right-0 top-10 z-40 w-56 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]">
-          <p className="truncate px-3 py-2 text-sm font-medium text-fg">{label}</p>
-          <Link
-            to="/settings"
-            search={{ tab: "models" }}
-            className="flex h-11 items-center gap-2 px-3 text-sm text-fg hover:bg-bg"
-            onClick={() => setOpen(false)}
-          >
-            <Settings className="size-4 text-subtle" />
-            Settings
-          </Link>
-          <button
-            type="button"
-            className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg"
-            onClick={() => {
-              setOpen(false);
-              setHelpOpen(true);
-            }}
-          >
-            <Keyboard className="size-4 text-subtle" />
-            How this works
-          </button>
-          {authEnabled && (
-            <button
-              type="button"
-              disabled={signingOut}
-              className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg disabled:opacity-50"
-              onClick={() => {
-                setSigningOut(true);
-                void signOut().catch(() => setSigningOut(false));
-              }}
-            >
-              <LogOut className="size-4 text-subtle" />
-              {signingOut ? "Signing out…" : "Sign out"}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function TitleBar() {
   const name = useWorkspace((s) => s.name);
   const running = useWorkspace((s) => s.agentRunning);
@@ -185,10 +87,7 @@ function TitleBar() {
             <Menu className="size-4" aria-hidden />
           </button>
         )}
-        <Link to="/" className="grid size-6 shrink-0 place-items-center text-fg pointer-coarse:size-11" aria-label="Aperture home">
-          <ApertureMark className="size-3.5" />
-        </Link>
-        <span className="hidden min-w-0 truncate text-[12px] font-medium text-muted md:block">{name}</span>
+        <span className="min-w-0 truncate text-[12px] font-medium text-muted">{name}</span>
         {status && (
           <span
             className={cn(
@@ -221,31 +120,17 @@ function TitleBar() {
         <div className="hidden items-center gap-1 md:flex">
           <PanelToggles mod={modKey} />
           <LayoutMenu />
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-          <Link
-            to="/settings"
-            search={{ tab: "models" }}
-            aria-label="Model settings"
-            title="Settings"
-            className="grid size-7 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"
-          >
-            <Settings className="size-4" strokeWidth={1.6} />
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-7 text-subtle"
-            aria-label="How this editor works"
-            title={`Shortcuts (${modKey}/)`}
-            onClick={() => setHelpOpen(true)}
-          >
-            <Keyboard className="size-4" strokeWidth={1.6} />
-          </Button>
-          <AuthSlot compact />
         </div>
-        <div className="md:hidden">
-          <MobileAccount />
-        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="size-7 text-subtle"
+          aria-label="How this editor works"
+          title={`Shortcuts (${modKey}/)`}
+          onClick={() => setHelpOpen(true)}
+        >
+          <Keyboard className="size-4" strokeWidth={1.6} />
+        </Button>
       </div>
     </div>
   );

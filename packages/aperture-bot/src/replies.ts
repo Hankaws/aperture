@@ -425,12 +425,25 @@ export function notPullReply(ctx: Asked, what: "check" | "review" = "check"): st
 }
 
 /** A write `.aperture/bot.json` refused. The rule is the sentence the Bot page shows. */
-export function refusedReply(ctx: Asked, rule: string): string {
+export function decisionLine(action: string, initiator: string, rule: string, sha: string): string {
+  const short = sha.length > 12 ? sha.slice(0, 7) : sha || "unknown";
+  return `Decision: \`${quiet(action)}\` by ${quiet(initiator)}. ${quiet(rule)} Commit \`${short}\`.`;
+}
+
+export function refusedReply(
+  ctx: Asked,
+  rule: string,
+  decision?: { action: string; initiator: string; sha: string },
+): string {
+  const line = decision
+    ? decisionLine(decision.action, decision.initiator, rule, decision.sha)
+    : null;
   return join(
     [
       "Aperture Bot changed nothing. The repository's bot rules refused this:",
       "",
       `> ${quiet(rule)}`,
+      ...(line ? ["", line] : []),
     ],
     [
       summaryMarker({

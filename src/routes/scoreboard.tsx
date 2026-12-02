@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { PageFrame } from "@/components/app/app-shell";
 import { AgentScoreboardPage } from "@/components/site/agent-scoreboard-page";
 
 /** How agents' pull requests held up across well-known open-source projects: a dated snapshot (`npm run scoreboard`). */
@@ -12,12 +11,10 @@ export const Route = createFileRoute("/scoreboard")({
 
 function ScoreboardPage() {
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
+    <PageFrame>
       <main className="px-4 py-12 sm:px-6">
         <AgentScoreboardPage />
       </main>
-      <SiteFooter />
-    </div>
+    </PageFrame>
   );
 }

@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
 import { pageHead } from "@/lib/page-head";
+import { PageFrame } from "@/components/app/app-shell";
 import { ACTION_USES } from "../../packages/agent-check/src/run-example.ts";
 
 export const Route = createFileRoute("/docs")({
@@ -16,8 +15,7 @@ APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev`;
 
 function DocsPage() {
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
+    <PageFrame>
       <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Docs</p>
         <h1 className="mt-4 text-4xl font-medium tracking-tight text-balance sm:text-5xl">
@@ -108,7 +106,6 @@ function DocsPage() {
           </li>
         </ul>
       </main>
-      <SiteFooter />
-    </div>
+    </PageFrame>
   );
 }

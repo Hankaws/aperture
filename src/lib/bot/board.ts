@@ -141,6 +141,31 @@ export function boardOf(
 /** What the dot on the sidebar's Bots says: how many are working, how many need you. */
 export type Pulse = { working: number; needs: number };
 
+/** One thing the sidebar lists under Needs you. `href` is a site path or a GitHub URL. */
+export type NeedRow = { id: string; title: string; line: string; href: string };
+
+/**
+ * Pull requests waiting for review, and runs a rule refused. The editor's own
+ * runs under Review are added by the sidebar; they are not in this feed.
+ */
+export function needRows(items: Activity[], pulls: WaitingPull[], now: number): NeedRow[] {
+  const board = boardOf(items, pulls, now, 8);
+  const waiting = board.needs
+    .filter((card) => card.line.startsWith("Review pull request"))
+    .map((card) => ({ id: `pr:${card.id}`, title: card.title, line: card.line, href: card.url }));
+  const refused = items
+    .filter((item) => item.kind === "declined" && item.rule)
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 6)
+    .map((item) => ({
+      id: `no:${item.id}`,
+      title: item.title ?? item.task,
+      line: `Refused: ${item.rule}`,
+      href: item.url,
+    }));
+  return [...waiting, ...refused].slice(0, 8);
+}
+
 export function pulseOf(items: Activity[], pulls: WaitingPull[], now: number): Pulse {
   const board = boardOf(items, pulls, now, Number.POSITIVE_INFINITY);
   return { working: board.working.length, needs: board.needs.length };

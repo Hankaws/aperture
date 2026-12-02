@@ -25,7 +25,7 @@ import { chatKey, clearSavedChat, lastLineOf, loadChat, type Entry } from "@/lib
 import { MASCOT_COLORS, mascotFor, suggestName, type Mascot, type MascotMood } from "@/lib/bot/mascot";
 import { activityFrom, statusOf, type BotStatus } from "@/lib/bot/activity";
 import { listBots, saveBotChat } from "@/lib/bot/team.api";
-import { pulseOf } from "@/lib/bot/board";
+import { needRows, pulseOf } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { BotDashboard } from "./bot-dashboard";
 import { modelChoices, type ModelChoice } from "@/lib/bot/team-models";
@@ -48,6 +48,7 @@ import { SkillsPanel } from "./skills-panel";
 import { MascotAvatar } from "./mascot";
 import { NextUpPanel } from "./next-up";
 import { ModelPicker } from "./model-picker";
+import { BotRules } from "./bot-rules";
 import { useRepoBot } from "./use-repo-bot";
 import { useLocalBot } from "./use-my-bot";
 import { useTeamActivity } from "./use-team-activity";
@@ -113,7 +114,11 @@ export function BotTeam() {
   const team = useTeamActivity(repoKey);
   // What they are up to feeds the dot on the sidebar's Bots, on every page.
   useEffect(() => {
-    if (team.loaded) usePulse.getState().set(pulseOf(team.items, team.pulls, team.now));
+    if (team.loaded)
+      usePulse.getState().set(
+        pulseOf(team.items, team.pulls, team.now),
+        needRows(team.items, team.pulls, team.now),
+      );
   }, [team.loaded, team.items, team.pulls, team.now]);
   const [dismissed, setDismissed] = useDismissedIdeas();
   const waiting = useMemo(() => {
@@ -727,6 +732,7 @@ function BotRoom({
               mood={mood}
               lead={lead}
               actions={actions}
+              notice={<BotRules repo={bot.repo} />}
               intro={bot.personality ? undefined : <FocusCard bot={bot} onSaved={onSaved} />}
               onSent={r.asked}
               onChange={onChat}

@@ -23,11 +23,13 @@ import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import type { ChatMeta } from "@/lib/bot/my-bot";
 import { cn } from "@/lib/utils";
-import { pulseLine } from "@/lib/bot/board";
+import { pulseLine, type NeedRow } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { useBotsPulse } from "@/components/bot/use-bots-pulse";
 import { DrawerContext } from "./sidebar-context";
 import { useModal } from "@/components/ui/use-modal";
+import { boardRuns } from "@/lib/workspace/board";
+import { useWorkspace } from "@/lib/workspace/store";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
 const FOLD_KEY = "aperture-sidebar-folded";
@@ -336,6 +338,7 @@ function Sidebar({
         </nav>
         <NewChat onNewChat={onNewChat} folded={folded} plain className="w-full" />
       </div>
+      <NeedsYou folded={folded} />
       <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-border">
         {!folded && (section ?? <RecentChats />)}
       </div>
@@ -371,6 +374,73 @@ function Sidebar({
         </div>
       </div>
     </>
+  );
+}
+
+/** Editor runs under Review, plus pull requests waiting and refused bot runs. */
+function NeedsYou({ folded }: { folded: boolean }) {
+  const remote = usePulse((s) => s.rows);
+  const messages = useWorkspace((s) => s.messages);
+  useEffect(() => {
+    useWorkspace.getState().hydrate();
+  }, []);
+  const editor: NeedRow[] = boardRuns(messages, null)
+    .filter((run) => run.stage === "review")
+    .slice(0, 4)
+    .map((run) => ({
+      id: `run:${run.id}`,
+      title: run.title,
+      line: "Review in the editor",
+      href: "/app",
+    }));
+  const rows = [...editor, ...remote].slice(0, 8);
+  if (rows.length === 0) return null;
+  if (folded) {
+    return (
+      <Link
+        to="/bot"
+        className="mx-auto mt-2 grid size-9 place-items-center rounded-lg text-sm font-medium text-warn hover:bg-elevated"
+        aria-label={`Needs you, ${rows.length}`}
+        title={`Needs you, ${rows.length}`}
+      >
+        {rows.length}
+      </Link>
+    );
+  }
+  return (
+    <div className="mt-3 min-h-0 px-2">
+      <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">
+        Needs you
+      </p>
+      <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+        {rows.map((row) => (
+          <li key={row.id}>
+            <NeedLink row={row} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NeedLink({ row }: { row: NeedRow }) {
+  const className = "block rounded-lg px-2.5 py-1 hover:bg-elevated";
+  const inner = (
+    <>
+      <span className="block truncate text-sm text-fg">{row.title}</span>
+      <span className="block truncate text-xs text-muted">{row.line}</span>
+    </>
+  );
+  if (row.href.startsWith("/"))
+    return (
+      <Link to="/app" className={className}>
+        {inner}
+      </Link>
+    );
+  return (
+    <a href={row.href} className={className}>
+      {inner}
+    </a>
   );
 }
 

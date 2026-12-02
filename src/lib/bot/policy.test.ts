@@ -15,7 +15,16 @@ import {
   type Initiator,
 } from "./policy.ts";
 
-const ACTIONS: BotAction[] = ["reply", "open-pr", "push", "fix-red", "do-brief"];
+const ACTIONS: BotAction[] = [
+  "reply",
+  "open-pr",
+  "push",
+  "fix-red",
+  "do-brief",
+  "comment",
+  "slack",
+  "sandbox",
+];
 const WHO: Initiator[] = ["person", "tick", "schedule", "always-allow"];
 
 function write(dir: string, path: string, text: string) {
@@ -36,7 +45,7 @@ test("deny is read before allow, and * matches every action or initiator", () =>
     ok: false,
     rule: "No pull requests from a comment.",
   });
-  assert.deepEqual(decide(policy, "push", "schedule"), { ok: true });
+  assert.deepEqual(decide(policy, "push", "schedule"), { ok: true, rule: "Anything else." });
   const starred = parseBotPolicy(
     JSON.stringify({
       deny: [{ action: "push", initiator: "*", why: "Nobody pushes." }],
@@ -115,6 +124,19 @@ test("the default lets a person push and anyone open a pull request, and nothing
   assert.equal(decide(policy, "fix-red", "person").ok, false);
   assert.equal(decide(policy, "fix-red", "tick").ok, false);
   assert.equal(decide(policy, "reply", "schedule").ok, true);
+  for (const who of WHO) {
+    assert.equal(decide(policy, "comment", who).ok, true);
+    assert.equal(decide(policy, "slack", who).ok, true);
+    assert.equal(decide(policy, "sandbox", who).ok, true);
+  }
+  const quiet = parseBotPolicy(
+    JSON.stringify({
+      deny: [{ action: "sandbox", initiator: "*", why: "No sandbox here." }],
+      allow: [{ action: "*", initiator: "*", why: "Anything else." }],
+    }),
+  );
+  assert.equal(decide(quiet, "sandbox", "person").ok, false);
+  assert.equal(decide(quiet, "slack", "schedule").ok, true);
 });
 
 test("this repository's bot.json is that default, so Aperture checks itself", () => {

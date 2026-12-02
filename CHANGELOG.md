@@ -14,7 +14,10 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **The editor uses the same sidebar as Bots and Chat.** Editor, Check a PR, Bots, Chat and New chat stay on the left, with recent chats under them, so opening the editor does not leave the rest of Aperture. It folds to icons, and that choice is the one already remembered. On a phone the editor's title bar opens the same menu ([#319](https://github.com/Hankaws/aperture/pull/319)).
+- **The editor uses the same sidebar as Bots and Chat.** Editor, Check a PR, Bots, Chat and New chat stay on the left, with recent chats under them, so opening the editor does not leave the rest of Aperture. It folds to icons, and that choice is the one already remembered. On a phone the editor's title bar opens the same menu ([#319](https://github.com/Hankaws/aperture/pull/319)). Signed in, Check a PR, the scoreboard, the proof and the docs use that sidebar too, and the editor's title bar no longer repeats the logo, Settings or the account.
+- **Needs you, in the sidebar.** One list: an editor run under Review, a bot pull request waiting, and a run a rule refused. Not a new page.
+- **A bot decision stays on the pull request.** An allow and a refusal both leave one line: the action, who started it (a person, a tick, a schedule, or always-allow), the rule, and the commit.
+- **Comment, Slack and the sandbox are rules too.** `.aperture/bot.json` can deny them. With no file they stay allowed, and the file is still read from the default branch before a pull request is checked out. The Bot page says what that file allows before a run.
 
 ### Fixed
 

@@ -47,7 +47,7 @@ import type { Model } from "./model.ts";
 import { check } from "../../agent-check/src/main.ts";
 import { summaryMarkdown } from "../../agent-check/src/report.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
-import { decide, initiatorOf, loadBotPolicy } from "../../../src/lib/bot/policy.ts";
+import { decide, initiatorOf, loadBotPolicy, type BotAction, type Initiator } from "../../../src/lib/bot/policy.ts";
 import { alreadySaid, bugCount, commentBody, fixTask, placeNotes } from "./review.ts";
 import { reviewChanges } from "./reviewer.ts";
 import {
@@ -71,6 +71,7 @@ import {
   lookReply,
   notDoneReply,
   notPullReply,
+  decisionLine,
   refusedReply,
   unsignedTickReply,
   pullBody,
@@ -402,8 +403,17 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     const gate = decide(policy, command.isPull ? "push" : "open-pr", "tick");
     if (!gate.ok) {
       log(`Aperture Bot: refused: ${gate.rule}`);
+      const who: Initiator = "tick";
+      const action: BotAction = command.isPull ? "push" : "open-pr";
       await gh
-        .comment(command.number, refusedReply(asked, gate.rule))
+        .comment(
+          command.number,
+          refusedReply(asked, gate.rule, {
+            action,
+            initiator: who,
+            sha: (env.GITHUB_SHA || "unknown").slice(0, 40),
+          }),
+        )
         .catch(() => undefined);
       setOutput(env, { outcome: "declined" });
       return 0;
@@ -428,10 +438,13 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     replied
       ? `${repoUrl}/issues/${command.number}#issuecomment-${(replied as { id: number }).id}`
       : `${repoUrl}/issues/${command.number}`;
-  /** `slack-webhook`: unasked work is told on Slack too (`slack.ts`). */
-  const toSlack = (text: string) =>
-    postToSlack(input(env, "slack-webhook"), text, deps.fetch ?? fetch, log);
-  const reply = async (body: string) => {
+  /** The decision line kept on later comments: action, who, the rule, the commit. */
+  let audit: string | null = null;
+  const shaOf = (head?: string) => (head || env.GITHUB_SHA || "unknown").slice(0, 40);
+  const whoNow = (): Initiator =>
+    initiatorOf(command.via, Boolean(command.idea) || command.via === "red");
+  const stamp = (body: string) => (audit ? `${body.trimEnd()}\n\n${audit}` : body);
+  const say = async (body: string) => {
     await edits;
     if (status === null) {
       const posted = await gh.comment(command.number, body);
@@ -441,19 +454,64 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       replied = { id: status, body };
     }
   };
+  /** `slack-webhook`: unasked work is told on Slack too, unless the repo denies it. */
+  const toSlack = (text: string) => {
+    const who = whoNow();
+    const gate = decide(policy, "slack", who);
+    if (!gate.ok) {
+      log(`Aperture Bot: refused: ${gate.rule}`);
+      return Promise.resolve();
+    }
+    return postToSlack(input(env, "slack-webhook"), text, deps.fetch ?? fetch, log);
+  };
+  const reply = async (body: string) => {
+    const who = whoNow();
+    const gate = decide(policy, "comment", who);
+    if (!gate.ok) {
+      log(`Aperture Bot: refused: ${gate.rule}`);
+      await say(
+        refusedReply(asked, gate.rule, { action: "comment", initiator: who, sha: shaOf() }),
+      );
+      return;
+    }
+    await say(stamp(body));
+  };
+  const postRefusal = async (action: BotAction, who: Initiator, rule: string, sha: string) => {
+    log(`Aperture Bot: refused: ${rule}`);
+    await gh
+      .comment(command.number, refusedReply(asked, rule, { action, initiator: who, sha }))
+      .catch(() => undefined);
+  };
+  /** Commenting is denied: say so once and do not start the work that only a comment would show. */
+  const stopForComment = async (): Promise<boolean> => {
+    const who = whoNow();
+    const gate = decide(policy, "comment", who);
+    if (gate.ok) return false;
+    await postRefusal("comment", who, gate.rule, shaOf());
+    setOutput(env, { outcome: "declined" });
+    return true;
+  };
   const report = (progress: BotProgress): Promise<void> => {
     if (status === null) return Promise.resolve();
     const id = status;
     edits = edits
-      .then(() => gh.editComment(id, workingReply(progress, asked)))
+      .then(() => gh.editComment(id, stamp(workingReply(progress, asked))))
       .catch(() => undefined);
     return edits;
   };
 
-  const sandboxFor = async () =>
-    deps.sandbox !== undefined
+  const sandboxFor = async () => {
+    const who = whoNow();
+    const gate = decide(policy, "sandbox", who);
+    if (!gate.ok) {
+      log(`Aperture Bot: refused: ${gate.rule}`);
+      audit = decisionLine("sandbox", who, gate.rule, shaOf());
+      return null;
+    }
+    return deps.sandbox !== undefined
       ? deps.sandbox
       : await prepareDocker(input(env, "sandbox-image") ?? DEFAULT_IMAGE, log);
+  };
 
   /**
    * Agent Check on the pull request's head, against its base: the report is
@@ -461,6 +519,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
    * one, not one per push.
    */
   const checkPull = async (): Promise<number> => {
+    if (await stopForComment()) return 0;
     if (!command.isPull) {
       await gh.comment(command.number, notPullReply(asked));
       setOutput(env, { outcome: "declined" });
@@ -816,7 +875,17 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     const fresh = placed.filter((note) => !alreadySaid(note, said));
     let url: string | null = null;
     if (fresh.length > 0) {
-      try {
+      const who = whoNow();
+      const commentGate = decide(policy, "comment", who);
+      if (!commentGate.ok) {
+        log(`Aperture Bot: refused: ${commentGate.rule}`);
+        unplaced = [
+          ...unplaced,
+          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
+        ];
+        placed = placed.filter((n) => !fresh.includes(n));
+      } else {
+        try {
         url =
           (
             await gh.createReview(command.number, {
@@ -838,6 +907,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
           ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
         ];
         placed = placed.filter((n) => !fresh.includes(n));
+      }
       }
     }
     const next = [...new Set([...placed.map(fixTask), ...unplaced.map(fixTask)])].slice(
@@ -889,7 +959,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       }
       const briefGate = decide(policy, "do-brief", "always-allow");
       if (!briefGate.ok) {
-        log(`Aperture Bot: refused: ${briefGate.rule}`);
+        await postRefusal("do-brief", "always-allow", briefGate.rule, shaOf());
         return code;
       }
       const said = replied as { id: number; body: string } | null;
@@ -935,7 +1005,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       if (!fixing) return code;
       const redGate = decide(policy, "fix-red", "always-allow");
       if (!redGate.ok) {
-        log(`Aperture Bot: refused: ${redGate.rule}`);
+        await postRefusal("fix-red", "always-allow", redGate.rule, shaOf(command.red.sha));
         return code;
       }
       // Always allowed: the fix starts now, as if its box were ticked, and its box says so.
@@ -963,14 +1033,15 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     const initiator = initiatorOf(command.via, Boolean(command.idea) || command.via === "red");
     const gate = decide(policy, writing, initiator);
     if (!gate.ok) {
-      log(`Aperture Bot: refused: ${gate.rule}`);
-      await reply(refusedReply(asked, gate.rule));
+      await postRefusal(writing, initiator, gate.rule, shaOf(pull?.headSha));
       setOutput(env, { outcome: "declined" });
       return 0;
     }
+    audit = decisionLine(writing, initiator, gate.rule, shaOf(pull?.headSha));
+    if (await stopForComment()) return 0;
     const model = modelConfig(env);
     status = await gh
-      .comment(command.number, workingReply({ phase: "starting" }, asked))
+      .comment(command.number, stamp(workingReply({ phase: "starting" }, asked)))
       .then((posted) => {
         poster = posted.by;
         return Number.isSafeInteger(posted.id) ? posted.id : null;

@@ -167,6 +167,47 @@ async function findWorkflow(base: string, get: Get): Promise<BotSetup["workflow"
   return null;
 }
 
+/** `.aperture/bot.json` on the default branch, or the built-in rules when the file is absent. */
+export const botRules = createServerFn({ method: "POST" })
+  .validator(botRepoInput)
+  .middleware([authMiddleware])
+  .handler(async ({ data, context }) => {
+    const busy = overLimit("bot", context.userId);
+    if (busy) return { ok: false as const, error: busy };
+    const { accountToken, githubJson } = await github();
+    const token = await accountToken(context.userId);
+    if (!token) return { ok: false as const, error: "Connect GitHub first, in Settings." };
+    const base = repoBase(data.owner, data.repo);
+    if (!base) return { ok: false as const, error: "That repo name is not valid." };
+    const repo = await githubJson(base, token);
+    if (repo.status !== 200)
+      return { ok: false as const, error: "Repo not found, or the token cannot see it." };
+    const branch = String((repo.body as { default_branch?: string }).default_branch ?? "main");
+    const file = await githubJson(
+      `${base}/contents/.aperture/bot.json?ref=${encodeURIComponent(branch)}`,
+      token,
+    );
+    const { defaultPolicy, parseBotPolicy, policyLines } = await import("@/lib/bot/policy.ts");
+    if (file.status === 404) {
+      const policy = defaultPolicy();
+      return { ok: true as const, source: policy.source, branch, error: null, lines: policyLines(policy) };
+    }
+    if (file.status !== 200) return { ok: false as const, error: `GitHub returned ${file.status}.` };
+    const body = file.body as { content?: string };
+    const raw =
+      typeof body.content === "string"
+        ? Buffer.from(body.content.replace(/\n/g, ""), "base64").toString("utf8")
+        : "";
+    const policy = parseBotPolicy(raw);
+    return {
+      ok: true as const,
+      source: policy.source,
+      branch,
+      error: policy.error,
+      lines: policyLines(policy),
+    };
+  });
+
 export const botSetup = createServerFn({ method: "POST" })
   .validator(botRepoInput)
   .middleware([authMiddleware])

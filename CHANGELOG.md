@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.43.1 - 2026-12-02
+
 ### Fixed
 
 - **A release no longer gets a lockfile warning.** `npm version` writes the project's new version into `package-lock.json` as well as `package.json`, and Agent Check called that "package-lock.json moves with no dependency change in package.json" on every release pull request (Aperture's own #317 and #321 among them). An npm lockfile whose only change is the project's own version, matching `package.json`, is no longer worth a look. A lockfile that moves anything else, or whose version `package.json` does not share, still is ([#322](https://github.com/Hankaws/aperture/pull/322)).

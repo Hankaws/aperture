@@ -243,7 +243,7 @@ try {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
     // A first visit is the empty start, not the sample project. The sentence is what they can tap.
-    const seen = await page.getByText("Say what to change.", { exact: true }).evaluate((el) => {
+    const seen = await page.getByText("Say what to make.", { exact: true }).evaluate((el) => {
       const box = el.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
@@ -408,12 +408,12 @@ try {
     await page.goto(`${base}/check`, { waitUntil: "networkidle" });
     const first = page.locator("[data-example]").first();
     check(
-      (await first.getAttribute("data-example")) === "red" && /Copilot · 1 red/.test(await first.innerText()),
+      (await first.getAttribute("data-example")) === "red" && /Copilot got something wrong/.test(await first.innerText()),
       `the first example on /check is a labelled red catch (${(await first.innerText()).replace(/\s+/g, " ")})`,
     );
     check((await page.locator("[data-check-announce]").count()) === 1, "the check page has one live region for its verdict, there before any result");
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
-    await page.getByLabel("Pull request link to check").fill("https://github.com/acme/shop/pull/42/files");
+    await page.getByLabel("Link someone sent you").fill("https://github.com/acme/shop/pull/42/files");
     await page.locator("[data-hero-check]").getByRole("button", { name: "Check it" }).click();
     await page.waitForURL(/\/check\?pr=/, { timeout: 10_000 }).catch(() => {});
     check(new URL(page.url()).searchParams.get("pr") === "acme/shop/42", `the landing paste box opens the check for that link (${page.url()})`);

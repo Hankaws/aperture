@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cssIssues, htmlIssues, mergeEdits, needsTheRest, previewIssues, previewNotesForEdit } from "./preview-check.ts";
+import { cssIssues, filesForPreview, htmlIssues, mergeEdits, needsTheRest, previewIssues, previewNotesForEdit } from "./preview-check.ts";
 
 test("htmlIssues flags unclosed tags", () => {
   const issues = htmlIssues("<div><p>hi");
@@ -106,6 +106,37 @@ test("a page edit that fixes a broken page gets no notes", () => {
   assert.deepEqual(previewNotesForEdit(edit, files), []);
   // The edit, the files, and TypeScript's parser where it is loaded: no live-error parameter to pass stale errors through.
   assert.equal(previewNotesForEdit.length, 3, "no live-error parameter to pass stale errors through");
+});
+
+test("the live preview shows a staged page, and leaves the kept files when asked", () => {
+  const files = { "index.html": "<p>kept</p>", "src/app.ts": "export const n = 1;\n" };
+  const page = {
+    id: "1",
+    path: "index.html",
+    oldText: files["index.html"]!,
+    newText: "<p>staged</p>",
+    description: "rewrite",
+    status: "pending" as const,
+  };
+  const code = {
+    id: "2",
+    path: "src/app.ts",
+    oldText: files["src/app.ts"]!,
+    newText: "export const n = 2;\n",
+    description: "count",
+    status: "pending" as const,
+  };
+  const staged = filesForPreview(files, [page, code], true);
+  assert.equal(staged.staged, true);
+  assert.equal(staged.canStage, true);
+  assert.equal(staged.files["index.html"], "<p>staged</p>");
+  assert.equal(staged.files["src/app.ts"], files["src/app.ts"]);
+  const kept = filesForPreview(files, [page], false);
+  assert.equal(kept.staged, false);
+  assert.equal(kept.canStage, true);
+  assert.equal(kept.files["index.html"], "<p>kept</p>");
+  assert.equal(filesForPreview(files, [code], true).canStage, false);
+  assert.equal(filesForPreview(files, [{ ...page, status: "applied" }], true).canStage, false);
 });
 
 test("a removed file leaves the staged project, and is not checked as an empty file", () => {

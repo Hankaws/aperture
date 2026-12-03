@@ -34,6 +34,8 @@ import {
   previewMarkupKey,
   type DesignCapture,
 } from "@/lib/workspace/design-mode";
+import { editsUnderCheck } from "@/lib/workspace/edits";
+import { filesForPreview } from "@/lib/workspace/preview-check";
 
 function DockButton({
   active,
@@ -154,12 +156,19 @@ function TabButton({
 
 export function DesignPane() {
   const files = useWorkspace((s) => s.files);
+  const messages = useWorkspace((s) => s.messages);
+  const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const activePath = useWorkspace((s) => s.activePath);
   const captures = useIdeUi((s) => s.captures);
   const addCapture = useIdeUi((s) => s.addCapture);
   const updateCapture = useIdeUi((s) => s.updateCapture);
   const removeCapture = useIdeUi((s) => s.removeCapture);
-  const pages = useMemo(() => htmlFiles(files), [files]);
+  const [seeStaged, setSeeStaged] = useState(true);
+  const pending = useMemo(() => editsUnderCheck(messages, activeCopyId), [messages, activeCopyId]);
+  const shown = useMemo(() => filesForPreview(files, pending, seeStaged), [files, pending, seeStaged]);
+  const shownFiles = useRef(shown.files);
+  shownFiles.current = shown.files;
+  const pages = useMemo(() => htmlFiles(shown.files), [shown.files]);
   const [entry, setEntry] = useState<string | null>(() => pickHtmlEntry(files, activePath));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -181,7 +190,7 @@ export function DesignPane() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<Viewport>("full");
   const srcdoc =
-    entry && files[entry] !== undefined ? assembleHtmlPreview(files, entry, { runScripts }) : "";
+    entry && shown.files[entry] !== undefined ? assembleHtmlPreview(shown.files, entry, { runScripts }) : "";
   // The stylesheets the page links, in order: what the inspector and theme panel edit.
   const pageCss = useMemo(() => Object.keys(cssFromPreview(srcdoc)), [srcdoc]);
   const selected =
@@ -189,9 +198,9 @@ export function DesignPane() {
   const frameWidth = VIEWPORTS.find((v) => v.id === viewport)!.width;
 
   useEffect(() => {
-    const next = pickHtmlEntry(files, activePath);
-    setEntry((prev) => (prev && files[prev] !== undefined ? prev : next));
-  }, [files, activePath]);
+    const next = pickHtmlEntry(shown.files, activePath);
+    setEntry((prev) => (prev && shown.files[prev] !== undefined ? prev : next));
+  }, [shown.files, activePath]);
 
   useEffect(() => {
     const iframe = frameRef.current;
@@ -264,7 +273,7 @@ export function DesignPane() {
         neighborhood: data.payload.neighborhood ?? "",
         id,
         path: entry,
-        source: guessSource(useWorkspace.getState().files, data.payload.selector),
+        source: guessSource(shownFiles.current, data.payload.selector),
         note: "",
       });
       setSelectedId(id);
@@ -321,6 +330,26 @@ export function DesignPane() {
           ))}
         </select>
       )}
+      {shown.canStage && (
+        <button
+          type="button"
+          aria-pressed={shown.staged}
+          title={
+            shown.staged
+              ? "Showing the change, not the kept files. Click to show what is kept."
+              : "Show the change that is not kept yet."
+          }
+          onClick={() => setSeeStaged((on) => !on)}
+          className={cn(
+            "h-6 shrink-0 rounded-md border px-2 text-[11px] font-medium transition-colors",
+            shown.staged
+              ? "border-accent/40 bg-accent/10 text-accent"
+              : "border-border bg-bg text-subtle hover:text-fg",
+          )}
+        >
+          {shown.staged ? "Staged" : "Kept"}
+        </button>
+      )}
       {pulse && <span className="shrink-0 text-[11px] text-ok">Hot reload · {pulse}</span>}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {pages.length > 0 && (
@@ -376,7 +405,7 @@ export function DesignPane() {
             <MousePointer2 className="mx-auto size-6 text-accent" />
             <p className="mt-3 text-sm font-medium text-fg">Design Mode</p>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-              Add an HTML page to preview it here.
+              {shown.staged ? "This change removes the page." : "Add an HTML page to preview it here."}
             </p>
           </div>
         </div>
@@ -498,7 +527,12 @@ export function DesignPane() {
                 </Button>
               )}
             </div>
-            {tab === "style" && (
+            {tab === "style" && shown.staged && (
+              <p className="p-3 text-[13px] leading-relaxed text-muted">
+                This is the change, not the kept files. Show the kept files to edit styles here.
+              </p>
+            )}
+            {tab === "style" && !shown.staged && (
               <div className="aperture-scroll @container min-h-0 flex-1 overflow-y-auto p-3">
                 {selected ? (
                   <>
@@ -518,7 +552,12 @@ export function DesignPane() {
                 )}
               </div>
             )}
-            {tab === "theme" && (
+            {tab === "theme" && shown.staged && (
+              <p className="p-3 text-[13px] leading-relaxed text-muted">
+                This is the change, not the kept files. Show the kept files to edit the theme here.
+              </p>
+            )}
+            {tab === "theme" && !shown.staged && (
               <div className="aperture-scroll @container min-h-0 flex-1 overflow-y-auto p-3">
                 <ThemePanel pageCss={pageCss} />
               </div>

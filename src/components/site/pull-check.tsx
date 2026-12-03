@@ -445,10 +445,6 @@ function AddAgentCheck({
           <Link to="/settings" search={{ tab: "plan" }} className={cn(buttonVariants({ size: "sm" }))}>
             Connect GitHub
           </Link>
-        ) : mode === "send" || !branch ? (
-          <Button type="button" size="sm" onClick={() => void copyComment()}>
-            {copied ? "Copied" : "Send this to the person who can"}
-          </Button>
         ) : (
           <Button type="button" size="sm" disabled={busy} onClick={() => void open()}>
             {busy && <Loader2 className="size-4 animate-spin" />}

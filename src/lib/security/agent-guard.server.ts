@@ -195,6 +195,8 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     unattended: input.unattended === true ? true : undefined,
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
     skillsInRun: skillPaths(input.skillsInRun),
+    // Scripts a card already allowed, and the hosts that card named. A new host is not covered.
+    approvedScripts: parseApprovedScripts(input.approvedScripts),
   };
 }
 
@@ -227,6 +229,30 @@ function parseSpot(raw: unknown): AgentInput["spot"] {
   const element = typeof rec.element === "string" ? rec.element.replace(/\s+/g, " ").trim().slice(0, 180) : "";
   if (!file && !line && !check && !element) return undefined;
   return { file: file || null, line: line || null, check: check || null, element: element || null };
+}
+
+function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
+  if (!Array.isArray(raw)) return undefined;
+  const out: NonNullable<AgentInput["approvedScripts"]> = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    if (typeof rec.script !== "string") continue;
+    const script = rec.script.trim().slice(0, 80);
+    if (!script || /\s/.test(script)) continue;
+    const hosts = Array.isArray(rec.hosts)
+      ? rec.hosts
+          .filter((host): host is string => typeof host === "string")
+          .map((host) => host.toLowerCase().slice(0, 253))
+          .filter((host) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host))
+          .slice(0, 8)
+      : [];
+    if (hosts.length === 0) continue;
+    if (out.some((kept) => kept.script === script)) continue;
+    out.push({ script, hosts });
+    if (out.length >= 8) break;
+  }
+  return out.length ? out : undefined;
 }
 
 function parseBrowserRuns(raw: unknown): AgentInput["browserRuns"] {

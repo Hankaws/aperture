@@ -148,15 +148,28 @@ export function validMessages(value: unknown): ChatMessage[] {
     const edits = Array.isArray(message.edits)
       ? message.edits.map(validEdit).filter((edit) => edit !== null)
       : undefined;
+    const sandboxApproval = validSandbox(message.sandboxApproval);
     out.push({
       ...message,
       content: message.content,
       edits,
       traces: Array.isArray(message.traces) ? message.traces : undefined,
       plan: Array.isArray(message.plan) ? message.plan : undefined,
+      sandboxApproval,
     });
   }
   return out.slice(-40);
+}
+
+function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandboxApproval"] {
+  if (!value || typeof value !== "object") return undefined;
+  const script = typeof value.script === "string" ? value.script.slice(0, 80) : "";
+  const body = typeof value.body === "string" ? value.body.slice(0, 500) : "";
+  const hosts = Array.isArray(value.hosts)
+    ? value.hosts.filter((host): host is string => typeof host === "string" && host.length > 0).slice(0, 8)
+    : [];
+  if (!script || !body || hosts.length === 0) return undefined;
+  return { script, body, hosts };
 }
 
 export function validCheckpoints(value: unknown): Checkpoint[] {

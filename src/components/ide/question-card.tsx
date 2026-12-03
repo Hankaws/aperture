@@ -1,6 +1,7 @@
 import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AgentQuestion } from "@/lib/agent/ask";
+import type { SandboxApproval } from "@/lib/workspace/types";
 
 /**
  * A question the agent stopped to ask (`ask_user`), under its reply. Each
@@ -50,6 +51,44 @@ export function QuestionCard({
           {options.length > 0 ? "Or type a different answer below." : "Type your answer below."}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * A package.json script that names a host outside the registries. Nothing
+ * runs until Run it; that is the approval the sandbox was waiting for.
+ */
+export function SandboxCard({
+  ask,
+  answerable,
+  onRun,
+}: {
+  ask: SandboxApproval;
+  answerable: boolean;
+  onRun: () => void;
+}) {
+  const hosts = Array.isArray(ask.hosts) ? ask.hosts : [];
+  return (
+    <div
+      className="mt-2 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2"
+      role="group"
+      aria-label="Approve a sandbox run"
+    >
+      <p className="text-xs font-medium text-warn">Needs approval</p>
+      <p className="mt-1 text-sm text-pretty text-fg">
+        <span className="font-mono text-xs">npm run {ask.script}</span> would reach{" "}
+        {hosts.join(", ") || "a host outside the package registries"}. Allowing it starts the run
+        and lets the sandbox reach {hosts.length === 1 ? "that host" : "those hosts"}.
+      </p>
+      {ask.body && (
+        <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-bg px-2 py-1.5 font-mono text-xs text-muted">
+          {ask.body}
+        </pre>
+      )}
+      <Button type="button" size="sm" className="mt-2" disabled={!answerable} onClick={onRun}>
+        Run it
+      </Button>
     </div>
   );
 }

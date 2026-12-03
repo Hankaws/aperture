@@ -23,16 +23,25 @@ import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import type { ChatMeta } from "@/lib/bot/my-bot";
 import { cn } from "@/lib/utils";
-import { pulseLine } from "@/lib/bot/board";
+import { pulseLine, type NeedRow } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { useBotsPulse } from "@/components/bot/use-bots-pulse";
 import { DrawerContext } from "./sidebar-context";
 import { useModal } from "@/components/ui/use-modal";
+import { RulePull } from "@/components/bot/bot-rules";
+import { boardRuns } from "@/lib/workspace/board";
+import { pendingForRun } from "@/lib/workspace/copies";
+import { listPendingEdits } from "@/lib/workspace/edits";
+import { useWorkspace } from "@/lib/workspace/store";
+import { useProjectFace } from "@/lib/workspace/use-project-face";
+import { useIdeUi } from "@/lib/ui-store";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
 const FOLD_KEY = "aperture-sidebar-folded";
 /** Chats the sidebar lists outside the chat page, after the pinned ones. */
 const RECENT = 12;
+/** Set when a Needs you row should open that bot's tasks. BotTeam reads it once. */
+const OPEN_REPO = "aperture-bot-open-repo";
 
 type NavItem = { to: "/app" | "/check" | "/bot" | "/chat"; label: string; icon: LucideIcon };
 // Checks first, as the site says: the editor that checks agent changes, then a pull request's check,
@@ -43,6 +52,14 @@ const NAV: NavItem[] = [
   { to: "/bot", label: "Bots", icon: Bot },
   { to: "/chat", label: "Chat", icon: MessageCircle },
 ];
+
+/** The bot page only keeps a repo search that matches this. */
+const BOT_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+function repoFromSearch(search: string): string | null {
+  const repo = new URLSearchParams(search.replace(/^\?/, "")).get("repo");
+  return repo && BOT_REPO.test(repo) ? repo : null;
+}
 
 /**
  * The app's frame when signed in, as Grok's: a sidebar down the left with a
@@ -78,6 +95,7 @@ export function AppShell({
   useBotsPulse(true);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.searchStr });
+  const face = useProjectFace();
 
   useEffect(() => {
     try {
@@ -90,6 +108,29 @@ export function AppShell({
   useEffect(() => setDrawer(false), [path, search]);
   // The phone's menu is a modal: focus goes in, stays in, leaves on Escape, and comes back to the menu button.
   const menu = useModal<HTMLElement>(() => setDrawer(false));
+  const applyRunId = useIdeUi((s) => s.applyRunId);
+  const checksReady = useIdeUi((s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false);
+  // A Needs you row that said Apply waits here until the checks for that run are clear.
+  useEffect(() => {
+    if (!applyRunId || !checksReady) return;
+    const ws = useWorkspace.getState();
+    const run = boardRuns(ws.messages, null).find((item) => item.id === applyRunId);
+    if (!run) {
+      useIdeUi.getState().setApplyRunId(null);
+      return;
+    }
+    if (run.copyId) ws.setActiveCopy(run.copyId);
+    const count = () => {
+      const live = useWorkspace.getState();
+      return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
+    };
+    const before = count();
+    useWorkspace.getState().applyAllPending();
+    if (count() < before) {
+      useIdeUi.getState().setApplyRunId(null);
+      useIdeUi.getState().setBoardOpen(false);
+    }
+  }, [applyRunId, checksReady]);
 
   const fold = (next: boolean) => {
     setFolded(next);
@@ -116,6 +157,8 @@ export function AppShell({
             onFold={() => fold(!folded)}
             section={section}
             onNewChat={onNewChat}
+            projectLabel={face.label}
+            projectRepo={face.repo}
           />
         </aside>
         {drawer && (
@@ -145,6 +188,8 @@ export function AppShell({
                       }
                     : undefined
                 }
+                projectLabel={face.label}
+                projectRepo={face.repo}
               />
             </aside>
           </div>
@@ -160,9 +205,9 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" className="flex min-h-6 items-center gap-2 text-sm font-medium">
-                <ApertureMark className="size-4" />
-                Aperture
+              <Link to="/app" className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                <ApertureMark className="size-4 shrink-0" />
+                <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
               <NewChat onNewChat={onNewChat} className="ml-auto size-10" icon />
             </div>
@@ -246,33 +291,48 @@ function Sidebar({
   onFold,
   section,
   onNewChat,
+  projectLabel,
+  projectRepo,
 }: {
   path: string;
   folded: boolean;
   onFold?: () => void;
   section?: ReactNode;
   onNewChat?: () => void;
+  projectLabel: string | null;
+  projectRepo: string | null;
 }) {
   const item =
     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors hover:bg-elevated hover:text-fg";
   const pulse = usePulse((s) => s.pulse);
   const pulseText = pulse ? pulseLine(pulse) : null;
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const urlRepo = repoFromSearch(searchStr);
+  const chatRepo = projectRepo && BOT_REPO.test(projectRepo) ? projectRepo : null;
+  const onProjectThread = chatRepo != null && path === "/bot" && urlRepo === chatRepo;
   return (
     <>
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center gap-2 px-3",
-          folded && "justify-center px-0",
+          "flex shrink-0 items-center gap-2 px-3",
+          folded ? "h-14 justify-center px-0" : "min-h-14 py-2",
         )}
       >
         {!folded && (
-          <Link
-            to="/app"
-            className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
-          >
-            <ApertureMark className="size-4 shrink-0" />
-            Aperture
-          </Link>
+          <div className="min-w-0 flex-1">
+            <Link
+              to="/app"
+              className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
+            >
+              <ApertureMark className="size-4 shrink-0" />
+              Aperture
+            </Link>
+            {projectLabel && (
+              <Link to="/app" className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg" title={projectLabel}>
+                {projectLabel}
+              </Link>
+            )}
+          </div>
         )}
         {onFold && (
           <button
@@ -293,24 +353,35 @@ function Sidebar({
         {/* The places lead, checks first; New chat is a row under them, not the sidebar's headline. */}
         <nav aria-label="Places" className="space-y-0.5">
           {NAV.map(({ to, label, icon: Icon }) => {
-            const on = path === to || path.startsWith(`${to}/`);
-            return (
-              <Link
-                key={to}
-                to={to}
-                className={cn(
-                  item,
-                  folded && "justify-center px-0",
-                  on ? "bg-elevated font-medium text-fg" : "text-muted",
-                )}
-                aria-current={on ? "page" : undefined}
-                aria-label={
-                  to === "/bot" && pulseText ? `${label}: ${pulseText}` : folded ? label : undefined
-                }
-                title={
-                  to === "/bot" && pulseText ? `${label}: ${pulseText}` : folded ? label : undefined
-                }
-              >
+            const on =
+              to === "/chat"
+                ? path === "/chat" || path.startsWith("/chat/") || onProjectThread
+                : to === "/bot"
+                  ? (path === "/bot" || path.startsWith("/bot/")) && !onProjectThread
+                  : path === to || path.startsWith(`${to}/`);
+            const named =
+              to === "/bot" && pulseText
+                ? `${label}: ${pulseText}`
+                : folded && to === "/app" && projectLabel
+                  ? `Editor, ${projectLabel}`
+                  : folded
+                    ? label
+                    : undefined;
+            const titled =
+              to === "/bot" && pulseText
+                ? `${label}: ${pulseText}`
+                : folded && to === "/app" && projectLabel
+                  ? projectLabel
+                  : folded
+                    ? label
+                    : undefined;
+            const className = cn(
+              item,
+              folded && "justify-center px-0",
+              on ? "bg-elevated font-medium text-fg" : "text-muted",
+            );
+            const body = (
+              <>
                 <span className="relative">
                   <Icon className="size-4 shrink-0" aria-hidden />
                   {/* Bots: amber when something needs you, a pulsing blue while one works. */}
@@ -330,12 +401,40 @@ function Sidebar({
                     {pulse.needs}
                   </span>
                 )}
+              </>
+            );
+            if (to === "/chat" && chatRepo) {
+              return (
+                <Link
+                  key={to}
+                  to="/bot"
+                  search={{ repo: chatRepo }}
+                  className={className}
+                  aria-current={on ? "page" : undefined}
+                  aria-label={named}
+                  title={titled}
+                >
+                  {body}
+                </Link>
+              );
+            }
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={className}
+                aria-current={on ? "page" : undefined}
+                aria-label={named}
+                title={titled}
+              >
+                {body}
               </Link>
             );
           })}
         </nav>
         <NewChat onNewChat={onNewChat} folded={folded} plain className="w-full" />
       </div>
+      <NeedsYou folded={folded} />
       <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-border">
         {!folded && (section ?? <RecentChats />)}
       </div>
@@ -371,6 +470,136 @@ function Sidebar({
         </div>
       </div>
     </>
+  );
+}
+
+/** Editor runs under Review, plus pull requests waiting and refused bot runs. */
+function NeedsYou({ folded }: { folded: boolean }) {
+  const remote = usePulse((s) => s.rows);
+  const messages = useWorkspace((s) => s.messages);
+  useEffect(() => {
+    useWorkspace.getState().hydrate();
+  }, []);
+  const editor: NeedRow[] = boardRuns(messages, null)
+    .filter((run) => run.stage === "review")
+    .slice(0, 4)
+    .map((run) => {
+      const pending = run.files.filter((file) => file.status === "pending").length;
+      const short = run.title.length > 48 ? `${run.title.slice(0, 47)}…` : run.title;
+      // Staged files are the next move. The click applies only once the checks are clear.
+      const apply = pending > 0;
+      return {
+        id: `run:${run.id}`,
+        title: run.title,
+        line: apply ? `Apply ${short}` : run.status,
+        href: "/app",
+        runId: run.id,
+        move: apply ? ("apply" as const) : ("open" as const),
+      };
+    });
+  const rows = [...editor, ...remote].slice(0, 8);
+  if (rows.length === 0) return null;
+  if (folded) {
+    return (
+      <Link
+        to="/bot"
+        className="mx-auto mt-2 grid size-9 place-items-center rounded-lg text-sm font-medium text-warn hover:bg-elevated"
+        aria-label={`Needs you, ${rows.length}`}
+        title={`Needs you, ${rows.length}`}
+      >
+        {rows.length}
+      </Link>
+    );
+  }
+  return (
+    <div className="mt-3 min-h-0 px-2">
+      <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">
+        Needs you
+      </p>
+      <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+        {rows.map((row) => (
+          <li key={row.id}>
+            <NeedLink row={row} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function pendingCount(): number {
+  const live = useWorkspace.getState();
+  return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
+}
+
+/** Opens the run or the bot the row names. A page link is not the thing. */
+function openNeed(row: NeedRow) {
+  if (row.repo) {
+    try {
+      sessionStorage.setItem(OPEN_REPO, row.repo);
+    } catch {
+      // Private windows: the Bot page opens on the last bot instead.
+    }
+    window.dispatchEvent(new CustomEvent("aperture-bot-open", { detail: row.repo }));
+  }
+  if (!row.runId) return;
+  const ws = useWorkspace.getState();
+  if (ws.messages.length === 0) ws.hydrate();
+  const run = boardRuns(useWorkspace.getState().messages, null).find((item) => item.id === row.runId);
+  if (!run) return;
+  if (run.copyId) ws.setActiveCopy(run.copyId);
+  const first = run.files.find((file) => file.status === "pending");
+  if (first) ws.openFile(first.path);
+  useIdeUi.getState().setBoardFocusId(run.id);
+  useIdeUi.getState().setBoardOpen(true);
+  useIdeUi.setState({ chatOpen: true });
+  if (row.move !== "apply") return;
+  const hint = useIdeUi.getState().checkHint;
+  if (hint?.state === "clear" && hint.settled !== false) {
+    const before = pendingCount();
+    useWorkspace.getState().applyAllPending();
+    if (pendingCount() < before) {
+      useIdeUi.getState().setBoardOpen(false);
+      useIdeUi.getState().setApplyRunId(null);
+      return;
+    }
+  }
+  useIdeUi.getState().setApplyRunId(run.id);
+}
+
+function NeedLink({ row }: { row: NeedRow }) {
+  const to = row.href === "/bot" ? "/bot" : "/app";
+  const label = (
+    <>
+      <span className="block truncate text-sm text-fg">{row.title}</span>
+      <span className="block truncate text-xs text-muted">{row.line}</span>
+    </>
+  );
+  return (
+    <div className="rounded-lg px-2.5 py-1 hover:bg-elevated">
+      {to === "/bot" ? (
+        <Link to="/bot" search={row.repo ? { repo: row.repo } : {}} className="block" onClick={() => openNeed(row)}>
+          {label}
+        </Link>
+      ) : (
+        <Link to="/app" className="block" onClick={() => openNeed(row)}>
+          {label}
+        </Link>
+      )}
+      {row.github && (
+        <a
+          href={row.github}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-0.5 block truncate text-[11px] text-subtle hover:text-fg"
+        >
+          On GitHub
+        </a>
+      )}
+      {row.repo && row.action && row.initiator && (
+        <RulePull repo={row.repo} action={row.action} initiator={row.initiator} />
+      )}
+    </div>
   );
 }
 

@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { PageFrame } from "@/components/app/app-shell";
 import { cn } from "@/lib/utils";
 import data from "@/lib/proof/results.json";
 import type { ProofResults } from "@/lib/proof/results";
@@ -37,8 +36,7 @@ function ProofPage() {
   const truePositives = results.ciPassingReds.filter((row) => row.verdict === "true-positive");
   const falsePositives = results.ciPassingReds.filter((row) => row.verdict === "false-positive");
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
+    <PageFrame>
       <main className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Proof</p>
         <h1 className="mt-4 text-4xl font-medium tracking-tight text-balance sm:text-5xl">
@@ -317,7 +315,6 @@ function ProofPage() {
           </table>
         </div>
       </main>
-      <SiteFooter />
-    </div>
+    </PageFrame>
   );
 }

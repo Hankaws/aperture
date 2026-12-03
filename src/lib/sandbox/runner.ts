@@ -29,6 +29,8 @@ export type RunRequest = {
   env: Record<string, string>;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Hosts this run may reach. Without `approved`, anything outside the registries refuses the run. */
+  network?: readonly string[];
   /** Set when a person approved a run that leaves the registry allowlist or carries a secret. */
   approved?: boolean;
 };

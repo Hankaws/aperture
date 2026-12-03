@@ -61,6 +61,8 @@ export type CreateSandbox = (params: {
   timeoutMs: number;
   env: Record<string, string>;
   signal?: AbortSignal;
+  /** What this sandbox may reach. The registry allowlist when a run was not approved. */
+  network?: readonly string[];
 }) => Promise<SandboxHandle>;
 
 /** The real thing: a one-shot sandbox that keeps no snapshot and reaches only package registries. */
@@ -68,6 +70,7 @@ async function createVercelSandbox(params: {
   timeoutMs: number;
   env: Record<string, string>;
   signal?: AbortSignal;
+  network?: readonly string[];
 }): Promise<SandboxHandle> {
   const mode = sandboxMode();
   if (!mode) throw new Error("No sandbox is configured for this deployment.");
@@ -78,7 +81,7 @@ async function createVercelSandbox(params: {
     resources: { vcpus: 2 },
     // A verify run is thrown away afterwards; a snapshot would only bill storage.
     persistent: false,
-    networkPolicy: { allow: SANDBOX_ALLOWED_DOMAINS },
+    networkPolicy: { allow: params.network?.length ? [...params.network] : [...SANDBOX_ALLOWED_DOMAINS] },
     env: params.env,
     tags: { app: "aperture", purpose: "verify" },
     signal: params.signal,
@@ -112,9 +115,10 @@ export class VercelSandboxRunner implements SandboxRunner {
   }
 
   async run(request: RunRequest): Promise<RunOutcome> {
+    const network = request.network?.length ? [...request.network] : [...SANDBOX_ALLOWED_DOMAINS];
     const gate = approvalForRun({
       env: request.env,
-      network: SANDBOX_ALLOWED_DOMAINS,
+      network,
       approved: request.approved,
     });
     if (!gate.ok) return { ok: false, error: gate.reason };
@@ -127,6 +131,7 @@ export class VercelSandboxRunner implements SandboxRunner {
         timeoutMs: request.timeoutMs + SETUP_MS,
         env: request.env,
         signal: request.signal,
+        network,
       });
       await sandbox.writeFiles(toSandboxFiles(request.files), { signal: request.signal });
 

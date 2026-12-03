@@ -70,6 +70,11 @@ export type BotSummary = {
    * nothing for that reason. The Bot page shows it.
    */
   rule?: string;
+  /**
+   * The decision that stayed after the visible line was edited away: what was
+   * asked, who started it, the commit, and whether it was allowed.
+   */
+  decision?: { action: string; initiator: string; sha: string; ok: boolean };
 };
 
 export type BotSkillCheck = {
@@ -123,7 +128,31 @@ function bounded(summary: BotSummary): BotSummary {
       status: c.status,
     })),
     rule: summary.rule?.trim() ? clip(summary.rule.trim(), LIMITS.text) : undefined,
+    decision: boundDecision(summary.decision),
   };
+}
+
+const DECISION_ACTIONS = new Set([
+  "reply",
+  "open-pr",
+  "push",
+  "fix-red",
+  "do-brief",
+  "comment",
+  "slack",
+  "sandbox",
+]);
+const DECISION_WHO = new Set(["person", "tick", "schedule", "always-allow"]);
+
+function boundDecision(
+  decision: BotSummary["decision"],
+): BotSummary["decision"] | undefined {
+  if (!decision) return undefined;
+  if (!DECISION_ACTIONS.has(decision.action) || !DECISION_WHO.has(decision.initiator)) return undefined;
+  if (typeof decision.ok !== "boolean") return undefined;
+  const sha = decision.sha.trim().slice(0, 40);
+  if (!/^[0-9a-f]{7,40}$|^unknown$/i.test(sha)) return undefined;
+  return { action: decision.action, initiator: decision.initiator, sha, ok: decision.ok };
 }
 
 /**
@@ -238,7 +267,18 @@ export function readSummary(body: string): BotSummary | null {
     if (checks.length) out.skillChecks = checks.slice(0, LIMITS.skills);
   }
   if (typeof r.rule === "string" && r.rule.trim()) out.rule = clip(r.rule.trim(), LIMITS.text);
+  const decision = boundDecision(readDecision(r.decision));
+  if (decision) out.decision = decision;
   return out;
+}
+
+function readDecision(value: unknown): BotSummary["decision"] | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const row = value as Record<string, unknown>;
+  if (typeof row.action !== "string" || typeof row.initiator !== "string" || typeof row.sha !== "string")
+    return undefined;
+  if (typeof row.ok !== "boolean") return undefined;
+  return { action: row.action, initiator: row.initiator, sha: row.sha, ok: row.ok };
 }
 
 function isGithubUrl(value: unknown): value is string {

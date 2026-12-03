@@ -107,6 +107,13 @@ export type VerifyReport = {
   skills?: SkillCheckResult[];
 };
 
+/** A package.json script that names a host outside the registries. The sandbox does not run it until this card is allowed. */
+export type SandboxApproval = {
+  script: string;
+  body: string;
+  hosts: string[];
+};
+
 export type ChatMessage = {
   id: string;
   role: ChatRole;
@@ -149,6 +156,8 @@ export type ChatMessage = {
   images?: AgentImage[];
   /** On a reply: the agent stopped to ask this, with answers to click (`agent/ask.ts`). */
   question?: AgentQuestion;
+  /** On a reply: `npm run` would leave the registries. It does not start until this card is allowed. */
+  sandboxApproval?: SandboxApproval;
   /** On a reply: skills from .aperture/skills it loaded, by path (`workspace/skills.ts`). */
   skills?: string[];
   /** On a run's last reply: the person said "Not now" to saving this repeated task as a skill (`skill-draft.ts`). */

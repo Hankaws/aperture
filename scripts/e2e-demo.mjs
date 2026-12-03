@@ -43,6 +43,20 @@ async function bodyText(page) {
   return page.locator("body").innerText();
 }
 
+/** The empty start is not the demo. Tests that drive harbor-api step into it first. */
+async function openDemo(page) {
+  const start = page.locator("[data-project-start]");
+  const code = page.locator(".cm-content").first();
+  await Promise.race([
+    start.waitFor({ state: "visible", timeout: 15_000 }),
+    code.waitFor({ state: "visible", timeout: 15_000 }),
+  ]).catch(() => {});
+  if (await start.isVisible().catch(() => false)) {
+    await page.getByRole("button", { name: "Try the demo" }).click();
+    await start.waitFor({ state: "hidden", timeout: 10_000 });
+  }
+}
+
 async function waitForText(page, pattern, ms) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -75,6 +89,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     const build = page.getByRole("button", { name: /Build it/ }).first();
     await build.waitFor({ timeout: 60_000 });
@@ -136,7 +151,8 @@ try {
       (await page.getByRole("button", { name: "store.md" }).count()) > 0 && /Followed rule/.test(await bodyText(page)),
       "the rule for src/store.ts is given to the agent and listed on the message",
     );
-    // The verdict first, and one Apply: the editor beside the diff offers a single button that writes the change.
+    // The verdict first, and one Apply. The empty Composer's button is that Apply;
+    // the copy beside the diff steps aside while it is showing.
     check(/Safe to apply: (all \d+ checks passed|the 1 check passed|nothing new fails \(\d+ passed, \d+ already failing\))/.test(await bodyText(page)), "the result opens with a verdict: Safe to apply, without counting an already-failing check against the change");
     const applyButtons = await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply now|Apply all|Apply)$/ }).all();
     let visibleApply = 0;
@@ -146,7 +162,7 @@ try {
       /Already failing before this change: [^\n]{80,}/.test(await page.locator('[data-check="tests"]').innerText()),
       "the amber explanation is shown in full on its row, not cut to one line",
     );
-    await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway)$/ }).first().click();
+    await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway|Apply)$/ }).first().click();
     const revert = page.getByRole("button", { name: "Revert" }).first();
     await revert.waitFor({ timeout: 15_000 });
     await revert.click();
@@ -163,6 +179,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     await page.locator(".cm-content").first().click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\nconst broken: string = 1;\n");
@@ -182,6 +199,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     await page.locator("textarea").last().fill("Fix the off-by-one in listTasks");
     await page.locator("textarea").last().press("Control+Shift+Enter");
     const tray = page.locator('[aria-label="Background runs"]');
@@ -224,13 +242,21 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
-    // On a first visit the guide comes after the suggestions: above them, it pushed them out of sight.
-    const seen = await page.getByText("Make listTasks return a number", { exact: true }).first().evaluate((el) => {
+    // A first visit is the empty start, not the sample project. The sentence is what they can tap.
+    const seen = await page.getByText("Say what to change.", { exact: true }).evaluate((el) => {
       const box = el.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
     });
-    check(seen, "on a phone's first visit the demo suggestions are on screen, not under the guide");
+    check(seen, "on a phone's first visit the empty start is on screen");
+    await openDemo(page);
+    // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
+    const suggestions = await page.getByText("Make listTasks return a number", { exact: true }).first().evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+    });
+    check(suggestions, "after Try the demo, the suggestions are on screen, not under the guide");
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });
@@ -264,6 +290,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();
@@ -325,8 +352,11 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     await page.keyboard.press("Control+p");
     await page.locator(".cmdk-item").first().waitFor({ timeout: 10_000 });
+    // The click that opened the demo can still be resting on a row. Hover is not a second selection.
+    await page.mouse.move(0, 0);
     const marked = await page.locator('.cmdk-item[data-selected="true"]').count();
     const painted = await page.locator(".cmdk-item").evaluateAll((items) => {
       const backgrounds = items.map((item) => getComputedStyle(item).backgroundColor);
@@ -451,6 +481,7 @@ try {
         check(failing.length === 0, `${path} in the ${theme} theme has no text under 4.5:1${got === theme || path === "/app" ? "" : ` (theme was ${got})`}${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
       }
       await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await openDemo(page);
       await page.getByText("Make listTasks return a number", { exact: true }).first().click();
       const build = page.locator("button:visible", { hasText: /^Build it$/ });
       await build.first().waitFor({ timeout: 60_000 });
@@ -490,6 +521,7 @@ try {
         check(failing.length === 0, `${path} ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
       }
       await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await openDemo(page);
       if (phone) await page.locator("button").filter({ hasText: /^Composer$/ }).last().click();
       await page.getByText("Make listTasks return a number", { exact: true }).first().click();
       const build = page.locator("button:visible", { hasText: /^Build it$/ });
@@ -512,6 +544,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
     const named = (el) => (el?.getAttribute("aria-label") || el?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
     for (const [label, opener, key] of [
       ["the file palette", 'button:has-text("Search harbor-api")', "Control+p"],

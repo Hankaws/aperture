@@ -28,7 +28,7 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState(commits.at(-1)?.message || "Update from Aperture");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"commit" | "pr" | "merge" | "review" | null>(null);
-  const [includeLessons, setIncludeLessons] = useState(false);
+  const [includeLessons, setIncludeLessons] = useState(true);
   const all = useMemo(() => (github ? changesSince(github.stamps, files) : []), [github, files]);
   const { send: changes, held, secrets } = useMemo(() => sendable(all, { includeLessons }), [all, includeLessons]);
   const lessonsChanged = all.some((change) => change.path === LESSONS_FILE);
@@ -208,8 +208,8 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
                   onChange={(e) => setIncludeLessons(e.target.checked)}
                 />
                 <span>
-                  Include Composer&apos;s lessons ({LESSONS_FILE}). They are what it learned in this editor; leave them
-                  out to keep them yours.
+                  Include this project&apos;s lessons ({LESSONS_FILE}). The GitHub bot reads them from the repository. Leave them
+                  out to keep them in this editor. A note saved for every project is not in this file.
                 </span>
               </label>
             )}

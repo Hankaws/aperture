@@ -14,7 +14,9 @@ import { effectiveDock } from "@/lib/layout-prefs";
 import { languageFromPath } from "@/lib/parser/language";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
+import { ProjectStart } from "./project-start";
 
 function CodeStage() {
   return (
@@ -102,6 +104,7 @@ function CodePreviewSplit({ code, preview, dock }: { code: ReactNode; preview: R
 }
 
 export function EditorColumn({ desktop }: { desktop: boolean }) {
+  const face = useProjectFace();
   const activePath = useWorkspace((s) => s.activePath);
   const body = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
   const previewOpen = useIdeUi((s) => s.designOpen);
@@ -109,6 +112,14 @@ export function EditorColumn({ desktop }: { desktop: boolean }) {
   const previewDock = useIdeUi((s) => s.previewDock);
   const markdown = Boolean(activePath && languageFromPath(activePath) === "markdown");
   const dock = effectiveDock(previewDock, { desktop, codePeek });
+
+  if (face.fresh) {
+    return (
+      <div className="ide-editor bg-bg" data-project-start>
+        <ProjectStart />
+      </div>
+    );
+  }
 
   return (
     <div className="ide-editor bg-bg" data-split={previewOpen ? "on" : "off"}>

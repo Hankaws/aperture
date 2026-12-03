@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { PageFrame } from "@/components/app/app-shell";
 import { PullCheck } from "@/components/site/pull-check";
 
 /** Check anyone's public pull request from its link; the address (`?pr=owner/repo/12`) is the result's link to share. */
@@ -15,8 +14,7 @@ export const Route = createFileRoute("/check")({
 function CheckPage() {
   const { pr } = Route.useSearch();
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
+    <PageFrame>
       <main className="px-4 py-12 sm:px-6">
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
@@ -35,7 +33,6 @@ function CheckPage() {
           <PullCheck pr={pr} />
         </div>
       </main>
-      <SiteFooter />
-    </div>
+    </PageFrame>
   );
 }

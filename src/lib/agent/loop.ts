@@ -33,6 +33,7 @@ import { parseLoader } from "./parse-host";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
+import { sandboxAsk } from "@/lib/sandbox/policy";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
   chooseVerifyScript,
@@ -278,6 +279,8 @@ export type LoopHost = {
     script: string,
     signal?: AbortSignal,
     maxMs?: number,
+    /** The person allowed this script to reach hosts named in its body. */
+    approved?: boolean,
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -342,6 +345,8 @@ export async function runLoop(
   const approved = input.approvedPlan?.length ? input.approvedPlan : [];
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
+  /** Set when a script names a host outside the registries and nobody has allowed that card. */
+  let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun: { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } } | undefined;
   /** The hosts the person linked to, the only ones `web_fetch` reads (`web.ts`), and the pages read so far. */
@@ -427,12 +432,34 @@ export async function runLoop(
     // account, and an unattributed run cannot be counted or capped.
     runScript: cfg.userId && host.runScript
       ? async (script: string) => {
+          const ask = sandboxAsk(ctx.files, script);
+          const granted =
+            !!ask &&
+            (input.approvedScripts ?? []).some(
+              (row) => row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
+            );
+          // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
+          if (ask && !granted) {
+            if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+            return {
+              text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
+              passed: false,
+              ran: false,
+            };
+          }
           const allowed = runAllowance(deadline);
           if (allowed === 0) {
             emit({ type: "status", text: `Could not run ${script}` });
             return { text: noTimeToRunText(script), passed: false, ran: false };
           }
-          const result = await host.runScript!(cfg.userId!, ctx.files, script, stepSignal, allowed ?? undefined);
+          const result = await host.runScript!(
+            cfg.userId!,
+            ctx.files,
+            script,
+            stepSignal,
+            allowed ?? undefined,
+            granted,
+          );
           emit({
             type: "status",
             text: !result.ran ? `Could not run ${script}` : result.passed ? `Ran ${script} · passed` : `Ran ${script} · failed`,
@@ -585,6 +612,7 @@ export async function runLoop(
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
       question?: AgentQuestion;
+      sandboxApproval?: { script: string; body: string; hosts: string[] };
     },
     steps: number,
   ): Promise<AgentResult> => {
@@ -868,15 +896,20 @@ export async function runLoop(
         }
       }
 
-      // It asked: the turn ends here, keeping what it staged, and the answer is the next message.
-      if (ctx.question) {
+      // It asked, or a script would leave the registries: the turn ends here. The card is the next move.
+      if (ctx.question || sandboxHold) {
+        const held = sandboxHold;
+        const approvalText = held
+          ? `Needs approval before \`npm run ${held.script}\` runs. It would reach ${held.hosts.join(", ")}, outside the package registries.`
+          : "";
         return await succeed(
           {
-            text: questionReply(completion.content, ctx.question),
+            text: ctx.question ? questionReply(completion.content, ctx.question) : approvalText,
             traces,
             edits: mergeEdits(ctx.edits),
             plan: ctx.plan,
-            question: ctx.question,
+            ...(ctx.question ? { question: ctx.question } : {}),
+            ...(held ? { sandboxApproval: held } : {}),
           },
           step + 1,
         );

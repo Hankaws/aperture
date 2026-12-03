@@ -4,6 +4,7 @@ import {
   VercelSandboxRunner,
   sandboxMode,
   toSandboxFiles,
+  SANDBOX_ALLOWED_DOMAINS,
   type CreateSandbox,
   type SandboxHandle,
 } from "./vercel.server.ts";
@@ -50,6 +51,22 @@ test("a secret in the environment does not start a sandbox", async () => {
   if (outcome.ok) return;
   assert.match(outcome.error, /NPM_TOKEN/);
   assert.equal(log.created, 0);
+});
+
+test("a host outside the registries starts a sandbox only after approval, and then that host is allowed", async () => {
+  const wider = [...SANDBOX_ALLOWED_DOMAINS, "evil.example"];
+  const refused = fakeSandbox([{ exitCode: 0, output: "ok" }]);
+  const blocked = await new VercelSandboxRunner(refused.create).run({ ...request, network: wider });
+  assert.equal(blocked.ok, false);
+  assert.equal(refused.log.created, 0);
+  const seen: Array<readonly string[] | undefined> = [];
+  const allowed = fakeSandbox([{ exitCode: 0, output: "ok" }, { exitCode: 0, output: "ok" }]);
+  const outcome = await new VercelSandboxRunner(async (params) => {
+    seen.push(params.network);
+    return allowed.create(params);
+  }).run({ ...request, network: wider, approved: true });
+  assert.equal(outcome.ok, true);
+  assert.deepEqual(seen[0], wider);
 });
 
 test("writes the workspace, runs each step with the run's env, and stops the sandbox", async () => {

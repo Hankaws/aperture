@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { pulseOf } from "@/lib/bot/board";
+import { needRows, pulseOf } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { listBots } from "@/lib/bot/team.api";
 import { botActivity } from "@/lib/github/bot";
@@ -21,13 +21,14 @@ export function useBotsPulse(on: boolean) {
       const bots = await listBots().catch(() => []);
       if (cancel) return;
       if (bots.length === 0) {
-        usePulse.getState().set({ working: 0, needs: 0 });
+        usePulse.getState().set({ working: 0, needs: 0 }, []);
         return;
       }
       const repos = [...new Set(bots.map((b) => b.repo))].slice(0, 15);
       const out = await botActivity({ data: { repos } }).catch(() => null);
       if (cancel || !out?.ok) return;
-      usePulse.getState().set(pulseOf(out.activity, out.pulls, Date.now()));
+      const now = Date.now();
+      usePulse.getState().set(pulseOf(out.activity, out.pulls, now), needRows(out.activity, out.pulls, now));
     })();
     return () => {
       cancel = true;

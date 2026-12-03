@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { languageLabel } from "@/lib/parser/language";
@@ -15,6 +16,7 @@ import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
 import { boardStage, isLive } from "@/lib/agent/background";
 
 export function StatusBar({ aiLabel }: { aiLabel: string }) {
+  const fresh = useProjectFace().fresh;
   const activePath = useWorkspace((s) => s.activePath);
   const indexing = useWorkspace((s) => s.indexing);
   const agentRunning = useWorkspace((s) => s.agentRunning);
@@ -73,9 +75,11 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           )}
           {task.detail && <span className="min-w-0 truncate text-subtle">{task.detail}</span>}
         </button>
-        <span className="hidden shrink-0 tabular-nums sm:inline">
-          {fileCount} {fileCount === 1 ? "file" : "files"}
-        </span>
+        {!fresh && (
+          <span className="hidden shrink-0 tabular-nums sm:inline">
+            {fileCount} {fileCount === 1 ? "file" : "files"}
+          </span>
+        )}
         {dirty > 0 && (
           <span className="hidden shrink-0 text-fg sm:inline" title="Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way.">
             {dirty} unsaved
@@ -126,9 +130,9 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
             {github.owner}/{github.repo}
           </button>
         )}
-        {line != null && <span className="hidden tabular-nums md:inline">Line {line}</span>}
-        {lang && <span className="hidden md:inline">{lang}</span>}
-        {typeErrors !== null && (
+        {line != null && !fresh && <span className="hidden tabular-nums md:inline">Line {line}</span>}
+        {lang && !fresh && <span className="hidden md:inline">{lang}</span>}
+        {typeErrors !== null && !fresh && (
           <button
             type="button"
             onClick={() => useIdeUi.getState().openProblems()}

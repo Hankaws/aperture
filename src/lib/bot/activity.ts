@@ -40,6 +40,8 @@ export type Activity = {
   detail: string | null;
   /** The rule that refused the run, when `kind` is `declined` for that reason. */
   rule?: string;
+  /** The hidden decision, so an allow or a refusal stays after the visible line is edited. */
+  decision?: { action: string; initiator: string; sha: string; ok: boolean };
 };
 
 function who(task: BotTask): string {
@@ -129,6 +131,10 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
               : kind === "error" || kind === "stopped"
                 ? (s?.error ?? checksLine(task))
                 : checksLine(task);
+    const verdict = s?.decision
+      ? `${s.decision.ok ? "Allowed" : "Refused"} ${s.decision.action} by ${s.decision.initiator} at ${s.decision.sha.slice(0, 7)}`
+      : null;
+    const shown = [detail, verdict].filter(Boolean).join(" · ") || null;
     out.push({
       ...base,
       id: `${repo}#${task.id}:${kind}`,
@@ -137,8 +143,9 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
       kind,
       url: s?.link?.url ?? task.replyUrl ?? task.askedUrl,
       pull: kind === "opened" ? pullNumber(s?.link?.url) : null,
-      detail,
+      detail: shown,
       ...(rule ? { rule } : {}),
+      ...(s?.decision ? { decision: s.decision } : {}),
     });
   }
   return out;

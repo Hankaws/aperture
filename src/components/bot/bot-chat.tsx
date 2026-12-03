@@ -121,6 +121,7 @@ export function BotChat({
   lead,
   actions,
   intro,
+  notice,
   onSent,
   onChange,
   onEditRule,
@@ -136,6 +137,8 @@ export function BotChat({
   lead: ReactNode;
   actions?: ReactNode;
   intro?: ReactNode;
+  /** Shown under the header on every visit, such as the repository's bot rules. */
+  notice?: ReactNode;
   onSent: () => void;
   /** The conversation changed: for the roster's last line. */
   onChange?: (entries: Entry[]) => void;
@@ -444,6 +447,7 @@ export function BotChat({
           {actions}
         </div>
       </div>
+      {notice}
 
       <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">

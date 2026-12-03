@@ -84,6 +84,28 @@ test("a run's skills and their checks read back, and only as skill files and pla
   assert.equal(none.skillChecks, undefined);
 });
 
+test("a decision keeps whether it was allowed, and drops one that does not say", () => {
+  const body = summaryMarker({
+    v: 1,
+    state: "clear",
+    asked: 1,
+    run: "https://github.com/acme/shop/actions/runs/1",
+    decision: { action: "push", initiator: "person", sha: "abcdef1", ok: true },
+  });
+  assert.deepEqual(readSummary(body)?.decision, {
+    action: "push",
+    initiator: "person",
+    sha: "abcdef1",
+    ok: true,
+  });
+  assert.equal(
+    readSummary(
+      `<!-- aperture-bot ${JSON.stringify({ v: 1, state: "declined", asked: 1, run: "", decision: { action: "push", initiator: "tick", sha: "abcdef1" } })} -->`,
+    )?.decision,
+    undefined,
+  );
+});
+
 test("a rule that refused a run reads back, clipped", () => {
   const body = summaryMarker({
     v: 1,

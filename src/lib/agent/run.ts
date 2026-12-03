@@ -293,6 +293,9 @@ export function agentPayload(
     refusals,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
+    ...(useIdeUi.getState().approvedScripts.length
+      ? { approvedScripts: useIdeUi.getState().approvedScripts }
+      : {}),
     userMove: formatUserMove({
       path: latest.selection?.path ?? latest.activePath,
       line: latest.selection?.fromLine ?? null,
@@ -563,6 +566,7 @@ export async function submitAgent(
           ...(event.mcpCalls?.length ? { mcpCalls: event.mcpCalls } : {}),
           ...(event.rules?.length ? { rules: event.rules } : {}),
           ...(event.question ? { question: event.question } : {}),
+          ...(event.sandboxApproval ? { sandboxApproval: event.sandboxApproval } : {}),
           ...(event.skills?.length ? { skills: event.skills } : {}),
         });
         const firstPending = edits.find((e) => e.status === "pending");

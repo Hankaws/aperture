@@ -76,6 +76,21 @@
       "action": "do-brief",
       "initiator": "always-allow",
       "why": "always-allow: brief may do the daily brief's first idea."
+    },
+    {
+      "action": "comment",
+      "initiator": "*",
+      "why": "A comment on the pull request is allowed."
+    },
+    {
+      "action": "slack",
+      "initiator": "*",
+      "why": "A Slack message is allowed."
+    },
+    {
+      "action": "sandbox",
+      "initiator": "*",
+      "why": "A sandbox run is allowed."
     }
   ]
 }

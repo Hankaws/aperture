@@ -1,0 +1,80 @@
+import { DEMO_WORKSPACE_NAME } from "./demo-repo.ts";
+
+/** Set once this browser leaves the empty start (demo, an example, or a real project). */
+export const PROJECT_STARTED_KEY = "aperture-project-started";
+export const PROJECT_STARTED_EVENT = "aperture-project-started";
+
+export type ProjectGithub = { owner: string; repo: string };
+
+export type ProjectFaceInput = {
+  name: string;
+  github: ProjectGithub | null;
+  messages: readonly unknown[];
+  commits: readonly unknown[];
+  /** True after Try the demo, an example, or opening a project. */
+  started: boolean;
+  /**
+   * True when the files still hash to the seeded demo.
+   * Callers hash only when `couldBeFreshDemo` is true, so a real repo is not hashed on every keystroke.
+   */
+  sameFiles: boolean;
+};
+
+/** What the sidebar and the editor say about the open project. */
+export type ProjectFace = {
+  /** The untouched demo, before anyone claims it. */
+  fresh: boolean;
+  /** Null while fresh. Otherwise owner/repo, or the workspace name. */
+  label: string | null;
+  /** owner/repo when Chat should open that bot. Null keeps personal chat. */
+  repo: string | null;
+};
+
+export function repoSlug(github: ProjectGithub | null): string | null {
+  if (!github) return null;
+  const owner = github.owner.trim();
+  const repo = github.repo.trim();
+  if (!owner || !repo) return null;
+  return `${owner}/${repo}`;
+}
+
+/** Cheap checks only. No file hash. */
+export function couldBeFreshDemo(input: Omit<ProjectFaceInput, "sameFiles">): boolean {
+  return (
+    !input.started &&
+    repoSlug(input.github) == null &&
+    input.messages.length === 0 &&
+    input.commits.length === 0 &&
+    input.name === DEMO_WORKSPACE_NAME
+  );
+}
+
+export function projectFace(input: ProjectFaceInput): ProjectFace {
+  const repo = repoSlug(input.github);
+  if (couldBeFreshDemo(input) && input.sameFiles) {
+    return { fresh: true, label: null, repo: null };
+  }
+  const label = repo ?? input.name.trim();
+  return { fresh: false, label: label || null, repo };
+}
+
+export function readProjectStarted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(PROJECT_STARTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Remember that this browser left the empty start. A second call does nothing. */
+export function markProjectStarted(): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (window.localStorage.getItem(PROJECT_STARTED_KEY) === "1") return;
+    window.localStorage.setItem(PROJECT_STARTED_KEY, "1");
+  } catch {
+    // Storage blocked: this page still leaves the empty start.
+  }
+  window.dispatchEvent(new Event(PROJECT_STARTED_EVENT));
+}

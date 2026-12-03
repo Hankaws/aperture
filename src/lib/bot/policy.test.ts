@@ -6,16 +6,27 @@ import { test } from "node:test";
 import { parseSkill } from "../workspace/skills.ts";
 import {
   BOT_POLICY_PATH,
+  allowAction,
   decide,
   defaultPolicy,
   initiatorOf,
   loadBotPolicy,
   parseBotPolicy,
+  policyFile,
   type BotAction,
   type Initiator,
 } from "./policy.ts";
 
-const ACTIONS: BotAction[] = ["reply", "open-pr", "push", "fix-red", "do-brief"];
+const ACTIONS: BotAction[] = [
+  "reply",
+  "open-pr",
+  "push",
+  "fix-red",
+  "do-brief",
+  "comment",
+  "slack",
+  "sandbox",
+];
 const WHO: Initiator[] = ["person", "tick", "schedule", "always-allow"];
 
 function write(dir: string, path: string, text: string) {
@@ -36,7 +47,7 @@ test("deny is read before allow, and * matches every action or initiator", () =>
     ok: false,
     rule: "No pull requests from a comment.",
   });
-  assert.deepEqual(decide(policy, "push", "schedule"), { ok: true });
+  assert.deepEqual(decide(policy, "push", "schedule"), { ok: true, rule: "Anything else." });
   const starred = parseBotPolicy(
     JSON.stringify({
       deny: [{ action: "push", initiator: "*", why: "Nobody pushes." }],
@@ -115,6 +126,19 @@ test("the default lets a person push and anyone open a pull request, and nothing
   assert.equal(decide(policy, "fix-red", "person").ok, false);
   assert.equal(decide(policy, "fix-red", "tick").ok, false);
   assert.equal(decide(policy, "reply", "schedule").ok, true);
+  for (const who of WHO) {
+    assert.equal(decide(policy, "comment", who).ok, true);
+    assert.equal(decide(policy, "slack", who).ok, true);
+    assert.equal(decide(policy, "sandbox", who).ok, true);
+  }
+  const quiet = parseBotPolicy(
+    JSON.stringify({
+      deny: [{ action: "sandbox", initiator: "*", why: "No sandbox here." }],
+      allow: [{ action: "*", initiator: "*", why: "Anything else." }],
+    }),
+  );
+  assert.equal(decide(quiet, "sandbox", "person").ok, false);
+  assert.equal(decide(quiet, "slack", "schedule").ok, true);
 });
 
 test("this repository's bot.json is that default, so Aperture checks itself", () => {
@@ -139,4 +163,45 @@ test("who started a run: a tick stays a tick, and unasked work is always-allow",
   assert.equal(initiatorOf("schedule", false), "schedule");
   assert.equal(initiatorOf("schedule", true), "always-allow");
   assert.equal(initiatorOf("red", true), "always-allow");
+});
+
+test("allowing a pair removes only that exact deny, and leaves a deny of everything", () => {
+  const blocked = parseBotPolicy(
+    JSON.stringify({
+      deny: [
+        { action: "push", initiator: "tick", why: "No tick push." },
+        { action: "*", initiator: "*", why: "Nothing else." },
+      ],
+      allow: [],
+    }),
+  );
+  const next = allowAction(blocked, "push", "tick");
+  assert.equal(next.deny.some((entry) => entry.action === "push" && entry.initiator === "tick"), false);
+  assert.equal(next.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(decide(next, "push", "tick").ok, false);
+  assert.equal(decide(allowAction(defaultPolicy(), "sandbox", "person"), "sandbox", "person").ok, true);
+  assert.equal(policyFile(allowAction(defaultPolicy(), "sandbox", "person")), policyFile(defaultPolicy()));
+});
+
+test("allowing one pair drops that deny and leaves the others, and the file round-trips", () => {
+  const next = allowAction(defaultPolicy(), "push", "tick");
+  assert.equal(next.source, "file");
+  assert.equal(decide(next, "push", "tick").ok, true);
+  assert.equal(decide(next, "push", "schedule").ok, false);
+  assert.equal(decide(next, "push", "person").ok, true);
+  const again = parseBotPolicy(policyFile(next));
+  assert.equal(again.source, "file");
+  assert.equal(decide(again, "push", "tick").ok, true);
+  assert.equal(decide(again, "push", "schedule").ok, false);
+  const starred = parseBotPolicy(
+    JSON.stringify({
+      deny: [{ action: "*", initiator: "*", why: "Nothing." }],
+      allow: [],
+    }),
+  );
+  const kept = allowAction(starred, "reply", "person");
+  assert.equal(kept.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(decide(kept, "reply", "person").ok, false);
+  assert.equal(decide(kept, "push", "person").ok, false);
+  assert.equal(policyFile(defaultPolicy()).endsWith("\n"), true);
 });

@@ -7,6 +7,21 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A lesson for this project is the project's.** Saving one writes `.aperture/lessons.md`, and sending to GitHub includes it unless you leave it out. Aperture Bot reads that file from the default branch, before it checks out a pull request, and follows the notes. They are not rules: they cannot allow a write, and a pull request cannot change them. A note saved for every project stays on the account. It is not in the file, and it is not a bot rule.
+- **One next move in Composer.** When the box is empty, its button is the next step: Build it, Send back, or Apply. A plan no longer offers a second Build it, and those three are not repeated above the thread. On a phone, a diff or the preview stays on screen, and Composer sits as a pill above the dock. The Composer tab still opens the thread.
+- **The editor starts empty.** Until you open a folder, open a GitHub repository, or try the demo, it does not call harbor-api yours. It asks what to change, offers a few examples, and keeps the file tree folded. The sidebar names the open project. Chat with a GitHub repository open goes to that bot; otherwise it stays your own chat.
+- **Signed-in pages use that sidebar too.** Check a PR, the scoreboard, the proof and the docs use it, and the editor's title bar no longer repeats the logo, Settings or the account.
+- **Needs you opens the thing, and the row is the next move.** One list in the sidebar, not a new page: an editor run under Review, a bot pull request waiting, and a run a rule refused. An editor row opens that run on the agent board. When files are staged the row says Apply and the title, and clicking applies once the checks are clear, not before, and not with Apply anyway. If the checks never clear, the board stays open. A bot row opens that bot's tasks. GitHub is a second link. A refusal offers Allow this and Keep this deny.
+- **A script that leaves the package registries waits for a card.** The card names the script, shows the script from `package.json`, and names the extra host. Nothing runs until Run it. Allowing it starts the run and lets the sandbox reach the hosts the card showed. A script that later names a new host waits again.
+- **A bot rule changes by a pull request.** On a deny, Allow this or Keep this deny opens a pull request that edits `.aperture/bot.json` on the default branch. The running pull request still cannot loosen the file that judges it, because that file is read from the default branch before checkout. Exceptions come first: a deny, and an allow that is not for everyone. The rest sit behind All rules. With no file, those exceptions are the built-in ones (a tick cannot push, a person can).
+- **A decision stays on the pull request.** An allow and a refusal both leave one line: the action, who started it (a person, a tick, a schedule, or always-allow), the rule, and the commit. After that line is edited, the hidden `<!-- aperture-bot -->` summary still keeps those, so the Bot page can say what was allowed or refused. A refusal keeps the rule as the line, not the allow.
+
+### Fixed
+
+- **One Apply, and one list of examples.** While Composer's empty box says Apply, the same button beside the diff steps aside. The empty start does not repeat those examples in Composer, so opening the demo is one click. A project that arrives after that fold opens its file tree.
+
 ## 0.43.1 - 2026-12-02
 
 ### Fixed

@@ -106,6 +106,16 @@ async function emailSignIn(page, account) {
   );
 }
 
+/** The editor opens empty. The demo is one click, and then Composer's examples send. */
+async function openDemo(page) {
+  const start = page.locator("[data-project-start]");
+  await start.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
+  if (await start.isVisible().catch(() => false)) {
+    await page.getByRole("button", { name: "Try the demo" }).click();
+    await start.waitFor({ state: "hidden", timeout: 10_000 });
+  }
+}
+
 async function startOwnServer() {
   const env = {
     ...process.env,
@@ -317,6 +327,7 @@ try {
       "an existing password account signs in and opens the editor",
     );
     await page.waitForLoadState("networkidle");
+    await openDemo(page);
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     const build = page.getByRole("button", { name: /Build it/ }).first();
     const planned = await build.waitFor({ timeout: 60_000 }).then(
@@ -498,6 +509,7 @@ try {
     const errors = watch(page);
     check(await emailSignIn(page, other), "a second visitor signs in off the demo host");
     await page.waitForLoadState("networkidle");
+    await openDemo(page);
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
     check(
       await waitForText(

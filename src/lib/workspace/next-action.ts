@@ -127,3 +127,16 @@ export function nextAction(input: {
   }
   return { kind: "compose", title: "Iterate or ask", detail: "/review staged work, or describe the next change.", cta: "Focus" };
 }
+
+/**
+ * The one next move the composer button takes when the box is empty.
+ * Build it, Send back, and Apply. A clear, settled diff is Apply even when a
+ * review is still offered beside it. A typed message still sends as itself.
+ * Notes and confirming workers stay their own controls.
+ */
+export function composerVerb(kind: NextKind, boxEmpty: boolean, altKind?: NextKind): "build" | "fix" | "apply" | null {
+  if (!boxEmpty) return null;
+  if (kind === "build" || kind === "fix" || kind === "apply") return kind;
+  if (kind === "reviewer" && altKind === "apply") return "apply";
+  return null;
+}

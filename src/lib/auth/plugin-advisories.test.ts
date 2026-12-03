@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+/**
+ * Better Auth before 1.7.7 has published advisories that need a plugin Aperture does not use:
+ *
+ * - GHSA-965c-763c-88jm (critical): with `magicLink` and an OAuth provider, OAuth state works as a magic-link
+ *   token, so someone can sign in as another user.
+ * - GHSA-r4xp-prcw-77qf (high): `oAuthProxy` sharing the global secret trusts a forged profile.
+ * - GHSA-q84f-53jg-9ppm (high, fixed in 1.7.0): `deviceAuthorization` approval does not show who is asking.
+ *
+ * 1.7 moves the generic OAuth callback from /api/auth/oauth2/callback/:id to /api/auth/callback/:id, and the
+ * Grok auth broker only accepts the first, so the upgrade waits on the broker. Until then this test fails if
+ * any of those plugins is switched on while the installed version is still affected.
+ */
+const RISKY = ["magicLink", "oAuthProxy", "deviceAuthorization"] as const;
+const FIXED = [1, 7, 7];
+
+function version(): number[] {
+  const pkg = JSON.parse(
+    readFileSync(
+      new URL("../../../node_modules/better-auth/package.json", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    version: string;
+  };
+  return pkg.version.split(/[.-]/).slice(0, 3).map(Number);
+}
+
+function before(a: number[], b: number[]): boolean {
+  for (let i = 0; i < 3; i += 1) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  return false;
+}
+
+test("no Better Auth plugin with an open advisory is switched on while the installed version is affected", () => {
+  if (!before(version(), FIXED)) return;
+  const dir = new URL("./", import.meta.url);
+  const used: string[] = [];
+  for (const file of readdirSync(dir)) {
+    if (!/\.tsx?$/.test(file) || file.endsWith(".test.ts")) continue;
+    const source = readFileSync(new URL(file, dir), "utf8");
+    for (const plugin of RISKY)
+      if (new RegExp(`\\b${plugin}\\s*\\(`).test(source))
+        used.push(`${plugin} in src/lib/auth/${file}`);
+  }
+  assert.deepEqual(
+    used,
+    [],
+    `upgrade better-auth to ${FIXED.join(".")} or later before turning these on`,
+  );
+});
+
+test("the version comparison", () => {
+  assert.equal(before([1, 6, 34], FIXED), true);
+  assert.equal(before([1, 7, 6], FIXED), true);
+  assert.equal(before([1, 7, 7], FIXED), false);
+  assert.equal(before([2, 0, 0], FIXED), false);
+});

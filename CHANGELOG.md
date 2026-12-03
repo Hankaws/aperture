@@ -9,8 +9,10 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The thread is the start.** An empty editor opens on Composer, including on a phone. Make a website sends that and opens a blank page. On the recorded demo that chip is not offered, and Try the demo still starts the recording. Nothing is kept until Apply.
+- **The first screen is the action.** The paste box and "See one an agent got wrong" sit on one card, with a quiet light behind the headline. The words are unchanged.
 - **Check every new change opens the pull request.** On a verdict, that button adds Agent Check and opens the pull request. GitHub's permission is the one yes. The workflow stays behind How it works. An account that cannot change the repository gets Send this to the person who can, which copies the comment.
-- **A request can make a new page.** Composer and the bot create a file the project does not have when you ask for it, such as a website: `index.html`, and a stylesheet only if the page needs one. It is staged and checked like any other change, and the preview shows it. Nothing is kept until Apply. The empty start takes that request and opens Composer with it.
+- **A request can make a new page.** Composer and the bot create a file the project does not have when you ask for it, such as a website: `index.html`, and a stylesheet only if the page needs one. It is staged and checked like any other change, and the preview shows it. Nothing is kept until Apply.
 - **The preview shows the change.** While a page, its styles, or a script it inlines is staged, the preview shows that change, not the files already kept. Staged switches back to Kept. Styles and the theme wait until you are looking at the kept files, so an edit does not land on the wrong copy.
 - **The first thing is a result.** Under the pitch, paste the link someone sent you, or see one an agent got wrong. The examples say what happened, not the repository's name. The headline is unchanged.
 - **A link does not fetch a repository.** Opening one from Check a PR, or from an address, asks first, including on an empty editor. Nothing is downloaded until Open it. The Open repo button still opens straight away when no project is open.

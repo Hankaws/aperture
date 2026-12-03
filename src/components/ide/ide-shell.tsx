@@ -197,10 +197,9 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
       foldedForEmptyStart = true;
       useIdeUi.setState({ sidebarOpen: false });
     }
-    // A phone shows one pane. The empty start is that pane. After it, an empty thread opens Composer.
+    // A phone shows one pane. An empty thread, including a first visit, is Composer.
     if (window.matchMedia("(max-width: 767px)").matches) {
-      if (fresh) useIdeUi.getState().setMobilePane("editor");
-      else if (useWorkspace.getState().messages.length === 0) useIdeUi.getState().setMobilePane("agent");
+      if (fresh || useWorkspace.getState().messages.length === 0) useIdeUi.getState().setMobilePane("agent");
     }
     setLayoutReady(true);
   }, []);

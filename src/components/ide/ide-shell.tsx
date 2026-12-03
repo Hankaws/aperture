@@ -142,6 +142,8 @@ const WORKSPACE_SIZES = { files: 18, editor: 54, agent: 28 } as const;
 const WORKSPACE_ORDER = ["files", "editor", "agent"] as const;
 /** Fold the empty start's file tree once. A later open, in this page, is left alone. */
 let foldedFreshTree = false;
+/** That fold is still why the tree is closed. A project that arrives afterwards opens it. */
+let foldedForEmptyStart = false;
 
 export function IdeShell() {
   useSummonBridge();
@@ -182,6 +184,7 @@ export function IdeShell() {
     // The sample tree stays folded until there is a project. One shot, so opening it by hand sticks.
     if (fresh && !foldedFreshTree) {
       foldedFreshTree = true;
+      foldedForEmptyStart = true;
       useIdeUi.setState({ sidebarOpen: false });
     }
     // A phone shows one pane. The empty start is that pane. After it, an empty thread opens Composer.
@@ -191,6 +194,14 @@ export function IdeShell() {
     }
     setLayoutReady(true);
   }, []);
+
+  useEffect(() => {
+    if (face.fresh || !foldedForEmptyStart) return;
+    foldedForEmptyStart = false;
+    // The empty start folded the tree before this project arrived. Open it,
+    // unless Try the demo or the person already did.
+    if (!useIdeUi.getState().sidebarOpen) useIdeUi.setState({ sidebarOpen: true });
+  }, [face.fresh]);
 
   useEffect(() => {
     const was = runningRef.current;

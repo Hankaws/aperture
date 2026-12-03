@@ -20,7 +20,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **One Apply, and one list of examples.** While Composer's empty box says Apply, the same button beside the diff steps aside. The empty start does not repeat those examples in Composer, so opening the demo is one click.
+- **One Apply, and one list of examples.** While Composer's empty box says Apply, the same button beside the diff steps aside. The empty start does not repeat those examples in Composer, so opening the demo is one click. A project that arrives after that fold opens its file tree.
 
 ## 0.43.1 - 2026-12-02
 

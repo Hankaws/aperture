@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FolderOpen, Github, LoaderCircle } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -7,11 +8,14 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { importGithubRepo, listGithubRepos, saveGithubToken, clearGithubAccount, githubStatus, type GithubRepoSummary } from "@/lib/github/api";
 import { readGithubToken, clearGithubToken, type GithubSource } from "@/lib/github/roundtrip";
+import { parseGithubUrl } from "@/lib/github/parse";
 import { abortAgent } from "@/lib/agent/run";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-local";
 import { registerImportHandlers } from "@/lib/workspace/import-bridge";
 import type { ImportResult } from "@/lib/workspace/project-files";
+import { projectOpen, takeOpenRepo } from "@/lib/workspace/project";
+import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-face";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -19,7 +23,15 @@ import { ConnectWithGithub } from "@/components/site/github-connect";
 import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 import { useModal } from "@/components/ui/use-modal";
 
-function applyImport(result: ImportResult, source?: GithubSource | null) {
+/** One open in flight, so a strict-mode remount does not fetch the repository twice. */
+let openingRepo: string | null = null;
+
+type Pending =
+  | { kind: "files"; result: ImportResult; source: GithubSource | null; current: string; next: string }
+  | { kind: "repo"; slug: string; current: string; next: string }
+  | { kind: "link"; slug: string };
+
+function finishImport(result: ImportResult, source?: GithubSource | null) {
   const count = Object.keys(result.files).length;
   if (count === 0) {
     toast.error("No text files found. Binaries and node_modules are skipped.");
@@ -36,15 +48,81 @@ function applyImport(result: ImportResult, source?: GithubSource | null) {
   toast.success(`Opened ${result.name} · ${count} files${extra ? ` · ${extra}` : ""}`);
 }
 
-export function OpenProjectHost() {
+export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null }) {
   const folderRef = useRef<HTMLInputElement>(null);
   const zipRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
   const githubOpen = useIdeUi((s) => s.githubOpen);
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
+  const navigate = useNavigate();
   // Back from Connect with GitHub: the dialog opens again, with the account's repositories listed.
   useGithubOutcome(() => setGithubOpen(true));
+
+  function consider(result: ImportResult, source?: GithubSource | null) {
+    hydrateProjectOnce();
+    const repo = source ? `${source.owner}/${source.repo}` : null;
+    const decision = projectOpen(projectFaceNow(), { label: repo ?? result.name, repo });
+    if (decision.kind === "keep") {
+      toast.success(`${repo} is already open.`);
+      return;
+    }
+    if (decision.kind === "ask") {
+      setPending({ kind: "files", result, source: source ?? null, current: decision.current, next: decision.next });
+      return;
+    }
+    finishImport(result, source);
+  }
+
+  async function fetchRepo(slug: string) {
+    if (openingRepo === slug) return;
+    openingRepo = slug;
+    setBusy(true);
+    try {
+      const result = await importGithubRepo({ data: { url: slug, token: readGithubToken() ?? undefined } });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      finishImport(result, result.source);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open the repository");
+    } finally {
+      if (openingRepo === slug) openingRepo = null;
+      setBusy(false);
+    }
+  }
+
+  function beginRepo(slug: string, fromLink = false) {
+    hydrateProjectOnce();
+    const decision = projectOpen(projectFaceNow(), { label: slug, repo: slug }, fromLink);
+    if (decision.kind === "keep") {
+      toast.success(`${slug} is already open.`);
+      return;
+    }
+    if (decision.kind === "ask") {
+      setPending({ kind: "repo", slug, current: decision.current, next: decision.next });
+      return;
+    }
+    if (decision.kind === "confirm") {
+      setPending({ kind: "link", slug: decision.next });
+      return;
+    }
+    void fetchRepo(slug);
+  }
+
+  useEffect(() => {
+    const fromUrl = openRepo;
+    const slug = fromUrl ?? takeOpenRepo();
+    if (!slug) return;
+    if (fromUrl) {
+      void navigate({ to: "/app", search: {}, replace: true });
+    }
+    beginRepo(slug, true);
+    // Once per arrival. beginRepo reads the project as it is now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRepo]);
 
   useEffect(() => {
     const input = folderRef.current;
@@ -58,18 +136,19 @@ export function OpenProjectHost() {
     });
   }, []);
 
-  async function onFileList(list: File[], name?: string) {
+  const importFiles = useRef<(list: File[], name?: string) => Promise<void>>(async () => {});
+  importFiles.current = async (list, name) => {
     if (list.length === 0) return;
     setBusy(true);
     try {
       const result = await importLocalFiles(list, name);
-      applyImport(result);
+      consider(result);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not open files");
     } finally {
       setBusy(false);
     }
-  }
+  };
 
   useEffect(() => {
     function onDragOver(e: DragEvent) {
@@ -90,7 +169,7 @@ export function OpenProjectHost() {
         setBusy(true);
         try {
           const files = await filesFromDataTransfer(e.dataTransfer!);
-          await onFileList(files);
+          await importFiles.current(files);
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Drop failed");
         } finally {
@@ -119,7 +198,7 @@ export function OpenProjectHost() {
         onChange={(e) => {
           const files = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = "";
-          void onFileList(files);
+          void importFiles.current(files);
         }}
       />
       <input
@@ -131,10 +210,27 @@ export function OpenProjectHost() {
         onChange={(e) => {
           const files = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = "";
-          void onFileList(files);
+          void importFiles.current(files);
         }}
       />
-      {githubOpen && <GithubDialog onClose={() => setGithubOpen(false)} busy={busy} setBusy={setBusy} />}
+      {githubOpen && (
+        <GithubDialog onClose={() => setGithubOpen(false)} busy={busy} onOpenRepo={beginRepo} />
+      )}
+      {pending && (
+        <ReplaceDialog
+          current={pending.kind === "link" ? "" : pending.current}
+          next={pending.kind === "link" ? pending.slug : pending.next}
+          link={pending.kind === "link"}
+          busy={busy}
+          onKeep={() => setPending(null)}
+          onReplace={() => {
+            const chosen = pending;
+            setPending(null);
+            if (chosen.kind === "files") finishImport(chosen.result, chosen.source);
+            else void fetchRepo(chosen.slug);
+          }}
+        />
+      )}
       {(dragging || busy) && (
         <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-list-drop/80">
           <div className="rounded-2xl border border-border bg-surface px-6 py-5 text-center shadow-[var(--shadow-float)]">
@@ -152,14 +248,65 @@ export function OpenProjectHost() {
   );
 }
 
+function ReplaceDialog({
+  current,
+  next,
+  link,
+  busy,
+  onKeep,
+  onReplace,
+}: {
+  current: string;
+  next: string;
+  /** A link asked, and nothing is open. Nothing is fetched until Open it. */
+  link?: boolean;
+  busy: boolean;
+  onKeep: () => void;
+  onReplace: () => void;
+}) {
+  const modal = useModal<HTMLDivElement>(onKeep);
+  const title = useId();
+  const same = current === next;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onKeep} />
+      <div
+        ref={modal.ref}
+        {...modal.dialogProps}
+        aria-labelledby={title}
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+      >
+        <h2 id={title} className="text-base font-medium">
+          {link ? "Open this repository?" : "Replace this project?"}
+        </h2>
+        <p className="mt-2 text-sm text-pretty text-muted">
+          {link
+            ? `A link asked to open ${next}. Nothing is fetched until you say so.`
+            : same
+              ? `${current} is open. Opening this folder replaces it. The thread here goes.`
+              : `${current} is open. Opening ${next} replaces it. The thread here goes.`}
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" type="button" onClick={onKeep}>
+            {link ? "Don't open" : "Keep this project"}
+          </Button>
+          <Button size="sm" type="button" disabled={busy} onClick={onReplace}>
+            {link ? "Open it" : "Replace it"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function GithubDialog({
   onClose,
   busy,
-  setBusy,
+  onOpenRepo,
 }: {
   onClose: () => void;
   busy: boolean;
-  setBusy: (v: boolean) => void;
+  onOpenRepo: (slug: string) => void;
 }) {
   const { user, isPending } = useCurrentUserState();
   const [url, setUrl] = useState("");
@@ -202,21 +349,14 @@ function GithubDialog({
 
   async function submit() {
     if (!user) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const result = await importGithubRepo({ data: { url, token: readGithubToken() ?? undefined } });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      applyImport(result, result.source);
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed");
-    } finally {
-      setBusy(false);
+    const parsed = parseGithubUrl(url);
+    if (!parsed) {
+      setError("Use owner/repo or a github.com URL.");
+      return;
     }
+    setError(null);
+    onClose();
+    onOpenRepo(`${parsed.owner}/${parsed.repo}`);
   }
 
   return (

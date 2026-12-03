@@ -73,6 +73,66 @@ export function isProjectTalk(search: string): boolean {
   return talk === "true" || talk === "1";
 }
 
+/** Remembered across sign-in, so Check a PR can open the repository after it. */
+export const OPEN_REPO_KEY = "aperture-open-repo";
+
+const REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+export function repoSlugOk(raw: string): boolean {
+  return REPO_SLUG.test(raw);
+}
+
+export function rememberOpenRepo(slug: string): void {
+  if (typeof window === "undefined" || !repoSlugOk(slug)) return;
+  try {
+    sessionStorage.setItem(OPEN_REPO_KEY, slug);
+  } catch {
+    // Storage blocked: the sign-in return opens the editor with nothing waiting.
+  }
+}
+
+/** Reads and clears the repository waiting to be opened. */
+export function takeOpenRepo(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(OPEN_REPO_KEY);
+    sessionStorage.removeItem(OPEN_REPO_KEY);
+    return raw && repoSlugOk(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export type ProjectOpen =
+  /** Nothing open yet. Take the files. */
+  | { kind: "open" }
+  /** This GitHub repository is already open. Leave the thread and the files. */
+  | { kind: "keep" }
+  /** A different project is open. Ask before the thread goes. */
+  | { kind: "ask"; current: string; next: string }
+  /** A link asked, and nothing is open yet. Ask before anything is fetched. */
+  | { kind: "confirm"; next: string };
+
+/**
+ * What opening something does to the one project. The same GitHub repository
+ * stays. Anything else, once a project is open, waits for a yes. The empty
+ * start does not ask, unless the open arrived from a link: nothing is fetched
+ * until the person says so.
+ */
+export function projectOpen(
+  current: Pick<ProjectFace, "fresh" | "label" | "repo">,
+  next: { label: string; repo: string | null },
+  fromLink = false,
+): ProjectOpen {
+  if (current.fresh || !current.label) {
+    if (fromLink && next.repo) return { kind: "confirm", next: next.repo };
+    return { kind: "open" };
+  }
+  if (current.repo && next.repo && current.repo === next.repo) return { kind: "keep" };
+  const label = (next.repo ?? next.label).trim();
+  return { kind: "ask", current: current.label, next: label || current.label };
+}
+
 export function readProjectStarted(): boolean {
   if (typeof window === "undefined") return false;
   try {

@@ -148,7 +148,7 @@ let foldedFreshTree = false;
 /** That fold is still why the tree is closed. A project that arrives afterwards opens it. */
 let foldedForEmptyStart = false;
 
-export function IdeShell({ talk = false }: { talk?: boolean }) {
+export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; openRepo?: string | null }) {
   useSummonBridge();
   const navigate = useNavigate();
   const face = useProjectFace();
@@ -450,7 +450,7 @@ export function IdeShell({ talk = false }: { talk?: boolean }) {
 
         <StatusBar aiLabel={aiLabel} />
       </div>
-      <OpenProjectHost />
+      <OpenProjectHost openRepo={openRepo} />
       <CommandPalette />
       <InlineEdit />
       <NewFileDialog />

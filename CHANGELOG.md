@@ -9,6 +9,9 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A link does not fetch a repository.** Opening one from Check a PR, or from an address, asks first, including on an empty editor. Nothing is downloaded until Open it. The Open repo button still opens straight away when no project is open.
+- **Coming back keeps the project.** Opening the GitHub repository that is already open leaves the thread and the files. Opening a different one, or a folder, asks first. The account still holds one project.
+- **Check a PR can open that repository.** Under the verdict, Open this repository in the editor opens it here. Signed out, it waits until you sign in. A check is still made in the editor.
 - **Chat is this project's conversation.** With a GitHub project open, Chat is the same thread as Composer: the same messages and the same box. It does not open a second chat, and it does not open the GitHub bot. The bot stays under Bots. A folder that is not on GitHub, and a project you have not started, still open your own chat.
 - **A lesson for this project is the project's.** Saving one writes `.aperture/lessons.md`, and sending to GitHub includes it unless you leave it out. Aperture Bot reads that file from the default branch, before it checks out a pull request, and follows the notes. They are not rules: they cannot allow a write, and a pull request cannot change them. A note saved for every project stays on the account. It is not in the file, and it is not a bot rule.
 - **One next move in Composer.** When the box is empty, its button is the next step: Build it, Send back, or Apply. A plan no longer offers a second Build it, and those three are not repeated above the thread. On a phone, a diff or the preview stays on screen, and Composer sits as a pill above the dock. The Composer tab still opens the thread.

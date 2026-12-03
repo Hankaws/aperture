@@ -22,6 +22,9 @@ export const Route = createFileRoute("/app")({
     }
     await ensureVisitor();
   },
+  // Chat, for a GitHub project: the same thread as Composer, with the files folded away.
+  validateSearch: (s: Record<string, unknown>): { talk?: true } =>
+    s.talk === true || s.talk === "true" || s.talk === "1" || s.talk === 1 ? { talk: true } : {},
   // Code-split like every other route: the editor is most of the client
   // code, and the landing page must not download it.
   head: () => pageHead("app"),
@@ -30,6 +33,7 @@ export const Route = createFileRoute("/app")({
 
 function AppEditor() {
   const hydrate = useWorkspace((s) => s.hydrate);
+  const { talk } = Route.useSearch();
 
   useEffect(() => {
     hydrate();
@@ -45,7 +49,7 @@ function AppEditor() {
 
   return (
     <AppShell scroll={false} bar={false} landmark={false}>
-      <IdeShell />
+      <IdeShell talk={talk === true} />
     </AppShell>
   );
 }

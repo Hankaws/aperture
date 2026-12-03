@@ -58,6 +58,21 @@ export function projectFace(input: ProjectFaceInput): ProjectFace {
   return { fresh: false, label: label || null, repo };
 }
 
+/**
+ * Where Chat goes. A GitHub project has one conversation, and it is Composer's:
+ * Chat opens that thread. With no project yet, or a folder that is not on
+ * GitHub, Chat stays your own.
+ */
+export function chatTarget(face: Pick<ProjectFace, "fresh" | "repo">): "project" | "own" {
+  return !face.fresh && face.repo ? "project" : "own";
+}
+
+/** The editor is showing that thread (`/app?talk=true`), not the files. */
+export function isProjectTalk(search: string): boolean {
+  const talk = new URLSearchParams(search.replace(/^\?/, "")).get("talk");
+  return talk === "true" || talk === "1";
+}
+
 export function readProjectStarted(): boolean {
   if (typeof window === "undefined") return false;
   try {

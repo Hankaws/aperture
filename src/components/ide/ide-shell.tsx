@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
@@ -63,7 +64,7 @@ function useIsDesktop() {
   );
 }
 
-function TitleBar() {
+function TitleBar({ talk }: { talk: boolean }) {
   const face = useProjectFace();
   const title = face.label ?? "No project";
   const running = useWorkspace((s) => s.agentRunning);
@@ -119,10 +120,12 @@ function TitleBar() {
       </button>
       <div className="flex items-center justify-end gap-1">
         <SummonButton />
-        <div className="hidden items-center gap-1 md:flex">
-          <PanelToggles mod={modKey} />
-          <LayoutMenu />
-        </div>
+        {!talk && (
+          <div className="hidden items-center gap-1 md:flex">
+            <PanelToggles mod={modKey} />
+            <LayoutMenu />
+          </div>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -145,8 +148,9 @@ let foldedFreshTree = false;
 /** That fold is still why the tree is closed. A project that arrives afterwards opens it. */
 let foldedForEmptyStart = false;
 
-export function IdeShell() {
+export function IdeShell({ talk = false }: { talk?: boolean }) {
   useSummonBridge();
+  const navigate = useNavigate();
   const face = useProjectFace();
   const sidebarOpen = useIdeUi((s) => s.sidebarOpen);
   const chatOpen = useIdeUi((s) => s.chatOpen);
@@ -176,6 +180,12 @@ export function IdeShell() {
   );
   const previewOpen = useIdeUi((s) => s.designOpen);
   const runningRef = useRef(false);
+
+  // Chat opened this thread. Leave Composer open, so going back to the files does not hide it.
+  useEffect(() => {
+    if (!talk || useIdeUi.getState().chatOpen) return;
+    useIdeUi.setState({ chatOpen: true });
+  }, [talk]);
 
   useLayoutEffect(() => {
     hydrateAppearance();
@@ -339,14 +349,19 @@ export function IdeShell() {
     <div className="relative min-h-0 w-full flex-1">
       <div className="absolute inset-0 bg-bg text-fg">
       <div className="ide-shell">
-        <TitleBar />
+        <TitleBar talk={talk} />
 
         <main
           className="ide-workspace"
-          data-pane={mobilePane}
-          data-files={sidebarOpen ? "on" : "off"}
-          data-agent={chatOpen ? "on" : "off"}
-          data-pill={layoutReady && !desktopMq && mobilePane === "editor" && (stagedForPill > 0 || previewOpen) ? "on" : "off"}
+          data-pane={talk ? "agent" : mobilePane}
+          data-files={talk ? "off" : sidebarOpen ? "on" : "off"}
+          data-agent={talk || chatOpen ? "on" : "off"}
+          data-talk={talk ? "on" : "off"}
+          data-pill={
+            !talk && layoutReady && !desktopMq && mobilePane === "editor" && (stagedForPill > 0 || previewOpen)
+              ? "on"
+              : "off"
+          }
           style={!desktop && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
         >
           {/* The page's one heading, for screen readers: the title bar already shows the project. */}
@@ -407,16 +422,23 @@ export function IdeShell() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setMobilePane(id)}
+                onClick={() => {
+                  if (talk && id !== "agent") {
+                    setMobilePane(id);
+                    void navigate({ to: "/app", search: {} });
+                    return;
+                  }
+                  setMobilePane(id);
+                }}
                 className={cn(
                   "relative flex h-14 flex-col items-center justify-center gap-0.5 text-[12px]",
-                  mobilePane === id ? "text-fg" : "text-subtle",
+                  (talk ? "agent" : mobilePane) === id ? "text-fg" : "text-subtle",
                 )}
               >
                 {mobilePane === id && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-accent" />}
                 <span className="relative">
                   <Icon className="size-5" />
-                  {id === "agent" && composerAlert && mobilePane !== "agent" && (
+                  {id === "agent" && composerAlert && (talk ? "agent" : mobilePane) !== "agent" && (
                     <span className="absolute -right-1 -top-0.5 size-1.5 rounded-full bg-accent" />
                   )}
                 </span>

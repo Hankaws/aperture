@@ -242,13 +242,13 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
-    // A first visit is the empty start, not the sample project. The sentence is what they can tap.
-    const seen = await page.getByText("Say what to make.", { exact: true }).evaluate((el) => {
+    // A first visit is Composer, not the sample project. The demo button is what they can tap.
+    const seen = await page.getByRole("button", { name: "Try the demo" }).evaluate((el) => {
       const box = el.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
     });
-    check(seen, "on a phone's first visit the empty start is on screen");
+    check(seen, "on a phone's first visit Composer is on screen");
     await openDemo(page);
     // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
     const suggestions = await page.getByText("Make listTasks return a number", { exact: true }).first().evaluate((el) => {

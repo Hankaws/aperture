@@ -246,6 +246,8 @@ try {
     const page = await context.newPage();
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    // The editor opens empty: the sample project and its examples are behind Try the demo.
+    await openDemo(page);
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });
     const planned = await build.first().waitFor({ timeout: 60_000 }).then(

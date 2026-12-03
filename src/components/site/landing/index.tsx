@@ -91,8 +91,12 @@ export function Landing() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
       <main>
-        <section className="px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
-          <div className="mx-auto flex w-full max-w-6xl flex-col">
+        <section className="relative overflow-hidden px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,var(--color-accent)_0%,transparent_58%)] opacity-[0.14]"
+          />
+          <div className="relative mx-auto flex w-full max-w-6xl flex-col">
             <h1 className="max-w-5xl text-[clamp(2.5rem,6.5vw,5.5rem)] leading-[0.92] font-medium tracking-[-0.03em]">
               Open-source, deterministic checks{" "}
               <span className="block">for AI agents&apos; pull requests.</span>

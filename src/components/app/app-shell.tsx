@@ -34,6 +34,7 @@ import { pendingForRun } from "@/lib/workspace/copies";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
+import { chatTarget, isProjectTalk } from "@/lib/workspace/project";
 import { useIdeUi } from "@/lib/ui-store";
 
 /** Whether the sidebar is folded to its icons, remembered in this browser. */
@@ -45,21 +46,13 @@ const OPEN_REPO = "aperture-bot-open-repo";
 
 type NavItem = { to: "/app" | "/check" | "/bot" | "/chat"; label: string; icon: LucideIcon };
 // Checks first, as the site says: the editor that checks agent changes, then a pull request's check,
-// then the bots. Chat, your own bot, is still here, last.
+// then the bots. Chat is last. With a GitHub project open it is that project's thread, not a second chat.
 const NAV: NavItem[] = [
   { to: "/app", label: "Editor", icon: Code2 },
   { to: "/check", label: "Check a PR", icon: ShieldCheck },
   { to: "/bot", label: "Bots", icon: Bot },
   { to: "/chat", label: "Chat", icon: MessageCircle },
 ];
-
-/** The bot page only keeps a repo search that matches this. */
-const BOT_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-
-function repoFromSearch(search: string): string | null {
-  const repo = new URLSearchParams(search.replace(/^\?/, "")).get("repo");
-  return repo && BOT_REPO.test(repo) ? repo : null;
-}
 
 /**
  * The app's frame when signed in, as Grok's: a sidebar down the left with a
@@ -158,7 +151,7 @@ export function AppShell({
             section={section}
             onNewChat={onNewChat}
             projectLabel={face.label}
-            projectRepo={face.repo}
+            projectTalk={chatTarget(face) === "project"}
           />
         </aside>
         {drawer && (
@@ -189,7 +182,7 @@ export function AppShell({
                     : undefined
                 }
                 projectLabel={face.label}
-                projectRepo={face.repo}
+                projectTalk={chatTarget(face) === "project"}
               />
             </aside>
           </div>
@@ -205,7 +198,7 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              <Link to="/app" search={{}} className="flex min-w-0 items-center gap-2 text-sm font-medium">
                 <ApertureMark className="size-4 shrink-0" />
                 <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
@@ -292,7 +285,7 @@ function Sidebar({
   section,
   onNewChat,
   projectLabel,
-  projectRepo,
+  projectTalk,
 }: {
   path: string;
   folded: boolean;
@@ -300,16 +293,15 @@ function Sidebar({
   section?: ReactNode;
   onNewChat?: () => void;
   projectLabel: string | null;
-  projectRepo: string | null;
+  /** Chat opens this project's thread, the same one as Composer. */
+  projectTalk: boolean;
 }) {
   const item =
     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors hover:bg-elevated hover:text-fg";
   const pulse = usePulse((s) => s.pulse);
   const pulseText = pulse ? pulseLine(pulse) : null;
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
-  const urlRepo = repoFromSearch(searchStr);
-  const chatRepo = projectRepo && BOT_REPO.test(projectRepo) ? projectRepo : null;
-  const onProjectThread = chatRepo != null && path === "/bot" && urlRepo === chatRepo;
+  const onProjectThread = path === "/app" && isProjectTalk(searchStr);
   return (
     <>
       <div
@@ -322,13 +314,14 @@ function Sidebar({
           <div className="min-w-0 flex-1">
             <Link
               to="/app"
+              search={{}}
               className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
             >
               <ApertureMark className="size-4 shrink-0" />
               Aperture
             </Link>
             {projectLabel && (
-              <Link to="/app" className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg" title={projectLabel}>
+              <Link to="/app" search={{}} className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg" title={projectLabel}>
                 {projectLabel}
               </Link>
             )}
@@ -357,8 +350,10 @@ function Sidebar({
               to === "/chat"
                 ? path === "/chat" || path.startsWith("/chat/") || onProjectThread
                 : to === "/bot"
-                  ? (path === "/bot" || path.startsWith("/bot/")) && !onProjectThread
-                  : path === to || path.startsWith(`${to}/`);
+                  ? path === "/bot" || path.startsWith("/bot/")
+                  : to === "/app"
+                    ? (path === to || path.startsWith(`${to}/`)) && !onProjectThread
+                    : path === to || path.startsWith(`${to}/`);
             const named =
               to === "/bot" && pulseText
                 ? `${label}: ${pulseText}`
@@ -403,12 +398,27 @@ function Sidebar({
                 )}
               </>
             );
-            if (to === "/chat" && chatRepo) {
+            if (to === "/chat" && projectTalk) {
               return (
                 <Link
                   key={to}
-                  to="/bot"
-                  search={{ repo: chatRepo }}
+                  to="/app"
+                  search={{ talk: true }}
+                  className={className}
+                  aria-current={on ? "page" : undefined}
+                  aria-label={named}
+                  title={titled}
+                >
+                  {body}
+                </Link>
+              );
+            }
+            if (to === "/app") {
+              return (
+                <Link
+                  key={to}
+                  to="/app"
+                  search={{}}
                   className={className}
                   aria-current={on ? "page" : undefined}
                   aria-label={named}
@@ -582,7 +592,7 @@ function NeedLink({ row }: { row: NeedRow }) {
           {label}
         </Link>
       ) : (
-        <Link to="/app" className="block" onClick={() => openNeed(row)}>
+        <Link to="/app" search={{}} className="block" onClick={() => openNeed(row)}>
           {label}
         </Link>
       )}

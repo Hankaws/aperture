@@ -456,6 +456,26 @@ html[data-theme="light"] {
     .ide-workspace[data-agent="off"] #sep-agent {
       display: none !important;
     }
+
+    /* Chat is the thread. The files and the code step aside; Composer fills the page.
+       The same panel stays mounted, so the box you were typing in is still there. */
+    .ide-workspace[data-talk="on"] > [data-group] {
+      display: grid !important;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    .ide-workspace[data-talk="on"] [data-testid="files"],
+    .ide-workspace[data-talk="on"] [data-testid="editor"],
+    .ide-workspace[data-talk="on"] [data-separator] {
+      display: none !important;
+    }
+
+    .ide-workspace[data-talk="on"] [data-testid="agent"] {
+      display: flex !important;
+      grid-area: 1 / 1;
+      width: auto !important;
+      max-width: none !important;
+    }
   }
 
   /* The empty Composer's Apply is the one button while that panel is open.

@@ -76,6 +76,9 @@ export function isProjectTalk(search: string): boolean {
 /** Remembered across sign-in, so Check a PR can open the repository after it. */
 export const OPEN_REPO_KEY = "aperture-open-repo";
 
+/** Remembered across sign-in, so Check every new change comes back to this result. */
+export const CHECK_RETURN_KEY = "aperture-check-return";
+
 const REPO_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export function repoSlugOk(raw: string): boolean {
@@ -98,6 +101,26 @@ export function takeOpenRepo(): string | null {
     const raw = sessionStorage.getItem(OPEN_REPO_KEY);
     sessionStorage.removeItem(OPEN_REPO_KEY);
     return raw && repoSlugOk(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberCheckReturn(pr: string): void {
+  if (typeof window === "undefined" || !pr || pr.length > 300) return;
+  try {
+    sessionStorage.setItem(CHECK_RETURN_KEY, pr);
+  } catch {
+    // Storage blocked: sign-in returns to Check a PR with nothing waiting.
+  }
+}
+
+export function takeCheckReturn(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(CHECK_RETURN_KEY);
+    sessionStorage.removeItem(CHECK_RETURN_KEY);
+    return raw && raw.length <= 300 ? raw : null;
   } catch {
     return null;
   }

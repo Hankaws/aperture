@@ -8,15 +8,15 @@ import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pul
 import {
   AGENT_CHECK_WORKFLOW_PATH,
   agentCheckWorkflow,
-  installUrl,
   type Install,
 } from "@/lib/github/agent-check-workflow";
+import { openAgentCheck } from "@/lib/github/agent-check-pr";
 import { headline, shareMarkdown, verdictSentence } from "@/lib/github/check-summary";
 import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/github/pull-link";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { rememberOpenRepo } from "@/lib/workspace/project";
+import { rememberCheckReturn, rememberOpenRepo } from "@/lib/workspace/project";
 
 /**
  * Real agent pull requests, red first: the first thing a visitor sees is a catch. Picked from the
@@ -185,6 +185,7 @@ function Result({ result }: { result: Ok }) {
   const said = headline(rows);
   const sentence = verdictSentence(rows);
   const post = `Aperture checked ${pull.owner}/${pull.repo}#${pull.number}${pull.agent ? `, written by ${pull.agent}` : ""}: ${said}.`;
+  const comment = shareMarkdown(rows, shareUrl, setupUrl, result.ci);
 
   return (
     <section className="mt-8" aria-labelledby="check-result" data-pull-check={verdict}>
@@ -305,7 +306,7 @@ function Result({ result }: { result: Ok }) {
       </p>
 
       <div className="mt-8 grid items-start gap-4 sm:grid-cols-2">
-        <AddAgentCheck pull={pull} setup={result.setup} />
+        <AddAgentCheck pull={pull} setup={result.setup} comment={comment} prPath={pullLinkPath(link)} />
         <div className="rounded-2xl border border-border bg-surface p-4">
           <p className="flex items-center gap-2 text-sm font-medium">
             <Link2 className="size-4 text-subtle" /> Share this check
@@ -324,7 +325,7 @@ function Result({ result }: { result: Ok }) {
         </div>
       </div>
       <CopyBlock title="A comment for the pull request" className="mt-4">
-        {shareMarkdown(rows, shareUrl, setupUrl, result.ci)}
+        {comment}
       </CopyBlock>
     </section>
   );
@@ -361,49 +362,111 @@ function installNote(install: Install): string {
   return `It installs with ${how}, as this repository does.`;
 }
 
-/** Turns one check into every check: GitHub's new-file page in that repository, the workflow written for it. */
-function AddAgentCheck({ pull, setup }: { pull: Ok["pull"]; setup: Ok["setup"] }) {
-  const { install } = setup;
+/** Turns one check into every check: a pull request that adds it, or the comment for someone who can. */
+function AddAgentCheck({
+  pull,
+  setup,
+  comment,
+  prPath,
+}: {
+  pull: Ok["pull"];
+  setup: Ok["setup"];
+  comment: string;
+  prPath: string;
+}) {
+  const { user, isPending } = useCurrentUserState();
+  const { install, branch } = setup;
   const workflow = agentCheckWorkflow(install);
-  const url = installUrl(pull, setup.branch, workflow);
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"open" | "send" | "connect">("open");
+  const [opened, setOpened] = useState<{ url: string; already?: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function copyComment() {
+    try {
+      await navigator.clipboard.writeText(comment);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setError("Could not copy it. The comment is just below.");
+    }
+  }
+
+  async function open() {
+    if (!branch || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await openAgentCheck({ data: { owner: pull.owner, repo: pull.repo, branch, install } });
+      if (result.ok) {
+        setOpened({ url: result.url, already: result.already });
+        return;
+      }
+      setMode(result.kind);
+      setError(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not open the pull request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const asking = !opened && mode === "open" && Boolean(branch) && !isPending && Boolean(user);
+
   return (
     <div className="min-w-0 rounded-2xl border border-accent/40 bg-surface p-4" data-add-agent-check>
       <p className="text-sm font-medium text-pretty">
-        Check every pull request in {pull.owner}/{pull.repo}
+        Check every new change in {pull.owner}/{pull.repo}
       </p>
       <p className="mt-1 text-sm text-pretty text-muted">
-        Agent Check runs these rows, Types and the tests in the repository&apos;s own CI, and keeps
-        one comment like the one below on each pull request. {installNote(install)}
+        Each pull request gets one comment, like the one below. {installNote(install)}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        {url ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ size: "sm" }))}
-            data-install-link
-          >
-            Add it to {pull.repo}
+        {opened ? (
+          <a href={opened.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ size: "sm" }))}>
+            {opened.already ? "Already on this repository" : "The pull request is open"}
             <ExternalLink className="size-3.5" />
           </a>
-        ) : null}
-        <Link
-          to="/bot"
-          search={{ tab: "check" }}
-          className={cn(buttonVariants({ variant: url ? "ghost" : "default", size: "sm" }))}
-        >
-          {url ? "How it works" : "Add Agent Check →"}
-        </Link>
+        ) : mode === "send" || !branch ? (
+          <Button type="button" size="sm" onClick={() => void copyComment()}>
+            {copied ? "Copied" : "Send this to the person who can"}
+          </Button>
+        ) : !isPending && !user ? (
+          <Link
+            to="/login"
+            search={{ next: "/check" }}
+            className={cn(buttonVariants({ size: "sm" }))}
+            onClick={() => rememberCheckReturn(prPath)}
+          >
+            Check every new change
+          </Link>
+        ) : mode === "connect" ? (
+          <Link to="/settings" search={{ tab: "plan" }} className={cn(buttonVariants({ size: "sm" }))}>
+            Connect GitHub
+          </Link>
+        ) : (
+          <Button type="button" size="sm" disabled={busy} onClick={() => void open()}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            Check every new change
+          </Button>
+        )}
       </div>
-      {url && (
+      {error && <p className="mt-2 text-xs text-pretty text-subtle">{error}</p>}
+      {asking && (
         <p className="mt-2 text-xs text-pretty text-subtle">
-          Opens GitHub with the workflow filled in: you read it, then commit it or open a pull
-          request. Not your repository? GitHub offers a fork, or send the comment below.
+          Opens a pull request that adds the check. Nothing else is written.
+        </p>
+      )}
+      {(mode === "send" || !branch) && !opened && (
+        <p className="mt-2 text-xs text-pretty text-subtle">
+          {branch
+            ? "This account cannot change that repository. Send the comment to someone who can."
+            : "There is no branch to open this on. Send the comment to someone who can."}
         </p>
       )}
       <details className="mt-3">
-        <summary className="cursor-pointer text-xs text-subtle hover:text-fg">The workflow</summary>
+        <summary className="cursor-pointer text-xs text-subtle hover:text-fg">How it works</summary>
         <CopyBlock title={AGENT_CHECK_WORKFLOW_PATH} className="mt-2" wrap={false}>
           {workflow}
         </CopyBlock>

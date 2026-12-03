@@ -86,6 +86,17 @@ export const githubPublishInput = z.object({
     .max(5000)
     .transform((rows) => rows as GithubChange[]),
 });
+
+export const openAgentCheckInput = z.object({
+  owner: repoName,
+  repo: repoName,
+  branch: text(200),
+  install: z.union([
+    z.object({ manager: z.enum(["npm", "pnpm", "yarn", "bun"]), locked: z.boolean() }),
+    z.null(),
+  ]),
+});
+
 export const githubReviewInput = z.object({
   token: githubToken,
   owner: repoName,

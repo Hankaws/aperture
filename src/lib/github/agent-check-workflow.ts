@@ -102,8 +102,26 @@ export function agentCheckWorkflow(install: Install = NPM_LOCKED): string {
   return lines.join("\n");
 }
 
+/** The workflow as it is committed: the path comment is the editor's, not the file's. */
+export function workflowToCommit(install: Install = NPM_LOCKED): string {
+  return `${agentCheckWorkflow(install).split("\n").slice(1).join("\n")}\n`;
+}
+
+export type CheckOffer = "open" | "send" | "connect";
+
+/** What the repository response allows. No push, or no repository, means send the comment instead. */
+export function checkOffer(status: number, push: boolean | undefined): CheckOffer {
+  if (status === 401) return "connect";
+  if (status !== 200 || push !== true) return "send";
+  return "open";
+}
+
 /** A branch name as GitHub allows it in a path; anything else is not linked to. */
 const BRANCH = /^(?!\/|.*(?:\/\/|\.\.|@\{))[\w./-]{1,200}(?<![/.])$/;
+
+export function branchNameOk(branch: string): boolean {
+  return BRANCH.test(branch);
+}
 
 /**
  * GitHub's new-file page in `owner/repo` on `branch`, with the workflow
@@ -116,7 +134,7 @@ export function installUrl(
   branch: string | null,
   workflow: string,
 ): string | null {
-  if (!branch || !BRANCH.test(branch)) return null;
+  if (!branch || !branchNameOk(branch)) return null;
   const path = branch.split("/").map(encodeURIComponent).join("/");
   const query = new URLSearchParams({
     filename: AGENT_CHECK_WORKFLOW_PATH,

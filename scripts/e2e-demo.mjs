@@ -332,11 +332,11 @@ try {
       check((await page.title()) === title, `${path} is titled "${title}" (${await page.title()})`);
     }
     // The check page reads a link before it asks GitHub anything: a wrong one is answered on the page.
-    await page.getByLabel("Pull request link").fill("https://github.com/acme/shop/issues/4");
+    await page.getByLabel("Link someone sent you").fill("https://github.com/acme/shop/issues/4");
     await page.getByRole("button", { name: "Check it" }).click();
     check(
-      await page.getByRole("alert").filter({ hasText: "That is not a pull request link" }).isVisible(),
-      "the check page says when a link is not a pull request's",
+      await page.getByRole("alert").filter({ hasText: "That link is not a change on GitHub" }).isVisible(),
+      "the check page says when a link is not a change",
     );
     const missing = await page.goto(`${base}/no-such-page`, { waitUntil: "networkidle" });
     check(missing?.status() === 404, `an unknown address answers 404 (${missing?.status()})`);

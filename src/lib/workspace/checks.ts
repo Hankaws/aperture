@@ -144,8 +144,21 @@ function judgedRow(
 }
 
 /**
+ * tsc's "declared but never used" diagnostics (TS6133, 6138, 6192, 6196, 6198, 6199, 6205). They are
+ * errors only because a project turned on noUnusedLocals or noUnusedParameters: tidiness, not a type that
+ * is wrong, and a project's own CI often does not run them. On /proof two of the four false reds were
+ * nothing else.
+ */
+const UNUSED = /^TS(6133|6138|6192|6196|6198|6199|6205) /;
+
+export function isUnusedIssue(issue: string): boolean {
+  return UNUSED.test(issue);
+}
+
+/**
  * The Types row from real `tsc`. Like the other checks, an error the applied
- * files already had is amber, not blamed on the change.
+ * files already had is amber, not blamed on the change. So is code the change
+ * declares and never uses: worth a look, not a reason to hold it back.
  */
 function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], files: Record<string, string>): CheckRow {
   const paths = [...new Set([...typed, ...Object.keys(tsc.after)])];
@@ -155,7 +168,16 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
       return { path, issues, fresh: newIssues(issues, tsc.before[path] ?? []) };
     })
     .filter((row) => row.issues.length > 0);
-  const judged = judgedRow("types", "Types", rows, files);
+  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isUnusedIssue(issue)) }));
+  const judged = judgedRow("types", "Types", blocking, files);
+  if (judged?.status === "fail") return judged;
+  const unused = rows
+    .map((row) => ({ path: row.path, issues: row.fresh.filter(isUnusedIssue) }))
+    .filter((row) => row.issues.length > 0);
+  if (unused.length > 0) {
+    const first = firstIssue(unused);
+    return { id: "types", label: "Types", status: "warn", detail: `Declared and never used, worth a look: ${first.detail}`, path: first.path };
+  }
   if (judged) return judged;
   return {
     id: "types",

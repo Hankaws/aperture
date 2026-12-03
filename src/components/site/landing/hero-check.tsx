@@ -15,7 +15,7 @@ export function HeroCheck() {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="mt-6 w-full max-w-2xl">
+    <div className="mt-8 w-full max-w-2xl rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-float)] sm:p-5">
       <form
         className="flex flex-col gap-2 sm:flex-row"
         data-hero-check
@@ -44,9 +44,9 @@ export function HeroCheck() {
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "hero-pull-link-error" : undefined}
-          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none sm:flex-1"
+          className="h-12 w-full min-w-0 rounded-lg border border-border bg-bg px-3 text-base text-fg placeholder:text-subtle focus:border-accent/70 focus:outline-none sm:flex-1"
         />
-        <Button type="submit" size="lg" className="h-11" disabled={!text.trim()}>
+        <Button type="submit" size="lg" className="h-12 px-5" disabled={!text.trim()}>
           Check it
         </Button>
         {error && (
@@ -55,8 +55,13 @@ export function HeroCheck() {
           </p>
         )}
       </form>
-      <Link to="/check" search={{ pr: SEE_ONE }} className="mt-3 inline-flex min-h-11 items-center text-base text-fg">
-        See one an agent got wrong →
+      <Link
+        to="/check"
+        search={{ pr: SEE_ONE }}
+        className="mt-3 flex min-h-12 items-center justify-between rounded-lg border border-border bg-bg px-3 text-base text-fg hover:bg-elevated"
+      >
+        See one an agent got wrong
+        <span aria-hidden>→</span>
       </Link>
     </div>
   );

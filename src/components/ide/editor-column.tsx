@@ -16,7 +16,6 @@ import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
-import { ProjectStart } from "./project-start";
 
 function CodeStage() {
   return (
@@ -114,11 +113,9 @@ export function EditorColumn({ desktop }: { desktop: boolean }) {
   const dock = effectiveDock(previewDock, { desktop, codePeek });
 
   if (face.fresh) {
-    return (
-      <div className="ide-editor bg-bg" data-project-start>
-        <ProjectStart />
-      </div>
-    );
+    // The demo files are already in memory. They stay hidden until Try the demo.
+    // The thread, not this pane, is how a new project starts.
+    return <div className="ide-editor bg-bg" />;
   }
 
   return (

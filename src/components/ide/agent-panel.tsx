@@ -40,6 +40,7 @@ import { startJob } from "@/lib/jobs/api";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
+import { beginWebsite, canStartWebsite, tryDemo, WEBSITE_ASK } from "./project-start";
 import {
   activeMention,
   filterMentions,
@@ -770,6 +771,16 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
           setDraft(text);
           if (canSend && !blocked && !acpBlocked) void send(text);
         }}
+        onMakeWebsite={() => {
+          if (!canStartWebsite(replay)) return;
+          if (!(canSend && !blocked && !acpBlocked)) {
+            useIdeUi.getState().setComposerSeed(WEBSITE_ASK);
+            return;
+          }
+          beginWebsite();
+          void send(WEBSITE_ASK);
+        }}
+        onTryDemo={() => tryDemo()}
         onSendNotes={sendNotes}
         onAnswer={(text) => {
           if (canSend && !blocked && !acpBlocked) void send(text);
@@ -1085,23 +1096,52 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
 function EmptyComposer({
   suggestions,
   onPick,
+  onMakeWebsite,
+  onTryDemo,
   planFirst,
   replay,
 }: {
   suggestions: string[];
   onPick: (s: string) => void;
+  onMakeWebsite: () => void;
+  onTryDemo: () => void;
   planFirst: boolean;
   replay: boolean;
 }) {
   const fresh = useProjectFace().fresh;
-  // The empty start already lists the plain examples. Repeating them here made one name two buttons.
-  const shown = suggestions
-    .filter((item) => !fresh || !DEMO_PLAIN_EXAMPLES.some((example) => example === item))
-    .slice(0, 3);
+  const shown = suggestions.slice(0, 3);
+  if (fresh) {
+    const website = canStartWebsite(replay);
+    return (
+      <div className="flex min-h-full flex-col justify-end gap-3 py-2" data-project-start>
+        <p className="text-sm font-medium text-fg">
+          {website ? "Make a website, or try the demo." : "Try the recorded demo."}
+        </p>
+        <div className="flex flex-col gap-2">
+          {website && (
+            <button
+              type="button"
+              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              onClick={onMakeWebsite}
+            >
+              Make a website
+            </button>
+          )}
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            onClick={onTryDemo}
+          >
+            Try the demo
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
-      {fresh ? null : <FirstRunGuide replay={replay} />}
+      <FirstRunGuide replay={replay} />
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">
@@ -1351,6 +1391,8 @@ function MessageList({
   fileList,
   suggestions,
   onPick,
+  onMakeWebsite,
+  onTryDemo,
   planFirst,
   onSendNotes,
   onAnswer,
@@ -1362,6 +1404,8 @@ function MessageList({
   fileList: string[];
   suggestions: string[];
   onPick: (text: string) => void;
+  onMakeWebsite: () => void;
+  onTryDemo: () => void;
   planFirst: boolean;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   /** Sends an answer to the agent's question as the next message. */
@@ -1405,7 +1449,14 @@ function MessageList({
       }}
     >
       {messages.length === 0 ? (
-        <EmptyComposer suggestions={suggestions} onPick={onPick} planFirst={planFirst} replay={replay} />
+        <EmptyComposer
+          suggestions={suggestions}
+          onPick={onPick}
+          onMakeWebsite={onMakeWebsite}
+          onTryDemo={onTryDemo}
+          planFirst={planFirst}
+          replay={replay}
+        />
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (

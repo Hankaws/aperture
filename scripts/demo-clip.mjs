@@ -29,6 +29,11 @@ const page = await context.newPage();
 const started = Date.now();
 try {
   await page.goto(`${base}/app`, { waitUntil: "domcontentloaded" });
+  const start = page.locator("[data-project-start]");
+  if (await start.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false)) {
+    await page.getByRole("button", { name: "Try the demo" }).click();
+    await start.waitFor({ state: "hidden", timeout: 10_000 });
+  }
   await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).waitFor({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   const box = page.locator("textarea").last();

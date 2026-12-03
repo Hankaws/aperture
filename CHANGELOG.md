@@ -18,6 +18,10 @@ release notes are every line from there down to the previous version.
 - **A bot rule changes by a pull request.** On a deny, Allow this or Keep this deny opens a pull request that edits `.aperture/bot.json` on the default branch. The running pull request still cannot loosen the file that judges it, because that file is read from the default branch before checkout. Exceptions come first: a deny, and an allow that is not for everyone. The rest sit behind All rules. With no file, those exceptions are the built-in ones (a tick cannot push, a person can).
 - **A decision stays on the pull request.** An allow and a refusal both leave one line: the action, who started it (a person, a tick, a schedule, or always-allow), the rule, and the commit. After that line is edited, the hidden `<!-- aperture-bot -->` summary still keeps those, so the Bot page can say what was allowed or refused. A refusal keeps the rule as the line, not the allow.
 
+### Fixed
+
+- **One Apply, and one list of examples.** While Composer's empty box says Apply, the same button beside the diff steps aside. The empty start does not repeat those examples in Composer, so opening the demo is one click.
+
 ## 0.43.1 - 2026-12-02
 
 ### Fixed

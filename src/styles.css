@@ -458,6 +458,12 @@ html[data-theme="light"] {
     }
   }
 
+  /* The empty Composer's Apply is the one button while that panel is open.
+     The copy beside the diff steps aside, and comes back if Composer is closed. */
+  .ide-workspace[data-agent="on"]:has([data-verb="apply"]) [data-apply="primary"] {
+    display: none !important;
+  }
+
   .ide-mobile {
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;

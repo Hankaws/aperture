@@ -151,7 +151,8 @@ try {
       (await page.getByRole("button", { name: "store.md" }).count()) > 0 && /Followed rule/.test(await bodyText(page)),
       "the rule for src/store.ts is given to the agent and listed on the message",
     );
-    // The verdict first, and one Apply: the editor beside the diff offers a single button that writes the change.
+    // The verdict first, and one Apply. The empty Composer's button is that Apply;
+    // the copy beside the diff steps aside while it is showing.
     check(/Safe to apply: (all \d+ checks passed|the 1 check passed|nothing new fails \(\d+ passed, \d+ already failing\))/.test(await bodyText(page)), "the result opens with a verdict: Safe to apply, without counting an already-failing check against the change");
     const applyButtons = await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply now|Apply all|Apply)$/ }).all();
     let visibleApply = 0;
@@ -161,7 +162,7 @@ try {
       /Already failing before this change: [^\n]{80,}/.test(await page.locator('[data-check="tests"]').innerText()),
       "the amber explanation is shown in full on its row, not cut to one line",
     );
-    await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway)$/ }).first().click();
+    await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway|Apply)$/ }).first().click();
     const revert = page.getByRole("button", { name: "Revert" }).first();
     await revert.waitFor({ timeout: 15_000 });
     await revert.click();
@@ -354,6 +355,8 @@ try {
     await openDemo(page);
     await page.keyboard.press("Control+p");
     await page.locator(".cmdk-item").first().waitFor({ timeout: 10_000 });
+    // The click that opened the demo can still be resting on a row. Hover is not a second selection.
+    await page.mouse.move(0, 0);
     const marked = await page.locator('.cmdk-item[data-selected="true"]').count();
     const painted = await page.locator(".cmdk-item").evaluateAll((items) => {
       const backgrounds = items.map((item) => getComputedStyle(item).backgroundColor);

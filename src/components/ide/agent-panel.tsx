@@ -1094,6 +1094,10 @@ function EmptyComposer({
   replay: boolean;
 }) {
   const fresh = useProjectFace().fresh;
+  // The empty start already lists the plain examples. Repeating them here made one name two buttons.
+  const shown = suggestions
+    .filter((item) => !fresh || !DEMO_PLAIN_EXAMPLES.some((example) => example === item))
+    .slice(0, 3);
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
@@ -1110,7 +1114,7 @@ function EmptyComposer({
         </p>
       </div>
       <ul className="space-y-1">
-        {suggestions.slice(0, 3).map((s) => (
+        {shown.slice(0, 3).map((s) => (
           <li key={s}>
             <button
               type="button"

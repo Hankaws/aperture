@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatTarget, couldBeFreshDemo, isProjectTalk, projectFace, type ProjectFaceInput } from "./project.ts";
+import {
+  chatTarget,
+  couldBeFreshDemo,
+  isProjectTalk,
+  projectFace,
+  projectOpen,
+  repoSlugOk,
+  type ProjectFaceInput,
+} from "./project.ts";
 
 function input(over: Partial<ProjectFaceInput> = {}): ProjectFaceInput {
   return {
@@ -60,6 +68,40 @@ test("the project thread is a talk flag, and nothing else", () => {
   assert.equal(isProjectTalk(""), false);
   assert.equal(isProjectTalk("?repo=acme/api"), false);
   assert.equal(isProjectTalk("?talk=yes"), false);
+});
+
+test("a link does not fetch a repository until it is confirmed", () => {
+  const fresh = { fresh: true, label: null, repo: null };
+  const repo = { label: "acme/api", repo: "acme/api" };
+  assert.deepEqual(projectOpen(fresh, repo, true), { kind: "confirm", next: "acme/api" });
+  assert.deepEqual(projectOpen(fresh, repo), { kind: "open" });
+  assert.deepEqual(
+    projectOpen({ fresh: false, label: "acme/api", repo: "acme/api" }, repo, true),
+    { kind: "keep" },
+  );
+});
+
+test("the same GitHub repository stays open", () => {
+  const current = { fresh: false, label: "acme/api", repo: "acme/api" };
+  assert.deepEqual(projectOpen(current, { label: "acme/api", repo: "acme/api" }), { kind: "keep" });
+  assert.deepEqual(projectOpen({ fresh: true, label: null, repo: null }, { label: "acme/api", repo: "acme/api" }), {
+    kind: "open",
+  });
+});
+
+test("a different repository, or a folder, asks before it replaces the project", () => {
+  assert.deepEqual(
+    projectOpen({ fresh: false, label: "acme/api", repo: "acme/api" }, { label: "other/app", repo: "other/app" }),
+    { kind: "ask", current: "acme/api", next: "other/app" },
+  );
+  assert.deepEqual(projectOpen({ fresh: false, label: "notes", repo: null }, { label: "photos", repo: null }), {
+    kind: "ask",
+    current: "notes",
+    next: "photos",
+  });
+  assert.equal(repoSlugOk("acme/api"), true);
+  assert.equal(repoSlugOk("acme/api/tree"), false);
+  assert.equal(repoSlugOk(""), false);
 });
 
 test("same files do not make a differently named workspace fresh", () => {

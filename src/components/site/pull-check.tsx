@@ -15,6 +15,8 @@ import { headline, shareMarkdown, verdictSentence } from "@/lib/github/check-sum
 import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/github/pull-link";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { rememberOpenRepo } from "@/lib/workspace/project";
 
 /**
  * Real agent pull requests, red first: the first thing a visitor sees is a catch. Picked from the
@@ -238,6 +240,9 @@ function Result({ result }: { result: Ok }) {
               </p>
             )}
           </div>
+          <p className="mt-3">
+            <OpenInEditor owner={pull.owner} repo={pull.repo} />
+          </p>
         </header>
         {rows.length === 0 ? (
           <p className="p-5 text-sm text-muted">
@@ -323,6 +328,25 @@ function Result({ result }: { result: Ok }) {
         {shareMarkdown(rows, shareUrl, setupUrl, result.ci)}
       </CopyBlock>
     </section>
+  );
+}
+
+/** Opens this repository as the project. Signed out, it waits until sign-in. */
+function OpenInEditor({ owner, repo }: { owner: string; repo: string }) {
+  const { user, isPending } = useCurrentUserState();
+  const slug = `${owner}/${repo}`;
+  const className = "inline-flex min-h-6 items-center text-sm text-fg underline underline-offset-2";
+  if (!isPending && !user) {
+    return (
+      <Link to="/login" search={{ next: "/app" }} className={className} onClick={() => rememberOpenRepo(slug)}>
+        Open this repository in the editor
+      </Link>
+    );
+  }
+  return (
+    <Link to="/app" search={{ open: slug }} className={className}>
+      Open this repository in the editor
+    </Link>
   );
 }
 

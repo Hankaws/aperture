@@ -70,7 +70,7 @@ export function PullCheck({ pr }: { pr?: string }) {
     const link = parsePullLink(value);
     if (!link) {
       setError(
-        "That is not a pull request link. Paste one like https://github.com/owner/repo/pull/12.",
+        "That link is not a change on GitHub. Paste one like https://github.com/owner/repo/pull/12.",
       );
       return;
     }
@@ -89,16 +89,16 @@ export function PullCheck({ pr }: { pr?: string }) {
         }}
       >
         <label htmlFor="pull-link" className="sr-only">
-          Pull request link
+          Link someone sent you
         </label>
         <input
           id="pull-link"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="https://github.com/owner/repo/pull/12"
+          placeholder="Paste the link someone sent you"
           autoComplete="off"
           spellCheck={false}
-          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 font-mono sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none"
+          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none"
         />
         <Button type="submit" size="lg" disabled={busy || !text.trim()} className="h-11">
           {busy && <Loader2 className="size-4 animate-spin" />}
@@ -107,20 +107,19 @@ export function PullCheck({ pr }: { pr?: string }) {
       </form>
       {!pr && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-subtle" data-examples>
-          <span>Try one:</span>
+          <span>Or see one:</span>
           {EXAMPLES.map((example) => (
             <button
               key={example.pr}
               type="button"
               data-example={example.verdict}
+              title={example.pr}
               onClick={() => {
                 setText(example.pr);
                 submit(example.pr);
               }}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-muted hover:bg-elevated hover:text-fg"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 py-1 text-sm text-fg hover:bg-elevated"
             >
-              <span className="font-mono">{example.pr}</span>
-              <span className="sr-only">, by</span>
               <span
                 className={cn(
                   "font-medium",
@@ -131,7 +130,7 @@ export function PullCheck({ pr }: { pr?: string }) {
                       : "text-ok",
                 )}
               >
-                {example.agent} · {example.label}
+                {example.agent} {example.verdict === "red" ? "got something wrong" : example.verdict === "look" ? "left one thing to look at" : "got nothing wrong"}
               </span>
             </button>
           ))}

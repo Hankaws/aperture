@@ -91,7 +91,7 @@ function systemPrompt(
     "You operate on a virtual workspace snapshot. Tools see the live snapshot, including staged edits.",
     "Always inspect code with semantic_search, grep, or read_file before editing. A repo map of symbols is in the context — use it to pick the file.",
     "You may call several search and read tools in one step; they run in parallel.",
-    "Prefer the smallest unique search/replace. Never invent files that do not exist.",
+    "Prefer the smallest unique search/replace in a file that exists. When they ask for something the project does not have, create only the files that request needs: propose_edit with an empty search and the whole file as replace. A site is index.html, plus a stylesheet only if the page needs one. Do not create a file they did not ask for.",
     "Cite paths as path:line when answering questions.",
     role === "review"
       ? "When you find an issue, call note_diff. Do not dump entire files into chat unless asked."

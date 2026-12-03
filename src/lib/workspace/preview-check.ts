@@ -106,6 +106,26 @@ export function mergeEdits(files: Record<string, string>, edits: ProposedEdit[])
   return next;
 }
 
+/** A staged edit the live preview can show: a page, its styles, or a script it inlines. */
+export function previewShows(path: string): boolean {
+  return /\.(html?|css|svg|m?js|cjs)$/i.test(path);
+}
+
+/**
+ * What the live preview renders. A pending change to a page wins, so the frame
+ * shows the change rather than the files already kept. Anything else stays kept.
+ */
+export function filesForPreview(
+  files: Record<string, string>,
+  edits: ProposedEdit[],
+  seeStaged: boolean,
+): { files: Record<string, string>; staged: boolean; canStage: boolean } {
+  const touch = edits.filter((edit) => edit.status === "pending" && previewShows(edit.path));
+  const canStage = touch.length > 0;
+  if (!seeStaged || !canStage) return { files, staged: false, canStage };
+  return { files: mergeEdits(files, touch), staged: true, canStage };
+}
+
 export function previewIssues(
   files: Record<string, string>,
   edits: ProposedEdit[],

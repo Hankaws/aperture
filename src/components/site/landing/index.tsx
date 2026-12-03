@@ -98,9 +98,12 @@ export function Landing() {
               <span className="block">for AI agents&apos; pull requests.</span>
             </h1>
             <p className="mt-6 max-w-3xl text-lg text-pretty text-muted sm:text-xl">
-              Paste a public pull request, or add one GitHub Action step. It tells you what the
-              agent got wrong, including a change that weakens the tests, and what it could not
-              check.
+              Paste the link someone sent you, or see one an agent got wrong.
+            </p>
+            <HeroCheck />
+            <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
+              It tells you what the agent got wrong, including a change that weakens the tests, and what it could not
+              check. You can also add one step so every pull request is checked.
             </p>
             <p className="mt-3 text-base text-muted">
               Stopped {stopped} of {visible} mistakes a check can see.{" "}
@@ -110,15 +113,11 @@ export function Landing() {
               </Link>
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-lg">
-              <Link to="/check" className="w-fit text-fg">
-                Check any pull request →
-              </Link>
               <Link to="/bot" search={{ tab: "check" }} className="w-fit text-muted hover:text-fg">
                 Add one step to your pull requests →
               </Link>
               <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
             </div>
-            <HeroCheck />
             <div className="mt-12">
               <CatchDemo />
             </div>

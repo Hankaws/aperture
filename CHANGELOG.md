@@ -9,6 +9,9 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A request can make a new page.** Composer and the bot create a file the project does not have when you ask for it, such as a website: `index.html`, and a stylesheet only if the page needs one. It is staged and checked like any other change, and the preview shows it. Nothing is kept until Apply. The empty start takes that request and opens Composer with it.
+- **The preview shows the change.** While a page, its styles, or a script it inlines is staged, the preview shows that change, not the files already kept. Staged switches back to Kept. Styles and the theme wait until you are looking at the kept files, so an edit does not land on the wrong copy.
+- **The first thing is a result.** Under the pitch, paste the link someone sent you, or see one an agent got wrong. The examples say what happened, not the repository's name. The headline is unchanged.
 - **A link does not fetch a repository.** Opening one from Check a PR, or from an address, asks first, including on an empty editor. Nothing is downloaded until Open it. The Open repo button still opens straight away when no project is open.
 - **Coming back keeps the project.** Opening the GitHub repository that is already open leaves the thread and the files. Opening a different one, or a folder, asks first. The account still holds one project.
 - **Check a PR can open that repository.** Under the verdict, Open this repository in the editor opens it here. Signed out, it waits until you sign in. A check is still made in the editor.

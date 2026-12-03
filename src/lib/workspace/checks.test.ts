@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_FIX_WINDOW_MS, applyHeldBecause, canApply, mayApply, changeChecks, checksReady, checkStripState, importersOfRemoved, inTurnCheckPrompt, lookPrompt, newIssues, renderEntry, shouldAutoFix, shouldLookAgain, verifyForPending, type BrowserTests, type CheckRow } from "./checks.ts";
+import { AUTO_FIX_WINDOW_MS, applyHeldBecause, canApply, mayApply, changeChecks, checksReady, checkStripState, importersOfRemoved, inTurnCheckPrompt, isUnusedIssue, lookPrompt, newIssues, renderEntry, shouldAutoFix, shouldLookAgain, verifyForPending, type BrowserTests, type CheckRow } from "./checks.ts";
 import { RENDER_PROBE_SCRIPT, renderProbeDocument } from "./design-mode.ts";
 import type { ProposedEdit, VerifyReport } from "./types.ts";
 
@@ -389,6 +389,33 @@ test("Types from real tsc: running, new errors red, old ones amber, clean is a p
   const fallback = row(changeChecks({ ...base, tsc: { state: "unavailable", reason: "Project too large." } }), "types");
   assert.equal(fallback.status, "fail", "the light check still catches a literal of the wrong type");
   assert.match(fallback.detail, /tsc did not run: Project too large\./);
+});
+
+test("Types: code a change declares and never uses is amber, not red, unless a real type error comes with it", () => {
+  const files = { "src/a.ts": "export const a = 1;\n" };
+  const edits = [edit("src/a.ts", "type Unused = { id: string };\nexport const a = 1;\n", files["src/a.ts"])];
+  const base = { files, edits, render: null };
+  const unused = "TS6196 at line 1: 'Unused' is declared but never used.";
+  const unusedImport = "TS6133 at line 2: 'Rule' is declared but its value is never read.";
+  const done = (after: string[]) => ({ state: "done" as const, after: { "src/a.ts": after }, before: { "src/a.ts": [] }, checked: 3, ms: 900 });
+
+  const amber = row(changeChecks({ ...base, tsc: done([unused, unusedImport]) }), "types");
+  assert.equal(amber.status, "warn");
+  assert.equal(amber.path, "src/a.ts");
+  assert.equal(amber.detail, `Declared and never used, worth a look: src/a.ts: ${unused} (+1 more)`);
+  assert.equal(checkStripState(changeChecks({ ...base, tsc: done([unused]) })), "clear", "nothing red: the change can be applied");
+
+  // A real type error alongside: red, and the unused declaration does not hide it.
+  const missing = "TS2305 at line 3: Module './rules' has no exported member 'validatePass2Pardons'.";
+  const red = row(changeChecks({ ...base, tsc: done([unused, missing]) }), "types");
+  assert.equal(red.status, "fail");
+  assert.match(red.detail, /TS2305/);
+  assert.doesNotMatch(red.detail, /TS6196/);
+
+  assert.equal(isUnusedIssue(unused), true);
+  assert.equal(isUnusedIssue("TS6138 at line 4: Property 'x' is declared but its value is never read."), true);
+  assert.equal(isUnusedIssue(missing), false);
+  assert.equal(isUnusedIssue("TS61330 at line 1: not a real code"), false);
 });
 
 test("the fix prompt carries what the editor saw: every issue, the stack, the code", () => {

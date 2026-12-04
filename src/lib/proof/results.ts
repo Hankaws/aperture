@@ -111,3 +111,17 @@ export type ProofResults = {
     note: string;
   }[];
 };
+
+/**
+ * Pull requests on /proof whose page has gone since they were measured, because the repository was deleted or
+ * made private, with the day that was found. The row stays, since it was measured and the counts include it,
+ * but it is no longer a link to a page that is not there.
+ */
+export const GONE: Readonly<Record<string, string>> = {
+  "eric2umeh/frontbill#394": "2026-12-03",
+};
+
+/** Where a pull request on /proof links to, or null when its page has gone. */
+export function prHref(slug: string, url: string): string | null {
+  return Object.hasOwn(GONE, slug) ? null : url;
+}

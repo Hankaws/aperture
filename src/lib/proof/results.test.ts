@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { ProofResults } from "./results.ts";
+import { GONE, prHref, type ProofResults } from "./results.ts";
 
 const results = JSON.parse(
   readFileSync(new URL("./results.json", import.meta.url), "utf8"),
@@ -63,4 +63,16 @@ test("every note is a real sentence, and no score is a percentage we did not mea
   assert.equal(results.apertureSha, "8f2ab369f5cfa249b13aab262e5c82f0c91f8d6e");
   assert.equal(results.testTimeoutMinutes, 4);
   assert.equal(results.actionDefaultTestMinutes, 10);
+});
+
+test("a pull request whose page has gone keeps its row and loses only its link", () => {
+  const slugs = new Set(results.prs.map((row) => row.slug));
+  for (const [slug, day] of Object.entries(GONE)) {
+    assert.ok(slugs.has(slug), `${slug} is not a row on /proof`);
+    assert.match(day, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(prHref(slug, "https://example.test/"), null);
+  }
+  const live = results.prs.find((row) => !Object.hasOwn(GONE, row.slug));
+  assert.ok(live);
+  assert.equal(prHref(live.slug, live.url), live.url);
 });

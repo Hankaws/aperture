@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **/proof no longer links to a pull request that is gone.** One of the 137 measured pull requests, `eric2umeh/frontbill#394`, now returns 404 because its repository was deleted or made private. Its row and its counts stay, since it was measured, but it shows as no longer on GitHub instead of a link to a missing page ([#332](https://github.com/Hankaws/aperture/pull/332)).
+
 ## 0.44.0 - 2026-12-03
 
 ### Changed

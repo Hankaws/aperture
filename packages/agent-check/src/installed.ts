@@ -3,8 +3,8 @@
  * `<project>/node_modules/…` on disk. With them, a package's real types are
  * used instead of `any`, so Types reports what the project's own `tsc` would.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import type { InstalledFiles } from "../../../src/lib/workspace/tsc-core.ts";
 import { git } from "./git.ts";
 
@@ -109,7 +109,29 @@ export function installedFiles(cwd: string): InstalledFiles | undefined {
       return null;
     }
   };
+  let root: string | null = null;
+  try {
+    root = realpathSync(join(cwd, "node_modules"));
+  } catch {
+    root = null;
+  }
   return {
+    // A link that leads out of this node_modules (a workspace package, a global store) stays as it
+    // is: the compiler only ever sees this install.
+    realpath: (path) => {
+      if (root === null) return path;
+      try {
+        const real = realpathSync(onDisk(path));
+        if (real === root) return "/node_modules";
+        if (!real.startsWith(root + sep)) return path;
+        return `/node_modules/${real
+          .slice(root.length + 1)
+          .split(sep)
+          .join("/")}`;
+      } catch {
+        return path;
+      }
+    },
     read: (path) => {
       try {
         return readFileSync(onDisk(path), "utf8");

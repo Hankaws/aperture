@@ -95,7 +95,6 @@ export function isTsPath(path: string): boolean {
   return /\.(ts|tsx|mts|cts)$/i.test(path) && !/(^|\/)node_modules\//.test(path);
 }
 
-/** The project's tsconfig.json options, or sensible defaults. `extends` cannot be followed: there are no packages. */
 /**
  * Files outside the project that the compiler may read: the installed
  * packages under node_modules, on a machine that has them (a CI runner).
@@ -106,23 +105,43 @@ export type InstalledFiles = {
   isFile(path: string): boolean;
   isDirectory(path: string): boolean;
   folders(path: string): string[];
+  /**
+   * Where a linked package really is, in the same `/node_modules/…` view. pnpm links
+   * `node_modules/vitest` into `node_modules/.pnpm/…`, where vitest's own dependencies sit
+   * beside it and not at the top. Without this the compiler looks for them from the link,
+   * finds none, and reports errors `tsc` would not.
+   */
+  realpath?(path: string): string;
 };
 
 const isInstalledPath = (name: string) => name === "/node_modules" || name.startsWith("/node_modules/");
 
+/**
+ * The project's tsconfig.json options, or sensible defaults. Without the installed packages
+ * `extends` cannot be followed; with them it is, as `tsc` does, so a shared config such as
+ * `@company/tsconfig/react.json` brings its options (a module resolution, a custom condition
+ * the project's imports need) instead of the defaults standing in for them.
+ */
 export function compilerOptions(
   ts: Ts,
   files: Record<string, string>,
-  opts: { installed?: boolean } = {},
+  opts: { installed?: boolean | InstalledFiles } = {},
 ): ts.CompilerOptions {
   const raw = files["tsconfig.json"];
   let json: Record<string, unknown> = DEFAULTS;
+  let extended: ts.CompilerOptions | null = null;
   if (raw !== undefined) {
     const parsed = ts.parseConfigFileTextToJson("/tsconfig.json", raw);
-    const options = (parsed.config as { compilerOptions?: Record<string, unknown> } | undefined)?.compilerOptions;
+    const config = parsed.config as { compilerOptions?: Record<string, unknown>; extends?: unknown } | undefined;
+    const options = config?.compilerOptions;
     if (options && typeof options === "object") json = { ...DEFAULTS, ...options };
+    if (config?.extends !== undefined && typeof opts.installed === "object") {
+      extended = followExtends(ts, files, raw, opts.installed);
+    }
   }
-  const { options } = ts.convertCompilerOptionsFromJson(json, "/");
+  const options = extended
+    ? { ...ts.convertCompilerOptionsFromJson(DEFAULTS, "/").options, ...extended }
+    : ts.convertCompilerOptionsFromJson(json, "/").options;
   return {
     ...options,
     noEmit: true,
@@ -137,6 +156,29 @@ export function compilerOptions(
     declaration: false,
     emitDeclarationOnly: false,
   };
+}
+
+/** The options `/tsconfig.json` ends up with once its `extends` chain is read from the project and its install. */
+function followExtends(
+  ts: Ts,
+  files: Record<string, string>,
+  raw: string,
+  installed: InstalledFiles,
+): ts.CompilerOptions | null {
+  const read = (name: string) => (isInstalledPath(name) ? installed.read(name) : files[name.replace(/^\//, "")]);
+  const host: ts.ParseConfigHost = {
+    useCaseSensitiveFileNames: true,
+    // Which files are in the program is decided elsewhere; only the options are wanted here.
+    readDirectory: () => [],
+    fileExists: (name) => read(name) !== undefined,
+    readFile: read,
+  };
+  try {
+    const source = ts.parseJsonText("/tsconfig.json", raw);
+    return ts.parseJsonSourceFileConfigFileContent(source, host, "/", undefined, "/tsconfig.json").options;
+  } catch {
+    return null;
+  }
 }
 
 /** The standard library files a set of options needs, following `/// <reference lib>` between them. */
@@ -239,6 +281,7 @@ export function checkProject(
     fileExists: (name) => byPath.has(name) || (outside(name) && installed!.isFile(name)),
     readFile: read,
     directoryExists: (name) => (outside(name) ? installed!.isDirectory(name) : true),
+    realpath: (name) => (outside(name) && installed!.realpath ? installed!.realpath(name) : name),
   };
 
   const program = ts.createProgram({

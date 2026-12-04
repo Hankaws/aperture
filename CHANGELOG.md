@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.44.1 - 2026-12-04
+
 ### Fixed
 
 - **Types reads a pnpm install and a shared tsconfig the way tsc does.** With pnpm, a package's own dependencies sit beside it in `node_modules/.pnpm`, and Agent Check looked for them at the top, so a test file's `expect(...).not` was red in a project whose `tsc` was clean. It also skipped the config a `tsconfig.json` extends from a package, so imports that need its options became `any` and were red as implicit anys. With the packages installed, it now follows both, in Agent Check and Aperture Bot. This was one of the two false reds on /proof ([#333](https://github.com/Hankaws/aperture/pull/333)).

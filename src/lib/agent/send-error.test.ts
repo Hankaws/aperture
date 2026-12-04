@@ -32,7 +32,7 @@ test("other failures keep their own message", () => {
 test("a reply cut off mid-stream says so, and offers Retry only with the button", () => {
   assert.equal(
     cutOffLine(true),
-    "The reply was cut off before it finished. Press Retry to send it again.",
+    "The connection to the model dropped before the reply finished. Press Retry to carry on.",
   );
-  assert.equal(cutOffLine(), "The reply was cut off before it finished.");
+  assert.equal(cutOffLine(), "The connection to the model dropped before the reply finished. Try again.");
 });

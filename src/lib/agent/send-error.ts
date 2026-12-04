@@ -11,9 +11,8 @@ export function isNetworkError(error: unknown): boolean {
 
 /** The line a reply ends with when its stream closed before the turn's last word. */
 export function cutOffLine(canRetry = false): string {
-  return canRetry
-    ? "The reply was cut off before it finished. Press Retry to send it again."
-    : "The reply was cut off before it finished.";
+  const dropped = "The connection to the model dropped before the reply finished.";
+  return canRetry ? `${dropped} Press Retry to carry on.` : `${dropped} Try again.`;
 }
 
 /** The line a failed turn ends with. `canRetry`: the reply offers a Retry button. */

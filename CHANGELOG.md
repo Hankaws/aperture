@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The answer comes first.** When Composer has replied, its steps fold into one line you can open. While it is still working, the steps stay open. A reply the connection cut off, in Composer or the bot, says the connection dropped.
+
 ## 0.44.1 - 2026-12-04
 
 ### Fixed

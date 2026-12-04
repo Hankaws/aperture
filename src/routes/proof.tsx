@@ -3,7 +3,7 @@ import { pageHead } from "@/lib/page-head";
 import { PageFrame } from "@/components/app/app-shell";
 import { cn } from "@/lib/utils";
 import data from "@/lib/proof/results.json";
-import type { ProofResults } from "@/lib/proof/results";
+import { prHref, type ProofResults } from "@/lib/proof/results";
 
 export const Route = createFileRoute("/proof")({
   head: () => pageHead("proof"),
@@ -24,9 +24,16 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
-function PrLink({ slug, url }: { slug: string; url: string }) {
+function PrLink({ slug, url, className }: { slug: string; url: string; className?: string }) {
+  const href = prHref(slug, url);
+  if (!href)
+    return (
+      <span className={cn("font-mono text-muted", className)}>
+        {slug} <span className="font-sans text-subtle">(no longer on GitHub)</span>
+      </span>
+    );
   return (
-    <a href={url} className="font-mono text-fg underline underline-offset-2">
+    <a href={href} className={cn("font-mono text-fg underline underline-offset-2", className)}>
       {slug}
     </a>
   );
@@ -260,12 +267,7 @@ function ProofPage() {
               {results.prs.map((row) => (
                 <tr key={row.slug} className="border-b border-border align-top">
                   <td className="py-2 pr-3">
-                    <a
-                      href={row.url}
-                      className="font-mono text-xs text-fg underline underline-offset-2"
-                    >
-                      {row.slug}
-                    </a>
+                    <PrLink slug={row.slug} url={row.url} className="text-xs" />
                   </td>
                   <td className="py-2 pr-3 text-xs text-muted">
                     {row.inSubset

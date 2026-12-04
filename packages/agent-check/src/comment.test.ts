@@ -52,12 +52,13 @@ test("the badge says how it went and links the pull request on Aperture", () => 
   );
 });
 
-test("the comment carries its marker, the badge, the verdict, a row per check and both links", () => {
+test("the comment leads with the mistake, then the count, and opens this result", () => {
   const body = commentMarkdown(red, meta, pull, "https://github.com/acme/shop/actions/runs/7");
   const lines = body.split("\n");
   assert.equal(lines[0], COMMENT_MARKER);
   assert.match(lines[1]!, /^\[!\[Checked by Aperture: held back\]/);
-  assert.match(body, /\*\*1 check red on 3 changed files\. Do not merge this as it is\.\*\*/);
+  assert.equal(lines[3], '**src/cart.ts: imports "./prices" | at line 1.**');
+  assert.match(body, /^<!-- aperture-agent-check -->\n\[!\[Checked by Aperture: held back\][^\n]+\n\n\*\*src\/cart\.ts: imports "\.\/prices" \| at line 1\.\*\*\n\n1 check red on 3 changed files\. Do not merge this as it is\.\n/);
   // A pipe in a detail does not break the table.
   assert.match(
     body,
@@ -65,9 +66,16 @@ test("the comment carries its marker, the badge, the verdict, a row per check an
   );
   assert.match(
     body,
-    /\[Everything it found\]\(https:\/\/github\.com\/acme\/shop\/actions\/runs\/7\) · \[Check any pull request on Aperture\]\(https:\/\/aperturesais\.grok\.me\/check\?pr=acme\/shop\/42\)\n$/,
+    /\[See this result\]\(https:\/\/aperturesais\.grok\.me\/check\?pr=acme\/shop\/42\) · \[Everything it found\]\(https:\/\/github\.com\/acme\/shop\/actions\/runs\/7\)\n$/,
   );
   assert.doesNotMatch(body, /everything$/m);
+});
+
+test("a clear comment leads with the count and still opens this result", () => {
+  const body = commentMarkdown(clear, meta, pull, null);
+  assert.match(body, /\*\*Nothing red on 3 changed files\.\*\*/);
+  assert.doesNotMatch(body, /Do not merge/);
+  assert.match(body, /\[See this result\]\(https:\/\/aperturesais\.grok\.me\/check\?pr=acme\/shop\/42\)\n$/);
 });
 
 test("the pull request comes from the event; a push has none", () => {

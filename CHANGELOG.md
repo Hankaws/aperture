@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The comment says the mistake.** On a red pull request, the first sentence is what the agent got wrong. The count stays under it. The first link says See this result and opens that pull request's check. The table stays. The log and the bot's reply are unchanged.
+
 ## 0.44.1 - 2026-12-04
 
 ### Fixed

@@ -93,7 +93,14 @@ import { draftFor, localSkills, OFFER_DAYS, saveSkillTask, skillOffer } from "./
 import { WEEK_MS, weekFrom, weekLines } from "../../../src/lib/bot/week.ts";
 import { isSealed, sealBody, sealKey } from "./seal.ts";
 import { runTask, type BotProgress } from "./run.ts";
-import { asTestRunner, DEFAULT_IMAGE, dockerSandbox, type Sandbox } from "./sandbox.ts";
+import {
+  asTestRunner,
+  DEFAULT_IMAGE,
+  dockerSandbox,
+  pullSandboxImage,
+  type PullResult,
+  type Sandbox,
+} from "./sandbox.ts";
 
 export type ActionDeps = {
   fetch?: Fetch;
@@ -206,24 +213,26 @@ function install(cwd: string, mode: string, log: (line: string) => void): void {
 /**
  * Docker with its image pulled first, so the pull never eats into a test's
  * time. Asynchronous, so the event loop keeps up with open connections while
- * it waits.
+ * it waits. A busy registry is waited out, and the default image can come
+ * from Docker Hub instead (`pullSandboxImage`).
  */
 async function prepareDocker(image: string, log: (line: string) => void): Promise<Sandbox> {
   log(`Pulling the sandbox image ${image}`);
-  const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((done) => {
-    const child = spawn("docker", ["pull", "--quiet", image], {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    let err = "";
-    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
-    child.on("error", (error) => done({ code: -1, stderr: error.message }));
-    child.on("close", (status) => done({ code: status, stderr: err }));
+  const pulled = await pullSandboxImage(image, {
+    pull: (name) =>
+      new Promise<PullResult>((done) => {
+        const child = spawn("docker", ["pull", "--quiet", name], {
+          stdio: ["ignore", "ignore", "pipe"],
+        });
+        let err = "";
+        child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
+        child.on("error", (error) => done({ code: -1, stderr: error.message }));
+        child.on("close", (status) => done({ code: status, stderr: err }));
+      }),
+    wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+    log,
   });
-  if (code !== 0)
-    throw new Error(
-      `the sandbox image ${image} could not be pulled: ${stderr.trim().split("\n").at(-1)}`,
-    );
-  return dockerSandbox(image);
+  return dockerSandbox(pulled);
 }
 
 export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): Promise<number> {

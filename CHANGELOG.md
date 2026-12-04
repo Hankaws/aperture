@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **A busy image registry no longer stops a bot run.** Aperture Bot pulls its sandbox image, `mirror.gcr.io/library/node:22-slim`, before any test runs, and gave up the first time Google's mirror said its per-minute quota was used. It now tries again after 20 and then 45 seconds, and if the mirror still refuses, pulls the same official image from Docker Hub. An image set with `sandbox-image` is tried again but never swapped for another, and a pull that cannot work, such as an image that does not exist, is not repeated ([#335](https://github.com/Hankaws/aperture/pull/335)).
+
 ## 0.44.1 - 2026-12-04
 
 ### Fixed

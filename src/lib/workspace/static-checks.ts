@@ -62,8 +62,8 @@ export function typecheckChange(
   const paths = pathsToCheck(after, changed);
   if (paths.length === 0) return null;
   const started = Date.now();
-  const afterOptions = compilerOptions(tsc, after, { installed: installed !== undefined });
-  const beforeOptions = compilerOptions(tsc, before, { installed: installed !== undefined });
+  const afterOptions = compilerOptions(tsc, after, { installed });
+  const beforeOptions = compilerOptions(tsc, before, { installed });
   const afterResult = checkProject(
     tsc,
     after,

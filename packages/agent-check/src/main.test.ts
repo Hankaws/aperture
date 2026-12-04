@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
@@ -418,6 +426,100 @@ test("with node_modules installed, Types uses the packages' real types", () => {
   assert.match(
     types.detail,
     /^src\/hello\.ts: TS2345 at line 3: Argument of type 'number' is not assignable to parameter of type 'string'/,
+  );
+});
+
+/** Files written under `dir`, for packages that are installed, never committed. */
+function install(dir: string, files: Record<string, string>) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+}
+
+test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
+  // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
+  // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,
+  // `Assertion` lost what `inner` gives it, and every `.not` was red where `tsc` said nothing.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "tsconfig.json": TSCONFIG,
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      devDependencies: { matchers: "1.0.0" },
+    }),
+    "src/a.test.ts": 'import { expect } from "matchers";\n\nexpect(1).toBe(1);\n',
+  };
+  const dir = repo(base, {
+    "src/a.test.ts": 'import { expect } from "matchers";\n\nexpect(1).not.toBe(2);\n',
+  });
+  const store = "node_modules/.pnpm/matchers@1.0.0/node_modules";
+  install(dir, {
+    [`${store}/matchers/package.json`]: JSON.stringify({ name: "matchers", types: "index.d.ts" }),
+    [`${store}/matchers/index.d.ts`]:
+      'import type { Base } from "inner";\n' +
+      "export interface Assertion<T> extends Base<T> {\n  toBe(value: T): void;\n}\n" +
+      "export declare function expect<T>(value: T): Assertion<T>;\n",
+    [`${store}/inner/package.json`]: JSON.stringify({ name: "inner", types: "index.d.ts" }),
+    [`${store}/inner/index.d.ts`]:
+      "export interface Base<T> {\n  not: { toBe(value: T): void };\n}\n",
+  });
+  symlinkSync(".pnpm/matchers@1.0.0/node_modules/matchers", join(dir, "node_modules/matchers"));
+  assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+  // And the types are the real ones: a wrong argument is still red.
+  writeFileSync(
+    join(dir, "src/a.test.ts"),
+    'import { expect } from "matchers";\n\nexpect(1).not.toBe("2");\n',
+  );
+  git(dir, "commit", "-q", "-am", "wrong");
+  const types = check(options(dir)).rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail");
+  assert.match(types.detail, /^src\/a\.test\.ts: TS2345 at line 3/);
+});
+
+test("a tsconfig.json that extends an installed shared config gets that config's options", () => {
+  // The shared config sets the condition the project's own package name resolves through. Without
+  // it, `Props` was `any`, so `option` was an implicit any, red under strict, where `tsc` said nothing.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "tsconfig.json": JSON.stringify({ extends: "@co/tsconfig/library.json" }),
+    "package.json": JSON.stringify({
+      name: "@co/ui",
+      private: true,
+      exports: { "./*": { source: "./src/*.ts", types: "./dist/*.d.ts" } },
+      devDependencies: { "@co/tsconfig": "1.0.0" },
+    }),
+    "src/type.ts": "export interface Props {\n  options: readonly { value: string }[];\n}\n",
+  };
+  const pick =
+    'import type { Props } from "@co/ui/type";\n\n' +
+    "export function first({ options }: Props): number {\n" +
+    '  return options.findIndex((option) => option.value === "a");\n}\n';
+  const dir = repo(base, { "src/pick.ts": pick });
+  install(dir, {
+    "node_modules/@co/tsconfig/package.json": JSON.stringify({
+      name: "@co/tsconfig",
+      exports: { "./library.json": "./configuration/library.json" },
+    }),
+    "node_modules/@co/tsconfig/configuration/library.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        module: "esnext",
+        moduleResolution: "bundler",
+        customConditions: ["source"],
+        types: [],
+      },
+    }),
+  });
+  assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+  writeFileSync(join(dir, "src/pick.ts"), pick.replace("option.value", "option.valu"));
+  git(dir, "commit", "-q", "-am", "wrong");
+  const types = check(options(dir)).rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail");
+  assert.match(
+    types.detail,
+    /^src\/pick\.ts: TS2551 at line 4: Property 'valu' does not exist on type '\{ value: string; \}'/,
   );
 });
 

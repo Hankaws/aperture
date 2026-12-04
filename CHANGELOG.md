@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Types reads a pnpm install and a shared tsconfig the way tsc does.** With pnpm, a package's own dependencies sit beside it in `node_modules/.pnpm`, and Agent Check looked for them at the top, so a test file's `expect(...).not` was red in a project whose `tsc` was clean. It also skipped the config a `tsconfig.json` extends from a package, so imports that need its options became `any` and were red as implicit anys. With the packages installed, it now follows both, in Agent Check and Aperture Bot. This was one of the two false reds on /proof ([#333](https://github.com/Hankaws/aperture/pull/333)).
 - **/proof no longer links to a pull request that is gone.** One of the 137 measured pull requests, `eric2umeh/frontbill#394`, now returns 404 because its repository was deleted or made private. Its row and its counts stay, since it was measured, but it shows as no longer on GitHub instead of a link to a missing page ([#332](https://github.com/Hankaws/aperture/pull/332)).
 
 ## 0.44.0 - 2026-12-03

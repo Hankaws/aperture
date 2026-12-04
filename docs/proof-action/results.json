@@ -100,7 +100,7 @@
       "slug": "Sharadox/interface-web-library#4",
       "url": "https://github.com/Sharadox/interface-web-library/pull/4",
       "verdict": "false-positive",
-      "note": "Types failed on expect(...).not.toBeNull(): Property 'not' does not exist on the typings for this matcher. That is a Jest/Vitest types mismatch, not a broken assertion, and there is no test script at the repo root.",
+      "note": "Types failed on expect(...).not.toBeNull(): Property 'not' does not exist on the typings for this matcher. The project's own tsc is clean: Agent Check read its pnpm install through the links, so Vitest's own dependencies were not found, and it did not follow the shared config its tsconfig.json extends. Both are fixed since this measurement (#333), and there is no test script at the repo root.",
       "flags": "types:fail,tests:skip,safety:warn",
       "detail": "source/button/unit-test.tsx: TS2339 at line 55: Property 'not' does not exist on type 'Assertion<void, Element | null>'. (+1 more)"
     },
@@ -3714,7 +3714,7 @@
       "checkFlags": "safety:warn",
       "installFailed": false,
       "judgment": "false-positive",
-      "note": "Types failed on expect(...).not.toBeNull(): Property 'not' does not exist on the typings for this matcher. That is a Jest/Vitest types mismatch, not a broken assertion, and there is no test script at the repo root."
+      "note": "Types failed on expect(...).not.toBeNull(): Property 'not' does not exist on the typings for this matcher. The project's own tsc is clean: Agent Check read its pnpm install through the links, so Vitest's own dependencies were not found, and it did not follow the shared config its tsconfig.json extends. Both are fixed since this measurement (#333), and there is no test script at the repo root."
     },
     {
       "slug": "sirosfoundation/wallet-frontend#451",

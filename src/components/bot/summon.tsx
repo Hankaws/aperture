@@ -46,6 +46,30 @@ export function SummonBot() {
   const expanded = useSummon((s) => s.expanded);
   const bot = useLocalBot();
   const panel = useRef<HTMLDivElement>(null);
+  // Whether focus has been inside the panel since it last opened. Set by the store's own change, which
+  // happens at once, so an Escape pressed before the box takes focus still finds it false.
+  const entered = useRef(false);
+  useEffect(() => {
+    const unsubscribe = useSummon.subscribe((state, prev) => {
+      if (state.open && !prev.open) entered.current = false;
+    });
+    // Just opened, focus is still where Ctrl+J was pressed until the box takes it a frame later. An
+    // Escape then is for the panel, so it is taken before the page sees it: in the code, the editor
+    // claims every Escape (Escape then Tab leaves it), and the panel stayed open.
+    const onEscapeFirst = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || entered.current || !useSummon.getState().open) return;
+      const box = panel.current;
+      if (!box || box.hidden || box.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      useSummon.getState().setOpen(false);
+    };
+    window.addEventListener("keydown", onEscapeFirst, true);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("keydown", onEscapeFirst, true);
+    };
+  }, []);
   const here = !NOT_HERE.has(path);
   const name = bot?.name ?? DEFAULT_BOT_NAME;
 
@@ -117,6 +141,9 @@ export function SummonBot() {
         aria-modal="false"
         aria-label={`${name}, over this page`}
         hidden={!open || !here}
+        onFocus={() => {
+          entered.current = true;
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) {
             event.stopPropagation();

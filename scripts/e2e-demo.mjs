@@ -125,6 +125,12 @@ try {
     check(/Sees \S+\.ts/.test(await summoned.innerText().catch(() => "")), "Ctrl+J brings your bot over the editor, seeing the open file");
     await page.keyboard.press("Escape");
     check(!(await summoned.isVisible()), "Escape puts your bot away");
+    // Pressed at once, before its box has focus, Escape still reaches the bot and not the code.
+    await page.locator(".cm-content").first().click();
+    await page.keyboard.press("Control+j");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    check(!(await summoned.isVisible()), "Escape straight after Ctrl+J puts your bot away too");
     check(
       await waitForText(page, /Already failing before this change/, 30_000),
       "Tests runs in the browser and marks the other known bugs as already failing",

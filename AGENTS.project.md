@@ -955,7 +955,8 @@ page (`/bot`).
   run on a copy of the project without `.git` or `node_modules`: in Docker
   with `--network none`, four plain variables, the packages mounted
   read-only and the image `mirror.gcr.io/library/node:22-slim` (Docker Hub's
-  image without its pull limits); or, with `--sandbox none` for local tries,
+  image without its pull limits; a busy registry is retried, then the same
+  image comes from Docker Hub); or, with `--sandbox none` for local tries,
   here with only PATH and HOME. The checkout is never written by a test.
 - **The final word is Agent Check** (`check` with the sandbox as
   `testRunner`), against the commit the run started from. A red result goes

@@ -71,7 +71,7 @@ inputs:
     required: false
     default: auto
   sandbox-image:
-    description: The Docker image tests run in, with no network and no secrets.
+    description: The Docker image tests run in, with no network and no secrets. A busy registry is tried again, and the default image comes from Docker Hub when Google's mirror refuses.
     required: false
     default: mirror.gcr.io/library/node:22-slim
   working-directory:

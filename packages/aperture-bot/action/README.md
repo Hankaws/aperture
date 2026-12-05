@@ -243,7 +243,7 @@ The task, the thread, notes from reviews of its pull requests and the files the 
 | `slack-webhook`     |                                      | A Slack incoming webhook, from a secret: unasked work is posted there too (see Post to Slack).                                                                 |
 | `daily-limit`       | `20`                                 | Replies nobody asked for (new issues, red runs) a day at most.                                                                                                 |
 | `install`           | `auto`                               | `npm ci --ignore-scripts` when there is a package-lock.json and no `node_modules`; `none` to install yourself in an earlier step (pnpm, Yarn).                 |
-| `sandbox-image`     | `mirror.gcr.io/library/node:22-slim` | The Docker image tests run in.                                                                                                                                 |
+| `sandbox-image`     | `mirror.gcr.io/library/node:22-slim` | The Docker image tests run in. A busy registry is tried again, and the default image comes from Docker Hub (`docker.io/library/node:22-slim`) when Google's mirror refuses. |
 | `working-directory` | the repository root                  | The project's folder in a monorepo.                                                                                                                            |
 
 Outputs: `outcome` (`clear`, `red`, `stopped`, `no-change`, `declined`, `ignored` or `error`), `pull-request`, `commit`, and after a check `verdict` (`red` or `clear`).

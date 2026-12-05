@@ -26,6 +26,61 @@ import { summarizeOutput, type TestRun, type TestRunner } from "../../agent-chec
 
 /** Docker Hub's official Node image, through Google's mirror: no pull limits on shared runners. */
 export const DEFAULT_IMAGE = "mirror.gcr.io/library/node:22-slim";
+/** The same image from Docker Hub itself, for when Google's mirror turns pulls away. */
+export const FALLBACK_IMAGE = "docker.io/library/node:22-slim";
+
+/**
+ * A pull refused because the registry is busy, not because the image is wrong: a per-minute
+ * quota, a rate limit, a timeout, a server error. Worth waiting out. "manifest unknown" or
+ * "unauthorized" is not: the same pull would fail the same way.
+ */
+const BUSY_REGISTRY =
+  /quota exceeded|toomanyrequests|too many requests|rate limit|\b429\b|\b50[0234]\b|service unavailable|timeout|timed out|connection reset|unexpected eof|tls handshake/i;
+
+export function isBusyRegistry(message: string): boolean {
+  return BUSY_REGISTRY.test(message);
+}
+
+/** The waits between tries of one image: a per-minute quota is clear again after the second. */
+export const PULL_WAITS_MS = [20_000, 45_000];
+
+export type PullResult = { code: number | null; stderr: string };
+
+/**
+ * Pulls `image` and returns the image that was pulled. A busy registry is tried again after
+ * each of `waits`; the default image then falls back to Docker Hub's copy of it. An image the
+ * project chose is never swapped for another. Throws with the registry's own words when nothing
+ * could be pulled.
+ */
+export async function pullSandboxImage(
+  image: string,
+  deps: {
+    pull: (image: string) => Promise<PullResult>;
+    wait: (ms: number) => Promise<void>;
+    log: (line: string) => void;
+    waits?: number[];
+  },
+): Promise<string> {
+  const waits = deps.waits ?? PULL_WAITS_MS;
+  const candidates = image === DEFAULT_IMAGE ? [image, FALLBACK_IMAGE] : [image];
+  const failures: string[] = [];
+  for (const candidate of candidates) {
+    if (candidate !== image) deps.log(`Pulling the same image from Docker Hub: ${candidate}`);
+    for (let attempt = 0; ; attempt += 1) {
+      const { code, stderr } = await deps.pull(candidate);
+      if (code === 0) return candidate;
+      const why = stderr.trim().split("\n").at(-1) ?? "";
+      const wait = waits[attempt];
+      if (!isBusyRegistry(why) || wait === undefined) {
+        failures.push(`${candidate}: ${why}`);
+        break;
+      }
+      deps.log(`The registry is busy (${why.slice(0, 120)}). Trying again in ${wait / 1000}s.`);
+      await deps.wait(wait);
+    }
+  }
+  throw new Error(`the sandbox image ${image} could not be pulled: ${failures.join("; ")}`);
+}
 
 export type Sandbox = {
   kind: "docker" | "none";

@@ -142,9 +142,18 @@ export function badgeMarkdown(result: "red" | "clear", pull: PullRef | null): st
 /** Marks Agent Check's own comment, so a later run updates it instead of adding another. */
 export const COMMENT_MARKER = "<!-- aperture-agent-check -->";
 
+/** The first red row, as one sentence. The count stays underneath. */
+function mistakeLine(rows: CheckRow[]): string | null {
+  const red = shownRows(rows).find((row) => row.status === "fail");
+  if (!red) return null;
+  const detail = red.detail.replace(/\s+/g, " ").trim();
+  const text = (detail || red.label).slice(0, 300);
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 /**
- * The one comment on the pull request: the badge, the verdict, a line per
- * check, and where the whole report is. Updated in place on every push.
+ * The one comment on the pull request: the badge, the mistake, the count,
+ * a line per check, and this result. Updated in place on every push.
  */
 export function commentMarkdown(
   rows: CheckRow[],
@@ -152,11 +161,13 @@ export function commentMarkdown(
   pull: PullRef,
   runUrl: string | null,
 ): string {
+  const mistake = mistakeLine(rows);
   const lines = [
     COMMENT_MARKER,
     badgeMarkdown(verdict(rows), pull),
     "",
-    `**${headline(rows, meta)}**`,
+    ...(mistake ? [`**${mistake}**`, ""] : []),
+    mistake ? headline(rows, meta) : `**${headline(rows, meta)}**`,
     "",
     "| | Check | Result |",
     "|---|---|---|",
@@ -167,10 +178,7 @@ export function commentMarkdown(
     );
   lines.push(
     "",
-    [
-      runUrl ? `[Everything it found](${runUrl})` : null,
-      `[Check any pull request on Aperture](${checkLink(pull)})`,
-    ]
+    [`[See this result](${checkLink(pull)})`, runUrl ? `[Everything it found](${runUrl})` : null]
       .filter(Boolean)
       .join(" · "),
   );

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.44.2 - 2026-12-05
+
 ### Fixed
 
 - **Escape straight after Ctrl+J puts your bot away.** The panel's box takes focus a frame after it opens, and an Escape before that landed in the code, where the editor claims every Escape, so the panel stayed open. Until focus reaches the panel, Escape now goes to it first ([#335](https://github.com/Hankaws/aperture/pull/335)).

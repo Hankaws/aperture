@@ -49,7 +49,7 @@ test("an error in the stream, a refusal, or a cut-off stream is never an answer"
   );
   assert.deepEqual(await readPrivateChat(streamed([{ type: "text", text: "Half" }]), none), {
     ok: false,
-    error: "The answer was cut off. Try again.",
+    error: "The connection to the model dropped before the reply finished. Try again.",
   });
   assert.deepEqual(
     await readPrivateChat(

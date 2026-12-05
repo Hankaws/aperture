@@ -5,6 +5,7 @@
  * tests on a made-up stream.
  */
 import type { Memory } from "./memory.ts";
+import { cutOffLine } from "../agent/send-error.ts";
 
 export type PrivateChatEvent =
   | { type: "text"; text: string }
@@ -67,7 +68,7 @@ export async function readPrivateChat(
     else if (event.type === "error")
       return { ok: false, error: String(event.error || "The model could not answer.") };
   }
-  return { ok: false, error: "The answer was cut off. Try again." };
+  return { ok: false, error: cutOffLine() };
 }
 
 /** Asks the private chat, the answer streamed. `bearer`: the live preview's session token. */

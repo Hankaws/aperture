@@ -33,6 +33,7 @@ import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { billedWorkers } from "@/lib/agent/fanout";
+import { TraceLabel } from "@/lib/agent/trace-label";
 import { availableSeats, modelSeats, proposeReviewer, proposeWorkers, selectedSeats, type WorkerSpec } from "@/lib/agent/crew";
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
 import { useAccount } from "@/lib/billing/use-account";
@@ -66,6 +67,9 @@ import { autoContextPaths } from "@/lib/agent/auto-context";
 import { LearnMore } from "@/components/ui/learn-more";
 
 /** A recorded change the checks refuse (`list-bad-return` in replay.ts): its words must match that tape. */
+/** Under a message queued while the agent is working. */
+const QUEUED_NOTE = "Sends after this turn";
+
 const HELD_DEMO = "Make listTasks return a number";
 
 const DEMO_SUGGESTIONS = [
@@ -846,22 +850,31 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
         >
           <SlashPopover items={slashHits} active={mentionHi} onPick={insertSlash} />
           <MentionPopover items={mentionHits} active={mentionHi} onPick={insertMention} />
+          <p className="sr-only" role="status" aria-live="polite">
+            {steerQueue.length > 0
+              ? `${steerQueue.length} ${steerQueue.length === 1 ? "message" : "messages"} queued. ${QUEUED_NOTE}.`
+              : ""}
+          </p>
           {steerQueue.length > 0 && (
-            <ul className="mb-2 flex flex-wrap gap-1.5">
-              {steerQueue.map((item, i) => (
-                <li key={`${i}-${item.slice(0, 24)}`}>
-                  <button
-                    type="button"
-                    className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] text-fg"
-                    onClick={() => useIdeUi.getState().dropSteer(i)}
-                    title="Remove queued steer"
-                  >
-                    <span className="max-w-48 truncate">{item}</span>
-                    <X className="size-3 text-subtle" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="mb-2">
+              <p className="mb-1 text-[11px] text-subtle">{QUEUED_NOTE}</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {steerQueue.map((item, i) => (
+                  <li key={`${i}-${item.slice(0, 24)}`}>
+                    <button
+                      type="button"
+                      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] text-fg"
+                      onClick={() => useIdeUi.getState().dropSteer(i)}
+                      title="Remove this queued message"
+                      aria-label={`Remove queued message: ${item}`}
+                    >
+                      <span className="max-w-48 truncate">{item}</span>
+                      <X className="size-3 text-subtle" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {captures.length > 0 && (
             <ul className="mb-2 flex flex-wrap gap-1.5">
@@ -962,7 +975,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
               onKeyDown={onKeyDown}
               placeholder={
                 agentRunning
-                  ? "Steer this run — Enter queues, sends when it finishes"
+                  ? "Steer this run — Enter queues it, and it sends after this turn"
                   : mode === "chat"
                     ? "Ask about the repo. Use @ for context."
                     : sendPhase === "skip"
@@ -2049,12 +2062,6 @@ function DebugBlock({ debug }: { debug: AgentDebug }) {
 }
 
 function TraceLine({ trace }: { trace: ToolTrace }) {
-  const detail =
-    typeof trace.args.path === "string"
-      ? trace.args.path
-      : typeof trace.args.query === "string"
-        ? trace.args.query
-        : "";
   const name = trace.name;
   const Icon =
     name.includes("plan") ? ListTodo
@@ -2062,16 +2069,16 @@ function TraceLine({ trace }: { trace: ToolTrace }) {
     : name.includes("grep") || name.includes("search") ? Search
     : name.includes("read") || name.includes("file") ? FileSearch
     : Wrench;
-  const label = name.replace(/_/g, " ");
+  const label = TraceLabel.sentence(trace);
+  const took = TraceLabel.duration(trace.ms);
 
   return (
     <li className="flex items-center gap-2 rounded-md border border-border/80 bg-bg px-2 py-1 text-xs text-muted">
       <Icon className="size-3.5 shrink-0 text-subtle" strokeWidth={1.7} />
-      <span className="truncate">
-        <span className="text-fg">{label}</span>
-        {detail ? <span className="text-subtle"> · {detail}</span> : null}
+      <span className="truncate text-fg" title={label}>
+        {label}
       </span>
-      <span className="ml-auto shrink-0 tabular-nums text-subtle">{trace.ms}ms</span>
+      {took ? <span className="ml-auto shrink-0 tabular-nums text-subtle">{took}</span> : null}
     </li>
   );
 }

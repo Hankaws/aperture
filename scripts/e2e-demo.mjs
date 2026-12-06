@@ -126,6 +126,12 @@ try {
     const recap = await bodyText(page);
     check(/Left: nothing on the plan\./.test(recap), "the recap does not list finished steps as left");
     check(!/Elsewhere: [^\n]*\.md/.test(recap), "the recap does not count docs as code that still references the change");
+    // The agent's steps are sentences, with no tool names and no millisecond counts.
+    const stepLines = await page.evaluate(() => [...document.querySelectorAll("ul.space-y-1 li")].map((li) => li.textContent ?? ""));
+    check(
+      stepLines.some((line) => /^Read src\/store\.ts$/.test(line)) && !stepLines.some((line) => /\d+ms|read_file|propose_edit|set_plan/.test(line)),
+      `the agent's steps read as sentences (${stepLines.slice(0, 3).join(" | ")})`,
+    );
     // The agent board shows the run, staged for review.
     await page.keyboard.press("Control+Shift+B");
     const review = await page.locator('[role="dialog"] section[aria-label="Review"] li').allInnerTexts();
@@ -464,7 +470,7 @@ try {
     await page.close();
   }
 
-  // 9. Text contrast, measured by axe, in the dark and light themes: the main pages, and the editor holding a red result.
+  // 9. Text contrast, measured by axe, in the dark, warm (clay) and light themes: the main pages, and the editor holding a red result.
   {
     /**
      * Text failing 4.5:1 (3:1 when large) on the page as it stands. Most pages scroll inside a panel, not the
@@ -508,11 +514,11 @@ try {
       await page.setViewportSize(size);
       return found;
     }
-    for (const theme of ["dark", "light"]) {
+    for (const theme of ["dark", "clay", "light"]) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       await context.addInitScript((value) => {
         try {
-          if (value === "light") window.localStorage.setItem("aperture-theme", value);
+          if (value === "light" || value === "clay") window.localStorage.setItem("aperture-theme", value);
           else window.localStorage.removeItem("aperture-theme");
         } catch {
           // Storage blocked: the page keeps its default theme, and the check below says which one it got.
@@ -522,6 +528,7 @@ try {
       for (const path of ["/", "/app", "/bot", "/check", "/pricing", "/settings", "/scoreboard", "/proof", "/agent-check"]) {
         await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
         const got = await page.evaluate(() => document.documentElement.getAttribute("data-theme") ?? "dark");
+        if (theme === "clay") check(got === "clay", `${path} opens in the warm theme (theme was ${got})`);
         const failing = await contrastFailures(page);
         check(failing.length === 0, `${path} in the ${theme} theme has no text under 4.5:1${got === theme || path === "/app" ? "" : ` (theme was ${got})`}${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
       }
@@ -536,6 +543,18 @@ try {
       if (await all.first().isVisible()) await all.first().click();
       const failing = await contrastFailures(page);
       check(failing.length === 0, `the editor's red result in the ${theme} theme has no text under 4.5:1${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      await context.close();
+    }
+    {
+      // The warm theme was saved as "claude" before it was renamed: that choice still opens warm.
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await context.addInitScript(() => window.localStorage.setItem("aperture-theme", "claude"));
+      const page = await context.newPage();
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      const got = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      check(got === "clay", `a saved "claude" theme opens as the warm one (theme was ${got})`);
+      const saved = await page.evaluate(() => window.localStorage.getItem("aperture-theme"));
+      check(saved === "clay", `and is saved again under its new name (saved ${saved})`);
       await context.close();
     }
   }

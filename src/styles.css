@@ -69,7 +69,7 @@ html[data-theme="cursor"] {
   color-scheme: dark;
 }
 
-html[data-theme="claude"] {
+html[data-theme="clay"] {
   --color-bg: #161412;
   --color-surface: #1e1b18;
   --color-elevated: #2a2622;

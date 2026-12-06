@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The warm dark theme is called `clay`, not `claude`, and its contrast is checked.** The theme took a product's name; it is now `clay` in the theme list, the stylesheet and the head script. A theme saved as `claude` opens as `clay` and is saved again under the new name. The end-to-end contrast check measured only the dark and light themes; it now runs axe on every page and on the editor's red result in `clay` too, and checks the old saved value still opens it ([#346](https://github.com/Hankaws/aperture/pull/346)).
 - **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list ([#345](https://github.com/Hankaws/aperture/pull/345)).
 
 ### Fixed

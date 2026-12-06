@@ -108,6 +108,7 @@ export const CANONICAL_PATH: Partial<Record<PageKey, string>> = {
   botAgents: "/bot?tab=agents",
   check: "/check",
   scoreboard: "/scoreboard",
+  docs: "/docs",
   benchmark: "/benchmark",
   proof: "/proof",
   changelog: "/changelog",

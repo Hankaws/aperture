@@ -2,6 +2,7 @@ import { genericOAuthClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
+import { LocalUserData } from "./local-user-data";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -217,10 +218,22 @@ function waitForPopupToken(popup: Window): Promise<string | null> {
  * a hand-rolled control must catch it and let the visitor retry. In the live
  * preview the local clear is sufficient, so it always resolves.
  */
-export async function signOut(redirectTo = "/"): Promise<void> {
+export async function signOut(
+  redirectTo = "/",
+  opts: { flush?: boolean } = {},
+): Promise<void> {
   await runSignOut({
     livePreview: inLivePreview(),
     hasBearer: Boolean(getBearerToken()),
+    // While the session is still live, so the saved project can reach the account.
+    // Delete-account turns this off: the row is already gone, and a flush would write it back.
+    flushWork:
+      opts.flush === false
+        ? undefined
+        : async () => {
+            const { flushWorkspaceSync } = await import("../workspace/sync-controller");
+            await flushWorkspaceSync();
+          },
     // Better Auth resolves with `{ error }` instead of rejecting, so surface a
     // failed response as a rejection for the sequence to act on.
     requestSignOut: async () => {
@@ -228,6 +241,10 @@ export async function signOut(redirectTo = "/"): Promise<void> {
       if (error) throw new Error(error.message ?? "Sign-out failed");
     },
     clearToken: () => setBearerToken(null),
+    // Only once the server has confirmed: a failed sign-out leaves the person signed in, with their data.
+    clearLocalData: () => {
+      LocalUserData.signedOut(LocalUserData.browser());
+    },
     redirect: () => {
       window.location.href = redirectTo;
     },

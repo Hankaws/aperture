@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
+import { cn } from "@/lib/utils";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
@@ -87,7 +88,18 @@ export function SignInButtons() {
  * gate-materialized — behind the gate the next request signs the viewer
  * straight back in, so a sign-out control there is a broken loop.
  */
-export function UserButton({ compact = false }: { compact?: boolean }) {
+export function UserButton({
+  compact = false,
+  menu = "below",
+}: {
+  compact?: boolean;
+  /**
+   * Where the compact menu opens. `below`, hanging off the avatar's right edge, suits a top bar.
+   * `above` opens up from the avatar's left edge: in the sidebar the avatar sits at the bottom
+   * left, and a menu hung below or to the left of it was off the screen, unclickable by a mouse.
+   */
+  menu?: "below" | "above";
+}) {
   const user = useCurrentUser();
   const [signingOut, setSigningOut] = useState(false);
   const [open, setOpen] = useState(false);
@@ -119,7 +131,13 @@ export function UserButton({ compact = false }: { compact?: boolean }) {
           {avatar}
         </button>
         {open && (
-          <div className="absolute right-0 top-9 z-40 w-52 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]">
+          <div
+            data-user-menu
+            className={cn(
+              "absolute z-40 w-52 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]",
+              menu === "above" ? "bottom-9 left-0" : "right-0 top-9",
+            )}
+          >
             <p className="truncate px-3 py-2 text-sm text-fg">{label}</p>
             {authEnabled && !gateSession && (
               <button

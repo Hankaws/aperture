@@ -5,6 +5,7 @@ import {
   Code2,
   ShieldCheck,
   Info,
+  LogIn,
   Menu,
   MessageCircle,
   PanelLeftClose,
@@ -19,6 +20,7 @@ import { MascotAvatar } from "@/components/bot/mascot";
 import { useMyBot } from "@/components/bot/use-my-bot";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteNav, ThemeToggle } from "@/components/site/site-nav";
+import { authEnabled } from "@/lib/auth/client";
 import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import type { ChatMeta } from "@/lib/bot/my-bot";
@@ -471,7 +473,7 @@ function Sidebar({
           </Link>
         )}
         <div className={cn("flex items-center gap-2 px-1.5 pt-1.5", folded && "flex-col px-0")}>
-          <UserButton compact />
+          <SidebarAccount folded={folded} />
           {!folded && (
             <div className="ml-auto">
               <ThemeToggle />
@@ -480,6 +482,32 @@ function Sidebar({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Who is here, at the sidebar's foot: the account menu once signed in, Sign in
+ * before. The editor is open to a visitor with no account, so the sidebar must
+ * not read as one that is signed in, and must say where to sign in.
+ */
+function SidebarAccount({ folded }: { folded: boolean }) {
+  const { user, isPending } = useCurrentUserState();
+  if (user) return <UserButton compact menu="above" />;
+  if (isPending || !authEnabled) return <div className="size-7" aria-hidden />;
+  return (
+    <Link
+      to="/login"
+      search={{ next: "/app" }}
+      className={cn(
+        "flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm text-muted hover:bg-elevated hover:text-fg",
+        folded && "px-2",
+      )}
+      aria-label={folded ? "Sign in" : undefined}
+      title={folded ? "Sign in" : undefined}
+    >
+      <LogIn className="size-4 shrink-0" aria-hidden />
+      {!folded && "Sign in"}
+    </Link>
   );
 }
 

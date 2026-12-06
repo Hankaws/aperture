@@ -572,6 +572,237 @@ try {
     await context.close();
   }
 
+  // 4b. Sign out takes the person's chats, bot and project with it: the next person on this browser sees none of them.
+  {
+    const botName = `Smokebot${stamp}`;
+    const chatTitle = `Smoke secret chat ${stamp}`;
+    const secretValue = `super-secret-smoke-value-${stamp}`;
+    const personKeys = ["aperture-my-bot", "aperture-my-chats", "aperture-workspace-v2"];
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const storedKeys = () =>
+      page.evaluate(() => [
+        ...Object.keys(localStorage),
+        ...Object.keys(sessionStorage).map((key) => `session:${key}`),
+      ]);
+    // A click as a hand makes it: at the element's box on screen, not element.click(), which
+    // fires on an element no pointer can reach (the menu once opened off the screen).
+    const clickWithMouse = async (locator, what) => {
+      const box = await locator.boundingBox();
+      const view = page.viewportSize();
+      const inView =
+        box !== null &&
+        box.x >= 0 &&
+        box.y >= 0 &&
+        box.x + box.width <= view.width &&
+        box.y + box.height <= view.height;
+      const x = box ? box.x + box.width / 2 : 0;
+      const y = box ? box.y + box.height / 2 : 0;
+      const reachable = inView
+        ? await locator.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)), { x, y })
+        : false;
+      check(inView && reachable, `${what} is on the screen where a mouse can reach it`);
+      await page.mouse.click(x, y);
+    };
+    const gone = async (where) => {
+      const text = await bodyText(page);
+      const keys = await storedKeys();
+      check(
+        await page.getByRole("link", { name: "Sign in", exact: true }).first().isVisible(),
+        `${where}: /app shows Sign in`,
+      );
+      check(
+        !text.includes(botName) && !text.includes(chatTitle),
+        `${where}: /app shows none of the last person's bot name or chat titles`,
+      );
+      check(
+        (await page.getByRole("button", { name: "store.ts", exact: true }).count()) === 0 &&
+          !text.includes(marker),
+        `${where}: /app shows none of the last person's project`,
+      );
+      check(
+        !personKeys.some((key) => keys.includes(key)) &&
+          !keys.some((key) =>
+            /^(aperture-local-owner|aperture-local-vault|aperture-wipe-pending|session:grok-auth)/.test(key),
+          ),
+        `${where}: the person's storage keys are gone${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
+      );
+    };
+    const hidden = async (where) => {
+      const text = await bodyText(page);
+      const keys = await storedKeys();
+      check(
+        await page.getByRole("link", { name: "Sign in", exact: true }).first().isVisible(),
+        `${where}: /app shows Sign in`,
+      );
+      check(
+        !text.includes(botName) && !text.includes(chatTitle),
+        `${where}: /app shows none of the last person's bot name or chat titles`,
+      );
+      check(
+        (await page.getByRole("button", { name: "store.ts", exact: true }).count()) === 0 &&
+          !text.includes(marker),
+        `${where}: /app shows none of the last person's project`,
+      );
+      check(
+        !personKeys.some((key) => keys.includes(key)) &&
+          !keys.includes("session:aperture-composer-draft"),
+        `${where}: the person's live storage keys are hidden${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
+      );
+      check(
+        keys.includes("aperture-local-vault") && keys.includes("aperture-local-owner"),
+        `${where}: the work is locked, not destroyed`,
+      );
+    };
+    const signInAndFill = async () => {
+      // Better Auth caps password sign-ins per address and only resets after a quiet window: the
+      // smoke's earlier sign-ins would otherwise make this one flaky.
+      await page.waitForTimeout(11_000);
+      check(await emailSignIn(page, visitor), "the visitor signs in for the sign-out check");
+      await page.waitForLoadState("networkidle");
+      check(
+        await page
+          .getByRole("button", { name: "store.ts", exact: true })
+          .first()
+          .waitFor({ timeout: 30_000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+        "the saved project is open before signing out",
+      );
+      // The bot and chat list a person has made, as this browser keeps them beside the account's.
+      const seed = ({ botName, chatTitle }) => {
+        localStorage.setItem("aperture-my-bot", JSON.stringify({ name: botName, mascot: "fox" }));
+        localStorage.setItem(
+          "aperture-my-chats",
+          JSON.stringify([{ id: "0123456789ab", title: chatTitle, updatedAt: new Date().toISOString() }]),
+        );
+        localStorage.setItem(
+          "aperture-standing",
+          JSON.stringify([{ id: "smoke-standing", line: `Never delete ${botName} ledger` }]),
+        );
+        sessionStorage.setItem("aperture-composer-draft", "a half-written secret");
+      };
+      await page.evaluate(seed, { botName, chatTitle });
+      // The account answers on load and rewrites the chat list; seed it again after, as a longer history would be.
+      await page.reload({ waitUntil: "networkidle" });
+      check((await bodyText(page)).includes(botName), "the person's bot is in the sidebar before signing out");
+      await page.evaluate(seed, { botName, chatTitle });
+      const planted = await page.evaluate((value) => {
+        const raw = localStorage.getItem("aperture-workspace-v2");
+        if (!raw) return false;
+        const workspace = JSON.parse(raw);
+        workspace.files = { ...(workspace.files ?? {}), ".env": `SMOKE_SECRET=${value}` };
+        localStorage.setItem("aperture-workspace-v2", JSON.stringify(workspace));
+        return true;
+      }, secretValue);
+      check(planted, "a secret file is in the local project before the session ends");
+      const keys = await storedKeys();
+      check(
+        personKeys.every((key) => keys.includes(key)),
+        "the person's chats, bot and project are stored before signing out",
+      );
+    };
+
+    // Sign out with a real mouse click, then reload /app.
+    await signInAndFill();
+    await clickWithMouse(page.getByRole("button", { name: visitor.name }).first(), "the account button");
+    const out = page.getByRole("button", { name: "Sign out" });
+    await out.waitFor({ timeout: 10_000 });
+    const asked = page.waitForRequest((r) => /\/api\/auth\/sign-out/.test(r.url()), { timeout: 10_000 });
+    await clickWithMouse(out, "Sign out");
+    check(
+      await asked.then(
+        () => true,
+        () => false,
+      ),
+      "a mouse click on Sign out sends the sign-out request",
+    );
+    await page.waitForURL(`${base}/`, { timeout: 15_000 }).catch(() => {});
+    await page.waitForLoadState("networkidle");
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await gone("after sign-out and a reload");
+    check(
+      (await page.evaluate(async () => (await (await fetch("/api/auth/get-session")).json())?.user ?? null)) === null,
+      "after sign-out the server has no session",
+    );
+    clean(errors, "sign-out");
+
+    // A session that ended without this tab's Sign out (expired, or signed out in another tab)
+    // hides the work, and the same account signing back in gets it back. A different account
+    // sees none of it.
+    await signInAndFill();
+    await context.clearCookies();
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
+    await hidden("after the session ended another way");
+    check(
+      !(await page.evaluate(
+        (value) => (localStorage.getItem("aperture-local-vault") ?? "").includes(value),
+        secretValue,
+      )),
+      "after the session ended, the lock holds no secret-file content",
+    );
+    clean(errors, "session ended");
+
+    await page.waitForTimeout(11_000);
+    check(await emailSignIn(page, visitor), "the same account signs back in after the session ended");
+    await page.waitForLoadState("networkidle");
+    const restoredText = await bodyText(page);
+    const restoredKeys = await storedKeys();
+    const standing = await page.evaluate(() => localStorage.getItem("aperture-standing") ?? "");
+    const draft = await page.evaluate(() => sessionStorage.getItem("aperture-composer-draft") ?? "");
+    check(restoredText.includes(botName), "signing back in restores the person's bot");
+    check(
+      standing.includes(`Never delete ${botName} ledger`) && draft === "a half-written secret",
+      "signing back in restores standing rules and the Composer draft, which only lived in this browser",
+    );
+    check(
+      (await page.getByRole("button", { name: "store.ts", exact: true }).count()) > 0,
+      "signing back in restores the person's project",
+    );
+    check(
+      !(await page.evaluate((value) => {
+        const workspace = localStorage.getItem("aperture-workspace-v2") ?? "";
+        const vault = localStorage.getItem("aperture-local-vault") ?? "";
+        return workspace.includes(value) || vault.includes(value);
+      }, secretValue)),
+      "signing back in does not restore secret files, which were not locked",
+    );
+    check(
+      personKeys.every((key) => restoredKeys.includes(key)) && !restoredKeys.includes("aperture-local-vault"),
+      "signing back in restores the person's storage keys from the lock",
+    );
+    clean(errors, "session restored");
+
+    await context.clearCookies();
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
+    await hidden("after the session ended, before another account signs in");
+    await page.waitForTimeout(11_000);
+    check(await emailSignIn(page, other), "a different account signs in on the same browser");
+    await page.waitForLoadState("networkidle");
+    const otherText = await bodyText(page);
+    const otherKeys = await storedKeys();
+    check(
+      !otherText.includes(botName) && !otherText.includes(chatTitle),
+      "a different account sees none of the last person's bot name or chat titles",
+    );
+    check(
+      !otherText.includes(marker),
+      "a different account sees none of the last person's project",
+    );
+    check(
+      !otherKeys.includes("aperture-local-vault") &&
+        !(await page.evaluate(() => localStorage.getItem("aperture-my-bot") ?? "")).includes(botName),
+      "a different account does not inherit the last person's locked data",
+    );
+    clean(errors, "other account");
+    await context.close();
+  }
+
   // 5. Reading who is signed in is never rate-limited: a 429 there loads every page signed out.
   {
     const codes = await Promise.all(

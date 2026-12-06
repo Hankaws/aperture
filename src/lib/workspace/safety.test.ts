@@ -163,6 +163,36 @@ test("new dependencies, ones from a URL, and install scripts are worth a look", 
   assert.ok(found.every((f) => f.level === "look"));
 });
 
+test("a package named in two dependency fields is one package", () => {
+  // As in a library that lists next as a peer and as a dev dependency: "adds 4 dependencies: …, next, next".
+  const before = JSON.stringify({ dependencies: {} });
+  const after = JSON.stringify({
+    dependencies: { "@acme/icons": "1.0.0", "@acme/pointer": "1.0.0" },
+    peerDependencies: { next: ">=16" },
+    devDependencies: { next: "16.4.5" },
+  });
+  const found = safetyFindings({ "package.json": before }, [edit("package.json", after)]);
+  assert.deepEqual(
+    found.filter((f) => f.what.startsWith("adds")).map((f) => f.what),
+    [
+      "adds 3 dependencies: @acme/icons, @acme/pointer, next (check they are the packages you meant)",
+    ],
+  );
+});
+
+test("a package moved from dependencies to devDependencies is not new", () => {
+  const before = JSON.stringify({ dependencies: { react: "^19.0.0", vitest: "^5.1.1" } });
+  const after = JSON.stringify({
+    dependencies: { react: "^19.0.0" },
+    devDependencies: { vitest: "^5.1.1" },
+  });
+  const found = safetyFindings({ "package.json": before }, [edit("package.json", after)]);
+  assert.deepEqual(
+    found.filter((f) => f.what.startsWith("adds")),
+    [],
+  );
+});
+
 test("a version bump alone is not a new dependency", () => {
   const before = JSON.stringify({ dependencies: { react: "^19.0.0" } });
   const after = JSON.stringify({ dependencies: { react: "^19.1.0" } });

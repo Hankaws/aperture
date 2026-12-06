@@ -12,6 +12,10 @@ release notes are every line from there down to the previous version.
 - **The comment says the mistake.** On a red pull request, the first sentence is what the agent got wrong. The count stays under it. The first link says See this result and opens that pull request's check. The table stays. The log and the bot's reply are unchanged ([#337](https://github.com/Hankaws/aperture/pull/337)).
 - **The answer comes first.** When Composer has replied, its steps fold into one line you can open. While it is still working, the steps stay open. A reply the connection cut off, in Composer or the bot, says the connection dropped ([#336](https://github.com/Hankaws/aperture/pull/336)).
 
+### Fixed
+
+- **A new package is named once.** Safety listed a package once for each dependency field it was in, so a library that names `next` as a peer and a dev dependency read "adds 4 dependencies: …, next, next". A package moved from `dependencies` to `devDependencies` also read as added. Now a package counts as added only when no field had it before, and is named once ([#339](https://github.com/Hankaws/aperture/pull/339)).
+
 ## 0.44.2 - 2026-12-05
 
 ### Fixed

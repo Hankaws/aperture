@@ -256,30 +256,34 @@ function packageChanges(
   const now = json(after);
   if (!now) return { findings: [], deps: false };
   const findings: SafetyFinding[] = [];
-  const added: string[] = [];
-  const fromUrl: string[] = [];
+  // A package is added when no dependency field had it before, and named once: `next` as a peer
+  // and a dev dependency is one package, and one moved from dependencies to devDependencies is
+  // not new.
+  const had = new Set(DEP_FIELDS.flatMap((field) => Object.keys(record(was?.[field]))));
+  const added = new Set<string>();
+  const fromUrl = new Set<string>();
   let deps = false;
   for (const field of DEP_FIELDS) {
     const a = record(was?.[field]);
     const b = record(now[field]);
     for (const [name, spec] of Object.entries(b)) {
       if (a[name] !== spec) deps = true;
-      if (!(name in a)) added.push(name);
-      if (typeof spec === "string" && FROM_URL.test(spec) && a[name] !== spec) fromUrl.push(name);
+      if (!had.has(name)) added.add(name);
+      if (typeof spec === "string" && FROM_URL.test(spec) && a[name] !== spec) fromUrl.add(name);
     }
     if (Object.keys(a).some((name) => !(name in b))) deps = true;
   }
-  if (added.length > 0)
+  if (added.size > 0)
     findings.push({
       level: "look",
       path,
-      what: `adds ${added.length === 1 ? "a dependency" : `${added.length} dependencies`}: ${names(added)} (check ${added.length === 1 ? "it is" : "they are"} the package${added.length === 1 ? "" : "s"} you meant)`,
+      what: `adds ${added.size === 1 ? "a dependency" : `${added.size} dependencies`}: ${names([...added])} (check ${added.size === 1 ? "it is" : "they are"} the package${added.size === 1 ? "" : "s"} you meant)`,
     });
-  if (fromUrl.length > 0)
+  if (fromUrl.size > 0)
     findings.push({
       level: "look",
       path,
-      what: `installs ${names(fromUrl)} from a URL or repository, not the registry`,
+      what: `installs ${names([...fromUrl])} from a URL or repository, not the registry`,
     });
   const scriptsWas = record(was?.scripts);
   const scriptsNow = record(now.scripts);

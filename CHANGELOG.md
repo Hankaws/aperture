@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list.
+- **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list ([#345](https://github.com/Hankaws/aperture/pull/345)).
 
 ### Fixed
 

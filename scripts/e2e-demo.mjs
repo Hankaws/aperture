@@ -66,6 +66,19 @@ async function waitForText(page, pattern, ms) {
   return false;
 }
 
+/**
+ * Waits until `ready()` holds, up to `ms`, and says whether it did. For waiting on the thing
+ * itself (a dialog gone, a scroll moved) instead of a fixed pause that a slow runner outlasts.
+ */
+async function eventually(page, ready, ms = 3_000) {
+  const until = Date.now() + ms;
+  for (;;) {
+    if (await ready()) return true;
+    if (Date.now() >= until) return false;
+    await page.waitForTimeout(50);
+  }
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   // 1. The landing page: renders, stays small, and is clean.
@@ -129,8 +142,10 @@ try {
     await page.locator(".cm-content").first().click();
     await page.keyboard.press("Control+j");
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
-    check(!(await summoned.isVisible()), "Escape straight after Ctrl+J puts your bot away too");
+    check(
+      await eventually(page, async () => !(await summoned.isVisible())),
+      "Escape straight after Ctrl+J puts your bot away too",
+    );
     check(
       await waitForText(page, /Already failing before this change/, 30_000),
       "Tests runs in the browser and marks the other known bugs as already failing",
@@ -281,8 +296,17 @@ try {
     if (said) {
       const before = await stripTop();
       for (let tap = 0; tap < 5 && (await hint.isVisible()); tap += 1) {
+        const from = await stripTop();
         await hint.click();
-        await page.waitForTimeout(700);
+        // The strip scrolls smoothly: wait for it to move and come to rest, or for the hint to go.
+        await eventually(page, async () => (await stripTop()) !== from || !(await hint.isVisible()));
+        let last = -2;
+        await eventually(page, async () => {
+          const now = await stripTop();
+          const still = now === last;
+          last = now;
+          return still;
+        });
       }
       const after = await stripTop();
       check(after > before && !(await hint.isVisible()), `tapping it scrolls the strip to its end, and the hint goes (${before} → ${after})`);
@@ -308,10 +332,18 @@ try {
     await build.first().waitFor({ timeout: 60_000 });
     await build.last().click();
     await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
-    await page.waitForTimeout(500);
-    const code = await page.evaluate(() => {
-      const scroller = [...document.querySelectorAll(".cm-scroller")].find((el) => el.getBoundingClientRect().height > 0);
-      return scroller ? Math.round(scroller.getBoundingClientRect().height) : 0;
+    const codeHeight = () =>
+      page.evaluate(() => {
+        const scroller = [...document.querySelectorAll(".cm-scroller")].find((el) => el.getBoundingClientRect().height > 0);
+        return scroller ? Math.round(scroller.getBoundingClientRect().height) : 0;
+      });
+    // The layout settles after the red result renders: read the height once it stops changing.
+    let code = -1;
+    await eventually(page, async () => {
+      const now = await codeHeight();
+      const still = now === code;
+      code = now;
+      return still;
     });
     check(code >= 120, `with a red result on a 640px-tall phone the code keeps at least 120px (${code}px)`);
     check(errors.length === 0, `short phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
@@ -380,15 +412,21 @@ try {
     const early = [];
     const until = Date.now() + 90_000;
     while (Date.now() < until) {
-      const statuses = await page.locator("[data-check]").evaluateAll((rows) => rows.map((row) => row.dataset.status));
-      if (statuses.length && !statuses.includes("running") && statuses.includes("fail")) break;
-      if (statuses.includes("fail") && statuses.includes("running")) {
-        const echoed = await page.locator('[data-staged-verdict="held"]').count();
-        early.push(`${await page.locator("[data-verdict-bar] [role=status]").innerText()}${echoed ? " (Composer already says held)" : ""}`);
+      // One read of the rows, Composer and the bar together: read apart, a check can finish in between
+      // and a rightly held change looks like one counted too early.
+      const seen = await page.evaluate(() => ({
+        statuses: [...document.querySelectorAll("[data-check]")].map((row) => row.dataset.status),
+        held: document.querySelectorAll('[data-staged-verdict="held"]').length > 0,
+        bar: document.querySelector("[data-verdict-bar] [role=status]")?.textContent ?? "",
+      }));
+      if (seen.statuses.length && !seen.statuses.includes("running") && seen.statuses.includes("fail")) break;
+      if (seen.statuses.includes("fail") && seen.statuses.includes("running")) {
+        early.push(`${seen.bar}${seen.held ? " (Composer already says held)" : ""}`);
       }
       await page.waitForTimeout(200);
     }
-    check(early.every((text) => !/Held back|fails \d+ of|already says held/.test(text)), `while a check still runs, neither the strip nor Composer counts failures yet (${early[0] ?? "no early red seen"})`);
+    const counted = early.find((text) => /Held back|fails \d+ of|already says held/.test(text));
+    check(!counted, `while a check still runs, neither the strip nor Composer counts failures yet (${counted ?? early[0] ?? "no early red seen"})`);
     check(
       await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 30_000),
       "once every check is in, the red change is held back with its count",
@@ -444,8 +482,9 @@ try {
         ),
       );
       if (tall > size.height) {
-        await page.setViewportSize({ width: size.width, height: Math.min(tall + 40, 16_000) });
-        await page.waitForTimeout(300);
+        const height = Math.min(tall + 40, 16_000);
+        await page.setViewportSize({ width: size.width, height });
+        await eventually(page, () => page.evaluate((h) => window.innerHeight === h, height));
       }
       await page.addScriptTag({ content: AXE_SOURCE });
       const found = await page.evaluate(async () => {
@@ -568,11 +607,11 @@ try {
         await page.getByRole("menuitem", { name: /GitHub/ }).first().focus();
         await page.keyboard.press("Enter");
       }
-      await page.waitForTimeout(400);
-      if ((await page.locator('[role="dialog"][aria-modal="true"]').count()) === 0) {
+      const modal = page.locator('[role="dialog"][aria-modal="true"]');
+      if (!(await eventually(page, async () => (await modal.count()) > 0))) {
         check(false, `${label} by keyboard opens as a modal dialog a screen reader knows about (no role="dialog" with aria-modal)`);
         await page.keyboard.press("Escape");
-        await page.waitForTimeout(300);
+        await eventually(page, async () => (await page.locator('[role="dialog"]:visible').count()) === 0);
         continue;
       }
       const dialog = page.locator('[role="dialog"][aria-modal="true"]').last();
@@ -583,9 +622,11 @@ try {
         inside = await dialog.evaluate((el) => el.contains(document.activeElement));
       }
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-      const closed = (await page.locator('[role="dialog"][aria-modal="true"]').count()) === 0;
-      const back = await page.evaluate(`(${named})(document.activeElement)`);
+      const closed = await eventually(page, async () => (await modal.count()) === 0);
+      // Focus goes back a moment after the dialog leaves: wait for it to land, then read where.
+      const focused = () => page.evaluate(`(${named})(document.activeElement)`);
+      await eventually(page, async () => (await focused()) === from);
+      const back = await focused();
       check(
         Boolean(named_) && inside && closed && back === from,
         `${label} by keyboard: a named dialog, focus stays inside it, Escape closes it, focus goes back (${[named_ ? "named" : "no name", inside ? "kept focus" : "focus left", closed ? "closed" : "still open", `back on "${back}"`].join(", ")})`,
@@ -605,8 +646,10 @@ try {
     check((await page.getByRole("button", { name: "Rename types.ts" }).getAttribute("tabindex", { timeout: 5_000 })) === "-1", "a file's Rename button is not a Tab stop of its own");
     await row.focus();
     await page.keyboard.press("F2");
-    await page.waitForTimeout(300);
-    check((await page.locator('[role="dialog"][aria-label="Rename file"]').count()) === 1, "F2 on a file in the tree opens Rename");
+    check(
+      await eventually(page, async () => (await page.locator('[role="dialog"][aria-label="Rename file"]').count()) === 1),
+      "F2 on a file in the tree opens Rename",
+    );
     await page.keyboard.press("Escape");
     await context.close();
   }

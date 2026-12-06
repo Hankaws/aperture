@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list ([#345](https://github.com/Hankaws/aperture/pull/345)).
+
 ### Fixed
 
 - **The launch smoke signs in through Grok.** It runs a stand-in for Grok's gate and opens the built site with a signed identity on every request, as behind the real gate. The visitor must be signed in with no click, hold the session cookie and the gate marker, be the person the gate named, and see no Sign out. With the cookie path broken on purpose, the visitor still looked signed in, because every request signed them in afresh; the smoke now fails on that ([#343](https://github.com/Hankaws/aperture/pull/343)).

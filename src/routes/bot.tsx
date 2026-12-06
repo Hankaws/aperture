@@ -157,6 +157,9 @@ function BotPage() {
           </>
         )}
 
+        {/* Right after the hero, before anything to set up: what the bot does, then how to start. */}
+        {!working && <HowItWorks className="mt-10" />}
+
         <div className={working ? "mt-4" : "mt-10"}>
           {isPending || (user && !github) ? (
             <div className="h-40 animate-pulse rounded-2xl bg-elevated" aria-label="Loading" />
@@ -189,11 +192,14 @@ function BotPage() {
           </section>
         )}
 
-        {!working && <ByHand />}
-
-        <div className={working ? "mx-auto max-w-3xl" : undefined}>
-          <HowItWorks />
-        </div>
+        {/* The YAML steps come last. */}
+        {working ? (
+          <div className="mx-auto max-w-3xl">
+            <HowItWorks className="mt-16" />
+          </div>
+        ) : (
+          <ByHand />
+        )}
       </main>
     </PageFrame>
   );
@@ -335,9 +341,9 @@ function ByHand() {
   );
 }
 
-function HowItWorks() {
+function HowItWorks({ className }: { className: string }) {
   return (
-    <section className="mt-16" aria-labelledby="bot-how">
+    <section className={className} aria-labelledby="bot-how">
       <h2 id="bot-how" className="text-xl font-medium tracking-tight">
         How it works
       </h2>

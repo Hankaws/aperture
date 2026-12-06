@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The agent's steps read as sentences.** A step in Composer's trace said `read file · src/store.ts 0ms`. It now says `Read src/store.ts`, `Searched files for “listTasks”`, `Proposed an edit to src/store.ts` or `Ran test`, one sentence for each of the agent's 18 tools, and a test fails when a new tool has none. A step's time shows only from one second (`1.2s`). A message queued while the agent works is labelled `Sends after this turn`, and screen readers are told it was queued ([#348](https://github.com/Hankaws/aperture/pull/348)).
 - **The warm dark theme is called `clay`, not `claude`, and its contrast is checked.** The theme took a product's name; it is now `clay` in the theme list, the stylesheet and the head script. A theme saved as `claude` opens as `clay` and is saved again under the new name. The end-to-end contrast check measured only the dark and light themes; it now runs axe on every page and on the editor's red result in `clay` too, and checks the old saved value still opens it ([#346](https://github.com/Hankaws/aperture/pull/346)).
 - **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list ([#345](https://github.com/Hankaws/aperture/pull/345)).
 

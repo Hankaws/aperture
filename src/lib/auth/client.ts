@@ -2,6 +2,7 @@ import { genericOAuthClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
+import { LocalUserData } from "./local-user-data";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -228,6 +229,10 @@ export async function signOut(redirectTo = "/"): Promise<void> {
       if (error) throw new Error(error.message ?? "Sign-out failed");
     },
     clearToken: () => setBearerToken(null),
+    // Only once the server has confirmed: a failed sign-out leaves the person signed in, with their data.
+    clearLocalData: () => {
+      LocalUserData.signedOut(LocalUserData.browser());
+    },
     redirect: () => {
       window.location.href = redirectTo;
     },

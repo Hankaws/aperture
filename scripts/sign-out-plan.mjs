@@ -77,17 +77,18 @@ export function settleWithin(start, timeoutMs) {
  * @property {boolean} hasBearer Whether a preview bearer token is stored.
  * @property {() => unknown} requestSignOut Ask the server to end the session; must reject on a failed response.
  * @property {() => void} clearToken Drop the stored bearer token.
+ * @property {() => void} [clearLocalData] Wipe what this browser kept for the person (chats, bot, project).
  * @property {() => void} redirect Leave the page.
  * @property {number} [timeoutMs]
  */
 
 /**
- * End the session, then clear the local token and redirect.
+ * End the session, then clear the local token and the person's local data, and redirect.
  *
- * In the live preview those last two always run. When deployed they run only if
+ * In the live preview those last steps always run. When deployed they run only if
  * the server confirmed, because nothing else can clear the cookie — a failed or
  * timed-out sign-out throws rather than reporting a sign-out that did not
- * happen.
+ * happen, and the person is still signed in, so their data stays.
  * @param {SignOutSteps} steps
  * @returns {Promise<void>}
  */
@@ -96,6 +97,7 @@ export async function runSignOut({
   hasBearer,
   requestSignOut,
   clearToken,
+  clearLocalData,
   redirect,
   timeoutMs,
 }) {
@@ -106,6 +108,7 @@ export async function runSignOut({
       await settleWithin(requestSignOut, timeoutMs ?? signOutTimeoutMs(livePreview));
     }
     clearToken();
+    clearLocalData?.();
     redirect();
     return;
   }
@@ -119,6 +122,7 @@ export async function runSignOut({
     );
   }
   clearToken();
+  clearLocalData?.();
   redirect();
 }
 

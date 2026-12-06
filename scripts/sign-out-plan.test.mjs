@@ -242,3 +242,29 @@ test("the defaults are bounded, and deployed waits longer than preview", async (
   await done;
   assert.deepEqual(h.order, ["clear", "redirect"]);
 });
+
+test("preview: sign-out wipes the person's local data between the token and the redirect", async () => {
+  const h = preview({ clearLocalData: () => h.order.push("wipe") });
+  await h.run();
+  assert.deepEqual(h.order, ["clear", "wipe", "redirect"]);
+});
+
+test("preview: the data is wiped even when the server never answers", async () => {
+  const h = preview({ requestSignOut: hangs, clearLocalData: () => h.order.push("wipe") });
+  await h.run();
+  assert.deepEqual(h.order, ["clear", "wipe", "redirect"]);
+});
+
+test("deployed: a confirmed sign-out wipes the person's local data before the redirect", async () => {
+  const h = deployed({ clearLocalData: () => h.order.push("wipe") });
+  await h.run();
+  assert.deepEqual(h.order, ["clear", "wipe", "redirect"]);
+});
+
+test("deployed: a sign-out the server did not confirm keeps the data, since the person is still signed in", async () => {
+  for (const requestSignOut of [hangs, rejects]) {
+    const h = deployed({ requestSignOut, clearLocalData: () => h.order.push("wipe") });
+    await assert.rejects(h.run());
+    assert.deepEqual(h.order, []);
+  }
+});

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
+import { LocalUserGuard } from "@/lib/auth/local-user-guard";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Toaster } from "sonner";
 // A side-effect import, not `?url`, so the stylesheet is route CSS in the Start manifest,
@@ -122,6 +123,7 @@ export const Route = createRootRoute({
       <body className="bg-bg text-fg">
         <PreviewHostBridge />
         <AuthProvider>
+          <LocalUserGuard />
           <Outlet />
           <SiteBotChrome />
           <ToastHost />

@@ -63,10 +63,11 @@ describe("LocalUserData.isUserKey", () => {
     assert.equal(LocalUserData.isUserKey("aperture:future:v2:x"), true);
   });
 
-  it("leaves device settings, the stamp and the marker, and other sites' keys alone", () => {
+  it("leaves device settings, the stamp, the marker, the vault and other sites' keys alone", () => {
     for (const key of Object.keys(DEVICE)) assert.equal(LocalUserData.isUserKey(key), false, key);
     assert.equal(LocalUserData.isUserKey(LocalUserData.OWNER_KEY), false);
     assert.equal(LocalUserData.isUserKey(LocalUserData.WIPE_PENDING_KEY), false);
+    assert.equal(LocalUserData.isUserKey(LocalUserData.VAULT_KEY), false);
   });
 });
 
@@ -147,18 +148,61 @@ describe("LocalUserData.claim", () => {
     });
   });
 
-  it("wipes a signed-out visitor's view of the last person's data: a session that ended another way", () => {
-    const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
-    assert.equal(LocalUserData.claim(both, null), "wiped");
-    assert.deepEqual(l.dump(), { ...DEVICE, [LocalUserData.WIPE_PENDING_KEY]: "1" });
+  it("locks, and does not destroy, the last person's data when a session ended another way", () => {
+    const { both, l, s } = stores(
+      { ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
+      { "aperture-composer-draft": "a half-written secret" },
+    );
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    assert.equal(l.getItem("aperture-workspace-v2"), null);
+    assert.equal(l.getItem("aperture-my-bot"), null);
+    assert.equal(s.getItem("aperture-composer-draft"), null);
+    assert.deepEqual(
+      { ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
+      Object.fromEntries(Object.entries(l.dump()).filter(([key]) => key !== LocalUserData.VAULT_KEY)),
+    );
+    const vault = LocalUserData.readVault(l);
+    assert.equal(vault?.owner, "u1");
+    assert.equal(vault?.local["aperture-my-bot"], PERSON["aperture-my-bot"]);
+    assert.equal(vault?.local["aperture-workspace-v2"], PERSON["aperture-workspace-v2"]);
+    assert.equal(vault?.session["aperture-composer-draft"], "a half-written secret");
+    assert.equal(l.getItem(LocalUserData.WIPE_PENDING_KEY), null);
   });
 
-  it("wipes again on the next load, for what the page wrote back as it reloaded", () => {
+  it("folds what the leaving page wrote back into the vault, then is idle", () => {
     const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
-    assert.equal(LocalUserData.claim(both, null), "wiped");
-    l.setItem("aperture-workspace-v2", PERSON["aperture-workspace-v2"]);
-    assert.equal(LocalUserData.settlePending(both), true);
-    assert.deepEqual(l.dump(), DEVICE);
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    l.setItem("aperture-workspace-v2", '{"files":{"new.ts":"unsynced"}}');
+    assert.equal(LocalUserData.settleLock(both), true);
+    assert.equal(l.getItem("aperture-workspace-v2"), null);
+    assert.equal(LocalUserData.readVault(l)?.local["aperture-workspace-v2"], '{"files":{"new.ts":"unsynced"}}');
+    assert.equal(LocalUserData.claim(both, null), "kept");
+    assert.equal(LocalUserData.settleLock(both), false);
+  });
+
+  it("restores a locked vault when the same person signs back in", () => {
+    const { both, l, s } = stores(
+      { ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
+      { "aperture-composer-draft": "a half-written secret" },
+    );
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    assert.equal(LocalUserData.claim(both, "u1"), "restored");
+    assert.equal(l.getItem("aperture-my-bot"), PERSON["aperture-my-bot"]);
+    assert.equal(l.getItem("aperture-workspace-v2"), PERSON["aperture-workspace-v2"]);
+    assert.equal(s.getItem("aperture-composer-draft"), "a half-written secret");
+    assert.equal(l.getItem(LocalUserData.VAULT_KEY), null);
+    assert.equal(l.getItem(LocalUserData.OWNER_KEY), "u1");
+    assert.equal(LocalUserData.claim(both, "u1"), "kept");
+  });
+
+  it("wipes a locked vault when a different person signs in", () => {
+    const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    assert.equal(LocalUserData.claim(both, "u2"), "wiped");
+    assert.equal(l.getItem(LocalUserData.VAULT_KEY), null);
+    assert.equal(l.getItem("aperture-my-bot"), null);
+    assert.equal(l.getItem(LocalUserData.OWNER_KEY), "u2");
+    assert.equal(l.getItem(LocalUserData.WIPE_PENDING_KEY), "1");
   });
 
   it("keeps a signed-out visitor's own data", () => {
@@ -173,6 +217,15 @@ describe("LocalUserData.claim", () => {
     assert.equal(LocalUserData.settlePending(both), true);
     assert.equal(LocalUserData.claim(both, "u2"), "adopted");
     assert.equal(LocalUserData.claim(both, "u2"), "kept");
+  });
+
+  it("signedOut discards a vault, so an explicit Sign out cannot be undone by signing back in", () => {
+    const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    LocalUserData.signedOut(both);
+    assert.equal(l.getItem(LocalUserData.VAULT_KEY), null);
+    assert.equal(LocalUserData.claim(both, "u1"), "adopted");
+    assert.equal(l.getItem("aperture-my-bot"), null);
   });
 
   it("does nothing with blocked storage", () => {

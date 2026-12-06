@@ -622,8 +622,36 @@ try {
       );
       check(
         !personKeys.some((key) => keys.includes(key)) &&
-          !keys.some((key) => /^(aperture-local-owner|aperture-wipe-pending|session:grok-auth)/.test(key)),
+          !keys.some((key) =>
+            /^(aperture-local-owner|aperture-local-vault|aperture-wipe-pending|session:grok-auth)/.test(key),
+          ),
         `${where}: the person's storage keys are gone${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
+      );
+    };
+    const hidden = async (where) => {
+      const text = await bodyText(page);
+      const keys = await storedKeys();
+      check(
+        await page.getByRole("link", { name: "Sign in", exact: true }).first().isVisible(),
+        `${where}: /app shows Sign in`,
+      );
+      check(
+        !text.includes(botName) && !text.includes(chatTitle),
+        `${where}: /app shows none of the last person's bot name or chat titles`,
+      );
+      check(
+        (await page.getByRole("button", { name: "store.ts", exact: true }).count()) === 0 &&
+          !text.includes(marker),
+        `${where}: /app shows none of the last person's project`,
+      );
+      check(
+        !personKeys.some((key) => keys.includes(key)) &&
+          !keys.includes("session:aperture-composer-draft"),
+        `${where}: the person's live storage keys are hidden${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
+      );
+      check(
+        keys.includes("aperture-local-vault") && keys.includes("aperture-local-owner"),
+        `${where}: the work is locked, not destroyed`,
       );
     };
     const signInAndFill = async () => {
@@ -649,6 +677,10 @@ try {
         localStorage.setItem(
           "aperture-my-chats",
           JSON.stringify([{ id: "0123456789ab", title: chatTitle, updatedAt: new Date().toISOString() }]),
+        );
+        localStorage.setItem(
+          "aperture-standing",
+          JSON.stringify([{ id: "smoke-standing", line: `Never delete ${botName} ledger` }]),
         );
         sessionStorage.setItem("aperture-composer-draft", "a half-written secret");
       };
@@ -688,13 +720,61 @@ try {
     );
     clean(errors, "sign-out");
 
-    // A session that ended without this tab's Sign out (expired, or signed out in another tab).
+    // A session that ended without this tab's Sign out (expired, or signed out in another tab)
+    // hides the work, and the same account signing back in gets it back. A different account
+    // sees none of it.
     await signInAndFill();
     await context.clearCookies();
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
-    await gone("after the session ended another way");
+    await hidden("after the session ended another way");
     clean(errors, "session ended");
+
+    await page.waitForTimeout(11_000);
+    check(await emailSignIn(page, visitor), "the same account signs back in after the session ended");
+    await page.waitForLoadState("networkidle");
+    const restoredText = await bodyText(page);
+    const restoredKeys = await storedKeys();
+    const standing = await page.evaluate(() => localStorage.getItem("aperture-standing") ?? "");
+    const draft = await page.evaluate(() => sessionStorage.getItem("aperture-composer-draft") ?? "");
+    check(restoredText.includes(botName), "signing back in restores the person's bot");
+    check(
+      standing.includes(`Never delete ${botName} ledger`) && draft === "a half-written secret",
+      "signing back in restores standing rules and the Composer draft, which only lived in this browser",
+    );
+    check(
+      (await page.getByRole("button", { name: "store.ts", exact: true }).count()) > 0,
+      "signing back in restores the person's project",
+    );
+    check(
+      personKeys.every((key) => restoredKeys.includes(key)) && !restoredKeys.includes("aperture-local-vault"),
+      "signing back in restores the person's storage keys from the lock",
+    );
+    clean(errors, "session restored");
+
+    await context.clearCookies();
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
+    await hidden("after the session ended, before another account signs in");
+    await page.waitForTimeout(11_000);
+    check(await emailSignIn(page, other), "a different account signs in on the same browser");
+    await page.waitForLoadState("networkidle");
+    const otherText = await bodyText(page);
+    const otherKeys = await storedKeys();
+    check(
+      !otherText.includes(botName) && !otherText.includes(chatTitle),
+      "a different account sees none of the last person's bot name or chat titles",
+    );
+    check(
+      !otherText.includes(marker),
+      "a different account sees none of the last person's project",
+    );
+    check(
+      !otherKeys.includes("aperture-local-vault") &&
+        !(await page.evaluate(() => localStorage.getItem("aperture-my-bot") ?? "")).includes(botName),
+      "a different account does not inherit the last person's locked data",
+    );
+    clean(errors, "other account");
     await context.close();
   }
 

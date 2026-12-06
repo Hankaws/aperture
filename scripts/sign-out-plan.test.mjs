@@ -268,3 +268,33 @@ test("deployed: a sign-out the server did not confirm keeps the data, since the 
     assert.deepEqual(h.order, []);
   }
 });
+
+test("deployed: unsynced work is flushed before the sign-out request, while the session is still live", async () => {
+  const h = deployed({
+    flushWork: () => h.order.push("flush"),
+    requestSignOut: () => {
+      h.order.push("request");
+      return Promise.resolve();
+    },
+    clearLocalData: () => h.order.push("wipe"),
+  });
+  await h.run();
+  assert.deepEqual(h.order, ["flush", "request", "clear", "wipe", "redirect"]);
+});
+
+test("deployed: a failed flush still signs out, and a failed sign-out still ran the flush", async () => {
+  const flushed = deployed({
+    flushWork: rejects,
+    clearLocalData: () => flushed.order.push("wipe"),
+  });
+  await flushed.run();
+  assert.deepEqual(flushed.order, ["clear", "wipe", "redirect"]);
+
+  const kept = deployed({
+    flushWork: () => kept.order.push("flush"),
+    requestSignOut: rejects,
+    clearLocalData: () => kept.order.push("wipe"),
+  });
+  await assert.rejects(kept.run());
+  assert.deepEqual(kept.order, ["flush"]);
+});

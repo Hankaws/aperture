@@ -323,7 +323,8 @@ const OTHER_CODE = /\.(py|rs|go|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php)$/;
 /**
  * `files`: changed files besides JS and TS that make the tests worth running.
  * `usesPackages`: the tests run on the project's installed packages, so a
- * missing install is red (a detected pytest, cargo or go run does not).
+ * missing install is amber, or red when the change edited it (a detected
+ * pytest, cargo or go run does not).
  */
 type Planned = { plan: TestPlan; files: RegExp | null; usesPackages: boolean } | { reason: string };
 
@@ -452,16 +453,21 @@ export function check(options: Options): Result {
   const code =
     Object.keys(project.changes).length + project.deleted.length > 0 ||
     (testedFiles !== null && others.some((file) => testedFiles.test(file.path)));
-  // A missing or half-finished install is red, never a skip that reads as clear: the tests could not
-  // say anything, and the pull request's own CI would have failed on it. Only for tests that run on
-  // the project's packages (not a detected pytest, cargo or go), and never for Aperture Bot's
-  // sandbox (`testRunner`), which does its own install checks.
+  // A missing or half-finished install is never a skip that reads as clear: the tests could not say
+  // anything. It is amber, like a timeout, unless this change edits what gets installed (a lockfile,
+  // package.json's packages): then the base installs what it always did and the head does not, so it
+  // is red. Only for tests that run on the project's packages (not a detected pytest, cargo or go),
+  // and never for Aperture Bot's sandbox (`testRunner`), which does its own install checks.
   const install = Install.problem(options.cwd);
-  const installRed =
+  const testDir =
+    planned && "plan" in planned && planned.plan.dir ? join(options.cwd, planned.plan.dir) : null;
+  const installProblem =
     code && planned && "plan" in planned && planned.usesPackages && !options.testRunner
-      ? (install ??
-        (planned.plan.dir ? Install.problem(join(options.cwd, planned.plan.dir)) : null))
+      ? (install ?? (testDir ? Install.problem(testDir) : null))
       : null;
+  const installEdits = installProblem
+    ? Install.changedInputs(rev, testDir ? [options.cwd, testDir] : [options.cwd])
+    : [];
   const rows = shownRows(
     staticChangeChecks({
       tsc: ts,
@@ -472,8 +478,8 @@ export function check(options: Options): Result {
       deleted: project.deleted,
       tests: !code
         ? { state: "unsupported", reason: "this change touches no code." }
-        : installRed
-          ? { state: "unsupported", reason: installRed }
+        : installProblem
+          ? { state: "unsupported", reason: installProblem }
           : testsFor(options, rev, planned ?? { reason: "turned off (run-tests: false)." }),
       description: "Pull request",
       tscLimits: RUNNER_TSC_LIMITS,
@@ -483,8 +489,8 @@ export function check(options: Options): Result {
       outsidePackages: project.outsidePackages,
     }),
   ).map((row) =>
-    installRed && row.id === "tests"
-      ? { ...row, status: "fail" as const, detail: `Not run: ${installRed}` }
+    installProblem && row.id === "tests"
+      ? Install.testsRow(row, installProblem, installEdits)
       : row,
   );
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.

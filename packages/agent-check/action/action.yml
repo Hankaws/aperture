@@ -9,7 +9,7 @@ inputs:
     description: Branch, tag or commit to compare against. Defaults to the pull request's base, or the commit before a push.
     required: false
   run-tests:
-    description: Run the project's tests ("true" or "false"). Install dependencies in an earlier step; when package.json declares packages and they are not installed, or the install did not finish, Tests is red.
+    description: Run the project's tests ("true" or "false"). Install dependencies in an earlier step; when package.json declares packages and they are not installed, or the install did not finish, Tests is amber, and red when the pull request edits what gets installed.
     required: false
     default: "true"
   test-script:

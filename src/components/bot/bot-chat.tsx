@@ -25,6 +25,7 @@ import {
 } from "@/lib/github/bot";
 import { replyFollowUps } from "@/lib/bot/follow-ups";
 import { liveText } from "@/lib/bot/private-chat-stream";
+import { cutOffLine } from "@/lib/agent/send-error";
 import { joinDraft } from "@/lib/bot/voice";
 import { turnWithNote } from "@/lib/bot/attachments";
 import type { AgentImage } from "@/lib/agent/images";
@@ -380,7 +381,7 @@ export function BotChat({
       // Stopped: what was written so far stays, as it was on screen.
       const sofar = liveText(raw);
       reply = sofar ? { id: id(), role: "assistant", text: sofar } : null;
-    } else reply = { id: id(), role: "assistant", text: "The answer was cut off. Try again.", error: true };
+    } else reply = { id: id(), role: "assistant", text: cutOffLine(), error: true };
     setLive(null);
     setLooking([]);
     setBusy(false);

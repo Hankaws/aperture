@@ -1874,13 +1874,28 @@ const MessageBlock = memo(function MessageBlock({
           onChange={running ? undefined : (next) => useWorkspace.getState().patchMessage(message.id, { plan: next })}
         />
       )}
-      {traces.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {traces.map((trace) => (
-            <TraceLine key={trace.id} trace={trace} />
-          ))}
-        </ul>
+      {!empty && !(message.question && content.trim() === message.question.text) && (
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fg">{content}</p>
       )}
+      {traces.length > 0 &&
+        (traces.length > 1 && !empty ? (
+          <details className="mt-2">
+            <summary className="flex min-h-11 cursor-pointer items-center text-xs text-subtle">
+              {traces.length} steps
+            </summary>
+            <ul className="space-y-1">
+              {traces.map((trace) => (
+                <TraceLine key={trace.id} trace={trace} />
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <ul className="mt-2 space-y-1">
+            {traces.map((trace) => (
+              <TraceLine key={trace.id} trace={trace} />
+            ))}
+          </ul>
+        ))}
       {Array.isArray(message.mcpCalls) && message.mcpCalls.length > 0 && (
         <McpCallList messageId={message.id} calls={message.mcpCalls} />
       )}
@@ -1924,9 +1939,6 @@ const MessageBlock = memo(function MessageBlock({
       )}
       {running && empty && plan.length > 0 && message.status && (
         <p className="shimmer-text mt-2 text-sm text-muted">{message.status}</p>
-      )}
-      {!empty && !(message.question && content.trim() === message.question.text) && (
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fg">{content}</p>
       )}
       {message.question && onAnswer && (
         <QuestionCard question={message.question} answerable={answerable} onAnswer={onAnswer} />

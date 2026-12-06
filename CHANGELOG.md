@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The launch smoke signs in through Grok.** It runs a stand-in for Grok's gate and opens the built site with a signed identity on every request, as behind the real gate. The visitor must be signed in with no click, hold the session cookie and the gate marker, be the person the gate named, and see no Sign out. With the cookie path broken on purpose, the visitor still looked signed in, because every request signed them in afresh; the smoke now fails on that ([#343](https://github.com/Hankaws/aperture/pull/343)).
 - **Sign in with Grok is tested end to end.** The code that turns a Grok identity into a session had no tests. A real Better Auth now runs it against a stand-in gate. It signs in the person a verified token names. It signs in nobody and sets no cookie for a forged token. It leaves a bearer sign-in alone, keeps a session that belongs to the same person, and ends one that belongs to someone else. The hook now takes the function that sets a response cookie, still TanStack Start's in the app, so the tests can see every cookie it sets ([#342](https://github.com/Hankaws/aperture/pull/342)).
 - **/docs is in the sitemap.** The docs page had no canonical address and was missing from `sitemap.xml`, so search engines were not told about it. It now has both, and a test makes every page either listed or named as kept out on purpose (sign-in, settings, chat, checkout, not found) ([#341](https://github.com/Hankaws/aperture/pull/341)).
 

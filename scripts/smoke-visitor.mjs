@@ -24,10 +24,18 @@
  * APERTURE_TEST_PASSWORD_ACCOUNTS, which it honours only with no DATABASE_URL
  * and a loopback BETTER_AUTH_URL (see src/lib/auth/email-password.ts). Against
  * a server you started, set the same variable for both and the smoke uses it.
+ * Sign in with Grok: when it serves the build itself it also runs a stand-in for
+ * Grok's gate, which serves the key that signs `x-grok-identity`, and points the
+ * server at it with GROK_GATE_ORIGIN. A browser whose every request carries a
+ * signed identity, as behind the real gate, must end up signed in with no click.
+ *
  * Set PW_CHROMIUM to use a browser binary that is already installed.
  */
 import { spawn } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { SignJWT, exportJWK } from "jose";
 import { chromium } from "playwright";
 
 const PUBLIC_DEMO_HOST = "aperturesais.grok.me";
@@ -116,18 +124,52 @@ async function openDemo(page) {
   }
 }
 
+/**
+ * A stand-in for Grok's gate: it serves the public key at /__gate/identity-key, as the real one
+ * does, and signs identities with the private half. With no GROK_PROJECT_ID the server is a
+ * workspace preview, so the token's audience is "preview" and its issuer is this origin.
+ */
+async function startGate() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const kid = `smoke-${stamp}`;
+  const jwk = { ...(await exportJWK(publicKey)), alg: "EdDSA", use: "sig", kid };
+  const server = createServer((req, res) => {
+    if (req.url !== "/__gate/identity-key") {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const token = (claims) => {
+    const now = Math.floor(Date.now() / 1000);
+    return new SignJWT(claims)
+      .setProtectedHeader({ alg: "EdDSA", kid })
+      .setIssuer(origin)
+      .setAudience("preview")
+      .setIssuedAt(now)
+      .setExpirationTime(now + 300)
+      .sign(privateKey);
+  };
+  return { server, origin, token };
+}
+
 async function startOwnServer() {
   const env = {
     ...process.env,
     BETTER_AUTH_URL: base,
     XAI_API_KEY: "smoke-decoy-key-never-used",
     APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
+    GROK_GATE_ORIGIN: gate.origin,
   };
   for (const name of [
     "APERTURE_MODEL",
     "APERTURE_PUBLIC_DEMO",
     "VITE_PUBLIC_HOSTNAME",
     "DATABASE_URL",
+    "GROK_PROJECT_ID",
   ])
     delete env[name];
   const server = spawn(
@@ -178,6 +220,7 @@ const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
       },
     ];
 const [visitor, other] = accounts;
+const gate = given ? null : await startGate();
 const server = given ? null : await startOwnServer();
 const browser = await chromium.launch(
   process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
@@ -541,11 +584,56 @@ try {
       `120 session reads in a row are all answered${codes.includes(429) ? `, but ${codes.filter((c) => c === 429).length} got 429` : ""}`,
     );
   }
+
+  // 6. Behind Grok's gate every request carries a signed identity: the visitor is in with no click.
+  if (gate) {
+    const email = `grok-${stamp}@example.com`;
+    const token = await gate.token({ sub: `smoke-grok-${stamp}`, email, name: "Grok Smoke" });
+    const context = await profile(browser, { demoHost: false });
+    await context.route(`${base}/**`, (route) =>
+      route.continue({ headers: { ...route.request().headers(), "x-grok-identity": token } }),
+    );
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/`, { waitUntil: "networkidle" });
+    const account = page.getByRole("button", { name: "Grok Smoke" }).first();
+    check(
+      await account.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      ),
+      "behind Grok's gate, the visitor is signed in with no click",
+    );
+    // All cookies, matched by host: cookies(url) leaves out Secure ones for a plain http:// URL.
+    const host = new URL(base).hostname;
+    const names = (await context.cookies())
+      .filter((cookie) => cookie.domain === host)
+      .map((cookie) => cookie.name);
+    check(
+      names.some((name) => /session_token$/.test(name)),
+      "the session cookie reaches the browser",
+    );
+    check(names.includes("__Host-grok_gate_session"), "the gate marker reaches the browser");
+    const who = await page.evaluate(async () => {
+      const res = await fetch("/api/auth/get-session");
+      return (await res.json())?.user?.email ?? null;
+    });
+    check(who === email, `the session is the person the gate named (${who ?? "nobody"})`);
+    await account.click();
+    const opened = (await account.getAttribute("aria-expanded")) === "true";
+    check(
+      opened && !(await page.getByRole("button", { name: "Sign out" }).isVisible()),
+      "a gate session offers no Sign out, which would only sign straight back in",
+    );
+    clean(errors, "gate sign-in");
+    await context.close();
+  }
 } catch (error) {
   check(false, error instanceof Error ? error.message : String(error));
 } finally {
   await browser.close();
   stopOwnServer(server);
+  gate?.server.close();
 }
 
 if (failures.length > 0) {

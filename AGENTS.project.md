@@ -11,6 +11,11 @@ link the pull request. The `/changelog` page renders this file
 (`src/lib/changelog.ts`), and `changelog.test.ts` fails on a wrong heading, a
 dated entry without its pull request, or a link to another repository. On
 merge day, move the Unreleased lines under that day's date.
+The line itself is checked too: `scripts/check-changelog-line.mjs` runs on every
+pull request (`.github/workflows/changelog-line.yml`) and fails a change to
+`src/`, `server/`, `migrations/`, `public/` or a package's `src/` that has no
+`CHANGELOG.md` line. A change nobody using Aperture could notice puts
+`No changelog: <why>` on its own line in a commit message.
 
 ## Releasing a version
 

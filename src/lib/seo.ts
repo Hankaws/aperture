@@ -15,6 +15,7 @@ export const SITEMAP_PATHS = [
   "/bot?tab=agents",
   "/app",
   "/editor",
+  "/docs",
   "/benchmark",
   "/proof",
   "/pricing",

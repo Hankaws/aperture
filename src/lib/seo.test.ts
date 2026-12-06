@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CANONICAL_PATH } from "./page-head.ts";
+import { CANONICAL_PATH, PAGES, type PageKey } from "./page-head.ts";
 import { SITE_ORIGIN, SITEMAP_PATHS, canonicalUrl } from "./seo.ts";
 
 const publicFile = (name: string) => readFileSync(new URL(`../../public/${name}`, import.meta.url), "utf8");
@@ -26,4 +26,24 @@ test("robots.txt allows crawling and points at the sitemap", () => {
   assert.match(robots, /^Allow: \/$/m);
   assert.doesNotMatch(robots, /^Disallow: \/$/m);
   assert.match(robots, new RegExp(`^Sitemap: ${SITE_ORIGIN}/sitemap\\.xml$`, "m"));
+});
+
+/**
+ * Pages kept out of the sitemap on purpose, and why. Every other page has a canonical address, so
+ * it is listed: a new page has to be one or the other, and cannot be forgotten as /docs was.
+ */
+const NOT_LISTED: Partial<Record<PageKey, string>> = {
+  chat: "a person's own conversations, behind sign-in",
+  pay: "checkout, not open",
+  login: "the sign-in page",
+  settings: "a person's own settings, behind sign-in",
+  notFound: "the page for an address that does not exist",
+};
+
+test("every page is either in the sitemap or kept out of it on purpose", () => {
+  for (const key of Object.keys(PAGES) as PageKey[]) {
+    const listed = CANONICAL_PATH[key] !== undefined;
+    const kept = NOT_LISTED[key] !== undefined;
+    assert.ok(listed !== kept, `${key}: give it a canonical address, or say in NOT_LISTED why it is kept out`);
+  }
 });

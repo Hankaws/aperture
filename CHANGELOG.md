@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **/docs is in the sitemap.** The docs page had no canonical address and was missing from `sitemap.xml`, so search engines were not told about it. It now has both, and a test makes every page either listed or named as kept out on purpose (sign-in, settings, chat, checkout, not found) ([#341](https://github.com/Hankaws/aperture/pull/341)).
+
 ## 0.45.0 - 2026-12-06
 
 ### Changed

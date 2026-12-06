@@ -3,6 +3,7 @@ import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
 import type { BenchResults } from "@/lib/bench/run";
+import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
 import benchData from "@/lib/bench/results.json";
@@ -13,11 +14,7 @@ import { EditorStory } from "./editor-story";
 import { HeroCheck } from "./hero-check";
 
 const bench = benchData as BenchResults;
-const stopped = bench.summary.caughtCatchable;
-const visible = bench.summary.catchable;
-const missed = bench.summary.bad - bench.summary.caught;
-/** Misses among the mistakes no check can see (behaviour no test covers): the rest of the misses are in `stopped of visible`. */
-const unseen = missed - (visible - stopped);
+const benchmarkCopy = homepageBenchmarkCopy(bench.summary);
 
 const FAQ = [
   {
@@ -109,9 +106,8 @@ export function Landing() {
               It tells you what the agent got wrong, including a change that weakens the tests, and what it could not
               check. You can also add one step so every pull request is checked.
             </p>
-            <p className="mt-3 text-base text-muted">
-              Stopped {stopped} of {visible} mistakes a check can see.{" "}
-              {unseen > 0 ? `${unseen} that no check can see got through. ` : ""}
+            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted sm:text-base">
+              {benchmarkCopy}{" "}
               <Link to="/benchmark" className="text-fg underline underline-offset-2">
                 See the list →
               </Link>

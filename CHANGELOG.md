@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.46.0 - 2026-12-06
+
 ### Changed
 
 - **/bot says how it works first.** The page now goes from the heading straight to How it works, then to signing in or setting up, and ends with the steps for adding the bot to a repo by hand (the workflow file). Before, a visitor met the sign-in card and the YAML steps before the three-step explanation. The end-to-end run checks the order, and that the page does not scroll sideways on a phone ([#349](https://github.com/Hankaws/aperture/pull/349)).

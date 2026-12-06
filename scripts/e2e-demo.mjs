@@ -113,6 +113,12 @@ try {
     const recap = await bodyText(page);
     check(/Left: nothing on the plan\./.test(recap), "the recap does not list finished steps as left");
     check(!/Elsewhere: [^\n]*\.md/.test(recap), "the recap does not count docs as code that still references the change");
+    // The agent's steps are sentences, with no tool names and no millisecond counts.
+    const stepLines = await page.evaluate(() => [...document.querySelectorAll("ul.space-y-1 li")].map((li) => li.textContent ?? ""));
+    check(
+      stepLines.some((line) => /^Read src\/store\.ts$/.test(line)) && !stepLines.some((line) => /\d+ms|read_file|propose_edit|set_plan/.test(line)),
+      `the agent's steps read as sentences (${stepLines.slice(0, 3).join(" | ")})`,
+    );
     // The agent board shows the run, staged for review.
     await page.keyboard.press("Control+Shift+B");
     const review = await page.locator('[role="dialog"] section[aria-label="Review"] li').allInnerTexts();

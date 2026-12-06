@@ -12,14 +12,41 @@ import {
   gateIdentityFromHeaders,
   gateIdentityUserInfo,
   sessionBoundToGateIdentity,
-} from "./gate-identity.server";
-import { GATE_SESSION_MARKER_COOKIE } from "./gate-session-marker";
+} from "./gate-identity.server.ts";
+import { GATE_SESSION_MARKER_COOKIE } from "./gate-session-marker.ts";
 
 export const GATE_PROVIDER_ID = "grok-gate";
 const GATE_ACCOUNT_ISSUER = "https://grok.com";
 const LOG = "[gate-identity]";
 
 type GateAccount = Parameters<typeof handleOAuthUserInfo>[1]["account"];
+type AuthCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+export type ResponseCookieOptions = {
+  path: string;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "lax" | "strict" | "none";
+  maxAge?: number;
+  domain?: string;
+};
+
+/** Puts a cookie on the HTTP response. */
+export type SetResponseCookie = (
+  name: string,
+  value: string,
+  options: ResponseCookieOptions,
+) => void | Promise<void>;
+
+/** TanStack Start's response cookie store: the path that reaches the browser. */
+async function tanstackSetCookie(
+  name: string,
+  value: string,
+  options: ResponseCookieOptions,
+): Promise<void> {
+  const { setCookie } = await import("@tanstack/react-start/server");
+  setCookie(name, value, options);
+}
 
 /**
  * Emit the signed session cookie so the browser actually receives it.
@@ -31,7 +58,8 @@ type GateAccount = Parameters<typeof handleOAuthUserInfo>[1]["account"];
  * framework cookie store and any after-hooks see it.
  */
 async function emitSessionCookie(
-  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ctx: AuthCtx,
+  setResponseCookie: SetResponseCookie,
   sessionTokenName: string,
   sessionToken: string,
 ): Promise<string | null> {
@@ -65,8 +93,7 @@ async function emitSessionCookie(
 
   // Primary path: TanStack Start's response cookie store (reaches the browser).
   try {
-    const { setCookie } = await import("@tanstack/react-start/server");
-    setCookie(sessionTokenName, sessionValue, {
+    await setResponseCookie(sessionTokenName, sessionValue, {
       path: cookieOptions.path ?? "/",
       httpOnly: cookieOptions.httpOnly ?? true,
       secure: cookieOptions.secure ?? true,
@@ -102,14 +129,14 @@ async function emitSessionCookie(
  * cookie store plus Better Auth's `responseHeaders` bag.
  */
 async function expireSessionDataCookie(
-  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ctx: AuthCtx,
+  setResponseCookie: SetResponseCookie,
   cookie: { name: string; attributes: { path?: string; secure?: boolean } },
 ): Promise<void> {
   const path = cookie.attributes.path ?? "/";
   const secure = cookie.attributes.secure ?? true;
   try {
-    const { setCookie } = await import("@tanstack/react-start/server");
-    setCookie(cookie.name, "", {
+    await setResponseCookie(cookie.name, "", {
       path,
       httpOnly: true,
       secure,
@@ -140,7 +167,8 @@ async function expireSessionDataCookie(
  * sign-out for gate sessions (signing out would re-materialize instantly).
  */
 async function writeGateMarkerCookie(
-  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ctx: AuthCtx,
+  setResponseCookie: SetResponseCookie,
   clear: boolean,
 ): Promise<void> {
   const sessionMaxAge = ctx.context.sessionConfig.expiresIn;
@@ -151,8 +179,7 @@ async function writeGateMarkerCookie(
       : undefined;
   const value = clear ? "" : "1";
   try {
-    const { setCookie } = await import("@tanstack/react-start/server");
-    setCookie(GATE_SESSION_MARKER_COOKIE, value, {
+    await setResponseCookie(GATE_SESSION_MARKER_COOKIE, value, {
       path: "/",
       httpOnly: false,
       secure: true,
@@ -180,12 +207,13 @@ async function writeGateMarkerCookie(
  * Max-Age=0 clear only when the marker is actually on the request.
  */
 async function clearGateMarkerIfPresent(
-  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  ctx: AuthCtx,
+  setResponseCookie: SetResponseCookie,
   inbound: Headers,
 ): Promise<void> {
   const cookieHeader = inbound.get("cookie") ?? "";
   if (!cookieHeader.includes(`${GATE_SESSION_MARKER_COOKIE}=`)) return;
-  await writeGateMarkerCookie(ctx, true);
+  await writeGateMarkerCookie(ctx, setResponseCookie, true);
 }
 
 /** Drop a cookie from the request `Cookie` header (inverse of `setRequestCookie`). */
@@ -203,7 +231,14 @@ function removeRequestCookie(headers: Headers, name: string): void {
   }
 }
 
-export function gateIdentitySessions() {
+/**
+ * `setResponseCookie` is how cookies reach the response: TanStack Start's store by default.
+ * Tests pass their own to see what would be set.
+ */
+export function gateIdentitySessions(
+  options: { setResponseCookie?: SetResponseCookie } = {},
+) {
+  const setResponseCookie = options.setResponseCookie ?? tanstackSetCookie;
   return {
     id: "grok-gate-identity",
     hooks: {
@@ -220,7 +255,7 @@ export function gateIdentitySessions() {
             // Bearer auth (live-preview popup) already carries a session — leave it alone.
             if (inbound.get("authorization")) return;
             if (!inbound.get(GATE_IDENTITY_HEADER)) {
-              await clearGateMarkerIfPresent(ctx, inbound);
+              await clearGateMarkerIfPresent(ctx, setResponseCookie, inbound);
               return;
             }
 
@@ -260,7 +295,7 @@ export function gateIdentitySessions() {
                     GATE_PROVIDER_ID,
                   )
                 ) {
-                  await writeGateMarkerCookie(ctx, false);
+                  await writeGateMarkerCookie(ctx, setResponseCookie, false);
                   return;
                 }
                 await ctx.context.internalAdapter
@@ -301,6 +336,7 @@ export function gateIdentitySessions() {
               // here, which previously caused a silent signed-out render).
               const sessionValue = await emitSessionCookie(
                 ctx,
+                setResponseCookie,
                 sessionCookieName,
                 result.data.session.token,
               );
@@ -312,10 +348,14 @@ export function gateIdentitySessions() {
                 return;
               }
 
-              await writeGateMarkerCookie(ctx, false);
+              await writeGateMarkerCookie(ctx, setResponseCookie, false);
 
               const sessionDataCookie = ctx.context.authCookies.sessionData;
-              await expireSessionDataCookie(ctx, sessionDataCookie);
+              await expireSessionDataCookie(
+                ctx,
+                setResponseCookie,
+                sessionDataCookie,
+              );
 
               // Inject the cookie into this request so the rest of /get-session
               // resolves the newly created session in the same round-trip.

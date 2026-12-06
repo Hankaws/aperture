@@ -23,7 +23,10 @@
  * - **A session that ended some other way** (expired, signed out in another
  *   tab) does not destroy the data. It is locked in a vault under the owner's
  *   id: readers see nothing, and the same person signing back in gets it
- *   back. A different person signing in wipes it, as Sign out does.
+ *   back. A different person signing in wipes it, as Sign out does. Secret
+ *   files (the same paths the account save strips) and leftover credentials
+ *   such as a GitHub token are not put in the vault: they are removed when
+ *   the session ends.
  * - **Sign-in** stamps the data with the person's id. Data made before any
  *   sign-in has no stamp and is adopted, which is how a visitor's first
  *   project moves into their new account.
@@ -31,6 +34,9 @@
  * Imported by tests under bare node, so: relative `.ts` imports only, no
  * parameter properties, and storage passed in rather than read from `window`.
  */
+
+import { isSecretPath } from "../security/redact.ts";
+import { withoutSecrets } from "../workspace/sync.ts";
 
 /** The slice of `Storage` this module uses, so a test can pass a Map-backed one. */
 export type KeyValueStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
@@ -76,6 +82,18 @@ export class LocalUserData {
 
   /** Locked data from a session that ended without Sign out, keyed by the owner. */
   static readonly VAULT_KEY = "aperture-local-vault";
+
+  /** The saved project, which can hold secret files that must not go in the vault. */
+  static readonly WORKSPACE_KEY = "aperture-workspace-v2";
+
+  /**
+   * Credentials that must not be locked into the vault when a session ends.
+   * They are dropped from this browser instead. The leftover GitHub token is
+   * the only one: it was a secret, and nothing writes it any more (the live
+   * token is on the account). The local-model key is only a loopback address
+   * and a model name, with no password, so it is not in this list.
+   */
+  static readonly CREDENTIAL_KEYS: ReadonlySet<string> = new Set(["aperture-github-token"]);
 
   /** True for a key the person made, so one to hide or wipe. */
   static isUserKey(key: string): boolean {
@@ -164,12 +182,61 @@ export class LocalUserData {
     const base = existing?.owner === owner ? existing : { owner, local: {}, session: {} };
     const vault: LocalVault = {
       owner,
-      local: { ...base.local, ...takenLocal },
-      session: { ...base.session, ...takenSession },
+      // Sanitize the merged map, including anything already in the vault, so a
+      // lock written before this rule cannot keep secrets around.
+      local: LocalUserData.withoutCredentials({ ...base.local, ...takenLocal }),
+      session: LocalUserData.withoutCredentials({ ...base.session, ...takenSession }),
     };
     LocalUserData.trySet(stores.local, LocalUserData.VAULT_KEY, JSON.stringify(vault));
     LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, owner);
     return Object.keys(takenLocal).length + Object.keys(takenSession).length > 0;
+  }
+
+  /**
+   * Drop leftover credentials and secret files from a map that is about to go
+   * in the vault. Secret paths are the same ones `withoutSecrets` strips before
+   * a project is saved to the account.
+   */
+  static withoutCredentials(values: Record<string, string>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(values)) {
+      if (LocalUserData.CREDENTIAL_KEYS.has(key)) continue;
+      if (key === LocalUserData.WORKSPACE_KEY) {
+        const cleaned = LocalUserData.workspaceWithoutSecrets(value);
+        if (cleaned !== null) out[key] = cleaned;
+        continue;
+      }
+      out[key] = value;
+    }
+    return out;
+  }
+
+  /**
+   * The project as the vault may keep it: secret-file paths removed from the
+   * file map and from checkpoint / commit snapshots and pending edits. Null
+   * when the value is not JSON, so a blob we cannot inspect is not locked.
+   */
+  static workspaceWithoutSecrets(raw: string): string | null {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      const workspace = parsed as Record<string, unknown>;
+      if (LocalUserData.isFileMap(workspace.files)) {
+        workspace.files = withoutSecrets(workspace.files);
+      }
+      if (Array.isArray(workspace.checkpoints)) {
+        workspace.checkpoints = workspace.checkpoints.map((row) => LocalUserData.stripSnapshot(row));
+      }
+      if (Array.isArray(workspace.commits)) {
+        workspace.commits = workspace.commits.map((row) => LocalUserData.stripSnapshot(row));
+      }
+      if (Array.isArray(workspace.messages)) {
+        workspace.messages = workspace.messages.map((row) => LocalUserData.stripSecretEdits(row));
+      }
+      return JSON.stringify(workspace);
+    } catch {
+      return null;
+    }
   }
 
   /** Put a vault back into the live keys, for the person it belongs to. True when it restored one. */
@@ -278,6 +345,43 @@ export class LocalUserData {
     } catch {
       return {};
     }
+  }
+
+  private static isFileMap(value: unknown): value is Record<string, string> {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
+  private static stripSecretPaths(map: unknown): Record<string, unknown> | unknown {
+    if (!LocalUserData.isFileMap(map)) return map;
+    const out: Record<string, unknown> = {};
+    for (const [path, value] of Object.entries(map)) {
+      if (!isSecretPath(path)) out[path] = value;
+    }
+    return out;
+  }
+
+  private static stripSnapshot(row: unknown): unknown {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) return row;
+    const snapshot = row as Record<string, unknown>;
+    if (!("before" in snapshot)) return row;
+    return { ...snapshot, before: LocalUserData.stripSecretPaths(snapshot.before) };
+  }
+
+  private static stripSecretEdits(row: unknown): unknown {
+    if (row === null || typeof row !== "object" || Array.isArray(row)) return row;
+    const message = row as Record<string, unknown>;
+    if (!Array.isArray(message.edits)) return row;
+    return {
+      ...message,
+      edits: message.edits.map((edit) => {
+        if (edit === null || typeof edit !== "object" || Array.isArray(edit)) return edit;
+        const next = edit as Record<string, unknown>;
+        if (typeof next.path === "string" && isSecretPath(next.path)) {
+          return { ...next, oldText: "", newText: "", trimmed: true };
+        }
+        return edit;
+      }),
+    };
   }
 
   private static tryGet(store: KeyValueStore | null, key: string): string | null {

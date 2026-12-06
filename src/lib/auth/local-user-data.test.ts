@@ -166,6 +166,9 @@ describe("LocalUserData.claim", () => {
     assert.equal(vault?.local["aperture-my-bot"], PERSON["aperture-my-bot"]);
     assert.equal(vault?.local["aperture-workspace-v2"], PERSON["aperture-workspace-v2"]);
     assert.equal(vault?.session["aperture-composer-draft"], "a half-written secret");
+    assert.equal(vault?.local["aperture-local-model"], PERSON["aperture-local-model"]);
+    assert.equal(vault?.local["aperture-github-token"], undefined);
+    assert.equal(l.getItem("aperture-github-token"), null);
     assert.equal(l.getItem(LocalUserData.WIPE_PENDING_KEY), null);
   });
 
@@ -230,5 +233,94 @@ describe("LocalUserData.claim", () => {
 
   it("does nothing with blocked storage", () => {
     assert.equal(LocalUserData.claim({ local: null, session: null }, "u1"), "kept");
+  });
+});
+
+describe("LocalUserData.lock strips secrets", () => {
+  const secret = "SMOKE_SECRET=super-secret-should-never-be-vaulted";
+  const workspace = {
+    name: "harbor-api",
+    files: {
+      "src/store.ts": "export const n = 1;\n",
+      ".env": secret,
+      "id_rsa": "-----BEGIN PRIVATE KEY-----\nhidden\n",
+    },
+    checkpoints: [{ id: "c1", before: { ".env": secret, "src/store.ts": "old" } }],
+    commits: [{ id: "m1", before: { ".env": secret } }],
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        edits: [
+          { id: "e1", path: ".env", oldText: "", newText: secret },
+          { id: "e2", path: "src/store.ts", oldText: "old", newText: "export const n = 1;\n" },
+        ],
+      },
+    ],
+  };
+
+  it("strips secret files from the project before locking it, and keeps the rest", () => {
+    const { both, l } = stores({
+      ...DEVICE,
+      [LocalUserData.OWNER_KEY]: "u1",
+      "aperture-workspace-v2": JSON.stringify(workspace),
+      "aperture-github-token": "ghp_should_not_be_vaulted",
+      "aperture-local-model": '{"base":"http://127.0.0.1:11434/v1","model":"qwen"}',
+    });
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    const vault = LocalUserData.readVault(l);
+    assert.ok(vault);
+    const raw = vault.local["aperture-workspace-v2"];
+    assert.equal(typeof raw, "string");
+    assert.equal(raw.includes(secret), false);
+    assert.equal(raw.includes("BEGIN PRIVATE KEY"), false);
+    assert.equal(raw.includes("ghp_should_not_be_vaulted"), false);
+    const parsed = JSON.parse(raw) as {
+      files: Record<string, string>;
+      checkpoints: { before: Record<string, string> }[];
+      commits: { before: Record<string, string> }[];
+      messages: { edits: { path: string; newText: string }[] }[];
+    };
+    assert.deepEqual(Object.keys(parsed.files).sort(), ["src/store.ts"]);
+    assert.equal(parsed.files["src/store.ts"], "export const n = 1;\n");
+    assert.equal(parsed.checkpoints[0]?.before[".env"], undefined);
+    assert.equal(parsed.checkpoints[0]?.before["src/store.ts"], "old");
+    assert.equal(parsed.commits[0]?.before[".env"], undefined);
+    const envEdit = parsed.messages[0]?.edits.find((edit) => edit.path === ".env");
+    assert.equal(envEdit?.newText, "");
+    assert.equal(parsed.messages[0]?.edits.find((edit) => edit.path === "src/store.ts")?.newText, "export const n = 1;\n");
+    assert.equal(vault.local["aperture-github-token"], undefined);
+    assert.equal(l.getItem("aperture-github-token"), null);
+    assert.equal(vault.local["aperture-local-model"], '{"base":"http://127.0.0.1:11434/v1","model":"qwen"}');
+  });
+
+  it("cleans a vault that was locked before this rule, on the next load", () => {
+    const dirty = JSON.stringify({ files: { ".env": secret, "src/index.ts": "ok" } });
+    const { both, l } = stores({
+      ...DEVICE,
+      [LocalUserData.OWNER_KEY]: "u1",
+      [LocalUserData.VAULT_KEY]: JSON.stringify({
+        owner: "u1",
+        local: { "aperture-workspace-v2": dirty, "aperture-github-token": "ghp_old" },
+        session: {},
+      }),
+    });
+    assert.equal(LocalUserData.settleLock(both), false);
+    const vault = LocalUserData.readVault(l);
+    const raw = vault?.local["aperture-workspace-v2"] ?? "";
+    assert.equal(raw.includes(secret), false);
+    assert.deepEqual(Object.keys(JSON.parse(raw).files), ["src/index.ts"]);
+    assert.equal(vault?.local["aperture-github-token"], undefined);
+  });
+
+  it("does not lock a project blob it cannot inspect", () => {
+    const { both, l } = stores({
+      ...DEVICE,
+      [LocalUserData.OWNER_KEY]: "u1",
+      "aperture-workspace-v2": "not-json " + secret,
+    });
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    assert.equal(LocalUserData.readVault(l)?.local["aperture-workspace-v2"], undefined);
+    assert.equal(l.getItem("aperture-workspace-v2"), null);
   });
 });

@@ -576,6 +576,7 @@ try {
   {
     const botName = `Smokebot${stamp}`;
     const chatTitle = `Smoke secret chat ${stamp}`;
+    const secretValue = `super-secret-smoke-value-${stamp}`;
     const personKeys = ["aperture-my-bot", "aperture-my-chats", "aperture-workspace-v2"];
     const context = await profile(browser, { demoHost: true });
     const page = await context.newPage();
@@ -689,6 +690,15 @@ try {
       await page.reload({ waitUntil: "networkidle" });
       check((await bodyText(page)).includes(botName), "the person's bot is in the sidebar before signing out");
       await page.evaluate(seed, { botName, chatTitle });
+      const planted = await page.evaluate((value) => {
+        const raw = localStorage.getItem("aperture-workspace-v2");
+        if (!raw) return false;
+        const workspace = JSON.parse(raw);
+        workspace.files = { ...(workspace.files ?? {}), ".env": `SMOKE_SECRET=${value}` };
+        localStorage.setItem("aperture-workspace-v2", JSON.stringify(workspace));
+        return true;
+      }, secretValue);
+      check(planted, "a secret file is in the local project before the session ends");
       const keys = await storedKeys();
       check(
         personKeys.every((key) => keys.includes(key)),
@@ -728,6 +738,13 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
     await hidden("after the session ended another way");
+    check(
+      !(await page.evaluate(
+        (value) => (localStorage.getItem("aperture-local-vault") ?? "").includes(value),
+        secretValue,
+      )),
+      "after the session ended, the lock holds no secret-file content",
+    );
     clean(errors, "session ended");
 
     await page.waitForTimeout(11_000);
@@ -745,6 +762,14 @@ try {
     check(
       (await page.getByRole("button", { name: "store.ts", exact: true }).count()) > 0,
       "signing back in restores the person's project",
+    );
+    check(
+      !(await page.evaluate((value) => {
+        const workspace = localStorage.getItem("aperture-workspace-v2") ?? "";
+        const vault = localStorage.getItem("aperture-local-vault") ?? "";
+        return workspace.includes(value) || vault.includes(value);
+      }, secretValue)),
+      "signing back in does not restore secret files, which were not locked",
     );
     check(
       personKeys.every((key) => restoredKeys.includes(key)) && !restoredKeys.includes("aperture-local-vault"),

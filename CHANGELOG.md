@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Sign in with Grok is tested end to end.** The code that turns a Grok identity into a session had no tests. A real Better Auth now runs it against a stand-in gate. It signs in the person a verified token names. It signs in nobody and sets no cookie for a forged token. It leaves a bearer sign-in alone, keeps a session that belongs to the same person, and ends one that belongs to someone else. The hook now takes the function that sets a response cookie, still TanStack Start's in the app, so the tests can see every cookie it sets ([#342](https://github.com/Hankaws/aperture/pull/342)).
 - **/docs is in the sitemap.** The docs page had no canonical address and was missing from `sitemap.xml`, so search engines were not told about it. It now has both, and a test makes every page either listed or named as kept out on purpose (sign-in, settings, chat, checkout, not found) ([#341](https://github.com/Hankaws/aperture/pull/341)).
 
 ## 0.45.0 - 2026-12-06

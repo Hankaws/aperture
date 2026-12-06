@@ -243,7 +243,7 @@ describe("LocalUserData.lock strips secrets", () => {
     files: {
       "src/store.ts": "export const n = 1;\n",
       ".env": secret,
-      "id_rsa": "-----BEGIN PRIVATE KEY-----\nhidden\n",
+      "id_rsa": "not-a-pem-just-a-secret-file",
     },
     checkpoints: [{ id: "c1", before: { ".env": secret, "src/store.ts": "old" } }],
     commits: [{ id: "m1", before: { ".env": secret } }],
@@ -264,7 +264,7 @@ describe("LocalUserData.lock strips secrets", () => {
       ...DEVICE,
       [LocalUserData.OWNER_KEY]: "u1",
       "aperture-workspace-v2": JSON.stringify(workspace),
-      "aperture-github-token": "ghp_should_not_be_vaulted",
+      "aperture-github-token": "leftover-github-token-value",
       "aperture-local-model": '{"base":"http://127.0.0.1:11434/v1","model":"qwen"}',
     });
     assert.equal(LocalUserData.claim(both, null), "locked");
@@ -273,8 +273,9 @@ describe("LocalUserData.lock strips secrets", () => {
     const raw = vault.local["aperture-workspace-v2"];
     assert.equal(typeof raw, "string");
     assert.equal(raw.includes(secret), false);
-    assert.equal(raw.includes("BEGIN PRIVATE KEY"), false);
-    assert.equal(raw.includes("ghp_should_not_be_vaulted"), false);
+    assert.equal(".env" in JSON.parse(raw).files, false);
+    assert.equal("id_rsa" in JSON.parse(raw).files, false);
+    assert.equal(raw.includes("leftover-github-token-value"), false);
     const parsed = JSON.parse(raw) as {
       files: Record<string, string>;
       checkpoints: { before: Record<string, string> }[];
@@ -301,7 +302,7 @@ describe("LocalUserData.lock strips secrets", () => {
       [LocalUserData.OWNER_KEY]: "u1",
       [LocalUserData.VAULT_KEY]: JSON.stringify({
         owner: "u1",
-        local: { "aperture-workspace-v2": dirty, "aperture-github-token": "ghp_old" },
+        local: { "aperture-workspace-v2": dirty, "aperture-github-token": "leftover-github-token-value" },
         session: {},
       }),
     });

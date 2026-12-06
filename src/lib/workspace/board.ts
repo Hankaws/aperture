@@ -7,6 +7,7 @@
  */
 import { diffStats, lineDiff } from "../agent/apply-edit.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
+import { plural } from "../plural.ts";
 
 export type RunStage = "working" | "needs-you" | "review" | "done";
 export type RunOutcome = "applied" | "rejected" | "partly-applied" | "no-changes" | "stopped";
@@ -112,10 +113,6 @@ function latestFiles(messages: ChatMessage[]): RunFile[] {
 /** The request as typed, on one line. The card clamps it; it is not cut short here. */
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 300);
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {

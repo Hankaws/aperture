@@ -12,6 +12,7 @@
  * needs an agent token (see `needsToken`).
  */
 import type { CheckRow } from "../workspace/checks.ts";
+import { isRecord } from "../guards.ts";
 
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
@@ -126,9 +127,6 @@ export const OPEN_METHODS: ReadonlySet<string> = new Set([
   "resources/list",
   "resources/templates/list",
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function safePath(path: string): boolean {
   return (

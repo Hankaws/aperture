@@ -8,6 +8,7 @@
  * for tests.
  */
 import { isCheck, isLook, isSettled, type BotTask, type Thread } from "./tasks.ts";
+import { plural } from "../plural.ts";
 
 export type Usage = {
   /** Tasks counted: the ones the room reads, its latest. */
@@ -111,8 +112,6 @@ export function usageOf(
   }
   return usage;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const parts = (list: Array<[number, string]>) =>
   list

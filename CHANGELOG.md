@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The homepage names the benchmark the numbers come from.** The hero no longer opens with "Stopped 27 of 27", which read like a catch rate on real pull requests. It now says the figures are from a listed set of 48 staged edits, that 6 changes no test covers got through, and that 1 of 15 correct edits was flagged, with a link to the list ([#345](https://github.com/Hankaws/aperture/pull/345)).
+
 ### Fixed
 
 - **A failed install is amber unless the pull request broke it.** Since #308, a missing or half-finished install made Tests red. On Eng Perf's 137-PR run that was 3 new false reds on pull requests whose own CI passed: a stale bun lockfile, a pnpm lockfile config mismatch, and a native package that would not build on Node 24. None of them touched what gets installed. Tests is now amber when the install fails and the tests cannot run, and names the missing packages. It is red only when the change edits what gets installed (a lockfile, `.npmrc`, or the packages in a `package.json`, in the project's folders, above or below them), so the base's install is not the one failing. Real test failures stay red, and Types still checks without a half-installed package's types ([#344](https://github.com/Hankaws/aperture/pull/344)).

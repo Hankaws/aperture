@@ -703,19 +703,108 @@ const rowOf = (
   id: string,
 ) => result.rows.find((row) => row.id === id)!;
 
-test("dependencies declared and not installed: Tests is red, not a skip that reads as clear", () => {
+test("dependencies declared and not installed, the same at the base: Tests is amber, not a skip that reads as clear", () => {
+  // bull-sys/mlbb-cyber-assistant#2: the install failed on this runner (a native package would not build)
+  // and the change touched no package, so the base's install fails the same way.
   const dir = repo(declared, usesBoth);
   const result = check(options(dir, { runTests: true }));
   const tests = rowOf(result, "tests");
-  assert.equal(tests.status, "fail");
-  assert.match(tests.detail, /^Not run: package\.json declares 2 packages and none are installed/);
-  assert.equal(result.verdict, "red");
-  assert.equal(result.exitCode, 1);
-  // Tests turned off: nothing to install for, so nothing red.
+  assert.equal(tests.status, "warn");
+  assert.match(
+    tests.detail,
+    /^Not run, not blamed on this change: package\.json declares 2 packages and none are installed \(kit, other\)/,
+  );
+  assert.match(
+    tests.detail,
+    /does not edit what gets installed .*so the same install fails at the base\.$/,
+  );
+  assert.equal(result.verdict, "clear");
+  assert.equal(result.exitCode, 0);
+  // Tests turned off: nothing to install for, so nothing amber.
   assert.equal(rowOf(check(options(dir)), "tests").status, "skip");
 });
 
-test("a detected JS command with its packages missing is red too, not run on half an install", () => {
+test("a change to package.json's scripts only does not make a failed install the change's", () => {
+  // Jhoncstro/apresentation-jhonatas#1: a stale lockfile at the base, and the change added a script.
+  const scripts = JSON.parse(declared["package.json"]) as { scripts: Record<string, string> };
+  scripts.scripts.lint = "eslint .";
+  const dir = repo(
+    { ...declared, "bun.lock": "{}\n" },
+    { ...usesBoth, "package.json": JSON.stringify(scripts, null, 2) },
+  );
+  const tests = rowOf(check(options(dir, { runTests: true })), "tests");
+  assert.equal(tests.status, "warn");
+  assert.match(tests.detail, /^Not run, not blamed on this change: /);
+});
+
+test("the base installs and the change's new package does not: Tests is red and names it", () => {
+  const base = JSON.parse(declared["package.json"]) as { dependencies: Record<string, string> };
+  delete base.dependencies.other;
+  const dir = repo(
+    { ...declared, "package.json": JSON.stringify(base) },
+    { ...usesBoth, "package.json": declared["package.json"] },
+  );
+  installKit(dir);
+  const result = check(options(dir, { runTests: true }));
+  const tests = rowOf(result, "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(
+    tests.detail,
+    /^Not run: the install did not finish: 1 of 2 packages in package\.json are not in node_modules \(other\)\./,
+  );
+  assert.match(tests.detail, /This change edits what gets installed \(package\.json\)/);
+  assert.equal(result.verdict, "red");
+});
+
+test("a change that edits the lockfile owns a failed install", () => {
+  const dir = repo(
+    { ...declared, "package-lock.json": "{}\n" },
+    { ...usesBoth, "package-lock.json": '{"lockfileVersion":3}\n' },
+  );
+  const tests = rowOf(check(options(dir, { runTests: true })), "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(
+    tests.detail,
+    /^Not run: package\.json declares 2 packages and none are installed \(kit, other\)/,
+  );
+  assert.match(tests.detail, /This change edits what gets installed \(package-lock\.json\)/);
+});
+
+test("in a working directory, the root's lockfile counts and another project's package.json does not", () => {
+  const nested = Object.fromEntries(
+    Object.entries(declared).map(([path, text]) => [`apps/web/${path}`, text]),
+  );
+  const other = JSON.stringify({
+    name: "other-app",
+    private: true,
+    dependencies: { kit: "1.0.0" },
+  });
+  const base = {
+    ...nested,
+    ".gitignore": "node_modules\n",
+    "pnpm-lock.yaml": "a\n",
+    "apps/api/package.json": other,
+  };
+  const change = { "apps/web/src/a.ts": usesBoth["src/a.ts"] };
+  const elsewhere = repo(base, {
+    ...change,
+    "apps/api/package.json": JSON.stringify({
+      name: "other-app",
+      private: true,
+      dependencies: { kit: "2.0.0" },
+    }),
+  });
+  assert.equal(
+    rowOf(check(options(join(elsewhere, "apps/web"), { runTests: true })), "tests").status,
+    "warn",
+  );
+  const root = repo(base, { ...change, "pnpm-lock.yaml": "b\n" });
+  const tests = rowOf(check(options(join(root, "apps/web"), { runTests: true })), "tests");
+  assert.equal(tests.status, "fail");
+  assert.match(tests.detail, /edits what gets installed \(pnpm-lock\.yaml\)/);
+});
+
+test("a detected JS command with its packages missing is amber too, not run on half an install", () => {
   const withDeps = {
     ...monorepo,
     "package.json": JSON.stringify({
@@ -726,22 +815,45 @@ test("a detected JS command with its packages missing is red too, not run on hal
     }),
   };
   const row = testsRow(check(options(repo(withDeps, breakApi), { runTests: true })));
-  assert.equal(row.status, "fail");
-  assert.match(row.detail, /^Not run: package\.json declares 1 package and none are installed/);
+  assert.equal(row.status, "warn");
+  assert.match(
+    row.detail,
+    /^Not run, not blamed on this change: package\.json declares 1 package and none are installed \(kit\)/,
+  );
 });
 
-test("a half-finished install is red, and Types does not blame the change for the missing packages", () => {
+test("a half-finished install the change did not cause is amber, and Types does not blame the change for the missing packages", () => {
+  // bjohnson1279/tampermonkey_collection#283: the package manager stopped partway, and the change was one test file.
   const dir = repo(declared, usesBoth);
   installKit(dir);
   const result = check(options(dir, { runTests: true }));
   const tests = rowOf(result, "tests");
-  assert.equal(tests.status, "fail");
+  assert.equal(tests.status, "warn");
   assert.match(
     tests.detail,
-    /^Not run: the install did not finish: 1 of 2 packages in package\.json are not in node_modules \(other\)\./,
+    /^Not run, not blamed on this change: the install did not finish: 1 of 2 packages in package\.json are not in node_modules \(other\)\./,
   );
   // With half the types, strict Types would call make((x) => x) an implicit any (TS7006): tsc with the install would not.
   assert.equal(rowOf(result, "types").status, "pass");
+});
+
+test("a real test failure with a finished install stays red", () => {
+  const failing = JSON.parse(declared["package.json"]) as { scripts: Record<string, string> };
+  failing.scripts.test =
+    "node -e \"process.exit(require('fs').readFileSync('src/a.ts','utf8').includes('2') ? 1 : 0)\"";
+  const dir = repo(
+    { ...declared, "package.json": JSON.stringify(failing) },
+    { "src/a.ts": "export const a = 2;\n" },
+  );
+  installKit(dir);
+  mkdirSync(join(dir, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  const result = check(options(dir, { runTests: true }));
+  assert.equal(rowOf(result, "tests").status, "fail");
+  assert.equal(result.verdict, "red");
 });
 
 test("a finished install runs the tests as before, also when a monorepo hoists the packages to its root", () => {

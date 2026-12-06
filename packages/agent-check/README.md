@@ -51,8 +51,10 @@ Without `--test-command` or `--test-dir`, `tests.command` and
 
 Install the project's dependencies first. Types then uses the real package
 typings, and the tests can run: when `package.json` declares packages and
-they are not installed, or only some are, Tests is red and says which are
-missing. Pass `--no-tests` to check without them.
+they are not installed, or only some are, Tests is amber and says which are
+missing. It is red when the change edits what gets installed (a lockfile,
+`.npmrc`, or a `package.json`'s packages), so the base's install is not the
+one failing. Pass `--no-tests` to check without them.
 
 ## Exit codes
 

@@ -43,7 +43,7 @@ export function DeleteAccount() {
               discardLocalProject();
               clearGithubToken();
               try {
-                await signOut("/");
+                await signOut("/", { flush: false });
               } catch {
                 window.location.href = "/";
               }

@@ -9,7 +9,7 @@
 import { toast } from "sonner";
 import { loadWorkspace, saveWorkspace } from "./sync.api";
 import { checkSyncLimits, decideSync, withoutSecrets, workspaceHash } from "./sync";
-import { DEMO_SYNC_HASH, useWorkspace } from "./store";
+import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import type { SavedCopy } from "@/lib/agent/wire";
 
 /** Long enough that a burst of keystrokes is one write, short enough to feel saved. */
@@ -77,6 +77,24 @@ function scheduleSave() {
   if (halted) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void pushNow(), SAVE_DEBOUNCE_MS);
+}
+
+/**
+ * Write the project to the account now, cancelling a waiting debounce. Used
+ * at Sign out, while the session is still live. No-op when the editor was
+ * never opened in this tab (it hydrates from this browser first) or when a
+ * conflict has already halted writes.
+ */
+export async function flushWorkspaceSync(): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const state = useWorkspace.getState();
+  if (!state.ready) state.hydrate();
+  else flushWorkspacePersist();
+  await pushNow();
 }
 
 /** Stop a save that is waiting. Called before the account is deleted. */

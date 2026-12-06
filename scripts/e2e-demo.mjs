@@ -391,6 +391,25 @@ try {
     await page.close();
   }
 
+  // 6b. The bot page tells a visitor how it works right after the hero, and keeps the by-hand YAML steps for the end, on a computer and a phone.
+  {
+    for (const [where, viewport] of [
+      ["on a computer", { width: 1440, height: 900 }],
+      ["on a phone", { width: 390, height: 844 }],
+    ]) {
+      const page = await browser.newPage({ viewport });
+      await page.goto(`${base}/bot`, { waitUntil: "networkidle" });
+      const headings = await page.locator("main h2").allInnerTexts();
+      check(
+        headings[1]?.trim() === "How it works" && headings.at(-1)?.trim() === "Add it to a repo by hand",
+        `/bot ${where} opens with How it works after the hero and ends with the by-hand steps (${headings.map((h) => h.trim()).join(" > ")})`,
+      );
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      check(wide <= 0, `/bot ${where} does not scroll sideways (${wide}px over)`);
+      await page.close();
+    }
+  }
+
   // 7. The palette marks one row, a red row that comes in early does not read as the verdict, and a deleted line keeps its tint under the cursor.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

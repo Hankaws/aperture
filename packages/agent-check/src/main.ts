@@ -7,10 +7,7 @@
  * they are flags (see `parseOptions`).
  */
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { join, resolve } from "node:path";
 import type { BrowserTests, CheckRow } from "../../../src/lib/workspace/checks.ts";
 import {
   addedDependencies,
@@ -27,6 +24,7 @@ import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts"
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
 import { Install, installedFiles } from "./installed.ts";
+import { bundledCompiler, compilerFor, projectTypeScriptMajor } from "./compiler.ts";
 import { loadProject } from "./project.ts";
 import { upsertComment } from "./comment.ts";
 import {
@@ -111,30 +109,9 @@ export type Options = {
 /** The runner can afford a bigger project than a browser tab. */
 export const RUNNER_TSC_LIMITS = { files: 3_000, bytes: 30_000_000, where: "on this runner" };
 
-function hereDir(): string {
-  if (typeof __dirname === "string") return __dirname;
-  return dirname(fileURLToPath(import.meta.url));
-}
-
-/** The compiler's library files: beside the bundle in the action, from node_modules otherwise. */
+/** The bundled compiler's library files: beside the bundle in the action, from node_modules otherwise. */
 export function libReader(): (name: string) => string | undefined {
-  const bundled = join(hereDir(), "lib");
-  let dir = bundled;
-  if (!existsSync(join(bundled, "lib.d.ts"))) {
-    const load = typeof require === "function" ? require : createRequire(import.meta.url);
-    dir = dirname(load.resolve("typescript/lib/lib.d.ts"));
-  }
-  const texts = new Map<string, string | undefined>();
-  return (name) => {
-    if (!texts.has(name)) {
-      try {
-        texts.set(name, readFileSync(join(dir, name), "utf8"));
-      } catch {
-        texts.set(name, undefined);
-      }
-    }
-    return texts.get(name);
-  };
+  return bundledCompiler().readLib;
 }
 
 /** The pull request a GitHub event is for, or null for a push. */
@@ -468,10 +445,13 @@ export function check(options: Options): Result {
   const installEdits = installProblem
     ? Install.changedInputs(rev, testDir ? [options.cwd, testDir] : [options.cwd])
     : [];
+  // The project's own TypeScript decides the compiler: 6.0 for a project on 6 or 7, else 5.9.
+  const tsMajor = projectTypeScriptMajor(options.cwd, { ...project.before, ...project.changes });
+  const compiler = compilerFor(tsMajor);
   const rows = shownRows(
     staticChangeChecks({
-      tsc: ts,
-      readLib: libReader(),
+      tsc: compiler.ts,
+      readLib: compiler.readLib,
       cache: new Map(),
       before: project.before,
       changes: project.changes,
@@ -491,7 +471,9 @@ export function check(options: Options): Result {
   ).map((row) =>
     installProblem && row.id === "tests"
       ? Install.testsRow(row, installProblem, installEdits)
-      : row,
+      : row.id === "types" && compiler !== bundledCompiler() && row.status !== "skip"
+        ? { ...row, detail: `${row.detail} Checked with TypeScript ${compiler.version}, as this project is on TypeScript ${tsMajor}.` }
+        : row,
   );
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
   const maintainer = maintainerRow({

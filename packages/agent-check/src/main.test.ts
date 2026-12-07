@@ -485,6 +485,36 @@ test("a Vite project's tsconfig that only points at others is read through to ts
   assert.match(types.detail, /^src\/api\.ts: TS2322 at line 1/);
 });
 
+test("a project on TypeScript 6 is checked with 6.0, whose DOM library makes NodeListOf iterable", () => {
+  // akina-admin-dashboard: on TypeScript 6.0.3, which passes this; checked with the bundled 5.9 it
+  // went red, since 5.9 keeps that iterator in DOM.Iterable and the project lists only DOM.
+  const files = (typescript: string) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "t", private: true, devDependencies: { typescript } }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", lib: ["ES2022", "DOM"], types: [] },
+      include: ["src"],
+    }),
+    "src/list.ts": "export const count = 0;\n",
+  });
+  const change = {
+    "src/list.ts":
+      'export function hide(): void {\n  for (const el of document.querySelectorAll("div")) el.remove();\n}\n',
+  };
+  const six = check(options(repo(files("^6.0.3"), change))).rows.find((row) => row.id === "types")!;
+  assert.equal(six.status, "pass", six.detail);
+  assert.match(
+    six.detail,
+    /Checked with TypeScript 6\.0\.3, as this project is on TypeScript 6\.$/,
+  );
+  const five = check(options(repo(files("^5.9.3"), change))).rows.find(
+    (row) => row.id === "types",
+  )!;
+  assert.equal(five.status, "fail");
+  assert.match(five.detail, /^src\/list\.ts: TS2488 at line 2/);
+  assert.doesNotMatch(five.detail, /Checked with TypeScript/);
+});
+
 test("a monorepo package is checked with its own tsconfig and its own node_modules", () => {
   // The root is loose; the package is strict, and its dependency sits in its own node_modules,
   // as pnpm installs a workspace. Checked with the root's settings and the root's packages, a

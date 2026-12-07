@@ -155,6 +155,7 @@ With `check-registry` on (the default), the action looks up each newly added pac
 
 - It checks JavaScript and TypeScript (plus JSON, HTML and CSS for parsing). Other languages are listed as not checked.
 - Types uses the installed packages' real types when the dependencies are installed before the step (the `npm ci` above), so it reports what your own `tsc` would. Without them, packages are typed loosely and a mistake only a package's types would show is not caught.
+- Types runs TypeScript 5.9, or 6.0 when your project is on TypeScript 6 or 7 (the version installed, or else the one a `package.json` asks for). TypeScript 7 is the native compiler and cannot run inside the action; 6.0 is the release that bridges to it, with 7.0's defaults and libraries, so a project on 7 is checked as 6.0 would check it.
 - A project over 5,000 files or 50 MB of source is not checked, and says so instead of passing.
 - The base tests run again on every check. Set `baseline: cache` to keep that result for the base commit, which is the per-branch option when the base is not moving. The default stays `recompute`. A GitHub-hosted runner starts empty each time, so keep the folder between runs with `actions/cache`, before this step:
 

@@ -17,8 +17,8 @@ export const runAgent = createServerFn({ method: "POST" })
     // The same limit as /api/agent: they are two doors to the same loop.
     const { overLimit } = await import("@/lib/security/rate-limit");
     const busy =
-      overLimit("composer", context.userId) ??
-      (context.signedOut ? overLimit("demo", "signed-out") : null);
+      (await overLimit("composer", context.userId)) ??
+      (context.signedOut ? await overLimit("demo", "signed-out") : null);
     if (busy) return { ok: false, error: busy };
     const { expandAgentFiles } = await import("@/lib/workspace/agent-base");
     const { RESEND_FILES } = await import("./wire");

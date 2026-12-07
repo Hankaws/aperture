@@ -14,7 +14,7 @@ export const testModel = createServerFn({ method: "POST" })
   .validator(modelTestInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<ModelTest> => {
-    const busy = overLimit("botChat", context.userId);
+    const busy = await overLimit("botChat", context.userId);
     if (busy) return { ok: false, error: busy };
     const { resolveModel } = await import("./api");
     const resolved = await resolveModel(context.userId, data.source, { replay: false });

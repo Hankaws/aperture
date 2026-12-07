@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { checkCooldown } from "@/lib/sandbox/check-cooldown";
+import { checkCooldown, COOLDOWN_MS } from "@/lib/sandbox/check-cooldown";
 
 /**
  * One real run through the agent's sandbox path, for checking a deployment's
  * wiring: sign-in, file upload, the package-registry allowlist and the
  * command runner. Hidden (404) unless the deployment sets
  * `APERTURE_SANDBOX_CHECK=1`. A real check starts a billed sandbox, so one
- * runs at most every ten minutes; calls in between get the last answer, with
- * `cached: true`.
+ * runs at most every ten minutes across every server copy; calls in between get
+ * the last answer, with `cached: true`, or 429 on a copy that did not run it.
  *
  * The project installs one small package (the registry must be reachable) and
  * then tries a host outside the allowlist (which must be blocked), so a pass
@@ -41,7 +41,11 @@ const CHECK_FILES: Record<string, string> = {
   ].join("\n"),
 };
 
-const throttled = checkCooldown();
+// One real check every ten minutes across every server copy, not per copy.
+const throttled = checkCooldown(Date.now, async () => {
+  const { withinLimit } = await import("@/lib/security/rate-limit");
+  return withinLimit("sandbox-check", 1, COOLDOWN_MS);
+});
 
 export const Route = createFileRoute("/api/sandbox-check")({
   server: {

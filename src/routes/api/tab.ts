@@ -24,8 +24,8 @@ export const Route = createFileRoute("/api/tab")({
           throw error;
         }
 
-        const { rateLimit } = await import("@/lib/security/agent-guard.server");
-        if (!rateLimit(`tab:${userId}`, 20, 60_000)) {
+        const { withinLimit } = await import("@/lib/security/agent-guard.server");
+        if (!(await withinLimit(`tab:${userId}`, 20, 60_000))) {
           return Response.json({ text: "", reason: "Tab is waiting. Twenty suggestions a minute." });
         }
 

@@ -8,6 +8,7 @@
  */
 import type { ProposedEdit, VerifyReport } from "./types";
 import { importersOf, importIssues } from "./module-graph.ts";
+import { plural } from "../plural.ts";
 import { issuesForText, isCheckablePath, isPreviewPath, mergeEdits } from "./preview-check.ts";
 import type { ParseCheck } from "./ts-parse.ts";
 import { isScriptPath } from "./syntax-check.ts";
@@ -185,10 +186,6 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
     status: "pass",
     detail: `tsc found no errors in ${plural(paths.length, "file")} this change touches (${tsc.checked} in the project, ${(tsc.ms / 1000).toFixed(1)}s).`,
   };
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** A known failure beats a check that is still running. Tests often finish last. */

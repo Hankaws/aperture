@@ -20,6 +20,7 @@
 import { diffStats } from "./apply-edit.ts";
 import { isLive, pendingEdits, type BackgroundRun } from "./background.ts";
 import type { RunFile } from "../workspace/board.ts";
+import { plural } from "../plural.ts";
 
 /** Attempts per task. Each is a background run, and three is how many run at once. */
 export const BEST_OF = 3;
@@ -72,10 +73,6 @@ function size(run: BackgroundRun) {
     removed += stats.removed;
   }
   return { added, removed, files: new Set(edits.map((edit) => edit.path)).size };
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function reasonFor(a: Omit<RankedAttempt, "rank" | "reason">): string {

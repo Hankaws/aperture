@@ -30,8 +30,8 @@ export const checkPublicPull = createServerFn({ method: "POST" })
     const { callerAddress, readAndCheck } = await reader();
     const userId = context.userId;
     const busy =
-      overLimit("publicCheck", userId ?? `ip:${callerAddress()}`) ??
-      (userId ? null : overLimit("publicCheckAll", "everyone"));
+      (await overLimit("publicCheck", userId ?? `ip:${callerAddress()}`)) ??
+      (userId ? null : await overLimit("publicCheckAll", "everyone"));
     if (busy) return { ok: false, error: busy };
     let token: string | null = null;
     if (userId) {

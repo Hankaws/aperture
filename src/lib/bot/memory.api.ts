@@ -24,7 +24,7 @@ export const loadMemory = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true; memories: Memory[] } | { ok: false }> => {
     if (await isVisitor(context.userId)) return { ok: false };
-    if (overLimit("bot", context.userId)) return { ok: false };
+    if (await overLimit("bot", context.userId)) return { ok: false };
     try {
       const [{ listMemories }, { memoryQuery }] = await Promise.all([
         import("./memory-store"),
@@ -48,7 +48,7 @@ export const keepMemory = createServerFn({ method: "POST" })
   .validator(memoryKeepInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const [store, { memoryQuery }] = await Promise.all([
       import("./memory-store"),
@@ -65,7 +65,7 @@ export const forgetMemory = createServerFn({ method: "POST" })
   .validator(memoryIdInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const [store, { memoryQuery }] = await Promise.all([
       import("./memory-store"),
@@ -80,7 +80,7 @@ export const forgetAllMemory = createServerFn({ method: "POST" })
   .validator(memoryScopeInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const [store, { memoryQuery }] = await Promise.all([
       import("./memory-store"),

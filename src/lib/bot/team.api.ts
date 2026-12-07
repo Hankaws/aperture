@@ -23,7 +23,7 @@ export const saveBot = createServerFn({ method: "POST" })
     const refused = await refusal(context.userId);
     if (refused) return { ok: false as const, error: refused };
     const { overLimit } = await import("@/lib/security/rate-limit");
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false as const, error: busy };
     const { saveBotFor } = await import("./team.server");
     return saveBotFor(context.userId, data);
@@ -36,7 +36,7 @@ export const setMainBot = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (await refusal(context.userId)) return [];
     const { overLimit } = await import("@/lib/security/rate-limit");
-    if (overLimit("bot", context.userId)) return null;
+    if (await overLimit("bot", context.userId)) return null;
     const { setMainFor } = await import("./team.server");
     return setMainFor(context.userId, data.id);
   });
@@ -59,7 +59,7 @@ export const loadBotChat = createServerFn({ method: "POST" })
     // refusal is never mistaken for an account with no conversation.
     if (await refusal(context.userId)) return { ok: false as const };
     const { overLimit } = await import("@/lib/security/rate-limit");
-    if (overLimit("bot", context.userId)) return { ok: false as const };
+    if (await overLimit("bot", context.userId)) return { ok: false as const };
     const { chatFor } = await import("./team.server");
     return { ok: true as const, ...(await chatFor(context.userId, data.id)) };
   });
@@ -72,7 +72,7 @@ export const saveBotChat = createServerFn({ method: "POST" })
     const refused = await refusal(context.userId);
     if (refused) return { ok: false as const, error: refused };
     const { overLimit } = await import("@/lib/security/rate-limit");
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false as const, error: busy };
     const { saveChatFor } = await import("./team.server");
     return saveChatFor(context.userId, data.id, data.entries);

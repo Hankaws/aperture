@@ -26,7 +26,7 @@ export const openAgentCheck = createServerFn({ method: "POST" })
   .validator(openAgentCheckInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<OpenAgentCheckResult> => {
-    const busy = overLimit("publish", context.userId);
+    const busy = await overLimit("publish", context.userId);
     if (busy) return { ok: false, kind: "send", error: busy };
     if (!branchNameOk(data.branch)) return { ok: false, kind: "send", error: "That repository has no branch to open this on." };
     const owner = data.owner;

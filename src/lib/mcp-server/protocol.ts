@@ -35,7 +35,7 @@ export type ServerContext = {
   /** Runs the checks. */
   check: (input: CheckInput) => Promise<CheckRow[]>;
   /** A message when the caller is over its limit for checks, else null. Called once per tools/call. */
-  busy: () => string | null;
+  busy: () => string | null | Promise<string | null>;
 };
 
 type Id = string | number | null;
@@ -304,7 +304,7 @@ export async function handleMessage(
     case "tools/call": {
       if (params.name !== CHECK_TOOL.name)
         return failure(id, -32602, `Unknown tool: ${String(params.name).slice(0, 80)}`);
-      const busy = ctx.busy();
+      const busy = await ctx.busy();
       if (busy) return reply(id, toolError(busy));
       const read = readCheckInput(params.arguments);
       if (!read.ok) return reply(id, toolError(read.error));

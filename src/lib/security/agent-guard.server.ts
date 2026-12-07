@@ -17,7 +17,7 @@ export const MAX_HISTORY = 8;
 export const MAX_HISTORY_CHARS = 4_000;
 export const MAX_SELECTION_CHARS = 12_000;
 
-export { rateLimit } from "./rate-limit.ts";
+export { rateLimit, withinLimit } from "./rate-limit.ts";
 
 export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "Invalid request" };

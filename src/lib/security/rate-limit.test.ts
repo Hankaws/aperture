@@ -1,20 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldKeys, isOverLimit, LIMITS, overLimit, rateLimit } from "./rate-limit.ts";
+import {
+  heldKeys,
+  isOverLimit,
+  LIMITS,
+  overLimit,
+  rateLimit,
+  setSharedCount,
+  withinLimit,
+} from "./rate-limit.ts";
 
-test("a user gets the limit's worth of calls a minute, then a message, then calls again a minute later", () => {
+// This copy's memory alone, unless a test hands in a shared count.
+setSharedCount(null);
+
+test("a user gets the limit's worth of calls a minute, then a message, then calls again a minute later", async () => {
   const t0 = 1_000_000;
   for (let i = 0; i < LIMITS.import; i++)
-    assert.equal(overLimit("import", "u1", t0 + i), null, `call ${i + 1}`);
+    assert.equal(await overLimit("import", "u1", t0 + i), null, `call ${i + 1}`);
   assert.equal(
-    overLimit("import", "u1", t0 + 10),
+    await overLimit("import", "u1", t0 + 10),
     "Too many repository imports in a minute. Wait a few seconds and try again.",
   );
   // Another user, and another kind of call for the same user, are counted apart.
-  assert.equal(overLimit("import", "u2", t0 + 10), null);
-  assert.equal(overLimit("publish", "u1", t0 + 10), null);
+  assert.equal(await overLimit("import", "u2", t0 + 10), null);
+  assert.equal(await overLimit("publish", "u1", t0 + 10), null);
   // A minute after the first calls, the window has moved on.
-  assert.equal(overLimit("import", "u1", t0 + 60_001), null);
+  assert.equal(await overLimit("import", "u1", t0 + 60_001), null);
 });
 
 test("refused calls do not extend the wait", () => {
@@ -66,8 +77,8 @@ test("every server function that costs server time checks its limit first", asyn
     const head = text.slice(start, start + 1_500);
     assert.match(
       head,
-      new RegExp(`overLimit\\("${limit}"`),
-      `${fn} in ${file} should call overLimit("${limit}", …)`,
+      new RegExp(`await overLimit\\("${limit}"`),
+      `${fn} in ${file} should await overLimit("${limit}", …)`,
     );
   }
 });
@@ -80,11 +91,52 @@ test("a steady pace under the limit is never refused, however long it goes on", 
   }
 });
 
-test("isOverLimit knows overLimit's message and nothing else", () => {
+test("isOverLimit knows overLimit's message and nothing else", async () => {
   const t0 = 90_000_000;
-  for (let i = 0; i < LIMITS.bot; i++) overLimit("bot", "u-over", t0 + i);
-  const message = overLimit("bot", "u-over", t0 + 100);
+  for (let i = 0; i < LIMITS.bot; i++) await overLimit("bot", "u-over", t0 + i);
+  const message = await overLimit("bot", "u-over", t0 + 100);
   assert.ok(message && isOverLimit(message));
   assert.equal(isOverLimit("Connect GitHub first, in Settings."), false);
   assert.equal(isOverLimit("Too many open pull requests on this repo."), false);
+});
+
+test("the count every server copy shares can refuse a call this copy would let through", async () => {
+  const seen: string[] = [];
+  setSharedCount(async (key) => (seen.push(key), false));
+  try {
+    assert.equal(await withinLimit("shared-refuses", 5), false);
+    assert.match((await overLimit("save", "u-shared")) ?? "", /^Too many saves in a minute/);
+    assert.deepEqual(seen, ["shared-refuses", "save:u-shared"]);
+  } finally {
+    setSharedCount(null);
+  }
+});
+
+test("a shared count that fails lets the call through; this copy's own count still holds", async () => {
+  setSharedCount(async () => {
+    throw new Error("database unreachable");
+  });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const t0 = 120_000_000;
+    for (let i = 0; i < 2; i++) assert.ok(await withinLimit("shared-down", 2, 60_000, t0 + i));
+    assert.equal(await withinLimit("shared-down", 2, 60_000, t0 + 5), false);
+  } finally {
+    console.warn = warn;
+    setSharedCount(null);
+  }
+});
+
+test("a call this copy refuses never reaches the shared count", async () => {
+  let asked = 0;
+  setSharedCount(async () => (asked++, true));
+  try {
+    const t0 = 130_000_000;
+    assert.ok(await withinLimit("local-first", 1, 60_000, t0));
+    assert.equal(await withinLimit("local-first", 1, 60_000, t0 + 1), false);
+    assert.equal(asked, 1);
+  } finally {
+    setSharedCount(null);
+  }
 });

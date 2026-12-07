@@ -76,7 +76,7 @@ export const importGithubRepo = createServerFn({ method: "POST" })
   .validator(githubImportInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<GithubImportResult> => {
-    const busy = overLimit("import", context.userId);
+    const busy = await overLimit("import", context.userId);
     if (busy) return { ok: false, error: busy };
     const parsed = parseGithubUrl(data.url);
     if (!parsed) {
@@ -126,7 +126,7 @@ export const listGithubRepos = createServerFn({ method: "POST" })
   .validator(githubListInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; repos: GithubRepoSummary[] } | { ok: false; error: string }> => {
-    const busy = overLimit("repos", context.userId);
+    const busy = await overLimit("repos", context.userId);
     if (busy) return { ok: false, error: busy };
     const token = await useToken(context.userId, data.token);
     if (!token) return { ok: false, error: "Connect GitHub first. A token with repo access opens private repos." };
@@ -155,7 +155,7 @@ export const publishGithub = createServerFn({ method: "POST" })
   .validator(githubPublishInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<GithubPublishResult> => {
-    const busy = overLimit("publish", context.userId);
+    const busy = await overLimit("publish", context.userId);
     if (busy) return { ok: false, error: busy };
     const token = await useToken(context.userId, data.token);
     if (!token) return { ok: false, error: "Connect GitHub first. The token needs access to this repo." };
@@ -305,7 +305,7 @@ export const githubChecks = createServerFn({ method: "POST" })
   .validator(githubChecksInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<GithubChecksResult> => {
-    const busy = overLimit("checks", context.userId);
+    const busy = await overLimit("checks", context.userId);
     if (busy) return { ok: false, error: busy };
     const token = await useToken(context.userId, data.token);
     if (!token) return { ok: false, error: "Connect GitHub first. The token needs access to this repo." };
@@ -377,7 +377,7 @@ export const postGithubReview = createServerFn({ method: "POST" })
   .validator(githubReviewInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | { ok: false; error: string }> => {
-    const busy = overLimit("review", context.userId);
+    const busy = await overLimit("review", context.userId);
     if (busy) return { ok: false, error: busy };
     const token = await useToken(context.userId, data.token);
     if (!token) return { ok: false, error: "Connect GitHub first. The token needs access to this repo." };
@@ -430,7 +430,7 @@ export const mergeGithub = createServerFn({ method: "POST" })
   .validator(githubMergeInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<GithubPublishResult> => {
-    const busy = overLimit("merge", context.userId);
+    const busy = await overLimit("merge", context.userId);
     if (busy) return { ok: false, error: busy };
     const token = await useToken(context.userId, data.token);
     if (!token) return { ok: false, error: "Connect GitHub first. The token needs access to this repo." };

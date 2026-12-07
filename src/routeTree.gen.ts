@@ -29,6 +29,7 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
@@ -139,6 +140,11 @@ const ApiAgentRoute = ApiAgentRouteImport.update({
   path: '/api/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
@@ -269,6 +277,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
@@ -302,6 +311,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
@@ -333,6 +343,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
@@ -364,6 +375,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
@@ -396,6 +408,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
@@ -549,6 +562,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mcp': {
       id: '/api/mcp'
       path: '/api/mcp'
@@ -636,6 +656,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,

@@ -120,6 +120,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "aperture-typescript6": "file:packages/agent-check/ts6",
     "axe-core": "^4.14.1",
     "eslint": "^9.20.0",
     "eslint-config-prettier": "^10.1.1",

@@ -485,6 +485,36 @@ test("a Vite project's tsconfig that only points at others is read through to ts
   assert.match(types.detail, /^src\/api\.ts: TS2322 at line 1/);
 });
 
+test("a project on TypeScript 6 is checked with 6.0, whose DOM library makes NodeListOf iterable", () => {
+  // akina-admin-dashboard: on TypeScript 6.0.3, which passes this; checked with the bundled 5.9 it
+  // went red, since 5.9 keeps that iterator in DOM.Iterable and the project lists only DOM.
+  const files = (typescript: string) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "t", private: true, devDependencies: { typescript } }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", lib: ["ES2022", "DOM"], types: [] },
+      include: ["src"],
+    }),
+    "src/list.ts": "export const count = 0;\n",
+  });
+  const change = {
+    "src/list.ts":
+      'export function hide(): void {\n  for (const el of document.querySelectorAll("div")) el.remove();\n}\n',
+  };
+  const six = check(options(repo(files("^6.0.3"), change))).rows.find((row) => row.id === "types")!;
+  assert.equal(six.status, "pass", six.detail);
+  assert.match(
+    six.detail,
+    /Checked with TypeScript 6\.0\.3, as this project is on TypeScript 6\.$/,
+  );
+  const five = check(options(repo(files("^5.9.3"), change))).rows.find(
+    (row) => row.id === "types",
+  )!;
+  assert.equal(five.status, "fail");
+  assert.match(five.detail, /^src\/list\.ts: TS2488 at line 2/);
+  assert.doesNotMatch(five.detail, /Checked with TypeScript/);
+});
+
 test("a monorepo package is checked with its own tsconfig and its own node_modules", () => {
   // The root is loose; the package is strict, and its dependency sits in its own node_modules,
   // as pnpm installs a workspace. Checked with the root's settings and the root's packages, a
@@ -555,6 +585,44 @@ test("a monorepo package nobody installed is checked loosely, not red for its pa
     "node_modules/tool/package.json": JSON.stringify({ name: "tool" }),
   });
   assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+});
+
+test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV__ elsewhere, is still red", () => {
+  // birdgo: mobile/ declares react-native and nobody installed it. React Native's own types
+  // declare __DEV__, so without them every use of it was "cannot find name".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "root",
+      private: true,
+      devDependencies: { tool: "1.0.0" },
+    }),
+    "mobile/package.json": JSON.stringify({
+      name: "mobile",
+      dependencies: { "react-native": "0.80.0" },
+    }),
+    "mobile/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "mobile/src/config.ts": "export const verbose = false;\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const verbose = false;\n",
+  };
+  const types = (change: Record<string, string>) => {
+    const dir = repo(base, change);
+    install(dir, { "node_modules/tool/package.json": JSON.stringify({ name: "tool" }) });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const uses = (name: string) => `export const verbose: boolean = ${name};\n`;
+  assert.equal(types({ "mobile/src/config.ts": uses("__DEV__") }).status, "pass");
+  const typo = types({ "mobile/src/config.ts": uses("__DEVV__") });
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /^mobile\/src\/config\.ts: TS2552 at line 1: .*Did you mean '__DEV__'\?/,
+  );
+  const web = types({ "web/src/config.ts": uses("__DEV__") });
+  assert.equal(web.status, "fail");
+  assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
 });
 
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {

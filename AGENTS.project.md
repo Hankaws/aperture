@@ -46,8 +46,13 @@ A release is one pull request and one tag:
    release. That last one only warns for the first six hours after the
    release, since the check also runs the moment it is published, before
    anyone can have rebuilt. The "Release check" workflow runs it every day
-   too. Locally,
-   behind a proxy, give Node the proxy with `NODE_USE_ENV_PROXY=1`.
+   too. Locally, behind a proxy, give Node the proxy with
+   `NODE_USE_ENV_PROXY=1`.
+6. Once the site has deployed, open `/api/health` on it. It answers 200 with
+   `"ok": true` when the database is reachable and every migration the
+   release ships has run there, and names the `version` deployed; otherwise
+   503, with the problems in `problems`. `npm run smoke -- <site URL>` checks
+   it too, along with the rest of the launch smoke.
 
 ## Releasing Aperture Bot or Agent Check
 

@@ -7,8 +7,14 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **`/api/health` says whether a deployment is whole.** It answers whether the database can be reached, whether every migration the build ships has run there (naming any that has not), and the version and commit deployed: 200 when all is well, 503 with the problems in words when not. After 0.47.0 nobody could see from CI whether its new `rate_limit_counts` table reached the live database; the release steps now end with opening this page, and the launch smoke checks it, against the live site too. It reads the database at most once every 30 seconds per server copy ([#359](https://github.com/Hankaws/aperture/pull/359)).
+
 ### Fixed
 
+- **An uninstalled React Native package knows `__DEV__`.** A monorepo package nobody installed is checked loosely, without its packages' types; for a React Native app that left React Native's own globals undeclared, so birdgo's `mobile/` was red on every `__DEV__`. When the package (or the nearest `package.json` above the file) declares `react-native` or `expo`, `__DEV__` and `ErrorUtils` are now declared for it. Anywhere else `__DEV__` is still an error, and a typo of it still says "Did you mean '**DEV**'?" ([#359](https://github.com/Hankaws/aperture/pull/359)).
+- **Agent Check checks a project on TypeScript 6 or 7 with TypeScript 6.0.** It bundled only 5.9, so a project on 6 went red on what 6 allows: akina's dashboard, whose own `tsc` passes, failed on `for (const el of document.querySelectorAll(...))`, because 6.0's DOM library makes `NodeListOf` iterable and 5.9's keeps that in `DOM.Iterable`. Types now uses the TypeScript the project installs, or else the highest a `package.json` asks for: 6.0.3 from 6 up, 5.9 otherwise, and says when it used 6.0. TypeScript 7 is the native compiler, with no JavaScript API to bundle; 6.0 bridges to it with 7.0's defaults and libraries. TypeScript 6.0 sits beside the bundle and is read only when a project needs it; the npm package grows from 11 MB to 24 MB unpacked (4 MB to download). Aperture Bot still checks with 5.9 ([#359](https://github.com/Hankaws/aperture/pull/359)).
 - **Publishing a release no longer leaves a red Release check.** The check runs the moment a release is published, before Agent Check and Aperture Bot can have been rebuilt from it, so it failed on every release; it did on 0.47.0. An action not yet rebuilt now only warns for the first six hours after the release, and says when it will fail; the daily run fails as before once that has passed. A tag in the wrong place or `v1` left behind still fails at once ([#357](https://github.com/Hankaws/aperture/pull/357)).
 
 ## 0.47.0 - 2026-12-07

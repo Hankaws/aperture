@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 import { lineOfIssue } from "../editor/marks.ts";
-import { checkProject, compilerOptions, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
+import { checkProject, compilerOptions, declaresReactNative, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
 const readLib = (name: string) => {
@@ -122,4 +122,13 @@ test("a relative import above the project's root is not judged; a missing one in
   const issues = result.diagnostics["config.test.ts"]!.map(tscIssue);
   assert.equal(issues.some((i) => i.includes("'../locations'")), false);
   assert.ok(issues.some((i) => /TS2307 .*'\.\/gone'/.test(i)), issues.join("\n"));
+});
+
+test("a package.json declares React Native through react-native or expo, in any dependency field", () => {
+  assert.equal(declaresReactNative(JSON.stringify({ dependencies: { "react-native": "0.80.0" } })), true);
+  assert.equal(declaresReactNative(JSON.stringify({ devDependencies: { expo: "~54.0.0" } })), true);
+  assert.equal(declaresReactNative(JSON.stringify({ peerDependencies: { "react-native": "*" } })), true);
+  assert.equal(declaresReactNative(JSON.stringify({ dependencies: { react: "19.0.0", "react-native-web": "0.20.0" } })), false);
+  assert.equal(declaresReactNative("{ broken"), false);
+  assert.equal(declaresReactNative(undefined), false);
 });

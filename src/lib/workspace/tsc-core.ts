@@ -52,6 +52,30 @@ declare var __dirname: string, __filename: string, global: any;
 `;
 
 /**
+ * React Native's globals, which its own types declare: added to the shim for a package that
+ * declares `react-native` or `expo` but is not installed, so `__DEV__` is not "cannot find name"
+ * there. Anywhere else it stays an error: a typo of a real name is worth catching.
+ */
+export const REACT_NATIVE_SHIM = `declare var __DEV__: boolean;
+declare var ErrorUtils: any;
+`;
+
+/** Whether a package.json's text declares React Native (directly or through Expo). */
+export function declaresReactNative(packageJson: string | undefined): boolean {
+  if (!packageJson) return false;
+  try {
+    const manifest = JSON.parse(packageJson) as Partial<
+      Record<"dependencies" | "devDependencies" | "peerDependencies", Record<string, unknown>>
+    >;
+    return (["dependencies", "devDependencies", "peerDependencies"] as const).some(
+      (field) => manifest[field]?.["react-native"] !== undefined || manifest[field]?.expo !== undefined,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Errors that only say a package's types are missing: Node's globals, a test
  * runner's, a `NodeJS.` namespace. They would fail every Node project here,
  * and installing the package would make them go away.
@@ -265,6 +289,8 @@ export function checkProject(
   limits: TscLimits = TSC_LIMITS,
   installed?: InstalledFiles,
   rootDir = "",
+  /** Declarations added to the shim, such as React Native's globals for its uninstalled packages. */
+  extraShim = "",
 ): TscResult {
   // A monorepo package's program starts from its own files; every file stays readable for imports.
   const roots = Object.keys(files).filter((path) => isTsPath(path) && (!rootDir || path.startsWith(`${rootDir}/`)));
@@ -278,7 +304,7 @@ export function checkProject(
   const libDir = "/__lib__/";
   const byPath = new Map<string, string>();
   for (const [path, text] of Object.entries(files)) byPath.set(`/${path}`, text);
-  byPath.set(SHIM_PATH, SHIM);
+  byPath.set(SHIM_PATH, SHIM + extraShim);
   for (const [name, text] of libs) byPath.set(`${libDir}${name}`, text);
 
   const outside = (name: string) => installed !== undefined && isInstalledPath(name);

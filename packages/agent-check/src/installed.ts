@@ -252,28 +252,35 @@ export function installedFiles(cwd: string): InstalledFiles | undefined {
       return null;
     }
   };
+  // The checkout's real folder: a link is followed when it lands anywhere inside it, so pnpm's
+  // `node_modules/.pnpm` store, a monorepo package's own `node_modules`, and one workspace
+  // package linked into another all read as the compiler would see them on disk.
   let root: string | null = null;
   try {
-    root = realpathSync(join(cwd, "node_modules"));
+    root = realpathSync(cwd);
   } catch {
     root = null;
   }
   return {
-    // A link that leads out of this node_modules (a workspace package, a global store) stays as it
-    // is: the compiler only ever sees this install.
+    // A link that leads out of the checkout (a global store) stays as it is: the compiler only
+    // ever sees this checkout and its install.
     realpath: (path) => {
       if (root === null) return path;
       try {
         const real = realpathSync(onDisk(path));
-        if (real === root) return "/node_modules";
+        if (real === root) return "/";
         if (!real.startsWith(root + sep)) return path;
-        return `/node_modules/${real
+        return `/${real
           .slice(root.length + 1)
           .split(sep)
           .join("/")}`;
       } catch {
         return path;
       }
+    },
+    packageInstalled: (dir) => {
+      const state = Install.state(dir ? join(cwd, dir) : cwd).state;
+      return state === "complete" || state === "none";
     },
     read: (path) => {
       try {

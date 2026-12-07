@@ -112,36 +112,51 @@ export type InstalledFiles = {
    * finds none, and reports errors `tsc` would not.
    */
   realpath?(path: string): string;
+  /**
+   * Whether the packages a folder's own `package.json` declares are installed (`""` is the
+   * project's root). A monorepo package nobody installed is checked as an uninstalled project is,
+   * with its packages typed loosely, rather than red for every callback their types would type.
+   */
+  packageInstalled?(dir: string): boolean;
 };
 
-const isInstalledPath = (name: string) => name === "/node_modules" || name.startsWith("/node_modules/");
+/**
+ * A path inside an installed `node_modules`, at the top or in a package of a monorepo
+ * (`/apps/web/node_modules/…`): read from disk, not from the project's files.
+ */
+const isInstalledPath = (name: string) =>
+  name === "/node_modules" || name.startsWith("/node_modules/") || name.endsWith("/node_modules") || name.includes("/node_modules/");
 
 /**
- * The project's tsconfig.json options, or sensible defaults. Without the installed packages
- * `extends` cannot be followed; with them it is, as `tsc` does, so a shared config such as
- * `@company/tsconfig/react.json` brings its options (a module resolution, a custom condition
- * the project's imports need) instead of the defaults standing in for them.
+ * A tsconfig's options, or sensible defaults: `tsconfig.json` unless another is named (a
+ * monorepo package's, or the `tsconfig.app.json` a solution config points at, see
+ * `tsconfig-for.ts`). Relative paths in it resolve from its own folder. `extends` is followed
+ * through the project's files, and through the installed packages when there are some, as `tsc`
+ * does, so a shared config brings its options (a module resolution, a custom condition the
+ * project's imports need) instead of the defaults standing in for them.
  */
 export function compilerOptions(
   ts: Ts,
   files: Record<string, string>,
-  opts: { installed?: boolean | InstalledFiles } = {},
+  opts: { installed?: boolean | InstalledFiles; config?: string } = {},
 ): ts.CompilerOptions {
-  const raw = files["tsconfig.json"];
+  const configPath = opts.config ?? "tsconfig.json";
+  const dir = configPath.includes("/") ? `/${configPath.slice(0, configPath.lastIndexOf("/"))}` : "/";
+  const raw = files[configPath];
   let json: Record<string, unknown> = DEFAULTS;
   let extended: ts.CompilerOptions | null = null;
   if (raw !== undefined) {
-    const parsed = ts.parseConfigFileTextToJson("/tsconfig.json", raw);
+    const parsed = ts.parseConfigFileTextToJson(`/${configPath}`, raw);
     const config = parsed.config as { compilerOptions?: Record<string, unknown>; extends?: unknown } | undefined;
     const options = config?.compilerOptions;
     if (options && typeof options === "object") json = { ...DEFAULTS, ...options };
-    if (config?.extends !== undefined && typeof opts.installed === "object") {
-      extended = followExtends(ts, files, raw, opts.installed);
+    if (config?.extends !== undefined) {
+      extended = followExtends(ts, files, raw, typeof opts.installed === "object" ? opts.installed : undefined, configPath);
     }
   }
   const options = extended
-    ? { ...ts.convertCompilerOptionsFromJson(DEFAULTS, "/").options, ...extended }
-    : ts.convertCompilerOptionsFromJson(json, "/").options;
+    ? { ...ts.convertCompilerOptionsFromJson(DEFAULTS, dir).options, ...extended }
+    : ts.convertCompilerOptionsFromJson(json, dir).options;
   return {
     ...options,
     noEmit: true,
@@ -158,14 +173,19 @@ export function compilerOptions(
   };
 }
 
-/** The options `/tsconfig.json` ends up with once its `extends` chain is read from the project and its install. */
+/**
+ * The options a tsconfig ends up with once its `extends` chain is read from the project and, when
+ * there is one, its install. A shared config from a package that is not installed is left out.
+ */
 function followExtends(
   ts: Ts,
   files: Record<string, string>,
   raw: string,
-  installed: InstalledFiles,
+  installed: InstalledFiles | undefined,
+  configPath: string,
 ): ts.CompilerOptions | null {
-  const read = (name: string) => (isInstalledPath(name) ? installed.read(name) : files[name.replace(/^\//, "")]);
+  const read = (name: string) =>
+    isInstalledPath(name) ? installed?.read(name) : files[name.replace(/^\//, "")];
   const host: ts.ParseConfigHost = {
     useCaseSensitiveFileNames: true,
     // Which files are in the program is decided elsewhere; only the options are wanted here.
@@ -174,8 +194,10 @@ function followExtends(
     readFile: read,
   };
   try {
-    const source = ts.parseJsonText("/tsconfig.json", raw);
-    return ts.parseJsonSourceFileConfigFileContent(source, host, "/", undefined, "/tsconfig.json").options;
+    const fileName = `/${configPath}`;
+    const dir = fileName.slice(0, fileName.lastIndexOf("/")) || "/";
+    const source = ts.parseJsonText(fileName, raw);
+    return ts.parseJsonSourceFileConfigFileContent(source, host, dir, undefined, fileName).options;
   } catch {
     return null;
   }
@@ -242,8 +264,10 @@ export function checkProject(
   cache: TscCache = new Map(),
   limits: TscLimits = TSC_LIMITS,
   installed?: InstalledFiles,
+  rootDir = "",
 ): TscResult {
-  const roots = Object.keys(files).filter(isTsPath);
+  // A monorepo package's program starts from its own files; every file stays readable for imports.
+  const roots = Object.keys(files).filter((path) => isTsPath(path) && (!rootDir || path.startsWith(`${rootDir}/`)));
   const bytes = roots.reduce((n, path) => n + (files[path]?.length ?? 0), 0);
   if (roots.length > limits.files || bytes > limits.bytes) {
     return {

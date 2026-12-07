@@ -32,7 +32,7 @@ export const loadMyBot = createServerFn({ method: "POST" })
       context,
     }): Promise<{ ok: true; bot: MyBot | null; chats: ChatMeta[] } | { ok: false }> => {
       if (await isVisitor(context.userId)) return { ok: false };
-      if (overLimit("bot", context.userId)) return { ok: false };
+      if (await overLimit("bot", context.userId)) return { ok: false };
       const { getMyBot, listChats } = await import("./my-bot-store");
       const q = await query();
       const [bot, chats] = await Promise.all([
@@ -51,7 +51,7 @@ export const saveMyBot = createServerFn({ method: "POST" })
     async ({ context, data }): Promise<{ ok: true; bot: MyBot } | { ok: false; error: string }> => {
       if (await isVisitor(context.userId))
         return { ok: false, error: "Sign in to keep your bot on your account." };
-      const busy = overLimit("save", context.userId);
+      const busy = await overLimit("save", context.userId);
       if (busy) return { ok: false, error: busy };
       const { saveMyBot: save } = await import("./my-bot-store");
       const bot = await save(await query(), context.userId, data);
@@ -67,7 +67,7 @@ export const deleteMyChat = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (await isVisitor(context.userId)) return { ok: true };
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const { deleteChat } = await import("./my-bot-store");
     await deleteChat(await query(), context.userId, data.chat);
@@ -80,7 +80,7 @@ export const renameMyChat = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (await isVisitor(context.userId)) return { ok: true };
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const { renameChat } = await import("./my-bot-store");
     return (await renameChat(await query(), context.userId, data.chat, data.title))
@@ -95,7 +95,7 @@ export const pinMyChat = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     // A visitor's list is this browser's, pinned there.
     if (await isVisitor(context.userId)) return { ok: true };
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const { pinChat } = await import("./my-bot-store");
     const out = await pinChat(await query(), context.userId, data.chat, data.pinned);
@@ -112,7 +112,7 @@ export const searchMyChats = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true; hits: ChatHit[] } | { ok: false }> => {
     if (await isVisitor(context.userId)) return { ok: false };
-    if (overLimit("bot", context.userId)) return { ok: false };
+    if (await overLimit("bot", context.userId)) return { ok: false };
     const { searchChats } = await import("./my-bot-store");
     return { ok: true, hits: await searchChats(await query(), context.userId, data.text) };
   });

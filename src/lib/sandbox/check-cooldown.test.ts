@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkCooldown, COOLDOWN_MS } from "./check-cooldown.ts";
+import { checkCooldown, COOLDOWN_MS, RAN_ELSEWHERE } from "./check-cooldown.ts";
 
 test("one real check per cooldown; calls in between get the last answer", async () => {
   let clock = 0;
@@ -43,4 +43,24 @@ test("a check that threw does not hold the next one back", async () => {
     body: {},
     cached: false,
   });
+});
+
+test("a check another server copy ran within the cooldown is not run again here", async () => {
+  let runs = 0;
+  let claimed = false;
+  const throttled = checkCooldown(
+    () => 0,
+    async () => !claimed && (claimed = true),
+  );
+  const run = async () => ({ status: 200, body: { n: ++runs } });
+  const elsewhere = checkCooldown(
+    () => 0,
+    async () => !claimed && (claimed = true),
+  );
+  assert.equal((await elsewhere(run)).status, 200);
+  assert.deepEqual(await throttled(run), { ...RAN_ELSEWHERE, cached: false });
+  assert.equal(runs, 1);
+  // That refusal is not kept as this copy's answer: once the claim succeeds, the check runs.
+  claimed = false;
+  assert.deepEqual(await throttled(run), { status: 200, body: { n: 2 }, cached: false });
 });

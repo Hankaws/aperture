@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/agent")({
 
         const { MAX_AGENT_BODY, sanitizeAgentInput } = await import("@/lib/security/agent-guard.server");
         const { overLimit } = await import("@/lib/security/rate-limit");
-        const busy = overLimit("composer", userId) ?? (signedOut ? overLimit("demo", "signed-out") : null);
+        const busy = (await overLimit("composer", userId)) ?? (signedOut ? await overLimit("demo", "signed-out") : null);
         if (busy) return Response.json({ error: busy }, { status: 429 });
 
         const raw = await request.text();

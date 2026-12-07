@@ -8,6 +8,7 @@ import {
   judgeAction,
   judgeApp,
   report,
+  REBUILD_GRACE_HOURS,
   type ActionFacts,
 } from "./release-verify.ts";
 
@@ -211,4 +212,47 @@ test("a build that changed no file is current when its notes name the live relea
     )[0]!.text,
     /which is not a build commit/,
   );
+});
+
+test("on release day, an action not rebuilt yet only warns, as the run when v0.47.0 was published should have", () => {
+  // The check runs the moment a release is published, before anyone can have rebuilt from it.
+  const stale = {
+    latest: { tag: "v1.16", commit: "8314ee5aaaaaaaa" },
+    major: { tag: "v1", commit: "8314ee5aaaaaaaa" },
+    message: "Build dist from Hankaws/aperture@cd210bc0000",
+    staleFiles: ["src/lib/workspace/tsc-core.ts"],
+    against: "v0.47.0",
+  };
+  const now = judgeAction(action({ ...stale, againstAgeHours: 0.05 }));
+  assert.equal(now.length, 1);
+  assert.equal(now[0]!.level, "warn");
+  assert.match(
+    now[0]!.text,
+    /publish the next version\. v0\.47\.0 came out under an hour ago, so this only warns until 6 hours after it\.$/,
+  );
+  assert.equal(report(now).failed, false);
+  assert.match(
+    judgeAction(action({ ...stale, againstAgeHours: 2.5 }))[0]!.text,
+    /came out 2 hours ago/,
+  );
+  // Past the window, or when the release's age is not known, it fails as before.
+  for (const againstAgeHours of [REBUILD_GRACE_HOURS, 30, null, undefined]) {
+    const later = judgeAction(action({ ...stale, againstAgeHours }));
+    assert.equal(later[0]!.level, "fail", `age ${againstAgeHours}`);
+    assert.doesNotMatch(later[0]!.text, /only warns/);
+  }
+});
+
+test("the release-day window forgives only a rebuild not done yet, not a tag in the wrong place", () => {
+  const fresh = { againstAgeHours: 1, staleFiles: ["src/lib/workspace/checks.ts"] };
+  const leftBehind = judgeAction(
+    action({ ...fresh, major: { tag: "v1", commit: "86f8811aaaaaaaa" } }),
+  );
+  assert.deepEqual(
+    leftBehind.map((f) => f.level),
+    ["fail", "warn"],
+  );
+  assert.equal(report(leftBehind).failed, true);
+  const byHand = judgeAction(action({ ...fresh, message: "Merge pull request #12" }));
+  assert.equal(byHand[0]!.level, "fail");
 });

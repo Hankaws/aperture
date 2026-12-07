@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Publishing a release no longer leaves a red Release check.** The check runs the moment a release is published, before Agent Check and Aperture Bot can have been rebuilt from it, so it failed on every release; it did on 0.47.0. An action not yet rebuilt now only warns for the first six hours after the release, and says when it will fail; the daily run fails as before once that has passed. A tag in the wrong place or `v1` left behind still fails at once ([#357](https://github.com/Hankaws/aperture/pull/357)).
+
 ## 0.47.0 - 2026-12-07
 
 ### Changed

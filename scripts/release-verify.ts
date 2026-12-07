@@ -9,7 +9,9 @@
  *
  * Reads public GitHub data; GITHUB_TOKEN, when set, only raises the rate limit.
  * Runs daily in CI (.github/workflows/release-verify.yml), so a half-done
- * release is reported within a day, not found by a user.
+ * release is reported within a day, not found by a user. It also runs when a
+ * release is published, before the actions can have been rebuilt from it, so
+ * an action behind a release under six hours old only warns.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -84,7 +86,7 @@ async function bundleInputs(entries: string[]): Promise<Set<string>> {
 
 async function appFindings(): Promise<{
   findings: Finding[];
-  live: { tag: string; commit: string } | null;
+  live: { tag: string; commit: string; ageHours: number | null } | null;
 }> {
   const version = (JSON.parse(readFileSync(`${root}package.json`, "utf8")) as { version: string })
     .version;
@@ -92,7 +94,7 @@ async function appFindings(): Promise<{
     .sections.map((s) => parseHeading(s.title).version)
     .filter((v): v is string => v !== null);
   const releases =
-    (await gh<Array<{ tag_name: string; draft: boolean }>>(
+    (await gh<Array<{ tag_name: string; draft: boolean; published_at?: string | null }>>(
       `repos/${APERTURE}/releases?per_page=100`,
     )) ?? [];
   const published = releases.filter((r) => !r.draft).map((r) => r.tag_name);
@@ -109,15 +111,24 @@ async function appFindings(): Promise<{
   }
   const liveTag = newest[0];
   const liveCommit = liveTag ? await tagCommit(APERTURE, liveTag) : null;
+  const publishedAt = releases.find((r) => r.tag_name === liveTag)?.published_at;
+  const ageHours = publishedAt ? (Date.now() - Date.parse(publishedAt)) / 3_600_000 : null;
   return {
     findings: judgeApp({ version, changelog, published, versionAtTag }),
-    live: liveTag && liveCommit ? { tag: liveTag, commit: liveCommit } : null,
+    live:
+      liveTag && liveCommit
+        ? {
+            tag: liveTag,
+            commit: liveCommit,
+            ageHours: Number.isFinite(ageHours) ? ageHours : null,
+          }
+        : null,
   };
 }
 
 async function actionFindings(
   spec: (typeof ACTIONS)[number],
-  live: { tag: string; commit: string } | null,
+  live: { tag: string; commit: string; ageHours: number | null } | null,
 ): Promise<Finding[]> {
   const latest = await gh<{ tag_name: string; body?: string | null }>(
     `repos/${spec.repo}/releases/latest`,
@@ -154,6 +165,7 @@ async function actionFindings(
     notes,
     staleFiles,
     against: live?.tag ?? null,
+    againstAgeHours: live?.ageHours ?? null,
   };
   return judgeAction(facts);
 }

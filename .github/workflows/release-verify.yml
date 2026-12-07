@@ -2,7 +2,9 @@
 # releases in order and on the right commits, and Aperture Agent Check and
 # Aperture Bot released on real builds, with v1 on them, built from Aperture
 # code as new as Aperture's live release. A red run here means people on
-# `@v1` are running an old build: the log says what to do.
+# `@v1` are running an old build: the log says what to do. On the run a
+# published release starts, actions not yet rebuilt from it only warn: they
+# fail once the release is six hours old.
 name: Release check
 
 on:

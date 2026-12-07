@@ -46,7 +46,16 @@ export type ActionFacts = {
   staleFiles: string[] | null;
   /** The Aperture release it was compared with. */
   against: string | null;
+  /** How long ago that release was published, in hours. Null: not known. */
+  againstAgeHours?: number | null;
 };
+
+/**
+ * How long after an Aperture release its actions may still be on the previous build. The check
+ * runs the moment a release is published, before anyone can have rebuilt from it; within this
+ * window a stale action is a warning, and the daily run fails once it has passed.
+ */
+export const REBUILD_GRACE_HOURS = 6;
 
 const BUILT_FROM = /^Build dist from Hankaws\/aperture@([0-9a-f]{7,40})\b/;
 
@@ -169,9 +178,11 @@ export function judgeAction(facts: ActionFacts): Finding[] {
   if (from && facts.staleFiles && facts.staleFiles.length > 0) {
     const listed = facts.staleFiles.slice(0, 5).join(", ");
     const more = facts.staleFiles.length > 5 ? ` and ${facts.staleFiles.length - 5} more` : "";
+    const age = facts.againstAgeHours;
+    const fresh = age != null && age >= 0 && age < REBUILD_GRACE_HOURS;
     out.push({
-      level: "fail",
-      text: `${name} ${latest.tag} was built from aperture@${short(from)}, and ${facts.staleFiles.length} ${facts.staleFiles.length === 1 ? "file it bundles has" : "files it bundles have"} changed by ${facts.against ?? "the live release"}: ${listed}${more}. Run "Build from Aperture" with that release and publish the next version.`,
+      level: fresh ? "warn" : "fail",
+      text: `${name} ${latest.tag} was built from aperture@${short(from)}, and ${facts.staleFiles.length} ${facts.staleFiles.length === 1 ? "file it bundles has" : "files it bundles have"} changed by ${facts.against ?? "the live release"}: ${listed}${more}. Run "Build from Aperture" with that release and publish the next version.${fresh ? ` ${facts.against} came out ${age < 1 ? "under an hour" : `${Math.floor(age)} ${Math.floor(age) === 1 ? "hour" : "hours"}`} ago, so this only warns until ${REBUILD_GRACE_HOURS} hours after it.` : ""}`,
     });
   }
 

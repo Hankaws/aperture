@@ -43,7 +43,10 @@ A release is one pull request and one tag:
    fails when a version was skipped, a tag is on the wrong commit, an
    action's release is not on its build commit, `v1` is not on the newest
    release, or an action was built from Aperture code older than the live
-   release. The "Release check" workflow runs it every day too. Locally,
+   release. That last one only warns for the first six hours after the
+   release, since the check also runs the moment it is published, before
+   anyone can have rebuilt. The "Release check" workflow runs it every day
+   too. Locally,
    behind a proxy, give Node the proxy with `NODE_USE_ENV_PROXY=1`.
 
 ## Releasing Aperture Bot or Agent Check

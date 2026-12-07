@@ -89,8 +89,8 @@ export const Route = createFileRoute("/api/mcp")({
             check: checkChange,
             // Counted per tools/call, so initialize and tools/list do not use it up.
             // No tools/call runs without an account; refuse rather than count nothing.
-            busy: () =>
-              userId ? overLimit("agentChecks", userId) : "This call needs an agent token.",
+            busy: async () =>
+              userId ? await overLimit("agentChecks", userId) : "This call needs an agent token.",
           }),
           presented,
         );

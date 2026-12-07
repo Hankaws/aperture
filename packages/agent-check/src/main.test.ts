@@ -437,6 +437,126 @@ function install(dir: string, files: Record<string, string>) {
   }
 }
 
+test("a Vite project's tsconfig that only points at others is read through to tsconfig.app.json", () => {
+  // What `npm create vite` makes: tsconfig.json lists no files and points at tsconfig.app.json,
+  // which brings in vite/client. Read alone, it left import.meta.env unknown and red.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      devDependencies: { vite: "7.0.0" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      files: [],
+      references: [{ path: "./tsconfig.app.json" }, { path: "./tsconfig.node.json" }],
+    }),
+    "tsconfig.app.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        module: "esnext",
+        moduleResolution: "bundler",
+        types: ["vite/client"],
+      },
+      include: ["src"],
+    }),
+    "tsconfig.node.json": JSON.stringify({
+      compilerOptions: { strict: true, module: "nodenext", types: [] },
+      include: ["vite.config.ts"],
+    }),
+    "src/api.ts": "export const api = 1;\n",
+  };
+  const dir = repo(base, {
+    "src/api.ts": "export const api: string = import.meta.env.VITE_API;\n",
+  });
+  install(dir, {
+    "node_modules/vite/package.json": JSON.stringify({
+      name: "vite",
+      exports: { "./client": { types: "./client.d.ts" } },
+    }),
+    "node_modules/vite/client.d.ts":
+      "interface ImportMetaEnv {\n  readonly [key: string]: string;\n}\ninterface ImportMeta {\n  readonly env: ImportMetaEnv;\n}\n",
+  });
+  assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+  writeFileSync(join(dir, "src/api.ts"), "export const api: number = import.meta.env.VITE_API;\n");
+  git(dir, "commit", "-q", "-am", "wrong");
+  const types = check(options(dir)).rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail");
+  assert.match(types.detail, /^src\/api\.ts: TS2322 at line 1/);
+});
+
+test("a monorepo package is checked with its own tsconfig and its own node_modules", () => {
+  // The root is loose; the package is strict, and its dependency sits in its own node_modules,
+  // as pnpm installs a workspace. Checked with the root's settings and the root's packages, a
+  // wrong argument was missed and the package's strictness did not apply.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "root", private: true }),
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: false, types: [] } }),
+    "packages/web/package.json": JSON.stringify({
+      name: "web",
+      dependencies: { greeter: "1.0.0" },
+    }),
+    "packages/web/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, module: "esnext", moduleResolution: "bundler", types: [] },
+      include: ["src"],
+    }),
+    "packages/web/src/app.ts":
+      'import { greet } from "greeter";\n\nexport const hi = greet("Ada");\n',
+  };
+  const dir = repo(base, {
+    "packages/web/src/app.ts": 'import { greet } from "greeter";\n\nexport const hi = greet(42);\n',
+  });
+  install(dir, {
+    "node_modules/.modules.yaml": "",
+    "packages/web/node_modules/greeter/package.json": JSON.stringify({
+      name: "greeter",
+      types: "index.d.ts",
+    }),
+    "packages/web/node_modules/greeter/index.d.ts":
+      "export declare function greet(name: string): string;\n",
+  });
+  const wrong = check(options(dir)).rows.find((row) => row.id === "types")!;
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^packages\/web\/src\/app\.ts: TS2345 at line 3/);
+  // The package's strict setting applies to its files: an untyped parameter is red there.
+  writeFileSync(
+    join(dir, "packages/web/src/app.ts"),
+    'import { greet } from "greeter";\n\nexport const hi = greet("Ada");\nexport function twice(n) {\n  return n * 2;\n}\n',
+  );
+  git(dir, "commit", "-q", "-am", "untyped");
+  const strict = check(options(dir)).rows.find((row) => row.id === "types")!;
+  assert.equal(strict.status, "fail");
+  assert.match(strict.detail, /TS7006 at line 4/);
+});
+
+test("a monorepo package nobody installed is checked loosely, not red for its packages' types", () => {
+  // The root is installed; backend/ declares its own packages and they are not. Checked strictly
+  // without them, every callback handed to the server framework was an implicit any.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "root",
+      private: true,
+      devDependencies: { tool: "1.0.0" },
+    }),
+    "backend/package.json": JSON.stringify({ name: "backend", dependencies: { fastify: "5.0.0" } }),
+    "backend/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, module: "nodenext", moduleResolution: "nodenext" },
+      include: ["src"],
+    }),
+    "backend/src/index.ts": "export const ready = true;\n",
+  };
+  const dir = repo(base, {
+    "backend/src/index.ts":
+      'import Fastify from "fastify";\n\nconst app = Fastify();\napp.get("/", (request) => request.url);\n',
+  });
+  install(dir, {
+    "node_modules/tool/package.json": JSON.stringify({ name: "tool" }),
+  });
+  assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

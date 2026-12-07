@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import ts from "typescript";
+import { configFor, configIncludes } from "./tsconfig-for.ts";
+
+const json = (value: unknown) => JSON.stringify(value);
+
+test("a Vite solution config hands each file to the referenced config that includes it", () => {
+  const files = {
+    "tsconfig.json": json({
+      files: [],
+      references: [{ path: "./tsconfig.app.json" }, { path: "./tsconfig.node.json" }],
+    }),
+    "tsconfig.app.json": json({ include: ["src"] }),
+    "tsconfig.node.json": json({ include: ["vite.config.ts"] }),
+    "src/main.tsx": "",
+    "vite.config.ts": "",
+    "scripts/seed.ts": "",
+  };
+  assert.equal(configFor(ts, files, "src/main.tsx"), "tsconfig.app.json");
+  assert.equal(configFor(ts, files, "vite.config.ts"), "tsconfig.node.json");
+  // Included by neither: the solution config itself, as before.
+  assert.equal(configFor(ts, files, "scripts/seed.ts"), "tsconfig.json");
+});
+
+test("a file in a monorepo package uses the nearest tsconfig above it", () => {
+  const files = {
+    "tsconfig.json": json({ compilerOptions: {} }),
+    "apps/web/tsconfig.json": json({ include: ["src"] }),
+    "apps/web/src/app.tsx": "",
+    "packages/util/index.ts": "",
+  };
+  assert.equal(configFor(ts, files, "apps/web/src/app.tsx"), "apps/web/tsconfig.json");
+  assert.equal(configFor(ts, files, "packages/util/index.ts"), "tsconfig.json");
+  assert.equal(configFor(ts, { "a.ts": "" }, "a.ts"), null);
+});
+
+test("include, exclude and files are read as tsc reads them", () => {
+  assert.ok(configIncludes({}, "tsconfig.json", "src/a.ts"));
+  assert.ok(!configIncludes({}, "tsconfig.json", "node_modules/x/index.d.ts"));
+  assert.ok(configIncludes({ include: ["src/**/*"] }, "tsconfig.json", "src/deep/a.ts"));
+  assert.ok(!configIncludes({ include: ["src/*.ts"] }, "tsconfig.json", "src/deep/a.ts"));
+  assert.ok(
+    !configIncludes(
+      { include: ["src"], exclude: ["src/**/*.test.ts"] },
+      "tsconfig.json",
+      "src/a.test.ts",
+    ),
+  );
+  assert.ok(configIncludes({ files: ["main.ts"] }, "pkg/tsconfig.json", "pkg/main.ts"));
+  assert.ok(!configIncludes({ files: ["main.ts"] }, "pkg/tsconfig.json", "pkg/other.ts"));
+  assert.ok(!configIncludes({ include: ["src"] }, "pkg/tsconfig.json", "other/src/a.ts"));
+});

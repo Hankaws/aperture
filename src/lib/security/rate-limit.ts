@@ -2,9 +2,11 @@
  * Per-user limits on the server functions that cost server time: a person
  * using the editor never meets one, a script calling one in a loop does.
  *
- * Counted in memory, per server instance. That bounds a loop on one instance;
- * it is not a shared quota across instances, which would need a store. Pure
- * apart from the map, so tests import it directly.
+ * Counted twice: in memory on this server copy, which refuses a loop on one
+ * copy without a round trip, then in the database every copy shares
+ * (rate-limit-store.ts), so a loop spread across copies meets the same limit.
+ * If the database cannot be reached the call goes on, held by this copy's own
+ * count. Tests swap the shared count with `setSharedCount`.
  */
 
 /** Calls per user per minute. Normal use, for scale: autosave is at most 24 a minute, the PR poll 2. */
@@ -86,11 +88,57 @@ export function rateLimit(
   return true;
 }
 
+/** A count every server copy shares: true when the call is let through (and counted). */
+export type SharedCount = (
+  key: string,
+  max: number,
+  windowMs: number,
+  now: number,
+) => Promise<boolean>;
+
+// Undefined until first used: then the database's, unless a test set one (or null, for none).
+let shared: SharedCount | null | undefined;
+
+/** For tests: the shared count to use, or null for this copy's memory alone. */
+export function setSharedCount(count: SharedCount | null): void {
+  shared = count;
+}
+
+async function sharedCount(): Promise<SharedCount | null> {
+  if (shared === undefined) shared = (await import("./rate-limit-store.ts")).countInDatabase;
+  return shared;
+}
+
+/**
+ * `rateLimit` across every server copy: this copy's count first, then the shared one. A shared
+ * count that fails lets the call through; this copy's own count still holds.
+ */
+export async function withinLimit(
+  key: string,
+  max: number,
+  windowMs = WINDOW_MS,
+  now = Date.now(),
+): Promise<boolean> {
+  if (!rateLimit(key, max, windowMs, now)) return false;
+  const count = await sharedCount();
+  if (!count) return true;
+  try {
+    return await count(key, max, windowMs, now);
+  } catch (error) {
+    console.warn("[rate-limit] shared count failed; counting on this copy only", error);
+    return true;
+  }
+}
+
 const OVER = "Too many ";
 
 /** The message to answer with when `userId` is over the limit for `name`, else null (and the call is counted). */
-export function overLimit(name: LimitName, userId: string, now = Date.now()): string | null {
-  if (rateLimit(`${name}:${userId}`, LIMITS[name], WINDOW_MS, now)) return null;
+export async function overLimit(
+  name: LimitName,
+  userId: string,
+  now = Date.now(),
+): Promise<string | null> {
+  if (await withinLimit(`${name}:${userId}`, LIMITS[name], WINDOW_MS, now)) return null;
   return `${OVER}${WHAT[name]} in a minute. Wait a few seconds and try again.`;
 }
 

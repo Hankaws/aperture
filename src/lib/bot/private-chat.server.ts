@@ -48,7 +48,7 @@ export async function runPrivateChat(
     editor?: unknown;
   } = {},
 ): Promise<PrivateChatReply> {
-  const busy = overLimit("botChat", userId);
+  const busy = await overLimit("botChat", userId);
   if (busy) return { ok: false, error: busy };
   const { validImages } = await import("@/lib/agent/images");
   const { validFiles } = await import("./attachments");

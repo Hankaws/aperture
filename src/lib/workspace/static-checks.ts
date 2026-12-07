@@ -33,6 +33,7 @@ import {
   type TscResult,
 } from "./tsc-core.ts";
 import { pathsToCheck } from "./tsc-paths.ts";
+import { configFor } from "./tsconfig-for.ts";
 import { tsParseCheck } from "./ts-parse.ts";
 import type { ProposedEdit } from "./types.ts";
 
@@ -48,7 +49,12 @@ function issues(result: TscResult): Record<string, string[]> {
   );
 }
 
-/** What the editor's tsc worker would answer for this change. */
+/**
+ * What the editor's tsc worker would answer for this change. Each changed file is checked under
+ * the tsconfig that governs it (`tsconfig-for.ts`): one program per tsconfig, before and after,
+ * so a monorepo package or a Vite app's `tsconfig.app.json` brings its own options. A project
+ * with one tsconfig gets one program, as before.
+ */
 export function typecheckChange(
   tsc: Ts,
   before: Record<string, string>,
@@ -62,36 +68,67 @@ export function typecheckChange(
   const paths = pathsToCheck(after, changed);
   if (paths.length === 0) return null;
   const started = Date.now();
-  const afterOptions = compilerOptions(tsc, after, { installed });
-  const beforeOptions = compilerOptions(tsc, before, { installed });
-  const afterResult = checkProject(
-    tsc,
-    after,
-    paths,
-    libFilesFor(tsc, afterOptions, readLib),
-    afterOptions,
-    cache,
-    limits,
-    installed,
-  );
-  if (!afterResult.ok) return { state: "unavailable", reason: afterResult.reason };
-  const known = paths.filter((path) => before[path] !== undefined);
-  const beforeResult = checkProject(
-    tsc,
-    before,
-    known,
-    libFilesFor(tsc, beforeOptions, readLib),
-    beforeOptions,
-    cache,
-    limits,
-    installed,
-  );
+  const groups = new Map<string | null, string[]>();
+  for (const path of paths) {
+    const config = configFor(tsc, after, path);
+    groups.set(config, [...(groups.get(config) ?? []), path]);
+  }
+  const afterIssues: Record<string, string[]> = {};
+  const beforeIssues: Record<string, string[]> = {};
+  const parse: Record<string, string[]> = {};
+  let checked = 0;
+  for (const [config, group] of groups) {
+    const rootDir = config?.includes("/") ? config.slice(0, config.lastIndexOf("/")) : "";
+    // A package whose own install is missing is checked as an uninstalled project is.
+    const own =
+      installed && (installed.packageInstalled?.(rootDir) ?? true) ? installed : undefined;
+    const afterOptions = compilerOptions(tsc, after, {
+      installed: own,
+      config: config ?? undefined,
+    });
+    const afterResult = checkProject(
+      tsc,
+      after,
+      group,
+      libFilesFor(tsc, afterOptions, readLib),
+      afterOptions,
+      cache,
+      limits,
+      own,
+      rootDir,
+    );
+    if (!afterResult.ok) return { state: "unavailable", reason: afterResult.reason };
+    Object.assign(afterIssues, issues(afterResult));
+    Object.assign(parse, parseErrorsOf(afterResult));
+    checked = Math.max(checked, afterResult.files);
+    const known = group.filter((path) => before[path] !== undefined);
+    if (known.length === 0) continue;
+    // The tsconfig as it was, when the change did not add it.
+    const beforeConfig =
+      config !== null && before[config] !== undefined ? config : configFor(tsc, before, known[0]!);
+    const beforeOptions = compilerOptions(tsc, before, {
+      installed,
+      config: beforeConfig ?? undefined,
+    });
+    const beforeResult = checkProject(
+      tsc,
+      before,
+      known,
+      libFilesFor(tsc, beforeOptions, readLib),
+      beforeOptions,
+      cache,
+      limits,
+      own,
+      rootDir,
+    );
+    Object.assign(beforeIssues, issues(beforeResult));
+  }
   return {
     state: "done",
-    after: issues(afterResult),
-    before: issues(beforeResult),
-    parse: parseErrorsOf(afterResult),
-    checked: afterResult.files,
+    after: afterIssues,
+    before: beforeIssues,
+    parse,
+    checked,
     ms: Date.now() - started,
   };
 }

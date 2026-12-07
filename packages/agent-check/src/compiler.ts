@@ -11,7 +11,7 @@
  * `aperture-typescript6` package (packages/agent-check/ts6), which installs it out of the root so
  * the repository's own `tsc` stays 5.9.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,6 +110,46 @@ export function projectTypeScriptMajor(cwd: string, files: Record<string, string
   return highest;
 }
 
+/**
+ * `projectTypeScriptMajor` for a checkout on disk, when its files are not already read (Aperture
+ * Bot's agent loop): the package.json files in its first few folders, outside node_modules.
+ */
+export function projectTypeScriptMajorAt(cwd: string, maxDepth = 4): number | null {
+  const files: Record<string, string> = {};
+  let read = 0;
+  const walk = (dir: string, rel: string, depth: number) => {
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (read >= 200) return;
+      if (entry.isFile() && entry.name === "package.json") {
+        try {
+          files[rel ? `${rel}/package.json` : "package.json"] = readFileSync(
+            join(dir, entry.name),
+            "utf8",
+          );
+          read += 1;
+        } catch {
+          // Unreadable: it says nothing.
+        }
+      } else if (
+        entry.isDirectory() &&
+        depth < maxDepth &&
+        entry.name !== "node_modules" &&
+        !entry.name.startsWith(".")
+      ) {
+        walk(join(dir, entry.name), rel ? `${rel}/${entry.name}` : entry.name, depth + 1);
+      }
+    }
+  };
+  walk(cwd, "", 0);
+  return projectTypeScriptMajor(cwd, files);
+}
+
 export const bundledCompiler: () => Compiler = (() => {
   let compiler: Compiler | null = null;
   return () =>
@@ -148,4 +188,9 @@ export function typescriptSix(): Compiler | null {
 /** The compiler for a project on TypeScript `major`: 6.0 from 6 up, else the bundled 5.9. */
 export function compilerFor(major: number | null): Compiler {
   return (major !== null && major >= 6 && typescriptSix()) || bundledCompiler();
+}
+
+/** The compiler for the checkout at `cwd`, read from disk; the bundled 5.9 without one. */
+export function compilerAt(cwd: string | undefined): Compiler {
+  return cwd ? compilerFor(projectTypeScriptMajorAt(cwd)) : bundledCompiler();
 }

@@ -25,6 +25,8 @@ import {
   checkProject,
   compilerOptions,
   libFilesFor,
+  declaresReactNative,
+  REACT_NATIVE_SHIM,
   parseErrorsOf,
   tscIssue,
   type InstalledFiles,
@@ -82,6 +84,8 @@ export function typecheckChange(
     // A package whose own install is missing is checked as an uninstalled project is.
     const own =
       installed && (installed.packageInstalled?.(rootDir) ?? true) ? installed : undefined;
+    // Its packages' types are missing, so React Native's globals are too, when it uses React Native.
+    const shim = !own && reactNativePackage(after, rootDir, group) ? REACT_NATIVE_SHIM : "";
     const afterOptions = compilerOptions(tsc, after, {
       installed: own,
       config: config ?? undefined,
@@ -96,6 +100,7 @@ export function typecheckChange(
       limits,
       own,
       rootDir,
+      shim,
     );
     if (!afterResult.ok) return { state: "unavailable", reason: afterResult.reason };
     Object.assign(afterIssues, issues(afterResult));
@@ -120,6 +125,7 @@ export function typecheckChange(
       limits,
       own,
       rootDir,
+      shim,
     );
     Object.assign(beforeIssues, issues(beforeResult));
   }
@@ -131,6 +137,28 @@ export function typecheckChange(
     checked,
     ms: Date.now() - started,
   };
+}
+
+/**
+ * Whether these files belong to a React Native package: the nearest package.json above any of
+ * them, or the one beside their tsconfig, declares `react-native` or `expo`.
+ */
+function reactNativePackage(
+  files: Record<string, string>,
+  rootDir: string,
+  paths: string[],
+): boolean {
+  const nearest = (path: string): string | undefined => {
+    let dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    for (;;) {
+      const manifest = files[dir ? `${dir}/package.json` : "package.json"];
+      if (manifest !== undefined) return manifest;
+      if (!dir) return undefined;
+      dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+    }
+  };
+  if (declaresReactNative(files[rootDir ? `${rootDir}/package.json` : "package.json"])) return true;
+  return paths.some((path) => declaresReactNative(nearest(path)));
 }
 
 /** The changed paths as staged edits on `before`, the way Composer stages them. */

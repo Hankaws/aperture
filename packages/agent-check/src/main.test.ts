@@ -587,6 +587,44 @@ test("a monorepo package nobody installed is checked loosely, not red for its pa
   assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
 });
 
+test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV__ elsewhere, is still red", () => {
+  // birdgo: mobile/ declares react-native and nobody installed it. React Native's own types
+  // declare __DEV__, so without them every use of it was "cannot find name".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "root",
+      private: true,
+      devDependencies: { tool: "1.0.0" },
+    }),
+    "mobile/package.json": JSON.stringify({
+      name: "mobile",
+      dependencies: { "react-native": "0.80.0" },
+    }),
+    "mobile/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "mobile/src/config.ts": "export const verbose = false;\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const verbose = false;\n",
+  };
+  const types = (change: Record<string, string>) => {
+    const dir = repo(base, change);
+    install(dir, { "node_modules/tool/package.json": JSON.stringify({ name: "tool" }) });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const uses = (name: string) => `export const verbose: boolean = ${name};\n`;
+  assert.equal(types({ "mobile/src/config.ts": uses("__DEV__") }).status, "pass");
+  const typo = types({ "mobile/src/config.ts": uses("__DEVV__") });
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /^mobile\/src\/config\.ts: TS2552 at line 1: .*Did you mean '__DEV__'\?/,
+  );
+  const web = types({ "web/src/config.ts": uses("__DEV__") });
+  assert.equal(web.status, "fail");
+  assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

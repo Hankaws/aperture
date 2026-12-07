@@ -173,7 +173,7 @@ export const botRules = createServerFn({ method: "POST" })
   .validator(botRepoInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }) => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false as const, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -226,7 +226,7 @@ export const botRulePull = createServerFn({ method: "POST" })
   .validator(botRulePullInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -398,7 +398,7 @@ export const botSetup = createServerFn({ method: "POST" })
   .validator(botRepoInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<({ ok: true } & BotSetup) | Failure> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -572,7 +572,7 @@ export const botTasks = createServerFn({ method: "POST" })
   .validator(botRepoInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<BotTasks> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -626,7 +626,7 @@ export const botActivity = createServerFn({ method: "POST" })
   .validator(botActivityInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<BotActivity> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -727,7 +727,7 @@ export const setIdeaDismissed = createServerFn({ method: "POST" })
   .validator(botIdeaInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -784,7 +784,7 @@ export const botLessons = createServerFn({ method: "POST" })
   .validator(botTeamInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<BotLessons> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -909,7 +909,7 @@ export const botSkills = createServerFn({ method: "POST" })
   .validator(botTeamInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<BotSkills> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -967,7 +967,7 @@ export const setLessonIgnored = createServerFn({ method: "POST" })
   .validator(botLessonInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -1010,7 +1010,7 @@ export const askBot = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(
     async ({ data, context }): Promise<{ ok: true; number: number; url: string } | Failure> => {
-      const busy = overLimit("botAsk", context.userId);
+      const busy = await overLimit("botAsk", context.userId);
       if (busy) return { ok: false, error: busy };
       const { accountToken, githubJson } = await github();
       const token = await accountToken(context.userId);
@@ -1162,7 +1162,7 @@ export const setUpBot = createServerFn({ method: "POST" })
   .validator(botSetupInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -1287,7 +1287,7 @@ export const botTeamBriefs = createServerFn({ method: "POST" })
   .validator(botTeamInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; rows: TeamBriefRow[] } | Failure> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -1339,7 +1339,7 @@ export const setTeamBrief = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(
     async ({ data, context }): Promise<{ ok: true; results: TeamBriefResult[] } | Failure> => {
-      const busy = overLimit("botAsk", context.userId);
+      const busy = await overLimit("botAsk", context.userId);
       if (busy) return { ok: false, error: busy };
       const { accountToken, githubJson } = await github();
       const token = await accountToken(context.userId);
@@ -1421,7 +1421,7 @@ export const setBotJobs = createServerFn({ method: "POST" })
   .validator(botJobsInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -1485,7 +1485,7 @@ export const setBotApp = createServerFn({ method: "POST" })
   .validator(botAppInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<{ ok: true; url: string } | Failure> => {
-    const busy = overLimit("botAsk", context.userId);
+    const busy = await overLimit("botAsk", context.userId);
     if (busy) return { ok: false, error: busy };
     const { accountToken, githubJson } = await github();
     const token = await accountToken(context.userId);
@@ -1577,7 +1577,7 @@ async function chatTurn(
   },
   live?: Live,
 ): Promise<BotChatReply> {
-  const busy = overLimit("botChat", userId);
+  const busy = await overLimit("botChat", userId);
   if (busy) return { ok: false, error: busy };
   const { validImages } = await import("@/lib/agent/images");
   const { validFiles } = await import("@/lib/bot/attachments");

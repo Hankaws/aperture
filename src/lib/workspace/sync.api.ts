@@ -42,7 +42,7 @@ export const saveWorkspace = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(workspaceSaveInput)
   .handler(async ({ data, context }): Promise<SaveResult> => {
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const name = data.name.trim().slice(0, 120) || "workspace";
     if (!data.files || typeof data.files !== "object" || Array.isArray(data.files)) {

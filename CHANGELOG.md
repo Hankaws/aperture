@@ -7,6 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Rate limits hold across server copies.** Each limit (Composer sends, saves, bot refreshes, checks from an agent, Tab suggestions and the rest) was counted in memory on each server copy, so a loop that landed on several copies got the limit once per copy. Calls are now also counted in the database every copy shares (a new `rate_limit_counts` table, one row per key and minute, old rows deleted as calls come in), over a sliding minute, so a burst right after a full minute is still held. This copy's own count is checked first and refuses a loop without a database round trip; if the database cannot be reached, the call goes on, held by that count. The deployment sandbox check now starts at most one billed sandbox every ten minutes across all copies, not one per copy; another copy answers 429 ([#355](https://github.com/Hankaws/aperture/pull/355)).
+
+### Fixed
+
+- **Agent Check reads a Vite project's real tsconfig.** `npm create vite` makes a `tsconfig.json` that lists no files and only points at `tsconfig.app.json` and `tsconfig.node.json`. Types read that empty config, missed `vite/client`, and went red on every `import.meta.env`. Each file is now checked with the referenced config that includes it, the way an editor does ([#355](https://github.com/Hankaws/aperture/pull/355)).
+- **Agent Check checks a monorepo package with its own tsconfig and node_modules.** A file in `packages/web/` was checked with the root tsconfig and the root's installed packages, so a package with stricter settings, or with dependencies only it installs, got wrong results either way. Each file now uses the nearest tsconfig above it and its package's own install. A package nobody installed is checked loosely rather than red for its dependencies' types; on a re-measure of 122 pull requests this removed 80 false errors on one and turned a pnpm monorepo green ([#355](https://github.com/Hankaws/aperture/pull/355)).
+
 ## 0.46.0 - 2026-12-06
 
 ### Changed

@@ -41,7 +41,7 @@ export const loadPrivateChat = createServerFn({ method: "POST" })
       data,
     }): Promise<{ ok: true; entries: Entry[]; updatedAt: string | null } | { ok: false }> => {
       if (await isVisitor(context.userId)) return { ok: false };
-      if (overLimit("bot", context.userId)) return { ok: false };
+      if (await overLimit("bot", context.userId)) return { ok: false };
       const { chatFor } = await import("./team.server");
       const key = chatKey(context.userId, data.chat ?? FIRST_CHAT);
       return { ok: true, ...(await chatFor(context.userId, key)) };
@@ -55,7 +55,7 @@ export const savePrivateChat = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (await isVisitor(context.userId))
       return { ok: false, error: "Sign in to keep the chat on your account." };
-    const busy = overLimit("save", context.userId);
+    const busy = await overLimit("save", context.userId);
     if (busy) return { ok: false, error: busy };
     const { saveChat } = await import("./my-bot-store");
     const { memoryQuery } = await import("./memory.server");

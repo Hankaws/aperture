@@ -53,7 +53,7 @@ export const agentScorecard = createServerFn({ method: "POST" })
   .validator(agentScorecardInput)
   .middleware([authMiddleware])
   .handler(async ({ data, context }): Promise<AgentScorecardResult> => {
-    const busy = overLimit("bot", context.userId);
+    const busy = await overLimit("bot", context.userId);
     if (busy) return { ok: false, error: busy };
     const parsed = parseGithubUrl(data.repo);
     if (!parsed || parsed.ref) return { ok: false, error: "That is not a repository name." };

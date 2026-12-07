@@ -23,7 +23,7 @@ export const createAgentToken = createServerFn({ method: "POST" })
     const refused = await refusal(context.userId);
     if (refused) return { ok: false as const, error: refused };
     const { overLimit } = await import("@/lib/security/rate-limit");
-    const busy = overLimit("tokens", context.userId);
+    const busy = await overLimit("tokens", context.userId);
     if (busy) return { ok: false as const, error: busy };
     const { createAgentTokenFor } = await import("./tokens.server");
     return createAgentTokenFor(context.userId, data.name);

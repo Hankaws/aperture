@@ -492,7 +492,7 @@ export const startCheckout = createServerFn({ method: "POST" })
   .validator(checkoutInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ url: string }> => {
-    const busy = overLimit("billing", context.userId);
+    const busy = await overLimit("billing", context.userId);
     if (busy) throw new Error(busy);
     const signInOff = process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
     if (signInOff) throw new Error("Paid plans need an account. Sign in first.");
@@ -535,7 +535,7 @@ export const startCheckout = createServerFn({ method: "POST" })
 
 /** The subscription a plan change applies to, or why there is none to change. */
 async function changeTarget(userId: string, target: { plan: "pro" | "team"; period: "monthly" | "yearly" }) {
-  const busy = overLimit("billing", userId);
+  const busy = await overLimit("billing", userId);
   if (busy) throw new Error(busy);
   const { paddleConfig } = await import("./paddle.server");
   const config = paddleConfig();
@@ -577,7 +577,7 @@ export const changePlan = createServerFn({ method: "POST" })
 export const manageBilling = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<{ url: string; cancel: string | null }> => {
-    const busy = overLimit("billing", context.userId);
+    const busy = await overLimit("billing", context.userId);
     if (busy) throw new Error(busy);
     const { paddleConfig, portalLinks } = await import("./paddle.server");
     const config = paddleConfig();

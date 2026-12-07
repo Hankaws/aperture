@@ -1,0 +1,31 @@
+name: Changelog line
+
+# Fails a pull request that changes the product without a CHANGELOG.md line.
+# See scripts/check-changelog-line.mjs for what counts and how to opt out.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Pull request adds a changelog line
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No install step: the check uses only Node built-ins.
+      - name: Check for a changelog line
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-changelog-line.mjs "$BASE" "$HEAD"

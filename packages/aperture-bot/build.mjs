@@ -1,16 +1,17 @@
 // Bundles Aperture Bot as CommonJS: dist/index.cjs (the command line) and
 // dist/action.cjs (the GitHub Action), sharing one chunk with the agent loop,
 // Aperture Agent Check and the TypeScript compiler, and the compiler's library
-// files beside them in dist/lib.
+// files beside them in dist/lib; TypeScript 6.0 too, in dist/ts6 and dist/lib6,
+// for projects on TypeScript 6 or 7, as in Agent Check.
 //
 //   npm run build:aperture-bot
 //
 // CommonJS for the same reason as Agent Check's bundle (see its build.mjs).
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
+import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
+import { copyCompilers } from "../agent-check/copy-compilers.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -30,14 +31,7 @@ await build({
   logLevel: "warn",
 });
 
-const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
-mkdirSync(join(dist, "lib"));
-let copied = 0;
-for (const name of readdirSync(libDir)) {
-  if (!/^lib\..*\.d\.ts$|^lib\.d\.ts$/.test(name)) continue;
-  copyFileSync(join(libDir, name), join(dist, "lib", name));
-  copied += 1;
-}
+const { libs, six, sixLibs } = copyCompilers(dist);
 console.log(
-  `Built packages/aperture-bot/dist/index.cjs and action.cjs with ${copied} library files.`,
+  `Built packages/aperture-bot/dist/index.cjs and action.cjs with ${libs} library files, and TypeScript ${six} with ${sixLibs}.`,
 );

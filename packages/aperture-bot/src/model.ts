@@ -13,7 +13,8 @@ import type { LoopHost, ScriptOutcome } from "../../../src/lib/agent/loop.ts";
 import type { AgentToolDef } from "../../../src/lib/agent/tools.ts";
 import { tsParseCheck } from "../../../src/lib/workspace/ts-parse.ts";
 import { libFilesFor } from "../../../src/lib/workspace/tsc-core.ts";
-import { libReader, RUNNER_TSC_LIMITS } from "../../agent-check/src/main.ts";
+import { RUNNER_TSC_LIMITS } from "../../agent-check/src/main.ts";
+import { compilerAt, type Compiler } from "../../agent-check/src/compiler.ts";
 import { retryBusy, retryStale } from "./retry.ts";
 
 export type Model = (
@@ -59,12 +60,19 @@ export class Budget {
   }
 }
 
-/** The loop's host on a runner: the model through the budget, and scripts in the sandbox. */
+/**
+ * The loop's host on a runner: the model through the budget, and scripts in the sandbox. With
+ * the checkout's folder, its questions about the code use the TypeScript the project is on, as
+ * Agent Check's Types does (6.0 for a project on 6 or 7); without it, the bundled 5.9.
+ */
 export function runnerHost(
   model: Model,
   budget: Budget,
   runScript?: (files: Record<string, string>, script: string) => ScriptOutcome,
+  cwd?: string,
 ): LoopHost {
+  let picked: Compiler | null = null;
+  const compiler = () => (picked ??= compilerAt(cwd));
   const call: Model = async (cfg, messages, useTools, signal, tools) => {
     if (budget.total >= budget.maxTokens)
       throw new BudgetSpent(
@@ -85,14 +93,9 @@ export function runnerHost(
       return completion;
     },
     runScript: runScript ? async (_owner, files, script) => runScript(files, script) : undefined,
-    parser: async () => {
-      const mod = await import("typescript");
-      return tsParseCheck(mod.default ?? mod);
-    },
+    parser: async () => tsParseCheck(compiler().ts),
     language: async () => {
-      const mod = await import("typescript");
-      const ts = mod.default ?? mod;
-      const readLib = libReader();
+      const { ts, readLib } = compiler();
       return {
         ts,
         libs: async (options) => libFilesFor(ts, options, readLib),

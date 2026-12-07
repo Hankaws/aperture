@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   bundledCompiler,
+  compilerAt,
   compilerFor,
   declaredMajor,
   majorOf,
   projectTypeScriptMajor,
+  projectTypeScriptMajorAt,
 } from "./compiler.ts";
 
 test("a version or range reads as its major; tags read as today's 7; links read as unknown", () => {
@@ -64,4 +66,38 @@ test("a project on TypeScript 6 or 7 gets 6.0, with 6.0's libraries; any other t
   const iterable = /interface NodeListOf<TNode extends Node> \{\s*\[Symbol\.iterator\]\(\)/;
   assert.match(six.readLib("lib.dom.d.ts") ?? "", iterable);
   assert.doesNotMatch(five.readLib("lib.dom.d.ts") ?? "", iterable);
+});
+
+test("on disk, the package.json files are found below the checkout, outside node_modules and dot folders", () => {
+  const dir = mkdtempSync(join(tmpdir(), "compiler-at-"));
+  const write = (path: string, text: string) => {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  try {
+    assert.equal(projectTypeScriptMajorAt(dir), null);
+    write("package.json", JSON.stringify({ name: "root" }));
+    write("node_modules/x/package.json", JSON.stringify({ devDependencies: { typescript: "^7" } }));
+    write(".cache/package.json", JSON.stringify({ devDependencies: { typescript: "^7" } }));
+    assert.equal(projectTypeScriptMajorAt(dir), null);
+    write("apps/web/package.json", JSON.stringify({ devDependencies: { typescript: "^6.0.3" } }));
+    assert.equal(projectTypeScriptMajorAt(dir), 6);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Aperture Bot's questions about a checkout use the compiler its checks would", () => {
+  const dir = mkdtempSync(join(tmpdir(), "compiler-bot-"));
+  try {
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ devDependencies: { typescript: "^6.0.3" } }),
+    );
+    assert.match(compilerAt(dir).version, /^6\.0\./);
+    // The reviewer has only the diff, no checkout: the bundled 5.9.
+    assert.equal(compilerAt(undefined), bundledCompiler());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

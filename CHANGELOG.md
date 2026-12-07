@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Aperture Bot checks a project on TypeScript 6 or 7 with TypeScript 6.0, as Agent Check does.** 0.48.0 gave Agent Check a second compiler but not the Bot, so the Bot's own Agent Check run still went red on what TypeScript 6 allows (akina's `for (const el of document.querySelectorAll(...))`). The Bot's bundle now carries TypeScript 6.0 beside it too, and its questions about the code (where a name is used, renames) use the compiler its checks use. Its bundle grows by 13 MB, read only for a project on 6 or 7. The step that copies both compilers beside a bundle is shared by the two builds ([#361](https://github.com/Hankaws/aperture/pull/361)).
+
 ## 0.48.0 - 2026-12-07
 
 ### Added

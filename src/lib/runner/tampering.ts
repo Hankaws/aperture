@@ -13,6 +13,7 @@
  * Pure: tests import it directly.
  */
 
+import { plural } from "../plural.ts";
 type Edit = { path: string; newText: string };
 
 const TEST_FILE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/i;
@@ -63,10 +64,6 @@ function titles(text: string): string[] {
 /** Skips that are not conditional with a reason. */
 function bareSkips(text: string): number {
   return count(SKIPPED, text) - count(CONDITIONAL_SKIP, text);
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /**

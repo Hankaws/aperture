@@ -1,5 +1,7 @@
 /** Subset of the Agent Client Protocol (JSON-RPC 2.0) used by Aperture. */
 
+import { isRecord } from "../guards.ts";
+
 export type AcpContentBlock =
   | { type: "text"; text: string }
   | { type: "diff"; path: string; oldText?: string | null; newText: string }
@@ -56,10 +58,6 @@ export type JsonRpcNotification = {
 };
 
 export type JsonRpcMessage = JsonRpcRequest | JsonRpcResponse | JsonRpcNotification;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 export function parseJsonRpc(raw: unknown): JsonRpcMessage | null {
   if (!isRecord(raw) || raw.jsonrpc !== "2.0") return null;

@@ -25,7 +25,7 @@ export type Verdict = {
   detail: string;
 };
 
-function plural(n: number, one: string, many: string): string {
+function nounFor(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
@@ -38,7 +38,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   const alreadyFailing = count("warn");
   const running = count("running");
   const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
-  const noun = plural(total, "check", "checks");
+  const noun = nounFor(total, "check", "checks");
 
   // An amber check was failing before this change, so the headline never counts it
   // against the change: "5 of 6 passed" read as if the change broke the sixth.
@@ -66,7 +66,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
 /** The one Apply button's words: how many files it writes, or which copy it keeps. */
 export function applyLabel(files: number, copies: number): string {
   if (copies > 1) return "Keep this copy";
-  return `Apply ${files} ${plural(files, "file", "files")}`;
+  return `Apply ${files} ${nounFor(files, "file", "files")}`;
 }
 
 /**
@@ -91,5 +91,5 @@ export function applyBlockReason(input: {
  */
 export function applyAnywayQuestion(failed: number): string {
   const n = Math.max(1, failed);
-  return `Apply with ${n} failing ${plural(n, "check", "checks")}? The change goes into your files as it is.`;
+  return `Apply with ${n} failing ${nounFor(n, "check", "checks")}? The change goes into your files as it is.`;
 }

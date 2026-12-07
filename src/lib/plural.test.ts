@@ -1,0 +1,15 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { isRecord } from "./guards.ts";
+import { plural } from "./plural.ts";
+
+test("plural adds an s unless one, and takes an irregular plural", () => {
+  assert.equal(plural(1, "file"), "1 file");
+  assert.equal(plural(0, "file"), "0 files");
+  assert.equal(plural(2, "entry", "entries"), "2 entries");
+});
+
+test("isRecord accepts objects and rejects null, arrays and primitives", () => {
+  assert.equal(isRecord({}), true);
+  for (const v of [null, undefined, [], "x", 0, true]) assert.equal(isRecord(v), false);
+});

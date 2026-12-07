@@ -8,6 +8,7 @@
  * tests.
  */
 import { fenceFor } from "./attachments.ts";
+import { isRecord } from "../guards.ts";
 
 /** One of the open file's problems, as TypeScript gives it. */
 export type EditorProblem = { line: number; message: string; severity: "error" | "warning" };
@@ -115,8 +116,6 @@ export function fileWindow(
   return { text: all.slice(start, end + 1).join("\n"), fromLine: start + 1, lines: all.length };
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, min = 0) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v < 10_000_000;
 

@@ -6,6 +6,7 @@
  */
 import { isCheck, isLook, type BotTask, type Thread } from "./tasks.ts";
 import { pullNumber } from "./usage.ts";
+import { plural } from "../plural.ts";
 
 export type Week = {
   pulls: { opened: number; merged: number; waiting: number; closed: number };
@@ -127,8 +128,6 @@ export function quietWeek(w: Week): boolean {
     0
   );
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The week as tiles: a label, the number, and one line of what is in it. Zero parts are left out. */
 export function weekTiles(w: Week): Array<{ label: string; value: number; detail: string }> {

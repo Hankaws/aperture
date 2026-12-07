@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **`/api/health` says whether a deployment is whole.** It answers whether the database can be reached, whether every migration the build ships has run there (naming any that has not), and the version and commit deployed: 200 when all is well, 503 with the problems in words when not. After 0.47.0 nobody could see from CI whether its new `rate_limit_counts` table reached the live database; the release steps now end with opening this page, and the launch smoke checks it, against the live site too. It reads the database at most once every 30 seconds per server copy ([#358](https://github.com/Hankaws/aperture/pull/358)).
+
 ### Fixed
 
 - **Publishing a release no longer leaves a red Release check.** The check runs the moment a release is published, before Agent Check and Aperture Bot can have been rebuilt from it, so it failed on every release; it did on 0.47.0. An action not yet rebuilt now only warns for the first six hours after the release, and says when it will fail; the daily run fails as before once that has passed. A tag in the wrong place or `v1` left behind still fails at once ([#357](https://github.com/Hankaws/aperture/pull/357)).

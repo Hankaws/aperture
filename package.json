@@ -1,6 +1,6 @@
 {
   "name": "aperture",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "description": "Open-source, deterministic checks for AI agents' pull requests: paste a link, or add one GitHub Action step.",
   "license": "MIT",
   "repository": {

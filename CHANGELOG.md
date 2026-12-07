@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.0 - 2026-12-07
+
 ### Added
 
 - **`/api/health` says whether a deployment is whole.** It answers whether the database can be reached, whether every migration the build ships has run there (naming any that has not), and the version and commit deployed: 200 when all is well, 503 with the problems in words when not. After 0.47.0 nobody could see from CI whether its new `rate_limit_counts` table reached the live database; the release steps now end with opening this page, and the launch smoke checks it, against the live site too. It reads the database at most once every 30 seconds per server copy ([#359](https://github.com/Hankaws/aperture/pull/359)).

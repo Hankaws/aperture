@@ -101,8 +101,10 @@ import { planById } from "../billing/plans.ts"; // resolves in both
 import { planById } from "@/lib/billing/plans"; // typechecks, dies in tests
 ```
 
-`tsc --noEmit` passes either way, so the test suite is the only thing that
-catches this. It has bitten `plans.ts`, `preview-check.ts` and `run.server.ts`.
+`tsc --noEmit` passes either way. `scripts/check-test-imports.test.mjs` (part
+of `npm test`) walks the relative imports from every test and fails, naming
+the module and the test that reaches it, when one of them has a runtime `@/`
+import. It has bitten `plans.ts`, `preview-check.ts` and `run.server.ts`.
 
 Type-only imports are erased, so `import type { X } from "@/lib/…"` is fine.
 

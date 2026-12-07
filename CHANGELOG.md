@@ -13,6 +13,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A test-only import mistake now says what to change.** A module the tests reach that imported `@/` died with a bare-node module error from whichever test hit it first; `npm test` now names the module and the relative path to use ([#352](https://github.com/Hankaws/aperture/pull/352)).
 - **Agent Check reads a Vite project's real tsconfig.** `npm create vite` makes a `tsconfig.json` that lists no files and only points at `tsconfig.app.json` and `tsconfig.node.json`. Types read that empty config, missed `vite/client`, and went red on every `import.meta.env`. Each file is now checked with the referenced config that includes it, the way an editor does ([#355](https://github.com/Hankaws/aperture/pull/355)).
 - **Agent Check checks a monorepo package with its own tsconfig and node_modules.** A file in `packages/web/` was checked with the root tsconfig and the root's installed packages, so a package with stricter settings, or with dependencies only it installs, got wrong results either way. Each file now uses the nearest tsconfig above it and its package's own install. A package nobody installed is checked loosely rather than red for its dependencies' types; on a re-measure of 122 pull requests this removed 80 false errors on one and turned a pnpm monorepo green ([#355](https://github.com/Hankaws/aperture/pull/355)).
 

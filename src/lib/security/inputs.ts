@@ -14,15 +14,12 @@ import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "..
 import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
 import { CHAT_ID } from "../bot/my-bot.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
+import { isRecord } from "../guards.ts";
 import type { AgentInput } from "../agent/types.ts";
 import type { GithubChange } from "../github/roundtrip.ts";
 import type { GithubReviewComment } from "../github/review.ts";
 import type { Spot } from "../workspace/lessons.ts";
 import type { PlanEntry, ProposedEdit } from "../workspace/types.ts";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A list of objects the handler normalises itself. */
 function objects<T>() {

@@ -13,7 +13,7 @@
 import { jsParserFor } from "../parser/lezer.ts";
 import { isScriptPath, stripJsonc } from "./syntax-check.ts";
 import { pnpmReach, yarnReach, type Reach } from "./lockfiles.ts";
-import { builtOutput, gitignoredBy } from "./made-files.ts";
+import { builtOutput, gitignoredImport } from "./made-files.ts";
 
 const MAX_PARSE_CHARS = 400_000;
 
@@ -385,7 +385,8 @@ function isBare(spec: string): boolean {
 export type Resolution =
   | { kind: "file"; path: string }
   | { kind: "external"; pkg: string }
-  | { kind: "missing" }
+  /** Not there: `path` is the project path it was looked for at, as a relative import or an alias names it. */
+  | { kind: "missing"; path: string }
   | { kind: "unknown" };
 
 export function resolveSpecifier(
@@ -402,13 +403,13 @@ export function resolveSpecifier(
     if (escapesRoot(dirOf(fromPath), spec)) return { kind: "unknown" };
     const target = joinPath(dirOf(fromPath), spec);
     const hit = resolveInWorkspace(target, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing" };
+    return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing", path: target };
   }
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (!spec.startsWith(prefix)) continue;
     const where = `${target}${spec.slice(prefix.length)}`;
     const hit = resolveInWorkspace(where, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(where) ? { kind: "unknown" } : { kind: "missing" };
+    return hit ? { kind: "file", path: hit } : builtOutput(where) ? { kind: "unknown" } : { kind: "missing", path: where };
   }
   // `baseUrl`: `lib/x` or `const/abis/A.json` is a project file before it is a package.
   const based = isBare(spec) ? underBaseUrl(fromPath, spec, files) : null;
@@ -590,8 +591,8 @@ export function importIssues(
     if (ref.guarded) continue;
     const resolved = resolveSpecifier(path, ref.spec, files);
     if (resolved.kind === "missing") {
-      const spec = ref.spec.split("?")[0]!;
-      const entry = spec.startsWith(".") ? gitignoredBy(joinPath(dirOf(path), spec), files) : null;
+      // A relative import, or an alias to a project path (`#/i18n/declaration` for `src/*`).
+      const entry = gitignoredImport(resolved.path, files);
       issues.push(
         entry
           ? `${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which is not in the repository: .gitignore leaves out "${entry}", so something must make it first (a build or a setup step)`

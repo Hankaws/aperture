@@ -68,3 +68,25 @@ export function gitignoredBy(path: string, files: Record<string, string>): strin
   }
   return null;
 }
+
+/**
+ * The `.gitignore` entry that leaves out what an import names, as written without its extension:
+ * `src/i18n/declaration` is left out by `src/i18n/declaration.ts`. Null when none does.
+ */
+export function gitignoredImport(target: string, files: Record<string, string>): string | null {
+  for (const ending of [
+    "",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".json",
+    "/index.ts",
+    "/index.js",
+  ]) {
+    const entry = gitignoredBy(`${target}${ending}`, files);
+    if (entry) return entry;
+  }
+  return null;
+}

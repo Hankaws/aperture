@@ -13,7 +13,7 @@
  */
 import type ts from "typescript";
 import { parseErrorLines } from "./ts-parse.ts";
-import { builtOutput, gitignoredBy } from "./made-files.ts";
+import { builtOutput, gitignoredImport } from "./made-files.ts";
 
 type Ts = typeof ts;
 
@@ -575,9 +575,7 @@ function unbuiltImports(
         else parts.push(part);
       }
       const target = parts.join("/");
-      const entry = [target, `${target}.ts`, `${target}.js`, `${target}/index.ts`]
-        .map((candidate) => gitignoredBy(candidate, files))
-        .find((hit) => hit !== null);
+      const entry = gitignoredImport(target, files);
       const why = entry
         ? `.gitignore leaves out "${entry}"`
         : builtOutput(target)

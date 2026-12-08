@@ -182,7 +182,7 @@ export function isUntypedIssue(issue: string): boolean {
 }
 
 /**
- * An import of a file the project's `.gitignore` leaves out (module-graph's `gitignoredBy`): a
+ * An import of a file the project's `.gitignore` leaves out (made-files' `gitignoredImport`): a
  * build or a setup step makes it, so a fresh checkout not having it proves nothing. Worth a look,
  * not red.
  */

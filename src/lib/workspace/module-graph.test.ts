@@ -72,7 +72,7 @@ test("relative specifiers resolve through extensions and index files", () => {
     kind: "file",
     path: "src/c.json",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), { kind: "missing", path: "src/nope" });
 });
 
 test("tsconfig path aliases resolve into the workspace", () => {
@@ -85,7 +85,7 @@ test("tsconfig path aliases resolve into the workspace", () => {
     kind: "file",
     path: "src/lib/t.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), { kind: "missing", path: "src/lib/gone" });
 });
 
 test("builtins and bare packages are classified, not resolved", () => {
@@ -419,7 +419,7 @@ test("a package checked on its own: packages declared above it and imports that 
   assert.deepEqual(importIssues("src/x.ts", files, ["vitest"]), []);
   assert.deepEqual(resolveSpecifier("src/x.ts", "../../locations", files), { kind: "unknown" });
   // Climbing inside the project is still resolved.
-  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), { kind: "missing", path: "locations" });
 });
 
 test("an export list with inline type names still lists every name", () => {
@@ -455,7 +455,7 @@ test("tsconfig `paths` are relative to its `baseUrl`, and `x.js` is the source `
     kind: "file",
     path: "src/utils/header-value.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), { kind: "missing", path: "src/utils/gone.js" });
 });
 
 test("a package's own tsconfig resolves its imports, `baseUrl` folders before packages", () => {
@@ -498,7 +498,7 @@ test("a missing file in a build's output folder is not called missing", () => {
   const files = { "src/print.ts": 'import init from "../dist/deckpress_core_wasm.js";\nexport const go = init;\n' };
   assert.deepEqual(resolveSpecifier("src/print.ts", "../dist/deckpress_core_wasm.js", files), { kind: "unknown" });
   assert.deepEqual(importIssues("src/print.ts", files), []);
-  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), { kind: "missing", path: "src/nowhere.js" });
   // JesusFilm/core#10664: Prisma writes `__generated__/client/` at build time.
   assert.deepEqual(
     resolveSpecifier("libs/media/src/__generated__/pothos-types.ts", "./client/client.js", {}),

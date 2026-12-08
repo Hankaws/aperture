@@ -1005,6 +1005,38 @@ test("a test runner's typed globals are the project's own, not Agent Check's unt
   assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
 });
 
+test("an alias to a file the .gitignore leaves out is amber too, matched with the extension the import leaves off", () => {
+  // OpenHands: `#/*` is `./src/*`, and `make build` writes src/i18n/declaration.ts, which the
+  // .gitignore names with its extension.
+  const base = {
+    ".gitignore": "node_modules/\nsrc/i18n/declaration.ts\n",
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, paths: { "#/*": ["./src/*"] } },
+      include: ["src"],
+    }),
+    "src/pins.ts": "export const pins = 1;\n",
+  };
+  const imports = (code: string) =>
+    check(options(repo(base, { "src/pins.ts": code }))).rows.find((row) => row.id === "imports")!;
+  const made = imports(
+    'import { I18nKey } from "#/i18n/declaration";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(made.status, "warn", made.detail);
+  assert.match(
+    made.detail,
+    /src\/pins\.ts: imports "#\/i18n\/declaration" at line 1, which is not in the repository: \.gitignore leaves out "src\/i18n\/declaration\.ts"/,
+  );
+  const typo = imports(
+    'import { I18nKey } from "#/i18n/declaraton";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /imports "#\/i18n\/declaraton" at line 1, which does not exist in the project$/,
+  );
+});
+
 test("an import of a file the .gitignore leaves out is amber, as a build makes it; any other missing file stays red", () => {
   // vibeweb: the Cloudflare worker imports ./.open-next/worker.js, which OpenNext's build makes and
   // .gitignore leaves out. A fresh checkout never has it, so its absence is no mistake.

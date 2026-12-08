@@ -625,6 +625,44 @@ test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV_
   assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
 });
 
+test("a value typed unknown only because its package is not installed is amber; other unknown errors stay red", () => {
+  // birdgo: React not installed, so useState is any and Object.values of what it gives is unknown[].
+  // With React's types the line is right, so it is worth a look, naming the package.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "t", private: true, dependencies: { react: "18.2.0" } }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022" },
+      include: ["src"],
+    }),
+    "src/fled.ts": "export const fled = 0;\n",
+  };
+  const types = (code: string) =>
+    check(options(repo(base, { "src/fled.ts": code }))).rows.find((row) => row.id === "types")!;
+  const fromReact = [
+    'import { useState } from "react";',
+    "export function useFled(now: number) {",
+    "  const [fled, setFled] = useState<Record<string, number>>({});",
+    "  const next = Math.min(...Object.values(fled).filter((until) => until > now));",
+    "  setFled((current) => Object.fromEntries(Object.entries(current).filter(([, until]) => until > now)));",
+    "  return next;",
+    "}",
+    "",
+  ].join("\n");
+  const amber = types(fromReact);
+  assert.equal(amber.status, "warn", amber.detail);
+  assert.match(
+    amber.detail,
+    /^Typed unknown only because a package is not installed, worth a look: src\/fled\.ts: TS2345 at line 4: .*\(through "react", which is not installed\)/,
+  );
+  // The same file, with an unknown that comes from its own code: red, as before.
+  const own = types(
+    `${fromReact}export function message(): string {\n  try {\n    return "";\n  } catch (e) {\n    return e.message;\n  }\n}\n`,
+  );
+  assert.equal(own.status, "fail");
+  assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

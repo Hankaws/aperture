@@ -1,6 +1,6 @@
 {
   "name": "aperture-agent-check",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Open-source, deterministic checks for AI agents' pull requests.",
   "license": "MIT",
   "author": "Hankaws",

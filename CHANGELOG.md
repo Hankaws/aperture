@@ -7,7 +7,7 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-## 0.48.1 - 2026-12-07
+## 0.48.1 - 2026-12-08
 
 ### Fixed
 

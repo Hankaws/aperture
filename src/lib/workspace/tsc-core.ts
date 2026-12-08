@@ -13,6 +13,7 @@
  */
 import type ts from "typescript";
 import { parseErrorLines } from "./ts-parse.ts";
+import { builtOutput, gitignoredBy } from "./made-files.ts";
 
 type Ts = typeof ts;
 
@@ -435,6 +436,12 @@ export function checkProject(
   const ungenerated = installed
     ? ungeneratedPackages(ts, program, roots.map((path) => `/${path}`), options, host)
     : new Set<string>();
+  const unbuiltByFile = unbuiltImports(ts, program, roots, options, host, files);
+  const isUnbuilt = (fileName: string, spec: string) => unbuiltByFile.get(fileName)?.has(spec) ?? false;
+  const unbuiltWhy = (spec: string) => {
+    for (const imports of unbuiltByFile.values()) if (imports.has(spec)) return imports.get(spec)!;
+    return null;
+  };
   for (const path of paths) {
     const file = program.getSourceFile(`/${path}`);
     if (!file) continue;
@@ -442,6 +449,7 @@ export function checkProject(
     const found = [...syntactic, ...program.getSemanticDiagnostics(file)];
     const rows: TscDiagnostic[] = [];
     const missing = missingPackages(ts, found);
+    const unbuilt = unbuiltByFile.get(`/${path}`) ?? new Map<string, string>();
     const untyped = new Set([...missing, ...ungenerated]);
     for (const diagnostic of found) {
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, " ");
@@ -449,20 +457,26 @@ export function checkProject(
       const line = diagnostic.start === undefined ? 1 : file.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
       const syntax = syntactic.includes(diagnostic as ts.DiagnosticWithLocation) ? { syntax: true as const } : {};
       const named = noExportOf(message);
+      const unfound = cannotFind(diagnostic.code, message);
       const through =
         named !== null && ungenerated.has(named)
           ? named
-          : untyped.size > 0 && isAboutUntyped(diagnostic.code, message) && diagnostic.start !== undefined
-            ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, untyped)
-            : null;
-      rows.push({
-        line,
-        code: diagnostic.code,
-        message:
-          message.slice(0, 300) +
-          (through ? (ungenerated.has(through) ? ungeneratedNote(through) : untypedNote(through)) : ""),
-        ...syntax,
-      });
+          : unfound !== null && unbuilt.has(unfound)
+            ? unfound
+            : (untyped.size > 0 || unbuiltByFile.size > 0) &&
+                isAboutUntyped(diagnostic.code, message) &&
+                diagnostic.start !== undefined
+              ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, untyped, isUnbuilt)
+              : null;
+      const why = through && !untyped.has(through) ? (unbuilt.get(through) ?? unbuiltWhy(through)) : null;
+      const note = !through
+        ? ""
+        : why
+          ? unbuiltNote(through, why)
+          : ungenerated.has(through)
+            ? ungeneratedNote(through)
+            : untypedNote(through);
+      rows.push({ line, code: diagnostic.code, message: message.slice(0, 300) + note, ...syntax });
     }
     diagnostics[path] = rows;
   }
@@ -524,6 +538,64 @@ function ungeneratedPackages(
   return names;
 }
 
+/** The module a "cannot find module" error names, or null for any other error. */
+function cannotFind(code: number, message: string): string | null {
+  return code === 2307 || code === 2792 ? (/module '([^']+)'/.exec(message)?.[1] ?? null) : null;
+}
+
+/**
+ * For each project file, the files it imports that are not there and that a build or a setup step
+ * makes: what a `.gitignore` leaves out (Prisma 7's `src/generated/prisma`), or what is in a build's
+ * or a code generator's output folder. Imports does not count them red (module-graph), so Types does
+ * not either: each is a look, with why, and so is every value taken from one, in any file
+ * (`prisma`, made in db.ts from the generated client). Keyed by file name, then the import as written.
+ */
+function unbuiltImports(
+  ts: Ts,
+  program: ts.Program,
+  roots: string[],
+  options: ts.CompilerOptions,
+  host: ts.CompilerHost,
+  files: Record<string, string>,
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  for (const path of roots) {
+    const file = program.getSourceFile(`/${path}`);
+    if (!file) continue;
+    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    for (const statement of file.statements) {
+      if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
+      const spec = statement.moduleSpecifier;
+      if (!spec || !ts.isStringLiteral(spec) || !spec.text.startsWith(".") || climbsOut(path, spec.text)) continue;
+      if (ts.resolveModuleName(spec.text, file.fileName, options, host).resolvedModule) continue;
+      const parts: string[] = [];
+      for (const part of `${dir}/${spec.text}`.split("/")) {
+        if (part === "" || part === ".") continue;
+        if (part === "..") parts.pop();
+        else parts.push(part);
+      }
+      const target = parts.join("/");
+      const entry = [target, `${target}.ts`, `${target}.js`, `${target}/index.ts`]
+        .map((candidate) => gitignoredBy(candidate, files))
+        .find((hit) => hit !== null);
+      const why = entry
+        ? `.gitignore leaves out "${entry}"`
+        : builtOutput(target)
+          ? "it is in a folder a build or a code generator makes"
+          : null;
+      if (!why) continue;
+      if (!out.has(file.fileName)) out.set(file.fileName, new Map());
+      out.get(file.fileName)!.set(spec.text, why);
+    }
+  }
+  return out;
+}
+
+/** Added to an error from such a file; `isUntypedIssue` (checks.ts) reads it. */
+function unbuiltNote(spec: string, why: string): string {
+  return ` (through "${spec}", which a build or a setup step makes: ${why})`;
+}
+
 /** The module a "has no exported member" error names, or null for any other error. */
 function noExportOf(message: string): string | null {
   return /^Module '"([^"]+)"' has no exported member/.exec(message)?.[1] ?? null;
@@ -562,6 +634,8 @@ function untypedSource(
   file: ts.SourceFile,
   start: number,
   missing: Set<string>,
+  /** Whether an import, as written in a file, is of a missing file a build makes. */
+  unbuilt: (fileName: string, spec: string) => boolean = () => false,
 ): string | null {
   let node: ts.Node = file;
   for (;;) {
@@ -607,7 +681,7 @@ function untypedSource(
       while (at && !ts.isImportDeclaration(at) && !ts.isVariableDeclaration(at) && !ts.isStatement(at)) at = at.parent;
       if (at && ts.isImportDeclaration(at) && ts.isStringLiteral(at.moduleSpecifier)) {
         const name = at.moduleSpecifier.text;
-        if (missing.has(name)) return name;
+        if (missing.has(name) || unbuilt(at.getSourceFile().fileName, name)) return name;
         // A deep import of one: "react-native/Libraries/…".
         for (const pkg of missing) if (name.startsWith(`${pkg}/`)) return pkg;
       } else if (at && ts.isVariableDeclaration(at) && depth < 3) {

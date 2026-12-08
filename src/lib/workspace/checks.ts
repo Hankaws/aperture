@@ -165,9 +165,20 @@ export function isUnusedIssue(issue: string): boolean {
  */
 const UNTYPED = / \(through "[^"]+", which is not installed\)$/;
 const UNGENERATED = / \(through "[^"]+", whose generated types are not there: [^)]*\)$/;
+/** A file a build or a setup step makes, imported and not there (`src/generated/prisma`). */
+const UNBUILT = / \(through "[^"]+", which a build or a setup step makes: [^)]*\)$/;
+
+/** Why an untyped issue is untyped, as the amber row opens with it. */
+function untypedBecause(detail: string): string {
+  if (/ \(through "[^"]+", whose generated types are not there: /.test(detail))
+    return "Untyped only because a package's generated types are not there";
+  if (/ \(through "[^"]+", which a build or a setup step makes: /.test(detail))
+    return "Untyped only because a file a build makes is not there";
+  return "Untyped only because a package is not installed";
+}
 
 export function isUntypedIssue(issue: string): boolean {
-  return UNTYPED.test(issue) || UNGENERATED.test(issue);
+  return UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue);
 }
 
 /**
@@ -243,7 +254,7 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
       id: "types",
       label: "Types",
       status: "warn",
-      detail: `${/ \(through "[^"]+", whose generated types are not there: /.test(first.detail) ? "Untyped only because a package's generated types are not there" : "Untyped only because a package is not installed"}, worth a look: ${first.detail}`,
+      detail: `${untypedBecause(first.detail)}, worth a look: ${first.detail}`,
       path: first.path,
     };
   }

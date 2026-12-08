@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.2 - 2026-12-08
+
 ### Fixed
 
 - **An undeclared import that runs only through another package says so.** birdgo's app imports `@expo/vector-icons` without listing it in `package.json`; on Expo 51 to 54, `expo` depends on it, so `npm ci` installs it and the app runs, which made the red Imports row look wrong. It stays red, since Expo 58 dropped the icons and a stricter install leaves such a package out, but when the project's npm lockfile installs the package where the import looks because a declared package depends on it, the finding now says so and what to do: `It runs only because "expo" depends on it, so add it to package.json`. pnpm and Yarn lockfiles are not read yet ([#364](https://github.com/Hankaws/aperture/pull/364)).

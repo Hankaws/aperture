@@ -119,9 +119,45 @@ export type ProofResults = {
  */
 export const GONE: Readonly<Record<string, string>> = {
   "eric2umeh/frontbill#394": "2026-12-03",
+  "Sweily-fr/NewbiV2#1686": "2026-12-08",
 };
 
 /** Where a pull request on /proof links to, or null when its page has gone. */
 export function prHref(slug: string, url: string): string | null {
   return Object.hasOwn(GONE, slug) ? null : url;
 }
+
+/**
+ * The static checks run again on the same pull requests with a later release, published beside the
+ * measurement above. Tests are not run here, so its numbers are not the measurement's and are shown apart.
+ */
+export type ProofRecheck = {
+  measuredOn: string;
+  measuredZone: string;
+  apertureSha: string;
+  apertureVersion: string;
+  agentCheckRelease: string;
+  counts: {
+    dataset: number;
+    ran: number;
+    checked: number;
+    red: number;
+    clear: number;
+    clearWithLook: number;
+    notChecked: number;
+    tooLarge: number;
+    nothingToCheck: number;
+    couldntRun: number;
+  };
+  /** Each red, with the check that was red and a reading of it: right, or caused by how this was measured. */
+  reds: {
+    slug: string;
+    url: string;
+    check: string;
+    reading: "right" | "measurement";
+    note: string;
+  }[];
+  /** False reds an earlier reading found, fixed before this run. */
+  fixed: { slug: string; url: string; note: string }[];
+  couldntRun: { slug: string; url: string; reason: string }[];
+};

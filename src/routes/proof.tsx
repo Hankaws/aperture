@@ -3,7 +3,8 @@ import { pageHead } from "@/lib/page-head";
 import { PageFrame } from "@/components/app/app-shell";
 import { cn } from "@/lib/utils";
 import data from "@/lib/proof/results.json";
-import { prHref, type ProofResults } from "@/lib/proof/results";
+import recheckData from "@/lib/proof/recheck.json";
+import { prHref, type ProofRecheck, type ProofResults } from "@/lib/proof/results";
 
 export const Route = createFileRoute("/proof")({
   head: () => pageHead("proof"),
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/proof")({
 });
 
 const results = data as ProofResults;
+const recheck = recheckData as ProofRecheck;
 const s = results.counts;
 const h = results.headlines;
 const CSV_PATH = "docs/proof-action/dataset.csv";
@@ -36,6 +38,75 @@ function PrLink({ slug, url, className }: { slug: string; url: string; className
     <a href={href} className={cn("font-mono text-fg underline underline-offset-2", className)}>
       {slug}
     </a>
+  );
+}
+
+/** How many could not run for each reason, as "12 because …, 2 because …". */
+function reasonCounts(rows: ProofRecheck["couldntRun"]): string {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.reason, (counts.get(row.reason) ?? 0) + 1);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, n]) => `${n} because ${reason}`)
+    .join(", ");
+}
+
+function Recheck() {
+  const c = recheck.counts;
+  const right = recheck.reds.filter((row) => row.reading === "right");
+  return (
+    <section className="mt-12 rounded-xl border border-border bg-surface p-5">
+      <h2 className="text-lg font-medium tracking-tight">
+        Re-checked with v{recheck.apertureVersion}
+      </h2>
+      <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
+        On {recheck.measuredOn} ({recheck.measuredZone}), the same {c.dataset} pull requests were
+        checked again with Aperture{" "}
+        <a
+          href={`https://github.com/Hankaws/aperture/commit/${recheck.apertureSha}`}
+          className="font-mono text-fg underline underline-offset-2"
+        >
+          {recheck.apertureSha.slice(0, 7)}
+        </a>{" "}
+        (v{recheck.apertureVersion}, Agent Check {recheck.agentCheckRelease}). Only the checks that
+        read the code ran: parse, imports, types, safety, and the rule against removing tests. Tests
+        did not run, so these numbers are not the ones above and do not add to them.
+      </p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <Stat value={`${c.red} of ${c.checked}`} label="pull requests checked that were red" />
+        <Stat value={`${right.length} of ${c.red}`} label="of those reds that were right" />
+        <Stat
+          value={String(recheck.fixed.length)}
+          label="false reds an earlier reading found, fixed before this run"
+        />
+      </div>
+      <p className="mt-5 text-sm leading-relaxed text-pretty text-muted">
+        {c.ran} ran. {c.checked} were checked: {c.red} red, {c.clear} clear ({c.clearWithLook} of
+        them with something to look at). {c.tooLarge} were over the read limit, and{" "}
+        {c.nothingToCheck} changed only binary or oversized files. {c.couldntRun} could not be run
+        by this measurement: {reasonCounts(recheck.couldntRun)}.
+      </p>
+      <h3 className="mt-6 text-base font-medium tracking-tight">Every red, read</h3>
+      <ul className="mt-3 space-y-3 text-sm leading-relaxed text-pretty text-muted">
+        {recheck.reds.map((row) => (
+          <li key={row.slug}>
+            <PrLink slug={row.slug} url={row.url} />{" "}
+            <span className={row.reading === "right" ? "text-subtle" : "text-warn"}>
+              ({row.reading === "right" ? "right" : "from how this was measured"})
+            </span>
+            . {row.note}
+          </li>
+        ))}
+      </ul>
+      <h3 className="mt-6 text-base font-medium tracking-tight">Fixed before this run</h3>
+      <ul className="mt-3 space-y-3 text-sm leading-relaxed text-pretty text-muted">
+        {recheck.fixed.map((row) => (
+          <li key={row.slug}>
+            <PrLink slug={row.slug} url={row.url} />. {row.note}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -89,6 +160,8 @@ function ProofPage() {
           /check for any of the {s.dataset}. The Action ran types on {s.typesRan} of the{" "}
           {s.fullyChecked} it fully checked, and tests on {s.testsRan}.
         </p>
+
+        <Recheck />
 
         <h2 className="mt-12 text-lg font-medium tracking-tight">The set</h2>
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-pretty text-muted">

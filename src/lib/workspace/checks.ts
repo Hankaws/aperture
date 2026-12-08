@@ -160,12 +160,14 @@ export function isUnusedIssue(issue: string): boolean {
  * An error about a value typed `unknown` that tsc-core traced to a package not installed: without
  * its types every value it gives is `any`, and TypeScript turns some of those into `unknown`
  * (`Object.values(anyValue)` is `unknown[]`). With the package's types the line can be right, so
- * it is worth a look, not red. Ends with the note tsc-core adds.
+ * it is worth a look, not red. Ends with the note tsc-core adds. A package installed whose
+ * generated types are not there yet (a Prisma client before `prisma generate`) is the same.
  */
 const UNTYPED = / \(through "[^"]+", which is not installed\)$/;
+const UNGENERATED = / \(through "[^"]+", whose generated types are not there: [^)]*\)$/;
 
 export function isUntypedIssue(issue: string): boolean {
-  return UNTYPED.test(issue);
+  return UNTYPED.test(issue) || UNGENERATED.test(issue);
 }
 
 /**
@@ -241,7 +243,7 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
       id: "types",
       label: "Types",
       status: "warn",
-      detail: `Typed unknown only because a package is not installed, worth a look: ${first.detail}`,
+      detail: `${/ \(through "[^"]+", whose generated types are not there: /.test(first.detail) ? "Untyped only because a package's generated types are not there" : "Untyped only because a package is not installed"}, worth a look: ${first.detail}`,
       path: first.path,
     };
   }

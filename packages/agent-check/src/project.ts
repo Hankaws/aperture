@@ -42,9 +42,15 @@ export type Project = {
   outsidePackages: string[];
 };
 
+/**
+ * Read though not code: `.gitignore`, as an import of a file it leaves out is made by a build, not
+ * missing; pnpm's and Yarn's lockfiles and settings, which say whether an undeclared import runs.
+ */
+const READ_TOO =
+  /(^|\/)(\.gitignore|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|yarn\.lock|\.yarnrc\.yml)$/;
+
 export function isRelevant(path: string): boolean {
-  // `.gitignore` too: an import of a file it leaves out is made by a build, not missing.
-  return (RELEVANT.test(path) || /(^|\/)\.gitignore$/.test(path)) && !SKIPPED_DIR.test(path);
+  return (RELEVANT.test(path) || READ_TOO.test(path)) && !SKIPPED_DIR.test(path);
 }
 
 /** Text, judged the way git does: no NUL byte near the start. */

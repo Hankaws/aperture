@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GONE, prHref, type ProofResults } from "./results.ts";
+import { GONE, prHref, type ProofRecheck, type ProofResults } from "./results.ts";
 
 const results = JSON.parse(
   readFileSync(new URL("./results.json", import.meta.url), "utf8"),
@@ -75,4 +75,35 @@ test("a pull request whose page has gone keeps its row and loses only its link",
   const live = results.prs.find((row) => !Object.hasOwn(GONE, row.slug));
   assert.ok(live);
   assert.equal(prHref(live.slug, live.url), live.url);
+});
+
+const recheck = JSON.parse(
+  readFileSync(new URL("./recheck.json", import.meta.url), "utf8"),
+) as ProofRecheck;
+
+test("the re-check's counts add up, and every red has a reading", () => {
+  const c = recheck.counts;
+  assert.equal(c.dataset, results.prs.length);
+  assert.equal(c.ran + c.couldntRun, c.dataset);
+  assert.equal(c.checked + c.notChecked, c.ran);
+  assert.equal(c.tooLarge + c.nothingToCheck, c.notChecked);
+  assert.equal(c.red + c.clear, c.checked);
+  assert.ok(c.clearWithLook <= c.clear);
+  assert.equal(recheck.reds.length, c.red);
+  assert.equal(recheck.couldntRun.length, c.couldntRun);
+  const slugs = new Set(results.prs.map((row) => row.slug));
+  for (const row of [...recheck.reds, ...recheck.fixed, ...recheck.couldntRun]) {
+    assert.ok(slugs.has(row.slug), `${row.slug} is not a row on /proof`);
+    assert.ok(row.url.includes(row.slug.replace("#", "/pull/")), row.slug);
+  }
+  for (const row of [...recheck.reds, ...recheck.fixed]) {
+    assert.ok(row.note.endsWith("."), row.slug);
+    assert.ok(row.note.length > 40, row.slug);
+  }
+  for (const row of recheck.reds)
+    assert.ok(["right", "measurement"].includes(row.reading), row.slug);
+  // A pull request that was fixed is not still red.
+  for (const row of recheck.fixed)
+    assert.ok(!recheck.reds.some((red) => red.slug === row.slug), row.slug);
+  assert.match(recheck.apertureSha, /^[0-9a-f]{40}$/);
 });

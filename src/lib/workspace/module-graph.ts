@@ -12,6 +12,7 @@
  */
 import { jsParserFor } from "../parser/lezer.ts";
 import { isScriptPath, stripJsonc } from "./syntax-check.ts";
+import { pnpmReach, yarnReach, type Reach } from "./lockfiles.ts";
 
 const MAX_PARSE_CHARS = 400_000;
 
@@ -558,46 +559,66 @@ function readLock(text: string): NpmLock | null {
 }
 
 /**
- * The declared package that installs `pkg` for `fromPath`, by the npm lockfile nearest above it
- * (`package-lock.json` or `npm-shrinkwrap.json`, lockfile version 2 or 3): `pkg` is installed where
- * the import finds it, and a package the project declares depends on it. Expo 51 to 54 depend on
- * `@expo/vector-icons`, so an app on them that imports it without declaring it runs, until a
- * release drops it (Expo 58 did) or a stricter install (pnpm) leaves it out. The import is still
- * red; this only says why it runs today and what to do. Null when no lockfile shows that.
+ * The declared package that installs `pkg` for `fromPath`, and whether the import finds it, by the
+ * lockfile nearest above it. npm (`package-lock.json` or `npm-shrinkwrap.json`, lockfile version 2
+ * or 3): `pkg` is installed where the import looks, and a package the project declares depends on
+ * it. Expo 51 to 54 depend on `@expo/vector-icons`, so an app on them that imports it without
+ * declaring it runs, until a release drops it (Expo 58 did). pnpm and Yarn: see `lockfiles.ts`;
+ * by default they keep it to its dependents, so the import fails. The import is red either way;
+ * this only says why. Null when no lockfile shows that.
  */
 function installedThrough(
   pkg: string,
   fromPath: string,
   files: Record<string, string>,
   declared: Set<string>,
-): string | null {
+): Reach | null {
   let dir = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/")) : "";
   for (;;) {
     const at = (name: string) => files[dir ? `${dir}/${name}` : name];
     const text = at("package-lock.json") ?? at("npm-shrinkwrap.json");
     if (text !== undefined) {
-      const entries = readLock(text)?.packages;
-      if (!entries) return null;
-      // Where the import looks: node_modules in the file's folder and each one above, up to the lockfile's.
-      const rel = fromPath.slice(dir ? dir.length + 1 : 0);
-      const folders = [""];
-      for (const part of rel.split("/").slice(0, -1)) {
-        const last = folders.at(-1)!;
-        folders.push(last ? `${last}/${part}` : part);
-      }
-      const where = (name: string) => folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
-      if (!where(pkg).some((key) => entries[key] !== undefined)) return null;
-      for (const name of declared) {
-        for (const key of where(name)) {
-          const entry = entries[key];
-          if (entry?.dependencies?.[pkg] ?? entry?.optionalDependencies?.[pkg] ?? entry?.peerDependencies?.[pkg]) return name;
-        }
-      }
-      return null;
+      const through = npmThrough(text, pkg, fromPath, dir, declared);
+      return through ? { kind: "runs", through, manager: "npm" } : null;
     }
+    const pnpm = at("pnpm-lock.yaml");
+    if (pnpm !== undefined) return pnpm ? pnpmReach(pnpm, pkg, declared, at(".npmrc") ?? "", at("pnpm-workspace.yaml") ?? "") : null;
+    const yarn = at("yarn.lock");
+    if (yarn !== undefined) return yarn ? yarnReach(yarn, pkg, declared, at(".yarnrc.yml") ?? "") : null;
     if (!dir) return null;
     dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
   }
+}
+
+/** The declared package that installs `pkg` where `fromPath` imports it from, by an npm lockfile in `dir`. */
+function npmThrough(text: string, pkg: string, fromPath: string, dir: string, declared: Set<string>): string | null {
+  const entries = readLock(text)?.packages;
+  if (!entries) return null;
+  // Where the import looks: node_modules in the file's folder and each one above, up to the lockfile's.
+  const rel = fromPath.slice(dir ? dir.length + 1 : 0);
+  const folders = [""];
+  for (const part of rel.split("/").slice(0, -1)) {
+    const last = folders.at(-1)!;
+    folders.push(last ? `${last}/${part}` : part);
+  }
+  const where = (name: string) => folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
+  if (!where(pkg).some((key) => entries[key] !== undefined)) return null;
+  for (const name of declared) {
+    for (const key of where(name)) {
+      const entry = entries[key];
+      if (entry?.dependencies?.[pkg] ?? entry?.optionalDependencies?.[pkg] ?? entry?.peerDependencies?.[pkg]) return name;
+    }
+  }
+  return null;
+}
+
+/** What an undeclared import's finding adds about why it runs, or why it does not. */
+function reachNote(reach: Reach | null): string {
+  if (!reach) return "";
+  if (reach.kind === "runs") return `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
+  return reach.manager === "pnpm"
+    ? `. "${reach.through}" depends on it, but pnpm installs it only for "${reach.through}", so this import cannot find it: add it to package.json`
+    : `. "${reach.through}" depends on it, but Yarn lets only "${reach.through}" reach it, so this import cannot find it: add it to package.json`;
 }
 
 /** A package counts as declared through its types too: `vscode` comes with `@types/vscode`, `@a/b` with `@types/a__b`. */
@@ -639,10 +660,9 @@ export function importIssues(
     }
     if (resolved.kind === "external") {
       if (packages && !isDeclared(resolved.pkg, packages)) {
-        const through = installedThrough(resolved.pkg, path, files, packages);
         issues.push(
           `${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json` +
-            (through ? `. It runs only because "${through}" depends on it, so add it to package.json` : ""),
+            reachNote(installedThrough(resolved.pkg, path, files, packages)),
         );
       }
       continue;

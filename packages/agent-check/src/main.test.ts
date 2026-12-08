@@ -846,6 +846,69 @@ test("an import the lockfile installs only through a declared package stays red,
   }
 });
 
+test("with pnpm, the same import says pnpm keeps it to expo, unless .npmrc hoists everything", () => {
+  const lock = [
+    "lockfileVersion: '9.0'",
+    "",
+    "importers:",
+    "",
+    "  .:",
+    "    dependencies:",
+    "      expo:",
+    "        specifier: ~51.0.28",
+    "        version: 51.0.39",
+    "",
+    "packages:",
+    "",
+    "  '@expo/vector-icons@14.0.4':",
+    "    resolution: {integrity: sha512-x}",
+    "",
+    "  expo@51.0.39:",
+    "    resolution: {integrity: sha512-y}",
+    "",
+    "snapshots:",
+    "",
+    "  '@expo/vector-icons@14.0.4': {}",
+    "",
+    "  expo@51.0.39:",
+    "    dependencies:",
+    "      '@expo/vector-icons': 14.0.4",
+    "",
+  ].join("\n");
+  const base = (more: Record<string, string>) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "app",
+      private: true,
+      dependencies: { expo: "~51.0.28" },
+    }),
+    "pnpm-lock.yaml": lock,
+    "App.js": "export const app = 1;\n",
+    ...more,
+  });
+  const imports = (more: Record<string, string>) =>
+    check(
+      options(
+        repo(base(more), {
+          "App.js":
+            'import Ionicons from "@expo/vector-icons/Ionicons";\nexport const app = Ionicons;\n',
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const strict = imports({});
+  assert.equal(strict.status, "fail");
+  assert.equal(
+    strict.detail,
+    'App.js: imports "@expo/vector-icons" at line 1, which is not in package.json. "expo" depends on it, but pnpm installs it only for "expo", so this import cannot find it: add it to package.json',
+  );
+  const hoisted = imports({ ".npmrc": "node-linker=hoisted\n" });
+  assert.equal(hoisted.status, "fail");
+  assert.match(
+    hoisted.detail,
+    /It runs only because "expo" depends on it, so add it to package\.json$/,
+  );
+});
+
 test("a test runner's typed globals are the project's own, not Agent Check's untyped stand-ins", () => {
   // mystme: tsconfig loads vitest/globals, which types `vi`. Agent Check's shim also declared
   // `vi: any`, its `any` won, and `vi.fn<T>()` was "untyped function calls may not accept type arguments".

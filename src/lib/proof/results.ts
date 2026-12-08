@@ -149,12 +149,15 @@ export type ProofRecheck = {
     nothingToCheck: number;
     couldntRun: number;
   };
-  /** Each red, with the check that was red and a reading of it: right, or caused by how this was measured. */
+  /**
+   * Each red, with the check that was red and a reading of it: right, wrong (a false red, and what
+   * fixes it), or caused by how this was measured.
+   */
   reds: {
     slug: string;
     url: string;
     check: string;
-    reading: "right" | "measurement";
+    reading: "right" | "wrong" | "measurement";
     note: string;
   }[];
   /** False reds an earlier reading found, fixed before this run. */

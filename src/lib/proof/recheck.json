@@ -1,20 +1,20 @@
 {
   "measuredOn": "2026-12-08",
   "measuredZone": "UTC",
-  "apertureSha": "1cbc2d48558eabefd3855039aa05f3846cd6f57c",
-  "apertureVersion": "0.48.3",
-  "agentCheckRelease": "v1.21",
+  "apertureSha": "0e82fcb8de4ac98bf5bc5cf3b14c57cec8e6ceb2",
+  "apertureVersion": "0.48.4",
+  "agentCheckRelease": "v1.22",
   "counts": {
     "dataset": 137,
-    "ran": 122,
-    "checked": 115,
-    "red": 13,
-    "clear": 102,
-    "clearWithLook": 38,
-    "notChecked": 7,
-    "tooLarge": 3,
+    "ran": 129,
+    "checked": 117,
+    "red": 12,
+    "clear": 105,
+    "clearWithLook": 41,
+    "notChecked": 12,
+    "tooLarge": 8,
     "nothingToCheck": 4,
-    "couldntRun": 15
+    "couldntRun": 8
   },
   "reds": [
     {
@@ -60,13 +60,6 @@
       "note": "Types: it imports names the module does not export, and the change removes 6 tests."
     },
     {
-      "slug": "Indigo-Digital/bynder-shopify-integration#36",
-      "url": "https://github.com/Indigo-Digital/bynder-shopify-integration/pull/36",
-      "check": "types",
-      "reading": "measurement",
-      "note": "Types: the Prisma client was never generated, because this measurement installs with scripts off, so its types were missing. A real CI run that generates it first would not see this."
-    },
-    {
       "slug": "inference-sh/sdk-js#813",
       "url": "https://github.com/inference-sh/sdk-js/pull/813",
       "check": "types",
@@ -81,18 +74,18 @@
       "note": "Parses: a test script has a syntax error, a try with no catch or finally."
     },
     {
-      "slug": "lamiral22-Dev/planning-hcr#8",
-      "url": "https://github.com/lamiral22-Dev/planning-hcr/pull/8",
-      "check": "types",
-      "reading": "measurement",
-      "note": "Types: @prisma/client has no Shift because the Prisma client was never generated, as this measurement installs with scripts off. A real CI run that generates it first would not see this."
-    },
-    {
       "slug": "mkosoy/birdgo#30",
       "url": "https://github.com/mkosoy/birdgo/pull/30",
       "check": "imports",
       "reading": "right",
       "note": "Imports: @expo/vector-icons is not in package.json and installs only because expo depends on it, which Expo 58 no longer does. Kept red on purpose."
+    },
+    {
+      "slug": "OpenHands/OpenHands#18571",
+      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
+      "check": "imports",
+      "reading": "wrong",
+      "note": "Imports: #/i18n/declaration is src/i18n/declaration.ts, which make build writes and the .gitignore leaves out, reached through a tsconfig alias. #370 makes it amber, as for a relative import."
     },
     {
       "slug": "setuware/setuware-technologies#40",
@@ -124,18 +117,28 @@
       "slug": "LexCraft-IT/lexcraft-web#1",
       "url": "https://github.com/LexCraft-IT/lexcraft-web/pull/1",
       "note": "Types was red on import.meta.env in a Vite package nobody installed. Fixed in #366: clear now."
+    },
+    {
+      "slug": "Indigo-Digital/bynder-shopify-integration#36",
+      "url": "https://github.com/Indigo-Digital/bynder-shopify-integration/pull/36",
+      "note": "Types was red because its Prisma client was never generated. Fixed in #368: amber now, saying to run prisma generate."
+    },
+    {
+      "slug": "lamiral22-Dev/planning-hcr#8",
+      "url": "https://github.com/lamiral22-Dev/planning-hcr/pull/8",
+      "note": "Types was red on @prisma/client's models, missing until prisma generate runs. Fixed in #368: amber now, saying to run prisma generate."
     }
   ],
   "couldntRun": [
     {
       "slug": "davins56/Anima-Protocol#705",
       "url": "https://github.com/davins56/Anima-Protocol/pull/705",
-      "reason": "its base was not within the 400 commits this measurement fetches"
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
     },
     {
       "slug": "ductura/Institution_front_web_chrome#1041",
       "url": "https://github.com/ductura/Institution_front_web_chrome/pull/1041",
-      "reason": "its base was not within the 400 commits this measurement fetches"
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
     },
     {
       "slug": "eric2umeh/frontbill#394",
@@ -143,54 +146,19 @@
       "reason": "the repository is no longer public"
     },
     {
-      "slug": "ghostseedio/animaldex_landing#157",
-      "url": "https://github.com/ghostseedio/animaldex_landing/pull/157",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
       "slug": "github/gh-aw-firewall#11506",
       "url": "https://github.com/github/gh-aw-firewall/pull/11506",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "grafana/grafana#138983",
-      "url": "https://github.com/grafana/grafana/pull/138983",
-      "reason": "its base was not within the 400 commits this measurement fetches"
+      "reason": "its run did not finish in this measurement's 30 minutes"
     },
     {
       "slug": "juninmd/fast-news#327",
       "url": "https://github.com/juninmd/fast-news/pull/327",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "langfuse/langfuse#20929",
-      "url": "https://github.com/langfuse/langfuse/pull/20929",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "langfuse/langfuse#20936",
-      "url": "https://github.com/langfuse/langfuse/pull/20936",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "nightly-labs/openbot#16967",
-      "url": "https://github.com/nightly-labs/openbot/pull/16967",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "OpenHands/OpenHands#18571",
-      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
-      "reason": "its base was not within the 400 commits this measurement fetches"
-    },
-    {
-      "slug": "RealDevFathom/devfathom-commercial#103",
-      "url": "https://github.com/RealDevFathom/devfathom-commercial/pull/103",
-      "reason": "its base was not within the 400 commits this measurement fetches"
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
     },
     {
       "slug": "seejiaokai/Raptor#859",
       "url": "https://github.com/seejiaokai/Raptor/pull/859",
-      "reason": "the clone timed out"
+      "reason": "it shares no history with the default branch"
     },
     {
       "slug": "Sweily-fr/NewbiV2#1686",
@@ -200,7 +168,7 @@
     {
       "slug": "TokenJunction/eliza-valhalla#50",
       "url": "https://github.com/TokenJunction/eliza-valhalla/pull/50",
-      "reason": "its base was not within the 400 commits this measurement fetches"
+      "reason": "it shares no history with the default branch"
     }
   ]
 }

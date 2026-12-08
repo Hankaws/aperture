@@ -1,0 +1,206 @@
+{
+  "measuredOn": "2026-12-08",
+  "measuredZone": "UTC",
+  "apertureSha": "1cbc2d48558eabefd3855039aa05f3846cd6f57c",
+  "apertureVersion": "0.48.3",
+  "agentCheckRelease": "v1.21",
+  "counts": {
+    "dataset": 137,
+    "ran": 122,
+    "checked": 115,
+    "red": 13,
+    "clear": 102,
+    "clearWithLook": 38,
+    "notChecked": 7,
+    "tooLarge": 3,
+    "nothingToCheck": 4,
+    "couldntRun": 15
+  },
+  "reds": [
+    {
+      "slug": "AbdullahKhetran/celestial-archives#2",
+      "url": "https://github.com/AbdullahKhetran/celestial-archives/pull/2",
+      "check": "parse",
+      "reading": "right",
+      "note": "Parses: merge conflict markers are left in 8 files, so the app does not build."
+    },
+    {
+      "slug": "abOOd-Hj-DeV/akina-admin-dashboard-#11",
+      "url": "https://github.com/abOOd-Hj-DeV/akina-admin-dashboard-/pull/11",
+      "check": "safety",
+      "reading": "right",
+      "note": "Safety: the change writes values into a committed .env file, which belongs out of the repository."
+    },
+    {
+      "slug": "aroragarvit666-hue/testingRepo#10",
+      "url": "https://github.com/aroragarvit666-hue/testingRepo/pull/10",
+      "check": "tests",
+      "reading": "right",
+      "note": "Tests: the change deletes a test file and its 24 tests, which no passing run can make up for."
+    },
+    {
+      "slug": "Bigguysahaj/director-saab#126",
+      "url": "https://github.com/Bigguysahaj/director-saab/pull/126",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: a value that is possibly undefined is used as if it were set, an error its own strict tsc reports too."
+    },
+    {
+      "slug": "camp-candor/000.goblin-lore#159",
+      "url": "https://github.com/camp-candor/000.goblin-lore/pull/159",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: the code reads a property that the type it uses does not have."
+    },
+    {
+      "slug": "camp-candor/000.series-sower-engine#82",
+      "url": "https://github.com/camp-candor/000.series-sower-engine/pull/82",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: it imports names the module does not export, and the change removes 6 tests."
+    },
+    {
+      "slug": "Indigo-Digital/bynder-shopify-integration#36",
+      "url": "https://github.com/Indigo-Digital/bynder-shopify-integration/pull/36",
+      "check": "types",
+      "reading": "measurement",
+      "note": "Types: the Prisma client was never generated, because this measurement installs with scripts off, so its types were missing. A real CI run that generates it first would not see this."
+    },
+    {
+      "slug": "inference-sh/sdk-js#813",
+      "url": "https://github.com/inference-sh/sdk-js/pull/813",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: an object is missing properties its type requires, checked with TypeScript 6 as the project uses."
+    },
+    {
+      "slug": "Julieisbaka/Tagline#43",
+      "url": "https://github.com/Julieisbaka/Tagline/pull/43",
+      "check": "parse",
+      "reading": "right",
+      "note": "Parses: a test script has a syntax error, a try with no catch or finally."
+    },
+    {
+      "slug": "lamiral22-Dev/planning-hcr#8",
+      "url": "https://github.com/lamiral22-Dev/planning-hcr/pull/8",
+      "check": "types",
+      "reading": "measurement",
+      "note": "Types: @prisma/client has no Shift because the Prisma client was never generated, as this measurement installs with scripts off. A real CI run that generates it first would not see this."
+    },
+    {
+      "slug": "mkosoy/birdgo#30",
+      "url": "https://github.com/mkosoy/birdgo/pull/30",
+      "check": "imports",
+      "reading": "right",
+      "note": "Imports: @expo/vector-icons is not in package.json and installs only because expo depends on it, which Expo 58 no longer does. Kept red on purpose."
+    },
+    {
+      "slug": "setuware/setuware-technologies#40",
+      "url": "https://github.com/setuware/setuware-technologies/pull/40",
+      "check": "imports",
+      "reading": "right",
+      "note": "Imports: @next/env is not in package.json and installs only because next depends on it, so a stricter install leaves it out."
+    },
+    {
+      "slug": "synthomaha/synthomaha#123",
+      "url": "https://github.com/synthomaha/synthomaha/pull/123",
+      "check": "tests",
+      "reading": "right",
+      "note": "Tests: the change removes 2 tests from an end-to-end spec."
+    }
+  ],
+  "fixed": [
+    {
+      "slug": "Freddy-237/mystme-pwa#7",
+      "url": "https://github.com/Freddy-237/mystme-pwa/pull/7",
+      "note": "Types was red on a vitest call its own tsc accepts, because Agent Check's untyped stand-in for vi won over the project's typed one. Fixed in #366: clear now."
+    },
+    {
+      "slug": "viberation-dev/vibeweb#242",
+      "url": "https://github.com/viberation-dev/vibeweb/pull/242",
+      "note": "Imports was red on a file its build makes and its .gitignore leaves out. Fixed in #366: amber now, naming the .gitignore entry."
+    },
+    {
+      "slug": "LexCraft-IT/lexcraft-web#1",
+      "url": "https://github.com/LexCraft-IT/lexcraft-web/pull/1",
+      "note": "Types was red on import.meta.env in a Vite package nobody installed. Fixed in #366: clear now."
+    }
+  ],
+  "couldntRun": [
+    {
+      "slug": "davins56/Anima-Protocol#705",
+      "url": "https://github.com/davins56/Anima-Protocol/pull/705",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "ductura/Institution_front_web_chrome#1041",
+      "url": "https://github.com/ductura/Institution_front_web_chrome/pull/1041",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "eric2umeh/frontbill#394",
+      "url": "https://github.com/eric2umeh/frontbill/pull/394",
+      "reason": "the repository is no longer public"
+    },
+    {
+      "slug": "ghostseedio/animaldex_landing#157",
+      "url": "https://github.com/ghostseedio/animaldex_landing/pull/157",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "github/gh-aw-firewall#11506",
+      "url": "https://github.com/github/gh-aw-firewall/pull/11506",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "grafana/grafana#138983",
+      "url": "https://github.com/grafana/grafana/pull/138983",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "juninmd/fast-news#327",
+      "url": "https://github.com/juninmd/fast-news/pull/327",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "langfuse/langfuse#20929",
+      "url": "https://github.com/langfuse/langfuse/pull/20929",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "langfuse/langfuse#20936",
+      "url": "https://github.com/langfuse/langfuse/pull/20936",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "nightly-labs/openbot#16967",
+      "url": "https://github.com/nightly-labs/openbot/pull/16967",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "OpenHands/OpenHands#18571",
+      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "RealDevFathom/devfathom-commercial#103",
+      "url": "https://github.com/RealDevFathom/devfathom-commercial/pull/103",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    },
+    {
+      "slug": "seejiaokai/Raptor#859",
+      "url": "https://github.com/seejiaokai/Raptor/pull/859",
+      "reason": "the clone timed out"
+    },
+    {
+      "slug": "Sweily-fr/NewbiV2#1686",
+      "url": "https://github.com/Sweily-fr/NewbiV2/pull/1686",
+      "reason": "the repository is no longer public"
+    },
+    {
+      "slug": "TokenJunction/eliza-valhalla#50",
+      "url": "https://github.com/TokenJunction/eliza-valhalla/pull/50",
+      "reason": "its base was not within the 400 commits this measurement fetches"
+    }
+  ]
+}

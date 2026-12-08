@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **/proof shows the static checks run again with v0.48.3.** The page's measurement is of v0.38.0, with tests. A new section beside it, kept apart, has the same 137 pull requests checked again with v0.48.3 (Agent Check v1.21), tests off: 13 red of 115 checked. Each red is read: 11 are right, and 2 come from how it was measured (a Prisma client never generated, as install scripts were off). It also lists the three false reds #366 fixed, and why 15 could not be run. Sweily-fr/NewbiV2 is no longer public, so /proof stops linking to it ([#368](https://github.com/Hankaws/aperture/pull/368)).
+
 ## 0.48.3 - 2026-12-08
 
 ### Fixed

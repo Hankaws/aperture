@@ -157,6 +157,18 @@ export function isUnusedIssue(issue: string): boolean {
 }
 
 /**
+ * An error about a value typed `unknown` that tsc-core traced to a package not installed: without
+ * its types every value it gives is `any`, and TypeScript turns some of those into `unknown`
+ * (`Object.values(anyValue)` is `unknown[]`). With the package's types the line can be right, so
+ * it is worth a look, not red. Ends with the note tsc-core adds.
+ */
+const UNTYPED = / \(through "[^"]+", which is not installed\)$/;
+
+export function isUntypedIssue(issue: string): boolean {
+  return UNTYPED.test(issue);
+}
+
+/**
  * The Types row from real `tsc`. Like the other checks, an error the applied
  * files already had is amber, not blamed on the change. So is code the change
  * declares and never uses: worth a look, not a reason to hold it back.
@@ -169,7 +181,10 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
       return { path, issues, fresh: newIssues(issues, tsc.before[path] ?? []) };
     })
     .filter((row) => row.issues.length > 0);
-  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isUnusedIssue(issue)) }));
+  const blocking = rows.map((row) => ({
+    ...row,
+    fresh: row.fresh.filter((issue) => !isUnusedIssue(issue) && !isUntypedIssue(issue)),
+  }));
   const judged = judgedRow("types", "Types", blocking, files);
   if (judged?.status === "fail") return judged;
   const unused = rows
@@ -178,6 +193,19 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
   if (unused.length > 0) {
     const first = firstIssue(unused);
     return { id: "types", label: "Types", status: "warn", detail: `Declared and never used, worth a look: ${first.detail}`, path: first.path };
+  }
+  const untyped = rows
+    .map((row) => ({ path: row.path, issues: row.fresh.filter(isUntypedIssue) }))
+    .filter((row) => row.issues.length > 0);
+  if (untyped.length > 0) {
+    const first = firstIssue(untyped);
+    return {
+      id: "types",
+      label: "Types",
+      status: "warn",
+      detail: `Typed unknown only because a package is not installed, worth a look: ${first.detail}`,
+      path: first.path,
+    };
   }
   if (judged) return judged;
   return {

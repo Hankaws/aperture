@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **A value typed `unknown` only because its package is not installed is amber, not red.** Without a package's types every value it gives is `any`, and TypeScript turns some of those into `unknown`: `Object.values(anyValue)` is `unknown[]`. So birdgo's `Math.min(...Object.values(fled))`, right with React's types, was red when React was not installed, because `fled` came from `useState`. When an error is about a value typed `unknown` and the line takes that value from a package that is not installed (a name imported from it, a variable it set, or a callback handed to it), Types is amber and names the package. Other `unknown` errors stay red: a `catch (e) { e.message }` in the same file is still an error ([#363](https://github.com/Hankaws/aperture/pull/363)).
+
 ## 0.48.1 - 2026-12-08
 
 ### Fixed

@@ -346,16 +346,119 @@ export function checkProject(
     const syntactic = program.getSyntacticDiagnostics(file);
     const found = [...syntactic, ...program.getSemanticDiagnostics(file)];
     const rows: TscDiagnostic[] = [];
+    const missing = missingPackages(ts, found);
     for (const diagnostic of found) {
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, " ");
       if (missingPackageTypes(diagnostic, message, path)) continue;
       const line = diagnostic.start === undefined ? 1 : file.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
       const syntax = syntactic.includes(diagnostic as ts.DiagnosticWithLocation) ? { syntax: true as const } : {};
-      rows.push({ line, code: diagnostic.code, message: message.slice(0, 300), ...syntax });
+      const through =
+        missing.size > 0 && isAboutUnknown(diagnostic.code, message) && diagnostic.start !== undefined
+          ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, missing)
+          : null;
+      rows.push({
+        line,
+        code: diagnostic.code,
+        message: message.slice(0, 300) + (through ? untypedNote(through) : ""),
+        ...syntax,
+      });
     }
     diagnostics[path] = rows;
   }
   return { ok: true, diagnostics, files: roots.length };
+}
+
+/**
+ * The packages a file imports that are not there to read (a missing module, or one with no types):
+ * tsc's errors for them are dropped, and every value they give is `any`.
+ */
+function missingPackages(ts: Ts, found: readonly ts.Diagnostic[]): Set<string> {
+  const names = new Set<string>();
+  for (const diagnostic of found) {
+    if (![2307, 2792, 7016].includes(diagnostic.code)) continue;
+    const name = /module '([^']+)'/.exec(ts.flattenDiagnosticMessageText(diagnostic.messageText, " "))?.[1];
+    if (name && !name.startsWith(".") && !name.startsWith("/")) names.add(name);
+  }
+  return names;
+}
+
+/** An error about a value typed `unknown`: what TypeScript makes of an `any` from an untyped package in places. */
+function isAboutUnknown(code: number, message: string): boolean {
+  return code === 18046 || code === 2571 || /\btype 'unknown'/i.test(message);
+}
+
+/** Added to such an error's message; `isUntypedIssue` (checks.ts) reads it. */
+function untypedNote(name: string): string {
+  return ` (through "${name}", which is not installed)`;
+}
+
+/**
+ * The package not installed that the statement at `start` takes a value from: a name imported from
+ * it, or a variable whose initializer uses one (`const [n] = useState(...)` with "react" missing).
+ * TypeScript types `Object.values(anyValue)` as `unknown[]`, so code that is right with the
+ * package's types is red without them. Null when nothing in the statement comes from such a
+ * package, so `catch (e) { e.message }` stays an error.
+ */
+function untypedSource(
+  ts: Ts,
+  checker: ts.TypeChecker,
+  file: ts.SourceFile,
+  start: number,
+  missing: Set<string>,
+): string | null {
+  let node: ts.Node = file;
+  for (;;) {
+    const next: ts.Node | undefined = ts.forEachChild(node, (child) =>
+      child.getStart(file) <= start && start < child.getEnd() ? child : undefined,
+    );
+    if (!next) break;
+    node = next;
+  }
+  while (
+    node.parent &&
+    !ts.isBlock(node.parent) &&
+    !ts.isSourceFile(node.parent) &&
+    !ts.isModuleBlock(node.parent) &&
+    !ts.isCaseClause(node.parent) &&
+    !ts.isDefaultClause(node.parent)
+  )
+    node = node.parent;
+  const seen = new Set<ts.Node>();
+  const from = (id: ts.Identifier, depth: number): string | null => {
+    const symbol = checker.getSymbolAtLocation(id);
+    for (const declaration of symbol?.declarations ?? []) {
+      // A callback's parameter takes its type from the function the callback is handed to:
+      // `setFled((current) => …)` with `setFled` from an untyped `useState`.
+      if (ts.isParameter(declaration) && depth < 3) {
+        const fn = declaration.parent;
+        const call = fn.parent;
+        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && call && ts.isCallExpression(call) && !seen.has(call)) {
+          seen.add(call);
+          const found = visit(call.expression, depth + 1);
+          if (found) return found;
+        }
+        continue;
+      }
+      let at: ts.Node | undefined = declaration;
+      while (at && !ts.isImportDeclaration(at) && !ts.isVariableDeclaration(at) && !ts.isStatement(at)) at = at.parent;
+      if (at && ts.isImportDeclaration(at) && ts.isStringLiteral(at.moduleSpecifier)) {
+        const name = at.moduleSpecifier.text;
+        if (missing.has(name)) return name;
+        // A deep import of one: "react-native/Libraries/…".
+        for (const pkg of missing) if (name.startsWith(`${pkg}/`)) return pkg;
+      } else if (at && ts.isVariableDeclaration(at) && at.initializer && depth < 3 && !seen.has(at.initializer)) {
+        seen.add(at.initializer);
+        const found = visit(at.initializer, depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const visit = (current: ts.Node, depth: number): string | null =>
+    (ts.isIdentifier(current) ? from(current, depth) : null) ??
+    ts.forEachChild(current, (child) => visit(child, depth) ?? undefined) ??
+    null;
+  return visit(node, 0);
 }
 
 /**

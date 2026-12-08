@@ -701,7 +701,7 @@ test("a value typed unknown only because its package is not installed is amber; 
   assert.equal(amber.status, "warn", amber.detail);
   assert.match(
     amber.detail,
-    /^Typed unknown only because a package is not installed, worth a look: src\/fled\.ts: TS2345 at line 4: .*\(through "react", which is not installed\)/,
+    /^Untyped only because a package is not installed, worth a look: src\/fled\.ts: TS2345 at line 4: .*\(through "react", which is not installed\)/,
   );
   // The same file, with an unknown that comes from its own code: red, as before.
   const own = types(
@@ -709,6 +709,89 @@ test("a value typed unknown only because its package is not installed is amber; 
   );
   assert.equal(own.status, "fail");
   assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
+});
+
+test("a Prisma client nobody generated is amber and says to run prisma generate; generated, its types hold", () => {
+  // bynder and planning-hcr: @prisma/client is installed, but its types are
+  // `export * from '.prisma/client/default'`, which only `prisma generate` writes.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      dependencies: { "@prisma/client": "6.19.0" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "es2022",
+        module: "esnext",
+        moduleResolution: "bundler",
+      },
+      include: ["src"],
+    }),
+    "src/db.ts":
+      'import { PrismaClient } from "@prisma/client";\n\nexport const prisma = new PrismaClient();\n',
+    "src/shifts.ts": "export const ids: number[] = [];\n",
+  };
+  const prismaClient = {
+    "node_modules/@prisma/client/package.json": JSON.stringify({
+      name: "@prisma/client",
+      version: "6.19.0",
+      types: "index.d.ts",
+    }),
+    "node_modules/@prisma/client/index.d.ts": "export * from '.prisma/client/default'\n",
+  };
+  const generated = {
+    "node_modules/.prisma/client/package.json": JSON.stringify({
+      name: ".prisma/client",
+      types: "default.d.ts",
+    }),
+    "node_modules/.prisma/client/default.d.ts":
+      "export type Shift = { id: number };\nexport declare class PrismaClient {\n  shift: { findMany(): Promise<Shift[]> };\n}\n",
+  };
+  const types = (code: string, more: Record<string, string> = {}) => {
+    const dir = repo(base, { "src/shifts.ts": code });
+    install(dir, { ...prismaClient, ...more });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const shifts = [
+    'import type { Shift } from "@prisma/client";',
+    'import { prisma } from "./db";',
+    "",
+    "export async function ids(): Promise<number[]> {",
+    "  const rows = await prisma.shift.findMany();",
+    "  return rows.map((row) => row.id);",
+    "}",
+    "export const first = (shift: Shift) => shift.id;",
+    "",
+  ].join("\n");
+  const amber = types(shifts);
+  assert.equal(amber.status, "warn", amber.detail);
+  assert.match(
+    amber.detail,
+    /^Untyped only because a package's generated types are not there, worth a look: src\/shifts\.ts: TS2305 at line 1: Module '"@prisma\/client"' has no exported member 'Shift'\. \(through "@prisma\/client", whose generated types are not there: run "prisma generate" before the check\)/,
+  );
+  // The callback's parameter, untyped only because prisma is (traced through ./db): amber too.
+  const callback = types(
+    shifts
+      .replace('import type { Shift } from "@prisma/client";\n', "")
+      .replace(/export const first.*\n/, ""),
+  );
+  assert.equal(callback.status, "warn", callback.detail);
+  assert.match(
+    callback.detail,
+    /src\/shifts\.ts: TS7006 at line 5: Parameter 'row' implicitly has an 'any' type\. \(through "@prisma\/client", whose generated types/,
+  );
+  // An error of the file's own stays red beside them.
+  const own = types(`${shifts}export const n: number = "x";\n`);
+  assert.equal(own.status, "fail");
+  assert.match(own.detail, /^src\/shifts\.ts: TS2322 at line 9:/);
+  // Generated, the client's own types judge the code: a wrong use is red.
+  assert.equal(types(shifts, generated).status, "pass");
+  const wrong = types(shifts.replace("Promise<number[]>", "Promise<string[]>"), generated);
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^src\/shifts\.ts: TS2322 at line 6:/);
 });
 
 test("an import the lockfile installs only through a declared package stays red, and says why it runs", () => {

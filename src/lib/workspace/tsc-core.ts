@@ -431,6 +431,10 @@ export function checkProject(
     program = ts.createProgram({ rootNames, options, host, oldProgram: program });
   }
   const diagnostics: Record<string, TscDiagnostic[]> = {};
+  // Read once for the project: a value from one can reach a file through another (`prisma` from db.ts).
+  const ungenerated = installed
+    ? ungeneratedPackages(ts, program, roots.map((path) => `/${path}`), options, host)
+    : new Set<string>();
   for (const path of paths) {
     const file = program.getSourceFile(`/${path}`);
     if (!file) continue;
@@ -438,19 +442,25 @@ export function checkProject(
     const found = [...syntactic, ...program.getSemanticDiagnostics(file)];
     const rows: TscDiagnostic[] = [];
     const missing = missingPackages(ts, found);
+    const untyped = new Set([...missing, ...ungenerated]);
     for (const diagnostic of found) {
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, " ");
       if (missingPackageTypes(diagnostic, message, path)) continue;
       const line = diagnostic.start === undefined ? 1 : file.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
       const syntax = syntactic.includes(diagnostic as ts.DiagnosticWithLocation) ? { syntax: true as const } : {};
+      const named = noExportOf(message);
       const through =
-        missing.size > 0 && isAboutUnknown(diagnostic.code, message) && diagnostic.start !== undefined
-          ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, missing)
-          : null;
+        named !== null && ungenerated.has(named)
+          ? named
+          : untyped.size > 0 && isAboutUntyped(diagnostic.code, message) && diagnostic.start !== undefined
+            ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, untyped)
+            : null;
       rows.push({
         line,
         code: diagnostic.code,
-        message: message.slice(0, 300) + (through ? untypedNote(through) : ""),
+        message:
+          message.slice(0, 300) +
+          (through ? (ungenerated.has(through) ? ungeneratedNote(through) : untypedNote(through)) : ""),
         ...syntax,
       });
     }
@@ -473,14 +483,70 @@ function missingPackages(ts: Ts, found: readonly ts.Diagnostic[]): Set<string> {
   return names;
 }
 
-/** An error about a value typed `unknown`: what TypeScript makes of an `any` from an untyped package in places. */
-function isAboutUnknown(code: number, message: string): boolean {
-  return code === 18046 || code === 2571 || /\btype 'unknown'/i.test(message);
+/**
+ * Installed packages whose types re-export code a generate step makes, and that step has not run:
+ * `@prisma/client` is `export * from '.prisma/client/default'` until `prisma generate` writes it.
+ * Every name the file imports from one is missing, and every value from it is `any`.
+ */
+function ungeneratedPackages(
+  ts: Ts,
+  program: ts.Program,
+  fileNames: string[],
+  options: ts.CompilerOptions,
+  host: ts.CompilerHost,
+): Set<string> {
+  // Each package name once, resolved from the first file that imports it.
+  const firstImporter = new Map<string, string>();
+  for (const fileName of fileNames) {
+    const file = program.getSourceFile(fileName);
+    for (const statement of file?.statements ?? []) {
+      if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
+      const spec = statement.moduleSpecifier;
+      if (!spec || !ts.isStringLiteral(spec) || spec.text.startsWith(".") || spec.text.startsWith("/")) continue;
+      if (!firstImporter.has(spec.text)) firstImporter.set(spec.text, fileName);
+    }
+  }
+  const names = new Set<string>();
+  for (const [spec, from] of firstImporter) {
+    const resolved = ts.resolveModuleName(spec, from, options, host).resolvedModule;
+    const types = resolved?.isExternalLibraryImport ? program.getSourceFile(resolved.resolvedFileName) : undefined;
+    if (!types) continue;
+    const reexportsNothing = types.statements.some(
+      (inner) =>
+        ts.isExportDeclaration(inner) &&
+        !inner.exportClause &&
+        inner.moduleSpecifier !== undefined &&
+        ts.isStringLiteral(inner.moduleSpecifier) &&
+        !ts.resolveModuleName(inner.moduleSpecifier.text, types.fileName, options, host).resolvedModule,
+    );
+    if (reexportsNothing) names.add(spec);
+  }
+  return names;
+}
+
+/** The module a "has no exported member" error names, or null for any other error. */
+function noExportOf(message: string): string | null {
+  return /^Module '"([^"]+)"' has no exported member/.exec(message)?.[1] ?? null;
+}
+
+/**
+ * An error about a value with no type to give: typed `unknown` (what TypeScript makes of an `any`
+ * from an untyped package in places), or a callback's parameter left an implicit `any` because the
+ * function it is handed to is untyped.
+ */
+function isAboutUntyped(code: number, message: string): boolean {
+  return code === 18046 || code === 2571 || code === 7006 || code === 7031 || /\btype 'unknown'/i.test(message);
 }
 
 /** Added to such an error's message; `isUntypedIssue` (checks.ts) reads it. */
 function untypedNote(name: string): string {
   return ` (through "${name}", which is not installed)`;
+}
+
+/** Added to an error from a package whose generated types are not there; `isUntypedIssue` reads it too. */
+function ungeneratedNote(name: string): string {
+  const step = name === "@prisma/client" || name.startsWith("@prisma/client/") ? 'run "prisma generate"' : "run its generate step";
+  return ` (through "${name}", whose generated types are not there: ${step} before the check)`;
 }
 
 /**
@@ -517,7 +583,14 @@ function untypedSource(
   const seen = new Set<ts.Node>();
   const from = (id: ts.Identifier, depth: number): string | null => {
     const symbol = checker.getSymbolAtLocation(id);
-    for (const declaration of symbol?.declarations ?? []) {
+    const declarations = [...(symbol?.declarations ?? [])];
+    // A name imported from a project file: where that file declares it (`prisma`, made by
+    // `new PrismaClient()` in db.server.ts).
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias && depth < 3) {
+      const target = checker.getAliasedSymbol(symbol);
+      if (target !== symbol) declarations.push(...(target.declarations ?? []));
+    }
+    for (const declaration of declarations) {
       // A callback's parameter takes its type from the function the callback is handed to:
       // `setFled((current) => …)` with `setFled` from an untyped `useState`.
       if (ts.isParameter(declaration) && depth < 3) {
@@ -537,10 +610,14 @@ function untypedSource(
         if (missing.has(name)) return name;
         // A deep import of one: "react-native/Libraries/…".
         for (const pkg of missing) if (name.startsWith(`${pkg}/`)) return pkg;
-      } else if (at && ts.isVariableDeclaration(at) && at.initializer && depth < 3 && !seen.has(at.initializer)) {
-        seen.add(at.initializer);
-        const found = visit(at.initializer, depth + 1);
-        if (found) return found;
+      } else if (at && ts.isVariableDeclaration(at) && depth < 3) {
+        // Its type, written (`let prisma: PrismaClient`), or what it is made from.
+        for (const part of [at.type, at.initializer]) {
+          if (!part || seen.has(part)) continue;
+          seen.add(part);
+          const found = visit(part, depth + 1);
+          if (found) return found;
+        }
       }
     }
     return null;

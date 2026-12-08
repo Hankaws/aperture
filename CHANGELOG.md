@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **/proof shows the static checks run again with v0.48.3.** The page's measurement is of v0.38.0, with tests. A new section beside it, kept apart, has the same 137 pull requests checked again with v0.48.3 (Agent Check v1.21), tests off: 13 red of 115 checked. Each red is read: 11 are right, and 2 come from how it was measured (a Prisma client never generated, as install scripts were off). It also lists the three false reds #366 fixed, and why 15 could not be run. Sweily-fr/NewbiV2 is no longer public, so /proof stops linking to it ([#368](https://github.com/Hankaws/aperture/pull/368)).
 
+### Fixed
+
+- **A Prisma client nobody generated is amber, and says to run `prisma generate`.** `@prisma/client`'s types are `export * from '.prisma/client/default'`, which only `prisma generate` writes. Where it had not run, every model was missing and every query result `any`, so bynder's `subscriptions.map((sub) => …)` and planning-hcr's `import { type Shift } from "@prisma/client"` were red, though both are right once the client is generated. An installed package whose types re-export code that is not there now counts as untyped: "has no exported member" from it, and an `unknown` or implicit `any` traced to it, are amber with "(through "@prisma/client", whose generated types are not there: run "prisma generate" before the check)". The trace now follows a name imported from a project file to where it is declared (`prisma` from `db.server.ts`), and covers a callback's implicit `any` as well as `unknown`, for a package not installed too. Generated, the client's own types judge the code as before ([#368](https://github.com/Hankaws/aperture/pull/368)).
+
 ## 0.48.3 - 2026-12-08
 
 ### Fixed

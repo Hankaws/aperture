@@ -25,8 +25,9 @@ import {
   checkProject,
   compilerOptions,
   libFilesFor,
-  declaresReactNative,
+  declaresPackage,
   REACT_NATIVE_SHIM,
+  VITE_SHIM,
   parseErrorsOf,
   tscIssue,
   type InstalledFiles,
@@ -84,8 +85,11 @@ export function typecheckChange(
     // A package whose own install is missing is checked as an uninstalled project is.
     const own =
       installed && (installed.packageInstalled?.(rootDir) ?? true) ? installed : undefined;
-    // Its packages' types are missing, so React Native's globals are too, when it uses React Native.
-    const shim = !own && reactNativePackage(after, rootDir, group) ? REACT_NATIVE_SHIM : "";
+    // Its packages' types are missing, so React Native's globals are too, when it uses React
+    // Native, and Vite's `import.meta.env`, when it uses Vite.
+    const uses = (names: string[]) => !own && packageDeclares(after, rootDir, group, names);
+    const shim =
+      (uses(["react-native", "expo"]) ? REACT_NATIVE_SHIM : "") + (uses(["vite"]) ? VITE_SHIM : "");
     const afterOptions = compilerOptions(tsc, after, {
       installed: own,
       config: config ?? undefined,
@@ -140,13 +144,14 @@ export function typecheckChange(
 }
 
 /**
- * Whether these files belong to a React Native package: the nearest package.json above any of
- * them, or the one beside their tsconfig, declares `react-native` or `expo`.
+ * Whether these files belong to a package that uses one of `names` (React Native, Vite): the
+ * nearest package.json above any of them, or the one beside their tsconfig, declares it.
  */
-function reactNativePackage(
+function packageDeclares(
   files: Record<string, string>,
   rootDir: string,
   paths: string[],
+  names: readonly string[],
 ): boolean {
   const nearest = (path: string): string | undefined => {
     let dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -157,8 +162,9 @@ function reactNativePackage(
       dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
     }
   };
-  if (declaresReactNative(files[rootDir ? `${rootDir}/package.json` : "package.json"])) return true;
-  return paths.some((path) => declaresReactNative(nearest(path)));
+  if (declaresPackage(files[rootDir ? `${rootDir}/package.json` : "package.json"], names))
+    return true;
+  return paths.some((path) => declaresPackage(nearest(path), names));
 }
 
 /** The changed paths as staged edits on `before`, the way Composer stages them. */

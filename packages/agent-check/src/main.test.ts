@@ -625,6 +625,54 @@ test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV_
   assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
 });
 
+test("an uninstalled Vite package knows import.meta.env and glob; its own env types still hold, and a package without Vite is red", () => {
+  // LexCraft: app/ declares vite, its tsconfig loads vite/client, and nobody installed it.
+  // Vite's own types declare import.meta.env, so without them every use of it was red.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "app/package.json": JSON.stringify({ name: "app", devDependencies: { vite: "7.0.0" } }),
+    "app/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, types: ["vite/client"] },
+      include: ["src"],
+    }),
+    "app/src/vite-env.d.ts":
+      '/// <reference types="vite/client" />\ninterface ImportMetaEnv { readonly VITE_COUNT: number }\n',
+    "app/src/config.ts": "export const base = '/';\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const base = '/';\n",
+  };
+  const types = (change: Record<string, string>) =>
+    check(options(repo(base, change))).rows.find((row) => row.id === "types")!;
+  const right = [
+    "export const base: string = `${import.meta.env.BASE_URL}illustrations/`;",
+    "export const api: string = import.meta.env.VITE_API_URL || '/api';",
+    "export const count: number = import.meta.env.VITE_COUNT;",
+    "export const dev: boolean = import.meta.env.DEV;",
+    "export const files = import.meta.glob<string>(['./*.ts'], { eager: true });",
+    "",
+  ].join("\n");
+  const passed = types({ "app/src/config.ts": right });
+  assert.equal(passed.status, "pass", passed.detail);
+  const own = types({
+    "app/src/config.ts": "export const n: string = import.meta.env.VITE_COUNT;\n",
+  });
+  assert.equal(own.status, "fail");
+  assert.match(
+    own.detail,
+    /^app\/src\/config\.ts: TS2322 at line 1: Type 'number' is not assignable to type 'string'/,
+  );
+  const typo = types({ "app/src/config.ts": "export const base = import.meta.envv.BASE_URL;\n" });
+  assert.equal(typo.status, "fail");
+  assert.match(typo.detail, /^app\/src\/config\.ts: TS2551 at line 1: .*Did you mean 'env'\?/);
+  const web = types({ "web/src/config.ts": "export const base = import.meta.env.BASE_URL;\n" });
+  assert.equal(web.status, "fail");
+  assert.match(
+    web.detail,
+    /^web\/src\/config\.ts: TS2339 at line 1: Property 'env' does not exist on type 'ImportMeta'/,
+  );
+});
+
 test("a value typed unknown only because its package is not installed is amber; other unknown errors stay red", () => {
   // birdgo: React not installed, so useState is any and Object.values of what it gives is unknown[].
   // With React's types the line is right, so it is worth a look, naming the package.

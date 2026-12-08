@@ -122,19 +122,45 @@ export const REACT_NATIVE_SHIM = `declare var __DEV__: boolean;
 declare var ErrorUtils: any;
 `;
 
-/** Whether a package.json's text declares React Native (directly or through Expo). */
-export function declaresReactNative(packageJson: string | undefined): boolean {
+/**
+ * What Vite's own `vite/client` types say about `import.meta`, loosely: added to the shim for a
+ * package that declares `vite` but is not installed, so `import.meta.env.BASE_URL` is not
+ * "property 'env' does not exist on type 'ImportMeta'" there. Interfaces merge, so a project's
+ * own `interface ImportMetaEnv { readonly VITE_API_URL: string }` still types its variables.
+ */
+export const VITE_SHIM = `interface ImportMetaEnv {
+  [key: string]: any;
+  BASE_URL: string;
+  MODE: string;
+  DEV: boolean;
+  PROD: boolean;
+  SSR: boolean;
+}
+interface ImportMeta {
+  readonly hot?: any;
+  readonly env: ImportMetaEnv;
+  glob<M = any>(pattern: string | string[], options?: any): Record<string, any>;
+}
+`;
+
+/** Whether a package.json's text declares any of these packages, as a dependency of any kind. */
+export function declaresPackage(packageJson: string | undefined, names: readonly string[]): boolean {
   if (!packageJson) return false;
   try {
     const manifest = JSON.parse(packageJson) as Partial<
       Record<"dependencies" | "devDependencies" | "peerDependencies", Record<string, unknown>>
     >;
-    return (["dependencies", "devDependencies", "peerDependencies"] as const).some(
-      (field) => manifest[field]?.["react-native"] !== undefined || manifest[field]?.expo !== undefined,
+    return (["dependencies", "devDependencies", "peerDependencies"] as const).some((field) =>
+      names.some((name) => manifest[field]?.[name] !== undefined),
     );
   } catch {
     return false;
   }
+}
+
+/** Whether a package.json's text declares React Native (directly or through Expo). */
+export function declaresReactNative(packageJson: string | undefined): boolean {
+  return declaresPackage(packageJson, ["react-native", "expo"]);
 }
 
 /**

@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **A test runner's typed globals are the project's own.** Agent Check declares `describe`, `vi`, `jest` and the like as `any` for projects without their types. mystme's tsconfig loads `vitest/globals`, which types `vi`, but Agent Check's `any` won, so `vi.fn<(code: string) => Promise<Link>>()` was red with "untyped function calls may not accept type arguments", which its own `tsc` does not say. A global the project's own types declare (in a script, or in a `declare global`) is now left to them, and a wrong use of it is red by their types ([#366](https://github.com/Hankaws/aperture/pull/366)).
+
 ## 0.48.2 - 2026-12-08
 
 ### Fixed

@@ -715,6 +715,42 @@ test("an import the lockfile installs only through a declared package stays red,
   }
 });
 
+test("a test runner's typed globals are the project's own, not Agent Check's untyped stand-ins", () => {
+  // mystme: tsconfig loads vitest/globals, which types `vi`. Agent Check's shim also declared
+  // `vi: any`, its `any` won, and `vi.fn<T>()` was "untyped function calls may not accept type arguments".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      devDependencies: { vitest: "2.1.8" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", types: ["vitest/globals"] },
+      include: ["src"],
+    }),
+    "src/a.test.ts": "export {};\n",
+  };
+  const types = (code: string) => {
+    const dir = repo(base, { "src/a.test.ts": code });
+    install(dir, {
+      "node_modules/vitest/package.json": JSON.stringify({
+        name: "vitest",
+        exports: { "./globals": { types: "./globals.d.ts" } },
+      }),
+      "node_modules/vitest/globals.d.ts":
+        "declare global {\n  const vi: { fn<T extends (...args: any[]) => any = (...args: any[]) => any>(impl?: T): T };\n}\nexport {};\n",
+    });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const typed = types("export const parse = vi.fn<(code: string) => number>(() => 1);\n");
+  assert.equal(typed.status, "pass", typed.detail);
+  // vitest's own type for `vi` holds: a wrong use of what it returns is still red.
+  const wrong = types("export const n: string = vi.fn<() => number>(() => 1)();\n");
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

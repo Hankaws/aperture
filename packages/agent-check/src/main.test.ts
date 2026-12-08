@@ -751,6 +751,39 @@ test("a test runner's typed globals are the project's own, not Agent Check's unt
   assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
 });
 
+test("an import of a file the .gitignore leaves out is amber, as a build makes it; any other missing file stays red", () => {
+  // vibeweb: the Cloudflare worker imports ./.open-next/worker.js, which OpenNext's build makes and
+  // .gitignore leaves out. A fresh checkout never has it, so its absence is no mistake.
+  const base = (ignore: string) => ({
+    ".gitignore": ignore,
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "hosting/worker.mjs": "export default {};\n",
+  });
+  const imports = (ignore: string, target: string) =>
+    check(
+      options(
+        repo(base(ignore), {
+          "hosting/worker.mjs": `import handler from "${target}";\nexport default handler;\n`,
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const built = imports("node_modules/\n.open-next\n", "./.open-next/worker.js");
+  assert.equal(built.status, "warn", built.detail);
+  assert.equal(
+    built.detail,
+    'Made by a build or a setup step, worth a look: hosting/worker.mjs: imports "./.open-next/worker.js" at line 1, which is not in the repository: .gitignore leaves out ".open-next", so something must make it first (a build or a setup step)',
+  );
+  // Anchored to the .gitignore's folder: /hosting/.cache/ matches, /.cache/ does not.
+  assert.equal(imports("/hosting/.cache/\n", "./.cache/w.js").status, "warn");
+  assert.equal(imports("/.cache/\n", "./.cache/w.js").status, "fail");
+  // Not ignored, or taken back in with !: a missing file, red as before.
+  assert.equal(imports("node_modules/\n", "./.open-next/worker.js").status, "fail");
+  assert.equal(
+    imports(".open-next/*\n!.open-next/worker.js\n", "./.open-next/worker.js").status,
+    "fail",
+  );
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

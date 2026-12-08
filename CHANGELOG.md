@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **A test runner's typed globals are the project's own.** Agent Check declares `describe`, `vi`, `jest` and the like as `any` for projects without their types. mystme's tsconfig loads `vitest/globals`, which types `vi`, but Agent Check's `any` won, so `vi.fn<(code: string) => Promise<Link>>()` was red with "untyped function calls may not accept type arguments", which its own `tsc` does not say. A global the project's own types declare (in a script, or in a `declare global`) is now left to them, and a wrong use of it is red by their types ([#366](https://github.com/Hankaws/aperture/pull/366)).
+- **An import of a file the `.gitignore` leaves out is amber.** vibeweb's `hosting/worker.mjs` imports `./.open-next/worker.js`, which its build makes and its `.gitignore` leaves out, and Imports was red with "does not exist in the project". The import now reads "is not in the repository: .gitignore leaves out ".open-next", so something must make it first (a build or a setup step)", amber and worth a look. A missing file no `.gitignore` leaves out, or one a `!` line puts back, stays red ([#366](https://github.com/Hankaws/aperture/pull/366)).
 
 ## 0.48.2 - 2026-12-08
 

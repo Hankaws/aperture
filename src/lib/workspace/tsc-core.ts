@@ -31,12 +31,26 @@ export type TscLimits = { files: number; bytes: number; where?: string };
 
 export const SHIM_PATH = "/__aperture__/ambient.d.ts";
 
-/**
- * The asset imports a bundler handles, JSX elements without React's types,
- * a test runner's globals and Node's CommonJS ones are `any`. A script, not a module: in a module,
- * `declare module` would augment instead of declare.
- */
-export const SHIM = `declare module "*.css";
+/** The globals the shim declares, each on its own, so one the project's own types declare can be left out. */
+const SHIM_GLOBALS: ReadonlyArray<[name: string, type: string]> = [
+  ["describe", "any"],
+  ["it", "any"],
+  ["test", "any"],
+  ["expect", "any"],
+  ["vi", "any"],
+  ["jest", "any"],
+  ["beforeAll", "any"],
+  ["afterAll", "any"],
+  ["beforeEach", "any"],
+  ["afterEach", "any"],
+  ["__dirname", "string"],
+  ["__filename", "string"],
+  ["global", "any"],
+];
+
+/** The shim without the globals in `skip`. */
+function shimWithout(skip: ReadonlySet<string>): string {
+  return `declare module "*.css";
 declare module "*.scss";
 declare module "*.svg";
 declare module "*.png";
@@ -46,10 +60,58 @@ declare module "*.json";
 declare namespace JSX {
   interface IntrinsicElements { [name: string]: any }
 }
-declare var describe: any, it: any, test: any, expect: any, vi: any, jest: any;
-declare var beforeAll: any, afterAll: any, beforeEach: any, afterEach: any;
-declare var __dirname: string, __filename: string, global: any;
+${SHIM_GLOBALS.filter(([name]) => !skip.has(name))
+  .map(([name, type]) => `declare var ${name}: ${type};`)
+  .join("\n")}
 `;
+}
+
+/**
+ * The asset imports a bundler handles, JSX elements without React's types,
+ * a test runner's globals and Node's CommonJS ones are `any`. A script, not a module: in a module,
+ * `declare module` would augment instead of declare. A global the project's own types declare
+ * (`vi` from `vitest/globals`) is left to them: `checkProject` drops it, as the shim's `any` would
+ * otherwise win, and `vi.fn<T>()` would be "untyped function calls may not accept type arguments".
+ */
+export const SHIM = shimWithout(new Set());
+
+/**
+ * The shim's globals that another file in the program also declares: at the top of a script
+ * (`declare var describe` in @types/jest) or in a module's `declare global` (`const vi` in
+ * vitest/globals). Read from the declarations, as a `const` and the shim's `var` stay two symbols.
+ */
+function shimGlobalsDeclaredElsewhere(ts: Ts, program: ts.Program, libDir: string): Set<string> {
+  const wanted = new Set(SHIM_GLOBALS.map(([name]) => name));
+  const taken = new Set<string>();
+  const collect = (statements: readonly ts.Statement[]) => {
+    for (const statement of statements) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          if (ts.isIdentifier(declaration.name) && wanted.has(declaration.name.text)) taken.add(declaration.name.text);
+        }
+      } else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name && wanted.has(statement.name.text)) {
+        taken.add(statement.name.text);
+      } else if (
+        ts.isModuleDeclaration(statement) &&
+        ts.isIdentifier(statement.name) &&
+        statement.name.text === "global" &&
+        statement.body &&
+        ts.isModuleBlock(statement.body)
+      ) {
+        collect(statement.body.statements);
+      }
+    }
+  };
+  for (const file of program.getSourceFiles()) {
+    if (file.fileName === SHIM_PATH || file.fileName.startsWith(libDir)) continue;
+    if (ts.isExternalModule(file)) {
+      for (const statement of file.statements) {
+        if (ts.isModuleDeclaration(statement) && ts.isIdentifier(statement.name) && statement.name.text === "global") collect([statement]);
+      }
+    } else collect(file.statements);
+  }
+  return taken;
+}
 
 /**
  * React Native's globals, which its own types declare: added to the shim for a package that
@@ -60,19 +122,45 @@ export const REACT_NATIVE_SHIM = `declare var __DEV__: boolean;
 declare var ErrorUtils: any;
 `;
 
-/** Whether a package.json's text declares React Native (directly or through Expo). */
-export function declaresReactNative(packageJson: string | undefined): boolean {
+/**
+ * What Vite's own `vite/client` types say about `import.meta`, loosely: added to the shim for a
+ * package that declares `vite` but is not installed, so `import.meta.env.BASE_URL` is not
+ * "property 'env' does not exist on type 'ImportMeta'" there. Interfaces merge, so a project's
+ * own `interface ImportMetaEnv { readonly VITE_API_URL: string }` still types its variables.
+ */
+export const VITE_SHIM = `interface ImportMetaEnv {
+  [key: string]: any;
+  BASE_URL: string;
+  MODE: string;
+  DEV: boolean;
+  PROD: boolean;
+  SSR: boolean;
+}
+interface ImportMeta {
+  readonly hot?: any;
+  readonly env: ImportMetaEnv;
+  glob<M = any>(pattern: string | string[], options?: any): Record<string, any>;
+}
+`;
+
+/** Whether a package.json's text declares any of these packages, as a dependency of any kind. */
+export function declaresPackage(packageJson: string | undefined, names: readonly string[]): boolean {
   if (!packageJson) return false;
   try {
     const manifest = JSON.parse(packageJson) as Partial<
       Record<"dependencies" | "devDependencies" | "peerDependencies", Record<string, unknown>>
     >;
-    return (["dependencies", "devDependencies", "peerDependencies"] as const).some(
-      (field) => manifest[field]?.["react-native"] !== undefined || manifest[field]?.expo !== undefined,
+    return (["dependencies", "devDependencies", "peerDependencies"] as const).some((field) =>
+      names.some((name) => manifest[field]?.[name] !== undefined),
     );
   } catch {
     return false;
   }
+}
+
+/** Whether a package.json's text declares React Native (directly or through Expo). */
+export function declaresReactNative(packageJson: string | undefined): boolean {
+  return declaresPackage(packageJson, ["react-native", "expo"]);
 }
 
 /**
@@ -334,11 +422,14 @@ export function checkProject(
     realpath: (name) => (outside(name) && installed!.realpath ? installed!.realpath(name) : name),
   };
 
-  const program = ts.createProgram({
-    rootNames: [...roots.map((path) => `/${path}`), SHIM_PATH],
-    options,
-    host,
-  });
+  const rootNames = [...roots.map((path) => `/${path}`), SHIM_PATH];
+  let program = ts.createProgram({ rootNames, options, host });
+  // A global the project's own types declare is theirs: built again without the shim's `any` for it.
+  const taken = shimGlobalsDeclaredElsewhere(ts, program, libDir);
+  if (taken.size > 0) {
+    byPath.set(SHIM_PATH, shimWithout(taken) + extraShim);
+    program = ts.createProgram({ rootNames, options, host, oldProgram: program });
+  }
   const diagnostics: Record<string, TscDiagnostic[]> = {};
   for (const path of paths) {
     const file = program.getSourceFile(`/${path}`);

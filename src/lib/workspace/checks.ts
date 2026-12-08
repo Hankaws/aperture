@@ -169,6 +169,44 @@ export function isUntypedIssue(issue: string): boolean {
 }
 
 /**
+ * An import of a file the project's `.gitignore` leaves out (module-graph's `gitignoredBy`): a
+ * build or a setup step makes it, so a fresh checkout not having it proves nothing. Worth a look,
+ * not red.
+ */
+const GITIGNORED = /, which is not in the repository: \.gitignore leaves out "[^"]+", so something must make it first \(a build or a setup step\)$/;
+
+export function isGitignoredImportIssue(issue: string): boolean {
+  return GITIGNORED.test(issue);
+}
+
+/**
+ * The Imports row: red for an import this change breaks, amber for one of a file only a build
+ * makes (`isGitignoredImportIssue`), and for one that was already broken.
+ */
+function importsRow(
+  rows: FileIssues[],
+  files: Record<string, string>,
+): Pick<CheckRow, "id" | "label" | "status" | "detail" | "path" | "evidence"> | null {
+  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isGitignoredImportIssue(issue)) }));
+  const judged = judgedRow("imports", "Imports resolve", blocking, files);
+  if (judged?.status === "fail") return judged;
+  const built = rows
+    .map((row) => ({ path: row.path, issues: row.fresh.filter(isGitignoredImportIssue) }))
+    .filter((row) => row.issues.length > 0);
+  if (built.length > 0) {
+    const first = firstIssue(built);
+    return {
+      id: "imports",
+      label: "Imports resolve",
+      status: "warn",
+      detail: `Made by a build or a setup step, worth a look: ${first.detail}`,
+      path: first.path,
+    };
+  }
+  return judged;
+}
+
+/**
  * The Types row from real `tsc`. Like the other checks, an error the applied
  * files already had is amber, not blamed on the change. So is code the change
  * declares and never uses: worth a look, not a reason to hold it back.
@@ -335,9 +373,7 @@ export function changeChecks(input: {
   // A file that does not parse yields a partial import list; judging imports
   // then would bury the real cause under a second failure.
   const parsed = scripts.filter((p) => !broken.some((r) => r.path === p));
-  const unresolved = judgedRow(
-    "imports",
-    "Imports resolve",
+  const unresolved = importsRow(
     judged(parsed, (path, set) => importIssues(path, set, input.outsidePackages), snapshot, files),
     snapshot,
   );

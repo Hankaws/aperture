@@ -625,6 +625,54 @@ test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV_
   assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
 });
 
+test("an uninstalled Vite package knows import.meta.env and glob; its own env types still hold, and a package without Vite is red", () => {
+  // LexCraft: app/ declares vite, its tsconfig loads vite/client, and nobody installed it.
+  // Vite's own types declare import.meta.env, so without them every use of it was red.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "app/package.json": JSON.stringify({ name: "app", devDependencies: { vite: "7.0.0" } }),
+    "app/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, types: ["vite/client"] },
+      include: ["src"],
+    }),
+    "app/src/vite-env.d.ts":
+      '/// <reference types="vite/client" />\ninterface ImportMetaEnv { readonly VITE_COUNT: number }\n',
+    "app/src/config.ts": "export const base = '/';\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const base = '/';\n",
+  };
+  const types = (change: Record<string, string>) =>
+    check(options(repo(base, change))).rows.find((row) => row.id === "types")!;
+  const right = [
+    "export const base: string = `${import.meta.env.BASE_URL}illustrations/`;",
+    "export const api: string = import.meta.env.VITE_API_URL || '/api';",
+    "export const count: number = import.meta.env.VITE_COUNT;",
+    "export const dev: boolean = import.meta.env.DEV;",
+    "export const files = import.meta.glob<string>(['./*.ts'], { eager: true });",
+    "",
+  ].join("\n");
+  const passed = types({ "app/src/config.ts": right });
+  assert.equal(passed.status, "pass", passed.detail);
+  const own = types({
+    "app/src/config.ts": "export const n: string = import.meta.env.VITE_COUNT;\n",
+  });
+  assert.equal(own.status, "fail");
+  assert.match(
+    own.detail,
+    /^app\/src\/config\.ts: TS2322 at line 1: Type 'number' is not assignable to type 'string'/,
+  );
+  const typo = types({ "app/src/config.ts": "export const base = import.meta.envv.BASE_URL;\n" });
+  assert.equal(typo.status, "fail");
+  assert.match(typo.detail, /^app\/src\/config\.ts: TS2551 at line 1: .*Did you mean 'env'\?/);
+  const web = types({ "web/src/config.ts": "export const base = import.meta.env.BASE_URL;\n" });
+  assert.equal(web.status, "fail");
+  assert.match(
+    web.detail,
+    /^web\/src\/config\.ts: TS2339 at line 1: Property 'env' does not exist on type 'ImportMeta'/,
+  );
+});
+
 test("a value typed unknown only because its package is not installed is amber; other unknown errors stay red", () => {
   // birdgo: React not installed, so useState is any and Object.values of what it gives is unknown[].
   // With React's types the line is right, so it is worth a look, naming the package.
@@ -713,6 +761,75 @@ test("an import the lockfile installs only through a declared package stays red,
     assert.equal(plain.status, "fail");
     assert.match(plain.detail, /which is not in package\.json$/);
   }
+});
+
+test("a test runner's typed globals are the project's own, not Agent Check's untyped stand-ins", () => {
+  // mystme: tsconfig loads vitest/globals, which types `vi`. Agent Check's shim also declared
+  // `vi: any`, its `any` won, and `vi.fn<T>()` was "untyped function calls may not accept type arguments".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      devDependencies: { vitest: "2.1.8" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", types: ["vitest/globals"] },
+      include: ["src"],
+    }),
+    "src/a.test.ts": "export {};\n",
+  };
+  const types = (code: string) => {
+    const dir = repo(base, { "src/a.test.ts": code });
+    install(dir, {
+      "node_modules/vitest/package.json": JSON.stringify({
+        name: "vitest",
+        exports: { "./globals": { types: "./globals.d.ts" } },
+      }),
+      "node_modules/vitest/globals.d.ts":
+        "declare global {\n  const vi: { fn<T extends (...args: any[]) => any = (...args: any[]) => any>(impl?: T): T };\n}\nexport {};\n",
+    });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const typed = types("export const parse = vi.fn<(code: string) => number>(() => 1);\n");
+  assert.equal(typed.status, "pass", typed.detail);
+  // vitest's own type for `vi` holds: a wrong use of what it returns is still red.
+  const wrong = types("export const n: string = vi.fn<() => number>(() => 1)();\n");
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
+});
+
+test("an import of a file the .gitignore leaves out is amber, as a build makes it; any other missing file stays red", () => {
+  // vibeweb: the Cloudflare worker imports ./.open-next/worker.js, which OpenNext's build makes and
+  // .gitignore leaves out. A fresh checkout never has it, so its absence is no mistake.
+  const base = (ignore: string) => ({
+    ".gitignore": ignore,
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "hosting/worker.mjs": "export default {};\n",
+  });
+  const imports = (ignore: string, target: string) =>
+    check(
+      options(
+        repo(base(ignore), {
+          "hosting/worker.mjs": `import handler from "${target}";\nexport default handler;\n`,
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const built = imports("node_modules/\n.open-next\n", "./.open-next/worker.js");
+  assert.equal(built.status, "warn", built.detail);
+  assert.equal(
+    built.detail,
+    'Made by a build or a setup step, worth a look: hosting/worker.mjs: imports "./.open-next/worker.js" at line 1, which is not in the repository: .gitignore leaves out ".open-next", so something must make it first (a build or a setup step)',
+  );
+  // Anchored to the .gitignore's folder: /hosting/.cache/ matches, /.cache/ does not.
+  assert.equal(imports("/hosting/.cache/\n", "./.cache/w.js").status, "warn");
+  assert.equal(imports("/.cache/\n", "./.cache/w.js").status, "fail");
+  // Not ignored, or taken back in with !: a missing file, red as before.
+  assert.equal(imports("node_modules/\n", "./.open-next/worker.js").status, "fail");
+  assert.equal(
+    imports(".open-next/*\n!.open-next/worker.js\n", "./.open-next/worker.js").status,
+    "fail",
+  );
 });
 
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {

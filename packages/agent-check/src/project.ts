@@ -43,7 +43,8 @@ export type Project = {
 };
 
 export function isRelevant(path: string): boolean {
-  return RELEVANT.test(path) && !SKIPPED_DIR.test(path);
+  // `.gitignore` too: an import of a file it leaves out is made by a build, not missing.
+  return (RELEVANT.test(path) || /(^|\/)\.gitignore$/.test(path)) && !SKIPPED_DIR.test(path);
 }
 
 /** Text, judged the way git does: no NUL byte near the start. */
@@ -81,7 +82,7 @@ export function loadProject(cwd: string, rev: string): Project {
   );
   // Code over the size limit stays out: empty, it would read as a file with no exports.
   for (const file of tracked) {
-    if (!RELEVANT.test(file.path) && !SKIPPED_DIR.test(file.path)) before[file.path] = "";
+    if (!isRelevant(file.path) && !SKIPPED_DIR.test(file.path)) before[file.path] = "";
   }
 
   // The base text of the changed files only Safety reads, those small enough to read.

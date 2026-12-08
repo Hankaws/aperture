@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 import { lineOfIssue } from "../editor/marks.ts";
-import { checkProject, compilerOptions, declaresReactNative, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
+import { checkProject, compilerOptions, declaresPackage, declaresReactNative, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
 const readLib = (name: string) => {
@@ -131,4 +131,10 @@ test("a package.json declares React Native through react-native or expo, in any 
   assert.equal(declaresReactNative(JSON.stringify({ dependencies: { react: "19.0.0", "react-native-web": "0.20.0" } })), false);
   assert.equal(declaresReactNative("{ broken"), false);
   assert.equal(declaresReactNative(undefined), false);
+});
+
+test("a package.json declares Vite only by its own name, not by a plugin or a look-alike", () => {
+  assert.equal(declaresPackage(JSON.stringify({ devDependencies: { vite: "7.0.0" } }), ["vite"]), true);
+  assert.equal(declaresPackage(JSON.stringify({ devDependencies: { "@vitejs/plugin-react": "5.0.0", vitest: "3.0.0" } }), ["vite"]), false);
+  assert.equal(declaresPackage(JSON.stringify({ vite: "7.0.0" }), ["vite"]), false);
 });

@@ -479,6 +479,76 @@ export function packageDeclared(pkg: string, files: Record<string, string>): boo
   return names ? isDeclared(pkg, names) : null;
 }
 
+type NpmLock = {
+  packages?: Record<
+    string,
+    {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    }
+  >;
+};
+const lockMemo = new Map<string, NpmLock | null>();
+
+function readLock(text: string): NpmLock | null {
+  if (!lockMemo.has(text)) {
+    if (lockMemo.size > 4) lockMemo.clear();
+    let lock: NpmLock | null = null;
+    try {
+      const parsed = JSON.parse(text) as NpmLock;
+      lock = parsed && typeof parsed.packages === "object" ? parsed : null;
+    } catch {
+      // An unreadable lockfile says nothing.
+    }
+    lockMemo.set(text, lock);
+  }
+  return lockMemo.get(text) ?? null;
+}
+
+/**
+ * The declared package that installs `pkg` for `fromPath`, by the npm lockfile nearest above it
+ * (`package-lock.json` or `npm-shrinkwrap.json`, lockfile version 2 or 3): `pkg` is installed where
+ * the import finds it, and a package the project declares depends on it. Expo 51 to 54 depend on
+ * `@expo/vector-icons`, so an app on them that imports it without declaring it runs, until a
+ * release drops it (Expo 58 did) or a stricter install (pnpm) leaves it out. The import is still
+ * red; this only says why it runs today and what to do. Null when no lockfile shows that.
+ */
+function installedThrough(
+  pkg: string,
+  fromPath: string,
+  files: Record<string, string>,
+  declared: Set<string>,
+): string | null {
+  let dir = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/")) : "";
+  for (;;) {
+    const at = (name: string) => files[dir ? `${dir}/${name}` : name];
+    const text = at("package-lock.json") ?? at("npm-shrinkwrap.json");
+    if (text !== undefined) {
+      const entries = readLock(text)?.packages;
+      if (!entries) return null;
+      // Where the import looks: node_modules in the file's folder and each one above, up to the lockfile's.
+      const rel = fromPath.slice(dir ? dir.length + 1 : 0);
+      const folders = [""];
+      for (const part of rel.split("/").slice(0, -1)) {
+        const last = folders.at(-1)!;
+        folders.push(last ? `${last}/${part}` : part);
+      }
+      const where = (name: string) => folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
+      if (!where(pkg).some((key) => entries[key] !== undefined)) return null;
+      for (const name of declared) {
+        for (const key of where(name)) {
+          const entry = entries[key];
+          if (entry?.dependencies?.[pkg] ?? entry?.optionalDependencies?.[pkg] ?? entry?.peerDependencies?.[pkg]) return name;
+        }
+      }
+      return null;
+    }
+    if (!dir) return null;
+    dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+  }
+}
+
 /** A package counts as declared through its types too: `vscode` comes with `@types/vscode`, `@a/b` with `@types/a__b`. */
 function isDeclared(pkg: string, names: Set<string>): boolean {
   if (names.has(pkg)) return true;
@@ -512,7 +582,11 @@ export function importIssues(
     }
     if (resolved.kind === "external") {
       if (packages && !isDeclared(resolved.pkg, packages)) {
-        issues.push(`${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json`);
+        const through = installedThrough(resolved.pkg, path, files, packages);
+        issues.push(
+          `${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json` +
+            (through ? `. It runs only because "${through}" depends on it, so add it to package.json` : ""),
+        );
       }
       continue;
     }

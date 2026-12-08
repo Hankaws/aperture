@@ -663,6 +663,58 @@ test("a value typed unknown only because its package is not installed is amber; 
   assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
 });
 
+test("an import the lockfile installs only through a declared package stays red, and says why it runs", () => {
+  // birdgo: on Expo 51, expo depends on @expo/vector-icons and npm installs it at the top, so the
+  // undeclared import runs today. On Expo 58, expo no longer depends on it, and it would break.
+  const lock = (expoDeps: Record<string, string>, iconsAt: string | null) =>
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "app", dependencies: { expo: "~51.0.28" } },
+        "node_modules/expo": { version: "51.0.39", dependencies: expoDeps },
+        ...(iconsAt ? { [iconsAt]: { version: "14.0.4" } } : {}),
+      },
+    });
+  const base = (lockfile: string | null) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "app",
+      private: true,
+      dependencies: { expo: "~51.0.28" },
+    }),
+    ...(lockfile ? { "package-lock.json": lockfile } : {}),
+    "App.js": "export const app = 1;\n",
+  });
+  const imports = (lockfile: string | null) =>
+    check(
+      options(
+        repo(base(lockfile), {
+          "App.js":
+            'import Ionicons from "@expo/vector-icons/Ionicons";\nexport const app = Ionicons;\n',
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const through = imports(
+    lock({ "@expo/vector-icons": "^14.0.3" }, "node_modules/@expo/vector-icons"),
+  );
+  assert.equal(through.status, "fail");
+  assert.equal(
+    through.detail,
+    'App.js: imports "@expo/vector-icons" at line 1, which is not in package.json. It runs only because "expo" depends on it, so add it to package.json',
+  );
+  // Expo 58 (expo does not depend on it), installed only inside expo's own node_modules, or no
+  // lockfile: nothing installs it where this import looks, so it is said plainly.
+  for (const lockfile of [
+    lock({}, null),
+    lock({ "@expo/vector-icons": "^14.0.3" }, "node_modules/expo/node_modules/@expo/vector-icons"),
+    null,
+  ]) {
+    const plain = imports(lockfile);
+    assert.equal(plain.status, "fail");
+    assert.match(plain.detail, /which is not in package\.json$/);
+  }
+});
+
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {
   // pnpm puts `matchers` in node_modules/.pnpm and links it into node_modules. Its own dependency,
   // `inner`, sits beside it there and not at the top, as it would with npm. Read from the link,

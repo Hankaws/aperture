@@ -92,7 +92,13 @@ function Recheck() {
           <li key={row.slug}>
             <PrLink slug={row.slug} url={row.url} />{" "}
             <span className={row.reading === "right" ? "text-subtle" : "text-warn"}>
-              ({row.reading === "right" ? "right" : "from how this was measured"})
+              (
+              {row.reading === "right"
+                ? "right"
+                : row.reading === "wrong"
+                  ? "false red"
+                  : "from how this was measured"}
+              )
             </span>
             . {row.note}
           </li>

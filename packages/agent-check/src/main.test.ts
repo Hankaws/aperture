@@ -711,6 +711,66 @@ test("a value typed unknown only because its package is not installed is amber; 
   assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
 });
 
+test("a generated file the .gitignore leaves out is amber in Types too, and so is what comes from it; a missing file it does not leave out stays red", () => {
+  // Prisma 7 writes the client into the project (src/generated/prisma) and the .gitignore leaves it
+  // out. Imports does not count such an import red, so Types does not either.
+  const base = {
+    ".gitignore": "node_modules/\n/src/generated/prisma\n",
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "es2022",
+        module: "esnext",
+        moduleResolution: "bundler",
+      },
+      include: ["src"],
+    }),
+    "src/db.ts":
+      'import { PrismaClient } from "./generated/prisma/client";\n\nexport const prisma = new PrismaClient();\n',
+    "src/shifts.ts": "export const ids: number[] = [];\n",
+  };
+  // Installed, so the project's own strict settings stand and an untyped callback is an error.
+  const types = (change: Record<string, string>) => {
+    const dir = repo(base, change);
+    install(dir, { "node_modules/.keep/package.json": "{}" });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const shifts = [
+    'import { prisma } from "./db";',
+    "",
+    "export async function ids(): Promise<number[]> {",
+    "  const rows = await prisma.shift.findMany();",
+    "  return rows.map((row) => row.id);",
+    "}",
+    "",
+  ].join("\n");
+  const traced = types({ "src/shifts.ts": shifts });
+  assert.equal(traced.status, "warn", traced.detail);
+  assert.match(
+    traced.detail,
+    /^Untyped only because a file a build makes is not there, worth a look: src\/shifts\.ts: TS7006 at line 5: Parameter 'row' implicitly has an 'any' type\. \(through "\.\/generated\/prisma\/client", which a build or a setup step makes: \.gitignore leaves out "\/src\/generated\/prisma"\)$/,
+  );
+  // The import itself, in a file the change adds.
+  const direct = types({
+    "src/client.ts": 'export { PrismaClient } from "./generated/prisma/client";\n',
+  });
+  assert.equal(direct.status, "warn", direct.detail);
+  assert.match(
+    direct.detail,
+    /src\/client\.ts: TS2307 at line 1: Cannot find module '\.\/generated\/prisma\/client'.* \(through /,
+  );
+  // A missing file nothing makes: red, as before.
+  const typo = types({
+    "src/client.ts": 'export { PrismaClient } from "./generatd/prisma/client";\n',
+  });
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /^src\/client\.ts: TS2307 at line 1: Cannot find module '\.\/generatd\/prisma\/client'/,
+  );
+});
+
 test("a Prisma client nobody generated is amber and says to run prisma generate; generated, its types hold", () => {
   // bynder and planning-hcr: @prisma/client is installed, but its types are
   // `export * from '.prisma/client/default'`, which only `prisma generate` writes.
@@ -943,6 +1003,38 @@ test("a test runner's typed globals are the project's own, not Agent Check's unt
   const wrong = types("export const n: string = vi.fn<() => number>(() => 1)();\n");
   assert.equal(wrong.status, "fail");
   assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
+});
+
+test("an alias to a file the .gitignore leaves out is amber too, matched with the extension the import leaves off", () => {
+  // OpenHands: `#/*` is `./src/*`, and `make build` writes src/i18n/declaration.ts, which the
+  // .gitignore names with its extension.
+  const base = {
+    ".gitignore": "node_modules/\nsrc/i18n/declaration.ts\n",
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, paths: { "#/*": ["./src/*"] } },
+      include: ["src"],
+    }),
+    "src/pins.ts": "export const pins = 1;\n",
+  };
+  const imports = (code: string) =>
+    check(options(repo(base, { "src/pins.ts": code }))).rows.find((row) => row.id === "imports")!;
+  const made = imports(
+    'import { I18nKey } from "#/i18n/declaration";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(made.status, "warn", made.detail);
+  assert.match(
+    made.detail,
+    /src\/pins\.ts: imports "#\/i18n\/declaration" at line 1, which is not in the repository: \.gitignore leaves out "src\/i18n\/declaration\.ts"/,
+  );
+  const typo = imports(
+    'import { I18nKey } from "#/i18n/declaraton";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /imports "#\/i18n\/declaraton" at line 1, which does not exist in the project$/,
+  );
 });
 
 test("an import of a file the .gitignore leaves out is amber, as a build makes it; any other missing file stays red", () => {

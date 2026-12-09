@@ -101,7 +101,7 @@ test("the re-check's counts add up, and every red has a reading", () => {
     assert.ok(row.note.length > 40, row.slug);
   }
   for (const row of recheck.reds)
-    assert.ok(["right", "measurement"].includes(row.reading), row.slug);
+    assert.ok(["right", "wrong", "measurement"].includes(row.reading), row.slug);
   // A pull request that was fixed is not still red.
   for (const row of recheck.fixed)
     assert.ok(!recheck.reds.some((red) => red.slug === row.slug), row.slug);

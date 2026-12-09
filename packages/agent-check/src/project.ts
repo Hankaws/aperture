@@ -203,3 +203,28 @@ function readOther(cwd: string, change: Change, base: Record<string, string>): S
   if (!isText(bytes)) return null;
   return { path: change.path, oldText: oldText ?? "", newText: bytes.toString("utf8") };
 }
+
+/**
+ * The package a change is in, for a repository over LOAD_LIMITS: the deepest folder with its own
+ * `package.json` that holds every file the change touches, relative to `cwd`. Checked from there,
+ * as `working-directory` would, it is often within the limits when the whole repository is not
+ * (one package of a big monorepo). Null when the change reaches outside any one package, a root
+ * lockfile or workflow included: checked from a folder, those would go unread.
+ */
+export function packageScope(cwd: string, rev: string): string | null {
+  const changed = changedFiles(rev, cwd).map((change) => change.path);
+  if (changed.length === 0) return null;
+  const packages = new Set(
+    filesAt(rev, cwd)
+      .map((file) => file.path)
+      .filter((path) => path.endsWith("/package.json") && !SKIPPED_DIR.test(path))
+      .map((path) => path.slice(0, -"/package.json".length)),
+  );
+  const first = changed[0]!;
+  const parts = first.split("/").slice(0, -1);
+  for (let depth = parts.length; depth > 0; depth--) {
+    const dir = parts.slice(0, depth).join("/");
+    if (packages.has(dir) && changed.every((path) => path.startsWith(`${dir}/`))) return dir;
+  }
+  return null;
+}

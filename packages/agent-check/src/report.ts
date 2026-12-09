@@ -13,7 +13,23 @@ export type Meta = {
   notChecked: string[];
   /** Changed files that are not code: only Safety reads them. */
   safetyOnly?: string[];
+  /**
+   * The package the check ran from, relative to the folder it was given, when the repository was
+   * over the read limit (`overLimit` says by how much) and the change was all in that package.
+   */
+  scope?: string;
+  overLimit?: string;
 };
+
+/** What a check run from one package says about it. */
+export function scopeNote(meta: Meta): string | null {
+  return meta.scope
+    ? `Checked from ${meta.scope}/, the package this change is in. ${meta.overLimit ?? ""} Files outside it were not read.`.replace(
+        /\s+/g,
+        " ",
+      )
+    : null;
+}
 
 function listed(paths: string[], max: number, code = false): string {
   const shown = paths
@@ -110,6 +126,8 @@ export function consoleText(rows: CheckRow[], meta: Meta): string {
       lines.push(row.evidence.slice(0, 6_000).replace(/^/gm, "    "));
   }
   const safetyOnly = meta.safetyOnly ?? [];
+  const scoped = scopeNote(meta);
+  if (scoped) lines.push("", scoped);
   if (safetyOnly.length > 0 || meta.notChecked.length > 0) lines.push("");
   if (safetyOnly.length > 0)
     lines.push(
@@ -212,6 +230,8 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
       "</details>",
     );
   }
+  const scoped = scopeNote(meta);
+  if (scoped) lines.push("", scoped);
   const safetyOnly = meta.safetyOnly ?? [];
   if (safetyOnly.length > 0)
     lines.push(

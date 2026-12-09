@@ -13,7 +13,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Agent Check reads repositories up to 20,000 files and 200 MB, up from 5,000 and 50 MB.** Eight of /proof's 137 pull requests were "not checked" for size. Measured on all eight with no limit, each read in 16 to 83 seconds, with at most 500 MB where the compiler did not run (its own limit of 3,000 files is unchanged) and 2.4 GB where it did, well within a GitHub runner. All eight are now checked: six clear, and renda-sua#871 red for a `'next.lines' is possibly 'undefined'` in a spec file its strict tsconfig would report. `/benchmark` shows the new limits ([#374](https://github.com/Hankaws/aperture/pull/374)).
+- **Agent Check reads repositories up to 20,000 files and 200 MB, up from 5,000 and 50 MB.** Eight of /proof's 137 pull requests were "not checked" for size. Measured on all eight with no limit, each read in 16 to 83 seconds, with at most 500 MB where the compiler did not run (its own limit of 3,000 files is unchanged) and 2.4 GB where it did, well within a GitHub runner. All eight are now checked: seven clear, and renda-sua#871 red for a `'next.lines' is possibly 'undefined'` in a spec file its strict tsconfig would report. `/benchmark` shows the new limits ([#374](https://github.com/Hankaws/aperture/pull/374)).
 
 ### Fixed
 

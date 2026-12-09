@@ -269,13 +269,15 @@ export function joinPath(base: string, rel: string): string {
 }
 
 type TsResolve = {
-  /** `paths` in their common single-wildcard form, as [prefix, folder prefix in the project]. */
+  /** `paths` in their common single-wildcard form, as [prefix, folder prefix in the project], longest prefix first. */
   aliases: Array<[string, string]>;
+  /** `paths` with no wildcard, as [the exact import, its target in the project]: `@core/shared/gql`. */
+  exact: Array<[string, string]>;
   /** The folder bare specifiers are looked for in first (`baseUrl`), or null when none is set. */
   baseDir: string | null;
 };
 
-const NO_RESOLVE: TsResolve = { aliases: [], baseDir: null };
+const NO_RESOLVE: TsResolve = { aliases: [], exact: [], baseDir: null };
 const tsconfigMemo = new Map<string, { text: string; value: TsResolve }>();
 
 /** The `tsconfig.json` nearest `fromPath`, walking up to the project's root: the one TypeScript uses for it. */
@@ -287,33 +289,82 @@ function nearestTsconfig(files: Record<string, string>, fromPath: string): strin
   }
 }
 
-function readTsconfig(path: string, raw: string): TsResolve {
-  let parsed: { compilerOptions?: { paths?: Record<string, string[]>; baseUrl?: string } };
+type TsconfigJson = {
+  extends?: string | string[];
+  compilerOptions?: { paths?: Record<string, string[]>; baseUrl?: string };
+};
+
+function parseTsconfig(raw: string): TsconfigJson | null {
   try {
     // tsconfig carries comments far more often than not; a strict parse here
     // silently drops every alias and turns `@/lib/x` into a phantom package.
-    parsed = JSON.parse(stripJsonc(raw)) as typeof parsed;
+    return JSON.parse(stripJsonc(raw)) as TsconfigJson;
   } catch {
-    return NO_RESOLVE;
+    return null;
   }
-  const options = parsed.compilerOptions ?? {};
-  const here = dirOf(path);
-  // `paths` are relative to `baseUrl` when it is set, else to the tsconfig's own folder.
-  const base = typeof options.baseUrl === "string" ? joinPath(here, options.baseUrl) : here;
+}
+
+/**
+ * The tsconfig at `path` and those it `extends` in the project, nearest first: an Nx app's
+ * `tsconfig.json` extends `../../tsconfig.base.json`, where its `paths` are. A shared config
+ * from a package (`@tsconfig/node20`) is not in the project and is skipped.
+ */
+function tsconfigChain(files: Record<string, string>, path: string): Array<{ path: string; json: TsconfigJson }> {
+  const chain: Array<{ path: string; json: TsconfigJson }> = [];
+  const visit = (at: string, depth: number) => {
+    if (depth > 5 || chain.some((entry) => entry.path === at)) return;
+    const raw = files[at];
+    const json = raw === undefined ? null : parseTsconfig(raw);
+    if (!json) return;
+    chain.push({ path: at, json });
+    const parents = typeof json.extends === "string" ? [json.extends] : Array.isArray(json.extends) ? json.extends : [];
+    // Later entries of an `extends` list win over earlier ones, so they are nearer.
+    for (const parent of [...parents].reverse()) {
+      if (typeof parent !== "string" || !parent.startsWith(".")) continue;
+      const target = joinPath(dirOf(at), parent);
+      visit(target.endsWith(".json") ? target : `${target}.json`, depth + 1);
+    }
+  };
+  visit(path, 0);
+  return chain;
+}
+
+function readTsconfig(files: Record<string, string>, path: string): TsResolve {
+  const chain = tsconfigChain(files, path);
+  if (chain.length === 0) return NO_RESOLVE;
+  // As TypeScript reads them: `paths` from the nearest config that sets them, `baseUrl` likewise.
+  const withPaths = chain.find((entry) => entry.json.compilerOptions?.paths !== undefined);
+  const withBase = chain.find((entry) => typeof entry.json.compilerOptions?.baseUrl === "string");
+  const baseDir = withBase ? joinPath(dirOf(withBase.path), withBase.json.compilerOptions!.baseUrl!) : null;
+  // `paths` are relative to `baseUrl` when it is set, else to the tsconfig that sets them.
+  const base = baseDir ?? (withPaths ? dirOf(withPaths.path) : "");
   const aliases: Array<[string, string]> = [];
-  for (const [pattern, targets] of Object.entries(options.paths ?? {})) {
+  const exact: Array<[string, string]> = [];
+  for (const [pattern, targets] of Object.entries(withPaths?.json.compilerOptions?.paths ?? {})) {
     const target = targets?.[0];
-    if (!pattern.endsWith("/*") || !(target === "*" || target?.endsWith("/*"))) continue;
+    if (typeof target !== "string") continue;
+    if (!pattern.includes("*") && !target.includes("*")) {
+      exact.push([pattern, joinPath(base, target)]);
+      continue;
+    }
+    if (!pattern.endsWith("/*") || !(target === "*" || target.endsWith("/*"))) continue;
     const folder = joinPath(base, target.slice(0, -1));
     aliases.push([pattern.slice(0, -1), folder ? `${folder}/` : ""]);
   }
-  return { aliases, baseDir: typeof options.baseUrl === "string" ? base : null };
+  // The longest prefix wins, as in TypeScript: `@core/shared/ui/` before `@core/`.
+  aliases.sort((a, b) => b[0].length - a[0].length);
+  return { aliases, exact, baseDir };
 }
 
 /** How the tsconfig nearest `fromPath` resolves non-relative imports. */
 function tsResolveFor(files: Record<string, string>, fromPath: string): TsResolve {
   const path = nearestTsconfig(files, fromPath);
-  return path ? memoByText(tsconfigMemo, path, files[path]!, () => readTsconfig(path, files[path]!)) : NO_RESOLVE;
+  if (!path) return NO_RESOLVE;
+  // Read again when it or a config it extends changed.
+  const text = tsconfigChain(files, path)
+    .map((entry) => files[entry.path])
+    .join("\0");
+  return memoByText(tsconfigMemo, path, text, () => readTsconfig(files, path));
 }
 
 /**
@@ -362,6 +413,8 @@ export function importCandidates(
     if (escapesRoot(dirOf(fromPath), spec)) return null;
     return candidatePaths(joinPath(dirOf(fromPath), spec));
   }
+  const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
+  if (exact) return candidatePaths(exact[1]);
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (spec.startsWith(prefix)) return candidatePaths(`${target}${spec.slice(prefix.length)}`);
   }
@@ -404,6 +457,11 @@ export function resolveSpecifier(
     const target = joinPath(dirOf(fromPath), spec);
     const hit = resolveInWorkspace(target, files);
     return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing", path: target };
+  }
+  const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
+  if (exact) {
+    const hit = resolveInWorkspace(exact[1], files);
+    return hit ? { kind: "file", path: hit } : builtOutput(exact[1]) ? { kind: "unknown" } : { kind: "missing", path: exact[1] };
   }
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (!spec.startsWith(prefix)) continue;

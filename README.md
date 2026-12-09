@@ -86,7 +86,7 @@ local in-process database (PGlite), so nothing else needs setting up.
     TypeScript files, say), a lighter check that reads each file on its own
     stands in, and the row says so. A repository that size, or an older one
     with years of files, belongs on Agent Check rather than in the browser
-    tab: it reads up to 5,000 files (50 MB) and typechecks up to 3,000 (30 MB)
+    tab: it reads up to 20,000 files (200 MB) and typechecks up to 3,000 (30 MB)
     on your runner, with the installed packages' real types. `/benchmark`
     publishes both limits, including a 601-file project the editor refuses
     and Agent Check still accepts. Counted the same way, nestjs/nest at

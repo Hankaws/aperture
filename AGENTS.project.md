@@ -896,7 +896,7 @@ Check").
 - **Same checks.** `staticChangeChecks` from `src/lib/workspace/static-checks.ts`,
   given the pull request's files: `git.ts` reads the base (`git merge-base`,
   `git ls-tree`, one `git cat-file --batch`) and the working tree;
-  `project.ts` keeps JS, TS, JSON, HTML and CSS under 5,000 files / 50 MB
+  `project.ts` keeps JS, TS, JSON, HTML and CSS under 20,000 files / 200 MB
   and reports "not checked" above that, never a pass.
 - **Deleted files** are handled in `staticChangeChecks` (`deleted`): files
   that imported one are checked again, and a deleted test file counts as

@@ -25,7 +25,7 @@ import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
 import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
 import { Install, installedFiles } from "./installed.ts";
 import { bundledCompiler, compilerFor, projectTypeScriptMajor } from "./compiler.ts";
-import { loadProject, packageScope } from "./project.ts";
+import { loadProject, packageScope, type LoadLimits } from "./project.ts";
 import { upsertComment } from "./comment.ts";
 import {
   annotationsFor,
@@ -52,6 +52,8 @@ import {
 import { CHECKS_PATH } from "../../../src/lib/workspace/project-checks.ts";
 
 export type Options = {
+  /** What a check reads at most; LOAD_LIMITS unless a test sets smaller ones. */
+  loadLimits?: LoadLimits;
   cwd: string;
   /** A branch, tag or commit; the check compares against where it meets this checkout. */
   base: string;
@@ -407,13 +409,13 @@ function testsFor(options: Options, rev: string, planned: Planned): BrowserTests
 export function check(given: Options): Result {
   const rev = mergeBase(given.base, given.cwd);
   let options = given;
-  let project = loadProject(given.cwd, rev);
+  let project = loadProject(given.cwd, rev, given.loadLimits);
   // Over the read limit, a change all in one package is checked from that package, as
   // `working-directory` would: often within the limits when the whole repository is not.
   let scope: { dir: string; whole: string } | null = null;
   if (project.tooLarge) {
     const dir = packageScope(given.cwd, rev);
-    const inner = dir ? loadProject(join(given.cwd, dir), rev) : null;
+    const inner = dir ? loadProject(join(given.cwd, dir), rev, given.loadLimits) : null;
     if (dir && inner && !inner.tooLarge) {
       scope = { dir, whole: project.tooLarge };
       options = { ...given, cwd: join(given.cwd, dir) };
@@ -550,7 +552,7 @@ export async function checkWithRegistry(options: Options): Promise<Result> {
   const rev = mergeBase(options.base, options.cwd);
   // From the package the check ran from, when the repository was over the read limit.
   const cwd = result.meta.scope ? join(options.cwd, result.meta.scope) : options.cwd;
-  const project = loadProject(cwd, rev);
+  const project = loadProject(cwd, rev, options.loadLimits);
   const { files, edits } = safetyInputs(project);
   const added = addedDependencies(files, edits);
   const npmrc = readNpmrc(cwd, files);

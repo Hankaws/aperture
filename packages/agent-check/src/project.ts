@@ -13,7 +13,15 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { changedFiles, filesAt, git, readAt, repoPrefix, type Change } from "./git.ts";
 
-export const LOAD_LIMITS = { files: 5_000, fileBytes: 1_000_000, totalBytes: 50_000_000 } as const;
+/**
+ * What a check reads at most. Reading is cheap next to the compiler, which has limits of its own
+ * (RUNNER_TSC_LIMITS): /proof's biggest repository, grafana at 11,740 files and 117 MB, read in
+ * about 50 seconds and 500 MB on a runner, so these leave room above it.
+ */
+export const LOAD_LIMITS = { files: 20_000, fileBytes: 1_000_000, totalBytes: 200_000_000 } as const;
+
+/** The limits a check reads within: LOAD_LIMITS, or smaller ones a test sets. */
+export type LoadLimits = { files: number; totalBytes: number };
 
 const RELEVANT = /\.(?:[cm]?[jt]sx?|json|html?|css)$/i;
 const SKIPPED_DIR = /(^|\/)(node_modules|\.git)\//;
@@ -58,7 +66,7 @@ function isText(bytes: Buffer): boolean {
   return !bytes.subarray(0, 8_000).includes(0);
 }
 
-export function loadProject(cwd: string, rev: string): Project {
+export function loadProject(cwd: string, rev: string, limits: LoadLimits = LOAD_LIMITS): Project {
   const changes: Record<string, string> = {};
   const deleted: string[] = [];
   const safetyOnly: SafetyOnly[] = [];
@@ -70,7 +78,7 @@ export function loadProject(cwd: string, rev: string): Project {
     (file) => isRelevant(file.path) && file.bytes <= LOAD_LIMITS.fileBytes,
   );
   const total = listed.reduce((n, file) => n + file.bytes, 0);
-  if (listed.length > LOAD_LIMITS.files || total > LOAD_LIMITS.totalBytes) {
+  if (listed.length > limits.files || total > limits.totalBytes) {
     return {
       before: {},
       changes,
@@ -78,7 +86,7 @@ export function loadProject(cwd: string, rev: string): Project {
       safetyOnly,
       notChecked: changed.map((change) => change.path),
       outsidePackages: [],
-      tooLarge: `The project has ${listed.length.toLocaleString("en-US")} files to read (${Math.round(total / 1_000_000)} MB); the limit is ${LOAD_LIMITS.files.toLocaleString("en-US")} files and ${LOAD_LIMITS.totalBytes / 1_000_000} MB.`,
+      tooLarge: `The project has ${listed.length.toLocaleString("en-US")} files to read (${Math.round(total / 1_000_000)} MB); the limit is ${limits.files.toLocaleString("en-US")} files and ${limits.totalBytes / 1_000_000} MB.`,
     };
   }
   const before = readAt(

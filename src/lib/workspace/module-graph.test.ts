@@ -505,3 +505,47 @@ test("a missing file in a build's output folder is not called missing", () => {
     { kind: "unknown" },
   );
 });
+
+test("an Nx app's aliases come from the tsconfig it extends, exact ones too, longest prefix first", () => {
+  // JesusFilm/core: apps/videos-admin/tsconfig.json extends ../../tsconfig.base.json, whose paths
+  // map `@core/shared/gql` exactly and `@core/shared/ui/*` and `@core/*` by prefix.
+  const files: Record<string, string> = {
+    "package.json": JSON.stringify({ name: "core", dependencies: { react: "19.0.0" } }),
+    "tsconfig.base.json": `{
+      // comments, as Nx writes them
+      "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+          "@core/shared/gql": ["libs/shared/gql/src"],
+          "@core/*": ["libs/other/*"],
+          "@core/shared/ui/*": ["libs/shared/ui/src/*"]
+        }
+      }
+    }`,
+    "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", compilerOptions: { strict: false } }),
+    "libs/shared/gql/src/index.ts": "export const graphql = (text: string) => text;\n",
+    "libs/shared/ui/src/Button.tsx": "export const Button = () => null;\n",
+    "apps/videos-admin/src/page.tsx": [
+      'import { graphql } from "@core/shared/gql";',
+      'import { Button } from "@core/shared/ui/Button";',
+      'import { gone } from "@core/shared/gone";',
+      "export const page = [graphql, Button, gone];",
+      "",
+    ].join("\n"),
+  };
+  assert.deepEqual(readAliases(files, "apps/videos-admin/src/page.tsx"), [
+    ["@core/shared/ui/", "libs/shared/ui/src/"],
+    ["@core/", "libs/other/"],
+  ]);
+  assert.deepEqual(resolveSpecifier("apps/videos-admin/src/page.tsx", "@core/shared/gql", files), {
+    kind: "file",
+    path: "libs/shared/gql/src/index.ts",
+  });
+  // The exact alias and the longer prefix resolve; a name under the shorter prefix that is not there is missing, not a package.
+  assert.deepEqual(importIssues("apps/videos-admin/src/page.tsx", files), [
+    'imports "@core/shared/gone" at line 3, which does not exist in the project',
+  ]);
+  // A config the project's tsconfig extends from a package is not in the project, and is skipped.
+  const fromPackage = { ...files, "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "@tsconfig/node20/tsconfig.json" }) };
+  assert.deepEqual(readAliases(fromPackage, "apps/videos-admin/src/page.tsx"), []);
+});

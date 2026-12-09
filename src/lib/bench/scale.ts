@@ -6,8 +6,8 @@ export const SCALE = {
   editorFiles: 600,
   editorBytes: 4_000_000,
   dependents: 40,
-  agentFiles: 5_000,
-  agentBytes: 50_000_000,
+  agentFiles: 20_000,
+  agentBytes: 200_000_000,
   agentTscFiles: 3_000,
   agentTscBytes: 30_000_000,
   /** One past the editor's compiler cap. The light check still runs. */

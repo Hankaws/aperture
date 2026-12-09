@@ -7,6 +7,18 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **⌘K runs things, not only pages.** The site's search (⌘K or Ctrl+K) jumped to pages only. Paste a pull request's link, or `owner/repo#12`, and its first result is "Check owner/repo#12", which opens the checker on it. It also sets the theme (Dark (cool), Dark (warm), Light, Match system) and the density, saying which is in use, and starts a chat with your bot. A result whose name holds every word typed comes first: "light" is Theme: Light ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
+### Changed
+
+- **Agent Check reads repositories up to 20,000 files and 200 MB, up from 5,000 and 50 MB.** Eight of /proof's 137 pull requests were "not checked" for size. Measured on all eight with no limit, each read in 16 to 83 seconds, with at most 500 MB where the compiler did not run (its own limit of 3,000 files is unchanged) and 2.4 GB where it did, well within a GitHub runner. All eight are now checked: seven clear, and renda-sua#871 red for a `'next.lines' is possibly 'undefined'` in a spec file its strict tsconfig would report. `/benchmark` shows the new limits ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
+### Fixed
+
+- **An alias the tsconfig inherits, or one without a `*`, resolves in Imports.** Imports read `paths` only from the nearest `tsconfig.json`, and only in their `prefix/*` form. An Nx app's `tsconfig.json` extends `../../tsconfig.base.json`, where its aliases are, and `"@core/shared/gql": ["libs/shared/gql/src"]` has no `*`, so JesusFilm's `import { graphql } from "@core/shared/gql"` was red as "not in package.json". Imports now follows `extends` through the project's own tsconfig files (one from a package is skipped), takes `paths` and `baseUrl` from the nearest that sets them, as TypeScript does, reads aliases without a wildcard, and tries the longest prefix first ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
 ## 0.48.6 - 2026-12-09
 
 ### Added

@@ -14,6 +14,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **A glob in a test file no longer reads as removed tests.** To count a test file's tests, Agent Check took its comments out with a pattern that did not know strings, so a `/*` inside one, such as `workspaces: ["packages/*"]` or `"src/**/*.ts"`, began a "comment" that ran to the next `*/` and hid every test in between: Tests was red with "removes 1 test" on a change that added one. Comments are now found by reading the file in order, past strings, templates and regular expressions; a test that is really commented out still counts as removed ([#372](https://github.com/Hankaws/aperture/pull/372)).
+- **/proof stops linking to csorianoai/nadakki-dashboard#1367**, which is no longer public. Its row stays, as it was measured ([#372](https://github.com/Hankaws/aperture/pull/372)).
 
 ## 0.48.5 - 2026-12-09
 

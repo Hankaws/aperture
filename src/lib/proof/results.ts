@@ -120,6 +120,7 @@ export type ProofResults = {
 export const GONE: Readonly<Record<string, string>> = {
   "eric2umeh/frontbill#394": "2026-12-03",
   "Sweily-fr/NewbiV2#1686": "2026-12-08",
+  "csorianoai/nadakki-dashboard#1367": "2026-12-09",
 };
 
 /** Where a pull request on /proof links to, or null when its page has gone. */

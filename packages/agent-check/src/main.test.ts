@@ -23,6 +23,7 @@ import {
 } from "./main.ts";
 import { annotationsFor, summaryMarkdown, workflowCommands } from "./report.ts";
 import { testEnv } from "./tests.ts";
+import { LOAD_LIMITS } from "./project.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -289,6 +290,41 @@ test("Safety judges a non-code file against its base: an old key is not blamed, 
     /^Worth a look: \.github\/workflows\/ci\.yml edits the CI that checks your pull requests$/,
   );
   assert.equal(result.meta.deleted, 1);
+});
+
+test("a repository over the read limit is checked from the package the change is in; a change outside one package is not checked", () => {
+  // grafana, langfuse: too many files to read in all, but a pull request is mostly in one package.
+  const big: Record<string, string> = {};
+  for (let i = 0; i <= LOAD_LIMITS.files; i++) big[`docs/data/${i}.json`] = "{}\n";
+  const base = {
+    ...big,
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }),
+    "packages/app/package.json": JSON.stringify({ name: "app", private: true }),
+    "packages/app/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["src"],
+    }),
+    "packages/app/src/total.ts": "export const total = (a: number, b: number): number => a + b;\n",
+  };
+  const broken = {
+    "packages/app/src/total.ts":
+      "export const total = (a: number, b: number): number => `${a}${b}`;\n",
+  };
+  const scoped = check(options(repo(base, broken)));
+  assert.equal(scoped.verdict, "red");
+  const types = scoped.rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail");
+  assert.match(types.detail, /^src\/total\.ts: TS2322 at line 1/);
+  assert.equal(scoped.meta.scope, "packages/app");
+  assert.match(
+    scoped.text,
+    /Checked from packages\/app\/, the package this change is in\. The project has 5,00\d files to read .* Files outside it were not read\./,
+  );
+  // A change that also reaches the root (a workflow, a lockfile) would go half unread: not checked.
+  const wide = check(options(repo(base, { ...broken, "README.md": "# root\n" })));
+  assert.equal(wide.rows.length, 0);
+  assert.match(wide.text, /^Aperture Agent Check: not checked\. The project has/);
 });
 
 test("one package of a monorepo, checked from its folder: hoisted, sibling and ESM imports resolve", () => {

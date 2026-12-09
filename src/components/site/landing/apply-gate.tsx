@@ -97,7 +97,7 @@ export function ApplyGate() {
       </div>
       <p className="mt-4 max-w-xl text-sm text-subtle">
         On the {bench.catchable} mistakes a check can see, {bench.caughtCatchable} were stopped, with {bench.falseAlarms} false {bench.falseAlarms === 1 ? "alarm" : "alarms"} on {bench.good} correct edits. {missed} got through.{" "}
-        <Link to="/benchmark" className="text-fg underline-offset-2 hover:underline">
+        <Link to="/benchmark" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
           Every case, misses included
         </Link>
       </p>

@@ -1,5 +1,5 @@
-/** `cursor` and `clay` are the cool and warm dark themes; `system` follows the OS. */
-export type EditorTheme = "cursor" | "clay" | "light" | "system";
+/** `cursor` and `clay` are the cool and warm dark themes, `contrast` the high-contrast dark one; `system` follows the OS. */
+export type EditorTheme = "cursor" | "clay" | "contrast" | "light" | "system";
 /** The theme a page is drawn in: `system` resolved to light or dark. */
 export type ResolvedTheme = Exclude<EditorTheme, "system">;
 export type Density = "compact" | "comfortable";
@@ -7,7 +7,7 @@ export type Density = "compact" | "comfortable";
 export const THEME_KEY = "aperture-theme";
 export const DENSITY_KEY = "aperture-density";
 
-const THEMES: readonly EditorTheme[] = ["cursor", "clay", "light", "system"];
+const THEMES: readonly EditorTheme[] = ["cursor", "clay", "contrast", "light", "system"];
 
 /** The warm theme was first saved as `claude`; a stored `claude` is `clay` now. */
 const LEGACY_THEMES: Readonly<Record<string, EditorTheme>> = { claude: "clay" };
@@ -30,7 +30,7 @@ export function resolveTheme(theme: EditorTheme, prefersLight: boolean): Resolve
 export const THEME_BOOT_SCRIPT =
   'try{var t=localStorage.getItem("aperture-theme");' +
   'if(t==="claude")t="clay";if(t==="system")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"cursor";' +
-  'if(t==="cursor"||t==="clay"||t==="light")document.documentElement.setAttribute("data-theme",t);' +
+  'if(t==="cursor"||t==="clay"||t==="contrast"||t==="light")document.documentElement.setAttribute("data-theme",t);' +
   'var d=localStorage.getItem("aperture-density");if(!d&&matchMedia("(pointer: coarse)").matches)d="comfortable";' +
   'if(d)document.documentElement.setAttribute("data-density",d);}catch(e){}';
 
@@ -57,6 +57,14 @@ export function defaultDensity(touch: boolean): Density {
   return touch ? "comfortable" : "compact";
 }
 
+/** The page background of each theme, for the browser's own bar (`<meta name="theme-color">`). */
+export const BROWSER_BAR: Readonly<Record<ResolvedTheme, string>> = {
+  cursor: "#09090b",
+  clay: "#161412",
+  contrast: "#000000",
+  light: "#fafafa",
+};
+
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 let stopFollowing: (() => void) | null = null;
 
@@ -69,9 +77,8 @@ export function applyAppearance(theme: EditorTheme, density: Density) {
   const root = document.documentElement;
   root.dataset.theme = resolveTheme(theme, prefersLight());
   root.dataset.density = density;
-  const shown = root.dataset.theme;
   const color = document.querySelector('meta[name="theme-color"]');
-  if (color) color.setAttribute("content", shown === "light" ? "#fafafa" : shown === "clay" ? "#161412" : "#09090b");
+  if (color) color.setAttribute("content", BROWSER_BAR[root.dataset.theme as ResolvedTheme]);
   // `system` keeps following the OS while the page is open.
   stopFollowing?.();
   stopFollowing = null;
@@ -80,7 +87,7 @@ export function applyAppearance(theme: EditorTheme, density: Density) {
     const follow = () => {
       root.dataset.theme = resolveTheme("system", query.matches);
       const color = document.querySelector('meta[name="theme-color"]');
-      if (color) color.setAttribute("content", root.dataset.theme === "light" ? "#fafafa" : "#09090b");
+      if (color) color.setAttribute("content", BROWSER_BAR[root.dataset.theme as ResolvedTheme]);
     };
     query.addEventListener("change", follow);
     stopFollowing = () => query.removeEventListener("change", follow);

@@ -7,6 +7,18 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A high-contrast dark theme.** "Dark (high contrast)" sits beside Dark (cool), Dark (warm) and Light, in ⌘K (search "contrast" or "accessibility") and in the editor's palette. Pages are black, text is white or near it, and edges are drawn bright: every text colour clears 7:1 (WCAG AAA) on every surface, borders clear 3:1, and the editor follows. A test reads the theme's colours from the stylesheet and holds them to those ratios ([#376](https://github.com/Hankaws/aperture/pull/376)).
+
+### Fixed
+
+- **The editor's title bar no longer overlaps itself.** Between about 800 and 1,400 pixels wide, the buttons on the right (Ask Aperture Bot and the panel toggles) were wider than their column and spilled left over the file search, hiding its shortcut. The column now grows to fit them; the search stays centred where there is room ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **The home page headline is two lines, as written.** It was sized for a wider box than it has, so "checks" fell onto a line of its own on a laptop, and wide screens got four lines. It now fits its two lines from 640 pixels up ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **Links in running text are underlined.** On /docs, the home page's apply section and the model-keys note, links were the same colour as the text and underlined only on hover, so on a phone "See the checks" or "Ask it" did not look like links at all ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **/check's examples stack on a phone**, one per row under "Or see one:", instead of wrapping around the label ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **The scoreboard writes big numbers with commas**: "5 of 1,726", as the totals above it already did ([#376](https://github.com/Hankaws/aperture/pull/376)).
+
 ## 0.48.7 - 2026-12-09
 
 ### Added

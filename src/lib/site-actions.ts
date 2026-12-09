@@ -46,9 +46,10 @@ export const SITE_PAGES: SiteItem[] = [
   { label: "Terms", hint: "The rules for using Aperture.", to: "/terms" },
 ];
 
-const THEMES: Array<{ id: EditorTheme; label: string }> = [
+const THEMES: Array<{ id: EditorTheme; label: string; also?: string }> = [
   { id: "cursor", label: "Dark (cool)" },
   { id: "clay", label: "Dark (warm)" },
+  { id: "contrast", label: "Dark (high contrast)", also: "accessibility a11y readable" },
   { id: "light", label: "Light" },
   { id: "system", label: "Match system" },
 ];
@@ -79,7 +80,7 @@ export function siteActions(context: SiteContext): SiteItem[] {
       label: `Theme: ${theme.label}`,
       hint: theme.id === context.theme ? "In use." : "Change how every page looks.",
       run: { kind: "theme", theme: theme.id },
-      also: "appearance color colour dark light mode",
+      also: `appearance color colour dark light mode${theme.also ? ` ${theme.also}` : ""}`,
     })),
     ...(["compact", "comfortable"] as const).map((density): SiteItem => ({
       label: `Density: ${density === "compact" ? "Compact" : "Comfortable"}`,

@@ -53,7 +53,7 @@ export function ModelKeys({
             <p>
               A custom endpoint does not use a slot. Keys are encrypted at rest, and only their last four characters
               are ever sent back to the browser.{" "}
-              <Link to="/privacy" className="text-fg underline-offset-2 hover:underline">
+              <Link to="/privacy" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
                 What that key’s provider can see.
               </Link>
             </p>

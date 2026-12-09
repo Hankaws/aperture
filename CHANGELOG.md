@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.7 - 2026-12-09
+
 ### Added
 
 - **⌘K runs things, not only pages.** The site's search (⌘K or Ctrl+K) jumped to pages only. Paste a pull request's link, or `owner/repo#12`, and its first result is "Check owner/repo#12", which opens the checker on it. It also sets the theme (Dark (cool), Dark (warm), Light, Match system) and the density, saying which is in use, and starts a chat with your bot. A result whose name holds every word typed comes first: "light" is Theme: Light ([#374](https://github.com/Hankaws/aperture/pull/374)).

@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **A repository over the read limit is checked from the package the change is in.** Agent Check reads at most 5,000 files and 50 MB, so a pull request in a big monorepo was "not checked" at all. When every file a change touches is inside one package (the deepest folder with its own `package.json`) and that package is within the limits, it is now checked from there, as `working-directory` would, and the report says so: "Checked from packages/app/, the package this change is in." A change that also reaches outside it (a root lockfile, a workflow, a second package) is still not checked, as those files would go unread ([#372](https://github.com/Hankaws/aperture/pull/372)).
 
+### Fixed
+
+- **A glob in a test file no longer reads as removed tests.** To count a test file's tests, Agent Check took its comments out with a pattern that did not know strings, so a `/*` inside one, such as `workspaces: ["packages/*"]` or `"src/**/*.ts"`, began a "comment" that ran to the next `*/` and hid every test in between: Tests was red with "removes 1 test" on a change that added one. Comments are now found by reading the file in order, past strings, templates and regular expressions; a test that is really commented out still counts as removed ([#372](https://github.com/Hankaws/aperture/pull/372)).
+
 ## 0.48.5 - 2026-12-09
 
 ### Changed

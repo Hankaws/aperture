@@ -291,3 +291,29 @@ test("a script with a `#!` line is a program of its own and may exit cleanly", (
     1,
   );
 });
+
+test("a /* or // inside a string, a template or a regular expression is not a comment that hides tests", () => {
+  // A glob such as "packages/*" read as a block comment hid every test up to the next */.
+  const glob = [
+    'import { test } from "node:test";',
+    'const workspaces = ["packages/*"];',
+    'test("one", () => {});',
+    'const url = "https://example.test/a";',
+    "const re = /\\/\\//;",
+    'test("two", () => {});',
+    "// a closing */ in a comment",
+    "",
+  ].join("\n");
+  const both = { ...files, "tests/glob.test.ts": glob };
+  const added = glob.replace("// a closing", 'test("three", () => {});\n// a closing');
+  assert.deepEqual(testTampering(both, edit("tests/glob.test.ts", added)), []);
+  // Real comments still hide nothing: commenting a test out removes it.
+  const commented = glob.replace('test("two", () => {});', '// test("two", () => {});');
+  assert.deepEqual(testTampering(both, edit("tests/glob.test.ts", commented)), [
+    "removes 1 test from tests/glob.test.ts",
+  ]);
+  const blocked = glob.replace('test("two", () => {});', '/* test("two", () => {}); */');
+  assert.deepEqual(testTampering(both, edit("tests/glob.test.ts", blocked)), [
+    "removes 1 test from tests/glob.test.ts",
+  ]);
+});

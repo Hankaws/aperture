@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.6 - 2026-12-09
+
 ### Added
 
 - **A repository over the read limit is checked from the package the change is in.** Agent Check reads at most 5,000 files and 50 MB, so a pull request in a big monorepo was "not checked" at all. When every file a change touches is inside one package (the deepest folder with its own `package.json`) and that package is within the limits, it is now checked from there, as `working-directory` would, and the report says so: "Checked from packages/app/, the package this change is in." A change that also reaches outside it (a root lockfile, a workflow, a second package) is still not checked, as those files would go unread ([#372](https://github.com/Hankaws/aperture/pull/372)).

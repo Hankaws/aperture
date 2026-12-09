@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.5 - 2026-12-09
+
 ### Changed
 
 - **/proof's re-check is of v0.48.4, and reaches 7 more pull requests.** It fetched 400 commits of each repository, which left 12 with no base. Fetched deeper, 7 of them are checked now, and why each of the other 8 cannot be run is on the page: 3 closed pull requests whose branch is not known, 2 repositories no longer public, 2 with no history in common with the default branch, and 1 that did not finish in 30 minutes. 12 red of 117 checked: 11 right, and OpenHands, an alias to a file its build writes, a false red that this pull request makes amber. The two Prisma reds join the false reds fixed before the run. A red can now be read as a false red ([#370](https://github.com/Hankaws/aperture/pull/370)).

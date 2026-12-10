@@ -270,6 +270,12 @@ export function compilerOptions(
   const options = extended
     ? { ...ts.convertCompilerOptionsFromJson(DEFAULTS, dir).options, ...extended }
     : ts.convertCompilerOptionsFromJson(json, dir).options;
+  // `paths` with no `baseUrl` are relative to the tsconfig's own folder. tsc records that folder
+  // when it reads the file; converting the options alone does not, and the compiler would fall
+  // back to the root here, so a package's "@/*": ["./*"] would point at the repository's root.
+  if (options.paths && options.baseUrl === undefined && options.pathsBasePath === undefined) {
+    options.pathsBasePath = dir;
+  }
   return {
     ...options,
     noEmit: true,
@@ -475,7 +481,9 @@ export function checkProject(
           ? unbuiltNote(through, why)
           : ungenerated.has(through)
             ? ungeneratedNote(through)
-            : untypedNote(through);
+            : isPathAlias(through, options.paths)
+              ? aliasNote(through)
+              : untypedNote(through);
       rows.push({ line, code: diagnostic.code, message: message.slice(0, 300) + note, ...syntax });
     }
     diagnostics[path] = rows;
@@ -611,6 +619,21 @@ function isAboutUntyped(code: number, message: string): boolean {
 /** Added to such an error's message; `isUntypedIssue` (checks.ts) reads it. */
 function untypedNote(name: string): string {
   return ` (through "${name}", which is not installed)`;
+}
+
+/** Added to an error from a tsconfig path alias that does not resolve to a file; `isUntypedIssue` reads it too. */
+function aliasNote(name: string): string {
+  return ` (through "${name}", a path alias in the tsconfig that does not resolve to a file here)`;
+}
+
+/** Whether `spec` is one of the tsconfig's `paths`: `"@/*"` matches "@/lib/x", `"~env"` only itself. */
+export function isPathAlias(spec: string, paths: ts.MapLike<string[]> | undefined): boolean {
+  for (const key of Object.keys(paths ?? {})) {
+    const star = key.indexOf("*");
+    if (star < 0 ? spec === key : spec.length >= key.length - 1 && spec.startsWith(key.slice(0, star)) && spec.endsWith(key.slice(star + 1)))
+      return true;
+  }
+  return false;
 }
 
 /** Added to an error from a package whose generated types are not there; `isUntypedIssue` reads it too. */

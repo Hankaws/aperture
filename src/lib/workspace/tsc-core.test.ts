@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 import { lineOfIssue } from "../editor/marks.ts";
-import { checkProject, compilerOptions, declaresPackage, declaresReactNative, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
+import { checkProject, compilerOptions, declaresPackage, declaresReactNative, isPathAlias, libFilesFor, TSC_LIMITS, tscIssue, type TscCache } from "./tsc-core.ts";
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
 const readLib = (name: string) => {
@@ -95,6 +95,44 @@ test("the project's tsconfig is honoured: path aliases, strictness", () => {
   assert.ok(strict.ok);
   // Strict null checks apply; implicit any does not, because packages have no types here.
   assert.deepEqual(strict.diagnostics["src/lib/util.ts"]!.map((d) => d.code), [2322]);
+});
+
+test("a package's own tsconfig: its paths resolve from its folder, with no baseUrl, as tsc does", () => {
+  // An app in a monorepo whose tsconfig maps "@/*" to "./*": "./" is apps/web, not the repository's root.
+  const files = {
+    "apps/web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, paths: { "@/*": ["./*"] } } }),
+    "apps/web/lib/card.ts": "export function card(): { lines: string[] } {\n  return { lines: [] };\n}\n",
+    "apps/web/page.ts": 'import { card } from "@/lib/card";\nexport const n: number = card().lines[0];\n',
+  };
+  const options = compilerOptions(ts, files, { config: "apps/web/tsconfig.json" });
+  const result = checkProject(ts, files, ["apps/web/page.ts"], libFilesFor(ts, options, readLib), options, cache, TSC_LIMITS, undefined, "apps/web");
+  assert.ok(result.ok);
+  // The alias resolves, so the import is the app's own file: a string is not a number.
+  assert.deepEqual(result.diagnostics["apps/web/page.ts"]!.map((d) => d.code), [2322]);
+});
+
+test("an untyped value from a path alias that leads to no file says so, not that a package is missing", () => {
+  const files = {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, paths: { "@/*": ["./src/*"] } } }),
+    "src/page.ts": 'import { card } from "@/lib/gone";\nexport const n = Object.values(card)[0].length;\n',
+  };
+  const result = check(files, ["src/page.ts"]);
+  assert.ok(result.ok);
+  const [row] = result.diagnostics["src/page.ts"]!;
+  assert.ok(row && [2571, 18046].includes(row.code), `an "unknown" error, got ${row?.code}`);
+  assert.match(row!.message, / \(through "@\/lib\/gone", a path alias in the tsconfig that does not resolve to a file here\)$/);
+  assert.doesNotMatch(row!.message, /not installed/);
+});
+
+test("isPathAlias: a wildcard key matches by its prefix and suffix, an exact key only itself", () => {
+  const paths = { "@/*": ["./*"], "~env": ["./env.ts"], "#lib/*.js": ["./lib/*.ts"] };
+  assert.ok(isPathAlias("@/lib/x", paths));
+  assert.ok(isPathAlias("~env", paths));
+  assert.ok(isPathAlias("#lib/a.js", paths));
+  assert.equal(isPathAlias("~env/more", paths), false);
+  assert.equal(isPathAlias("#lib/a.ts", paths), false);
+  assert.equal(isPathAlias("react", paths), false);
+  assert.equal(isPathAlias("@/x", undefined), false);
 });
 
 test("a callback handed to an untyped package is not an error", () => {

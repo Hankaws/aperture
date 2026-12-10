@@ -75,7 +75,14 @@ export type PublicCheckResult =
       ci: string;
       checkedAt: string;
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /** GitHub's hourly limit stopped the read (`limitedResult` words it). */
+      limited?: true;
+      /** Connecting a GitHub account would give the check its own limit. */
+      connect?: true;
+    };
 
 /** The caller's address, for a signed-out visitor's rate limit. Vercel sets the first `x-forwarded-for` entry. */
 export function callerAddress(): string {
@@ -268,9 +275,9 @@ export async function readAndCheck(
         ? `GitHub shows no public pull request #${asked.number} in ${asked.owner}/${asked.repo}. Private repositories cannot be checked here: add Agent Check to them instead.`
         : diffGot.error === "large"
           ? "This pull request's diff is too big to read here. Agent Check reads any size in the repository's own CI."
-          : diffGot.error === "limited"
-            ? "GitHub is not serving this pull request's diff right now and its hourly limit for reads without a token is used up. Try again later."
-            : "Could not read that pull request from GitHub. Try again in a moment.";
+          : "Could not read that pull request from GitHub. Try again in a moment.";
+    // Whose limit it was is the caller's to say (`limitedResult`): it knows which token it gave.
+    if (diffGot.error === "limited") return { ok: false, error, limited: true };
     return { ok: false, error };
   }
   const link: PullLink = facts

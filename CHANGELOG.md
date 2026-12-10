@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **/check offers a way past GitHub's hourly limit, instead of only "Try again later".** When GitHub stops serving a pull request's diff and the limit used up is the one every visitor shares (no token, or the site's own read token), /check now offers Connect with GitHub: the check reads with the visitor's own account, and they come back to the same pull request, where it runs again. Someone not signed in signs in first and lands on that same check, as sign-in now keeps the pull request a /check page was on. Back from GitHub, /check says how it went, once: connected, cancelled, failed, or not set up on the site, with where a token can be pasted instead. When it is the visitor's own account whose limit is used up, it says so ([#379](https://github.com/Hankaws/aperture/pull/379)).
+
 ## 0.48.8 - 2026-12-10
 
 ### Added

@@ -55,6 +55,23 @@ export function safeNext(next: string | null | undefined): string {
   }
 }
 
+/** The pages sign-in can send someone back to; `/login` reads the same list. */
+export const SIGN_IN_PAGES = ["/app", "/bot", "/chat", "/check", "/settings"] as const;
+
+/**
+ * Where a signed-out visitor goes to sign in before connecting GitHub, so they land back where
+ * they were: one of the pages sign-in returns to (`/bot` for any other), and on `/check` the pull
+ * request it was checking, so the check runs again once they are in.
+ */
+export function signInPath(next: string): string {
+  const url = new URL(safeNext(next), "https://aperture.invalid");
+  const page = (SIGN_IN_PAGES as readonly string[]).includes(url.pathname) ? url.pathname : "/bot";
+  const query = new URLSearchParams({ next: page });
+  const pr = url.searchParams.get("pr");
+  if (page === "/check" && pr) query.set("pr", pr.slice(0, 300));
+  return `/login?${query.toString()}`;
+}
+
 /** `next` with `github=<outcome>` in its query, keeping what was there. */
 export function withOutcome(next: string, outcome: ConnectOutcome): string {
   const url = new URL(safeNext(next), "https://aperture.invalid");

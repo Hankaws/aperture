@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  GITHUB_OAUTH_SCOPES,
   authorizeUrl,
   cookieFrom,
+  GITHUB_OAUTH_SCOPES,
   outcomeMessage,
   readStateCookie,
   safeNext,
+  signInPath,
   stateCookieHeader,
   stateCookieValue,
   stateMatches,
@@ -109,4 +110,18 @@ test("each outcome has words for the page, and anything else has none", () => {
     assert.equal(outcomeMessage(outcome)?.ok, false);
   assert.equal(outcomeMessage("whatever"), null);
   assert.equal(outcomeMessage(null), null);
+});
+
+test("signing in first comes back to the page that asked, and /check to the pull request it was on", () => {
+  assert.equal(
+    signInPath("/check?pr=octo%2Fhello%2F12"),
+    "/login?next=%2Fcheck&pr=octo%2Fhello%2F12",
+  );
+  assert.equal(signInPath("/check"), "/login?next=%2Fcheck");
+  assert.equal(signInPath("/settings?tab=models"), "/login?next=%2Fsettings");
+  // A page sign-in does not return to, or somewhere else entirely: the Bot.
+  assert.equal(signInPath("/benchmark"), "/login?next=%2Fbot");
+  assert.equal(signInPath("https://evil.example/check?pr=a%2Fb%2F1"), "/login?next=%2Fbot");
+  // Only /check carries a pull request on.
+  assert.equal(signInPath("/bot?pr=a%2Fb%2F1"), "/login?next=%2Fbot");
 });

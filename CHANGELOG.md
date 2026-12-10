@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **A monorepo app's own path aliases resolve in Types.** When an app's `tsconfig.json` maps `"@/*": ["./*"]` with no `baseUrl`, `./` is the app's folder, as `tsc` knows from where it read the file. Agent Check passed the options to the compiler without that folder, so the alias led from the repository's root to nothing, every `@/…` import was taken for a package not installed, and what it gave was `any`: a type error through one was missed (Types was clear), and others were amber as "through "@/lib/cmo/jobs/price-card", which is not installed" (opencmo, where all 20 of those go). The alias now resolves from the tsconfig's folder. One that really leads to no file says so: "a path alias in the tsconfig that does not resolve to a file here" ([#377](https://github.com/Hankaws/aperture/pull/377)).
+
 ### Added
 
 - **A high-contrast dark theme.** "Dark (high contrast)" sits beside Dark (cool), Dark (warm) and Light, in ⌘K (search "contrast" or "accessibility") and in the editor's palette. Pages are black, text is white or near it, and edges are drawn bright: every text colour clears 7:1 (WCAG AAA) on every surface, borders clear 3:1, and the editor follows. A test reads the theme's colours from the stylesheet and holds them to those ratios ([#376](https://github.com/Hankaws/aperture/pull/376)).

@@ -167,6 +167,8 @@ const UNTYPED = / \(through "[^"]+", which is not installed\)$/;
 const UNGENERATED = / \(through "[^"]+", whose generated types are not there: [^)]*\)$/;
 /** A file a build or a setup step makes, imported and not there (`src/generated/prisma`). */
 const UNBUILT = / \(through "[^"]+", which a build or a setup step makes: [^)]*\)$/;
+/** A tsconfig path alias that leads to no file here: Imports says why, red or amber. */
+const ALIASED = / \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)$/;
 
 /** Why an untyped issue is untyped, as the amber row opens with it. */
 function untypedBecause(detail: string): string {
@@ -174,11 +176,13 @@ function untypedBecause(detail: string): string {
     return "Untyped only because a package's generated types are not there";
   if (/ \(through "[^"]+", which a build or a setup step makes: /.test(detail))
     return "Untyped only because a file a build makes is not there";
+  if (/ \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)/.test(detail))
+    return "Untyped only because a path alias does not resolve here";
   return "Untyped only because a package is not installed";
 }
 
 export function isUntypedIssue(issue: string): boolean {
-  return UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue);
+  return UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue) || ALIASED.test(issue);
 }
 
 /**

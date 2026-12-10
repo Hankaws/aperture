@@ -749,6 +749,32 @@ test("a value typed unknown only because its package is not installed is amber; 
   assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
 });
 
+test("a monorepo app's own path alias, with no baseUrl, is its own folder: an error through it is found", () => {
+  // opencmo: apps/web/tsconfig.json maps "@/*" to "./*". Read from the repository's root, the alias
+  // led nowhere, so Types took "@/lib/…" for a package not installed and its values for `any`.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "mono", private: true, workspaces: ["apps/*"] }),
+    "apps/web/package.json": JSON.stringify({ name: "web", private: true }),
+    "apps/web/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, paths: { "@/*": ["./*"] } },
+    }),
+    "apps/web/lib/card.ts":
+      "export function card(): { lines: string[] } {\n  return { lines: [] };\n}\n",
+    "apps/web/page.ts": "export const n = 0;\n",
+  };
+  const page = 'import { card } from "@/lib/card";\nexport const n: number = card().lines[0];\n';
+  const result = check(options(repo(base, { "apps/web/page.ts": page })));
+  const types = result.rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail", types.detail);
+  assert.match(
+    types.detail,
+    /^apps\/web\/page\.ts: TS2322 at line 2: Type 'string' is not assignable to type 'number'\.$/,
+  );
+  assert.doesNotMatch(types.detail, /not installed/);
+  assert.equal(result.rows.find((row) => row.id === "imports")!.status, "pass");
+});
+
 test("a generated file the .gitignore leaves out is amber in Types too, and so is what comes from it; a missing file it does not leave out stays red", () => {
   // Prisma 7 writes the client into the project (src/generated/prisma) and the .gitignore leaves it
   // out. Imports does not count such an import red, so Types does not either.

@@ -10,9 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **Agent Check's comment draws what changed.** Under its table, the comment on a pull request now has the same picture as /check: the changed files by folder, 🔴 by one a red check names, 🟡 by one worth a look, with the lines each gained and lost and whether it is new or deleted. It is a folded section, open when something is flagged, and draws up to 40 files ([#383](https://github.com/Hankaws/aperture/pull/383)).
-
-### Added
-
+- **Pick an accent colour.** Next to the themes in the search (⌘K) and the editor's palette, "Accent" sets the colour of links, focus rings and highlights: the theme's own, blue, green, violet, orange or pink. It is kept like the theme and drawn before the page paints. Each has its own shade in the light and high-contrast themes, so text in it clears 4.5:1 (7:1 in high contrast) on every surface, even on its own tint ([#383](https://github.com/Hankaws/aperture/pull/383)).
 - **Copy a team bot.** A bot's profile on the Bot page has Make a copy: a new bot with its face, how it works, its model and its rule, named after it with the next free number ("Iris 2") and on a repository none of your bots has yet, as Grok Bot copies a bot. It starts with no memory and no chat; change anything before you make it ([#382](https://github.com/Hankaws/aperture/pull/382)).
 - **/check draws what changed.** Above the checks, a result now shows the pull request's files by folder, each with a dot for what the checks found in it (red, worth a look, or nothing) and the lines it gained and lost, and whether it is new, deleted or renamed. A file is red or amber when a check that is red or worth a look names it; hover one to see which. Up to 40 files are drawn, as Greptile draws a change ([#382](https://github.com/Hankaws/aperture/pull/382)).
 

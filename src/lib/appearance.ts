@@ -3,11 +3,15 @@ export type EditorTheme = "cursor" | "clay" | "contrast" | "light" | "system";
 /** The theme a page is drawn in: `system` resolved to light or dark. */
 export type ResolvedTheme = Exclude<EditorTheme, "system">;
 export type Density = "compact" | "comfortable";
+/** The colour of links, focus rings and highlights; `theme` keeps the theme's own. */
+export type Accent = "theme" | "blue" | "green" | "violet" | "orange" | "pink";
 
 export const THEME_KEY = "aperture-theme";
 export const DENSITY_KEY = "aperture-density";
+export const ACCENT_KEY = "aperture-accent";
 
 const THEMES: readonly EditorTheme[] = ["cursor", "clay", "contrast", "light", "system"];
+export const ACCENTS: readonly Accent[] = ["theme", "blue", "green", "violet", "orange", "pink"];
 
 /** The warm theme was first saved as `claude`; a stored `claude` is `clay` now. */
 const LEGACY_THEMES: Readonly<Record<string, EditorTheme>> = { claude: "clay" };
@@ -17,6 +21,10 @@ export function parseTheme(value: string | null | undefined): EditorTheme {
   return THEMES.includes(value as EditorTheme) ? (value as EditorTheme) : "cursor";
 }
 
+export function parseAccent(value: string | null | undefined): Accent {
+  return ACCENTS.includes(value as Accent) ? (value as Accent) : "theme";
+}
+
 export function resolveTheme(theme: EditorTheme, prefersLight: boolean): ResolvedTheme {
   if (theme !== "system") return theme;
   return prefersLight ? "light" : "cursor";
@@ -24,21 +32,45 @@ export function resolveTheme(theme: EditorTheme, prefersLight: boolean): Resolve
 
 /**
  * The same choice before React loads, inlined into the document head so the
- * first paint is already in the right theme. Keep it in step with
- * `parseTheme` and `resolveTheme`.
+ * first paint is already in the right theme and accent. Keep it in step with
+ * `parseTheme`, `resolveTheme` and `parseAccent`.
  */
 export const THEME_BOOT_SCRIPT =
   'try{var t=localStorage.getItem("aperture-theme");' +
   'if(t==="claude")t="clay";if(t==="system")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"cursor";' +
   'if(t==="cursor"||t==="clay"||t==="contrast"||t==="light")document.documentElement.setAttribute("data-theme",t);' +
   'var d=localStorage.getItem("aperture-density");if(!d&&matchMedia("(pointer: coarse)").matches)d="comfortable";' +
-  'if(d)document.documentElement.setAttribute("data-density",d);}catch(e){}';
+  'if(d)document.documentElement.setAttribute("data-density",d);' +
+  'var a=localStorage.getItem("aperture-accent");' +
+  'if(a==="blue"||a==="green"||a==="violet"||a==="orange"||a==="pink")document.documentElement.setAttribute("data-accent",a);}catch(e){}';
 
 export function readTheme(): EditorTheme {
   try {
     return parseTheme(localStorage.getItem(THEME_KEY));
   } catch {
     return "cursor";
+  }
+}
+
+export function readAccent(): Accent {
+  try {
+    return parseAccent(localStorage.getItem(ACCENT_KEY));
+  } catch {
+    return "theme";
+  }
+}
+
+/** The accent, drawn and kept. `theme` drops the attribute, so each theme's own accent shows. */
+export function applyAccent(accent: Accent) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (accent === "theme") delete root.dataset.accent;
+  else root.dataset.accent = accent;
+  try {
+    if (accent === "theme") localStorage.removeItem(ACCENT_KEY);
+    else localStorage.setItem(ACCENT_KEY, accent);
+  } catch {
+    // quota
   }
 }
 

@@ -6,6 +6,7 @@ const context: SiteContext = {
   signedIn: true,
   showPricing: false,
   theme: "clay",
+  accent: "theme",
   density: "compact",
 };
 
@@ -78,4 +79,25 @@ test("signed out, the chat and the editor say what is different", () => {
     out.find((item) => item.label === "Open the editor")!.hint,
     "Try the demo. No account needed.",
   );
+});
+
+test("accents are offered like themes, and the one in use says so", () => {
+  const items = siteItems("accent", { ...context, accent: "green" });
+  assert.deepEqual(
+    items.map((item) => item.label),
+    [
+      "Accent: Theme's own",
+      "Accent: Blue",
+      "Accent: Green",
+      "Accent: Violet",
+      "Accent: Orange",
+      "Accent: Pink",
+    ],
+  );
+  assert.equal(items.find((item) => item.label === "Accent: Green")!.hint, "In use.");
+  assert.deepEqual(siteItems("accent violet", context)[0]!.run, {
+    kind: "accent",
+    accent: "violet",
+  });
+  assert.ok(siteItems("highlight colour", context).some((item) => item.run?.kind === "accent"));
 });

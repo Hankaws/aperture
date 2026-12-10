@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
-import { applyAppearance, defaultDensity, parseTheme, readTheme, resolveTheme, THEME_BOOT_SCRIPT } from "./appearance.ts";
+import {
+  ACCENTS,
+  applyAccent,
+  applyAppearance,
+  defaultDensity,
+  parseAccent,
+  parseTheme,
+  readAccent,
+  readTheme,
+  resolveTheme,
+  THEME_BOOT_SCRIPT,
+} from "./appearance.ts";
 
 test("themes: stored values parse, anything else is the default", () => {
   assert.equal(parseTheme("light"), "light");
@@ -129,3 +140,94 @@ test("high contrast: text clears 7:1 on every surface, and borders 3:1", () => {
   assert.ok(ratio(c["color-primary-fg"]!, c["color-primary"]!) >= 7);
 });
 
+
+test("accents: stored values parse, anything else is the theme's own", () => {
+  for (const accent of ACCENTS) assert.equal(parseAccent(accent), accent);
+  assert.equal(parseAccent("teal"), "theme");
+  assert.equal(parseAccent(null), "theme");
+});
+
+/** The accent the head script sets, before React loads. */
+function bootAccent(stored: string | null): string | undefined {
+  const attrs: Record<string, string> = {};
+  vm.runInNewContext(THEME_BOOT_SCRIPT, {
+    localStorage: { getItem: (key: string) => (key === "aperture-accent" ? stored : null) },
+    matchMedia: () => ({ matches: false }),
+    document: { documentElement: { setAttribute: (name: string, value: string) => (attrs[name] = value) } },
+  });
+  return attrs["data-accent"];
+}
+
+test("the head script sets the same accent as parseAccent, and nothing for the theme's own", () => {
+  for (const accent of ACCENTS) assert.equal(bootAccent(accent), accent === "theme" ? undefined : accent);
+  assert.equal(bootAccent("<script>"), undefined);
+  assert.equal(bootAccent(null), undefined);
+});
+
+test("an accent is drawn and kept; the theme's own clears both", () => {
+  const store = new Map<string, string>();
+  const dataset: Record<string, string> = {};
+  const globals = globalThis as Record<string, unknown>;
+  const before = { localStorage: globals.localStorage, document: globals.document };
+  globals.localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  globals.document = { documentElement: { dataset } };
+  try {
+    applyAccent("violet");
+    assert.equal(dataset.accent, "violet");
+    assert.equal(readAccent(), "violet");
+    applyAccent("theme");
+    assert.equal(dataset.accent, undefined);
+    assert.equal(store.has("aperture-accent"), false);
+    assert.equal(readAccent(), "theme");
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete globals[key];
+      else globals[key] = value;
+    }
+  }
+});
+
+/** The `--color-accent` a rule in styles.css sets, by its exact selector. */
+function accentRule(selector: string): string {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start >= 0, `styles.css has no ${selector} rule`);
+  const hex = /--color-accent:\s*(#[0-9a-f]{6});/i.exec(css.slice(start, css.indexOf("}", start)));
+  assert.ok(hex, `${selector} sets no --color-accent`);
+  return hex[1]!;
+}
+
+/** `ink` mixed into `paper` at `amount`, as the bg-accent/15 tints are. */
+function tint(ink: string, paper: string, amount: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) => Math.round(channel(ink, i) * amount + channel(paper, i) * (1 - amount)).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+test("every accent is readable as text in every theme, even on its own tint", () => {
+  const themes = [
+    { name: "cursor", selector: (a: string) => `html[data-accent="${a}"]`, min: 4.5 },
+    { name: "clay", selector: (a: string) => `html[data-accent="${a}"]`, min: 4.5 },
+    { name: "light", selector: (a: string) => `html[data-theme="light"][data-accent="${a}"]`, min: 4.5 },
+    { name: "contrast", selector: (a: string) => `html[data-theme="contrast"][data-accent="${a}"]`, min: 7 },
+  ];
+  const cursor = { "color-bg": "#09090b", "color-surface": "#111113", "color-elevated": "#18181b" };
+  for (const theme of themes) {
+    const c = theme.name === "cursor" ? cursor : themeColors(theme.name);
+    for (const accent of ACCENTS.filter((a) => a !== "theme")) {
+      const ink = accentRule(theme.selector(accent));
+      for (const surface of ["color-bg", "color-surface", "color-elevated"] as const) {
+        const paper = c[surface]!;
+        for (const behind of [paper, tint(ink, paper, 0.15)]) {
+          const r = ratio(ink, behind);
+          assert.ok(r >= theme.min, `${accent} on ${theme.name} ${surface} (${behind}) is ${r.toFixed(2)}:1`);
+        }
+      }
+    }
+  }
+});

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Minus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { ChangeMap } from "@/components/site/change-map";
 import { CopyBlock } from "@/components/site/copy-block";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
@@ -264,6 +265,7 @@ function Result({ result }: { result: Ok }) {
             <OpenInEditor owner={pull.owner} repo={pull.repo} />
           </p>
         </header>
+        {result.map && <ChangeMap map={result.map} />}
         {rows.length === 0 ? (
           <p className="p-5 text-sm text-muted">
             Nothing in this pull request could be read as text, so there is nothing to check.

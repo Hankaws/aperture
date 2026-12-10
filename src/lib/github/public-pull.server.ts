@@ -29,6 +29,7 @@ import {
   publicRows,
 } from "./public-check";
 import { parseDiff } from "./pull-diff";
+import { changeMap, type MappedFolder } from "./change-map";
 import { pullPageFacts, type PullLink } from "./pull-link";
 import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
 import {
@@ -74,6 +75,8 @@ export type PublicCheckResult =
       /** How the pull request's own CI went, and that Aperture did not run it. */
       ci: string;
       checkedAt: string;
+      /** Its files by folder, each marked by the checks that named it (`changeMap`). */
+      map?: MappedFolder[];
     }
   | {
       ok: false;
@@ -398,6 +401,7 @@ export async function readAndCheck(
     notes,
     ci: ci.line,
     checkedAt: new Date(now).toISOString(),
+    map: changeMap(diff.slice(0, PUBLIC_LIMITS.changedFiles), rows),
   };
   if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
   kept.set(key, { at: now, result });

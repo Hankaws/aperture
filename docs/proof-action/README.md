@@ -23,13 +23,13 @@ A red is a same-problem catch only when the Action was red on the same problem t
 
 The 4-minute test cap, the size limit, and the two clone timeouts are stated on the page. They are limits of this measurement, and of the Action, not evidence the change was fine.
 
-## Re-checked with v0.48.4
+## Re-checked with v0.48.8
 
-On 8 December 2026 (UTC), the same 137 pull requests were checked again with Aperture [`0e82fcb`](https://github.com/Hankaws/aperture/commit/0e82fcb8de4ac98bf5bc5cf3b14c57cec8e6ceb2) (v0.48.4, Agent Check v1.22). Only the checks that read the code ran: parse, imports, types, safety, and the rule against removing tests. Tests did not run, so these numbers are not the ones above and do not add to them. Packages were installed with scripts off, and Yarn or Bun projects not at all, so nothing from those repositories ran. Each pull request is compared with where it left its repository's default branch, fetched 400 commits deep, and deeper (5,000 commits, then the whole history) where that was not enough.
+On 10 December 2026 (UTC), the same 137 pull requests were checked again with Aperture [`de9a8a1`](https://github.com/Hankaws/aperture/commit/de9a8a146ebcbf1e3d1b51570abb4b6805420db7), whose checks are the ones v0.48.8 ships (Agent Check v1.26): no module Agent Check or Aperture Bot bundles changed between that commit and the release. Only the checks that read the code ran: parse, imports, types, safety, and the rule against removing tests. Tests did not run, so these numbers are not the ones above and do not add to them. Packages were installed with scripts off, and Yarn or Bun projects not at all, so nothing from those repositories ran. Each pull request is compared with where it left its repository's default branch, fetched 400 commits deep, and with the whole history where that was not enough.
 
-- 129 ran. 117 were checked: 12 red, 105 clear (41 of them with something to look at). 8 were over the read limit, and 4 changed only binary or oversized files.
-- 8 could not be run by this measurement: 3 because the branch they went into is not known (they are closed, and thousands of files apart from today's default branch), 2 because the repository is no longer public, 2 because they share no history with the default branch, and 1 because its run did not finish in 30 minutes.
-- Each red was read: 11 are right, and 1 is a false red (OpenHands, an alias to a file its build writes; #370 makes it amber).
-- Five false reds an earlier reading found were fixed before this run: mystme, vibeweb and LexCraft in #366, and the two Prisma clients never generated in #368.
+- 128 ran. 124 were checked: 12 red, 112 clear (43 of them with something to look at). None was over the read limit, now 20,000 files and 200 MB; with v0.48.4, 8 were. 4 changed only binary or oversized files.
+- 9 could not be run by this measurement: 3 because the branch they went into is not known (they are closed, and thousands of files apart from today's default branch), 3 because the repository is no longer public, 2 because they share no history with the default branch, and 1 because its run did not finish in 30 minutes.
+- Each red was read, and all 12 are right. One is new: renda-sua#871, one of the 8 the old read limit left out, where a spec reads `next.lines`, which its type says may be undefined. The project's own strict `tsconfig.spec.json` reports it too; its CI type-checks only the app's config, and Jest compiles the specs without types.
+- Six false reds earlier readings found were fixed before this run: OpenHands in #370, mystme, vibeweb and LexCraft in #366, and the two Prisma clients never generated in #368.
 
 Each red and its reading: [recheck.json](../../src/lib/proof/recheck.json).

@@ -1,20 +1,20 @@
 {
-  "measuredOn": "2026-12-08",
+  "measuredOn": "2026-12-10",
   "measuredZone": "UTC",
-  "apertureSha": "0e82fcb8de4ac98bf5bc5cf3b14c57cec8e6ceb2",
-  "apertureVersion": "0.48.4",
-  "agentCheckRelease": "v1.22",
+  "apertureSha": "de9a8a146ebcbf1e3d1b51570abb4b6805420db7",
+  "apertureVersion": "0.48.8",
+  "agentCheckRelease": "v1.26",
   "counts": {
     "dataset": 137,
-    "ran": 129,
-    "checked": 117,
+    "ran": 128,
+    "checked": 124,
     "red": 12,
-    "clear": 105,
-    "clearWithLook": 41,
-    "notChecked": 12,
-    "tooLarge": 8,
+    "clear": 112,
+    "clearWithLook": 43,
+    "notChecked": 4,
+    "tooLarge": 0,
     "nothingToCheck": 4,
-    "couldntRun": 8
+    "couldntRun": 9
   },
   "reds": [
     {
@@ -37,6 +37,13 @@
       "check": "tests",
       "reading": "right",
       "note": "Tests: the change deletes a test file and its 24 tests, which no passing run can make up for."
+    },
+    {
+      "slug": "B-T-Group/renda-sua#871",
+      "url": "https://github.com/B-T-Group/renda-sua/pull/871",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: a spec reads next.lines, which its type says may be undefined. The project's own strict tsconfig.spec.json reports it too; its CI type-checks only the app config, and Jest compiles specs without types."
     },
     {
       "slug": "Bigguysahaj/director-saab#126",
@@ -81,13 +88,6 @@
       "note": "Imports: @expo/vector-icons is not in package.json and installs only because expo depends on it, which Expo 58 no longer does. Kept red on purpose."
     },
     {
-      "slug": "OpenHands/OpenHands#18571",
-      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
-      "check": "imports",
-      "reading": "wrong",
-      "note": "Imports: #/i18n/declaration is src/i18n/declaration.ts, which make build writes and the .gitignore leaves out, reached through a tsconfig alias. #370 makes it amber, as for a relative import."
-    },
-    {
       "slug": "setuware/setuware-technologies#40",
       "url": "https://github.com/setuware/setuware-technologies/pull/40",
       "check": "imports",
@@ -103,6 +103,11 @@
     }
   ],
   "fixed": [
+    {
+      "slug": "OpenHands/OpenHands#18571",
+      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
+      "note": "Imports was red on #/i18n/declaration, a file its build writes and its .gitignore leaves out, reached through a tsconfig alias. Fixed in #370: amber now, as for a relative import."
+    },
     {
       "slug": "Freddy-237/mystme-pwa#7",
       "url": "https://github.com/Freddy-237/mystme-pwa/pull/7",
@@ -130,6 +135,11 @@
     }
   ],
   "couldntRun": [
+    {
+      "slug": "csorianoai/nadakki-dashboard#1367",
+      "url": "https://github.com/csorianoai/nadakki-dashboard/pull/1367",
+      "reason": "the repository is no longer public"
+    },
     {
       "slug": "davins56/Anima-Protocol#705",
       "url": "https://github.com/davins56/Anima-Protocol/pull/705",

@@ -68,9 +68,10 @@ function Recheck() {
         >
           {recheck.apertureSha.slice(0, 7)}
         </a>{" "}
-        (v{recheck.apertureVersion}, Agent Check {recheck.agentCheckRelease}). Only the checks that
-        read the code ran: parse, imports, types, safety, and the rule against removing tests. Tests
-        did not run, so these numbers are not the ones above and do not add to them.
+        (the checks v{recheck.apertureVersion} ships, Agent Check {recheck.agentCheckRelease}). Only
+        the checks that read the code ran: parse, imports, types, safety, and the rule against
+        removing tests. Tests did not run, so these numbers are not the ones above and do not add to
+        them.
       </p>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
         <Stat value={`${c.red} of ${c.checked}`} label="pull requests checked that were red" />

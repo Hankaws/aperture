@@ -6,8 +6,11 @@ import {
   fitEntries,
   lastLineOf,
   mergeChats,
+  MAX_VERSIONS,
   rewindTo,
   savedEntries,
+  showVersion,
+  withVersion,
   type Entry,
 } from "./chat-saved.ts";
 
@@ -152,11 +155,16 @@ test("rewinding to a message of the person's says it again and drops everything 
   assert.deepEqual(rewindTo(chat, "u2", "  A better second question ", "n1"), [
     { id: "u1", role: "user", text: "First question" },
     { id: "a1", role: "assistant", text: "First answer" },
-    // A new id, and without the attachment: only its name was kept.
-    { id: "n1", role: "user", text: "A better second question" },
+    // A new id, and without the attachment: only its name was kept. What it replaced is a version.
+    {
+      id: "n1",
+      role: "user",
+      text: "A better second question",
+      versions: { others: [chat.slice(2)], at: 1 },
+    },
   ]);
   assert.deepEqual(rewindTo(chat, "u1", "Again", "n2"), [
-    { id: "n2", role: "user", text: "Again" },
+    { id: "n2", role: "user", text: "Again", versions: { others: [chat], at: 1 } },
   ]);
   assert.equal(droppedBy(chat, "u2"), 2);
   assert.equal(droppedBy(chat, "u3"), 0);
@@ -167,4 +175,84 @@ test("rewinding to a message of the person's says it again and drops everything 
   assert.equal(droppedBy(chat, "gone"), 0);
   // The conversation it was given is left as it was.
   assert.equal(chat.length, 5);
+});
+
+test("an edit or a new answer keeps what it replaced, and each version can be shown again", () => {
+  const chat: Entry[] = [
+    { id: "u1", role: "user", text: "Plan a trip" },
+    { id: "a1", role: "assistant", text: "Rome" },
+  ];
+  // Regenerate: the answer is replaced, the old one kept.
+  const two = withVersion(chat, 1, [{ id: "a2", role: "assistant", text: "Lisbon" }]);
+  assert.deepEqual(two[1], {
+    id: "a2",
+    role: "assistant",
+    text: "Lisbon",
+    versions: { others: [[{ id: "a1", role: "assistant", text: "Rome" }]], at: 1 },
+  });
+  // Back to the first: it is shown, and the newer one is kept beside it, in its place.
+  const back = showVersion(two, 1, 0);
+  assert.deepEqual(back[1], {
+    id: "a1",
+    role: "assistant",
+    text: "Rome",
+    versions: { others: [[{ id: "a2", role: "assistant", text: "Lisbon" }]], at: 0 },
+  });
+  assert.deepEqual(showVersion(back, 1, 1), two);
+  // An edit takes what followed with it, and showing the old question brings its answers back.
+  const asked: Entry[] = [...two, { id: "u2", role: "user", text: "Cheaper?" }];
+  const edited = rewindTo(asked, "u1", "Plan a weekend", "u9")!;
+  assert.equal(edited.length, 1);
+  const old = showVersion(edited, 0, 0);
+  assert.deepEqual(
+    old.map((e) => e.id),
+    ["u1", "a2", "u2"],
+  );
+  // A version kept inside another loses its own versions: one level, so it stays small.
+  assert.equal(old[1]!.versions, undefined);
+  // Out of range, or no versions: as it was.
+  assert.equal(showVersion(two, 1, 5), two);
+  assert.equal(showVersion(chat, 0, 0), chat);
+});
+
+test("an entry keeps at most five versions, the oldest going first", () => {
+  let chat: Entry[] = [{ id: "a0", role: "assistant", text: "0" }];
+  for (let n = 1; n <= 7; n++)
+    chat = withVersion(chat, 0, [{ id: `a${n}`, role: "assistant", text: String(n) }]);
+  const versions = chat[0]!.versions!;
+  assert.equal(versions.others.length, MAX_VERSIONS - 1);
+  assert.equal(versions.at, MAX_VERSIONS - 1);
+  assert.deepEqual(
+    versions.others.map((tail) => tail[0]!.text),
+    ["3", "4", "5", "6"],
+  );
+});
+
+test("versions are saved and read back, and what does not fit them is dropped", () => {
+  const chat = withVersion([{ id: "a1", role: "assistant", text: "Rome" }], 0, [
+    { id: "a2", role: "assistant", text: "Lisbon" },
+  ]);
+  assert.deepEqual(savedEntries(JSON.parse(JSON.stringify(chat))), chat);
+  const odd = savedEntries([
+    {
+      id: "a2",
+      role: "assistant",
+      text: "Lisbon",
+      versions: {
+        others: [
+          [{ id: "a1", role: "assistant", text: "Rome", versions: { others: [[]], at: 0 } }],
+          "x",
+          [],
+        ],
+        at: 9,
+      },
+    },
+  ]);
+  // The nested versions, the junk and the empty one go; a place out of range becomes the last.
+  assert.deepEqual(odd[0]!.versions, {
+    others: [[{ id: "a1", role: "assistant", text: "Rome" }]],
+    at: 1,
+  });
+  const plain = savedEntries([{ id: "u", role: "user", text: "x", versions: "no" }]);
+  assert.equal(plain[0]!.versions, undefined);
 });

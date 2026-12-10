@@ -5,6 +5,8 @@ import {
   ArrowUp,
   Brain,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Circle,
   CircleX,
   Copy,
@@ -30,7 +32,10 @@ import {
   mergeChats,
   rewindTo,
   saveChat,
+  showVersion,
+  withVersion,
   type Entry,
+  type Versions,
 } from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
 import { loadPrivateChat, savePrivateChat } from "@/lib/bot/private-chat.api";
@@ -261,18 +266,25 @@ export function PrivateChat({
     await ask(asked, attached);
   }
 
-  /** The last answer, written again: the same question asked once more. */
+  /** The last answer, written again: the same question asked once more, the old answer kept as a version. */
   async function regenerate() {
     const last = latest.current.at(-1);
     if (busy || last?.role !== "assistant") return;
     const rest = latest.current.slice(0, -1);
     update(rest);
-    await ask(rest, lastAttached.current);
+    await ask(rest, lastAttached.current, [last]);
+  }
+
+  /** Another version of what follows entry `at`: an earlier question and its answers, or an earlier answer. */
+  function showOther(at: number, index: number) {
+    if (busy) return;
+    setEditing(null);
+    update(showVersion(latest.current, at, index));
   }
 
   /**
-   * Back to one of the person's messages, said again as edited: what came after it goes, here and
-   * on the account, and it is answered afresh.
+   * Back to one of the person's messages, said again as edited: what came after it is put aside as
+   * an earlier version (`rewindTo`), here and on the account, and it is answered afresh.
    */
   async function askAgainFrom(messageId: string, text: string) {
     if (busy) return;
@@ -297,8 +309,15 @@ export function PrivateChat({
   /** The newest hand-off is the one Composer is on; an older one only says it went. */
   const liveHandoff = Object.entries(handoffs).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? null;
 
-  /** Asks for the answer to the conversation as it stands, and shows it as it is written. */
-  async function ask(conversation: Entry[], attached: Attached = NOTHING_ATTACHED) {
+  /**
+   * Asks for the answer to the conversation as it stands, and shows it as it is written. `replacing`
+   * is an answer being written again: it is kept as a version of the new one, or put back if none comes.
+   */
+  async function ask(
+    conversation: Entry[],
+    attached: Attached = NOTHING_ATTACHED,
+    replacing: Entry[] = [],
+  ) {
     setBusy(true);
     setLive("");
     const control = new AbortController();
@@ -372,8 +391,14 @@ export function PrivateChat({
     } else reply = { id: id(), role: "assistant", text: out.error, error: true };
     setLive(null);
     setBusy(false);
+    if (!reply && replacing.length > 0) update([...latest.current, ...replacing]);
     if (reply) {
-      update([...latest.current, reply]);
+      const now = latest.current;
+      update(
+        replacing.length > 0
+          ? withVersion([...now, ...replacing], now.length, [reply])
+          : [...now, reply],
+      );
       if (!reply.error) onReply?.(reply.text);
       // Told to change the code: the job goes to Composer at once, and this panel follows it.
       const instruction =
@@ -661,18 +686,30 @@ export function PrivateChat({
                         {entry.text}
                       </p>
                     )}
-                    {entry.text && !busy && (
-                      <button
-                        type="button"
-                        onClick={() => setEditing({ id: entry.id, text: entry.text })}
-                        className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
-                        aria-label="Edit this message and ask again from here"
-                        title="Edit and ask again from here"
-                        data-edit-message
-                      >
-                        <Pencil className="size-3" aria-hidden />
-                        Edit
-                      </button>
+                    {(entry.versions || (entry.text && !busy)) && (
+                      <div className="flex items-center gap-1">
+                        {entry.versions && (
+                          <VersionSwitch
+                            versions={entry.versions}
+                            disabled={busy}
+                            what="question"
+                            onShow={(index) => showOther(at, index)}
+                          />
+                        )}
+                        {entry.text && !busy && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ id: entry.id, text: entry.text })}
+                            className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                            aria-label="Edit this message and ask again from here"
+                            title="Edit and ask again from here"
+                            data-edit-message
+                          >
+                            <Pencil className="size-3" aria-hidden />
+                            Edit
+                          </button>
+                        )}
+                      </div>
                     )}
                   </>
                 )}
@@ -691,6 +728,14 @@ export function PrivateChat({
                           </Link>
                         )}
                       </p>
+                      {entry.versions && (
+                        <VersionSwitch
+                          versions={entry.versions}
+                          disabled={busy}
+                          what="answer"
+                          onShow={(index) => showOther(at, index)}
+                        />
+                      )}
                       {askedBefore(entries, at) && (
                         <button
                           type="button"
@@ -755,6 +800,16 @@ export function PrivateChat({
                         onRegenerate={
                           at === entries.length - 1 && !busy ? () => void regenerate() : undefined
                         }
+                        versions={
+                          entry.versions && (
+                            <VersionSwitch
+                              versions={entry.versions}
+                              disabled={busy}
+                              what="answer"
+                              onShow={(index) => showOther(at, index)}
+                            />
+                          )
+                        }
                       />
                       {at === entries.length - 1 && !busy && (
                         <FollowUps
@@ -799,7 +854,7 @@ export function PrivateChat({
 
 /**
  * One of the person's messages, open to change: sending it takes the conversation back to it and
- * asks again from there, as Grok and ChatGPT do. Enter sends, Shift+Enter is a new line, Escape
+ * asks again from there, as Grok and ChatGPT do, keeping what was there as an earlier version. Enter sends, Shift+Enter is a new line, Escape
  * leaves it as it was.
  */
 function EditMessage({
@@ -811,7 +866,7 @@ function EditMessage({
   onSend,
 }: {
   text: string;
-  /** How many messages after it go. */
+  /** How many messages after it are put aside, kept as the earlier version. */
   dropped: number;
   /** It came with pictures or files, which are not sent again. */
   hadFiles: boolean;
@@ -849,8 +904,8 @@ function EditMessage({
       <div className="mt-1 flex flex-wrap items-center justify-end gap-2 px-1">
         <p className="mr-auto text-xs text-pretty text-subtle">
           {dropped === 0
-            ? "Asks this instead."
-            : `Asks this instead, and the ${dropped === 1 ? "message" : `${dropped} messages`} after it go.`}
+            ? "Asks this instead. The earlier one is kept: the arrows go back to it."
+            : `Asks this instead. The earlier one and the ${dropped === 1 ? "message" : `${dropped} messages`} after it are kept: the arrows go back to them.`}
           {hadFiles && " What it came with is not sent again."}
         </p>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
@@ -1236,7 +1291,65 @@ function ActionLink({
 }
 
 /** Under an answer: copy it, and for the last one, have it written again. */
-function ReplyTools({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+/**
+ * "‹ 2 / 3 ›" where an edit or a new answer left versions: each arrow shows the one before or after,
+ * with what followed it then.
+ */
+function VersionSwitch({
+  versions,
+  disabled,
+  what,
+  onShow,
+}: {
+  versions: Versions;
+  disabled: boolean;
+  /** What the versions are of, for the arrows' names. */
+  what: "question" | "answer";
+  onShow: (index: number) => void;
+}) {
+  const count = versions.others.length + 1;
+  const at = versions.at;
+  const arrow =
+    "grid size-7 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
+  return (
+    <div className="inline-flex items-center text-xs text-subtle tabular-nums" data-versions>
+      <button
+        type="button"
+        className={arrow}
+        disabled={disabled || at === 0}
+        onClick={() => onShow(at - 1)}
+        aria-label={`Earlier ${what}`}
+        title={`Earlier ${what}`}
+      >
+        <ChevronLeft className="size-3.5" aria-hidden />
+      </button>
+      <span aria-live="polite">
+        {at + 1} / {count}
+      </span>
+      <button
+        type="button"
+        className={arrow}
+        disabled={disabled || at === count - 1}
+        onClick={() => onShow(at + 1)}
+        aria-label={`Later ${what}`}
+        title={`Later ${what}`}
+      >
+        <ChevronRight className="size-3.5" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+function ReplyTools({
+  text,
+  onRegenerate,
+  versions,
+}: {
+  text: string;
+  onRegenerate?: () => void;
+  /** Its other versions, when it was written again. */
+  versions?: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -1247,6 +1360,7 @@ function ReplyTools({ text, onRegenerate }: { text: string; onRegenerate?: () =>
     "inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-xs text-subtle hover:bg-elevated hover:text-fg";
   return (
     <div className="-ml-1.5 flex items-center gap-0.5">
+      {versions}
       <button
         type="button"
         className={tool}

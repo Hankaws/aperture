@@ -7,9 +7,7 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-### Fixed
-
-- **A monorepo app's own path aliases resolve in Types.** When an app's `tsconfig.json` maps `"@/*": ["./*"]` with no `baseUrl`, `./` is the app's folder, as `tsc` knows from where it read the file. Agent Check passed the options to the compiler without that folder, so the alias led from the repository's root to nothing, every `@/…` import was taken for a package not installed, and what it gave was `any`: a type error through one was missed (Types was clear), and others were amber as "through "@/lib/cmo/jobs/price-card", which is not installed" (opencmo, where all 20 of those go). The alias now resolves from the tsconfig's folder. One that really leads to no file says so: "a path alias in the tsconfig that does not resolve to a file here" ([#377](https://github.com/Hankaws/aperture/pull/377)).
+## 0.48.8 - 2026-12-10
 
 ### Added
 
@@ -17,6 +15,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A monorepo app's own path aliases resolve in Types.** When an app's `tsconfig.json` maps `"@/*": ["./*"]` with no `baseUrl`, `./` is the app's folder, as `tsc` knows from where it read the file. Agent Check passed the options to the compiler without that folder, so the alias led from the repository's root to nothing, every `@/…` import was taken for a package not installed, and what it gave was `any`: a type error through one was missed (Types was clear), and others were amber as "through "@/lib/cmo/jobs/price-card", which is not installed" (opencmo, where all 20 of those go). The alias now resolves from the tsconfig's folder. One that really leads to no file says so: "a path alias in the tsconfig that does not resolve to a file here" ([#377](https://github.com/Hankaws/aperture/pull/377)).
 - **The editor's title bar no longer overlaps itself.** Between about 800 and 1,400 pixels wide, the buttons on the right (Ask Aperture Bot and the panel toggles) were wider than their column and spilled left over the file search, hiding its shortcut. The column now grows to fit them; the search stays centred where there is room ([#376](https://github.com/Hankaws/aperture/pull/376)).
 - **The home page headline is two lines, as written.** It was sized for a wider box than it has, so "checks" fell onto a line of its own on a laptop, and wide screens got four lines. It now fits its two lines from 640 pixels up ([#376](https://github.com/Hankaws/aperture/pull/376)).
 - **Links in running text are underlined.** On /docs, the home page's apply section and the model-keys note, links were the same colour as the text and underlined only on hover, so on a phone "See the checks" or "Ask it" did not look like links at all ([#376](https://github.com/Hankaws/aperture/pull/376)).

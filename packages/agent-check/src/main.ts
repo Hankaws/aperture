@@ -22,7 +22,7 @@ import {
 import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
-import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
+import { changedFiles, diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
 import { Install, installedFiles } from "./installed.ts";
 import { bundledCompiler, compilerFor, projectTypeScriptMajor } from "./compiler.ts";
 import { loadProject, packageScope, type LoadLimits } from "./project.ts";
@@ -204,6 +204,17 @@ function changedForMaintainer(cwd: string, rev: string, extra: string[]): Change
     seen.add(path);
   }
   return files;
+}
+
+/** Each changed file, how it changed and its lines added and removed, for the comment's picture. */
+function changeList(cwd: string, rev: string): Meta["files"] {
+  const counts = new Map(diffNumstat(rev, cwd).map((row) => [row.path, row]));
+  return changedFiles(rev, cwd).map((change) => ({
+    path: change.path,
+    status: change.status === "A" ? "added" : change.status === "D" ? "removed" : "modified",
+    added: counts.get(change.path)?.added ?? 0,
+    removed: counts.get(change.path)?.removed ?? 0,
+  }));
 }
 
 /** The base a GitHub event names: the pull request's base, or the commit before a push. */
@@ -429,6 +440,7 @@ export function check(given: Options): Result {
     notChecked: project.notChecked,
     safetyOnly: others.map((f) => f.path),
     ...(scope ? { scope: scope.dir, overLimit: scope.whole } : {}),
+    files: changeList(options.cwd, rev),
   };
   if (project.tooLarge) {
     const text = `Aperture Agent Check: not checked. ${project.tooLarge}`;

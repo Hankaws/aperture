@@ -4,6 +4,11 @@
  * Pure, so the formats are tested without git or a runner.
  */
 import type { CheckRow } from "../../../src/lib/workspace/checks.ts";
+import {
+  changeMap,
+  changeMapMarkdown,
+  type ChangedFile,
+} from "../../../src/lib/github/change-map.ts";
 
 export type Meta = {
   /** Files the change adds or edits that the checks read. */
@@ -19,6 +24,8 @@ export type Meta = {
    */
   scope?: string;
   overLimit?: string;
+  /** Every changed file, how it changed and by how many lines, for the comment's picture. */
+  files?: ChangedFile[];
 };
 
 /** What a check run from one package says about it. */
@@ -230,6 +237,9 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
       "</details>",
     );
   }
+  // What changed, by folder, marked by the checks that named each file (`changeMap`).
+  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)));
+  if (picture) lines.push("", picture);
   const scoped = scopeNote(meta);
   if (scoped) lines.push("", scoped);
   const safetyOnly = meta.safetyOnly ?? [];

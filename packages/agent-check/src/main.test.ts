@@ -249,6 +249,11 @@ test("Safety reads changed files that are not code: a key in a workflow or a .en
     summaryMarkdown(result.rows, result.meta),
     /Safety only: `\.env`, `\.github\/workflows\/deploy\.yml`\. Not code, so the other checks do not read them\./,
   );
+  // The comment draws what changed: both files, red, as Safety named them.
+  const comment = summaryMarkdown(result.rows, result.meta);
+  assert.match(comment, /<details open><summary>What changed: 2 files, 2 red<\/summary>/);
+  assert.match(comment, /^- \*\*\.\/\*\* 🔴 \.env \(new \+1\)$/m);
+  assert.match(comment, /^- \*\*\.github\/workflows\/\*\* 🔴 deploy\.yml \(new \+5\)$/m);
 });
 
 test("a key in a Python file or a key file is red too; docs with none pass", () => {

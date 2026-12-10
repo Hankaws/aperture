@@ -1,13 +1,16 @@
 /**
  * What the site's ⌘K search offers: its pages, and things to do from anywhere: check a pull
- * request (paste its link), change the theme or the density, start a chat with your bot. Pure, so
+ * request (paste its link), change the theme, the accent or the density, start a chat with your bot. Pure, so
  * the list and its order are tested without a page.
  */
-import type { Density, EditorTheme } from "./appearance.ts";
+import type { Accent, Density, EditorTheme } from "./appearance.ts";
 import { parsePullLink, pullLinkPath } from "./github/pull-link.ts";
 
 /** Something the search runs in the page instead of going somewhere. */
-export type SiteRun = { kind: "theme"; theme: EditorTheme } | { kind: "density"; density: Density };
+export type SiteRun =
+  | { kind: "theme"; theme: EditorTheme }
+  | { kind: "accent"; accent: Accent }
+  | { kind: "density"; density: Density };
 
 export type SiteItem = {
   label: string;
@@ -54,10 +57,21 @@ const THEMES: Array<{ id: EditorTheme; label: string; also?: string }> = [
   { id: "system", label: "Match system" },
 ];
 
+/** The accent choices, as the search and the editor's palette name them. */
+export const ACCENT_CHOICES: Array<{ id: Accent; label: string }> = [
+  { id: "theme", label: "Theme's own" },
+  { id: "blue", label: "Blue" },
+  { id: "green", label: "Green" },
+  { id: "violet", label: "Violet" },
+  { id: "orange", label: "Orange" },
+  { id: "pink", label: "Pink" },
+];
+
 export type SiteContext = {
   signedIn: boolean;
   showPricing: boolean;
   theme: EditorTheme;
+  accent: Accent;
   density: Density;
 };
 
@@ -81,6 +95,15 @@ export function siteActions(context: SiteContext): SiteItem[] {
       hint: theme.id === context.theme ? "In use." : "Change how every page looks.",
       run: { kind: "theme", theme: theme.id },
       also: `appearance color colour dark light mode${theme.also ? ` ${theme.also}` : ""}`,
+    })),
+    ...ACCENT_CHOICES.map((accent): SiteItem => ({
+      label: `Accent: ${accent.label}`,
+      hint:
+        accent.id === context.accent
+          ? "In use."
+          : "The colour of links, focus rings and highlights.",
+      run: { kind: "accent", accent: accent.id },
+      also: "appearance color colour highlight",
     })),
     ...(["compact", "comfortable"] as const).map((density): SiteItem => ({
       label: `Density: ${density === "compact" ? "Compact" : "Comfortable"}`,

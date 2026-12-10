@@ -16,7 +16,8 @@ import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
 import { fuzzyMatch } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
-import type { EditorTheme } from "@/lib/appearance";
+import { applyAccent, readAccent, type EditorTheme } from "@/lib/appearance";
+import { ACCENT_CHOICES } from "@/lib/site-actions";
 import { useModal } from "@/components/ui/use-modal";
 
 const THEME_CHOICES: Array<{ id: EditorTheme; label: string }> = [
@@ -67,6 +68,8 @@ export function CommandPalette() {
   const designOpen = useIdeUi((s) => s.designOpen);
   const theme = useIdeUi((s) => s.theme);
   const density = useIdeUi((s) => s.density);
+  // The palette stays mounted while closed, so the accent is read each time it opens.
+  const accent = useMemo(() => (open ? readAccent() : "theme"), [open]);
   const debug = useIdeUi((s) => s.debug);
   const setDebug = useIdeUi((s) => s.setDebug);
   const files = useWorkspace((s) => s.fileList);
@@ -282,6 +285,21 @@ export function CommandPalette() {
                 <Palette className="size-3.5 text-subtle" />
                 Theme: {choice.label}
                 {theme === choice.id && <span className="ml-auto text-xs text-subtle">Current</span>}
+              </Command.Item>
+            ))}
+            {ACCENT_CHOICES.map((choice) => (
+              <Command.Item
+                key={choice.id}
+                value={`Accent: ${choice.label}`}
+                onSelect={() => {
+                  applyAccent(choice.id);
+                  close();
+                }}
+                className="cmdk-item flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+              >
+                <Palette className="size-3.5 text-subtle" />
+                Accent: {choice.label}
+                {accent === choice.id && <span className="ml-auto text-xs text-subtle">Current</span>}
               </Command.Item>
             ))}
             <Command.Item

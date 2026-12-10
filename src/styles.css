@@ -281,6 +281,55 @@ html[data-theme="contrast"] {
   --syn-caret: #ffffff;
 }
 
+/* Accent choices (⌘K: "Accent"). The dark values serve the cool and warm themes; light and high
+   contrast have their own. Each clears the theme's text contrast (4.5:1, 7:1 in high contrast) on
+   every surface, so text-accent stays readable whichever is picked. Checked in appearance.test.ts. */
+html[data-accent="blue"] {
+  --color-accent: #93c5fd;
+}
+html[data-accent="green"] {
+  --color-accent: #86efac;
+}
+html[data-accent="violet"] {
+  --color-accent: #c4b5fd;
+}
+html[data-accent="orange"] {
+  --color-accent: #fdba74;
+}
+html[data-accent="pink"] {
+  --color-accent: #f9a8d4;
+}
+html[data-theme="light"][data-accent="blue"] {
+  --color-accent: #1d4ed8;
+}
+html[data-theme="light"][data-accent="green"] {
+  --color-accent: #166534;
+}
+html[data-theme="light"][data-accent="violet"] {
+  --color-accent: #6d28d9;
+}
+html[data-theme="light"][data-accent="orange"] {
+  --color-accent: #9a3412;
+}
+html[data-theme="light"][data-accent="pink"] {
+  --color-accent: #9d174d;
+}
+html[data-theme="contrast"][data-accent="blue"] {
+  --color-accent: #a8d1ff;
+}
+html[data-theme="contrast"][data-accent="green"] {
+  --color-accent: #86efac;
+}
+html[data-theme="contrast"][data-accent="violet"] {
+  --color-accent: #d4c8ff;
+}
+html[data-theme="contrast"][data-accent="orange"] {
+  --color-accent: #ffc58f;
+}
+html[data-theme="contrast"][data-accent="pink"] {
+  --color-accent: #ffb3dc;
+}
+
 @layer base {
   html,
   body,

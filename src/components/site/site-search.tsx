@@ -4,9 +4,12 @@ import { Search } from "lucide-react";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
+  applyAccent,
   applyAppearance,
+  readAccent,
   readDensity,
   readTheme,
+  type Accent,
   type Density,
   type EditorTheme,
 } from "@/lib/appearance";
@@ -16,8 +19,9 @@ export function SiteSearch() {
   const { user } = useCurrentUserState();
   const [q, setQ] = useState("");
   // What is in use, read when the search opens: the store of a page that never opened the editor is not.
-  const [look, setLook] = useState<{ theme: EditorTheme; density: Density }>({
+  const [look, setLook] = useState<{ theme: EditorTheme; accent: Accent; density: Density }>({
     theme: "cursor",
+    accent: "theme",
     density: "compact",
   });
   const [open, setOpen] = useState(false);
@@ -31,13 +35,14 @@ export function SiteSearch() {
         signedIn: Boolean(user),
         showPricing,
         theme: look.theme,
+        accent: look.accent,
         density: look.density,
       }),
     [q, user, look],
   );
 
   useEffect(() => {
-    if (open) setLook({ theme: readTheme(), density: readDensity() });
+    if (open) setLook({ theme: readTheme(), accent: readAccent(), density: readDensity() });
   }, [open]);
 
   useEffect(() => {
@@ -73,12 +78,17 @@ export function SiteSearch() {
     if (item.href) window.location.assign(item.href);
   };
 
-  // A theme or a density, applied and kept, as the editor's settings do; the search stays open to show it.
+  // A theme, an accent or a density, applied and kept, as the editor's settings do; the search stays open to show it.
   const run = (action: SiteRun) => {
+    if (action.kind === "accent") {
+      applyAccent(action.accent);
+      setLook((now) => ({ ...now, accent: action.accent }));
+      return;
+    }
     const theme = action.kind === "theme" ? action.theme : readTheme();
     const density = action.kind === "density" ? action.density : readDensity();
     applyAppearance(theme, density);
-    setLook({ theme, density });
+    setLook((now) => ({ ...now, theme, density }));
   };
 
   return (

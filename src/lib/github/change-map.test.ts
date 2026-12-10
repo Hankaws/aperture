@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CheckRow } from "../workspace/checks.ts";
-import { changeMap } from "./change-map.ts";
+import { changeMap, changeMapMarkdown } from "./change-map.ts";
 
 const hunk = (...lines: string[]) => ({ newStart: 1, newCount: lines.length, lines });
 const row = (over: Partial<CheckRow>): CheckRow => ({
@@ -87,4 +87,42 @@ test("a row's own path counts even when its text does not repeat it", () => {
     ],
   );
   assert.equal(folder!.files[0]!.status, "fail");
+});
+
+test("counts given instead of hunks are used as they are", () => {
+  const [folder] = changeMap([{ path: "a.ts", status: "modified", added: 3, removed: 2 }], []);
+  assert.deepEqual([folder!.files[0]!.added, folder!.files[0]!.removed], [3, 2]);
+});
+
+test("as Markdown: a folded section, open when something is flagged, one line per folder", () => {
+  const map = changeMap(
+    [
+      { path: "README.md", status: "modified", added: 1, removed: 1 },
+      { path: "src/page.ts", status: "added", added: 12 },
+      { path: "src/old_name.ts", status: "removed", removed: 4 },
+    ],
+    [row({ status: "fail", detail: "src/page.ts: TS2322 at line 2." })],
+  );
+  assert.equal(
+    changeMapMarkdown(map),
+    [
+      "<details open><summary>What changed: 3 files, 1 red</summary>",
+      "",
+      "- **./** README.md (+1 −1)",
+      "- **src/** old\\_name.ts (deleted −4) · 🔴 page.ts (new +12)",
+      "",
+      "🔴 named by a red check · 🟡 by one worth a look",
+      "",
+      "</details>",
+    ].join("\n"),
+  );
+  // Nothing flagged: folded shut. Over the limit: how many more.
+  const many = changeMap(
+    Array.from({ length: 5 }, (_, i) => ({ path: `f${i}.ts`, status: "modified" as const })),
+    [],
+  );
+  const text = changeMapMarkdown(many, 3);
+  assert.match(text, /^<details><summary>What changed: 5 files<\/summary>/);
+  assert.match(text, /^- and 2 more$/m);
+  assert.equal(changeMapMarkdown([]), "");
 });

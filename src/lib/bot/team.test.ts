@@ -7,8 +7,11 @@ import {
   PERSONALITY_MAX,
   cleanName,
   cleanPersonality,
+  copyDraft,
+  copyName,
   profileFrom,
   rosterOrder,
+  type BotProfile,
 } from "./team.ts";
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -102,4 +105,32 @@ test("each focus gives instructions, and the chat follows the bot's name and ins
   assert.match(iris, /<instructions>\nKeep CI green\.\n<\/instructions>/);
   // The rules about GitHub's text still come last, after the person's instructions.
   assert.ok(iris.indexOf("<instructions>") < iris.indexOf("<github> tags"));
+});
+
+test("a copy's name is the next number no bot has, counted on from one it ends with", () => {
+  assert.equal(copyName("Iris", ["Iris"]), "Iris 2");
+  assert.equal(copyName("Iris", ["Iris", "iris 2"]), "Iris 3");
+  assert.equal(copyName("Iris 2", ["Iris", "Iris 2"]), "Iris 3");
+  assert.equal(copyName("Release 2024", ["Release 2024"]), "Release 2024 2");
+  const long = "A".repeat(40);
+  assert.equal(copyName(long, [long]).length, 40);
+  assert.match(copyName(long, [long]), / 2$/);
+});
+
+test("a copy keeps the bot's face, how it works, its model and its rule, on a repository with no bot", () => {
+  const iris = profileFrom(row())!;
+  const other: BotProfile = { ...iris, id: "b2c3d4e5f6a7b8c9d0", name: "Kit", repo: "acme/api" };
+  const draft = copyDraft(iris, [iris, other], ["acme/shop", "acme/api", "acme/docs"]);
+  assert.deepEqual(draft, {
+    name: "Iris 2",
+    repo: "acme/docs",
+    mascot: iris.mascot,
+    personality: iris.personality,
+    model: iris.model,
+    allow: iris.allow,
+  });
+  // Every repository has a bot: the same one as the bot it copies.
+  assert.equal(copyDraft(iris, [iris, other], ["acme/shop", "acme/api"]).repo, "acme/shop");
+  // Nothing of what it learned or said is carried: no id, no chat line, no memory.
+  assert.ok(!("id" in draft) && !("lastLine" in draft));
 });

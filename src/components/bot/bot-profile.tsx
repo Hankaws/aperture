@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Download, Loader2, Star, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Download, Loader2, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,14 @@ import {
   type MascotMood,
 } from "@/lib/bot/mascot";
 import { deleteBot, saveBot, setMainBot } from "@/lib/bot/team.api";
-import { FOCUSES, NAME_MAX, PERSONALITY_MAX, type BotProfile } from "@/lib/bot/team";
+import {
+  FOCUSES,
+  NAME_MAX,
+  PERSONALITY_MAX,
+  type BotAllow,
+  type BotModel,
+  type BotProfile,
+} from "@/lib/bot/team";
 import type { ModelChoice } from "@/lib/bot/team-models";
 import { cn } from "@/lib/utils";
 import { downloadMascot } from "@/lib/bot/mascot-png";
@@ -26,7 +33,15 @@ import { BotUsage } from "./bot-usage";
 import type { BotTask } from "@/lib/bot/tasks";
 import type { BotPulls } from "@/lib/github/bot";
 
-type Draft = { name: string; repo: string; mascot: Mascot; personality: string };
+type Draft = {
+  name: string;
+  repo: string;
+  mascot: Mascot;
+  personality: string;
+  /** Set for a copy (`copyDraft`): the model and rule of the bot it copies. */
+  model?: BotModel;
+  allow?: BotAllow;
+};
 
 const label = "text-xs font-medium tracking-[0.12em] text-subtle uppercase";
 
@@ -265,6 +280,7 @@ export function ProfilePanel({
   now,
   onSaved,
   onDeleted,
+  onCopy,
 }: {
   bot: BotProfile;
   repos: GithubRepoSummary[];
@@ -275,6 +291,8 @@ export function ProfilePanel({
   now: number;
   onSaved: (bots: BotProfile[]) => void;
   onDeleted: (bots: BotProfile[]) => void;
+  /** Starts a new bot from this one (`copyDraft`). */
+  onCopy?: () => void;
 }) {
   const initial: Draft = {
     name: bot.name,
@@ -383,7 +401,19 @@ export function ProfilePanel({
           <Download className="size-4" />
           Avatar PNG
         </Button>
+        {onCopy && (
+          <Button size="sm" variant="outline" onClick={onCopy} disabled={busy} data-copy-bot>
+            <Copy className="size-4" />
+            Make a copy
+          </Button>
+        )}
       </div>
+      {onCopy && (
+        <p className="text-xs text-pretty text-subtle">
+          A copy has {bot.name}&apos;s face, how it works, its model and its rule, on a repository
+          you choose. It starts with no memory and no chat.
+        </p>
+      )}
       <p className="text-xs text-pretty text-subtle">
         The PNG is the logo to upload for a GitHub App of your own, so the bot&apos;s comments carry
         this face (see Setup).
@@ -434,12 +464,15 @@ export function NewBot({
   repos,
   first,
   start,
+  copyOf,
   onCreated,
 }: {
   repos: GithubRepoSummary[];
   /** No bots yet: say so. */
   first: boolean;
   start: Draft;
+  /** The name of the bot this is a copy of, when it is one. */
+  copyOf?: string;
   onCreated: (bot: BotProfile, bots: BotProfile[]) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(start);
@@ -464,11 +497,12 @@ export function NewBot({
     <div className="mx-auto w-full max-w-md space-y-5 px-4 py-6">
       <div>
         <h2 className="text-xl font-medium tracking-tight">
-          {first ? "Make your first bot" : "A new bot for your team"}
+          {copyOf ? `A copy of ${copyOf}` : first ? "Make your first bot" : "A new bot for your team"}
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted">
-          Each bot looks after one repository: you talk it through, it suggests tasks, and Aperture
-          Bot does them on GitHub. Give it a name and a face.
+          {copyOf
+            ? `It has ${copyOf}'s face, how it works, its model and its rule. It starts with no memory and no chat of its own. Pick its repository and name, and change anything else.`
+            : "Each bot looks after one repository: you talk it through, it suggests tasks, and Aperture Bot does them on GitHub. Give it a name and a face."}
         </p>
       </div>
       <Fields draft={draft} setDraft={setDraft} repos={repos} />

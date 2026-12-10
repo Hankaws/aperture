@@ -30,7 +30,7 @@ import { usePulse } from "@/lib/bot/pulse-store";
 import { BotDashboard } from "./bot-dashboard";
 import { modelChoices, type ModelChoice } from "@/lib/bot/team-models";
 import { getAccount } from "@/lib/billing/api";
-import type { BotProfile } from "@/lib/bot/team";
+import { copyDraft, type BotProfile } from "@/lib/bot/team";
 import { cn } from "@/lib/utils";
 import { ActivityPanel } from "./activity-feed";
 import { AutomationPanel } from "./automation-panel";
@@ -89,7 +89,8 @@ type View =
   | { kind: "ideas" }
   | { kind: "automation" }
   | { kind: "next" }
-  | { kind: "new" };
+  /** `from`: a copy of that bot (`copyDraft`). */
+  | { kind: "new"; from?: string };
 type Panel = "profile" | "tasks" | "setup";
 
 const PANEL_CARD = "rounded-2xl border border-border bg-surface";
@@ -232,14 +233,17 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
     );
   }, [bots, query]);
 
+  const copying =
+    view.kind === "new" && view.from ? bots?.find((b) => b.id === view.from) : undefined;
   const start = useMemo(() => {
+    if (copying) return copyDraft(copying, bots ?? [], (repos ?? []).map((r) => r.fullName));
     const taken = (bots ?? []).map((b) => b.name);
     const name = suggestName(taken, taken.length);
     const used = new Set((bots ?? []).map((b) => b.repo));
     const repo =
       (repos ?? []).find((r) => !used.has(r.fullName))?.fullName ?? repos?.[0]?.fullName ?? "";
     return { name, repo, mascot: mascotFor(`${name}:${repo}`) as Mascot, personality: "" };
-  }, [bots, repos]);
+  }, [bots, repos, copying]);
 
   if (error)
     return (
@@ -603,20 +607,24 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
               setMobileMain(false);
               setView(next[0] ? { kind: "bot", id: next[0].id } : { kind: "new" });
             }}
+            onCopy={() => open({ kind: "new", from: current.id })}
             onChat={(entries) => setPreviews((p) => ({ ...p, [current.id]: lastLineOf(entries) }))}
           />
         ) : (
           <>
             <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
               {back}
-              <span className="text-sm font-medium">New bot</span>
+              <span className="text-sm font-medium">
+                {copying ? `A copy of ${copying.name}` : "New bot"}
+              </span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <NewBot
-                key={`${start.name}:${start.repo}`}
+                key={`${copying?.id ?? ""}:${start.name}:${start.repo}`}
                 repos={repos}
                 first={bots.length === 0}
                 start={start}
+                copyOf={copying?.name}
                 onCreated={(bot, next) => {
                   setBots(next);
                   // Its chat bubble pops up in the corner, to talk to it from any page.
@@ -648,6 +656,7 @@ function BotRoom({
   setPanel,
   onSaved,
   onDeleted,
+  onCopy,
   onChat,
 }: {
   bot: BotProfile;
@@ -658,6 +667,8 @@ function BotRoom({
   setPanel: (panel: Panel | null) => void;
   onSaved: (bots: BotProfile[]) => void;
   onDeleted: (bots: BotProfile[]) => void;
+  /** Starts a new bot from this one. */
+  onCopy: () => void;
   onChat: (entries: Entry[]) => void;
 }) {
   const r = useRepoBot(bot.repo);
@@ -838,6 +849,7 @@ function BotRoom({
                   now={r.now}
                   onSaved={onSaved}
                   onDeleted={onDeleted}
+                  onCopy={onCopy}
                 />
               </PanelBoundary>
             )}

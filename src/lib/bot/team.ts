@@ -153,3 +153,49 @@ export function rosterOrder(bots: BotProfile[]): BotProfile[] {
       a.id.localeCompare(b.id),
   );
 }
+
+/**
+ * A name for a copy of the bot `name`: the same name with the next number no bot has ("Iris 2",
+ * then "Iris 3"), counting on from a copy number it already ends with (one or two digits, not a
+ * year), and cut to fit.
+ */
+export function copyName(name: string, taken: readonly string[]): string {
+  const base = cleanName(name).replace(/\s+\d{1,2}$/, "") || "Bot";
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  for (let n = 2; ; n++) {
+    const suffix = ` ${n}`;
+    const named = `${base.slice(0, NAME_MAX - suffix.length).trimEnd()}${suffix}`;
+    if (!used.has(named.toLowerCase())) return named;
+  }
+}
+
+/**
+ * A new bot made from another, as Grok Bot copies one: its face, how it works, its model and what it
+ * may send. A name of its own, and a repository no bot has yet when there is one (else the same).
+ * Not its memory or its chat: those are kept by the other's id, and a copy has its own.
+ */
+export function copyDraft(
+  bot: BotProfile,
+  bots: readonly BotProfile[],
+  repos: readonly string[],
+): {
+  name: string;
+  repo: string;
+  mascot: Mascot;
+  personality: string;
+  model: BotModel;
+  allow: BotAllow;
+} {
+  const used = new Set(bots.map((b) => b.repo));
+  return {
+    name: copyName(
+      bot.name,
+      bots.map((b) => b.name),
+    ),
+    repo: repos.find((repo) => !used.has(repo)) ?? bot.repo,
+    mascot: bot.mascot,
+    personality: bot.personality,
+    model: bot.model,
+    allow: bot.allow,
+  };
+}

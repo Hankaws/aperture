@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Copy a team bot.** A bot's profile on the Bot page has Make a copy: a new bot with its face, how it works, its model and its rule, named after it with the next free number ("Iris 2") and on a repository none of your bots has yet, as Grok Bot copies a bot. It starts with no memory and no chat; change anything before you make it ([#382](https://github.com/Hankaws/aperture/pull/382)).
+
 ## 0.48.9 - 2026-12-10
 
 ### Added

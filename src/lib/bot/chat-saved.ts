@@ -28,6 +28,30 @@ export type Entry =
       report?: number;
     };
 
+/**
+ * The conversation taken back to one of the person's messages and said again as `text`: what came
+ * after it goes, as an edited message does in Grok or ChatGPT. The message gets a new id, so a copy
+ * that still has the old one does not merge it back. Null when there is no such message of theirs,
+ * or nothing to say. Attachments are not kept (only their names were), so it goes without them.
+ */
+export function rewindTo(
+  entries: Entry[],
+  messageId: string,
+  text: string,
+  newId: string,
+): Entry[] | null {
+  const at = entries.findIndex((entry) => entry.id === messageId);
+  const said = text.trim();
+  if (at < 0 || entries[at]!.role !== "user" || !said) return null;
+  return [...entries.slice(0, at), { id: newId, role: "user", text: said }];
+}
+
+/** How many messages rewinding to `messageId` drops: every one after it. */
+export function droppedBy(entries: Entry[], messageId: string): number {
+  const at = entries.findIndex((entry) => entry.id === messageId);
+  return at < 0 ? 0 : entries.length - at - 1;
+}
+
 /** How many entries are kept per repository. */
 export const KEEP = 40;
 

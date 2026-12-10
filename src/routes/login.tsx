@@ -15,6 +15,11 @@ function parseNext(value: unknown): NextRoute {
   return NEXT_ROUTES.includes(value as NextRoute) ? (value as NextRoute) : "/app";
 }
 
+/** Where to land once signed in: the page, and on /check the pull request it was checking. */
+function landing(next: NextRoute, pr: string | undefined): string {
+  return next === "/check" && pr ? `/check?pr=${encodeURIComponent(pr)}` : next;
+}
+
 /**
  * What to say when Google or X sign-in comes back with an error. Better Auth
  * redirects here with `?error=<code>`; only the code is read, never shown.
@@ -29,8 +34,12 @@ function providerErrorMessage(code: string): string {
 }
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>): { next: NextRoute; error?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { next: NextRoute; pr?: string; error?: string } => ({
     next: parseNext(s.next),
+    // /check comes back to the pull request it was checking (`signInPath` in lib/github/oauth.ts).
+    ...(parseNext(s.next) === "/check" && typeof s.pr === "string" && s.pr.trim()
+      ? { pr: s.pr.trim().slice(0, 300) }
+      : {}),
     ...(typeof s.error === "string" && s.error ? { error: s.error } : {}),
   }),
   head: () => pageHead("login"),
@@ -38,7 +47,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function Login() {
-  const { next, error: providerError } = Route.useSearch();
+  const { next, pr, error: providerError } = Route.useSearch();
   const { user, isPending } = useCurrentUserState();
   // New accounts come from Google or X; the email form is for accounts that already have a password.
   const [emailOpen, setEmailOpen] = useState(providerError === "account_not_linked");
@@ -57,6 +66,7 @@ function Login() {
   }
   if (user) {
     if (next === "/settings") return <Navigate to="/settings" search={{ tab: "models" }} />;
+    if (next === "/check" && pr) return <Navigate to="/check" search={{ pr }} />;
     return <Navigate to={next} />;
   }
 
@@ -67,7 +77,7 @@ function Login() {
     try {
       const res = await authClient.signIn.email({ email, password });
       if (res.error) throw new Error(res.error.message);
-      window.location.assign(next);
+      window.location.assign(landing(next, pr));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
@@ -130,7 +140,7 @@ function Login() {
                   key={provider.providerId}
                   variant="outline"
                   className="h-11 w-full"
-                  onClick={() => void signIn(provider.providerId, { callbackURL: next, errorCallbackURL: "/login" })}
+                  onClick={() => void signIn(provider.providerId, { callbackURL: landing(next, pr), errorCallbackURL: "/login" })}
                 >
                   Continue with {provider.label}
                 </Button>

@@ -4,6 +4,8 @@ import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Minus, X } from "lu
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { CopyBlock } from "@/components/site/copy-block";
+import { ConnectWithGithub } from "@/components/site/github-connect";
+import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
@@ -43,6 +45,8 @@ export function PullCheck({ pr }: { pr?: string }) {
   const [text, setText] = useState(fromPath ? pullUrl(fromPath) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
+  const [connect, setConnect] = useState(false);
   const [result, setResult] = useState<Ok | null>(null);
 
   useEffect(() => {
@@ -52,12 +56,16 @@ export function PullCheck({ pr }: { pr?: string }) {
     if (link) setText(pullUrl(link));
     setBusy(true);
     setError(null);
+    setConnect(false);
     setResult(null);
     checkPublicPull({ data: { pr } })
       .then((out) => {
         if (cancel) return;
         if (out.ok) setResult(out);
-        else setError(out.error);
+        else {
+          setError(out.error);
+          setConnect(out.connect === true);
+        }
       })
       .catch(() => !cancel && setError("Could not reach the check. Try again in a moment."))
       .finally(() => !cancel && setBusy(false));
@@ -143,6 +151,18 @@ export function PullCheck({ pr }: { pr?: string }) {
         >
           {error}
         </p>
+      )}
+      {error && connect && authEnabled && pr && (
+        <div
+          className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-surface px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+          data-check-connect
+        >
+          <p className="text-pretty text-muted">
+            Connect your GitHub account and it is read with your own limit instead. You come back
+            here, and the check runs again.
+          </p>
+          <ConnectWithGithub next={`/check?pr=${encodeURIComponent(pr)}`} className="shrink-0" />
+        </div>
       )}
       {/* Always mounted, so a screen reader hears the verdict when it arrives, not only the wait. */}
       <p className="sr-only" aria-live="polite" data-check-announce>

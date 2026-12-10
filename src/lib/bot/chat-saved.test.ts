@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   KEEP,
+  droppedBy,
   fitEntries,
   lastLineOf,
   mergeChats,
+  rewindTo,
   savedEntries,
   type Entry,
 } from "./chat-saved.ts";
@@ -137,4 +139,32 @@ test("a report keeps the id of the task it reports, and nothing else passes for 
     { id: "r", role: "assistant", text: "Done.", report: 101 },
     { id: "s", role: "assistant", text: "x" },
   ]);
+});
+
+test("rewinding to a message of the person's says it again and drops everything after it", () => {
+  const chat: Entry[] = [
+    { id: "u1", role: "user", text: "First question" },
+    { id: "a1", role: "assistant", text: "First answer" },
+    { id: "u2", role: "user", text: "Second question", files: ["notes.txt"] },
+    { id: "a2", role: "assistant", text: "Second answer" },
+    { id: "u3", role: "user", text: "Third" },
+  ];
+  assert.deepEqual(rewindTo(chat, "u2", "  A better second question ", "n1"), [
+    { id: "u1", role: "user", text: "First question" },
+    { id: "a1", role: "assistant", text: "First answer" },
+    // A new id, and without the attachment: only its name was kept.
+    { id: "n1", role: "user", text: "A better second question" },
+  ]);
+  assert.deepEqual(rewindTo(chat, "u1", "Again", "n2"), [
+    { id: "n2", role: "user", text: "Again" },
+  ]);
+  assert.equal(droppedBy(chat, "u2"), 2);
+  assert.equal(droppedBy(chat, "u3"), 0);
+  // Not the person's message, no such message, or nothing to say: no rewind.
+  assert.equal(rewindTo(chat, "a1", "x", "n3"), null);
+  assert.equal(rewindTo(chat, "gone", "x", "n3"), null);
+  assert.equal(rewindTo(chat, "u2", "   ", "n3"), null);
+  assert.equal(droppedBy(chat, "gone"), 0);
+  // The conversation it was given is left as it was.
+  assert.equal(chat.length, 5);
 });

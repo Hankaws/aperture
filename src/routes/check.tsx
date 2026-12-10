@@ -1,21 +1,37 @@
-import { useEffect } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { outcomeMessage, type ConnectOutcome } from "@/lib/github/oauth";
+import { cn } from "@/lib/utils";
 import { pageHead } from "@/lib/page-head";
 import { PageFrame } from "@/components/app/app-shell";
 import { PullCheck } from "@/components/site/pull-check";
 import { takeCheckReturn } from "@/lib/workspace/project";
 
+const OUTCOMES: readonly ConnectOutcome[] = ["connected", "denied", "failed", "unavailable"];
+
 /** Check anyone's public pull request from its link; the address (`?pr=owner/repo/12`) is the result's link to share. */
 export const Route = createFileRoute("/check")({
-  validateSearch: (search: Record<string, unknown>): { pr?: string } =>
-    typeof search.pr === "string" && search.pr.trim() ? { pr: search.pr.trim().slice(0, 300) } : {},
+  validateSearch: (search: Record<string, unknown>): { pr?: string; github?: ConnectOutcome } => ({
+    ...(typeof search.pr === "string" && search.pr.trim()
+      ? { pr: search.pr.trim().slice(0, 300) }
+      : {}),
+    // Back from Connect with GitHub (`/api/github/callback`), when the check offered it.
+    ...(OUTCOMES.includes(search.github as ConnectOutcome)
+      ? { github: search.github as ConnectOutcome }
+      : {}),
+  }),
   head: () => pageHead("check"),
   component: CheckPage,
 });
 
 function CheckPage() {
-  const { pr } = Route.useSearch();
+  const { pr, github } = Route.useSearch();
   const navigate = useNavigate();
+  // Said once; the address goes back to the result's own link, the one to share.
+  const [outcome] = useState(() => outcomeMessage(github));
+  useEffect(() => {
+    if (github) void navigate({ to: "/check", search: pr ? { pr } : {}, replace: true });
+  }, [github, pr, navigate]);
   useEffect(() => {
     if (pr) return;
     const back = takeCheckReturn();
@@ -37,6 +53,38 @@ function CheckPage() {
             nothing to install.
           </p>
         </div>
+        {outcome && (
+          <p
+            role="status"
+            className={cn(
+              "mx-auto mt-6 max-w-3xl rounded-lg border px-3 py-2 text-sm",
+              outcome.ok ? "border-ok/30 bg-ok/10 text-ok" : "border-border bg-surface text-muted",
+            )}
+            data-github-outcome
+          >
+            {/* Its own sentence about a token goes: here it links to where a token goes. */}
+            {outcome.ok
+              ? outcome.text
+              : outcome.text.replace(
+                  /(,\s*or paste a token instead|\.\s*Paste a token instead)\.$/i,
+                  ".",
+                )}
+            {!outcome.ok && (
+              <>
+                {" "}
+                You can also paste a token in{" "}
+                <Link
+                  to="/settings"
+                  search={{ tab: "models" }}
+                  className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg"
+                >
+                  Settings
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
         <div className="mt-8">
           <PullCheck pr={pr} />
         </div>

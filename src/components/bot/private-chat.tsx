@@ -12,6 +12,7 @@ import {
   EyeOff,
   LoaderCircle,
   Lock,
+  Pencil,
   RefreshCw,
   Square,
   Trash2,
@@ -22,7 +23,15 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
 import { Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
-import { KEEP, loadChat, mergeChats, saveChat, type Entry } from "@/lib/bot/chat-saved";
+import {
+  KEEP,
+  droppedBy,
+  loadChat,
+  mergeChats,
+  rewindTo,
+  saveChat,
+  type Entry,
+} from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
 import { loadPrivateChat, savePrivateChat } from "@/lib/bot/private-chat.api";
 import { replyFollowUps } from "@/lib/bot/follow-ups";
@@ -145,6 +154,8 @@ export function PrivateChat({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** One of the person's messages being edited, to ask again from there. */
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   /** The answer as it is being written; null when none is. */
   const [live, setLive] = useState<string | null>(null);
   /** Stops the answer being written. */
@@ -257,6 +268,20 @@ export function PrivateChat({
     const rest = latest.current.slice(0, -1);
     update(rest);
     await ask(rest, lastAttached.current);
+  }
+
+  /**
+   * Back to one of the person's messages, said again as edited: what came after it goes, here and
+   * on the account, and it is answered afresh.
+   */
+  async function askAgainFrom(messageId: string, text: string) {
+    if (busy) return;
+    const next = rewindTo(latest.current, messageId, text, id());
+    if (!next) return;
+    setEditing(null);
+    lastAttached.current = NOTHING_ATTACHED;
+    update(next);
+    await ask(next);
   }
 
   const stop = useCallback(() => stopper.current?.abort(), []);
@@ -618,12 +643,38 @@ export function PrivateChat({
 
           {entries.map((entry, at) =>
             entry.role === "user" ? (
-              <div key={entry.id} className="flex flex-col items-end gap-1.5">
+              <div key={entry.id} className="group flex flex-col items-end gap-1.5">
                 <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
-                {entry.text && (
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {entry.text}
-                  </p>
+                {editing?.id === entry.id ? (
+                  <EditMessage
+                    text={editing.text}
+                    dropped={droppedBy(entries, entry.id)}
+                    hadFiles={(entry.files?.length ?? 0) > 0}
+                    onChange={(text) => setEditing({ id: entry.id, text })}
+                    onCancel={() => setEditing(null)}
+                    onSend={() => void askAgainFrom(entry.id, editing.text)}
+                  />
+                ) : (
+                  <>
+                    {entry.text && (
+                      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {entry.text}
+                      </p>
+                    )}
+                    {entry.text && !busy && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ id: entry.id, text: entry.text })}
+                        className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                        aria-label="Edit this message and ask again from here"
+                        title="Edit and ask again from here"
+                        data-edit-message
+                      >
+                        <Pencil className="size-3" aria-hidden />
+                        Edit
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
@@ -743,6 +794,73 @@ export function PrivateChat({
 
       {!empty && composer}
     </section>
+  );
+}
+
+/**
+ * One of the person's messages, open to change: sending it takes the conversation back to it and
+ * asks again from there, as Grok and ChatGPT do. Enter sends, Shift+Enter is a new line, Escape
+ * leaves it as it was.
+ */
+function EditMessage({
+  text,
+  dropped,
+  hadFiles,
+  onChange,
+  onCancel,
+  onSend,
+}: {
+  text: string;
+  /** How many messages after it go. */
+  dropped: number;
+  /** It came with pictures or files, which are not sent again. */
+  hadFiles: boolean;
+  onChange: (text: string) => void;
+  onCancel: () => void;
+  onSend: () => void;
+}) {
+  const ready = text.trim().length > 0;
+  return (
+    <form
+      className="w-full max-w-[85%] rounded-2xl border border-border bg-elevated p-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready) onSend();
+      }}
+      data-edit-form
+    >
+      <Textarea
+        autoFocus
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (ready) onSend();
+          }
+        }}
+        rows={Math.min(8, Math.max(2, text.split("\n").length))}
+        aria-label="Your message, edited"
+        className="min-h-0 resize-none border-0 bg-transparent px-2 py-1.5 text-sm shadow-none focus-visible:ring-0"
+      />
+      <div className="mt-1 flex flex-wrap items-center justify-end gap-2 px-1">
+        <p className="mr-auto text-xs text-pretty text-subtle">
+          {dropped === 0
+            ? "Asks this instead."
+            : `Asks this instead, and the ${dropped === 1 ? "message" : `${dropped} messages`} after it go.`}
+          {hadFiles && " What it came with is not sent again."}
+        </p>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={!ready}>
+          Send
+        </Button>
+      </div>
+    </form>
   );
 }
 

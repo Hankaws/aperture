@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Entry } from "./chat-saved.ts";
+import { rewindTo, type Entry } from "./chat-saved.ts";
 import { reportEntry, reportText, reportsDue, taskFor, threadOf } from "./reports.ts";
 import type { BotSummary } from "./summary.ts";
 import type { BotTask } from "./tasks.ts";
@@ -211,4 +211,18 @@ test("a suggestion that names one open thread is sent there; anything else opens
     },
     { task: "Add a test for refunds", title: "Add a test for refunds", at: "2026-10-13T10:00:00Z" },
   ]);
+});
+
+test("a report an edit put aside is not said again", () => {
+  const done = task({ state: "clear" });
+  const reported: Entry[] = [
+    ...chat,
+    { id: "r", role: "assistant", text: "Done.", report: 101 },
+    { id: "u2", role: "user", text: "Thanks" },
+  ];
+  // Editing "Thanks" keeps the report where it was; editing a later message would too.
+  assert.deepEqual(reportsDue(rewindTo(reported, "u2", "Thank you", "u3")!, [done]), []);
+  // The card stays and its report is set aside with what followed: still not due.
+  const later: Entry[] = [...chat, { id: "u2", role: "user", text: "And?" }, reported[2]!];
+  assert.deepEqual(reportsDue(rewindTo(later, "u2", "And now?", "u4")!, [done]), []);
 });

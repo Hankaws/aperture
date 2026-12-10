@@ -9,6 +9,13 @@ import type { Proposal } from "./chat.ts";
 export type Sent = { number: number; url: string; at: string };
 /** `at`: when the bot suggested it. `auto`: sent by the bot's rule, not a click. */
 export type Card = Proposal & { sent?: Sent; dismissed?: boolean; at?: string; auto?: boolean };
+/**
+ * The other versions of a conversation from one entry on, kept when the person edits a message or
+ * regenerates an answer: each is that entry and everything after it, as it was. `at` is where the
+ * version shown sits among them all (0-based), so the chat can say "2 / 3".
+ */
+export type Versions = { others: Entry[][]; at: number };
+
 export type Entry =
   | {
       id: string;
@@ -16,6 +23,7 @@ export type Entry =
       text: string;
       /** The names of the pictures and files it came with (`attachments.ts`); their contents are not kept. */
       files?: string[];
+      versions?: Versions;
     }
   | {
       id: string;
@@ -26,13 +34,54 @@ export type Entry =
       error?: boolean;
       /** A report on a task the chat sent: that task's id, so it is reported once. */
       report?: number;
+      versions?: Versions;
     };
+
+/** How many versions one entry keeps, the one shown included; the oldest go first. */
+export const MAX_VERSIONS = 5;
+
+/** A version as it is stored: its own versions are not kept inside another's. */
+function bare(tail: Entry[]): Entry[] {
+  return tail.map(({ versions: _versions, ...entry }) => entry as Entry);
+}
+
+/** Every version from `at` on, the one shown in its place among them. */
+function allVersions(entries: Entry[], at: number): Entry[][] {
+  const head = entries[at]!;
+  const others = head.versions?.others ?? [];
+  const place = Math.min(head.versions?.at ?? others.length, others.length);
+  return [...others.slice(0, place), bare(entries.slice(at)), ...others.slice(place)];
+}
+
+/**
+ * The conversation with everything from `at` on replaced by `tail`, the replaced part kept as a
+ * version of it, so it can be shown again. The newest version is the last, and it is shown.
+ */
+export function withVersion(entries: Entry[], at: number, tail: Entry[]): Entry[] {
+  if (tail.length === 0 || at < 0 || at >= entries.length)
+    return [...entries.slice(0, at), ...tail];
+  const others = allVersions(entries, at).slice(-(MAX_VERSIONS - 1));
+  const [first, ...rest] = bare(tail);
+  return [...entries.slice(0, at), { ...first!, versions: { others, at: others.length } }, ...rest];
+}
+
+/** The conversation showing version `index` of what follows `at`, the others kept as they were. */
+export function showVersion(entries: Entry[], at: number, index: number): Entry[] {
+  const head = entries[at];
+  if (!head?.versions) return entries;
+  const all = allVersions(entries, at);
+  if (index < 0 || index >= all.length) return entries;
+  const [first, ...rest] = all[index]!;
+  const others = all.filter((_, i) => i !== index);
+  return [...entries.slice(0, at), { ...first!, versions: { others, at: index } }, ...rest];
+}
 
 /**
  * The conversation taken back to one of the person's messages and said again as `text`: what came
  * after it goes, as an edited message does in Grok or ChatGPT. The message gets a new id, so a copy
- * that still has the old one does not merge it back. Null when there is no such message of theirs,
- * or nothing to say. Attachments are not kept (only their names were), so it goes without them.
+ * that still has the old one does not merge it back, and what it replaces is kept as a version
+ * (`withVersion`). Null when there is no such message of theirs, or nothing to say. Attachments are
+ * not kept (only their names were), so it goes without them.
  */
 export function rewindTo(
   entries: Entry[],
@@ -43,7 +92,8 @@ export function rewindTo(
   const at = entries.findIndex((entry) => entry.id === messageId);
   const said = text.trim();
   if (at < 0 || entries[at]!.role !== "user" || !said) return null;
-  return [...entries.slice(0, at), { id: newId, role: "user", text: said }];
+  // What it replaces is kept as a version, so the earlier question and its answers can be shown again.
+  return withVersion(entries, at, [{ id: newId, role: "user", text: said }]);
 }
 
 /** How many messages rewinding to `messageId` drops: every one after it. */
@@ -75,7 +125,22 @@ function savedCard(v: unknown): Card | null {
   return card;
 }
 
-export function savedEntries(parsed: unknown): Entry[] {
+/** Versions as stored: each a conversation in its own right, with no versions inside, and few of them. */
+function savedVersions(v: unknown): Versions | null {
+  if (!isObject(v) || !Array.isArray(v.others)) return null;
+  const others = v.others
+    .slice(-(MAX_VERSIONS - 1))
+    .map((tail) => savedEntries(tail, false))
+    .filter((tail) => tail.length > 0);
+  if (others.length === 0) return null;
+  const at =
+    typeof v.at === "number" && Number.isSafeInteger(v.at) && v.at >= 0 && v.at <= others.length
+      ? v.at
+      : others.length;
+  return { others, at };
+}
+
+export function savedEntries(parsed: unknown, withVersions = true): Entry[] {
   if (!Array.isArray(parsed)) return [];
   const out: Entry[] = [];
   for (const v of parsed) {
@@ -89,6 +154,8 @@ export function savedEntries(parsed: unknown): Entry[] {
           .map((f) => f.slice(0, 120));
         if (files.length > 0) entry.files = files;
       }
+      const versions = withVersions ? savedVersions(v.versions) : null;
+      if (versions) entry.versions = versions;
       out.push(entry);
     } else if (v.role === "assistant") {
       const entry: Entry = { id: v.id, role: "assistant", text: v.text };
@@ -103,6 +170,8 @@ export function savedEntries(parsed: unknown): Entry[] {
       }
       if (v.error === true) entry.error = true;
       if (isCount(v.report)) entry.report = v.report;
+      const versions = withVersions ? savedVersions(v.versions) : null;
+      if (versions) entry.versions = versions;
       out.push(entry);
     }
   }

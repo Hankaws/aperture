@@ -22,6 +22,7 @@ import { useModal } from "@/components/ui/use-modal";
 const THEME_CHOICES: Array<{ id: EditorTheme; label: string }> = [
   { id: "cursor", label: "Dark (cool)" },
   { id: "clay", label: "Dark (warm)" },
+  { id: "contrast", label: "Dark (high contrast)" },
   { id: "light", label: "Light" },
   { id: "system", label: "Match system" },
 ];

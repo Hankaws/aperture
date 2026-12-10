@@ -48,6 +48,7 @@ test("every word of the query must match; the theme in use says so", () => {
   assert.deepEqual(dark, [
     "Theme: Dark (cool)",
     "Theme: Dark (warm)",
+    "Theme: Dark (high contrast)",
     "Theme: Light",
     "Theme: Match system",
   ]);
@@ -57,6 +58,11 @@ test("every word of the query must match; the theme in use says so", () => {
   assert.deepEqual(warm[0]!.run, { kind: "theme", theme: "clay" });
   // An item whose label matches comes before those found by other words.
   assert.equal(siteItems("light", context)[0]!.label, "Theme: Light");
+  assert.equal(siteItems("contrast", context)[0]!.label, "Theme: Dark (high contrast)");
+  assert.deepEqual(siteItems("accessibility", context)[0]!.run, {
+    kind: "theme",
+    theme: "contrast",
+  });
   // Found by its other words too.
   assert.ok(siteItems("spacing", context).every((item) => item.run?.kind === "density"));
   assert.deepEqual(siteItems("zzz nothing", context), []);

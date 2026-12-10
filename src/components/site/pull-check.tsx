@@ -106,7 +106,7 @@ export function PullCheck({ pr }: { pr?: string }) {
         </Button>
       </form>
       {!pr && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-subtle" data-examples>
+        <div className="mt-3 grid gap-2 text-xs text-subtle sm:flex sm:flex-wrap sm:items-center" data-examples>
           <span>Or see one:</span>
           {EXAMPLES.map((example) => (
             <button

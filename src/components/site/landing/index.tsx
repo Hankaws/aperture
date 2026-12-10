@@ -94,7 +94,7 @@ export function Landing() {
             className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,var(--color-accent)_0%,transparent_58%)] opacity-[0.14]"
           />
           <div className="relative mx-auto flex w-full max-w-6xl flex-col">
-            <h1 className="max-w-5xl text-[clamp(2.5rem,6.5vw,5.5rem)] leading-[0.92] font-medium tracking-[-0.03em]">
+            <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
               Open-source, deterministic checks{" "}
               <span className="block">for AI agents&apos; pull requests.</span>
             </h1>

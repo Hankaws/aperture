@@ -216,6 +216,71 @@ html[data-theme="light"] {
   --syn-invalid: #cf222e;
 }
 
+/* Dark, high contrast. Text clears 7:1 (WCAG AAA) on every surface here, and
+   borders 3:1, so edges and secondary text read without effort; the test in
+   src/lib/appearance.test.ts holds it to that. The editor follows through --ed-*. */
+html[data-theme="contrast"] {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-surface: #0a0a0a;
+  --color-elevated: #161616;
+  --color-fg: #ffffff;
+  --color-muted: #dcdce0;
+  --color-subtle: #c4c4cc;
+  --color-primary: #ffffff;
+  --color-primary-fg: #000000;
+  --color-border: #8c8c96;
+  --color-accent: #a8d1ff;
+  --color-danger: #ff9b9b;
+  --color-ok: #7df2c4;
+  --color-warn: #ffd166;
+  --color-editor: #000000;
+  --color-tab-hover: #1f1f1f;
+  --color-tab-modified: #ffffff;
+  --color-selection-inactive: #1d3a33;
+  --color-ghost: #9a9aa4;
+  --color-inlay-bg: #1a1a1a;
+  --color-inlay-fg: #c4c4cc;
+  --color-sticky: #0a0a0a;
+  --color-list-hover: #1f1f1f;
+  --color-list-selected: #262626;
+  --color-list-selected-inactive: #1a1a1a;
+  --color-list-focus: #123a63;
+  --color-list-drop: #123a63;
+  --color-palette-focus: #123a63;
+  --color-scrollbar: #6b6b75;
+  --color-scrollbar-hover: #a1a1aa;
+  --color-selection: #1e5a48;
+  --color-tab-preview: #dcdce0;
+  --color-peek-border: #a8d1ff;
+  --shadow-border: 0 0 0 1px rgba(255, 255, 255, 0.45);
+  --shadow-border-hover: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  --ed-page: #000000;
+  --ed-bg: #000000;
+  --ed-surface: #0a0a0a;
+  --ed-elevated: #161616;
+  --ed-fg: #ffffff;
+  --ed-fg-bright: #ffffff;
+  --ed-muted: #dcdce0;
+  --ed-subtle: #c4c4cc;
+  --ed-gutter-fg: #c4c4cc;
+  --ed-border: #8c8c96;
+  --ed-accent: #a8d1ff;
+  --ed-ok: #7df2c4;
+  --ed-danger: #ff9b9b;
+  --ed-warn: #ffd166;
+  --ed-caret: #ffffff;
+  --ed-active-line: #121212;
+  --ed-selection: #1e5a48;
+  --ed-list-focus: #123a63;
+  --ed-palette-focus: #123a63;
+  --ed-peek-border: #a8d1ff;
+  --ed-match-border: #a8d1ff;
+  --syn-bg: #000000;
+  --syn-fg: #ffffff;
+  --syn-caret: #ffffff;
+}
+
 @layer base {
   html,
   body,
@@ -627,7 +692,8 @@ html[data-theme="light"] {
   @media (min-width: 768px) {
     /* Search sits dead centre, like the VS Code and Cursor command centre. */
     .ide-title {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 28rem) minmax(0, 1fr);
+      /* The right column is never narrower than its buttons, which would otherwise spill left over the search. */
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 28rem) minmax(max-content, 1fr);
       height: 2.25rem;
       padding-inline: 0.625rem;
     }

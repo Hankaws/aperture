@@ -16,17 +16,10 @@ import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
 import { fuzzyMatch } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
-import { applyAccent, readAccent, type EditorTheme } from "@/lib/appearance";
-import { ACCENT_CHOICES } from "@/lib/site-actions";
+import { applyAccent, readAccent } from "@/lib/appearance";
+import { ACCENT_CHOICES, THEME_CHOICES } from "@/lib/site-actions";
 import { useModal } from "@/components/ui/use-modal";
 
-const THEME_CHOICES: Array<{ id: EditorTheme; label: string }> = [
-  { id: "cursor", label: "Dark (cool)" },
-  { id: "clay", label: "Dark (warm)" },
-  { id: "contrast", label: "Dark (high contrast)" },
-  { id: "light", label: "Light" },
-  { id: "system", label: "Match system" },
-];
 
 type SymbolSearch =
   | { state: "idle" }

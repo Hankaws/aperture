@@ -3,6 +3,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import {
+  ACCENT_SWATCH,
   ACCENTS,
   applyAccent,
   applyAppearance,
@@ -229,5 +230,23 @@ test("every accent is readable as text in every theme, even on its own tint", ()
         }
       }
     }
+  }
+});
+
+test("the swatches that pick an accent show the colour the stylesheet draws", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const base = /@theme \{[^}]*?--color-accent:\s*(#[0-9a-f]{6});/i.exec(css);
+  assert.ok(base, "the default theme sets an accent");
+  const own = { cursor: base[1]!, clay: "", light: "", contrast: "" };
+  for (const theme of ["clay", "light", "contrast"] as const) own[theme] = themeColors(theme)["color-accent"]!;
+  assert.deepEqual(ACCENT_SWATCH.theme, own);
+  for (const accent of ACCENTS.filter((a) => a !== "theme")) {
+    const dark = accentRule(`html[data-accent="${accent}"]`);
+    assert.deepEqual(ACCENT_SWATCH[accent], {
+      cursor: dark,
+      clay: dark,
+      contrast: accentRule(`html[data-theme="contrast"][data-accent="${accent}"]`),
+      light: accentRule(`html[data-theme="light"][data-accent="${accent}"]`),
+    });
   }
 });

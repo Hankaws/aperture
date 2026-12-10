@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Theme, accent and density in the phone menu.** On a narrow screen the search that offers them is not in the bar, so only Dark could be switched there. The Menu now ends with Appearance: the theme as a list, the accent as swatches in the colours the current theme draws them (the theme's own is a dot in a dashed ring, as it is often one of the others), and Compact or Comfortable. Each is kept as soon as it is picked ([#385](https://github.com/Hankaws/aperture/pull/385)).
+
 ## 0.49.0 - 2026-12-10
 
 ### Added

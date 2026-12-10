@@ -49,7 +49,8 @@ export const SITE_PAGES: SiteItem[] = [
   { label: "Terms", hint: "The rules for using Aperture.", to: "/terms" },
 ];
 
-const THEMES: Array<{ id: EditorTheme; label: string; also?: string }> = [
+/** The theme choices, as the search, the editor's palette and the phone menu name them. */
+export const THEME_CHOICES: Array<{ id: EditorTheme; label: string; also?: string }> = [
   { id: "cursor", label: "Dark (cool)" },
   { id: "clay", label: "Dark (warm)" },
   { id: "contrast", label: "Dark (high contrast)", also: "accessibility a11y readable" },
@@ -90,7 +91,7 @@ export function siteActions(context: SiteContext): SiteItem[] {
       to: "/chat",
       also: "ask grok bot message",
     },
-    ...THEMES.map((theme): SiteItem => ({
+    ...THEME_CHOICES.map((theme): SiteItem => ({
       label: `Theme: ${theme.label}`,
       hint: theme.id === context.theme ? "In use." : "Change how every page looks.",
       run: { kind: "theme", theme: theme.id },

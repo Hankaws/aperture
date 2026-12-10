@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.48.9 - 2026-12-10
+
 ### Added
 
 - **Edit a message in your bot's chat and ask again from there.** Each of your messages has Edit (on hover, or always on a touch screen). Change it and send, and the conversation goes back to it: what came after is put aside, here and on the account, and it is answered afresh, as an edited message is in Grok or ChatGPT. The box says how many messages are put aside before you send; Enter sends, Shift+Enter adds a line, Escape leaves it as it was. Pictures or files the message came with are not sent again, and it says so ([#379](https://github.com/Hankaws/aperture/pull/379)).

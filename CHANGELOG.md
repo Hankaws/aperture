@@ -12,6 +12,10 @@ release notes are every line from there down to the previous version.
 - **Theme, accent and density in the phone menu.** On a narrow screen the search that offers them is not in the bar, so only Dark could be switched there. The Menu now ends with Appearance: the theme as a list, the accent as swatches in the colours the current theme draws them (the theme's own is a dot in a dashed ring, as it is often one of the others), and Compact or Comfortable. Each is kept as soon as it is picked ([#385](https://github.com/Hankaws/aperture/pull/385)).
 - **Save a /check result as an image.** Under "Share this check", Save as image makes a 1200×630 picture of the result to attach to a post or a chat: the pull request and who wrote it, the verdict on its colour, the checks, a square for each changed file (red first), and the link to read it in full. Copy image puts it on the clipboard where the browser allows. A link to /check still previews with the site's one picture, as the host gives every page the same one; this is the picture of the result itself ([#385](https://github.com/Hankaws/aperture/pull/385)).
 
+### Fixed
+
+- **"What changed" is in Agent Check's comment on the pull request, as 0.49.0 said.** 0.49.0 drew it only on the run's summary page (under "Everything it found"); the comment itself still ended at the table. It now sits under the table in the comment too, folded, and open when a file is red or worth a look ([#385](https://github.com/Hankaws/aperture/pull/385)).
+
 ## 0.49.0 - 2026-12-10
 
 ### Added

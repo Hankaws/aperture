@@ -70,6 +70,7 @@ import { useVoice } from "./use-voice";
 import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import { EditMessage, VersionSwitch } from "./chat-edit";
+import { ChatExportMenu } from "./chat-export-menu";
 import { VoiceButton } from "./voice-button";
 import { MascotAvatar } from "./mascot";
 import { MemoryOffer } from "./memory-ui";
@@ -465,6 +466,9 @@ export function BotChat({
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">{lead}</div>
         <div className="flex shrink-0 items-center gap-1">
+          {entries.length > 0 && (
+            <ChatExportMenu title={`Chat with ${bot.name}`} botName={bot.name} entries={entries} />
+          )}
           {entries.length > 0 && (
             <Button
               variant="ghost"

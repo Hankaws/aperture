@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { ChangeMap } from "@/components/site/change-map";
 import { CopyBlock } from "@/components/site/copy-block";
 import { ResultImage } from "@/components/site/result-image";
+import { RecentChecks } from "@/components/site/recent-checks";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
@@ -17,6 +18,7 @@ import {
 import { openAgentCheck } from "@/lib/github/agent-check-pr";
 import { headline, shareMarkdown, verdictSentence } from "@/lib/github/check-summary";
 import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/github/pull-link";
+import { clearRecent, keepRecent, readRecent, type Recent } from "@/lib/github/recent-checks";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -50,6 +52,9 @@ export function PullCheck({ pr }: { pr?: string }) {
   // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
   const [connect, setConnect] = useState(false);
   const [result, setResult] = useState<Ok | null>(null);
+  // Checks made in this browser, read once it is in the browser (there is no storage on the server).
+  const [recent, setRecent] = useState<Recent[]>([]);
+  useEffect(() => setRecent(readRecent()), []);
 
   useEffect(() => {
     if (!pr) return;
@@ -63,8 +68,17 @@ export function PullCheck({ pr }: { pr?: string }) {
     checkPublicPull({ data: { pr } })
       .then((out) => {
         if (cancel) return;
-        if (out.ok) setResult(out);
-        else {
+        if (out.ok) {
+          setResult(out);
+          setRecent(
+            keepRecent({
+              pr: `${out.pull.owner}/${out.pull.repo}/${out.pull.number}`,
+              title: out.pull.title,
+              verdict: out.verdict,
+              at: new Date().toISOString(),
+            }),
+          );
+        } else {
           setError(out.error);
           setConnect(out.connect === true);
         }
@@ -145,6 +159,20 @@ export function PullCheck({ pr }: { pr?: string }) {
             </button>
           ))}
         </div>
+      )}
+      {!pr && recent.length > 0 && (
+        <RecentChecks
+          list={recent}
+          onOpen={(path) => {
+            const link = pullLinkFromPath(path);
+            if (link) setText(pullUrl(link));
+            void navigate({ to: "/check", search: { pr: path } });
+          }}
+          onClear={() => {
+            clearRecent();
+            setRecent([]);
+          }}
+        />
       )}
       {error && (
         <p

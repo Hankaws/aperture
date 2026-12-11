@@ -7,6 +7,11 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Export a team bot's chat too.** On the Bot page, each bot's chat has the same Export as your own bot's: copy the conversation as Markdown, or save it as a file named after the bot ("chat-with-iris-…md") ([#392](https://github.com/Hankaws/aperture/pull/392)).
+- **/check remembers your recent checks.** Under the box, "Your recent checks" lists the last six pull requests you checked in this browser, newest first, each with its title and a dot for how it went; one tap checks it again. A pull request checked again moves to the top. Kept in this browser only, with Clear to empty it ([#392](https://github.com/Hankaws/aperture/pull/392)).
+
 ## 0.50.1 - 2026-12-11
 
 ### Added

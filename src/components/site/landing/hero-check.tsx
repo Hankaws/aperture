@@ -44,7 +44,7 @@ export function HeroCheck() {
           spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "hero-pull-link-error" : undefined}
-          className="h-12 w-full min-w-0 rounded-lg border border-border bg-bg px-3 text-base text-fg placeholder:text-subtle focus:border-accent/70 focus:outline-none sm:flex-1"
+          className="h-12 w-full min-w-0 rounded-lg border border-border bg-bg px-3 text-base text-fg placeholder:text-subtle focus:border-accent/70 sm:flex-1"
         />
         <Button type="submit" size="lg" className="h-12 px-5" disabled={!text.trim()}>
           Check it

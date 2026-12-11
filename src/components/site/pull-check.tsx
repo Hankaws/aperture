@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Minus, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, History, Link2, Loader2, Minus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { ChangeMap } from "@/components/site/change-map";
@@ -18,7 +18,14 @@ import {
 import { openAgentCheck } from "@/lib/github/agent-check-pr";
 import { headline, shareMarkdown, verdictSentence } from "@/lib/github/check-summary";
 import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/github/pull-link";
-import { clearRecent, keepRecent, readRecent, type Recent } from "@/lib/github/recent-checks";
+import {
+  clearRecent,
+  keepRecent,
+  readRecent,
+  sinceLast,
+  type Recent,
+  type Since,
+} from "@/lib/github/recent-checks";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -52,6 +59,8 @@ export function PullCheck({ pr }: { pr?: string }) {
   // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
   const [connect, setConnect] = useState(false);
   const [result, setResult] = useState<Ok | null>(null);
+  // Checked this pull request before, in this browser: what changed since.
+  const [since, setSince] = useState<Since | null>(null);
   // Checks made in this browser, read once it is in the browser (there is no storage on the server).
   const [recent, setRecent] = useState<Recent[]>([]);
   useEffect(() => setRecent(readRecent()), []);
@@ -65,19 +74,18 @@ export function PullCheck({ pr }: { pr?: string }) {
     setError(null);
     setConnect(false);
     setResult(null);
+    setSince(null);
     checkPublicPull({ data: { pr } })
       .then((out) => {
         if (cancel) return;
         if (out.ok) {
+          const key = `${out.pull.owner}/${out.pull.repo}/${out.pull.number}`;
+          const now = { verdict: out.verdict, said: headline(out.rows), title: out.pull.title };
+          // Read before this check is kept, so the comparison is with the one before it.
+          const previous = readRecent().find((item) => item.pr === key);
           setResult(out);
-          setRecent(
-            keepRecent({
-              pr: `${out.pull.owner}/${out.pull.repo}/${out.pull.number}`,
-              title: out.pull.title,
-              verdict: out.verdict,
-              at: new Date().toISOString(),
-            }),
-          );
+          setSince(sinceLast(previous, now, Date.now()));
+          setRecent(keepRecent({ pr: key, ...now, at: new Date().toISOString() }));
         } else {
           setError(out.error);
           setConnect(out.connect === true);
@@ -122,7 +130,7 @@ export function PullCheck({ pr }: { pr?: string }) {
           placeholder="Paste the link someone sent you"
           autoComplete="off"
           spellCheck={false}
-          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none"
+          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60"
         />
         <Button type="submit" size="lg" disabled={busy || !text.trim()} className="h-11">
           {busy && <Loader2 className="size-4 animate-spin" />}
@@ -199,7 +207,7 @@ export function PullCheck({ pr }: { pr?: string }) {
         {busy
           ? "Reading the pull request from GitHub and checking it."
           : result
-            ? `${verdictSentence(result.rows).headline}. ${result.ci}`
+            ? `${verdictSentence(result.rows).headline}. ${result.ci}${since ? ` ${since.text}` : ""}`
             : ""}
       </p>
       {/* A shared ?pr= link fills this in after load: hold a screen's height so the footer does not jump. */}
@@ -210,7 +218,7 @@ export function PullCheck({ pr }: { pr?: string }) {
             checking it…
           </p>
         )}
-        {result && <Result result={result} />}
+        {result && <Result result={result} since={since} />}
       </div>
     </div>
   );
@@ -225,7 +233,7 @@ function RowIcon({ status }: { status: CheckRow["status"] }) {
   return <Minus className="mt-0.5 size-4 shrink-0 text-subtle" />;
 }
 
-function Result({ result }: { result: Ok }) {
+function Result({ result, since }: { result: Ok; since: Since | null }) {
   const { pull, rows, verdict } = result;
   const link = { owner: pull.owner, repo: pull.repo, number: pull.number };
   const [origin, setOrigin] = useState("https://aperturesais.grok.me");
@@ -290,6 +298,18 @@ function Result({ result }: { result: Ok }) {
               </p>
             )}
           </div>
+          {since && (
+            <p
+              className={cn(
+                "mt-2 flex items-start gap-1.5 text-sm",
+                since.tone === "better" ? "text-ok" : since.tone === "worse" ? "text-danger" : "text-muted",
+              )}
+              data-since-last={since.tone}
+            >
+              <History className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {since.text}
+            </p>
+          )}
           <p className="mt-3">
             <OpenInEditor owner={pull.owner} repo={pull.repo} />
           </p>

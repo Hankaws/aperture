@@ -40,7 +40,7 @@ function DocsPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The same checks on a pull request, on your runner.
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {`- uses: ${ACTION_USES}`}
         </pre>
         <p className="mt-3 text-sm">
@@ -63,7 +63,7 @@ function DocsPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           On your computer. No key. Needs Node 22.6 or newer.
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {LOCAL}
         </pre>
         <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -71,7 +71,7 @@ function DocsPage() {
           calls no model.
         </p>
         <p className="mt-6 text-sm leading-relaxed text-muted">On a pull request.</p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {`- uses: ${ACTION_USES}`}
         </pre>
         <p className="mt-3 text-sm leading-relaxed text-muted">

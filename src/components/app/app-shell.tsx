@@ -141,7 +141,7 @@ export function AppShell({
       <div className="flex h-dvh bg-bg text-fg">
         <aside
           className={cn(
-            "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 md:flex",
+            "hidden shrink-0 flex-col border-r border-border bg-surface overflow-y-auto transition-[width] duration-200 md:flex",
             folded ? "w-14" : "w-64",
           )}
           aria-label="Aperture"
@@ -169,7 +169,7 @@ export function AppShell({
               ref={menu.ref}
               {...menu.dialogProps}
               aria-label="Menu"
-              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl outline-none"
+              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col overflow-y-auto border-r border-border bg-surface shadow-2xl outline-none"
             >
               <Sidebar
                 path={path}
@@ -200,7 +200,7 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" search={{}} className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              <Link to="/app" search={{}} className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium">
                 <ApertureMark className="size-4 shrink-0" />
                 <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
@@ -447,7 +447,7 @@ function Sidebar({
         <NewChat onNewChat={onNewChat} folded={folded} plain className="w-full" />
       </div>
       <NeedsYou folded={folded} />
-      <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-border">
+      <div className="mt-3 flex min-h-32 flex-1 flex-col overflow-hidden border-t border-border">
         {!folded && (section ?? <RecentChats />)}
       </div>
       <div className={cn("shrink-0 space-y-0.5 border-t border-border p-2", folded && "px-1.5")}>
@@ -551,7 +551,7 @@ function NeedsYou({ folded }: { folded: boolean }) {
   }
   return (
     <div className="mt-3 min-h-0 px-2">
-      <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">
+      <p className="px-2.5 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase">
         Needs you
       </p>
       <ul className="max-h-40 space-y-0.5 overflow-y-auto">
@@ -660,7 +660,7 @@ function RecentChats() {
       </Link>
     </li>
   );
-  const label = "px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase";
+  const label = "px-2.5 pt-3 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase";
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Your chats">
       {my.bot && path !== "/chat" && (

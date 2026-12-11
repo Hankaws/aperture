@@ -46,6 +46,8 @@ export function CopyBlock({
         </button>
       </div>
       <pre
+        // When it scrolls sideways, the keyboard has to be able to reach it to scroll it.
+        tabIndex={wrap ? undefined : 0}
         className={cn(
           "mt-1 rounded-lg border border-border bg-surface p-3 font-mono text-xs leading-relaxed",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto whitespace-pre",

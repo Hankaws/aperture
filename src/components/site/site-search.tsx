@@ -93,7 +93,8 @@ export function SiteSearch() {
 
   return (
     <div ref={root} className="relative shrink-0">
-      <label className="flex h-8 w-32 items-center gap-2 rounded-full border border-border bg-surface px-3 text-muted lg:w-44">
+      {/* The input has no outline of its own: the pill shows the focus ring. */}
+      <label className="flex h-8 w-32 items-center gap-2 rounded-full border border-border bg-surface px-3 text-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent lg:w-44">
         <Search className="size-3.5 shrink-0" strokeWidth={1.75} />
         <input
           ref={input}

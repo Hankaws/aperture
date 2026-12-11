@@ -12,6 +12,10 @@ release notes are every line from there down to the previous version.
 - **Export a team bot's chat too.** On the Bot page, each bot's chat has the same Export as your own bot's: copy the conversation as Markdown, or save it as a file named after the bot ("chat-with-iris-…md") ([#392](https://github.com/Hankaws/aperture/pull/392)).
 - **/check remembers your recent checks.** Under the box, "Your recent checks" lists the last six pull requests you checked in this browser, newest first, each with its title and a dot for how it went; one tap checks it again. A pull request checked again moves to the top. Kept in this browser only, with Clear to empty it ([#392](https://github.com/Hankaws/aperture/pull/392)).
 
+### Fixed
+
+- **Easier to use by keyboard, on small text and on short screens.** An accessibility pass over the home page, /check, /chat, Settings and the docs, at desktop, phone and phone-on-its-side sizes in light and dark: a "Skip to content" link is the first thing Tab reaches on every page; the link boxes on /check and the home page, and the search box, now show the focus ring; code blocks in the docs can be scrolled by keyboard; /chat has a page heading; the sidebar's "Recent" and "Today" labels are 12px instead of 11px; and the phone header's logo is a bigger target. On a short screen (a phone on its side), the sidebar now scrolls instead of its chat list covering Settings, and /chat no longer scrolls the whole page away from the message box ([#393](https://github.com/Hankaws/aperture/pull/393)).
+
 ## 0.50.1 - 2026-12-11
 
 ### Added

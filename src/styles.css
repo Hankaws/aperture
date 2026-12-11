@@ -398,6 +398,11 @@ html[data-theme="contrast"][data-accent="pink"] {
     outline: 2px solid color-mix(in oklab, var(--color-accent) 70%, white);
     outline-offset: 2px;
   }
+
+  /* "Skip to content" focuses the page's <main> from script: no ring round the whole page. */
+  main[tabindex="-1"]:focus {
+    outline: none;
+  }
 }
 
 @layer components {

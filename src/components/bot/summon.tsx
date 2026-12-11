@@ -290,7 +290,7 @@ function ChatMenu({ current, onPick }: { current: string; onPick: () => void }) 
       </button>
     </li>
   );
-  const label = "px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase";
+  const label = "px-2.5 pt-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase";
   return (
     <div
       role="menu"

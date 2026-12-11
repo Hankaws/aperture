@@ -42,8 +42,9 @@ function AgentMark() {
 }
 
 export function AgentsStory() {
+  // overflow-x-clip: the agent mark bleeds past its card by design, not past the screen.
   return (
-    <section id="agents" className="border-t border-border">
+    <section id="agents" className="overflow-x-clip border-t border-border">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-5 sm:py-28 lg:grid-cols-2">
         <div className="relative">
           <div className="rounded-[28px] border border-border bg-surface px-6 py-8 pr-28 sm:min-h-72 sm:px-8 sm:py-10 sm:pr-44">

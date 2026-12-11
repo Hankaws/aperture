@@ -90,7 +90,7 @@ export function ChatPage({ chat }: { chat?: string }) {
 
   return (
     <AppShell section={sidebar} onNewChat={newChat} bar={false} scroll={false}>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PrivateChat
           key={open}
           page
@@ -231,7 +231,7 @@ function Sidebar({
           ) : (
             <>
               <p
-                className="px-2 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase"
+                className="px-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase"
                 aria-live="polite"
               >
                 {hits.length === 1 ? "1 chat" : `${hits.length} chats`}
@@ -246,7 +246,7 @@ function Sidebar({
         ) : (
           groups.map((group) => (
             <div key={group.label} className="mt-3 first:mt-0">
-              <p className="px-2 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">
+              <p className="px-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase">
                 {group.label}
               </p>
               <ul>{group.chats.map((c) => row(c))}</ul>

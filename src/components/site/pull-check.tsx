@@ -122,7 +122,7 @@ export function PullCheck({ pr }: { pr?: string }) {
           placeholder="Paste the link someone sent you"
           autoComplete="off"
           spellCheck={false}
-          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none"
+          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60"
         />
         <Button type="submit" size="lg" disabled={busy || !text.trim()} className="h-11">
           {busy && <Loader2 className="size-4 animate-spin" />}

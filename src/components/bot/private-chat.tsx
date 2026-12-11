@@ -573,9 +573,14 @@ export function PrivateChat({
           {lead}
           <Face bot={bot} size="sm" working={busy} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">
-              {page || bot || summoned ? name : "Private chat"}
-            </p>
+            {/* On the chat page, the bot's name is the page's heading; in a bubble, a line of it. */}
+            {page ? (
+              <h1 className="truncate text-sm font-medium">{name}</h1>
+            ) : (
+              <p className="truncate text-sm font-medium">
+                {bot || summoned ? name : "Private chat"}
+              </p>
+            )}
             <p className="flex items-center gap-1 truncate text-xs text-subtle">
               <Lock className="size-3 shrink-0" aria-hidden />
               {editor && peek

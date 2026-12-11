@@ -48,7 +48,8 @@ export function ChangeMap({ map }: { map: MappedFolder[] }) {
                   <li
                     key={file.path}
                     className={cn(
-                      "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
+                      "relative inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
+                      file.link && "hover:border-fg/40",
                       file.status === "fail"
                         ? "border-danger/40 bg-danger/10"
                         : file.status === "warn"
@@ -67,7 +68,19 @@ export function ChangeMap({ map }: { map: MappedFolder[] }) {
                       className={cn("size-1.5 shrink-0 rounded-full", DOT[file.status])}
                       aria-hidden
                     />
-                    <span className="truncate font-mono text-fg">{file.name}</span>
+                    {file.link ? (
+                      // The whole chip opens the file's change on GitHub (the link's ::after covers it).
+                      <a
+                        href={file.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="truncate font-mono text-fg after:absolute after:inset-0 after:content-[''] hover:underline"
+                      >
+                        {file.name}
+                      </a>
+                    ) : (
+                      <span className="truncate font-mono text-fg">{file.name}</span>
+                    )}
                     {CHANGE[file.change] && (
                       <span className="text-subtle">{CHANGE[file.change]}</span>
                     )}

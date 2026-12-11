@@ -126,3 +126,17 @@ test("as Markdown: a folded section, open when something is flagged, one line pe
   assert.match(text, /^- and 2 more$/m);
   assert.equal(changeMapMarkdown([]), "");
 });
+
+test("given a link, each file in the Markdown opens its change", () => {
+  const map = changeMap([{ path: "src/[draft].ts", status: "modified", added: 2, removed: 1 }], []);
+  const md = changeMapMarkdown(
+    map,
+    40,
+    (path) => `https://example.test/${encodeURIComponent(path)}`,
+  );
+  assert.match(
+    md,
+    /^- \*\*src\/\*\* \[\\\[draft\\\]\.ts\]\(https:\/\/example\.test\/src%2F%5Bdraft%5D\.ts\) \(\+2 −1\)$/m,
+  );
+  assert.doesNotMatch(changeMapMarkdown(map), /\]\(/, "no link without one");
+});

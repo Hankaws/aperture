@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.49.0 - 2026-12-10
+
 ### Added
 
 - **Agent Check's comment draws what changed.** Under its table, the comment on a pull request now has the same picture as /check: the changed files by folder, 🔴 by one a red check names, 🟡 by one worth a look, with the lines each gained and lost and whether it is new or deleted. It is a folded section, open when something is flagged, and draws up to 40 files ([#383](https://github.com/Hankaws/aperture/pull/383)).

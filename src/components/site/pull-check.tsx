@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { ChangeMap } from "@/components/site/change-map";
 import { CopyBlock } from "@/components/site/copy-block";
+import { ResultImage } from "@/components/site/result-image";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
@@ -344,6 +345,7 @@ function Result({ result }: { result: Ok }) {
           >
             Post it on X
           </a>
+          <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl }} />
         </div>
       </div>
       <CopyBlock title="A comment for the pull request" className="mt-4">

@@ -201,6 +201,9 @@ export function commentMarkdown(
     lines.push(
       `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail.slice(0, 300))} |`,
     );
+  // What changed, by folder, as on the run's summary page and on /check.
+  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)));
+  if (picture) lines.push("", picture);
   lines.push(
     "",
     [`[See this result](${checkLink(pull)})`, runUrl ? `[Everything it found](${runUrl})` : null]

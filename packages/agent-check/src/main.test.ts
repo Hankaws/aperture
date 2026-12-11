@@ -21,7 +21,7 @@ import {
   parseOptions,
   type Options,
 } from "./main.ts";
-import { annotationsFor, summaryMarkdown, workflowCommands } from "./report.ts";
+import { annotationsFor, commentMarkdown, summaryMarkdown, workflowCommands } from "./report.ts";
 import { testEnv } from "./tests.ts";
 import { LOAD_LIMITS } from "./project.ts";
 
@@ -249,11 +249,17 @@ test("Safety reads changed files that are not code: a key in a workflow or a .en
     summaryMarkdown(result.rows, result.meta),
     /Safety only: `\.env`, `\.github\/workflows\/deploy\.yml`\. Not code, so the other checks do not read them\./,
   );
-  // The comment draws what changed: both files, red, as Safety named them.
-  const comment = summaryMarkdown(result.rows, result.meta);
-  assert.match(comment, /<details open><summary>What changed: 2 files, 2 red<\/summary>/);
-  assert.match(comment, /^- \*\*\.\/\*\* 🔴 \.env \(new \+1\)$/m);
-  assert.match(comment, /^- \*\*\.github\/workflows\/\*\* 🔴 deploy\.yml \(new \+5\)$/m);
+  // The comment on the pull request draws what changed (both files, red, as Safety named them),
+  // and so does the run's summary page.
+  const comment = commentMarkdown(result.rows, result.meta, { repo: "acme/shop", number: 7 }, null);
+  for (const page of [comment, summaryMarkdown(result.rows, result.meta)]) {
+    assert.match(page, /<details open><summary>What changed: 2 files, 2 red<\/summary>/);
+    assert.match(page, /^- \*\*\.\/\*\* 🔴 \.env \(new \+1\)$/m);
+    assert.match(page, /^- \*\*\.github\/workflows\/\*\* 🔴 deploy\.yml \(new \+5\)$/m);
+  }
+  // Under the table, above the links.
+  assert.ok(comment.indexOf("| Safety |") < comment.indexOf("What changed"));
+  assert.ok(comment.indexOf("What changed") < comment.indexOf("[See this result]"));
 });
 
 test("a key in a Python file or a key file is red too; docs with none pass", () => {

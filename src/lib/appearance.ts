@@ -89,6 +89,19 @@ export function defaultDensity(touch: boolean): Density {
   return touch ? "comfortable" : "compact";
 }
 
+/**
+ * What each accent looks like in each theme, as styles.css draws it, for the swatches that pick
+ * one. `theme` is each theme's own. appearance.test.ts holds these equal to the stylesheet.
+ */
+export const ACCENT_SWATCH: Readonly<Record<Accent, Readonly<Record<ResolvedTheme, string>>>> = {
+  theme: { cursor: "#93c5fd", clay: "#e07a5f", contrast: "#a8d1ff", light: "#2563eb" },
+  blue: { cursor: "#93c5fd", clay: "#93c5fd", contrast: "#a8d1ff", light: "#1d4ed8" },
+  green: { cursor: "#86efac", clay: "#86efac", contrast: "#86efac", light: "#166534" },
+  violet: { cursor: "#c4b5fd", clay: "#c4b5fd", contrast: "#d4c8ff", light: "#6d28d9" },
+  orange: { cursor: "#fdba74", clay: "#fdba74", contrast: "#ffc58f", light: "#9a3412" },
+  pink: { cursor: "#f9a8d4", clay: "#f9a8d4", contrast: "#ffb3dc", light: "#9d174d" },
+};
+
 /** The page background of each theme, for the browser's own bar (`<meta name="theme-color">`). */
 export const BROWSER_BAR: Readonly<Record<ResolvedTheme, string>> = {
   cursor: "#09090b",

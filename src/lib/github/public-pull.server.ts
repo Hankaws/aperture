@@ -30,6 +30,7 @@ import {
 } from "./public-check";
 import { parseDiff } from "./pull-diff";
 import { changeMap, type MappedFolder } from "./change-map";
+import { pullFileLink } from "./diff-link";
 import { pullPageFacts, type PullLink } from "./pull-link";
 import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
 import {
@@ -401,7 +402,14 @@ export async function readAndCheck(
     notes,
     ci: ci.line,
     checkedAt: new Date(now).toISOString(),
-    map: changeMap(diff.slice(0, PUBLIC_LIMITS.changedFiles), rows),
+    // Each file opens its change on the pull request's Files tab.
+    map: changeMap(diff.slice(0, PUBLIC_LIMITS.changedFiles), rows).map((folder) => ({
+      ...folder,
+      files: folder.files.map((file) => ({
+        ...file,
+        link: pullFileLink({ repo: `${link.owner}/${link.repo}`, number: link.number }, file.path),
+      })),
+    })),
   };
   if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
   kept.set(key, { at: now, result });

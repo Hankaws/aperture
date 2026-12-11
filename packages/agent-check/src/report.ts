@@ -4,6 +4,7 @@
  * Pure, so the formats are tested without git or a runner.
  */
 import type { CheckRow } from "../../../src/lib/workspace/checks.ts";
+import { pullFileLink } from "../../../src/lib/github/diff-link.ts";
 import {
   changeMap,
   changeMapMarkdown,
@@ -150,7 +151,8 @@ const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 const SITE = "https://aperturesais.grok.me";
 
 /** The pull request a run is for: its repository and number. */
-export type PullRef = { repo: string; number: number };
+/** A pull request; `server` is GitHub's address (GitHub Enterprise), github.com when unset. */
+export type PullRef = { repo: string; number: number; server?: string };
 
 /** The pull request's page on Aperture's public checker, which anyone can open. */
 export function checkLink(pull: PullRef): string {
@@ -201,8 +203,10 @@ export function commentMarkdown(
     lines.push(
       `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail.slice(0, 300))} |`,
     );
-  // What changed, by folder, as on the run's summary page and on /check.
-  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)));
+  // What changed, by folder, as on the run's summary page and on /check; each file opens its change.
+  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)), 40, (path) =>
+    pullFileLink(pull, path),
+  );
   if (picture) lines.push("", picture);
   lines.push(
     "",
@@ -240,8 +244,13 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
       "</details>",
     );
   }
-  // What changed, by folder, marked by the checks that named each file (`changeMap`).
-  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)));
+  // What changed, by folder, marked by the checks that named each file (`changeMap`); on a pull
+  // request each file opens its change.
+  const picture = changeMapMarkdown(
+    changeMap(meta.files ?? [], shownRows(rows)),
+    40,
+    pull ? (path) => pullFileLink(pull, path) : undefined,
+  );
   if (picture) lines.push("", picture);
   const scoped = scopeNote(meta);
   if (scoped) lines.push("", scoped);

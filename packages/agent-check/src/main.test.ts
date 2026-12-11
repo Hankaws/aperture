@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdirSync,
@@ -254,9 +255,19 @@ test("Safety reads changed files that are not code: a key in a workflow or a .en
   const comment = commentMarkdown(result.rows, result.meta, { repo: "acme/shop", number: 7 }, null);
   for (const page of [comment, summaryMarkdown(result.rows, result.meta)]) {
     assert.match(page, /<details open><summary>What changed: 2 files, 2 red<\/summary>/);
-    assert.match(page, /^- \*\*\.\/\*\* 🔴 \.env \(new \+1\)$/m);
-    assert.match(page, /^- \*\*\.github\/workflows\/\*\* 🔴 deploy\.yml \(new \+5\)$/m);
+    // A name, or in the comment a link to its change.
+    assert.match(page, /^- \*\*\.\/\*\* 🔴 (?:\.env|\[\.env\]\([^)]+\)) \(new \+1\)$/m);
+    assert.match(
+      page,
+      /^- \*\*\.github\/workflows\/\*\* 🔴 (?:deploy\.yml|\[deploy\.yml\]\([^)]+\)) \(new \+5\)$/m,
+    );
   }
+  // In the comment each file opens its change on the pull request.
+  const anchor = createHash("sha256").update(".github/workflows/deploy.yml").digest("hex");
+  assert.ok(
+    comment.includes(`🔴 [deploy.yml](https://github.com/acme/shop/pull/7/files#diff-${anchor})`),
+    comment,
+  );
   // Under the table, above the links.
   assert.ok(comment.indexOf("| Safety |") < comment.indexOf("What changed"));
   assert.ok(comment.indexOf("What changed") < comment.indexOf("[See this result]"));

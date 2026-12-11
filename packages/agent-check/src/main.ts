@@ -632,9 +632,11 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
     }));
     for (const line of workflowCommands(annotations)) console.log(line);
   }
-  const pull = env.GITHUB_ACTIONS
+  const found = env.GITHUB_ACTIONS
     ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY)
     : null;
+  // GitHub's own address, so links to a file's change work on GitHub Enterprise too.
+  const pull = found && env.GITHUB_SERVER_URL ? { ...found, server: env.GITHUB_SERVER_URL } : found;
   if (env.GITHUB_STEP_SUMMARY) {
     const summary =
       result.rows.length > 0

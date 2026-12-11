@@ -17,8 +17,9 @@ import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { BillingCard } from "@/components/site/billing-card";
+import { AppearancePicker } from "@/components/site/appearance-picker";
 
-type SettingsTab = "plan" | "models" | "limits" | "agents";
+type SettingsTab = "plan" | "models" | "limits" | "agents" | "appearance";
 
 // Models first: it is what a new account needs (a key, or the hosted model), and while paid plans
 // are not for sale, Plan is the least useful place to land.
@@ -27,6 +28,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "plan", label: "Plan" },
   { id: "limits", label: "Limits" },
   { id: "agents", label: "Agents" },
+  { id: "appearance", label: "Appearance" },
 ];
 
 /** A plan switch just sent to Paddle, waiting for its webhook: "team-yearly". */
@@ -41,7 +43,10 @@ function switchTarget(value: SwitchedTo | undefined) {
 
 export const Route = createFileRoute("/settings")({
   validateSearch: (s: Record<string, unknown>): { tab: SettingsTab; checkout?: "done"; switched?: SwitchedTo } => ({
-    tab: s.tab === "plan" || s.tab === "limits" || s.tab === "agents" ? (s.tab as SettingsTab) : ("models" as const),
+    tab:
+      s.tab === "plan" || s.tab === "limits" || s.tab === "agents" || s.tab === "appearance"
+        ? (s.tab as SettingsTab)
+        : ("models" as const),
     ...(s.checkout === "done" ? { checkout: "done" as const } : {}),
     ...(isSwitchedTo(s.switched) ? { switched: s.switched } : {}),
   }),
@@ -72,7 +77,7 @@ function SettingsPage() {
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
         <h1 className="mt-2 text-3xl font-medium tracking-tight">Settings</h1>
-        <p className="mt-2 text-sm text-muted">Your plan, your model keys, your limits and your agents.</p>
+        <p className="mt-2 text-sm text-muted">Your plan, your model keys, your limits, your agents, and how pages look.</p>
         <LearnMore>
           <p>
             Every send uses your own key or endpoint, and you pick the model: there is no Auto. The session cap is on
@@ -88,7 +93,7 @@ function SettingsPage() {
               search={{ tab: item.id }}
               replace
               className={cn(
-                "flex h-11 flex-1 items-center justify-center rounded-md text-sm",
+                "flex h-11 min-w-0 flex-1 items-center justify-center rounded-md px-1 text-[13px] sm:text-sm",
                 tab === item.id ? "bg-elevated text-fg" : "text-muted hover:text-fg",
               )}
             >
@@ -165,6 +170,18 @@ function SettingsPage() {
             <AgentTokens />
             <ExternalAgents account={account} />
             <McpServersCard />
+          </section>
+        )}
+
+        {tab === "appearance" && (
+          <section className="mt-8">
+            <div className="max-w-md rounded-2xl border border-border bg-surface p-5">
+              <h2 className="text-lg font-medium tracking-tight">Appearance</h2>
+              <p className="mt-1 text-sm text-muted">
+                Kept in this browser, for every page. ⌘K and the editor&apos;s palette offer the same.
+              </p>
+              <AppearancePicker className="mt-5 space-y-4" />
+            </div>
           </section>
         )}
 

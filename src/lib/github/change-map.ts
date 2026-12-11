@@ -20,6 +20,8 @@ export type MappedFile = {
   checks: string[];
   added: number;
   removed: number;
+  /** Its change on the pull request's Files tab, when the caller made one (`pullFileLink`). */
+  link?: string;
 };
 
 export type MappedFolder = { dir: string; status: MapStatus; files: MappedFile[] };
@@ -97,7 +99,12 @@ const md = (text: string) => text.replace(/([\\`*_[\]<>|])/g, "\\$1");
  * The picture as Markdown, for Agent Check's comment: a folded section, open when a file is red or
  * worth a look, one line per folder, each file with a mark and what it gained and lost.
  */
-export function changeMapMarkdown(map: readonly MappedFolder[], max = 40): string {
+/** `link` gives each file its change on the pull request (`pullFileLink`); without it, names are plain. */
+export function changeMapMarkdown(
+  map: readonly MappedFolder[],
+  max = 40,
+  link?: (path: string) => string,
+): string {
   const files = map.flatMap((folder) => folder.files);
   if (files.length === 0) return "";
   const red = files.filter((f) => f.status === "fail").length;
@@ -122,7 +129,8 @@ export function changeMapMarkdown(map: readonly MappedFolder[], max = 40): strin
         ...(file.added > 0 ? [`+${file.added}`] : []),
         ...(file.removed > 0 ? [`−${file.removed}`] : []),
       ];
-      return `${MARK[file.status]}${md(file.name)}${counts.length > 0 ? ` (${counts.join(" ")})` : ""}`;
+      const name = link ? `[${md(file.name)}](${link(file.path)})` : md(file.name);
+      return `${MARK[file.status]}${name}${counts.length > 0 ? ` (${counts.join(" ")})` : ""}`;
     });
     lines.push(`- **${folder.dir ? md(`${folder.dir}/`) : "./"}** ${items.join(" · ")}`);
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   ACCENT_SWATCH,
   applyAccent,
@@ -25,10 +25,14 @@ function readLook(): Look {
 }
 
 /**
- * Theme, accent and density, for the narrow-screen menu: the search that offers them on a wide
- * screen is not in the bar there. Each is applied and kept as soon as it is picked.
+ * Theme, accent and density, each applied and kept (in this browser) as soon as it is picked: in
+ * the narrow-screen menu, where the search that offers them is not in the bar, and on Settings.
+ * `className` frames it for where it sits; the default is the menu's.
  */
-export function AppearancePicker() {
+export function AppearancePicker({
+  className = "space-y-3 border-t border-border px-3 pt-3 pb-2",
+}: { className?: string } = {}) {
+  const id = useId();
   const [look, setLook] = useState<Look | null>(null);
   useEffect(() => setLook(readLook()), []);
   if (!look) return null;
@@ -47,11 +51,7 @@ export function AppearancePicker() {
   };
 
   return (
-    <div
-      role="group"
-      aria-label="Appearance"
-      className="space-y-3 border-t border-border px-3 pt-3 pb-2"
-    >
+    <div role="group" aria-label="Appearance" className={className}>
       <label className="flex items-center justify-between gap-3 text-sm text-muted">
         Theme
         <select
@@ -67,17 +67,13 @@ export function AppearancePicker() {
         </select>
       </label>
       <div className="space-y-1.5">
-        <p id="appearance-accent" className="text-sm text-muted">
+        <p id={`${id}-accent`} className="text-sm text-muted">
           Accent:{" "}
           <span className="text-fg">
             {ACCENT_CHOICES.find((choice) => choice.id === look.accent)?.label}
           </span>
         </p>
-        <div
-          role="radiogroup"
-          aria-labelledby="appearance-accent"
-          className="flex items-center gap-2"
-        >
+        <div role="radiogroup" aria-labelledby={`${id}-accent`} className="flex items-center gap-2">
           {ACCENT_CHOICES.map((choice) => {
             const picked = choice.id === look.accent;
             return (
@@ -109,12 +105,12 @@ export function AppearancePicker() {
         </div>
       </div>
       <div className="space-y-1.5">
-        <p id="appearance-density" className="text-sm text-muted">
+        <p id={`${id}-density`} className="text-sm text-muted">
           Density
         </p>
         <div
           role="group"
-          aria-labelledby="appearance-density"
+          aria-labelledby={`${id}-density`}
           className="grid grid-cols-2 rounded-lg border border-border p-0.5"
         >
           {(["compact", "comfortable"] as const).map((density) => (

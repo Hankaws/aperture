@@ -43,6 +43,11 @@ test("the card says what the result says: where, who, the verdict in the editor'
   assert.equal(card.url, "aperturesais.grok.me/check?pr=acme/web-app/12");
   assert.equal(card.fileName, "aperture-check-acme-web-app-12.png", "no spaces in the file's name");
   assert.equal(card.filesNote, "", "no change picture, no strip");
+  assert.equal(
+    card.shareText,
+    "acme/web app#12: Held back: this pull request fails 1 of 2 checks. https://aperturesais.grok.me/check?pr=acme/web-app/12",
+    "shared with the full link, so it opens",
+  );
 });
 
 test("rows past the card's room are counted, and the files go red first, then amber, then the rest", () => {

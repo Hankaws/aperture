@@ -95,6 +95,7 @@ export function ChatPage({ chat }: { chat?: string }) {
           key={open}
           page
           chat={open}
+          title={my.chats.find((c) => c.id === open)?.title}
           bot={my.bot}
           firstName={firstName}
           onSaved={(meta) => {

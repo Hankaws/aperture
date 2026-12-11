@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.0 - 2026-12-11
+
 ### Added
 
 - **Share a /check result's picture from a phone, and see it first.** "Share this check" now shows the picture before you save it, and where the device can share a file (phones, mostly) Share image opens its share sheet with the picture and a line saying how it went, with the link. Save as image and Copy image stay; on a computer, Share image does not show. The picture is drawn once, when the result shows ([#388](https://github.com/Hankaws/aperture/pull/388)).

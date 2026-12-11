@@ -58,7 +58,7 @@ export function ChangeMap({ map }: { map: MappedFolder[] }) {
                     )}
                     title={
                       file.checks.length > 0
-                        ? `${file.path}: ${file.checks.join(", ")}`
+                        ? `${file.path}${file.line ? ` line ${file.line}` : ""}: ${file.checks.join(", ")}`
                         : `${file.path}: nothing found`
                     }
                     data-file={file.path}

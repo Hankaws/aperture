@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A red file in "What changed" opens at its line.** When a check names a line in a file ("src/cart.ts: TS2554 at line 3", "deploy.yml: adds a GitHub token at line 5"), the file's link opens the pull request's diff at that line, on /check and in Agent Check's comment; a red check's line comes before one worth a look. /check's tooltip says the line too. A deleted file opens at its top ([#390](https://github.com/Hankaws/aperture/pull/390)).
+
 ## 0.50.0 - 2026-12-11
 
 ### Added

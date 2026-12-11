@@ -407,7 +407,11 @@ export async function readAndCheck(
       ...folder,
       files: folder.files.map((file) => ({
         ...file,
-        link: pullFileLink({ repo: `${link.owner}/${link.repo}`, number: link.number }, file.path),
+        link: pullFileLink(
+          { repo: `${link.owner}/${link.repo}`, number: link.number },
+          file.path,
+          file.line,
+        ),
       })),
     })),
   };

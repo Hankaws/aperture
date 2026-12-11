@@ -16,3 +16,11 @@ test("on GitHub Enterprise the link is on its own address", () => {
     /^https:\/\/git\.acme\.test\/acme\/shop\/pull\/7\/files#diff-[0-9a-f]{64}$/,
   );
 });
+
+test("with a line, the link opens that line of the new file", () => {
+  assert.match(
+    pullFileLink({ repo: "acme/shop", number: 7 }, "src/cart.ts", 88),
+    /\/acme\/shop\/pull\/7\/files#diff-[0-9a-f]{64}R88$/,
+  );
+  assert.doesNotMatch(pullFileLink({ repo: "acme/shop", number: 7 }, "src/cart.ts", 0), /R0$/);
+});

@@ -8,8 +8,10 @@ import { createHash } from "node:crypto";
 
 export type PullPlace = { repo: string; number: number; server?: string };
 
-export function pullFileLink(pull: PullPlace, path: string): string {
+/** With `line`, the link opens that line of the new file (`R<line>`), as GitHub's own line links do. */
+export function pullFileLink(pull: PullPlace, path: string, line?: number): string {
   const server = (pull.server || "https://github.com").replace(/\/+$/, "");
   const anchor = createHash("sha256").update(path).digest("hex");
-  return `${server}/${pull.repo}/pull/${pull.number}/files#diff-${anchor}`;
+  const at = line && line > 0 ? `R${line}` : "";
+  return `${server}/${pull.repo}/pull/${pull.number}/files#diff-${anchor}${at}`;
 }

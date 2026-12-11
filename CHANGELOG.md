@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Share a /check result's picture from a phone, and see it first.** "Share this check" now shows the picture before you save it, and where the device can share a file (phones, mostly) Share image opens its share sheet with the picture and a line saying how it went, with the link. Save as image and Copy image stay; on a computer, Share image does not show. The picture is drawn once, when the result shows ([#388](https://github.com/Hankaws/aperture/pull/388)).
 - **`npm run release:publish` publishes a merged release in one command.** It shows what it will do and asks first: the GitHub release with its notes, a build of Agent Check and of Aperture Bot when the release changed what they bundle (numbered after their newest release), and the npm tag when Agent Check's package has a new version. What is done already is skipped, so running it again finishes a release that stopped halfway; `--dry-run` only shows the plan. It replaces the link, the two workflow commands and the tag that each release took by hand ([#387](https://github.com/Hankaws/aperture/pull/387)).
 
 ## 0.49.1 - 2026-12-11

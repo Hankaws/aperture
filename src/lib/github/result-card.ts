@@ -51,6 +51,8 @@ export type Card = {
   url: string;
   /** What the saved file is called. */
   fileName: string;
+  /** What goes with the picture when it is shared: where, the verdict, and the link. */
+  shareText: string;
 };
 
 const ORDER: Record<MapStatus, number> = { fail: 0, warn: 1, pass: 2 };
@@ -85,6 +87,7 @@ export function resultCard(input: CardInput): Card {
     filesNote,
     url: input.url.replace(/^https?:\/\//, ""),
     fileName: `aperture-check-${slug}.png`,
+    shareText: `${pull.owner}/${pull.repo}#${pull.number}: ${sentence.headline}. ${input.url}`,
   };
 }
 

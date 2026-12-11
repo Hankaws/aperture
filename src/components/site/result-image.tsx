@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, Share2 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import {
@@ -200,19 +200,70 @@ async function cardBlob(input: CardInput): Promise<{ blob: Blob; name: string }>
   return { blob, name: card.fileName };
 }
 
-/** Save the result as a picture, or copy it, to attach to a post or a chat. */
+type Drawn = { blob: Blob; name: string; url: string; file: File; text: string };
+
+/**
+ * The result as a picture: a preview of it, then Share (where the device can share a file, as
+ * phones can), Save, and Copy (where the browser can put a picture on the clipboard). The picture
+ * is drawn once, when the result shows, so each of them is immediate.
+ */
 export function ResultImage({ input }: { input: CardInput }) {
+  const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [canCopy, setCanCopy] = useState(false);
+  const [canShare, setCanShare] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  // `input` is made afresh on each render; what the card says is what decides a redraw.
+  const key = JSON.stringify(resultCard(input));
+
   useEffect(() => {
     setCanCopy(
       typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function",
     );
   }, []);
 
+  useEffect(() => {
+    let live = true;
+    let url = "";
+    cardBlob(input).then(
+      ({ blob, name }) => {
+        if (!live) return;
+        url = URL.createObjectURL(blob);
+        const file = new File([blob], name, { type: "image/png" });
+        setDrawn({ blob, name, url, file, text: resultCard(input).shareText });
+        setCanShare(
+          typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }),
+        );
+      },
+      () => {
+        // No preview; Save and Copy still try, and say what went wrong.
+      },
+    );
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `input`.
+  }, [key]);
+
+  async function picture(): Promise<{ blob: Blob; name: string }> {
+    return drawn ?? cardBlob(input);
+  }
+
+  async function share() {
+    if (!drawn) return;
+    try {
+      await navigator.share({ files: [drawn.file], text: drawn.text });
+      setSaid({ ok: true, text: "Shared." });
+    } catch (error) {
+      // Closing the share sheet is not a failure.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setSaid({ ok: false, text: "This device would not share the picture. Save it instead." });
+    }
+  }
+
   async function save() {
     try {
-      const { blob, name } = await cardBlob(input);
+      const { blob, name } = await picture();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -231,7 +282,7 @@ export function ResultImage({ input }: { input: CardInput }) {
   async function copy() {
     try {
       // Safari wants the item made inside the click, with the picture still to come.
-      const png = cardBlob(input).then(({ blob }) => blob);
+      const png = picture().then(({ blob }) => blob);
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
       setSaid({ ok: true, text: "Copied. Paste it into a post or a chat." });
     } catch {
@@ -239,22 +290,30 @@ export function ResultImage({ input }: { input: CardInput }) {
     }
   }
 
+  const button = buttonVariants({ variant: "outline", size: "sm" });
   return (
-    <div className="mt-3">
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={save}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
+    <div className="mt-4">
+      {drawn && (
+        <img
+          src={drawn.url}
+          alt={`The picture: ${resultCard(input).headline}`}
+          width={600}
+          height={315}
+          className="aspect-[40/21] w-full rounded-lg border border-border"
+          data-result-image=""
+        />
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {canShare && (
+          <button type="button" onClick={share} className={buttonVariants({ size: "sm" })}>
+            <Share2 className="size-3.5" aria-hidden /> Share image
+          </button>
+        )}
+        <button type="button" onClick={save} className={button}>
           <Download className="size-3.5" aria-hidden /> Save as image
         </button>
         {canCopy && (
-          <button
-            type="button"
-            onClick={copy}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
+          <button type="button" onClick={copy} className={button}>
             <Copy className="size-3.5" aria-hidden /> Copy image
           </button>
         )}

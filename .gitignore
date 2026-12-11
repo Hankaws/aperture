@@ -7,6 +7,8 @@ node_modules/
 
 # Local databases. Keys and accounts live here when sign-in is on.
 data/
+# Not a database: the UI/UX Pro Max skill's design data (CSV and JSON), which its search reads.
+!.grok/skills/ui-ux-pro-max/data/
 .pglite/
 *.sqlite
 *.sqlite3

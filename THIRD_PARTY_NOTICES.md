@@ -11,7 +11,8 @@ Files that come from the template:
 
 - `AGENTS.md`: instructions for Grok's build agent. Aperture's own notes are
   in `AGENTS.project.md`.
-- `.grok/`: the template's skills, references and settings.
+- `.grok/`: the template's skills, references and settings, except
+  `.grok/skills/ui-ux-pro-max/` (below).
 - `public/__grok/`: the install page and icons for the "Created with Grok"
   badge.
 - `server/`: the PWA and share-card middleware.
@@ -27,6 +28,14 @@ Files that come from the template:
 Aperture has since changed some of these files. Where a file mixes template
 code with Aperture's own changes, only Aperture's changes fall under the MIT
 License.
+
+## UI/UX Pro Max skill
+
+`.grok/skills/ui-ux-pro-max/` is a copy of the UI/UX Pro Max skill by Next
+Level Builder (https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), under
+the MIT License in its own `LICENSE` there. Its `UPSTREAM.md` says which commit
+it was copied from and what was left out; the only change is the note on
+Aperture at the top of its `SKILL.md`.
 
 ## npm dependencies
 

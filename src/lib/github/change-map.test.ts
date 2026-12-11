@@ -140,3 +140,53 @@ test("given a link, each file in the Markdown opens its change", () => {
   );
   assert.doesNotMatch(changeMapMarkdown(map), /\]\(/, "no link without one");
 });
+
+test("a file keeps the line a check names in it, red before amber, and a deleted file none", () => {
+  const rows = [
+    {
+      id: "safety",
+      label: "Safety",
+      status: "warn",
+      detail: "src/cart.ts: turns lint rules off at line 9",
+    },
+    {
+      id: "types",
+      label: "Types",
+      status: "fail",
+      detail: "src/cart.ts: TS2554 at line 3: Expected 1 argument",
+    },
+    {
+      id: "imports",
+      label: "Imports resolve",
+      status: "fail",
+      detail: 'src/old.ts: imports "./x" at line 2',
+    },
+    {
+      id: "parse",
+      label: "Parses",
+      status: "fail",
+      detail: "Unexpected token at line 7",
+      path: "src/own.ts",
+    },
+  ] as CheckRow[];
+  const map = changeMap(
+    [
+      { path: "src/cart.ts", status: "modified" },
+      { path: "src/old.ts", status: "removed" },
+      { path: "src/own.ts", status: "added" },
+      { path: "src/art.ts", status: "modified" },
+    ],
+    rows,
+  );
+  const line = (name: string) => map[0]!.files.find((f) => f.name === name)!.line;
+  assert.equal(line("cart.ts"), 3, "the red check's line, not the amber one's");
+  assert.equal(line("old.ts"), undefined, "deleted: nothing to open");
+  assert.equal(line("own.ts"), 7, "a row about this file may say only 'at line 7'");
+  assert.equal(line("art.ts"), undefined, "src/cart.ts's line is not src/art.ts's");
+  const md = changeMapMarkdown(
+    map,
+    40,
+    (path, at) => `https://x.test/${path}${at ? `#L${at}` : ""}`,
+  );
+  assert.match(md, /\[cart\.ts\]\(https:\/\/x\.test\/src\/cart\.ts#L3\)/);
+});

@@ -86,6 +86,7 @@ import { useLocalBot } from "./use-my-bot";
 import { useVoice } from "./use-voice";
 import { VoiceButton } from "./voice-button";
 import { EditMessage, VersionSwitch } from "./chat-edit";
+import { ChatExportMenu } from "./chat-export-menu";
 
 const THINKING = ["Thinking it through", "Working it out", "Putting it into words"];
 
@@ -119,6 +120,7 @@ export function PrivateChat({
   peek = null,
   summoned = false,
   composer: following = IDLE_COMPOSER,
+  title,
 }: {
   className?: string;
   /** Before the header's name: the team view's back button, on a phone. */
@@ -149,6 +151,8 @@ export function PrivateChat({
   summoned?: boolean;
   /** In the editor: what Composer is doing, to follow a change the bot handed it. */
   composer?: ComposerStatus;
+  /** The chat's name as the list shows it (renamed or not), for an export. */
+  title?: string;
 }) {
   const known = useLocalBot();
   const bot = given === undefined ? known : given;
@@ -595,6 +599,9 @@ export function PrivateChat({
               <Brain className="size-4" />
               {kept > 0 && <span className="text-xs tabular-nums">{kept}</span>}
             </Button>
+          )}
+          {entries.length > 0 && (
+            <ChatExportMenu title={title || titleOf(entries)} botName={name} entries={entries} />
           )}
           {/* On the chat page, a chat is deleted from the list of chats instead. */}
           {entries.length > 0 && !page && !summoned && (

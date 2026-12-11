@@ -20,6 +20,8 @@ export type MappedFile = {
   checks: string[];
   added: number;
   removed: number;
+  /** The line a red check (else one worth a look) names in it, to open its change there. */
+  line?: number;
   /** Its change on the pull request's Files tab, when the caller made one (`pullFileLink`). */
   link?: string;
 };
@@ -35,6 +37,21 @@ function names(text: string, path: string): boolean {
   return new RegExp(`(?:^|[\\s"'\`(,])${escaped}(?=$|[\\s"'\`):,])`, "m").test(text);
 }
 
+/**
+ * The line `text` names in `path`, as the checks write one: "src/cart.ts: TS2554 at line 3",
+ * ".github/workflows/deploy.yml: adds a GitHub token at line 5". When the row is about this file
+ * (`own`), a bare "at line 3" counts too.
+ */
+function lineIn(text: string, path: string, own: boolean): number | undefined {
+  const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = new RegExp(`(?:^|[\\s"'\`(,])${escaped}: [^\\n]*?\\bat line (\\d+)`, "m").exec(
+    text,
+  );
+  const found = named ?? (own ? /\bat line (\d+)/.exec(text) : null);
+  const line = found ? Number(found[1]) : NaN;
+  return Number.isInteger(line) && line > 0 ? line : undefined;
+}
+
 /** A changed file: its hunks to count lines from (a /check diff), or the counts (`git diff --numstat`). */
 export type ChangedFile = {
   path: string;
@@ -45,16 +62,24 @@ export type ChangedFile = {
 };
 
 export function changeMap(diff: readonly ChangedFile[], rows: readonly CheckRow[]): MappedFolder[] {
-  const flagged = rows.filter((row) => row.status === "fail" || row.status === "warn");
+  // Red rows first, so a file's line is the one a red check names when there is one.
+  const flagged = [
+    ...rows.filter((row) => row.status === "fail"),
+    ...rows.filter((row) => row.status === "warn"),
+  ];
   const folders = new Map<string, MappedFile[]>();
   for (const file of diff) {
     let status: MapStatus = "pass";
     const checks: string[] = [];
+    let at: number | undefined;
     for (const row of flagged) {
       const text = `${row.detail}\n${row.path ?? ""}\n${row.evidence ?? ""}`;
-      if (row.path !== file.path && !names(text, file.path)) continue;
+      const own = row.path === file.path;
+      if (!own && !names(text, file.path)) continue;
       status = worse(status, row.status === "fail" ? "fail" : "warn");
       checks.push(row.label);
+      // A deleted file has no new side to open a line on.
+      if (at === undefined && file.status !== "removed") at = lineIn(text, file.path, own);
     }
     let added = file.added ?? 0;
     let removed = file.removed ?? 0;
@@ -73,6 +98,7 @@ export function changeMap(diff: readonly ChangedFile[], rows: readonly CheckRow[
       checks,
       added,
       removed,
+      ...(at !== undefined ? { line: at } : {}),
     };
     folders.set(dir, [...(folders.get(dir) ?? []), mapped]);
   }
@@ -103,7 +129,7 @@ const md = (text: string) => text.replace(/([\\`*_[\]<>|])/g, "\\$1");
 export function changeMapMarkdown(
   map: readonly MappedFolder[],
   max = 40,
-  link?: (path: string) => string,
+  link?: (path: string, line?: number) => string,
 ): string {
   const files = map.flatMap((folder) => folder.files);
   if (files.length === 0) return "";
@@ -129,7 +155,7 @@ export function changeMapMarkdown(
         ...(file.added > 0 ? [`+${file.added}`] : []),
         ...(file.removed > 0 ? [`−${file.removed}`] : []),
       ];
-      const name = link ? `[${md(file.name)}](${link(file.path)})` : md(file.name);
+      const name = link ? `[${md(file.name)}](${link(file.path, file.line)})` : md(file.name);
       return `${MARK[file.status]}${name}${counts.length > 0 ? ` (${counts.join(" ")})` : ""}`;
     });
     lines.push(`- **${folder.dir ? md(`${folder.dir}/`) : "./"}** ${items.join(" · ")}`);

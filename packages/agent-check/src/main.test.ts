@@ -262,10 +262,10 @@ test("Safety reads changed files that are not code: a key in a workflow or a .en
       /^- \*\*\.github\/workflows\/\*\* 🔴 (?:deploy\.yml|\[deploy\.yml\]\([^)]+\)) \(new \+5\)$/m,
     );
   }
-  // In the comment each file opens its change on the pull request.
+  // In the comment each file opens its change on the pull request, at the line Safety named.
   const anchor = createHash("sha256").update(".github/workflows/deploy.yml").digest("hex");
   assert.ok(
-    comment.includes(`🔴 [deploy.yml](https://github.com/acme/shop/pull/7/files#diff-${anchor})`),
+    comment.includes(`🔴 [deploy.yml](https://github.com/acme/shop/pull/7/files#diff-${anchor}R5)`),
     comment,
   );
   // Under the table, above the links.

@@ -204,8 +204,10 @@ export function commentMarkdown(
       `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail.slice(0, 300))} |`,
     );
   // What changed, by folder, as on the run's summary page and on /check; each file opens its change.
-  const picture = changeMapMarkdown(changeMap(meta.files ?? [], shownRows(rows)), 40, (path) =>
-    pullFileLink(pull, path),
+  const picture = changeMapMarkdown(
+    changeMap(meta.files ?? [], shownRows(rows)),
+    40,
+    (path, line) => pullFileLink(pull, path, line),
   );
   if (picture) lines.push("", picture);
   lines.push(
@@ -249,7 +251,7 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
   const picture = changeMapMarkdown(
     changeMap(meta.files ?? [], shownRows(rows)),
     40,
-    pull ? (path) => pullFileLink(pull, path) : undefined,
+    pull ? (path, line) => pullFileLink(pull, path, line) : undefined,
   );
   if (picture) lines.push("", picture);
   const scoped = scopeNote(meta);

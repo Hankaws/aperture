@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **`npm run release:publish` works when the actions were last built several releases back.** The comparison it reads from GitHub to see whether Agent Check or Aperture Bot need a rebuild could pass a megabyte, more than the script accepted, and it stopped with "GitHub refused …" and no reason. It now asks GitHub only for the file names, accepts a larger answer, and says why when a read fails ([#395](https://github.com/Hankaws/aperture/pull/395)).
+
 ## 0.50.2 - 2026-12-11
 
 ### Added

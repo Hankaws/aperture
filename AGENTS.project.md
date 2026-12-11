@@ -33,11 +33,23 @@ A release is one pull request and one tag:
    or another repository, so they are there when the release is published.
    `changelog.test.ts` fails while they are missing, have no summary, or no
    longer hold that version's changelog lines.
-4. Once that pull request merges, `npm run -s release-url -- X.Y.Z` prints
-   the link that publishes it: GitHub's new-release form with the tag
-   `vX.Y.Z` on that pull request's merge commit, the title and the notes from
-   `docs/releases/X.Y.Z.md` filled in. Open it, read it over, and publish.
-   If the version is already tagged, it prints the release instead.
+4. Once that pull request merges, `npm run release:publish` publishes all of
+   it in one go, after showing what it will do and asking:
+   - the GitHub release `vX.Y.Z` on that pull request's merge commit, with
+     the notes from `docs/releases/X.Y.Z.md`;
+   - a build of Agent Check and of Aperture Bot (below), each only when the
+     release changed a file its bundle is made of, numbered after its newest
+     release (`v1.26` → `v1.27`);
+   - the tag `agent-check-vX.Y.Z` that publishes the npm package, when
+     `packages/agent-check/package.json` has a version not tagged yet.
+     It skips whatever is done already, so running it again finishes a release
+     that stopped halfway, and a build already running is not started twice.
+     `--dry-run` only shows the plan; `--yes` does not ask; a version
+     (`-- 0.49.1`) picks one other than the newest. It needs the GitHub CLI
+     signed in with the workflow scope (`gh auth login -s workflow`) and
+     ignores `GITHUB_TOKEN`. To publish the release by hand instead,
+     `npm run -s release-url -- X.Y.Z` prints GitHub's new-release form with
+     everything filled in.
 5. Once it is published (and Agent Check or Aperture Bot after it, when the
    release changed what they bundle), run `npm run -s release:verify`. It
    fails when a version was skipped, a tag is on the wrong commit, an
@@ -63,7 +75,8 @@ Each is published from its own repository, `Hankaws/aperture-bot` and
 workflows (`.github/workflows/`): the build copies `action.yml` and the README
 over, but not the workflows, so a change to a workflow is made in both places.
 
-Both workflows work the same way. Once the change is merged here, run the
+Both workflows work the same way. `npm run release:publish` (above) starts
+them when a release needs it. By hand: once the change is merged here, run the
 repository's "Build from Aperture" with `aperture-ref` set to `main` (or the
 merge commit) and `release` set to the next version (`v1.8`). It builds, runs
 the smoke test, commits `dist/`, tags that commit, publishes the release (title

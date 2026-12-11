@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.2 - 2026-12-11
+
 ### Added
 
 - **Export a team bot's chat too.** On the Bot page, each bot's chat has the same Export as your own bot's: copy the conversation as Markdown, or save it as a file named after the bot ("chat-with-iris-…md") ([#392](https://github.com/Hankaws/aperture/pull/392)).

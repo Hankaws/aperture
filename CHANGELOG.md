@@ -11,6 +11,7 @@ release notes are every line from there down to the previous version.
 
 - **Export a team bot's chat too.** On the Bot page, each bot's chat has the same Export as your own bot's: copy the conversation as Markdown, or save it as a file named after the bot ("chat-with-iris-…md") ([#392](https://github.com/Hankaws/aperture/pull/392)).
 - **/check remembers your recent checks.** Under the box, "Your recent checks" lists the last six pull requests you checked in this browser, newest first, each with its title and a dot for how it went; one tap checks it again. A pull request checked again moves to the top. Kept in this browser only, with Clear to empty it ([#392](https://github.com/Hankaws/aperture/pull/392)).
+- **/check says what changed since you last checked.** Check a pull request this browser checked before and a line under the verdict says how it moved: "Since your last check yesterday: was 2 red, now nothing red" in green when it got better, in red when it got worse, or "Same as your last check" when nothing moved, and it mentions a new title. Screen readers hear it with the verdict ([#393](https://github.com/Hankaws/aperture/pull/393)).
 
 ### Fixed
 

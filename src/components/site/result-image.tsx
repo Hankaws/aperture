@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, Share2 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
@@ -214,6 +214,9 @@ export function ResultImage({ input }: { input: CardInput }) {
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   // `input` is made afresh on each render; what the card says is what decides a redraw.
   const key = JSON.stringify(resultCard(input));
+  // The newest input, for the drawing below, which runs again only when `key` changes.
+  const latest = useRef(input);
+  latest.current = input;
 
   useEffect(() => {
     setCanCopy(
@@ -224,12 +227,13 @@ export function ResultImage({ input }: { input: CardInput }) {
   useEffect(() => {
     let live = true;
     let url = "";
-    cardBlob(input).then(
+    const now = latest.current;
+    cardBlob(now).then(
       ({ blob, name }) => {
         if (!live) return;
         url = URL.createObjectURL(blob);
         const file = new File([blob], name, { type: "image/png" });
-        setDrawn({ blob, name, url, file, text: resultCard(input).shareText });
+        setDrawn({ blob, name, url, file, text: resultCard(now).shareText });
         setCanShare(
           typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }),
         );
@@ -242,7 +246,6 @@ export function ResultImage({ input }: { input: CardInput }) {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `input`.
   }, [key]);
 
   async function picture(): Promise<{ blob: Blob; name: string }> {

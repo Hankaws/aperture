@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **`npm run release:publish` publishes a merged release in one command.** It shows what it will do and asks first: the GitHub release with its notes, a build of Agent Check and of Aperture Bot when the release changed what they bundle (numbered after their newest release), and the npm tag when Agent Check's package has a new version. What is done already is skipped, so running it again finishes a release that stopped halfway; `--dry-run` only shows the plan. It replaces the link, the two workflow commands and the tag that each release took by hand ([#387](https://github.com/Hankaws/aperture/pull/387)).
+
 ## 0.49.1 - 2026-12-11
 
 ### Added

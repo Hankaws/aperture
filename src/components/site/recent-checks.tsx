@@ -46,21 +46,28 @@ export function RecentChecks({
               className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left hover:bg-elevated"
               data-recent={item.pr}
             >
-              <span className={cn("size-2 shrink-0 rounded-full", DOT[item.verdict])} aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-fg">
-                  {item.title || recentLabel(item.pr)}
-                </span>
-                <span className="block truncate font-mono text-xs text-subtle">
-                  {recentLabel(item.pr)}
-                  <span className="sr-only">, {SAID[item.verdict]}</span>
-                </span>
-              </span>
+              <RecentLine item={item} />
             </button>
           </li>
         ))}
       </ul>
       <p className="mt-2 text-xs text-subtle">Kept in this browser only.</p>
     </section>
+  );
+}
+
+/** One recent check as it reads in a list: a dot for how it went, the title, owner/repo#number. */
+export function RecentLine({ item }: { item: Recent }) {
+  return (
+    <>
+      <span className={cn("size-2 shrink-0 rounded-full", DOT[item.verdict])} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm text-fg">{item.title || recentLabel(item.pr)}</span>
+        <span className="block truncate font-mono text-xs text-subtle">
+          {recentLabel(item.pr)}
+          <span className="sr-only">, {SAID[item.verdict]}</span>
+        </span>
+      </span>
+    </>
   );
 }

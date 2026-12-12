@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { cn } from "@/lib/utils";
@@ -82,6 +82,25 @@ export function SignInButtons() {
 }
 
 /**
+ * The box a `position: fixed` element inside `el` is placed in: the window, unless an ancestor
+ * has a transform, filter or containment (the phone menu slides in with one), which then is.
+ */
+function fixedFrame(el: HTMLElement): { left: number; right: number; bottom: number } {
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    const style = getComputedStyle(n);
+    if (
+      style.transform !== "none" ||
+      style.filter !== "none" ||
+      /paint|layout|strict|content/.test(style.contain)
+    ) {
+      const box = n.getBoundingClientRect();
+      return { left: box.left, right: box.right, bottom: box.bottom };
+    }
+  }
+  return { left: 0, right: window.innerWidth, bottom: window.innerHeight };
+}
+
+/**
  * Minimal signed-in identity chip + sign-out. Restyle freely (see the
  * `design-ui` skill). Sign-out is only shown when auth is enabled (the
  * disabled-auth dev user has nothing to sign out of) and the session is not
@@ -95,14 +114,18 @@ export function UserButton({
   compact?: boolean;
   /**
    * Where the compact menu opens. `below`, hanging off the avatar's right edge, suits a top bar.
-   * `above` opens up from the avatar's left edge: in the sidebar the avatar sits at the bottom
-   * left, and a menu hung below or to the left of it was off the screen, unclickable by a mouse.
+   * `above` opens up from the avatar's left edge and `above-end` from its right edge, for the
+   * sidebar's foot. Those two are placed from where the avatar is, outside the flow (`fixed`):
+   * the sidebar scrolls on a short screen, and a menu inside a scrolling box is cut off at its
+   * edge.
    */
-  menu?: "below" | "above";
+  menu?: "below" | "above" | "above-end";
 }) {
   const user = useCurrentUser();
   const [signingOut, setSigningOut] = useState(false);
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<CSSProperties>({});
+  const button = useRef<HTMLButtonElement>(null);
   const gateSession = useSyncExternalStore(
     subscribeToNothing,
     hasGateSessionMarker,
@@ -122,20 +145,35 @@ export function UserButton({
     return (
       <div className="relative">
         <button
+          ref={button}
           type="button"
           aria-label={label}
           aria-expanded={open}
           className="rounded-full"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            const box = button.current?.getBoundingClientRect();
+            if (box && button.current && menu !== "below") {
+              const frame = fixedFrame(button.current);
+              setPlace({
+                position: "fixed",
+                bottom: frame.bottom - box.top + 8,
+                ...(menu === "above-end"
+                  ? { right: Math.max(8, frame.right - box.right) }
+                  : { left: Math.max(8, box.left - frame.left) }),
+              });
+            }
+            setOpen((v) => !v);
+          }}
         >
           {avatar}
         </button>
         {open && (
           <div
             data-user-menu
+            style={menu === "below" ? undefined : place}
             className={cn(
-              "absolute z-40 w-52 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]",
-              menu === "above" ? "bottom-9 left-0" : "right-0 top-9",
+              "z-40 w-52 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]",
+              menu === "below" && "absolute right-0 top-9",
             )}
           >
             <p className="truncate px-3 py-2 text-sm text-fg">{label}</p>

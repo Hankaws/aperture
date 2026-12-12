@@ -175,7 +175,7 @@ function SettingsPage() {
 
         {tab === "appearance" && (
           <section className="mt-8">
-            <div className="max-w-md rounded-2xl border border-border bg-surface p-5">
+            <div className="rounded-2xl border border-border bg-surface p-5">
               <h2 className="text-lg font-medium tracking-tight">Appearance</h2>
               <p className="mt-1 text-sm text-muted">
                 Kept in this browser, for every page. ⌘K and the editor&apos;s palette offer the same.
@@ -193,7 +193,8 @@ function SettingsPage() {
             </Button>
           </div>
         )}
-        {user && <DeleteAccount />}
+        {/* With the account, under Plan: not under every tab, where it sat below a theme picker. */}
+        {user && tab === "plan" && <DeleteAccount />}
       </main>
     </AppShell>
   );

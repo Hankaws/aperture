@@ -161,7 +161,9 @@ try {
       await context.addInitScript((t) => {
         try {
           localStorage.setItem("aperture-theme", t);
-        } catch {}
+        } catch {
+          // Storage blocked: the page opens in its default theme instead.
+        }
       }, theme);
       const page = await context.newPage();
       if (opts.signIn) await signIn(page);

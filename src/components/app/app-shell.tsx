@@ -450,13 +450,20 @@ function Sidebar({
       <div className="mt-3 flex min-h-32 flex-1 flex-col overflow-hidden border-t border-border">
         {!folded && (section ?? <RecentChats />)}
       </div>
-      <div className={cn("shrink-0 space-y-0.5 border-t border-border p-2", folded && "px-1.5")}>
+      {/* One row at the foot, as the chat apps keep it: Settings stays in sight (and lit on its
+          page); About and the theme are icons; the account menu is the avatar. */}
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1 border-t border-border p-2",
+          folded && "flex-col gap-1.5 px-1.5",
+        )}
+      >
         <Link
           to="/settings"
           search={{ tab: "models" }}
           className={cn(
             item,
-            folded && "justify-center px-0",
+            folded ? "w-full justify-center px-0" : "min-w-0 flex-1",
             path === "/settings" ? "bg-elevated font-medium text-fg" : "text-muted",
           )}
           aria-current={path === "/settings" ? "page" : undefined}
@@ -467,18 +474,20 @@ function Sidebar({
           {!folded && "Settings"}
         </Link>
         {!folded && (
-          <Link to="/" className={cn(item, "text-muted")}>
-            <Info className="size-4 shrink-0" aria-hidden />
-            About Aperture
-          </Link>
+          <>
+            <Link
+              to="/"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-subtle hover:bg-elevated hover:text-fg"
+              aria-label="About Aperture"
+              title="About Aperture"
+            >
+              <Info className="size-4" aria-hidden />
+            </Link>
+            <ThemeToggle icon />
+          </>
         )}
-        <div className={cn("flex items-center gap-2 px-1.5 pt-1.5", folded && "flex-col px-0")}>
+        <div className={cn("shrink-0", !folded && "pl-1")}>
           <SidebarAccount folded={folded} />
-          {!folded && (
-            <div className="ml-auto">
-              <ThemeToggle />
-            </div>
-          )}
         </div>
       </div>
     </>
@@ -492,7 +501,8 @@ function Sidebar({
  */
 function SidebarAccount({ folded }: { folded: boolean }) {
   const { user, isPending } = useCurrentUserState();
-  if (user) return <UserButton compact menu="above" />;
+  // Open, the avatar ends the foot's row, so its menu opens from its right edge.
+  if (user) return <UserButton compact menu={folded ? "above" : "above-end"} />;
   if (isPending || !authEnabled) return <div className="size-7" aria-hidden />;
   return (
     <Link

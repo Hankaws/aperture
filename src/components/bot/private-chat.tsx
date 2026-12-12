@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  AlertCircle,
   ArrowRight,
   ArrowUp,
   Brain,
@@ -437,7 +438,11 @@ export function PrivateChat({
   const composer = (
     <form
       className={cn(
-        empty ? "w-full" : summoned ? "px-3 pt-2 pb-3" : "border-t border-border px-3 py-3",
+        empty
+          ? "w-full"
+          : summoned
+            ? "px-3 pt-2 pb-3"
+            : "relative px-3 pt-1 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg before:to-transparent",
       )}
       onSubmit={(event) => {
         event.preventDefault();
@@ -631,7 +636,7 @@ export function PrivateChat({
         <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
-            <WelcomeTour onNavigate={onNavigate} />
+            <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
           )}
           {empty && (
             <div className="flex min-h-[min(60dvh,32rem)] flex-col items-center justify-center py-6 text-center">
@@ -729,15 +734,15 @@ export function PrivateChat({
                 <Face bot={bot} size="sm" className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   {entry.error ? (
-                    <div className="space-y-2">
-                      <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                        {entry.text}{" "}
-                        {/key|endpoint|Settings/i.test(entry.text) && (
-                          <Link to="/settings" search={{ tab: "models" }} className="underline">
-                            Open Settings
-                          </Link>
-                        )}
-                      </p>
+                    <div className="space-y-2" data-chat-error>
+                      {/* Said plainly, with what to do next as buttons, as the chat apps do. */}
+                      <div className="flex items-start gap-2 rounded-xl border border-border bg-elevated/40 px-3 py-2.5 text-sm">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+                        <p className="min-w-0 flex-1 text-pretty">
+                          <span className="sr-only">Not answered: </span>
+                          {entry.text}
+                        </p>
+                      </div>
                       {entry.versions && (
                         <VersionSwitch
                           versions={entry.versions}
@@ -746,17 +751,33 @@ export function PrivateChat({
                           onShow={(index) => showOther(at, index)}
                         />
                       )}
-                      {askedBefore(entries, at) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const again = askedBefore(entries, at);
-                            if (again) void send(again);
-                          }}
-                          className="min-h-6 text-xs font-medium text-accent hover:underline"
-                        >
-                          Try again
-                        </button>
+                      {(/key|endpoint|Settings/i.test(entry.text) || askedBefore(entries, at)) && (
+                        <div className="flex flex-wrap gap-2">
+                          {/key|endpoint|Settings/i.test(entry.text) && (
+                            <Link
+                              to="/settings"
+                              search={{ tab: "models" }}
+                              onClick={onNavigate}
+                              className={buttonVariants({ variant: "default", size: "sm" })}
+                            >
+                              Open Settings
+                            </Link>
+                          )}
+                          {askedBefore(entries, at) && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => {
+                                const again = askedBefore(entries, at);
+                                if (again) void send(again);
+                              }}
+                            >
+                              Try again
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   ) : (
@@ -867,10 +888,53 @@ export function PrivateChat({
  * ticking themselves off from the account. It goes when all are done, or when
  * the person hides it.
  */
-function WelcomeTour({ onNavigate }: { onNavigate?: () => void }) {
+function WelcomeTour({
+  onNavigate,
+  compact = false,
+}: {
+  onNavigate?: () => void;
+  /** Over a conversation: one line with the next step, so the chat leads, not the checklist. */
+  compact?: boolean;
+}) {
   const tour = useTour();
   if (!tour.show || !tour.progress) return null;
   const { done, total, next } = tour.progress;
+  if (compact)
+    return (
+      <section
+        aria-label="Get set up"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-elevated/40 px-3 py-2"
+        data-tour-compact
+      >
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-medium">Get set up</span>{" "}
+          <span className="text-subtle">
+            · {done} of {total} done
+          </span>
+          {/* The button says the next step; on a phone the line would only wrap. */}
+          {next && (
+            <span className="hidden text-subtle sm:inline">
+              {" "}
+              · next: {next.title.toLowerCase()}
+            </span>
+          )}
+        </p>
+        {next && (
+          <ActionLink
+            action={{ id: next.id, label: ACTIONS[next.id] }}
+            onNavigate={onNavigate}
+            primary
+          />
+        )}
+        <button
+          type="button"
+          onClick={tour.hide}
+          className="min-h-6 px-1 text-xs text-subtle hover:text-fg"
+        >
+          Hide
+        </button>
+      </section>
+    );
   return (
     <section
       aria-label="Get set up"

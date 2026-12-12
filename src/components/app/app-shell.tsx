@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Bot,
@@ -91,13 +91,20 @@ export function AppShell({
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const face = useProjectFace();
+  // Where the page was when it arrived: the fold is decided once, and a later move leaves it alone.
+  const arrivedAt = useRef(path);
 
   useEffect(() => {
+    let stored = false;
     try {
-      setFolded(window.localStorage.getItem(FOLD_KEY) === "1");
+      stored = window.localStorage.getItem(FOLD_KEY) === "1";
     } catch {
       // Storage blocked: open.
     }
+    // The editor on a cramped screen (a small laptop, a phone on its side) starts folded: open,
+    // the sidebar leaves Composer too narrow for its controls. Not saved; the button still opens it.
+    const cramped = window.innerWidth < 1024 || window.innerHeight < 500;
+    setFolded(stored || (arrivedAt.current === "/app" && cramped));
   }, []);
   // Somewhere else: the phone's sidebar gets out of the way.
   useEffect(() => setDrawer(false), [path, search]);

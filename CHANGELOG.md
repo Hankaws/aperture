@@ -14,6 +14,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The accessibility audit runs in CI, and found one thing.** A new check runs `npm run audit:a11y` against the production build on every pull request. Run that way, it found that with no model set up, the editor's "add your key" line linked to Settings by colour alone; the link is underlined now ([#403](https://github.com/Hankaws/aperture/pull/403)).
+- **The editor works on a phone held sideways.** On a short or narrow screen the editor now opens with the sidebar folded, so Composer has room for its buttons and "Try the demo" can be pressed; the button still opens the sidebar, and the choice isn't saved. The accessibility audit now fails if "Try the demo" can't be clicked at any size ([#404](https://github.com/Hankaws/aperture/pull/404)).
 
 ## 0.50.5 - 2026-12-12
 

@@ -66,7 +66,7 @@ import { TaskCard } from "./bot-console";
 import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
 import { useVoice } from "./use-voice";
-import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
+import { AttachTray, ComposerMenu, SentAttachments } from "./attach-ui";
 import { ChatError } from "./chat-error";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import { EditMessage, VersionSwitch } from "./chat-edit";
@@ -675,7 +675,7 @@ export function BotChat({
           <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
             <AttachTray att={att} />
             <div className="flex items-end gap-2 p-1.5">
-              <AttachButton att={att} disabled={busy} />
+              <ComposerMenu att={att} disabled={busy} />
               <Textarea
                 ref={box}
                 value={draft}

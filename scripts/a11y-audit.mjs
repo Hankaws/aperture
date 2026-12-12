@@ -125,7 +125,7 @@ async function signIn(page) {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
-async function audit(page) {
+async function audit(page, demo = null) {
   await page.addScriptTag({ content: AXE });
   const axe = await page.evaluate(async (tags) => {
     const result = await window.axe.run(document, { runOnly: { type: "tag", values: tags } });
@@ -144,7 +144,13 @@ async function audit(page) {
     where: g.where,
     ratio: contrastRatio(g.ink, g.bg),
   }));
-  return pageFindings({ axe, smallText: seen.smallText, graphics, overflowX: seen.overflowX });
+  return pageFindings({
+    axe,
+    smallText: seen.smallText,
+    graphics,
+    overflowX: seen.overflowX,
+    demo,
+  });
 }
 
 const browser = await chromium.launch(
@@ -176,21 +182,19 @@ try {
           results.push(row);
           continue;
         }
-        let note = null;
+        let demo = null;
         if (spec.demo) {
-          const demo = page.getByRole("button", { name: "Try the demo" });
-          // Covered by another panel at some sizes: audit the editor as it is, and say so.
-          if (await demo.count())
-            await demo
+          // The editor must offer the demo at every size: not there, or covered, fails the view.
+          const button = page.getByRole("button", { name: "Try the demo" });
+          if (!(await button.count())) demo = "not on the page";
+          else
+            await button
               .first()
               .click({ timeout: 5000 })
-              .catch(
-                () => (note = "the demo button was covered, so the editor was audited without it"),
-              );
+              .catch(() => (demo = "covered by something else"));
           await page.waitForTimeout(3000);
         }
-        row.findings = await audit(page);
-        if (note) row.note = note;
+        row.findings = await audit(page, demo);
         results.push(row);
         process.stdout.write(row.findings.length ? "✗" : "·");
       }

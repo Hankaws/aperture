@@ -50,12 +50,20 @@ export function contrastRatio(a, b) {
 }
 
 /**
- * What one page, in one theme at one size, fails: axe's violations, text under the minimum,
- * graphics under 3:1, and the page scrolling sideways. Each finding is one line a person can act
- * on; the same thing seen twice on a page is said once.
+ * What one page, in one theme at one size, fails: the editor's "Try the demo" button out of reach,
+ * axe's violations, text under the minimum, graphics under 3:1, and the page scrolling sideways.
+ * Each finding is one line a person can act on; the same thing seen twice on a page is said once.
  */
-export function pageFindings({ axe = [], smallText = [], graphics = [], overflowX = 0 }) {
+export function pageFindings({
+  axe = [],
+  smallText = [],
+  graphics = [],
+  overflowX = 0,
+  demo = null,
+}) {
   const out = [];
+  // The first thing a new person does in the editor: missing or covered at a size is a failure.
+  if (demo) out.push(`"Try the demo" can't be clicked: ${demo}`);
   for (const violation of axe)
     for (const node of violation.nodes)
       out.push(`${violation.id}: ${node.target} (${node.summary || violation.help})`);
@@ -79,9 +87,6 @@ export function report(results) {
     lines.push(`✗ ${r.page} · ${r.theme} · ${r.size}`);
     for (const finding of r.findings) lines.push(`    ${finding}`);
   }
-  // Said, not failed: what the audit could not do as meant (a covered demo button).
-  for (const r of results.filter((x) => x.note))
-    lines.push(`– note: ${r.page} · ${r.theme} · ${r.size}: ${r.note}`);
   const checked = results.length - skipped.length;
   if (skipped.length)
     lines.push(

@@ -124,12 +124,12 @@ async function actionState(spec: (typeof ACTIONS)[number], target: string): Prom
         .message ?? null)
     : null;
   const from = releaseBuiltFrom({ message, notes: latest?.body ?? null });
-  const staleFiles = from
+  const stale = from
     ? await staleFilesSince(
         api<CompareSummary>(`repos/${APERTURE}/compare/${from}...${target}`, COMPARE_JQ),
         () => bundleInputs(spec.entries, releaseCheckout(target)),
       )
-    : null;
+    : { files: null, capped: false };
   const running = ["queued", "in_progress"].some(
     (status) =>
       (api<{ total_count: number }>(
@@ -140,7 +140,8 @@ async function actionState(spec: (typeof ACTIONS)[number], target: string): Prom
     name: spec.name,
     repo: spec.repo,
     latestTag: latest?.tag_name ?? null,
-    staleFiles,
+    staleFiles: stale.files,
+    capped: stale.capped,
     building: running,
   };
 }

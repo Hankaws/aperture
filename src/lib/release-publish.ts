@@ -16,6 +16,11 @@ export type PublishAction = {
    * and this release. Empty: it is built from code as new. Null: that commit is not known.
    */
   staleFiles: string[] | null;
+  /**
+   * GitHub's list of changed files stopped at its limit, so `staleFiles` comes from part of the
+   * change: an empty list then does not show the action is up to date.
+   */
+  capped?: boolean;
   /** A build is queued or running already. */
   building: boolean;
 };
@@ -72,7 +77,7 @@ export function publishPlan(facts: PublishFacts): Plan {
       done.push(`${action.name}: a build is running already; let it finish.`);
       continue;
     }
-    if (action.staleFiles && action.staleFiles.length === 0) {
+    if (action.staleFiles && action.staleFiles.length === 0 && !action.capped) {
       done.push(
         `${action.name}: ${action.latestTag ?? "its release"} already has this release's code.`,
       );
@@ -81,7 +86,9 @@ export function publishPlan(facts: PublishFacts): Plan {
     const why =
       action.staleFiles === null
         ? `its newest release (${action.latestTag ?? "none"}) does not say what it was built from`
-        : `${action.staleFiles.length} ${action.staleFiles.length === 1 ? "file it bundles" : "files it bundles"} changed since ${action.latestTag}: ${listed(action.staleFiles)}`;
+        : action.staleFiles.length === 0
+          ? `GitHub lists only the first ${COMPARE_FILE_LIMIT} files changed since ${action.latestTag}, and none of those is one it bundles; whether one of the rest is cannot be told, so it is built to be safe`
+          : `${action.staleFiles.length} ${action.staleFiles.length === 1 ? "file it bundles" : "files it bundles"} changed since ${action.latestTag}: ${listed(action.staleFiles)}`;
     steps.push({
       kind: "build",
       name: action.name,
@@ -152,6 +159,9 @@ export function ghRead<T>(run: GhRun, path: string, jq?: string): T | null {
   }
 }
 
+/** GitHub lists at most this many files in a compare; past it, the list is part of the change. */
+export const COMPARE_FILE_LIMIT = 300;
+
 /** A compare's status and file names only: the patches are most of a large compare. */
 export const COMPARE_JQ = "{status, files: [.files[]? | {filename}]}";
 
@@ -159,15 +169,21 @@ export type CompareSummary = { status: string; files?: Array<{ filename: string 
 
 /**
  * The files an action bundles that changed since the commit it was built from: none when the
- * release is that commit or behind it, null when the compare is unknown. `inputs` (what it
- * bundles, read from the release) is only worked out when something changed.
+ * release is that commit or behind it, null when the compare is unknown. `capped` when GitHub's
+ * list stopped at its limit, so files past it are not seen. `inputs` (what it bundles, read from
+ * the release) is only worked out when something changed.
  */
 export async function staleFilesSince(
   compare: CompareSummary | null,
   inputs: () => Promise<Set<string>>,
-): Promise<string[] | null> {
-  if (!compare) return null;
-  if (compare.status === "behind" || compare.status === "identical") return [];
+): Promise<{ files: string[] | null; capped: boolean }> {
+  if (!compare) return { files: null, capped: false };
+  if (compare.status === "behind" || compare.status === "identical")
+    return { files: [], capped: false };
+  const listed = (compare.files ?? []).map((file) => file.filename);
   const bundled = await inputs();
-  return (compare.files ?? []).map((file) => file.filename).filter((file) => bundled.has(file));
+  return {
+    files: listed.filter((file) => bundled.has(file)),
+    capped: listed.length >= COMPARE_FILE_LIMIT,
+  };
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  COMPARE_FILE_LIMIT,
   COMPARE_JQ,
   GH_MAX_BUFFER,
   GhRefused,
@@ -212,9 +213,10 @@ test("what an action bundles that changed: none when behind or the same, null wh
     read++;
     return new Set(["src/lib/github/change-map.ts", "packages/agent-check/src/report.ts"]);
   };
-  assert.deepEqual(await staleFilesSince({ status: "identical" }, inputs), []);
-  assert.deepEqual(await staleFilesSince({ status: "behind", files: [] }, inputs), []);
-  assert.equal(await staleFilesSince(null, inputs), null);
+  const clean = { files: [], capped: false };
+  assert.deepEqual(await staleFilesSince({ status: "identical" }, inputs), clean);
+  assert.deepEqual(await staleFilesSince({ status: "behind", files: [] }, inputs), clean);
+  assert.deepEqual(await staleFilesSince(null, inputs), { files: null, capped: false });
   // The bundle is only read from the release when something changed.
   assert.equal(read, 0);
   assert.deepEqual(
@@ -229,11 +231,50 @@ test("what an action bundles that changed: none when behind or the same, null wh
       },
       inputs,
     ),
-    ["src/lib/github/change-map.ts"],
+    { files: ["src/lib/github/change-map.ts"], capped: false },
   );
   assert.deepEqual(
     await staleFilesSince({ status: "ahead", files: [{ filename: "README.md" }] }, inputs),
-    [],
+    clean,
   );
   assert.equal(read, 2);
+});
+
+test("a compare at GitHub's 300-file limit is marked capped", async () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ filename: `docs/page-${i}.md` }));
+  const inputs = async () => new Set(["src/lib/github/change-map.ts"]);
+  assert.deepEqual(
+    await staleFilesSince({ status: "ahead", files: many(COMPARE_FILE_LIMIT) }, inputs),
+    { files: [], capped: true },
+  );
+  assert.deepEqual(
+    await staleFilesSince({ status: "diverged", files: many(COMPARE_FILE_LIMIT - 1) }, inputs),
+    { files: [], capped: false },
+  );
+});
+
+test("a capped compare with none of its files listed is built to be safe, and says why", () => {
+  const capped = { ...agentCheck, staleFiles: [], capped: true };
+  const current = { ...bot, staleFiles: [] };
+  const plan = publishPlan({ ...fresh, actions: [capped, current] });
+  const build = plan.steps.filter((step) => step.kind === "build");
+  assert.equal(build.length, 1);
+  assert.equal(build[0]!.kind === "build" && build[0]!.name, "Aperture Agent Check");
+  assert.match(
+    build[0]!.kind === "build" ? build[0]!.why : "",
+    /GitHub lists only the first 300 files changed since v1\.26/,
+  );
+  assert.ok(plan.done.includes("Aperture Bot: v1.40 already has this release's code."));
+  // A capped list that names one of its files is stale for that reason, as before.
+  const named = publishPlan({
+    ...fresh,
+    actions: [{ ...agentCheck, staleFiles: ["src/lib/github/change-map.ts"], capped: true }],
+  });
+  assert.match(
+    named.steps.find((step) => step.kind === "build")?.kind === "build"
+      ? (named.steps.find((step) => step.kind === "build") as { why: string }).why
+      : "",
+    /1 file it bundles changed since v1\.26/,
+  );
 });

@@ -397,6 +397,25 @@ in `styles.css` does. Use `ED`/`SYN`, not `EDITOR`/`SYNTAX`, in editor styles,
 or that colour stays dark in the light theme. Text colours clear 4.5:1 on the
 surfaces they sit on; check a new one before adding it.
 
+## The accessibility audit
+
+`npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
+opens the home page, /check, /chat, Settings, the docs and the editor with the
+demo, in the dark and light themes, on a laptop, a phone and a phone on its
+side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
+text under 12px, has an icon or status dot under 3:1 against its background
+(WCAG 1.4.11, which axe does not check), or scrolls sideways. Run it against a
+dev server after a change to colours, sizes or layout:
+
+    npm run audit:a11y -- http://127.0.0.1:8080 --sign-in email:password
+
+`--sign-in` (or `APERTURE_A11Y_SIGN_IN`) takes a password account the server
+knows, such as one in `APERTURE_TEST_PASSWORD_ACCOUNTS`; without it, pages that
+need sign-in are skipped and the report says so. `--only editor,check` narrows
+it. Text that is small on purpose (the home page's pictures of the editor, marked
+`data-a11y-illustration`, and the marks inside code) is listed in
+`SMALL_TEXT_ALLOWED`; add to it only for the same reason.
+
 ## End to end in CI
 
 `scripts/e2e-demo.mjs` runs the replay demo in Chromium against a production

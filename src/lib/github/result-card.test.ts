@@ -110,6 +110,7 @@ test("a re-check that moved says how on the picture and in the shared text; one 
       tone: "better",
       text: "Since your last check yesterday: was 2 red, now nothing red.",
       shared: "Was 2 red yesterday, now nothing red.",
+      changes: ["Types: was red, now passed"],
     },
   });
   assert.deepEqual(better.since, { tone: "better", text: "Was 2 red yesterday, now nothing red." });
@@ -123,6 +124,7 @@ test("a re-check that moved says how on the picture and in the shared text; one 
       tone: "same",
       text: "Same as your last check just now: nothing red.",
       shared: "Same as just now: nothing red.",
+      changes: [],
     },
   });
   assert.equal(same.since, null);

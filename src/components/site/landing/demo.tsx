@@ -84,7 +84,11 @@ export function ProductDemo() {
   };
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)]">
+    // A picture of the editor: its small text is the editor's, at the picture's scale.
+    <div
+      className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)]"
+      data-a11y-illustration
+    >
       <div className="flex h-10 items-center gap-2 border-b border-border px-3">
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />

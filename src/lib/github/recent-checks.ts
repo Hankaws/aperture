@@ -5,6 +5,7 @@
  * left out.
  */
 // Relative imports, so node's test runner takes this file as it is.
+import type { CheckStatus } from "../workspace/checks.ts";
 import type { Verdict } from "./check-summary.ts";
 
 export const RECENT_KEY = "aperture-recent-checks";
@@ -17,19 +18,46 @@ export type Recent = {
   verdict: Verdict;
   /** How it went in words, as the result's headline says it ("2 red, 1 to look at"). */
   said?: string;
+  /** Each check's result by its id ("types": "fail"), to say which ones changed next time. */
+  checks?: Record<string, KeptStatus>;
   /** When it was checked (ISO). */
   at: string;
 };
 
+/** A finished check's result; a running one is not kept. */
+export type KeptStatus = Exclude<CheckStatus, "running">;
+
 const PR = /^[\w.-]+\/[\w.-]+\/\d+$/;
 const VERDICTS: readonly Verdict[] = ["red", "look", "clear"];
+const KEPT: readonly KeptStatus[] = ["pass", "fail", "warn", "skip"];
+const CHECK_ID = /^[\w:.-]{1,80}$/;
+const MAX_CHECKS = 40;
+
+/** The checks' results to keep: finished ones only, by id. */
+export function keptChecks(
+  rows: readonly { id: string; status: CheckStatus }[],
+): Record<string, KeptStatus> {
+  const out: Record<string, KeptStatus> = {};
+  for (const row of rows.slice(0, MAX_CHECKS))
+    if (row.status !== "running" && CHECK_ID.test(row.id)) out[row.id] = row.status;
+  return out;
+}
+
+function parseChecks(raw: unknown): Record<string, KeptStatus> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, KeptStatus> = {};
+  for (const [id, status] of Object.entries(raw).slice(0, MAX_CHECKS))
+    if (CHECK_ID.test(id) && KEPT.includes(status as KeptStatus)) out[id] = status as KeptStatus;
+  return Object.keys(out).length ? out : null;
+}
 
 export function parseRecent(raw: unknown): Recent[] {
   if (!Array.isArray(raw)) return [];
   const out: Recent[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const { pr, title, verdict, said, at } = item as Record<string, unknown>;
+    const { pr, title, verdict, said, checks, at } = item as Record<string, unknown>;
+    const kept = parseChecks(checks);
     if (typeof pr !== "string" || !PR.test(pr)) continue;
     if (typeof verdict !== "string" || !VERDICTS.includes(verdict as Verdict)) continue;
     if (out.some((r) => r.pr === pr)) continue;
@@ -38,6 +66,7 @@ export function parseRecent(raw: unknown): Recent[] {
       title: typeof title === "string" ? title.slice(0, 200) : "",
       verdict: verdict as Verdict,
       ...(typeof said === "string" && said ? { said: said.slice(0, 80) } : {}),
+      ...(kept ? { checks: kept } : {}),
       at: typeof at === "string" ? at : "",
     });
   }
@@ -56,7 +85,34 @@ export type Since = {
   text: string;
   /** For whoever they share it with, so not "your": "Was 2 red yesterday, now nothing red." */
   shared: string;
+  /** The checks whose result changed, in the result's order: "Types: was red, now passed". */
+  changes: string[];
 };
+
+const WORD: Record<KeptStatus, string> = {
+  fail: "red",
+  warn: "worth a look",
+  pass: "passed",
+  skip: "not run",
+};
+
+/**
+ * Each check whose result differs from the one kept last time, as "Types: was red, now
+ * passed". A check that is new, gone, or still running is left out: there is nothing to compare.
+ */
+export function checkChanges(
+  previous: Record<string, KeptStatus> | undefined,
+  rows: readonly { id: string; label: string; status: CheckStatus }[],
+): string[] {
+  if (!previous) return [];
+  const out: string[] = [];
+  for (const row of rows) {
+    const was = previous[row.id];
+    if (!was || row.status === "running" || row.status === was) continue;
+    out.push(`${row.label}: was ${WORD[was]}, now ${WORD[row.status]}`);
+  }
+  return out;
+}
 
 const RANK: Record<Verdict, number> = { clear: 0, look: 1, red: 2 };
 const WORDS: Record<Verdict, string> = {
@@ -94,11 +150,16 @@ export function ago(at: string, now: number): string {
 /**
  * What changed since this browser last checked the same pull request ("was 2 red, now nothing
  * red"), or null when it had not checked it. Compared on what was kept: the verdict, the headline
- * when there is one, and the title.
+ * when there is one, each check's result when they were kept, and the title.
  */
 export function sinceLast(
   previous: Recent | undefined,
-  now: { verdict: Verdict; said?: string; title: string },
+  now: {
+    verdict: Verdict;
+    said?: string;
+    title: string;
+    rows?: readonly { id: string; label: string; status: CheckStatus }[];
+  },
   at: number,
 ): Since | null {
   if (!previous) return null;
@@ -108,13 +169,23 @@ export function sinceLast(
     previous.title && now.title && previous.title !== now.title ? " It has a new title too." : "";
   const was = label(previous.verdict, previous.said);
   const is = label(now.verdict, now.said);
+  const changes = checkChanges(previous.checks, now.rows ?? []);
   const same =
     previous.verdict === now.verdict && (!previous.said || !now.said || previous.said === now.said);
+  // The same count from different checks (Types now passes, Tests now fails) is not the same.
+  if (same && changes.length)
+    return {
+      tone: "changed",
+      text: `${lead}: still ${is}, but not from the same checks.${titled}`,
+      shared: `Still ${is} since ${when || "the last check"}, but not from the same checks.`,
+      changes,
+    };
   if (same)
     return {
       tone: "same",
       text: `${when ? `Same as your last check ${when}` : "Same as your last check"}: ${is}.${titled}`,
       shared: `Same as ${when || "the last check"}: ${is}.`,
+      changes,
     };
   let tone: Since["tone"] = "changed";
   if (RANK[now.verdict] !== RANK[previous.verdict])
@@ -132,6 +203,7 @@ export function sinceLast(
     tone,
     text: `${lead}: was ${was}, now ${is}.${titled}`,
     shared: `Was ${was}${when ? ` ${when}` : ""}, now ${is}.`,
+    changes,
   };
 }
 

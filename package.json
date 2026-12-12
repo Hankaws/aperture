@@ -26,6 +26,7 @@
     "check:auth": "node scripts/check-auth-invariant.mjs",
     "test": "node --experimental-strip-types --test 'scripts/**/*.test.mjs' 'src/**/*.test.ts' 'packages/*/src/**/*.test.ts'",
     "smoke": "node scripts/smoke-visitor.mjs",
+    "audit:a11y": "node scripts/a11y-audit.mjs",
     "build:agent-check": "node packages/agent-check/build.mjs",
     "build:aperture-bot": "node packages/aperture-bot/build.mjs",
     "bench": "node --experimental-strip-types scripts/bench.ts",

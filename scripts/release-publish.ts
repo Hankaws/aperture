@@ -48,15 +48,19 @@ function gh(args: string[]): string {
     env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    // A compare across several releases is over a megabyte, node's default.
+    maxBuffer: 64 * 1024 * 1024,
   });
 }
 
 /** A GitHub API read; null when GitHub answers 404. */
-function api<T>(path: string): T | null {
+function api<T>(path: string, jq?: string): T | null {
   try {
-    return JSON.parse(gh(["api", path])) as T;
+    return JSON.parse(gh(["api", path, ...(jq ? ["--jq", jq] : [])])) as T;
   } catch (error) {
-    const said = String((error as { stderr?: string }).stderr ?? error);
+    // gh's own message, or node's when gh did not get to say anything (stderr empty).
+    const { stderr, message } = error as { stderr?: string; message?: string };
+    const said = stderr?.trim() || message || String(error);
     if (/HTTP 404|Not Found/.test(said)) return null;
     throw new Stop(`GitHub refused ${path}: ${said.trim().split("\n")[0]}`);
   }
@@ -121,8 +125,10 @@ async function actionState(spec: (typeof ACTIONS)[number], target: string): Prom
   const from = releaseBuiltFrom({ message, notes: latest?.body ?? null });
   let staleFiles: string[] | null = null;
   if (from) {
+    // Only the status and the file names: the patches are most of a large compare.
     const compare = api<{ status: string; files?: Array<{ filename: string }> }>(
       `repos/${APERTURE}/compare/${from}...${target}`,
+      "{status, files: [.files[]? | {filename}]}",
     );
     if (compare?.status === "behind" || compare?.status === "identical") staleFiles = [];
     else if (compare) {

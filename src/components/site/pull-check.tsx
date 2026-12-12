@@ -21,6 +21,7 @@ import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/gi
 import {
   clearRecent,
   keepRecent,
+  keptChecks,
   readRecent,
   sinceLast,
   type Recent,
@@ -84,8 +85,10 @@ export function PullCheck({ pr }: { pr?: string }) {
           // Read before this check is kept, so the comparison is with the one before it.
           const previous = readRecent().find((item) => item.pr === key);
           setResult(out);
-          setSince(sinceLast(previous, now, Date.now()));
-          setRecent(keepRecent({ pr: key, ...now, at: new Date().toISOString() }));
+          setSince(sinceLast(previous, { ...now, rows: out.rows }, Date.now()));
+          setRecent(
+            keepRecent({ pr: key, ...now, checks: keptChecks(out.rows), at: new Date().toISOString() }),
+          );
         } else {
           setError(out.error);
           setConnect(out.connect === true);
@@ -207,7 +210,7 @@ export function PullCheck({ pr }: { pr?: string }) {
         {busy
           ? "Reading the pull request from GitHub and checking it."
           : result
-            ? `${verdictSentence(result.rows).headline}. ${result.ci}${since ? ` ${since.text}` : ""}`
+            ? `${verdictSentence(result.rows).headline}. ${result.ci}${since ? ` ${since.text}` : ""}${since?.changes.length ? ` ${since.changes.join(". ")}.` : ""}`
             : ""}
       </p>
       {/* A shared ?pr= link fills this in after load: hold a screen's height so the footer does not jump. */}
@@ -309,6 +312,13 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
               <History className="mt-0.5 size-4 shrink-0" aria-hidden />
               {since.text}
             </p>
+          )}
+          {since && since.changes.length > 0 && (
+            <ul className="mt-1 space-y-0.5 pl-5.5 text-sm text-muted" data-since-changes>
+              {since.changes.map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
           )}
           <p className="mt-3">
             <OpenInEditor owner={pull.owner} repo={pull.repo} />

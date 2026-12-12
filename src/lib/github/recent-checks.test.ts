@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ago,
+  checkChanges,
+  keptChecks,
   MAX_RECENT,
   parseRecent,
   recentLabel,
@@ -82,6 +84,7 @@ test("was red, now nothing red reads as better, with when", () => {
       tone: "better",
       text: "Since your last check 3 hours ago: was 2 red, now nothing red.",
       shared: "Was 2 red 3 hours ago, now nothing red.",
+      changes: [],
     },
   );
 });
@@ -113,6 +116,7 @@ test("the same result says so, and a new title is mentioned", () => {
       tone: "same",
       text: "Same as your last check 3 hours ago: nothing red, 1 to look at.",
       shared: "Same as 3 hours ago: nothing red, 1 to look at.",
+      changes: [],
     },
   );
   assert.equal(
@@ -136,6 +140,7 @@ test("a check kept before headlines were kept compares on the verdict", () => {
       tone: "better",
       text: "Since your last check 3 hours ago: was something red, now nothing red, 2 to look at.",
       shared: "Was something red 3 hours ago, now nothing red, 2 to look at.",
+      changes: [],
     },
   );
 });
@@ -171,5 +176,87 @@ test("when it was checked reads in words, and an unreadable time is left out", (
       NOW,
     )?.shared,
     "Same as the last check: 1 red.",
+  );
+});
+
+const rows = (types: string, tests: string) => [
+  { id: "parse", label: "Parses", status: "pass" as const },
+  { id: "types", label: "Types", status: types as "pass" | "fail" | "warn" | "skip" | "running" },
+  { id: "tests", label: "Tests", status: tests as "pass" | "fail" | "warn" | "skip" | "running" },
+];
+
+test("each finished check's result is kept by id; a running one is not", () => {
+  assert.deepEqual(keptChecks(rows("fail", "running")), { parse: "pass", types: "fail" });
+});
+
+test("which checks changed: was and now in words, in the result's order", () => {
+  const kept = { parse: "pass", types: "fail", tests: "pass" } as const;
+  assert.deepEqual(checkChanges(kept, rows("pass", "fail")), [
+    "Types: was red, now passed",
+    "Tests: was passed, now red",
+  ]);
+  assert.deepEqual(checkChanges(kept, rows("fail", "pass")), []);
+  // Nothing kept, a new check, or one still running: nothing to compare.
+  assert.deepEqual(checkChanges(undefined, rows("pass", "fail")), []);
+  assert.deepEqual(checkChanges({ types: "fail" }, rows("fail", "warn")), []);
+  assert.deepEqual(checkChanges({ types: "skip" }, rows("running", "pass")), []);
+  assert.deepEqual(checkChanges({ tests: "skip" }, rows("pass", "warn")), [
+    "Tests: was not run, now worth a look",
+  ]);
+});
+
+test("a re-check lists the checks that changed with how it moved", () => {
+  const kept = {
+    ...before("red", "1 red"),
+    checks: { parse: "pass", types: "fail", tests: "pass" },
+  } as const;
+  const better = sinceLast(
+    kept,
+    { verdict: "clear", said: "Nothing red", title: "Fix the cart", rows: rows("pass", "pass") },
+    NOW,
+  );
+  assert.equal(better?.tone, "better");
+  assert.deepEqual(better?.changes, ["Types: was red, now passed"]);
+});
+
+test("the same count from different checks is not the same", () => {
+  const kept = {
+    ...before("red", "1 red"),
+    checks: { parse: "pass", types: "fail", tests: "pass" },
+  } as const;
+  assert.deepEqual(
+    sinceLast(
+      kept,
+      { verdict: "red", said: "1 red", title: "Fix the cart", rows: rows("pass", "fail") },
+      NOW,
+    ),
+    {
+      tone: "changed",
+      text: "Since your last check 3 hours ago: still 1 red, but not from the same checks.",
+      shared: "Still 1 red since 3 hours ago, but not from the same checks.",
+      changes: ["Types: was red, now passed", "Tests: was passed, now red"],
+    },
+  );
+  assert.equal(
+    sinceLast(
+      kept,
+      { verdict: "red", said: "1 red", title: "Fix the cart", rows: rows("fail", "pass") },
+      NOW,
+    )?.tone,
+    "same",
+  );
+});
+
+test("the checks' results come back from storage checked, and are left out when they do not fit", () => {
+  assert.deepEqual(
+    parseRecent([
+      {
+        ...check(1, "red"),
+        checks: { types: "fail", parse: "pass", tests: "running", "a b": "pass", x: 3 },
+      },
+      { ...check(2), checks: ["pass"] },
+      { ...check(3), checks: {} },
+    ]),
+    [{ ...check(1, "red"), checks: { types: "fail", parse: "pass" } }, check(2), check(3)],
   );
 });

@@ -11,6 +11,7 @@ release notes are every line from there down to the previous version.
 
 - **`npm run audit:a11y`: the accessibility audit as one command.** It opens the home page, /check, /chat, Settings, the docs and the editor (with the demo), in the dark and light themes on a laptop, a phone and a phone on its side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows text under 12px, has an icon or status dot under 3:1, or scrolls sideways. All 36 page views pass today ([#399](https://github.com/Hankaws/aperture/pull/399)).
 - **The home page offers your recent checks.** Under the home page's check box, someone who has checked pull requests in this browser sees the latest two under "Check again", each a tap from its result, with "All" leading to the rest on Check a PR. Someone who has not still sees "See one an agent got wrong" ([#399](https://github.com/Hankaws/aperture/pull/399)).
+- **A re-check on /check says which checks changed.** Under "Since your last check", each check whose result moved is listed: "Types: was red, now passed", "Tests: was passed, now red". The same count of reds from different checks now reads "still 1 red, but not from the same checks" instead of "Same as your last check". Recent checks keep each check's result to compare; ones kept before this compare on the verdict as before ([#399](https://github.com/Hankaws/aperture/pull/399)).
 
 ### Fixed
 

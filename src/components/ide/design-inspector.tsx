@@ -63,7 +63,7 @@ function useDesignWriter(sessionKey: string, paths: string[], label: string) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h4 className="text-[11px] font-medium uppercase tracking-wide text-subtle">{title}</h4>
+      <h4 className="text-xs font-medium uppercase tracking-wide text-subtle">{title}</h4>
       <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2">{children}</div>
     </section>
   );
@@ -83,7 +83,7 @@ function Field({
   return (
     <div className="min-w-0">
       <div className="mb-1 flex items-center gap-1">
-        <span className="text-[11px] text-muted">{label}</span>
+        <span className="text-xs text-muted">{label}</span>
         {declared && onReset && (
           <button
             type="button"
@@ -221,7 +221,7 @@ function Segmented({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex-1 rounded px-1.5 text-[11px] transition-colors",
+            "flex-1 rounded px-1.5 text-xs transition-colors",
             value === o.value ? "bg-elevated text-fg" : "text-subtle hover:text-fg",
           )}
         >
@@ -324,11 +324,11 @@ export function StyleInspector({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="shrink-0 text-[11px] text-muted">Rule</span>
+          <span className="shrink-0 text-xs text-muted">Rule</span>
           <select
             value={`${target.path}|${target.selector}`}
             onChange={(e) => setChoice(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
+            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-xs text-fg"
             aria-label="CSS rule to edit"
           >
             {options.map((t) => (
@@ -343,7 +343,7 @@ export function StyleInspector({
           <button
             type="button"
             onClick={undo}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted hover:text-fg"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs text-muted hover:text-fg"
           >
             <Undo2 className="size-3.5" />
             Undo changes
@@ -351,7 +351,7 @@ export function StyleInspector({
         )}
       </div>
       {!target.exists && !findRule(css, target.selector) && (
-        <p className="text-[11px] leading-relaxed text-subtle">
+        <p className="text-xs leading-relaxed text-subtle">
           No rule styles this element yet. The first change adds{" "}
           <code className="font-mono">{target.selector}</code> to {target.path}.
         </p>
@@ -548,12 +548,12 @@ export function ThemePanel({ pageCss }: { pageCss: string[] }) {
     <div className="space-y-4">
       <section className="space-y-2">
         <div className="flex items-center gap-2">
-          <h4 className="text-[11px] font-medium uppercase tracking-wide text-subtle">Themes</h4>
+          <h4 className="text-xs font-medium uppercase tracking-wide text-subtle">Themes</h4>
           {dirty && (
             <button
               type="button"
               onClick={undo}
-              className="ml-auto flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted hover:text-fg"
+              className="ml-auto flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs text-muted hover:text-fg"
             >
               <Undo2 className="size-3.5" />
               Undo changes
@@ -578,10 +578,7 @@ export function ThemePanel({ pageCss }: { pageCss: string[] }) {
                   />
                 ))}
               </span>
-              <span
-                className="mt-1.5 block text-[11px] font-medium"
-                style={{ color: p.colors.text }}
-              >
+              <span className="mt-1.5 block text-xs font-medium" style={{ color: p.colors.text }}>
                 {p.name}
               </span>
             </button>
@@ -590,7 +587,7 @@ export function ThemePanel({ pageCss }: { pageCss: string[] }) {
       </section>
       {sheets.map((s) => (
         <section key={s.path} className="space-y-2">
-          <h4 className="text-[11px] font-medium uppercase tracking-wide text-subtle">
+          <h4 className="text-xs font-medium uppercase tracking-wide text-subtle">
             Tokens · <span className="font-mono normal-case">{s.path}</span>
           </h4>
           <ul className="space-y-1.5">

@@ -37,7 +37,7 @@ export function ReviewGuide({
       data-review-guide
     >
       <p className="text-[12px] font-medium text-fg">Review guide</p>
-      <p className="mt-0.5 text-[11px] text-muted" data-review-start>
+      <p className="mt-0.5 text-xs text-muted" data-review-start>
         {receipt.lookAt}
       </p>
       <ol className="mt-1.5 space-y-1">
@@ -58,15 +58,15 @@ export function ReviewGuide({
               <button
                 type="button"
                 onClick={() => onOpen(file.path)}
-                className="min-h-6 max-w-full truncate align-middle font-mono text-[11px] text-fg underline-offset-2 hover:underline"
+                className="min-h-6 max-w-full truncate align-middle font-mono text-xs text-fg underline-offset-2 hover:underline"
               >
                 {file.path}
               </button>
-              <span className="ml-1.5 text-[11px] text-subtle tabular-nums">
+              <span className="ml-1.5 text-xs text-subtle tabular-nums">
                 {file.deleted ? "deleted" : `+${file.added} −${file.removed}`}
               </span>
               {(file.step || file.change) && (
-                <span className="block text-[11px] text-muted">
+                <span className="block text-xs text-muted">
                   {file.step ? <span className="text-subtle">Plan: </span> : null}
                   {(file.step ?? file.change).replace(/`/g, "")}
                 </span>
@@ -74,7 +74,7 @@ export function ReviewGuide({
               {file.reasons.length > 0 && (
                 <span
                   className={cn(
-                    "block text-[11px]",
+                    "block text-xs",
                     file.risk === "high" ? "text-danger" : "text-warn",
                   )}
                 >
@@ -89,13 +89,13 @@ export function ReviewGuide({
         <button
           type="button"
           onClick={() => setAll((on) => !on)}
-          className="mt-1 h-7 text-[11px] text-subtle underline-offset-2 hover:text-fg hover:underline"
+          className="mt-1 h-7 text-xs text-subtle underline-offset-2 hover:text-fg hover:underline"
         >
           {all ? "Show fewer" : `Show all ${receipt.files.length} files`}
         </button>
       )}
       {receipt.read.length > 0 && (
-        <p className="mt-1 text-[11px] text-subtle" data-review-read>
+        <p className="mt-1 text-xs text-subtle" data-review-read>
           Read first, not changed:{" "}
           {receipt.read.slice(0, 6).map((path, i) => (
             <span key={path}>

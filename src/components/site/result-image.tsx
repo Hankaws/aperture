@@ -114,12 +114,28 @@ export function drawCard(ctx: CanvasRenderingContext2D, card: Card, scale = 1) {
   if (card.detail && fit(`400 20px ${SANS}`)(card.detail) <= INNER - 48 - headWidth - 24)
     text(`400 20px ${SANS}`, INK.muted, card.detail, PAD + 28 + headWidth + 24, band + 44);
 
+  // How it moved since the last check, under the verdict, in its direction's colour; the rows
+  // close up a little to make room.
+  let below = band + 68;
+  if (card.since) {
+    const ink =
+      card.since.tone === "better" ? INK.pass : card.since.tone === "worse" ? INK.fail : INK.muted;
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(PAD + 7, below + 27, 6, 0, Math.PI * 2);
+    ctx.fill();
+    const line = wrapText(card.since.text, INNER - 28, fit(`500 21px ${SANS}`), 1)[0] ?? "";
+    text(`500 21px ${SANS}`, ink, line, PAD + 28, below + 34);
+    below += 40;
+  }
+  const gap = card.since ? 42 : 48;
+
   // The checks, in two columns of three.
   const column = (INNER - 48) / 2;
-  let rowsEnd = band + 68;
+  let rowsEnd = below;
   card.rows.forEach((row, i) => {
     const x = PAD + (i >= 3 ? column + 48 : 0);
-    const top = band + 68 + 36 + (i % 3) * 48;
+    const top = below + 36 + (i % 3) * gap;
     ctx.fillStyle = statusInk(row.status);
     ctx.beginPath();
     ctx.arc(x + 7, top - 7, 7, 0, Math.PI * 2);

@@ -67,7 +67,7 @@ export function SelectionActions() {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
       <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border bg-surface/95 px-2 py-1.5 shadow-[var(--shadow-float)]">
-        <p className="hidden max-w-40 truncate px-1.5 font-mono text-[11px] text-subtle sm:block">
+        <p className="hidden max-w-40 truncate px-1.5 font-mono text-xs text-subtle sm:block">
           {selection.path}:{selection.fromLine}
           {selection.toLine !== selection.fromLine ? `–${selection.toLine}` : ""}
         </p>

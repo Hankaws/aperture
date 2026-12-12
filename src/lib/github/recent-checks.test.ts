@@ -78,7 +78,11 @@ test("was red, now nothing red reads as better, with when", () => {
       { verdict: "clear", said: "Nothing red", title: "Fix the cart" },
       NOW,
     ),
-    { tone: "better", text: "Since your last check 3 hours ago: was 2 red, now nothing red." },
+    {
+      tone: "better",
+      text: "Since your last check 3 hours ago: was 2 red, now nothing red.",
+      shared: "Was 2 red 3 hours ago, now nothing red.",
+    },
   );
 });
 
@@ -105,7 +109,11 @@ test("the same result says so, and a new title is mentioned", () => {
       { verdict: "look", said: "Nothing red, 1 to look at", title: "Fix the cart" },
       NOW,
     ),
-    { tone: "same", text: "Same as your last check 3 hours ago: nothing red, 1 to look at." },
+    {
+      tone: "same",
+      text: "Same as your last check 3 hours ago: nothing red, 1 to look at.",
+      shared: "Same as 3 hours ago: nothing red, 1 to look at.",
+    },
   );
   assert.equal(
     sinceLast(
@@ -127,6 +135,7 @@ test("a check kept before headlines were kept compares on the verdict", () => {
     {
       tone: "better",
       text: "Since your last check 3 hours ago: was something red, now nothing red, 2 to look at.",
+      shared: "Was something red 3 hours ago, now nothing red, 2 to look at.",
     },
   );
 });
@@ -146,5 +155,21 @@ test("when it was checked reads in words, and an unreadable time is left out", (
       NOW,
     )?.text,
     "Since your last check: was 1 red, now nothing red.",
+  );
+  assert.equal(
+    sinceLast(
+      { ...before("red", "1 red"), at: "" },
+      { verdict: "clear", said: "Nothing red", title: "Fix the cart" },
+      NOW,
+    )?.shared,
+    "Was 1 red, now nothing red.",
+  );
+  assert.equal(
+    sinceLast(
+      { ...before("red", "1 red"), at: "" },
+      { verdict: "red", said: "1 red", title: "x" },
+      NOW,
+    )?.shared,
+    "Same as the last check: 1 red.",
   );
 });

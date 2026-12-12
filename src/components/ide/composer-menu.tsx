@@ -93,7 +93,7 @@ export function ModeMenu({
         aria-expanded={open}
         aria-label={`Mode: ${current.label}`}
         title={current.hint}
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-[11px] font-medium text-muted hover:text-fg disabled:opacity-50"
+        className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
       >
         <current.icon className="size-3" aria-hidden />
         {current.label}

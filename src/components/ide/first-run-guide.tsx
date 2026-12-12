@@ -57,7 +57,7 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
         {tips.map((tip, i) => (
           <li key={tip.id} className="flex gap-2.5" data-tip={tip.id}>
             <span
-              className="mt-px grid size-5 shrink-0 place-items-center rounded-full border border-border bg-bg text-[11px] text-muted"
+              className="mt-px grid size-5 shrink-0 place-items-center rounded-full border border-border bg-bg text-xs text-muted"
               aria-hidden
             >
               {i + 1}

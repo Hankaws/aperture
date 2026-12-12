@@ -122,3 +122,52 @@ export function planText(plan: Plan): string {
   if (plan.done.length > 0) lines.push("", "Already done:", ...plan.done.map((d) => `- ${d}`));
   return lines.join("\n");
 }
+
+/**
+ * Room for what `gh api` prints. Node's default is 1 MB, and a compare across a few releases
+ * passes it (1.16 MB from v0.50.1's build to 0.50.2), which cuts gh off with nothing said.
+ */
+export const GH_MAX_BUFFER = 64 * 1024 * 1024;
+
+/** Runs `gh` with these arguments and returns what it printed, as `execFileSync` does. */
+export type GhRun = (args: string[], options: { maxBuffer: number }) => string;
+
+export class GhRefused extends Error {}
+
+/**
+ * A GitHub API read through `gh api`, with `jq` to keep only what is used; null when GitHub
+ * answers 404. A refusal says why: gh's own message, or node's when gh printed nothing (as when
+ * the output outgrew the buffer).
+ */
+export function ghRead<T>(run: GhRun, path: string, jq?: string): T | null {
+  try {
+    return JSON.parse(
+      run(["api", path, ...(jq ? ["--jq", jq] : [])], { maxBuffer: GH_MAX_BUFFER }),
+    ) as T;
+  } catch (error) {
+    const { stderr, message } = (error ?? {}) as { stderr?: unknown; message?: string };
+    const said = String(stderr ?? "").trim() || message || String(error);
+    if (/HTTP 404|Not Found/.test(said)) return null;
+    throw new GhRefused(`GitHub refused ${path}: ${said.trim().split("\n")[0]}`);
+  }
+}
+
+/** A compare's status and file names only: the patches are most of a large compare. */
+export const COMPARE_JQ = "{status, files: [.files[]? | {filename}]}";
+
+export type CompareSummary = { status: string; files?: Array<{ filename: string }> };
+
+/**
+ * The files an action bundles that changed since the commit it was built from: none when the
+ * release is that commit or behind it, null when the compare is unknown. `inputs` (what it
+ * bundles, read from the release) is only worked out when something changed.
+ */
+export async function staleFilesSince(
+  compare: CompareSummary | null,
+  inputs: () => Promise<Set<string>>,
+): Promise<string[] | null> {
+  if (!compare) return null;
+  if (compare.status === "behind" || compare.status === "identical") return [];
+  const bundled = await inputs();
+  return (compare.files ?? []).map((file) => file.filename).filter((file) => bundled.has(file));
+}

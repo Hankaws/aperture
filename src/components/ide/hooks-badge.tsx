@@ -65,7 +65,7 @@ function HookItem({ run }: { run: HookRun }) {
       </div>
       <p
         className={cn(
-          "mt-1 font-mono text-[11px] break-words",
+          "mt-1 font-mono text-xs break-words",
           status === "fail" ? "text-danger" : "text-muted",
         )}
       >
@@ -74,7 +74,7 @@ function HookItem({ run }: { run: HookRun }) {
       {showOutput && (
         <pre
           aria-label={`Output of npm run ${run.hook.script}`}
-          className="aperture-scroll mt-1.5 max-h-40 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted"
+          className="aperture-scroll mt-1.5 max-h-40 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted"
         >
           {output.split("\n").slice(-60).join("\n")}
         </pre>

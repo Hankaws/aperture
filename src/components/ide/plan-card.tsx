@@ -29,7 +29,7 @@ export function PlanCard({
     <div className="mt-2 overflow-hidden rounded-lg border border-border bg-bg">
       <div className="flex items-center justify-between gap-2 px-2.5 pt-2 pb-1">
         <p className="text-[0.65rem] tracking-[0.14em] text-subtle uppercase">Plan</p>
-        <p className="text-[11px] text-subtle">
+        <p className="text-xs text-subtle">
           {done}/{entries.length}
           {awaitingBuild ? (change ? " · waiting · click a step to edit" : " · waiting") : live ? " · running" : done === entries.length ? " · done" : ""}
         </p>
@@ -38,7 +38,7 @@ export function PlanCard({
         {entries.map((entry, i) => (
           <li key={entry.id} className="flex items-start gap-2 px-3 py-1">
             <StatusIcon status={entry.status} />
-            <span className="mt-px font-mono text-[10px] leading-snug text-subtle">{String(i + 1).padStart(2, "0")}</span>
+            <span className="mt-px font-mono text-xs leading-snug text-subtle">{String(i + 1).padStart(2, "0")}</span>
             {change && editing === entry.id ? (
               <StepInput
                 label={`Step ${i + 1}`}
@@ -114,7 +114,7 @@ export function PlanCard({
             <button
               type="button"
               disabled={entries.length >= PLAN_LIMIT.steps}
-              className="tap flex items-center gap-1.5 text-[11px] text-muted hover:text-fg disabled:cursor-default disabled:opacity-50"
+              className="tap flex items-center gap-1.5 text-xs text-muted hover:text-fg disabled:cursor-default disabled:opacity-50"
               title={entries.length >= PLAN_LIMIT.steps ? `A plan has at most ${PLAN_LIMIT.steps} steps.` : undefined}
               onClick={() => setAdding(true)}
             >

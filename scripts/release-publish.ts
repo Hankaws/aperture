@@ -25,8 +25,13 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { latestVersion, parseChangelog } from "../src/lib/changelog.ts";
 import {
+  COMPARE_JQ,
+  GhRefused,
+  ghRead,
   planText,
   publishPlan,
+  staleFilesSince,
+  type CompareSummary,
   type PublishAction,
   type Step,
 } from "../src/lib/release-publish.ts";
@@ -40,7 +45,7 @@ const git = (args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /** gh without GITHUB_TOKEN, so the user's own sign-in (or GH_TOKEN) is what it uses. */
-function gh(args: string[]): string {
+function gh(args: string[], options: { maxBuffer?: number } = {}): string {
   const env = { ...process.env };
   delete env.GITHUB_TOKEN;
   return execFileSync("gh", args, {
@@ -48,21 +53,17 @@ function gh(args: string[]): string {
     env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    // A compare across several releases is over a megabyte, node's default.
-    maxBuffer: 64 * 1024 * 1024,
+    ...options,
   });
 }
 
 /** A GitHub API read; null when GitHub answers 404. */
 function api<T>(path: string, jq?: string): T | null {
   try {
-    return JSON.parse(gh(["api", path, ...(jq ? ["--jq", jq] : [])])) as T;
+    return ghRead<T>(gh, path, jq);
   } catch (error) {
-    // gh's own message, or node's when gh did not get to say anything (stderr empty).
-    const { stderr, message } = error as { stderr?: string; message?: string };
-    const said = stderr?.trim() || message || String(error);
-    if (/HTTP 404|Not Found/.test(said)) return null;
-    throw new Stop(`GitHub refused ${path}: ${said.trim().split("\n")[0]}`);
+    if (error instanceof GhRefused) throw new Stop(error.message);
+    throw error;
   }
 }
 
@@ -123,19 +124,12 @@ async function actionState(spec: (typeof ACTIONS)[number], target: string): Prom
         .message ?? null)
     : null;
   const from = releaseBuiltFrom({ message, notes: latest?.body ?? null });
-  let staleFiles: string[] | null = null;
-  if (from) {
-    // Only the status and the file names: the patches are most of a large compare.
-    const compare = api<{ status: string; files?: Array<{ filename: string }> }>(
-      `repos/${APERTURE}/compare/${from}...${target}`,
-      "{status, files: [.files[]? | {filename}]}",
-    );
-    if (compare?.status === "behind" || compare?.status === "identical") staleFiles = [];
-    else if (compare) {
-      const inputs = await bundleInputs(spec.entries, releaseCheckout(target));
-      staleFiles = (compare.files ?? []).map((f) => f.filename).filter((f) => inputs.has(f));
-    }
-  }
+  const staleFiles = from
+    ? await staleFilesSince(
+        api<CompareSummary>(`repos/${APERTURE}/compare/${from}...${target}`, COMPARE_JQ),
+        () => bundleInputs(spec.entries, releaseCheckout(target)),
+      )
+    : null;
   const running = ["queued", "in_progress"].some(
     (status) =>
       (api<{ total_count: number }>(

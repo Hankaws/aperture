@@ -52,7 +52,10 @@ export function withRecent(list: readonly Recent[], item: Recent): Recent[] {
 export type Since = {
   /** Better or worse by the checks, the same, or different without being either. */
   tone: "better" | "worse" | "same" | "changed";
+  /** For the person who checked: "Since your last check yesterday: was 2 red, now nothing red." */
   text: string;
+  /** For whoever they share it with, so not "your": "Was 2 red yesterday, now nothing red." */
+  shared: string;
 };
 
 const RANK: Record<Verdict, number> = { clear: 0, look: 1, red: 2 };
@@ -111,6 +114,7 @@ export function sinceLast(
     return {
       tone: "same",
       text: `${when ? `Same as your last check ${when}` : "Same as your last check"}: ${is}.${titled}`,
+      shared: `Same as ${when || "the last check"}: ${is}.`,
     };
   let tone: Since["tone"] = "changed";
   if (RANK[now.verdict] !== RANK[previous.verdict])
@@ -124,7 +128,11 @@ export function sinceLast(
       if (after !== before) tone = after < before ? "better" : "worse";
     }
   }
-  return { tone, text: `${lead}: was ${was}, now ${is}.${titled}` };
+  return {
+    tone,
+    text: `${lead}: was ${was}, now ${is}.${titled}`,
+    shared: `Was ${was}${when ? ` ${when}` : ""}, now ${is}.`,
+  };
 }
 
 /** "owner/repo#12" for "owner/repo/12". */

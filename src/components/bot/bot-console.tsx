@@ -430,9 +430,7 @@ function Steps({ phase }: { phase: BotPhase }) {
               i < at ? "bg-accent" : i === at ? "animate-pulse bg-accent/70" : "bg-border",
             )}
           />
-          <span className={cn("text-[11px]", i <= at ? "text-fg" : "text-subtle")}>
-            {step.label}
-          </span>
+          <span className={cn("text-xs", i <= at ? "text-fg" : "text-subtle")}>{step.label}</span>
         </li>
       ))}
     </ol>

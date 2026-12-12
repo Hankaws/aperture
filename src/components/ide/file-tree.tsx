@@ -332,7 +332,7 @@ export function FileTree() {
       onDrop={() => setDropOver(false)}
     >
       <div className="ide-chrome-row flex min-w-0 items-center gap-0.5 overflow-hidden border-b border-border px-1.5">
-        <p className="min-w-0 flex-1 truncate px-1 text-[11px] font-medium text-subtle">Workspace</p>
+        <p className="min-w-0 flex-1 truncate px-1 text-xs font-medium text-subtle">Workspace</p>
         <div className="flex shrink-0 items-center">
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0" aria-label="Search in files" title="Search in files (Ctrl/⌘+Shift+F)" onClick={openSearch}>
             <Search className="size-3.5" />
@@ -354,7 +354,7 @@ export function FileTree() {
           <TreeItem key={node.path} node={node} depth={0} pending={pending} />
         ))}
       </div>
-      <div className="border-t border-border px-2.5 py-1 font-mono text-[11px] text-subtle">
+      <div className="border-t border-border px-2.5 py-1 font-mono text-xs text-subtle">
         {count} {count === 1 ? "file" : "files"}
       </div>
     </div>

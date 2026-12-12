@@ -40,7 +40,7 @@ export function ModelPicker({
       <select
         className={cn(
           // w-full: on a narrow phone the label shrinks and the select with it, instead of sliding under the send button.
-          "h-7 w-full max-w-[12.5rem] truncate rounded-md border border-border bg-bg px-1.5 text-[11px] text-fg",
+          "h-7 w-full max-w-[12.5rem] truncate rounded-md border border-border bg-bg px-1.5 text-xs text-fg",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
         )}
         value={target.kind === "acp" ? `acp:${target.id}` : target.source}

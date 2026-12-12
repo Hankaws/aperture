@@ -111,8 +111,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The account is made for this run, with a random password, so none sits in the workflow.
       - name: Serve the build
         run: |
+          pass="audit-$(openssl rand -hex 12)"
+          echo "APERTURE_A11Y_SIGN_IN=audit@example.com:$pass" >> "$GITHUB_ENV"
+          export APERTURE_TEST_PASSWORD_ACCOUNTS="[{\"name\":\"Audit\",\"email\":\"audit@example.com\",\"password\":\"$pass\"}]"
           npm run preview -- --host 127.0.0.1 --port 8097 --strictPort > preview.log 2>&1 &
           for i in $(seq 1 60); do
             curl -sf -o /dev/null http://127.0.0.1:8097/ && exit 0
@@ -122,11 +126,10 @@ jobs:
           exit 1
         env:
           BETTER_AUTH_URL: http://127.0.0.1:8097
-          APERTURE_TEST_PASSWORD_ACCOUNTS: '[{"name":"Audit","email":"audit@example.com","password":"audit-password-123"}]'
 
       # Every main page and the editor, dark and light, laptop, phone and phone on its side.
       - name: Audit every page view
-        run: npm run audit:a11y -- http://127.0.0.1:8097 --sign-in audit@example.com:audit-password-123
+        run: npm run audit:a11y -- http://127.0.0.1:8097
 
       - name: Server log
         if: ${{ failure() }}

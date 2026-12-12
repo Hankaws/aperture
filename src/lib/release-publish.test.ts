@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextRelease, planText, publishPlan, type PublishFacts } from "./release-publish.ts";
+import {
+  COMPARE_JQ,
+  GH_MAX_BUFFER,
+  GhRefused,
+  ghRead,
+  nextRelease,
+  planText,
+  publishPlan,
+  staleFilesSince,
+  type GhRun,
+  type PublishFacts,
+} from "./release-publish.ts";
 
 const target = "d5f4aac20db6821b78fbc32bfa8c2586ac74c3a5";
 const agentCheck = {
@@ -130,4 +141,99 @@ test("the next action release counts up the minor number", () => {
   assert.equal(nextRelease("v1.9"), "v1.10");
   assert.equal(nextRelease("v1.2.3"), "v1.3");
   assert.equal(nextRelease(null), "v1.0");
+});
+
+/** gh as node runs it: output past `maxBuffer` is cut off with ENOBUFS and nothing on stderr. */
+function fakeGh(answer: (args: string[]) => string): GhRun & { calls: string[][] } {
+  const calls: string[][] = [];
+  const run = (args: string[], options: { maxBuffer: number }) => {
+    calls.push(args);
+    const out = answer(args);
+    if (Buffer.byteLength(out) > options.maxBuffer)
+      throw Object.assign(new Error("spawnSync gh ENOBUFS"), { code: "ENOBUFS", stderr: "" });
+    return out;
+  };
+  return Object.assign(run, { calls });
+}
+
+test("a compare over a megabyte is read, as the 0.50.2 one was not", () => {
+  // The size of v0.50.1's build to 0.50.2: 73 files with their patches.
+  const big = JSON.stringify({
+    status: "ahead",
+    files: Array.from({ length: 73 }, (_, i) => ({
+      filename: `src/${i}.ts`,
+      patch: "x".repeat(16_000),
+    })),
+  });
+  assert.ok(Buffer.byteLength(big) > 1024 * 1024);
+  assert.ok(GH_MAX_BUFFER >= 16 * Buffer.byteLength(big));
+  const gh = fakeGh(() => big);
+  const out = ghRead<{ files: unknown[] }>(gh, "repos/a/b/compare/x...y");
+  assert.equal(out?.files.length, 73);
+});
+
+test("the compare asks gh for only the status and file names", () => {
+  const gh = fakeGh(() => '{"status":"ahead","files":[]}');
+  ghRead(gh, "repos/a/b/compare/x...y", COMPARE_JQ);
+  assert.deepEqual(gh.calls[0], ["api", "repos/a/b/compare/x...y", "--jq", COMPARE_JQ]);
+  assert.match(COMPARE_JQ, /status/);
+  assert.match(COMPARE_JQ, /filename/);
+  assert.doesNotMatch(COMPARE_JQ, /patch/);
+});
+
+test("a refused read says why, also when gh printed nothing; a 404 is null", () => {
+  const cutOff: GhRun = () => {
+    throw Object.assign(new Error("spawnSync gh ENOBUFS"), { code: "ENOBUFS", stderr: "" });
+  };
+  assert.throws(
+    () => ghRead(cutOff, "repos/a/b/compare/x...y"),
+    (error: unknown) =>
+      error instanceof GhRefused &&
+      error.message === "GitHub refused repos/a/b/compare/x...y: spawnSync gh ENOBUFS",
+  );
+  const forbidden: GhRun = () => {
+    throw Object.assign(new Error("Command failed"), {
+      stderr: "gh: Resource not accessible by integration (HTTP 403)\n",
+    });
+  };
+  assert.throws(
+    () => ghRead(forbidden, "repos/a/b/releases/latest"),
+    /GitHub refused repos\/a\/b\/releases\/latest: gh: Resource not accessible by integration \(HTTP 403\)$/,
+  );
+  const missing: GhRun = () => {
+    throw Object.assign(new Error("Command failed"), { stderr: "gh: Not Found (HTTP 404)" });
+  };
+  assert.equal(ghRead(missing, "repos/a/b/releases/latest"), null);
+});
+
+test("what an action bundles that changed: none when behind or the same, null when unknown", async () => {
+  let read = 0;
+  const inputs = async () => {
+    read++;
+    return new Set(["src/lib/github/change-map.ts", "packages/agent-check/src/report.ts"]);
+  };
+  assert.deepEqual(await staleFilesSince({ status: "identical" }, inputs), []);
+  assert.deepEqual(await staleFilesSince({ status: "behind", files: [] }, inputs), []);
+  assert.equal(await staleFilesSince(null, inputs), null);
+  // The bundle is only read from the release when something changed.
+  assert.equal(read, 0);
+  assert.deepEqual(
+    await staleFilesSince(
+      {
+        status: "ahead",
+        files: [
+          { filename: "CHANGELOG.md" },
+          { filename: "src/lib/github/change-map.ts" },
+          { filename: "src/routes/index.tsx" },
+        ],
+      },
+      inputs,
+    ),
+    ["src/lib/github/change-map.ts"],
+  );
+  assert.deepEqual(
+    await staleFilesSince({ status: "ahead", files: [{ filename: "README.md" }] }, inputs),
+    [],
+  );
+  assert.equal(read, 2);
 });

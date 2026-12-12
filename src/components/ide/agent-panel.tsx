@@ -1081,7 +1081,12 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             <p className="mt-1 px-1 text-xs leading-snug text-warn">
               {quote.blockReason}{" "}
               {/* A cap is raised in Limits; a missing key or endpoint is added in Models. */}
-              <Link to="/settings" search={{ tab: quote.capped ? "limits" : "models" }} className="text-accent hover:underline">
+              {/* Underlined: in a sentence, a link told apart by colour alone fails WCAG 1.4.1. */}
+              <Link
+                to="/settings"
+                search={{ tab: quote.capped ? "limits" : "models" }}
+                className="text-accent underline underline-offset-2"
+              >
                 {quote.capped ? "Limits" : "Models"}
               </Link>
             </p>

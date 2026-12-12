@@ -65,6 +65,9 @@ test("the report lists what fails and counts it; all clear says what was held", 
     bad.text,
     "✗ docs · cursor · phone\n    scrolls sideways by 8px\n– skipped 1: chat (needs sign-in)\n1 of 2 page views fail.",
   );
+  const noted = report([{ ...pass, note: "the demo button was covered" }]);
+  assert.equal(noted.ok, true);
+  assert.match(noted.text, /^– note: home · light · phone: the demo button was covered\n/);
   const good = report([pass, pass]);
   assert.equal(good.ok, true);
   assert.match(good.text, /^All 2 page views pass: WCAG 2\.2 AA/);

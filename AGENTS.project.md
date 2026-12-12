@@ -405,7 +405,10 @@ demo, in the dark and light themes, on a laptop, a phone and a phone on its
 side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
 text under 12px, has an icon or status dot under 3:1 against its background
 (WCAG 1.4.11, which axe does not check), or scrolls sideways. Run it against a
-dev server after a change to colours, sizes or layout:
+dev server after a change to colours, sizes or layout. CI runs it too (the
+`a11y` job in `ci.yml`) against the production build with sign-in on and a test
+account, which is how it catches what only a site with no model shows, such as
+the editor's "add your key" line:
 
     npm run audit:a11y -- http://127.0.0.1:8080 --sign-in email:password
 

@@ -89,6 +89,49 @@ jobs:
         if: ${{ failure() }}
         run: cat preview.log
 
+  a11y:
+    name: accessibility audit (WCAG 2.2 AA, text size, contrast)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      # The live site's settings: sign-in on. A password account the server honours only
+      # with no database and a loopback BETTER_AUTH_URL opens /chat, Settings and the editor.
+      - name: Build
+        run: npm run build
+
+      - name: Serve the build
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 8097 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8097/ && exit 0
+            sleep 1
+          done
+          cat preview.log
+          exit 1
+        env:
+          BETTER_AUTH_URL: http://127.0.0.1:8097
+          APERTURE_TEST_PASSWORD_ACCOUNTS: '[{"name":"Audit","email":"audit@example.com","password":"audit-password-123"}]'
+
+      # Every main page and the editor, dark and light, laptop, phone and phone on its side.
+      - name: Audit every page view
+        run: npm run audit:a11y -- http://127.0.0.1:8097 --sign-in audit@example.com:audit-password-123
+
+      - name: Server log
+        if: ${{ failure() }}
+        run: cat preview.log
+
   smoke:
     name: launch smoke (signed-in visitor)
     runs-on: ubuntu-latest

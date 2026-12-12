@@ -176,12 +176,21 @@ try {
           results.push(row);
           continue;
         }
+        let note = null;
         if (spec.demo) {
           const demo = page.getByRole("button", { name: "Try the demo" });
-          if (await demo.count()) await demo.first().click();
+          // Covered by another panel at some sizes: audit the editor as it is, and say so.
+          if (await demo.count())
+            await demo
+              .first()
+              .click({ timeout: 5000 })
+              .catch(
+                () => (note = "the demo button was covered, so the editor was audited without it"),
+              );
           await page.waitForTimeout(3000);
         }
         row.findings = await audit(page);
+        if (note) row.note = note;
         results.push(row);
         process.stdout.write(row.findings.length ? "✗" : "·");
       }

@@ -7,6 +7,14 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A calmer chat, a one-row sidebar foot, and a tidier Settings, after a look at how Claude, ChatGPT, Grok, Linear and Figma lay out their apps.** In a conversation, "Get set up" is one line with the next step (the full card stays on the empty chat); an answer that fails is a plain notice with Open Settings and Try again as buttons instead of a red bubble; and the conversation fades under the docked message box. The sidebar's foot is one row: Settings, About and the theme as icons, and your avatar. Settings' Appearance card is full width, and Delete account is under Plan instead of under every tab ([#401](https://github.com/Hankaws/aperture/pull/401)).
+
+### Fixed
+
+- **The account menu opens fully in a folded or short sidebar and in the phone menu.** Since the sidebar scrolls on short screens, it cut off the avatar's menu when folded. The menu is now placed from the avatar, outside the sidebar, and opens where it can be seen ([#401](https://github.com/Hankaws/aperture/pull/401)).
+
 ## 0.50.4 - 2026-12-12
 
 ### Added

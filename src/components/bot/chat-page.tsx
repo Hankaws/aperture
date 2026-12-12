@@ -218,7 +218,8 @@ function Sidebar({
           />
         </div>
       </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label="Your chats">
+      {/* Room for its one-line notes on a short screen: squeezed smaller, they scroll in a box no key can reach. */}
+      <nav className="min-h-16 flex-1 overflow-y-auto px-2 pb-3" aria-label="Your chats">
         {searching ? (
           hits === null ? (
             <p className="px-2 py-3 text-xs text-subtle" aria-live="polite">

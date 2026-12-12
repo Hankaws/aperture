@@ -9,7 +9,6 @@ import {
   CircleX,
   Copy,
   Eye,
-  EyeOff,
   LoaderCircle,
   Lock,
   Pencil,
@@ -56,7 +55,13 @@ import {
   type HandoffView,
 } from "@/lib/bot/composer-status";
 import { ChatError } from "./chat-error";
-import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
+import {
+  AttachTray,
+  ComposerMenu,
+  SentAttachments,
+  ToggleChips,
+  type ComposerToggle,
+} from "./attach-ui";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import {
   DEFAULT_BOT_NAME,
@@ -411,6 +416,20 @@ export function PrivateChat({
     requestAnimationFrame(() => box.current?.focus());
   }
 
+  /** In the editor: whether what it has open goes along, switched from the + menu, shown as a chip. */
+  const toggles: ComposerToggle[] = editor
+    ? [
+        {
+          label: "Send the open file",
+          chip: peek ? peekLine(peek) : "What the editor has open",
+          hint: "The open file, your selection and its problems go with each message.",
+          icon: Eye,
+          on: seeing,
+          onChange: setSeeing,
+        },
+      ]
+    : [];
+
   const suggestions = (
     <div className="mt-6 flex flex-wrap justify-center gap-2">
       {(editor ? EDITOR_SUGGESTIONS : PRIVATE_SUGGESTIONS).map((s) => (
@@ -468,9 +487,10 @@ export function PrivateChat({
                 : "rounded-2xl",
           )}
         >
+          <ToggleChips toggles={toggles} />
           <AttachTray att={att} />
-          <div className={cn("flex items-end gap-2", empty ? "p-1.5" : "p-1.5")}>
-            <AttachButton att={att} disabled={busy} />
+          <div className="flex items-end gap-2 p-1.5">
+            <ComposerMenu att={att} disabled={busy} toggles={toggles} />
             <Textarea
               ref={box}
               value={draft}
@@ -534,31 +554,6 @@ export function PrivateChat({
           <p className="mt-2 px-1 text-xs text-danger" role="alert">
             {att.error ?? voice.error}
           </p>
-        ) : editor ? (
-          <button
-            type="button"
-            onClick={() => setSeeing((v) => !v)}
-            aria-pressed={seeing}
-            title={
-              seeing
-                ? "The open file, your selection and its problems go with each message. Click to stop sending them."
-                : "Click to send the open file, your selection and its problems with each message."
-            }
-            className="mt-1.5 inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-xs text-subtle hover:text-fg"
-          >
-            {seeing ? (
-              <Eye className="size-3.5 shrink-0 text-accent" aria-hidden />
-            ) : (
-              <EyeOff className="size-3.5 shrink-0" aria-hidden />
-            )}
-            <span className="truncate">
-              {seeing
-                ? peek
-                  ? peekLine(peek)
-                  : "Sees what the editor has open"
-                : "Not looking at the editor"}
-            </span>
-          </button>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
             Uses your model key from Settings. Enter sends, Shift+Enter adds a line.

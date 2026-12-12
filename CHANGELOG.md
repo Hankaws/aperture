@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.3 - 2026-12-12
+
 ### Added
 
 - **The shared /check picture says how a re-check moved.** When a pull request this browser checked before has moved since, the picture you save or share says so under the verdict, in green or red ("Was 2 red yesterday, now nothing red"), and so does the text that goes with it. A re-check where nothing moved leaves the picture as it was ([#396](https://github.com/Hankaws/aperture/pull/396)).
@@ -14,7 +16,6 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The editor's small text is 12px.** Labels, counts, badges, the status bar, the find panel and the selection chips in the editor were 10 to 11px; they are now 12px, the smallest size used elsewhere on the site, and so are the few left on the Bot page, the chat bubbles and the benchmark. The line under Composer's box now wraps instead of cutting off "no cost". The home page's picture of the editor keeps its small text, and the inline type hints and +/− marks inside the code stay smaller than the code ([#396](https://github.com/Hankaws/aperture/pull/396)).
-
 - **`npm run release:publish` works when the actions were last built several releases back.** The comparison it reads from GitHub to see whether Agent Check or Aperture Bot need a rebuild could pass a megabyte, more than the script accepted, and it stopped with "GitHub refused …" and no reason. It now asks GitHub only for the file names, accepts a larger answer, and says why when a read fails ([#395](https://github.com/Hankaws/aperture/pull/395)).
 
 ## 0.50.2 - 2026-12-11

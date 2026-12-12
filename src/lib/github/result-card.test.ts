@@ -96,3 +96,36 @@ test("a word wider than the line is cut rather than spilling off the card", () =
   );
   assert.ok(lines.at(-1)!.endsWith("…"));
 });
+
+test("a re-check that moved says how on the picture and in the shared text; one that did not says nothing", () => {
+  const base = {
+    pull,
+    rows: [row("Parses", "pass"), row("Types", "pass")],
+    verdict: "clear" as const,
+    url: "https://aperturesais.grok.me/check?pr=acme/web-app/12",
+  };
+  const better = resultCard({
+    ...base,
+    since: {
+      tone: "better",
+      text: "Since your last check yesterday: was 2 red, now nothing red.",
+      shared: "Was 2 red yesterday, now nothing red.",
+    },
+  });
+  assert.deepEqual(better.since, { tone: "better", text: "Was 2 red yesterday, now nothing red." });
+  assert.equal(
+    better.shareText,
+    "acme/web app#12: Nothing fails: all 2 checks passed. Was 2 red yesterday, now nothing red. https://aperturesais.grok.me/check?pr=acme/web-app/12",
+  );
+  const same = resultCard({
+    ...base,
+    since: {
+      tone: "same",
+      text: "Same as your last check just now: nothing red.",
+      shared: "Same as just now: nothing red.",
+    },
+  });
+  assert.equal(same.since, null);
+  assert.equal(same.shareText, resultCard(base).shareText);
+  assert.equal(resultCard(base).since, null);
+});

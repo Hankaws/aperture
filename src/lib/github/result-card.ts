@@ -7,6 +7,7 @@
 import type { CheckRow, CheckStatus } from "../workspace/checks.ts";
 import type { MapStatus, MappedFolder } from "./change-map.ts";
 import { verdictSentence, type Verdict } from "./check-summary.ts";
+import type { Since } from "./recent-checks.ts";
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -29,6 +30,8 @@ export type CardInput = {
   map?: readonly MappedFolder[];
   /** The result's own link, to read it in full. */
   url: string;
+  /** How it moved since this browser last checked it, when it did. */
+  since?: Since | null;
 };
 
 export type Card = {
@@ -47,6 +50,8 @@ export type Card = {
   files: MapStatus[];
   /** "13 files changed: 2 red, 1 to look at". Empty with no map. */
   filesNote: string;
+  /** "Was 2 red yesterday, now nothing red": only when it moved, as the shared picture's reader sees it. */
+  since: { tone: Exclude<Since["tone"], "same">; text: string } | null;
   /** The link without its scheme, as it is read off a picture. */
   url: string;
   /** What the saved file is called. */
@@ -72,6 +77,8 @@ export function resultCard(input: CardInput): Card {
     : "";
   const hidden = rows.length - CARD_ROWS;
   const slug = `${pull.owner}-${pull.repo}-${pull.number}`.replace(/[^\w.-]+/g, "-");
+  // "Same as yesterday" is the checker's own context; a picture says so only when it moved.
+  const moved = input.since && input.since.tone !== "same" ? input.since : null;
   return {
     where: `${pull.owner}/${pull.repo} #${pull.number}`,
     title: pull.title.trim() || "Untitled pull request",
@@ -85,9 +92,10 @@ export function resultCard(input: CardInput): Card {
     moreRows: hidden > 0 ? `and ${hidden} more ${hidden === 1 ? "check" : "checks"}` : "",
     files: files.slice(0, CARD_FILES),
     filesNote,
+    since: moved && { tone: moved.tone as Exclude<Since["tone"], "same">, text: moved.shared },
     url: input.url.replace(/^https?:\/\//, ""),
     fileName: `aperture-check-${slug}.png`,
-    shareText: `${pull.owner}/${pull.repo}#${pull.number}: ${sentence.headline}. ${input.url}`,
+    shareText: `${pull.owner}/${pull.repo}#${pull.number}: ${sentence.headline}.${moved ? ` ${moved.shared}` : ""} ${input.url}`,
   };
 }
 

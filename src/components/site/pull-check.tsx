@@ -393,7 +393,7 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
           >
             Post it on X
           </a>
-          <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl }} />
+          <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }} />
         </div>
       </div>
       <CopyBlock title="A comment for the pull request" className="mt-4">

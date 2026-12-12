@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **`npm run audit:a11y`: the accessibility audit as one command.** It opens the home page, /check, /chat, Settings, the docs and the editor (with the demo), in the dark and light themes on a laptop, a phone and a phone on its side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows text under 12px, has an icon or status dot under 3:1, or scrolls sideways. All 36 page views pass today ([#399](https://github.com/Hankaws/aperture/pull/399)).
+
 ### Fixed
 
 - **`npm run release:publish` builds to be safe when GitHub's file list is cut short.** GitHub lists at most 300 changed files between two commits. When an action was last built further back than that, "none of the files it bundles changed" could come from part of the change, and a needed rebuild could be skipped. The plan now builds such an action and says why ([#398](https://github.com/Hankaws/aperture/pull/398)).

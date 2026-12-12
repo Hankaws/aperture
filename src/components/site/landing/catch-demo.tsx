@@ -160,6 +160,7 @@ export function CatchDemo() {
     <div
       className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)]"
       data-catch-demo
+      data-a11y-illustration
       data-act={act}
     >
       <div className="flex h-10 items-center gap-2 border-b border-border px-3">

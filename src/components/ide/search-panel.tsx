@@ -60,10 +60,8 @@ function HitRow({ hit, onOpen }: { hit: Hit; onOpen: () => void }) {
         onClick={onOpen}
         className="flex w-full min-w-0 items-baseline gap-2 rounded py-0.5 pr-1 pl-6 text-left hover:bg-elevated"
       >
-        <span className="w-7 shrink-0 text-right font-mono text-[10px] text-subtle">
-          {hit.line}
-        </span>
-        <span className="min-w-0 truncate font-mono text-[11px] text-muted">
+        <span className="w-7 shrink-0 text-right font-mono text-xs text-subtle">{hit.line}</span>
+        <span className="min-w-0 truncate font-mono text-xs text-muted">
           {before.trimStart()}
           <mark className="rounded-sm bg-accent/25 px-px text-fg">{match}</mark>
           {after}
@@ -230,7 +228,7 @@ export function SearchPanel() {
           </button>
         </div>
         <p
-          className={cn("px-1 text-[11px]", result.error ? "text-danger" : "text-subtle")}
+          className={cn("px-1 text-xs", result.error ? "text-danger" : "text-subtle")}
           aria-live="polite"
         >
           {summary}
@@ -263,12 +261,12 @@ export function SearchPanel() {
                     )}
                   />
                   <span className="truncate text-[12px] text-fg">{file.path.slice(slash + 1)}</span>
-                  <span className="min-w-0 truncate text-[11px] text-subtle">
+                  <span className="min-w-0 truncate text-xs text-subtle">
                     {file.path.slice(0, Math.max(0, slash))}
                   </span>
                   {pending.has(file.path) && (
                     <span
-                      className="shrink-0 text-[10px] text-warn"
+                      className="shrink-0 text-xs text-warn"
                       title="Has a staged change: replace leaves it alone"
                     >
                       staged
@@ -286,7 +284,7 @@ export function SearchPanel() {
                     <Replace className="size-3.5" />
                   </button>
                 )}
-                <span className="shrink-0 rounded-full bg-elevated px-1.5 text-[10px] text-subtle">
+                <span className="shrink-0 rounded-full bg-elevated px-1.5 text-xs text-subtle">
                   {file.hits.length}
                 </span>
               </div>

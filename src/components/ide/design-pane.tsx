@@ -320,7 +320,7 @@ export function DesignPane() {
         <select
           value={entry ?? pages[0]}
           onChange={(e) => setEntry(e.target.value)}
-          className="h-6 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
+          className="h-6 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-xs text-fg"
           aria-label="Preview page"
         >
           {pages.map((path) => (
@@ -341,7 +341,7 @@ export function DesignPane() {
           }
           onClick={() => setSeeStaged((on) => !on)}
           className={cn(
-            "h-6 shrink-0 rounded-md border px-2 text-[11px] font-medium transition-colors",
+            "h-6 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors",
             shown.staged
               ? "border-accent/40 bg-accent/10 text-accent"
               : "border-border bg-bg text-subtle hover:text-fg",
@@ -350,7 +350,7 @@ export function DesignPane() {
           {shown.staged ? "Staged" : "Kept"}
         </button>
       )}
-      {pulse && <span className="shrink-0 text-[11px] text-ok">Hot reload · {pulse}</span>}
+      {pulse && <span className="shrink-0 text-xs text-ok">Hot reload · {pulse}</span>}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {pages.length > 0 && (
           <div
@@ -382,7 +382,7 @@ export function DesignPane() {
                 : "Run the page's own scripts in the preview, so real runtime errors are reported."
             }
             className={cn(
-              "h-6 shrink-0 rounded-md border px-2 text-[11px] font-medium transition-colors",
+              "h-6 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors",
               runScripts
                 ? "border-accent/40 bg-accent/10 text-accent"
                 : "border-border bg-bg text-subtle hover:text-fg",
@@ -449,7 +449,7 @@ export function DesignPane() {
                   // Sits just above the element (below it when it touches the top),
                   // so it never covers the text it points at.
                   className={cn(
-                    "absolute z-10 grid size-5 place-items-center rounded-full text-[10px] font-semibold shadow-sm ring-2 ring-bg",
+                    "absolute z-10 grid size-5 place-items-center rounded-full text-xs font-semibold shadow-sm ring-2 ring-bg",
                     editingId === cap.id || selected?.id === cap.id
                       ? "bg-accent text-bg"
                       : "bg-fg text-bg",
@@ -514,7 +514,7 @@ export function DesignPane() {
               >
                 Notes
                 {noteCount > 0 && (
-                  <span className="grid h-4 min-w-4 place-items-center rounded-full bg-bg px-1 text-[10px] text-muted">
+                  <span className="grid h-4 min-w-4 place-items-center rounded-full bg-bg px-1 text-xs text-muted">
                     {noteCount}
                   </span>
                 )}
@@ -573,7 +573,7 @@ export function DesignPane() {
                 {captures.map((cap, i) => (
                   <li key={cap.id} className="rounded-lg border border-border bg-bg p-3">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-elevated text-[11px] font-semibold text-fg">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-elevated text-xs font-semibold text-fg">
                         {i + 1}
                       </span>
                       {cap.screenshot ? (
@@ -586,7 +586,7 @@ export function DesignPane() {
                       <div className="min-w-0 flex-1 pt-0.5">
                         <p className="truncate font-mono text-[12px] text-fg">{cap.selector}</p>
                         {cap.source && (
-                          <p className="mt-0.5 truncate text-[11px] text-subtle">{cap.source}</p>
+                          <p className="mt-0.5 truncate text-xs text-subtle">{cap.source}</p>
                         )}
                       </div>
                       <button
@@ -624,7 +624,7 @@ export function DesignPane() {
                           className="block max-h-48 min-h-20 w-full resize-y rounded-md border border-border bg-surface px-3 py-2 text-[13px] leading-relaxed text-fg [field-sizing:content] placeholder:text-subtle focus:border-accent/60 focus:outline-none"
                         />
                         <div className="mt-2 flex items-center gap-2">
-                          <span className="mr-auto truncate text-[11px] text-subtle @max-sm:hidden">
+                          <span className="mr-auto truncate text-xs text-subtle @max-sm:hidden">
                             Ctrl/⌘ ↵ to save
                           </span>
                           <Button size="sm" variant="ghost" className="h-8" onClick={cancelNote}>

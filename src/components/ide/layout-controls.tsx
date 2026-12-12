@@ -112,7 +112,7 @@ export function LayoutMenu() {
           sideOffset={6}
           className="z-50 w-60 rounded-lg border border-border bg-elevated p-1 shadow-[var(--shadow-float)]"
         >
-          <Menu.Label className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle">
+          <Menu.Label className="px-2 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-subtle">
             Preview
           </Menu.Label>
           <Menu.RadioGroup
@@ -133,7 +133,7 @@ export function LayoutMenu() {
             ))}
           </Menu.RadioGroup>
           <Menu.Separator className="my-1 h-px bg-border" />
-          <Menu.Label className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle">
+          <Menu.Label className="px-2 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-subtle">
             Sidebars
           </Menu.Label>
           <Menu.RadioGroup value={swap ? "swap" : "default"} onValueChange={(value) => setSwap(value === "swap")}>
@@ -157,7 +157,7 @@ export function LayoutMenu() {
             <RotateCcw className="size-4 text-subtle" strokeWidth={1.6} />
             Reset layout
           </Menu.Item>
-          <p className="px-2 pb-1.5 pt-1 text-[11px] leading-snug text-subtle">
+          <p className="px-2 pb-1.5 pt-1 text-xs leading-snug text-subtle">
             Drag the lines between panels to resize. Sizes are remembered in this browser.
           </p>
         </Menu.Content>

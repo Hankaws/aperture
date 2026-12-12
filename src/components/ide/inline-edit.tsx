@@ -49,7 +49,7 @@ export function InlineEdit() {
         <div className="mb-2 flex items-center gap-2 px-1">
           <Sparkles className="size-3.5 text-accent" />
           <p className="text-[13px] font-medium">Inline edit</p>
-          <span className="truncate text-[11px] text-subtle">
+          <span className="truncate text-xs text-subtle">
             {selection ? `${selection.path}:${selection.fromLine}` : "current line"}
           </span>
         </div>
@@ -81,12 +81,12 @@ export function InlineEdit() {
               }}
             />
             {replay && (
-              <p className="mt-1.5 px-1 text-[11px] text-subtle">
+              <p className="mt-1.5 px-1 text-xs text-subtle">
                 Recorded fixes only: select a line one of the demo&apos;s bugs is on, such as the return in listTasks, and ask to fix it.
               </p>
             )}
             <div className="mt-2 flex items-center justify-end gap-2">
-              <p className="mr-auto truncate text-[11px] text-subtle">{quote.label}</p>
+              <p className="mr-auto truncate text-xs text-subtle">{quote.label}</p>
               <Button variant="ghost" size="sm" onClick={() => setInlineOpen(false)}>
                 Cancel
               </Button>

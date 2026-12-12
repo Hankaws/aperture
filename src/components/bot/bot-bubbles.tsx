@@ -363,14 +363,14 @@ function Bubble({
         {unread ? (
           <span
             aria-hidden
-            className="bubble-pop absolute -top-0.5 -left-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-semibold text-white ring-2 ring-bg"
+            className="bubble-pop absolute -top-0.5 -left-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-xs font-semibold text-white ring-2 ring-bg"
           >
             {unread > 9 ? "9+" : unread}
           </span>
         ) : badge ? (
           <span
             aria-hidden
-            className="absolute -top-0.5 -left-0.5 grid size-5 place-items-center rounded-full bg-accent text-[11px] font-semibold text-bg ring-2 ring-bg"
+            className="absolute -top-0.5 -left-0.5 grid size-5 place-items-center rounded-full bg-accent text-xs font-semibold text-bg ring-2 ring-bg"
           >
             {badge}
           </span>
@@ -409,7 +409,7 @@ function BubbleBot({
       <MascotAvatar mascot={bot.mascot} size={30} label="" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{bot.name}</span>
-        <span className="block truncate font-mono text-[11px] text-subtle">{bot.repo}</span>
+        <span className="block truncate font-mono text-xs text-subtle">{bot.repo}</span>
       </span>
     </>
   );

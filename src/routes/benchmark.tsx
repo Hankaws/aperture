@@ -53,7 +53,7 @@ function CheckStates({ item }: { item: CaseResult }) {
           <li
             key={id}
             title={`${CHECK_LABEL[id]}: ${STATE_WORD[state] ?? state}`}
-            className={cn("rounded border px-1.5 py-px text-[11px]", STATE_CLASS[state] ?? "border-border text-subtle")}
+            className={cn("rounded border px-1.5 py-px text-xs", STATE_CLASS[state] ?? "border-border text-subtle")}
           >
             {CHECK_LABEL[id]}
             <span className="sr-only">: {STATE_WORD[state] ?? state}</span>
@@ -298,7 +298,7 @@ function BenchmarkPage() {
               <div className="mt-2">
                 <CheckStates item={item} />
               </div>
-              {item.detail && <p className="mt-1.5 font-mono text-[11px] break-words text-muted">{item.detail}</p>}
+              {item.detail && <p className="mt-1.5 font-mono text-xs break-words text-muted">{item.detail}</p>}
             </li>
           ))}
         </ul>

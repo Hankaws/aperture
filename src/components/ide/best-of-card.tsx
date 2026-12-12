@@ -35,7 +35,7 @@ export function BestOfCard({
       data-best-of={first.group?.id}
       aria-label={`Best of ${first.group?.of ?? group.length}: ${first.instruction}`}
     >
-      <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-accent uppercase">
+      <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-accent uppercase">
         <Trophy className="size-3" aria-hidden />
         Best of {first.group?.of ?? group.length}
       </p>
@@ -65,14 +65,14 @@ export function BestOfCard({
                   <Button
                     size="sm"
                     variant={a.rank === 1 ? "default" : "outline"}
-                    className="h-6 px-2 text-[11px]"
+                    className="h-6 px-2 text-xs"
                     onClick={() => openRun(a.run)}
                   >
                     {a.rank === 1 ? "Open the best" : "Open"}
                   </Button>
                 )}
               </div>
-              <p className="mt-0.5 text-[11px] text-muted">{a.reason}</p>
+              <p className="mt-0.5 text-xs text-muted">{a.reason}</p>
               {a.run.checks && a.run.checks.length > 0 && (
                 <div className="mt-1">
                   <CheckDots rows={a.run.checks.filter((row) => row.status !== "skip")} />
@@ -91,10 +91,7 @@ export function BestOfCard({
               <span className="min-w-0">
                 <span className="block text-xs text-fg">{label(run)}</span>
                 <span
-                  className={cn(
-                    "block truncate text-[11px] text-muted",
-                    isLive(run) && "shimmer-text",
-                  )}
+                  className={cn("block truncate text-xs text-muted", isLive(run) && "shimmer-text")}
                 >
                   {isLive(run)
                     ? run.status
@@ -107,7 +104,7 @@ export function BestOfCard({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 px-2 text-[11px]"
+                  className="h-6 px-2 text-xs"
                   onClick={() => stopBackgroundRun(run.id)}
                 >
                   <Square className="size-3 fill-current" />
@@ -124,7 +121,7 @@ export function BestOfCard({
             <Button
               size="sm"
               variant="outline"
-              className="h-6 px-2 text-[11px]"
+              className="h-6 px-2 text-xs"
               onClick={() => onCompare([changed[0]!.run.id, changed[1]!.run.id])}
             >
               <Columns2 className="size-3" />
@@ -134,7 +131,7 @@ export function BestOfCard({
           <Button
             size="sm"
             variant="ghost"
-            className="h-6 px-2 text-[11px]"
+            className="h-6 px-2 text-xs"
             onClick={() => {
               const why = rerunGroup(first.group!.id);
               if (why) toast.error(why);
@@ -145,7 +142,7 @@ export function BestOfCard({
           <Button
             size="sm"
             variant="ghost"
-            className="h-6 px-2 text-[11px]"
+            className="h-6 px-2 text-xs"
             onClick={() => discardGroup(first.group!.id)}
           >
             Discard all

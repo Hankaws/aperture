@@ -75,7 +75,7 @@ export function McpServersCard() {
             <li key={server.id} className="flex items-center justify-between gap-2 px-2 py-2 text-[13px]">
               <span className="min-w-0">
                 <span className="font-medium">{server.name}</span>
-                <span className="mt-0.5 block truncate font-mono text-[11px] text-muted">{server.url}</span>
+                <span className="mt-0.5 block truncate font-mono text-xs text-muted">{server.url}</span>
               </span>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove(server.id)}>
                 Remove

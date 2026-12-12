@@ -128,7 +128,7 @@ const theme = EditorView.theme(
       color: ED.fg,
       borderRadius: "6px",
     },
-    ".cm-panel.cm-search label": { fontSize: "11px", color: ED.muted },
+    ".cm-panel.cm-search label": { fontSize: "12px", color: ED.muted },
   },
   { dark: true },
 );

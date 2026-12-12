@@ -379,7 +379,7 @@ export function SummonButton({ className }: { className?: string }) {
         </span>
       )}
       <span className="hidden max-w-28 truncate lg:inline">Ask {name}</span>{" "}
-      <kbd className="hidden font-mono text-[10px] text-subtle lg:inline">{key}</kbd>
+      <kbd className="hidden font-mono text-xs text-subtle lg:inline">{key}</kbd>
     </button>
   );
 }

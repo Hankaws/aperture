@@ -94,7 +94,7 @@ function TitleBar({ talk }: { talk: boolean }) {
         {status && (
           <span
             className={cn(
-              "hidden shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] md:inline-flex",
+              "hidden shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs md:inline-flex",
               running ? "bg-accent/10 text-accent" : "bg-ok/10 text-ok",
             )}
           >
@@ -116,7 +116,7 @@ function TitleBar({ talk }: { talk: boolean }) {
       >
         <Search className="size-3.5 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">Search {face.label ?? "files"}</span>
-        <kbd className="shrink-0 font-mono text-[10px] text-subtle">{modKey}P</kbd>
+        <kbd className="shrink-0 font-mono text-xs text-subtle">{modKey}P</kbd>
       </button>
       <div className="flex items-center justify-end gap-1">
         <SummonButton />

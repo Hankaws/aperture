@@ -61,7 +61,7 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
       className="fixed z-50 w-[22rem] rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-float)]"
       style={style}
     >
-      <p className="px-2 pt-1 pb-1.5 text-[11px] text-subtle">
+      <p className="px-2 pt-1 pb-1.5 text-xs text-subtle">
         {busy ? "Working it out…" : "Refactor · Enter to apply, Esc to close"}
       </p>
       <ul

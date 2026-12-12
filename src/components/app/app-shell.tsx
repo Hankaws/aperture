@@ -394,7 +394,7 @@ function Sidebar({
                 </span>
                 {!folded && label}
                 {!folded && to === "/bot" && pulse && pulse.needs > 0 && (
-                  <span className="ml-auto rounded-full bg-warn/15 px-1.5 text-[11px] font-medium text-warn tabular-nums">
+                  <span className="ml-auto rounded-full bg-warn/15 px-1.5 text-xs font-medium text-warn tabular-nums">
                     {pulse.needs}
                   </span>
                 )}
@@ -629,7 +629,7 @@ function NeedLink({ row }: { row: NeedRow }) {
           href={row.github}
           target="_blank"
           rel="noreferrer"
-          className="mt-0.5 block truncate text-[11px] text-subtle hover:text-fg"
+          className="mt-0.5 block truncate text-xs text-subtle hover:text-fg"
         >
           On GitHub
         </a>

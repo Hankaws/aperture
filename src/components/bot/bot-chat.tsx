@@ -840,7 +840,7 @@ function RefLink({ thread, repo }: { thread: Thread; repo: string }) {
           Open {thread.isPull ? "pull request" : "issue"} #{thread.number}
         </span>
         <span className="mt-1 block text-sm font-medium text-fg">{thread.title}</span>
-        <span className="mt-0.5 block font-mono text-[11px] text-subtle">{repo}</span>
+        <span className="mt-0.5 block font-mono text-xs text-subtle">{repo}</span>
       </span>
     </span>
   );

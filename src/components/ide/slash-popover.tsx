@@ -40,9 +40,9 @@ export function SlashPopover({
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-1.5">
                   <span className="font-mono text-[13px] text-fg">/{item.name}</span>
-                  {item.skill && <span className="text-[10px] tracking-wide text-subtle uppercase">skill</span>}
+                  {item.skill && <span className="text-xs tracking-wide text-subtle uppercase">skill</span>}
                 </span>
-                <span className="block text-[11px] leading-snug text-subtle">{item.description}</span>
+                <span className="block text-xs leading-snug text-subtle">{item.description}</span>
               </span>
             </button>
           </li>

@@ -132,7 +132,7 @@ export function CommandPalette() {
             <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches</Command.Empty>
           ) : null}
           {symbolQuery !== null ? (
-            <Command.Group heading="Symbols" className="px-1 pb-2 text-[11px] text-subtle">
+            <Command.Group heading="Symbols" className="px-1 pb-2 text-xs text-subtle">
               {!symbolQuery && (
                 <p className="px-2 py-3 text-sm text-muted">
                   Type a name: a function, class, type or constant anywhere in the project.
@@ -165,7 +165,7 @@ export function CommandPalette() {
                         {hit.container ? ` in ${hit.container}` : ""}
                       </span>
                     </span>
-                    <span className="ml-auto shrink-0 font-mono text-[11px] text-subtle">
+                    <span className="ml-auto shrink-0 font-mono text-xs text-subtle">
                       {hit.path}:{hit.line}
                     </span>
                   </Command.Item>
@@ -174,7 +174,7 @@ export function CommandPalette() {
           ) : (
           <>
           {goto && gotoPath && (
-            <Command.Group heading="Go to" className="px-1 pb-2 text-[11px] text-subtle">
+            <Command.Group heading="Go to" className="px-1 pb-2 text-xs text-subtle">
               <Command.Item
                 value={`goto:${gotoPath}:${goto.line}`}
                 onSelect={() => {
@@ -193,7 +193,7 @@ export function CommandPalette() {
             </Command.Group>
           )}
           {paths.length > 0 && (
-          <Command.Group heading="Files" className="px-1 pb-2 text-[11px] text-subtle">
+          <Command.Group heading="Files" className="px-1 pb-2 text-xs text-subtle">
             {paths.slice(0, 12).map((path) => (
               <Command.Item
                 key={path}
@@ -211,7 +211,7 @@ export function CommandPalette() {
             ))}
           </Command.Group>
           )}
-          <Command.Group heading="Workspace" className="px-1 text-[11px] text-subtle">
+          <Command.Group heading="Workspace" className="px-1 text-xs text-subtle">
             <Command.Item
               onSelect={() => {
                 setQuery("#");
@@ -463,7 +463,7 @@ export function CommandPalette() {
               Reset harbor-api demo
             </Command.Item>
           </Command.Group>
-          <Command.Group heading="Layout" className="px-1 text-[11px] text-subtle">
+          <Command.Group heading="Layout" className="px-1 text-xs text-subtle">
             {(
               [
                 ["right", PanelRight, "Preview beside the code"],

@@ -113,7 +113,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
         >
           {run.status}
         </p>
-        <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-subtle">
+        <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-subtle">
           <span>{run.agent}</span>
           <span>{ago(run.startedAt)}</span>
           {run.plan.total > 0 && (
@@ -135,7 +135,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
           )}
         </p>
         {run.stage === "review" && (
-          <p className="mt-1.5 text-[11px]">
+          <p className="mt-1.5 text-xs">
             <CheckChip state={checks} />
           </p>
         )}
@@ -157,7 +157,7 @@ function JobCard({ job }: { job: JobRecord }) {
       >
         {jobStatus(job)}
       </p>
-      <p className="mt-2 text-[11px] text-subtle">
+      <p className="mt-2 text-xs text-subtle">
         {job.agentName ?? "Aperture"} · background · {ago(Date.parse(job.createdAt))}
       </p>
     </>
@@ -184,7 +184,7 @@ function DiffBlock({ file }: { file: RunFile | null }) {
   if (file.edit.trimmed) return <p className="px-3 py-2 text-xs text-subtle">Diff not kept after reload.</p>;
   const rows = diffRows(file.edit.oldText, file.edit.newText);
   return (
-    <pre className="aperture-scroll max-h-72 overflow-auto px-0 py-1 font-mono text-[11px] leading-relaxed">
+    <pre className="aperture-scroll max-h-72 overflow-auto px-0 py-1 font-mono text-xs leading-relaxed">
       {rows.map((row, i) =>
         row.type === "gap" ? (
           <div key={i} className="px-3 text-subtle">
@@ -281,11 +281,11 @@ function Compare({
             </p>
             <div className="grid divide-border md:grid-cols-2 md:divide-x max-md:divide-y">
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-[11px] text-subtle md:hidden">{left.title}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{left.title}</p>
                 <DiffBlock file={row.left} />
               </div>
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-[11px] text-subtle md:hidden">{right.title}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{right.title}</p>
                 <DiffBlock file={row.right} />
               </div>
             </div>
@@ -358,11 +358,11 @@ function AttemptCompare({
             </p>
             <div className="grid divide-border md:grid-cols-2 md:divide-x max-md:divide-y">
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-[11px] text-subtle md:hidden">{name(left.run.group?.index)}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{name(left.run.group?.index)}</p>
                 <DiffBlock file={row.left} />
               </div>
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-[11px] text-subtle md:hidden">{name(right.run.group?.index)}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{name(right.run.group?.index)}</p>
                 <DiffBlock file={row.right} />
               </div>
             </div>

@@ -27,7 +27,7 @@ export function CrewBar({ account }: { account: AccountSnapshot | null | undefin
             title={seat.hint}
             onClick={() => toggleCrew(seat.id)}
             className={cn(
-              "h-6 shrink-0 rounded-md border px-1.5 text-[11px]",
+              "h-6 shrink-0 rounded-md border px-1.5 text-xs",
               on && seat.ready ? "border-accent/40 bg-elevated text-fg" : "border-border text-subtle",
               !seat.ready && "cursor-not-allowed opacity-40",
             )}
@@ -84,7 +84,7 @@ export function WorkerConfirm({
         <p className="text-xs font-medium text-fg">Workers</p>
         <button
           type="button"
-          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-subtle hover:bg-elevated hover:text-fg disabled:opacity-40"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle hover:bg-elevated hover:text-fg disabled:opacity-40"
           disabled={disabled || workers.length >= 3}
           onClick={() => setWorkers((w) => addWorker(w, seats, files, plan))}
         >
@@ -92,23 +92,23 @@ export function WorkerConfirm({
           Add
         </button>
       </div>
-      <p className="mt-0.5 text-[11px] text-muted">
+      <p className="mt-0.5 text-xs text-muted">
         Suggested from the plan. Toggle Build / Review. Nothing runs until you confirm.
       </p>
       {workers.length === 0 ? (
-        <p className="mt-2 text-[11px] text-subtle">One builder, or add a worker to split files across the crew.</p>
+        <p className="mt-2 text-xs text-subtle">One builder, or add a worker to split files across the crew.</p>
       ) : (
         <ul className="mt-2 space-y-1">
           {workers.map((worker, i) => (
             <li key={`${worker.label}-${i}`} className="flex items-center gap-1">
               <button
                 type="button"
-                className="h-6 shrink-0 rounded-md border border-border px-1.5 text-[10px] font-medium uppercase tracking-wide text-subtle hover:text-fg"
+                className="h-6 shrink-0 rounded-md border border-border px-1.5 text-xs font-medium uppercase tracking-wide text-subtle hover:text-fg"
                 onClick={() => setWorkers((w) => toggleWorkerRole(w, i, seats))}
               >
                 {worker.role === "review" ? "Review" : "Build"}
               </button>
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted">{worker.label}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{worker.label}</span>
               <button
                 type="button"
                 className="grid size-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"

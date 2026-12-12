@@ -369,11 +369,11 @@ function AttemptPane({
 }) {
   return (
     <div className="min-w-0 rounded-md border border-border bg-bg p-2">
-      <p className="text-[11px] font-medium text-fg">{title}</p>
+      <p className="text-xs font-medium text-fg">{title}</p>
       {rows.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {rows.map((row) => (
-            <li key={row.id} className="truncate text-[11px] text-danger" title={row.detail}>
+            <li key={row.id} className="truncate text-xs text-danger" title={row.detail}>
               {row.label}: {row.detail}
             </li>
           ))}
@@ -383,7 +383,7 @@ function AttemptPane({
         const diff = attemptDiff(edit.oldText, edit.newText);
         if (diff.lines.length === 0) return null;
         return (
-          <pre key={edit.path} className="mt-1.5 overflow-auto font-mono text-[10px] leading-relaxed">
+          <pre key={edit.path} className="mt-1.5 overflow-auto font-mono text-xs leading-relaxed">
             <span className="text-subtle">{edit.path}</span>
             {"\n"}
             {diff.lines.map((line, index) => (
@@ -576,7 +576,7 @@ export function CheckResults({
           <div
             role="note"
             data-repeat-mistake={repeat.key}
-            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-2 py-1.5 text-[11px]"
+            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-2 py-1.5 text-xs"
           >
             <span className="min-w-0 flex-1 text-muted">
               <span className="text-fg">This keeps happening:</span> {repeat.label.replace(/\.$/, "")}, in {repeat.times} changes this
@@ -599,7 +599,7 @@ export function CheckResults({
             </button>
           </div>
         )}
-        <div className="mt-0.5 flex items-center gap-2 px-1 text-[11px] text-subtle">
+        <div className="mt-0.5 flex items-center gap-2 px-1 text-xs text-subtle">
           {quiet > 0 && (
             <button
               type="button"
@@ -624,7 +624,7 @@ export function CheckResults({
             </button>
           )}
           <span
-            className="ml-auto font-mono text-[10px]"
+            className="ml-auto font-mono text-xs"
             title="Verification id. Apply recomputes this and waits if the files moved."
           >
             {liveId.slice(0, 8)}
@@ -643,7 +643,7 @@ export function CheckResults({
       {shownOutput && (
         <pre
           aria-label={openOutput === "tests" ? "Test output" : `Output of ${rows.find((row) => row.id === openOutput)?.label ?? "the hook"}`}
-          className="mt-1.5 max-h-40 overflow-auto rounded-md border border-border bg-bg p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted"
+          className="mt-1.5 max-h-40 overflow-auto rounded-md border border-border bg-bg p-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted"
         >
           {shownOutput.split("\n").slice(-60).join("\n")}
         </pre>

@@ -43,7 +43,7 @@ export class PanelBoundary extends Component<Props, State> {
         <p className="max-w-xs text-xs break-words text-muted">{message}</p>
         {place.length > 0 && (
           <ul
-            className="max-w-xs font-mono text-[11px] break-all text-subtle"
+            className="max-w-xs font-mono text-xs break-all text-subtle"
             aria-label="Where it happened"
           >
             {place.map((line) => (

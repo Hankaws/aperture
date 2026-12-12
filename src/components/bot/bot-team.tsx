@@ -383,7 +383,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
                           />
                         )}
                       </span>
-                      <span className="max-w-[45%] shrink-0 truncate font-mono text-[11px] text-subtle">
+                      <span className="max-w-[45%] shrink-0 truncate font-mono text-xs text-subtle">
                         {bot.repo.split("/")[1]}
                       </span>
                     </span>

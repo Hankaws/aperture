@@ -79,6 +79,9 @@ export function report(results) {
     lines.push(`✗ ${r.page} · ${r.theme} · ${r.size}`);
     for (const finding of r.findings) lines.push(`    ${finding}`);
   }
+  // Said, not failed: what the audit could not do as meant (a covered demo button).
+  for (const r of results.filter((x) => x.note))
+    lines.push(`– note: ${r.page} · ${r.theme} · ${r.size}: ${r.note}`);
   const checked = results.length - skipped.length;
   if (skipped.length)
     lines.push(

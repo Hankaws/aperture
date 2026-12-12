@@ -7,6 +7,14 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The team bots' chats match your own bot's chat.** On the Bot page, an answer that fails is a plain notice with Open Settings and Try again as buttons instead of a red bubble, and the conversation fades under the message box ([#403](https://github.com/Hankaws/aperture/pull/403)).
+
+### Fixed
+
+- **The accessibility audit runs in CI, and found one thing.** A new check runs `npm run audit:a11y` against the production build on every pull request. Run that way, it found that with no model set up, the editor's "add your key" line linked to Settings by colour alone; the link is underlined now ([#403](https://github.com/Hankaws/aperture/pull/403)).
+
 ## 0.50.5 - 2026-12-12
 
 ### Changed

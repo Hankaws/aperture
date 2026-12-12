@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
-import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
   CircleDot,
@@ -68,6 +67,7 @@ import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
 import { useVoice } from "./use-voice";
 import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
+import { ChatError } from "./chat-error";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import { EditMessage, VersionSwitch } from "./chat-edit";
 import { ChatExportMenu } from "./chat-export-menu";
@@ -570,28 +570,18 @@ export function BotChat({
                 <MascotAvatar mascot={bot.mascot} size={28} className="mt-0.5" />
                 <div className="min-w-0 flex-1 space-y-3">
                   {entry.error ? (
-                    <div className="space-y-2">
-                      <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                        {entry.text}{" "}
-                        {/key|endpoint|Settings/i.test(entry.text) && (
-                          <Link to="/settings" search={{ tab: "models" }} className="underline">
-                            Open Settings
-                          </Link>
-                        )}
-                      </p>
-                      {askedBefore(entries, at) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const again = askedBefore(entries, at);
-                            if (again) void send(again);
-                          }}
-                          className="text-xs font-medium text-accent hover:underline"
-                        >
-                          Try again
-                        </button>
-                      )}
-                    </div>
+                    <ChatError
+                      text={entry.text}
+                      busy={busy}
+                      onRetry={
+                        askedBefore(entries, at)
+                          ? () => {
+                              const again = askedBefore(entries, at);
+                              if (again) void send(again);
+                            }
+                          : undefined
+                      }
+                    />
                   ) : (
                     <Reply
                       text={entry.text}
@@ -665,8 +655,9 @@ export function BotChat({
         </div>
       </div>
 
+      {/* The conversation fades under the box, as in your own bot's chat; no rule across the page. */}
       <form
-        className="border-t border-border px-3 py-3"
+        className="relative px-3 pt-1 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg before:to-transparent"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);

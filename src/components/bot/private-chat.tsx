@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  AlertCircle,
   ArrowRight,
   ArrowUp,
   Brain,
@@ -56,6 +55,7 @@ import {
   type ComposerStatus,
   type HandoffView,
 } from "@/lib/bot/composer-status";
+import { ChatError } from "./chat-error";
 import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import {
@@ -734,15 +734,19 @@ export function PrivateChat({
                 <Face bot={bot} size="sm" className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   {entry.error ? (
-                    <div className="space-y-2" data-chat-error>
-                      {/* Said plainly, with what to do next as buttons, as the chat apps do. */}
-                      <div className="flex items-start gap-2 rounded-xl border border-border bg-elevated/40 px-3 py-2.5 text-sm">
-                        <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-                        <p className="min-w-0 flex-1 text-pretty">
-                          <span className="sr-only">Not answered: </span>
-                          {entry.text}
-                        </p>
-                      </div>
+                    <ChatError
+                      text={entry.text}
+                      busy={busy}
+                      onNavigate={onNavigate}
+                      onRetry={
+                        askedBefore(entries, at)
+                          ? () => {
+                              const again = askedBefore(entries, at);
+                              if (again) void send(again);
+                            }
+                          : undefined
+                      }
+                    >
                       {entry.versions && (
                         <VersionSwitch
                           versions={entry.versions}
@@ -751,35 +755,7 @@ export function PrivateChat({
                           onShow={(index) => showOther(at, index)}
                         />
                       )}
-                      {(/key|endpoint|Settings/i.test(entry.text) || askedBefore(entries, at)) && (
-                        <div className="flex flex-wrap gap-2">
-                          {/key|endpoint|Settings/i.test(entry.text) && (
-                            <Link
-                              to="/settings"
-                              search={{ tab: "models" }}
-                              onClick={onNavigate}
-                              className={buttonVariants({ variant: "default", size: "sm" })}
-                            >
-                              Open Settings
-                            </Link>
-                          )}
-                          {askedBefore(entries, at) && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => {
-                                const again = askedBefore(entries, at);
-                                if (again) void send(again);
-                              }}
-                            >
-                              Try again
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    </ChatError>
                   ) : (
                     <div className="space-y-2.5">
                       {entry.looked && entry.looked.length > 0 && (

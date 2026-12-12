@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **`npm run release:publish` builds to be safe when GitHub's file list is cut short.** GitHub lists at most 300 changed files between two commits. When an action was last built further back than that, "none of the files it bundles changed" could come from part of the change, and a needed rebuild could be skipped. The plan now builds such an action and says why ([#398](https://github.com/Hankaws/aperture/pull/398)).
+
 ## 0.50.3 - 2026-12-12
 
 ### Added

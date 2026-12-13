@@ -7,23 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.7 - 2026-12-13
+
 ### Changed
 
-- **More in the chat box's + menu.**
-  - **Quote the selected text**, in your bot's chat and the team bots' chats. Your bot's chat now also takes ⌘/Ctrl+L, as the team chats did.
-  - **Paste a screenshot**, which takes a picture from the clipboard.
-  - **Start a new chat**, in your bot's chat.
-  - In the editor, the open file's problems are now a chip of their own, so you can send the file without them.
-  - The menu stays over the conversation on a short screen ([#406](https://github.com/Hankaws/aperture/pull/406)).
+- **More in the chat box's + menu.** It can now quote the selected text, in your bot's chat and the team bots' chats; your bot's chat also takes ⌘/Ctrl+L now, as the team chats did. It can paste a screenshot from the clipboard, and start a new chat in your bot's chat. In the editor, the open file's problems are a chip of their own, so you can send the file without them. On a short screen the menu stays over the conversation ([#406](https://github.com/Hankaws/aperture/pull/406)).
 
 ### Fixed
 
-- **The accessibility audit opens the menus, and found five things.** `npm run audit:a11y` now opens the site search, the Pages menu, the chat's + menu, the account menu and Composer's mode and + menus. It checks what is inside each one, and that each opens on screen, closes on Escape and gives focus back to its button. What it found, now fixed:
-  - Composer's menus ran off the right edge and, on a short screen, under the panel's header. They now stay inside the panel and scroll.
-  - The account menu stayed open on Escape and on a click elsewhere.
-  - The Pages menu left focus nowhere after Escape.
-  - The site search's results had no name and held links that Tab could reach. They are now plain options that act on a click or Enter.
-  - The crew and quick actions sat inside Composer's + menu as if they were menu items ([#406](https://github.com/Hankaws/aperture/pull/406)).
+- **The accessibility audit opens the menus, and found five things.** `npm run audit:a11y` now opens the site search, the Pages menu, the chat's + menu, the account menu and Composer's mode and + menus. It checks what is inside each one, and that each opens on screen, closes on Escape and gives focus back to its button. It found that Composer's menus ran off the right edge and, on a short screen, under the panel's header; they now stay inside the panel and scroll. The account menu stayed open on Escape and on a click elsewhere, and the Pages menu left focus nowhere after Escape. The site search's results had no name and held links that Tab could reach; they are now plain options that act on a click or Enter. And the crew and quick actions sat inside Composer's + menu as if they were menu items ([#406](https://github.com/Hankaws/aperture/pull/406)).
 - **The team bots' chats are in the accessibility audit, and their errors read as sentences.** The audit now covers the Bots page and a team bot's chat with its + menu. Since a real team bot needs GitHub, a test site serves the real chat with a made-up bot; a deployed site never serves it. Trying it found that a request the server turned down showed its raw input check as JSON. It now says so in one plain line ([#406](https://github.com/Hankaws/aperture/pull/406)).
 
 ## 0.50.6 - 2026-12-12

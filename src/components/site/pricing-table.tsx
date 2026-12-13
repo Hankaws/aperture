@@ -229,7 +229,7 @@ function PlanButton({
         // A forced handler still reaches the server so smoke tests can prove
         // paid plans are refused while checkout is closed.
         onClick={() => {
-          toast.message("You're on the list. We'll email when Pro and Team open.");
+          toast.message("You're on the list. We'll reach out when Pro and Team open.");
           onActivate();
         }}
       >

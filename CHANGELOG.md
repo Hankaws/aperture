@@ -16,6 +16,7 @@ release notes are every line from there down to the previous version.
 - **Activity and console quieter.** Activity feed and bot console status tones, plus the remaining design pane state, use elevated surfaces.
 - **Bot avatar quieter.** The bot avatar uses an elevated surface and neutral ring.
 - **Open project dialog.** Uses an elevated surface for consistency.
+- **More dialogs elevated.** Open project, agent board, and PR checks dialogs use elevated surfaces.
 - **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
 - **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
 - **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.

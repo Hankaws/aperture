@@ -274,7 +274,7 @@ function ReplaceDialog({
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4 outline-none"
       >
         <h2 id={title} className="text-base font-medium">
           {link ? "Open this repository?" : "Replace this project?"}
@@ -366,7 +366,7 @@ function GithubDialog({
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4 outline-none"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

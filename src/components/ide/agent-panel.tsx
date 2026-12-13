@@ -1177,6 +1177,9 @@ function EmptyComposer({
           {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
           to add a file, or click part of the Preview.
         </p>
+        <p className="mt-2 text-xs text-subtle">
+          A test that was already failing before the edit is marked as such, not blamed on the change.
+        </p>
       </div>
       <ul className="space-y-1">
         {shown.slice(0, 3).map((s) => (

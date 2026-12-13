@@ -120,17 +120,31 @@ export function ComposerMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<CSSProperties>({});
-  // Kept over the conversation: no higher than its top (under the chat's header), scrolling past that.
+  // Kept over the conversation, under the chat's header: above the button when it fits there, else
+  // below it when there is more room below (the box in the middle of an empty chat), else as tall
+  // as the room above allows, scrolling.
   useLayoutEffect(() => {
     const el = menu.current;
-    if (!open || !el) return setFit({});
-    const area = root.current
-      ?.closest("form")
-      ?.parentElement?.querySelector("[data-chat-scroll]")
-      ?.getBoundingClientRect();
-    const top = Math.max(area?.top ?? 0, 8);
-    const at = el.getBoundingClientRect();
-    if (at.top < top) setFit({ maxHeight: Math.max(120, at.bottom - top - 4), overflowY: "auto" });
+    const button = trigger.current;
+    if (!open || !el || !button) return setFit({});
+    const chat =
+      root.current?.closest("[data-chat-scroll]") ??
+      root.current?.closest("form")?.parentElement?.querySelector("[data-chat-scroll]");
+    const top = Math.max(chat?.getBoundingClientRect().top ?? 0, 8);
+    const at = button.getBoundingClientRect();
+    const height = el.scrollHeight;
+    const above = at.top - 8 - top;
+    const below = window.innerHeight - at.bottom - 16;
+    if (height <= above) return setFit({});
+    if (below > above)
+      return setFit({
+        top: "100%",
+        bottom: "auto",
+        marginTop: 8,
+        maxHeight: below,
+        overflowY: "auto",
+      });
+    setFit({ maxHeight: Math.max(above, 80), overflowY: "auto" });
   }, [open]);
   const picker = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);

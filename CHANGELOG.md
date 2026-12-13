@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
+- **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.
 - **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
 - **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
 - **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.

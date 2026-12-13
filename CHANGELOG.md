@@ -12,6 +12,7 @@ release notes are every line from there down to the previous version.
 - **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring.
 - **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style.
 - **Broader design consistency.** Agent board cards use elevated surfaces with quieter hover. Check rows have clearer spacing. Hero input focus is subtler.
+- **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment.
 
 ## 0.50.7 - 2026-12-13
 

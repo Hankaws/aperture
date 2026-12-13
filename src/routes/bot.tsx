@@ -14,6 +14,7 @@ import { AgentScorecard } from "@/components/bot/agent-scorecard";
 import { BotAvatar } from "@/components/bot/bot-avatar";
 import { BotTeam, TeamPreview } from "@/components/bot/bot-team";
 import { MyBotCard } from "@/components/bot/my-bot-card";
+import { TryTeamBot } from "@/components/bot/try-team-bot";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -170,6 +171,7 @@ function BotPage() {
               <SetUpSteps>
                 <GithubAccountCard onAccount={setGithub} />
               </SetUpSteps>
+              <TryTeamBot />
               <MyBotCard />
             </div>
           ) : (

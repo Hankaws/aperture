@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.6 - 2026-12-12
+
 ### Changed
 
 - **The team bots' chats match your own bot's chat.** On the Bot page, an answer that fails is a plain notice with Open Settings and Try again as buttons instead of a red bubble, and the conversation fades under the message box ([#403](https://github.com/Hankaws/aperture/pull/403)).

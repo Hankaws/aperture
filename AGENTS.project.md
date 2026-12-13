@@ -157,6 +157,10 @@ generated files in it helped nobody. `npm run build` is `vite build` **plus**
 `copy-pglite-assets` **plus** `db:migrate`; running `vite build` alone produces
 an output tree with the pglite wasm assets missing.
 
+`scripts/check-tracked-files.test.mjs` (part of `npm test`) fails when git tracks
+`.vercel/`, any `node_modules`, or a symlink to an absolute path, and when
+`.gitignore` stops ignoring `node_modules` as a symlink.
+
 Grok App Builder's own publish used to deploy the committed `.vercel/output`.
 It no longer can. If an export from Grok puts build output back, remove it
 again rather than route around the ignore rule.

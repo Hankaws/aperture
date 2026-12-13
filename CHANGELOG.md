@@ -10,7 +10,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
-- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo.
+- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
 - **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.
 - **First-run guide.** Uses an elevated surface instead of an accent tint.
 - **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.

@@ -948,7 +948,7 @@ function ProposalCard({
     <div
       className={cn(
         "rounded-xl border p-4",
-        stale ? "border-border bg-elevated/40" : "border-accent/30 bg-accent/5",
+        stale ? "border-border bg-elevated/40" : "border-border bg-elevated",
       )}
     >
       <p

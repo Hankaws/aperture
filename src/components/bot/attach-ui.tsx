@@ -346,7 +346,7 @@ export function ToggleChips({ toggles }: { toggles: ComposerToggle[] }) {
         <li
           key={t.label}
           title={t.hint}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 py-1 pr-1 pl-2 text-xs text-fg"
+          className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-elevated py-1 pr-1 pl-2 text-xs text-fg"
         >
           <t.icon className="size-3.5 shrink-0 text-accent" aria-hidden />
           <span className="truncate">{t.chip}</span>

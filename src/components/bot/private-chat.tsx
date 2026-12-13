@@ -9,11 +9,14 @@ import {
   CircleX,
   Copy,
   Eye,
+  ListChecks,
   LoaderCircle,
   Lock,
   Pencil,
   RefreshCw,
+  SquarePen,
   Square,
+  TextQuote,
   Trash2,
   Wand2,
 } from "lucide-react";
@@ -60,6 +63,7 @@ import {
   ComposerMenu,
   SentAttachments,
   ToggleChips,
+  type ComposerAction,
   type ComposerToggle,
 } from "./attach-ui";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
@@ -89,6 +93,7 @@ import { useTour } from "./use-tour";
 import { MemoryOffer, MemoryPanel } from "./memory-ui";
 import { useMemory } from "./use-memory";
 import { useLocalBot } from "./use-my-bot";
+import { useQuote } from "./use-quote";
 import { useVoice } from "./use-voice";
 import { VoiceButton } from "./voice-button";
 import { EditMessage, VersionSwitch } from "./chat-edit";
@@ -127,6 +132,7 @@ export function PrivateChat({
   summoned = false,
   composer: following = IDLE_COMPOSER,
   title,
+  onNewChat,
 }: {
   className?: string;
   /** Before the header's name: the team view's back button, on a phone. */
@@ -159,6 +165,8 @@ export function PrivateChat({
   composer?: ComposerStatus;
   /** The chat's name as the list shows it (renamed or not), for an export. */
   title?: string;
+  /** Starts a new chat, from the + menu; left out where there is none to start. */
+  onNewChat?: () => void;
 }) {
   const known = useLocalBot();
   const bot = given === undefined ? known : given;
@@ -175,6 +183,7 @@ export function PrivateChat({
   const stopper = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   /** What was typed before the microphone was pressed: what is said goes after it. */
   const typedBefore = useRef("");
   /** Pictures and text files for the next message (`attachments.ts`). */
@@ -192,6 +201,8 @@ export function PrivateChat({
   const [memoryOpen, setMemoryOpen] = useState(false);
   /** In the editor: whether what it shows goes with the next message. */
   const [seeing, setSeeing] = useState(true);
+  /** In the editor, while it sees the file: whether the file's problems go too. */
+  const [problemsOn, setProblemsOn] = useState(true);
   /** The files it is reading before it answers; null when it is not. */
   const [reading, setReading] = useState<string[] | null>(null);
   /** Changes this visit handed to Composer, by the reply that did: followed until Apply. */
@@ -321,6 +332,12 @@ export function PrivateChat({
    * Asks for the answer to the conversation as it stands, and shows it as it is written. `replacing`
    * is an answer being written again: it is kept as a version of the new one, or put back if none comes.
    */
+  /** What the editor shows, for the next message: without its problems when they are switched off. */
+  const look = async (asked?: string[]) => {
+    const context = await editor!.context(asked).catch(() => null);
+    return context && !problemsOn ? { ...context, problems: [] } : context;
+  };
+
   async function ask(
     conversation: Entry[],
     attached: Attached = NOTHING_ATTACHED,
@@ -345,7 +362,7 @@ export function PrivateChat({
       }));
     let raw = "";
     // In the editor: what it shows now, with this message only.
-    let context = editor && seeing ? await editor.context().catch(() => null) : null;
+    let context = editor && seeing ? await look() : null;
     /** The files it asked to read for this answer, as the project names them. */
     const asked: string[] = [];
     let out: Awaited<ReturnType<typeof streamPrivateChat>>;
@@ -370,7 +387,7 @@ export function PrivateChat({
       asked.push(...fresh);
       setReading(fresh);
       setLive("");
-      const next = await editor!.context(asked).catch(() => null);
+      const next = await look(asked);
       if (!next) break;
       context = next;
     }
@@ -416,19 +433,54 @@ export function PrivateChat({
     requestAnimationFrame(() => box.current?.focus());
   }
 
-  /** In the editor: whether what it has open goes along, switched from the + menu, shown as a chip. */
+  /**
+   * In the editor: whether what it has open goes along, and its problems with it, switched from the
+   * + menu and shown as chips. The problems are the open file's, so they go only with it.
+   */
   const toggles: ComposerToggle[] = editor
     ? [
         {
           label: "Send the open file",
           chip: peek ? peekLine(peek) : "What the editor has open",
-          hint: "The open file, your selection and its problems go with each message.",
+          hint: "The open file and your selection go with each message.",
           icon: Eye,
           on: seeing,
           onChange: setSeeing,
         },
+        ...(seeing
+          ? [
+              {
+                label: "Send its problems",
+                chip: "Its problems",
+                hint: "The errors and warnings in the open file go with each message.",
+                icon: ListChecks,
+                on: problemsOn,
+                onChange: setProblemsOn,
+              },
+            ]
+          : []),
       ]
     : [];
+
+  // ⌘/Ctrl+L, or the + menu: the text selected in the thread, quoted in the box.
+  const quoting = useQuote({ thread, box, draft, setDraft });
+  /** What was selected as the + was pressed, for its menu. */
+  const [quotable, setQuotable] = useState<string | null>(null);
+  const menuActions: ComposerAction[] = [
+    ...(quotable
+      ? [
+          {
+            label: "Quote the selected text",
+            icon: TextQuote,
+            keys: "⌘/Ctrl+L",
+            onSelect: () => quoting.quote(quotable),
+          },
+        ]
+      : []),
+    ...(onNewChat && entries.length > 0
+      ? [{ label: "Start a new chat", icon: SquarePen, onSelect: onNewChat }]
+      : []),
+  ];
 
   const suggestions = (
     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -490,7 +542,13 @@ export function PrivateChat({
           <ToggleChips toggles={toggles} />
           <AttachTray att={att} />
           <div className="flex items-end gap-2 p-1.5">
-            <ComposerMenu att={att} disabled={busy} toggles={toggles} />
+            <ComposerMenu
+              att={att}
+              disabled={busy}
+              toggles={toggles}
+              actions={menuActions}
+              onOpen={() => setQuotable(quoting.selected())}
+            />
             <Textarea
               ref={box}
               value={draft}
@@ -627,8 +685,8 @@ export function PrivateChat({
 
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
             <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />

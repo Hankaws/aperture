@@ -35,6 +35,7 @@ import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as BillingPayRouteImport } from './routes/billing/pay'
+import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBillingWebhookRouteImport } from './routes/api/billing/webhook'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
@@ -170,6 +171,11 @@ const BillingPayRoute = BillingPayRouteImport.update({
   path: '/billing/pay',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestTeamChatRoute = TestTeamChatRouteImport.update({
+  id: '/test/team-chat',
+  path: '/test/team-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -250,6 +257,7 @@ export interface FileRoutesByTo {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -283,6 +291,7 @@ export interface FileRoutesById {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -317,6 +326,7 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -349,6 +359,7 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -381,6 +392,7 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -414,6 +426,7 @@ export interface RootRouteChildren {
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
   ApiTabRoute: typeof ApiTabRoute
   BillingPayRoute: typeof BillingPayRoute
+  TestTeamChatRoute: typeof TestTeamChatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBillingWebhookRoute: typeof ApiBillingWebhookRoute
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
@@ -604,6 +617,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingPayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/test/team-chat': {
+      id: '/test/team-chat'
+      path: '/test/team-chat'
+      fullPath: '/test/team-chat'
+      preLoaderRoute: typeof TestTeamChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -662,6 +682,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
   ApiTabRoute: ApiTabRoute,
   BillingPayRoute: BillingPayRoute,
+  TestTeamChatRoute: TestTeamChatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBillingWebhookRoute: ApiBillingWebhookRoute,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,

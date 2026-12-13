@@ -97,7 +97,8 @@ export function BotBubbles() {
   }, [user]);
 
   // The Bot page links to the Chat page at the top of the roster: Aperture Bot's bubble steps aside there.
-  const onBotPage = path === "/bot";
+  // The test page of a team bot's chat (`routes/test/team-chat.tsx`) is the Bot page's chat, alone.
+  const onBotPage = path === "/bot" || path === "/test/team-chat";
   // The chat page is the person's own bot, whole: its bubble steps aside there too.
   const onChatPage = path === "/chat";
 

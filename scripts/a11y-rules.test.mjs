@@ -3,9 +3,13 @@ import { test } from "node:test";
 import {
   contrastRatio,
   MIN_GRAPHIC_CONTRAST,
+  overlayFindings,
+  OVERLAYS,
+  PAGES,
   pageFindings,
   parseArgs,
   report,
+  SIZES,
 } from "./a11y-rules.mjs";
 
 test("contrast is WCAG's: black on white is 21:1, a colour on itself 1:1", () => {
@@ -104,4 +108,34 @@ test("arguments: a URL, a sign-in from the flag or the environment, a page list,
     error: "--sign-in takes email:password",
   });
   assert.deepEqual(parseArgs(["--loud"]), { error: "Unknown argument: --loud" });
+});
+
+test("an opened menu: opens on screen, uncovered, closes on Escape, focus goes back", () => {
+  const good = {
+    opened: true,
+    onScreen: true,
+    covered: null,
+    closesOnEscape: true,
+    focusBack: true,
+  };
+  assert.deepEqual(overlayFindings(good), []);
+  assert.deepEqual(overlayFindings({ ...good, focusBack: null }), []);
+  assert.deepEqual(overlayFindings({ opened: false }), ["does not open"]);
+  assert.deepEqual(
+    overlayFindings({ ...good, onScreen: false, covered: "aside.w-64", closesOnEscape: false }),
+    ["opens partly off screen", "is covered by aside.w-64", "Escape does not close it"],
+  );
+  assert.deepEqual(overlayFindings({ ...good, focusBack: false }), [
+    "after Escape, focus does not go back to its button",
+  ]);
+});
+
+test("every menu is on a page the audit opens, and names its sizes rightly", () => {
+  const pages = new Set(PAGES.map((p) => p.name));
+  const sizes = new Set(SIZES.map((s) => s.name));
+  for (const o of OVERLAYS) {
+    assert.ok(pages.has(o.page), `${o.name}: no page ${o.page}`);
+    assert.ok(Boolean(o.open) !== Boolean(o.keys), `${o.name}: a button or a shortcut, not both`);
+    for (const size of o.sizes ?? []) assert.ok(sizes.has(size), `${o.name}: no size ${size}`);
+  }
 });

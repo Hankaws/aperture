@@ -26,6 +26,64 @@ export const PAGES = [
   { name: "settings", path: "/settings?tab=appearance", signedIn: true },
   { name: "docs", path: "/docs" },
   { name: "editor", path: "/app", signedIn: true, demo: true },
+  { name: "bots", path: "/bot", signedIn: true },
+  // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.
+  { name: "team-chat", path: "/test/team-chat", signedIn: true },
+];
+/**
+ * Menus and dialogs, opened and checked on their own: what is inside them is held to the same
+ * rules as a page, and each must be on screen, close on Escape, and (opened from a button) give
+ * focus back to it. `open` is the button that opens it, or `keys` a shortcut; `shows` is the
+ * menu itself. `sizes` limits it to the sizes where its button is on screen. `first` is a button
+ * pressed before, when the page shows it: a new account meets its bot before the chat box.
+ */
+export const OVERLAYS = [
+  {
+    page: "home",
+    name: "search",
+    keys: "Control+k",
+    shows: "[data-site-search] [role=listbox]",
+    sizes: ["desktop"],
+  },
+  {
+    page: "home",
+    name: "pages menu",
+    open: "[data-site-pages] > button",
+    shows: "[data-site-pages] > div",
+    sizes: ["phone", "landscape"],
+  },
+  {
+    page: "chat",
+    name: "+ menu",
+    first: "Start chatting",
+    open: 'button[aria-label="Add files and more"]',
+    shows: "[role=menu][aria-label='Add files and more']",
+  },
+  {
+    page: "team-chat",
+    name: "+ menu",
+    open: 'button[aria-label="Add files and more"]',
+    shows: "[role=menu][aria-label='Add files and more']",
+  },
+  {
+    page: "chat",
+    name: "account menu",
+    open: "[data-user-button]",
+    shows: "[data-user-menu]",
+    sizes: ["desktop", "landscape"],
+  },
+  {
+    page: "editor",
+    name: "Composer mode",
+    open: 'button[aria-label^="Mode:"]',
+    shows: "[data-menu=mode]",
+  },
+  {
+    page: "editor",
+    name: "Composer + menu",
+    open: 'button[aria-label="Add context, files and more"]',
+    shows: "[data-menu=add]",
+  },
 ];
 export const THEMES = ["cursor", "light"];
 export const SIZES = [
@@ -78,6 +136,20 @@ export function pageFindings({
   return [...new Set(out)];
 }
 
+/**
+ * What an opened menu or dialog fails beyond its contents: not opening, sitting off screen or
+ * under something else, staying open on Escape, or (opened from a button) leaving focus nowhere.
+ */
+export function overlayFindings({ opened, onScreen, covered, closesOnEscape, focusBack }) {
+  if (!opened) return ["does not open"];
+  const out = [];
+  if (!onScreen) out.push("opens partly off screen");
+  if (covered) out.push(`is covered by ${covered}`);
+  if (!closesOnEscape) out.push("Escape does not close it");
+  else if (focusBack === false) out.push("after Escape, focus does not go back to its button");
+  return out;
+}
+
 /** The report: each combination with findings, then a count. Nothing found says so. */
 export function report(results) {
   const failed = results.filter((r) => r.findings.length);
@@ -95,7 +167,7 @@ export function report(results) {
   lines.push(
     failed.length
       ? `${failed.length} of ${checked} page views fail.`
-      : `All ${checked} page views pass: WCAG 2.2 AA (axe), text ${MIN_TEXT_PX}px or more, icons and dots ${MIN_GRAPHIC_CONTRAST}:1 or more, no sideways scroll.`,
+      : `All ${checked} page views pass: WCAG 2.2 AA (axe), text ${MIN_TEXT_PX}px or more, icons and dots ${MIN_GRAPHIC_CONTRAST}:1 or more, no sideways scroll, menus on screen and closing on Escape.`,
   );
   return { text: lines.join("\n"), ok: failed.length === 0 };
 }

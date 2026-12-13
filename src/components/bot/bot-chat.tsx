@@ -10,6 +10,7 @@ import {
   Send,
   ShieldCheck,
   Square,
+  TextQuote,
   Trash2,
   X,
 } from "lucide-react";
@@ -28,13 +29,13 @@ import { liveText } from "@/lib/bot/private-chat-stream";
 import { cutOffLine } from "@/lib/agent/send-error";
 import { joinDraft } from "@/lib/bot/voice";
 import { turnWithNote } from "@/lib/bot/attachments";
+import { errorText } from "@/lib/bot/error-text";
 import type { AgentImage } from "@/lib/agent/images";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import {
   cardAsk,
   expired,
   isCheckCard,
-  quoteSelection,
   sendsItself,
   withFiles,
   withRefs,
@@ -65,6 +66,7 @@ import { cn } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
 import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
+import { useQuote } from "./use-quote";
 import { useVoice } from "./use-voice";
 import { AttachTray, ComposerMenu, SentAttachments } from "./attach-ui";
 import { ChatError } from "./chat-error";
@@ -181,11 +183,9 @@ export function BotChat({
   /** The pictures each message of this visit was sent with, to show them in it. */
   const [sentPictures, setSentPictures] = useState<Record<string, AgentImage[]>>({});
   const box = useRef<HTMLTextAreaElement>(null);
-  const draftNow = useRef("");
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
   const botId = bot.id;
-  draftNow.current = draft;
   /** What this bot remembers: lines a reply offers wait here for a yes (`memory.ts`). */
   const memory = useMemory(bot.id);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
@@ -247,27 +247,10 @@ export function BotChat({
   // Leaving (the bubble closed, another bot chosen): an answer still being written stops.
   useEffect(() => () => stopper.current?.abort(), []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "l" || event.altKey || event.shiftKey) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
-      const sel = window.getSelection();
-      const text = sel?.toString() ?? "";
-      const node = sel?.anchorNode;
-      if (!text.trim() || !node || !thread.current?.contains(node)) return;
-      event.preventDefault();
-      const next = quoteSelection(draftNow.current, text);
-      setDraft(next);
-      requestAnimationFrame(() => {
-        const el = box.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(next.length, next.length);
-      });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // ⌘/Ctrl+L, or the + menu: the text selected in the thread, quoted in the box.
+  const quoting = useQuote({ thread, box, draft, setDraft });
+  /** What was selected as the + was pressed, for its menu. */
+  const [quotable, setQuotable] = useState<string | null>(null);
 
   const update = (next: Entry[]) => {
     show(next);
@@ -388,7 +371,7 @@ export function BotChat({
       } else
         out = {
           ok: false,
-          error: err instanceof Error ? err.message : "The bot could not answer.",
+          error: errorText(err, "The bot could not answer."),
         };
     }
     stopper.current = null;
@@ -485,7 +468,7 @@ export function BotChat({
       </div>
       {notice}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {entries.length === 0 && !busy && (
             <div className="flex flex-col items-center px-2 py-6 text-center">
@@ -675,7 +658,23 @@ export function BotChat({
           <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
             <AttachTray att={att} />
             <div className="flex items-end gap-2 p-1.5">
-              <ComposerMenu att={att} disabled={busy} />
+              <ComposerMenu
+                att={att}
+                disabled={busy}
+                onOpen={() => setQuotable(quoting.selected())}
+                actions={
+                  quotable
+                    ? [
+                        {
+                          label: "Quote the selected text",
+                          icon: TextQuote,
+                          keys: "⌘/Ctrl+L",
+                          onSelect: () => quoting.quote(quotable),
+                        },
+                      ]
+                    : []
+                }
+              />
               <Textarea
                 ref={box}
                 value={draft}
@@ -950,7 +949,7 @@ function ProposalCard({
         });
       else setError(out.error);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send.");
+      setError(errorText(err, "Could not send."));
     } finally {
       setBusy(false);
     }

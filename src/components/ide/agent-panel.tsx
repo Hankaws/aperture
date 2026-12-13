@@ -1139,7 +1139,7 @@ function EmptyComposer({
           {website && (
             <button
               type="button"
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1147,7 +1147,7 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
             onClick={onTryDemo}
           >
             Try the demo

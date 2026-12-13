@@ -276,8 +276,8 @@ function CheckRowItem({
         data-status={row.status}
         onClick={onClick}
         className={cn(
-          "grid w-full grid-cols-[0.875rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-sm px-1 py-0.5 text-left text-[12px] leading-snug disabled:cursor-default md:grid-cols-[0.875rem_8.5rem_minmax(0,1fr)]",
-          "enabled:hover:bg-bg",
+          "grid w-full grid-cols-[0.875rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-md px-1.5 py-1 text-left text-[12.5px] leading-snug disabled:cursor-default md:grid-cols-[0.875rem_8.5rem_minmax(0,1fr)]",
+          "enabled:hover:bg-elevated/60",
         )}
       >
         <Icon

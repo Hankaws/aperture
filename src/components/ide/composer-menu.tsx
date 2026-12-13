@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   AtSign,
   Check,
@@ -38,10 +45,33 @@ const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: Lucide
   },
 ];
 
-/** A small menu that opens above its button, inside the box, and closes on a click away or Escape. */
+/**
+ * A small menu that opens above its button, inside the box, and closes on a click away or Escape.
+ * It is kept inside Composer's panel: moved left when the panel is narrow, and no taller than the
+ * room between the button and the panel's header, scrolling past that.
+ */
 function useMenu() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<CSSProperties>({});
+  useLayoutEffect(() => {
+    const el = menu.current;
+    const stack = box.current?.closest(".ide-stack");
+    if (!open || !el || !stack) return setFit({});
+    const panel = stack.getBoundingClientRect();
+    const below = stack.querySelector(".aperture-scroll")?.getBoundingClientRect().top ?? panel.top;
+    const at = el.getBoundingClientRect();
+    const room = panel.width - 16;
+    const width = Math.min(at.width, room);
+    const right = Math.min(panel.right, window.innerWidth) - 8;
+    setFit({
+      maxWidth: room,
+      maxHeight: Math.max(120, at.bottom - Math.max(below, 0) - 4),
+      overflowY: "auto",
+      transform: at.left + width > right ? `translateX(${right - (at.left + width)}px)` : undefined,
+    });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => {
@@ -60,7 +90,7 @@ function useMenu() {
       window.removeEventListener("keydown", key, true);
     };
   }, [open]);
-  return { open, setOpen, box };
+  return { open, setOpen, box, menu, fit };
 }
 
 const PANEL =
@@ -81,7 +111,7 @@ export function ModeMenu({
   onPick: (mode: ComposerMode) => void;
   disabled?: boolean;
 }) {
-  const { open, setOpen, box } = useMenu();
+  const { open, setOpen, box, menu, fit } = useMenu();
   const current = MODES.find((m) => m.id === mode)!;
   return (
     <div ref={box} className="relative">
@@ -100,7 +130,14 @@ export function ModeMenu({
         <ChevronDown className="size-3 text-subtle" aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label="Mode" className={cn(PANEL, "left-0 w-64")}>
+        <div
+          ref={menu}
+          role="menu"
+          aria-label="Mode"
+          data-menu="mode"
+          style={fit}
+          className={cn(PANEL, "left-0 w-64")}
+        >
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -152,7 +189,7 @@ export function PlusMenu({
   /** More, under the actions: the crew, the quick actions. */
   children?: ReactNode;
 }) {
-  const { open, setOpen, box } = useMenu();
+  const { open, setOpen, box, menu, fit } = useMenu();
   const act = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -172,44 +209,48 @@ export function PlusMenu({
       </button>
       {open && (
         <div
-          role="menu"
-          aria-label="Add"
+          ref={menu}
+          data-menu="add"
+          style={fit}
           className={cn(PANEL, "left-0 w-[min(20rem,calc(100vw-2rem))]")}
         >
-          <button type="button" role="menuitem" onClick={act(onContext)} className={ROW}>
-            <AtSign className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-            <span>
-              <span className="block font-medium text-fg">Add context</span>
-              <span className="block text-subtle">A file or symbol, as typing @ does</span>
-            </span>
-          </button>
-          <button type="button" role="menuitem" onClick={act(onAttach)} className={ROW}>
-            <Paperclip className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-            <span>
-              <span className="block font-medium text-fg">Add files or screenshots</span>
-              <span className="block text-subtle">Or paste or drop them in the box</span>
-            </span>
-          </button>
-          {onBackground && (
-            <button type="button" role="menuitem" onClick={act(onBackground)} className={ROW}>
-              <Clock className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
+          {/* The menu proper; the crew and quick actions under it are buttons of their own. */}
+          <div role="menu" aria-label="Add">
+            <button type="button" role="menuitem" onClick={act(onContext)} className={ROW}>
+              <AtSign className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
               <span>
-                <span className="block font-medium text-fg">Run in the background</span>
-                <span className="block text-subtle">{backgroundTitle}</span>
+                <span className="block font-medium text-fg">Add context</span>
+                <span className="block text-subtle">A file or symbol, as typing @ does</span>
               </span>
             </button>
-          )}
-          {onBestOf && (
-            <button type="button" role="menuitem" onClick={act(onBestOf)} className={ROW}>
-              <Trophy className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
+            <button type="button" role="menuitem" onClick={act(onAttach)} className={ROW}>
+              <Paperclip className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
               <span>
-                <span className="block font-medium text-fg">Best of 3</span>
-                <span className="block text-subtle">
-                  Three attempts in the background; the checks pick the best
+                <span className="block font-medium text-fg">Add files or screenshots</span>
+                <span className="block text-subtle">Or paste or drop them in the box</span>
+              </span>
+            </button>
+            {onBackground && (
+              <button type="button" role="menuitem" onClick={act(onBackground)} className={ROW}>
+                <Clock className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
+                <span>
+                  <span className="block font-medium text-fg">Run in the background</span>
+                  <span className="block text-subtle">{backgroundTitle}</span>
                 </span>
-              </span>
-            </button>
-          )}
+              </button>
+            )}
+            {onBestOf && (
+              <button type="button" role="menuitem" onClick={act(onBestOf)} className={ROW}>
+                <Trophy className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
+                <span>
+                  <span className="block font-medium text-fg">Best of 3</span>
+                  <span className="block text-subtle">
+                    Three attempts in the background; the checks pick the best
+                  </span>
+                </span>
+              </button>
+            )}
+          </div>
           {children && <div className="mt-1 space-y-2 border-t border-border p-2">{children}</div>}
         </div>
       )}

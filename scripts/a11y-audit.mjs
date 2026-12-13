@@ -11,6 +11,9 @@
  *   not check);
  * - no sideways scroll.
  *
+ * Each menu in OVERLAYS is then opened and held to the same, inside it, and must be on screen,
+ * uncovered, close on Escape and give focus back to its button.
+ *
  *   npm run dev                                              # in one terminal
  *   npm run audit:a11y                                       # http://127.0.0.1:8080
  *   npm run audit:a11y -- http://127.0.0.1:8098 --sign-in vera@example.com:password
@@ -30,11 +33,13 @@ import { chromium } from "playwright";
 import {
   AXE_TAGS,
   MIN_TEXT_PX,
+  OVERLAYS,
   PAGES,
   SIZES,
   SMALL_TEXT_ALLOWED,
   THEMES,
   contrastRatio,
+  overlayFindings,
   pageFindings,
   parseArgs,
   report,
@@ -49,7 +54,8 @@ const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.mi
 const pages = PAGES.filter((page) => !opts.only || opts.only.includes(page.name));
 
 /** What the page shows, read in the browser: text sizes, graphic colours, sideways scroll. */
-function probe({ minText, allowed }) {
+function probe({ minText, allowed, scope }) {
+  const root = scope ? document.querySelector(scope) : document.body;
   const swatch = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   // Any CSS colour (oklch included) as sRGB bytes, through a canvas.
   const rgb = (color) => {
@@ -90,7 +96,7 @@ function probe({ minText, allowed }) {
   const exempt = (el) => allowed.some((selector) => el.closest(selector));
 
   const smallText = [];
-  for (const el of document.body.querySelectorAll("*")) {
+  for (const el of root.querySelectorAll("*")) {
     const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own || exempt(el) || !onScreen(el)) continue;
     const px = parseFloat(getComputedStyle(el).fontSize);
@@ -99,13 +105,13 @@ function probe({ minText, allowed }) {
   }
 
   const graphics = [];
-  for (const el of document.body.querySelectorAll("svg")) {
+  for (const el of root.querySelectorAll("svg")) {
     if (exempt(el) || !onScreen(el) || el.getBoundingClientRect().width < 8) continue;
     const ink = rgb(getComputedStyle(el).color);
     if (ink[3] < 50) continue;
     graphics.push({ kind: "icon", ink, bg: backdrop(el.parentElement || el), where: where(el) });
   }
-  for (const el of document.body.querySelectorAll("span,div,i")) {
+  for (const el of root.querySelectorAll("span,div,i")) {
     const r = el.getBoundingClientRect();
     if (r.width > 12 || r.height > 12 || el.textContent.trim() || exempt(el) || !onScreen(el))
       continue;
@@ -113,7 +119,8 @@ function probe({ minText, allowed }) {
     if (ink[3] < 200) continue;
     graphics.push({ kind: "dot", ink, bg: backdrop(el.parentElement || el), where: where(el) });
   }
-  return { smallText, graphics, overflowX: document.documentElement.scrollWidth - innerWidth };
+  const overflowX = scope ? 0 : document.documentElement.scrollWidth - innerWidth;
+  return { smallText, graphics, overflowX };
 }
 
 async function signIn(page) {
@@ -125,20 +132,29 @@ async function signIn(page) {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
-async function audit(page, demo = null) {
-  await page.addScriptTag({ content: AXE });
-  const axe = await page.evaluate(async (tags) => {
-    const result = await window.axe.run(document, { runOnly: { type: "tag", values: tags } });
-    return result.violations.map((v) => ({
-      id: v.id,
-      help: v.help,
-      nodes: v.nodes.map((n) => ({
-        target: n.target.join(" "),
-        summary: (n.any[0]?.message || n.all[0]?.message || "").slice(0, 140),
-      })),
-    }));
-  }, AXE_TAGS);
-  const seen = await page.evaluate(probe, { minText: MIN_TEXT_PX, allowed: SMALL_TEXT_ALLOWED });
+/** One page view, or with `scope` only the menu that selector names. */
+async function audit(page, { demo = null, scope = null } = {}) {
+  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ content: AXE });
+  const axe = await page.evaluate(
+    async ({ tags, scope }) => {
+      const context = scope ? { include: [scope] } : document;
+      const result = await window.axe.run(context, { runOnly: { type: "tag", values: tags } });
+      return result.violations.map((v) => ({
+        id: v.id,
+        help: v.help,
+        nodes: v.nodes.map((n) => ({
+          target: n.target.join(" "),
+          summary: (n.any[0]?.message || n.all[0]?.message || "").slice(0, 140),
+        })),
+      }));
+    },
+    { tags: AXE_TAGS, scope },
+  );
+  const seen = await page.evaluate(probe, {
+    minText: MIN_TEXT_PX,
+    allowed: SMALL_TEXT_ALLOWED,
+    scope,
+  });
   const graphics = seen.graphics.map((g) => ({
     kind: g.kind,
     where: g.where,
@@ -151,6 +167,67 @@ async function audit(page, demo = null) {
     overflowX: seen.overflowX,
     demo,
   });
+}
+
+/** Where a menu is: on screen, and what (if anything) lies over its middle and corners. */
+function placeOf(selector) {
+  const el = document.querySelector(selector);
+  const r = el.getBoundingClientRect();
+  const onScreen =
+    r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  const points = [
+    [r.left + r.width / 2, r.top + r.height / 2],
+    [r.left + 6, r.top + 6],
+    [r.right - 6, r.top + 6],
+    [r.left + 6, r.bottom - 6],
+    [r.right - 6, r.bottom - 6],
+  ];
+  let covered = null;
+  for (const [x, y] of points) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit && !el.contains(hit)) {
+      const cls = String(hit.getAttribute("class") || "")
+        .split(/\s+/)
+        .slice(0, 2)
+        .join(".");
+      covered = `${hit.tagName.toLowerCase()}${cls ? `.${cls}` : ""}`;
+      break;
+    }
+  }
+  return { onScreen, covered };
+}
+
+/** Open one menu, check it and what is in it, then close it with Escape. */
+async function auditOverlay(page, overlay) {
+  const menu = page.locator(overlay.shows).first();
+  if (overlay.first) {
+    const first = page.getByRole("button", { name: new RegExp(`^${overlay.first}`) });
+    if (await first.count()) {
+      await first.first().click();
+      await page.waitForTimeout(2500);
+    }
+  }
+  if (overlay.keys) await page.keyboard.press(overlay.keys);
+  else {
+    const button = page.locator(overlay.open).first();
+    if (await button.count()) await button.click({ timeout: 5000 }).catch(() => {});
+  }
+  await page.waitForTimeout(400);
+  if (!(await menu.isVisible())) return overlayFindings({ opened: false });
+  const place = await page.evaluate(placeOf, overlay.shows);
+  const inside = await audit(page, { scope: overlay.shows });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const closesOnEscape = !(await menu.isVisible());
+  const focusBack = overlay.keys
+    ? null
+    : await page.evaluate((s) => Boolean(document.activeElement?.closest(s)), overlay.open);
+  // Still open: start the next menu from a fresh page rather than click somewhere that navigates.
+  if (!closesOnEscape) {
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(1500);
+  }
+  return [...overlayFindings({ opened: true, ...place, closesOnEscape, focusBack }), ...inside];
 }
 
 const browser = await chromium.launch(
@@ -194,9 +271,16 @@ try {
               .catch(() => (demo = "covered by something else"));
           await page.waitForTimeout(3000);
         }
-        row.findings = await audit(page, demo);
+        row.findings = await audit(page, { demo });
         results.push(row);
         process.stdout.write(row.findings.length ? "✗" : "·");
+        for (const overlay of OVERLAYS)
+          if (overlay.page === spec.name && (!overlay.sizes || overlay.sizes.includes(size.name))) {
+            const opened = { page: `${spec.name} › ${overlay.name}`, theme, size: size.name };
+            opened.findings = await auditOverlay(page, overlay);
+            results.push(opened);
+            process.stdout.write(opened.findings.length ? "✗" : "·");
+          }
       }
       await context.close();
     }

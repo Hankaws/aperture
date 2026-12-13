@@ -1,4 +1,11 @@
-import { useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { cn } from "@/lib/utils";
@@ -126,6 +133,26 @@ export function UserButton({
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<CSSProperties>({});
   const button = useRef<HTMLButtonElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+
+  // Open, it closes on Escape (focus back on the avatar) and on a click anywhere else.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (!holder.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
   const gateSession = useSyncExternalStore(
     subscribeToNothing,
     hasGateSessionMarker,
@@ -143,10 +170,11 @@ export function UserButton({
 
   if (compact) {
     return (
-      <div className="relative">
+      <div ref={holder} className="relative">
         <button
           ref={button}
           type="button"
+          data-user-button
           aria-label={label}
           aria-expanded={open}
           className="rounded-full"

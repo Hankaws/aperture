@@ -419,6 +419,13 @@ it. Text that is small on purpose (the home page's pictures of the editor, marke
 `data-a11y-illustration`, and the marks inside code) is listed in
 `SMALL_TEXT_ALLOWED`; add to it only for the same reason.
 
+It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
+chat's + menu, the account menu, Composer's mode and + menus) and fails one that
+does not open, sits partly off screen or under something else, stays open on
+Escape, or leaves focus nowhere after Escape; what is inside it is held to the
+same rules as a page. A new menu or dialog goes in `OVERLAYS`, with a
+`data-` attribute on it if it has no stable selector.
+
 ## End to end in CI
 
 `scripts/e2e-demo.mjs` runs the replay demo in Chromium against a production

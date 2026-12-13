@@ -51,6 +51,7 @@ export function SiteTabs() {
   const [q, setQ] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const items = ITEMS.filter((item) => item.label.toLowerCase().includes(q.trim().toLowerCase()));
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export function SiteTabs() {
       if (event.key === "Escape") {
         setOpen(false);
         setQ("");
+        trigger.current?.focus();
       }
     };
     const onPointer = (event: PointerEvent) => {
@@ -80,8 +82,9 @@ export function SiteTabs() {
   const row = "block px-3 py-2 text-sm text-muted hover:bg-surface hover:text-fg";
 
   return (
-    <div ref={root} className="relative lg:hidden">
+    <div ref={root} data-site-pages className="relative lg:hidden">
       <button
+        ref={trigger}
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"

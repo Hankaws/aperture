@@ -7,6 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The accessibility audit opens the menus, and found five things.** `npm run audit:a11y` now opens the site search, the Pages menu, the chat's + menu, the account menu and Composer's mode and + menus. It checks what is inside each one, and that each opens on screen, closes on Escape and gives focus back to its button. What it found, now fixed:
+  - Composer's menus ran off the right edge and, on a short screen, under the panel's header. They now stay inside the panel and scroll.
+  - The account menu stayed open on Escape and on a click elsewhere.
+  - The Pages menu left focus nowhere after Escape.
+  - The site search's results had no name and held links that Tab could reach. They are now plain options that act on a click or Enter.
+  - The crew and quick actions sat inside Composer's + menu as if they were menu items ([#406](https://github.com/Hankaws/aperture/pull/406)).
+
 ## 0.50.6 - 2026-12-12
 
 ### Changed

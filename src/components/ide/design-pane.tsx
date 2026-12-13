@@ -320,7 +320,7 @@ export function DesignPane() {
         <select
           value={entry ?? pages[0]}
           onChange={(e) => setEntry(e.target.value)}
-          className="h-6 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-xs text-fg"
+          className="h-6 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-xs text-fg focus:border-fg/30 focus:outline-none"
           aria-label="Preview page"
         >
           {pages.map((path) => (
@@ -343,7 +343,7 @@ export function DesignPane() {
           className={cn(
             "h-6 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors",
             shown.staged
-              ? "border-accent/40 bg-accent/10 text-accent"
+              ? "border-fg/30 bg-elevated text-fg"
               : "border-border bg-bg text-subtle hover:text-fg",
           )}
         >

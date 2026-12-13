@@ -1,0 +1,178 @@
+import { test, mock } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { genericOAuth } from "better-auth/plugins";
+import { accountLinkingPolicy } from "./account-linking.ts";
+import { EmailPassword } from "./email-password.ts";
+import { OAuthState } from "./oauth-state.ts";
+import { GROK_PROVIDERS } from "./providers.ts";
+
+const BASE = "http://localhost:3000";
+const SECRET = randomBytes(32).toString("hex");
+
+/** The app's Google and X providers and sign-in rules over an in-memory DB, with a stand-in broker. */
+function makeAuth() {
+  const db: Record<string, Record<string, unknown>[]> = {
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  };
+  const auth = betterAuth({
+    baseURL: BASE,
+    secret: SECRET,
+    database: memoryAdapter(db),
+    account: {
+      ...OAuthState.ACCOUNT,
+      accountLinking: accountLinkingPolicy(GROK_PROVIDERS.map((p) => p.providerId)),
+    },
+    onAPIError: OAuthState.API_ERROR,
+    emailAndPassword: EmailPassword.options(),
+    plugins: [
+      EmailPassword.plugin(),
+      genericOAuth({
+        config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
+          providerId,
+          clientId: "client",
+          clientSecret: "secret",
+          authorizationUrl: "https://broker.test/authorize",
+          tokenUrl: "https://broker.test/token",
+          getToken: async () => ({ accessToken: "token", tokenType: "Bearer" as const }),
+          // X's emails are synthetic and never verified.
+          getUserInfo: async () => ({
+            id: `${idp}-1`,
+            email: `new-${idp}@example.com`,
+            name: `New ${idp}`,
+            emailVerified: idp !== "twitter",
+          }),
+        })),
+      }),
+    ],
+  });
+  return { auth, db };
+}
+
+type Auth = ReturnType<typeof makeAuth>["auth"];
+
+async function start(auth: Auth, providerId: string) {
+  const res = await auth.handler(
+    new Request(`${BASE}/api/auth/sign-in/oauth2`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE },
+      body: JSON.stringify({ providerId, callbackURL: "/app", errorCallbackURL: "/login" }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  const { url } = (await res.json()) as { url: string };
+  const setCookies = res.headers.getSetCookie();
+  return {
+    state: new URL(url).searchParams.get("state") ?? "",
+    setCookies,
+    cookie: setCookies.map((c) => c.split(";")[0]).join("; "),
+  };
+}
+
+function callback(auth: Auth, providerId: string, state: string, cookie: string) {
+  return auth.handler(
+    new Request(
+      `${BASE}/api/auth/oauth2/callback/${providerId}?code=abc&state=${encodeURIComponent(state)}`,
+      { headers: cookie ? { cookie } : {} },
+    ),
+  );
+}
+
+function landing(res: Response) {
+  return new URL(res.headers.get("location") ?? "", BASE);
+}
+
+test("the state cookie lasts 10 minutes, not 5", async () => {
+  const { auth } = makeAuth();
+  const { setCookies } = await start(auth, "grok-google");
+  const stateCookie = setCookies.find((c) => c.includes("oauth_state"));
+  assert.ok(stateCookie, "a state cookie is set");
+  assert.match(stateCookie, /Max-Age=600/i);
+});
+
+for (const { providerId, idp } of GROK_PROVIDERS) {
+  test(`${providerId}: a sign-in finished after 6 minutes still works, and a first visit makes the account`, async (t) => {
+    t.after(() => mock.timers.reset());
+    const { auth, db } = makeAuth();
+    mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const { state, cookie } = await start(auth, providerId);
+    mock.timers.tick(6 * 60 * 1000);
+    const res = await callback(auth, providerId, state, cookie);
+    assert.equal(res.status, 302);
+    assert.equal(landing(res).pathname, "/app");
+    assert.deepEqual(
+      db.user!.map((u) => u.email),
+      [`new-${idp}@example.com`],
+    );
+    assert.equal(db.account![0]!.providerId, providerId);
+    assert.equal(db.session!.length, 1);
+  });
+}
+
+test("a state older than 10 minutes is refused and sent to /login, with no account made", async (t) => {
+  t.after(() => mock.timers.reset());
+  const { auth, db } = makeAuth();
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { state, cookie } = await start(auth, "grok-google");
+  mock.timers.tick(11 * 60 * 1000);
+  const res = await callback(auth, "grok-google", state, cookie);
+  assert.equal(res.status, 302);
+  const to = landing(res);
+  assert.equal(to.pathname, "/login");
+  assert.equal(OAuthState.isGone(to.searchParams.get("error") ?? undefined), true);
+  assert.equal(db.user!.length, 0);
+  assert.equal(db.session!.length, 0);
+});
+
+test("a callback with no state cookie is refused and sent to /login", async () => {
+  const { auth, db } = makeAuth();
+  const { state } = await start(auth, "grok-google");
+  const res = await callback(auth, "grok-google", state, "");
+  assert.equal(landing(res).pathname, "/login");
+  assert.equal(OAuthState.isGone(landing(res).searchParams.get("error") ?? undefined), true);
+  assert.equal(db.user!.length, 0);
+});
+
+test("a state from another attempt is refused", async () => {
+  const { auth, db } = makeAuth();
+  const first = await start(auth, "grok-google");
+  const second = await start(auth, "grok-google");
+  const res = await callback(auth, "grok-google", first.state, second.cookie);
+  assert.equal(landing(res).pathname, "/login");
+  assert.notEqual(landing(res).searchParams.get("error"), null);
+  assert.equal(db.user!.length, 0);
+  assert.equal(db.session!.length, 0);
+});
+
+test("a forged state value is refused", async () => {
+  const { auth, db } = makeAuth();
+  const { cookie } = await start(auth, "grok-google");
+  const res = await callback(auth, "grok-google", "forged-state", cookie);
+  assert.equal(landing(res).pathname, "/login");
+  assert.equal(db.user!.length, 0);
+});
+
+test("email sign-up is still closed", async () => {
+  const { auth, db } = makeAuth();
+  const res = await auth.handler(
+    new Request(`${BASE}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: BASE },
+      body: JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" }),
+    }),
+  );
+  assert.equal(res.status, 403);
+  assert.equal(db.user!.length, 0);
+});
+
+test("only the codes that mean the state is gone get the 'took too long' message", () => {
+  for (const code of ["state_mismatch", "state_invalid", "state_not_found"])
+    assert.equal(OAuthState.isGone(code), true);
+  for (const code of ["account_not_linked", "access_denied", undefined])
+    assert.equal(OAuthState.isGone(code), false);
+});

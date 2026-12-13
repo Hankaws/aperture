@@ -9,6 +9,9 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
+- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo.
+- **A concrete check, higher.** The landing says a test that was already failing is marked as such, and a change that weakens the tests is called out.
 - **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.
 - **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints.
 

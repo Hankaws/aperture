@@ -1152,6 +1152,13 @@ function EmptyComposer({
           >
             Try the demo
           </button>
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
+            onClick={() => useIdeUi.getState().setGithubOpen(true)}
+          >
+            Open a GitHub repo
+          </button>
         </div>
       </div>
     );

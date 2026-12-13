@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.
+- **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints.
 
 - **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring.
 - **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style.

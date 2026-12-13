@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring.
+
 ## 0.50.7 - 2026-12-13
 
 ### Changed

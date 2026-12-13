@@ -511,12 +511,7 @@ export function BotChat({
                 ) : (
                   <>
                     {entry.text && (
-                      <p
-                        className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
-                        style={{
-                          background: `color-mix(in srgb, ${MASCOT_COLORS[bot.mascot.color]} 36%, var(--color-elevated))`,
-                        }}
-                      >
+                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {entry.text}
                       </p>
                     )}
@@ -655,7 +650,7 @@ export function BotChat({
         }}
       >
         <div className="mx-auto w-full max-w-3xl">
-          <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
+          <div className="rounded-2xl border border-border bg-elevated focus-within:border-fg/25">
             <AttachTray att={att} />
             <div className="flex items-end gap-2 p-1.5">
               <ComposerMenu

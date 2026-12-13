@@ -531,7 +531,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40",
+            "border border-border bg-elevated focus-within:border-fg/25",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned
@@ -750,7 +750,7 @@ export function PrivateChat({
                 ) : (
                   <>
                     {entry.text && (
-                      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {entry.text}
                       </p>
                     )}

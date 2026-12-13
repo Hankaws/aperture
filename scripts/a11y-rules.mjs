@@ -25,6 +25,12 @@ export const PAGES = [
   { name: "chat", path: "/chat", signedIn: true },
   { name: "settings", path: "/settings?tab=appearance", signedIn: true },
   { name: "docs", path: "/docs" },
+  { name: "pricing", path: "/pricing" },
+  { name: "changelog", path: "/changelog" },
+  { name: "proof", path: "/proof" },
+  { name: "scoreboard", path: "/scoreboard" },
+  { name: "benchmark", path: "/benchmark" },
+  { name: "security", path: "/security" },
   { name: "editor", path: "/app", signedIn: true, demo: true },
   { name: "bots", path: "/bot", signedIn: true },
   // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.
@@ -35,7 +41,9 @@ export const PAGES = [
  * rules as a page, and each must be on screen, close on Escape, and (opened from a button) give
  * focus back to it. `open` is the button that opens it, or `keys` a shortcut; `shows` is the
  * menu itself. `sizes` limits it to the sizes where its button is on screen. `first` is a button
- * pressed before, when the page shows it: a new account meets its bot before the chat box.
+ * pressed before, when the page shows it: a new account meets its bot before the chat box. `at`
+ * puts the editor's cursor in a line first (`line` is text in it, `column` where), for menus that
+ * open on the code under the cursor. `retryFor` presses again until it opens, for that long.
  */
 export const OVERLAYS = [
   {
@@ -71,6 +79,29 @@ export const OVERLAYS = [
     open: "[data-user-button]",
     shows: "[data-user-menu]",
     sizes: ["desktop", "landscape"],
+  },
+  {
+    page: "editor",
+    name: "Open project menu",
+    open: 'button[aria-label="Open project"]',
+    shows: "#open-project-menu",
+    sizes: ["desktop", "landscape"],
+  },
+  {
+    page: "editor",
+    name: "command palette",
+    keys: "Control+p",
+    shows: '[aria-label="Go to file, symbol or command"]',
+  },
+  {
+    page: "editor",
+    name: "rename",
+    at: { line: "const tasks", column: 7 },
+    keys: "F2",
+    // The first F2 starts loading TypeScript; it opens once that is done.
+    retryFor: 20000,
+    shows: "[role=dialog][aria-label^=Rename]",
+    sizes: ["desktop"],
   },
   {
     page: "editor",

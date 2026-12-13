@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronRight, CircleAlert, Download, FileArchive, FileCode, FileJson, FileText, Folder, FolderOpen, Github, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn, extOf } from "@/lib/utils";
@@ -197,8 +197,33 @@ function OpenMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
+  const [place, setPlace] = useState<CSSProperties>({});
+
+  // Placed from its button, fixed: inside the file tree's panel it was cut off by the panel and the
+  // tree under it. Kept inside the window, on the button's right edge where there is room. Where
+  // fixed's (0, 0) is depends on the panels around it, so it is measured rather than worked out.
+  useLayoutEffect(() => {
+    const button = triggerRef.current;
+    const menu = menuRef.current;
+    if (!open || !button || !menu) return;
+    menu.style.position = "fixed";
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const origin = menu.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const width = origin.width;
+    const left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8);
+    setPlace({
+      position: "fixed",
+      left: left - origin.left,
+      top: box.bottom + 4 - origin.top,
+      maxHeight: window.innerHeight - box.bottom - 12,
+      overflowY: "auto",
+    });
+  }, [open]);
 
   const items = [
     { label: "Open folder", icon: FolderOpen, run: () => pickFolder() },
@@ -248,10 +273,12 @@ function OpenMenu() {
       </Button>
       {open && (
         <div
+          ref={menuRef}
           id="open-project-menu"
           role="menu"
           aria-label="Open project"
-          className="absolute right-0 top-8 z-20 w-48 overflow-hidden rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]"
+          style={place}
+          className="z-50 w-48 rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

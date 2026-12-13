@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The accessibility audit covers more of the site, and found three things.** It now also checks pricing, the changelog, /proof, the scoreboard, the benchmark and security, and opens the editor's Open project menu, command palette and rename box. It found that the editor's Open project menu was cut off by the file tree, showing only part of its first item; it now opens whole, from its button. The command palette ran off the bottom of a phone held sideways; it now scrolls inside the window. And the changelog's "Changed" and "Fixed" labels were 11px; they are 12px now ([#408](https://github.com/Hankaws/aperture/pull/408)).
+
 ## 0.50.7 - 2026-12-13
 
 ### Changed

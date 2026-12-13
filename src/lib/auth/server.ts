@@ -38,6 +38,7 @@ import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { accountLinkingPolicy } from "./account-linking";
 import { EmailPassword } from "./email-password";
+import { OAuthState } from "./oauth-state";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
@@ -184,6 +185,7 @@ export const auth = betterAuth({
   // email/password sign-up sends no confirmation, so that account may belong to
   // someone who signed up with another person's address. See `./account-linking`.
   account: {
+    ...OAuthState.ACCOUNT,
     encryptOAuthTokens: true,
     accountLinking: accountLinkingPolicy([
       ...GROK_PROVIDERS.map((p) => p.providerId),
@@ -204,6 +206,9 @@ export const auth = betterAuth({
   // is a read, served from the cookie cache above, and no password is guessed
   // through it; sign-in and sign-up keep their stricter limits.
   rateLimit: { customRules: { "/get-session": false } },
+
+  // A failed sign-in goes to /login with the error code, never to the bare error page.
+  onAPIError: OAuthState.API_ERROR,
 
   // Email/password: existing accounts sign in, new ones come from Google or X
   // only. See `./email-password`.

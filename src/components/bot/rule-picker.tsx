@@ -69,7 +69,7 @@ export function RulePicker({
             className={cn(
               "flex gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-60",
               bot.allow === id
-                ? "border-accent/40 bg-accent/5"
+                ? "border-fg/30 bg-elevated"
                 : "border-border hover:border-fg/20",
             )}
           >

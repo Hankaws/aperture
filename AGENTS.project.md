@@ -400,8 +400,8 @@ surfaces they sit on; check a new one before adding it.
 ## The accessibility audit
 
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
-opens the home page, /check, /chat, Settings, the docs and the editor with the
-demo, in the dark and light themes, on a laptop, a phone and a phone on its
+opens the home page, /check, /chat, Settings, the docs, the editor with the
+demo, the Bots page and a team bot's chat, in the dark and light themes, on a laptop, a phone and a phone on its
 side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
 text under 12px, has an icon or status dot under 3:1 against its background
 (WCAG 1.4.11, which axe does not check), or scrolls sideways. Run it against a
@@ -425,6 +425,12 @@ does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
 same rules as a page. A new menu or dialog goes in `OVERLAYS`, with a
 `data-` attribute on it if it has no stable selector.
+
+A real team bot needs GitHub, so the audit's team bot chat is
+`/test/team-chat`: the real chat with a made-up bot. It is served only on a test
+site (`isTestSite` in `src/lib/test-site.api.ts`: the test password accounts on,
+so no `DATABASE_URL` and a loopback `BETTER_AUTH_URL`) and is not found anywhere
+else. Asking it something shows the chat's "Connect GitHub first" notice.
 
 ## End to end in CI
 

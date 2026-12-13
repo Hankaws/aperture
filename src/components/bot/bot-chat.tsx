@@ -28,6 +28,7 @@ import { liveText } from "@/lib/bot/private-chat-stream";
 import { cutOffLine } from "@/lib/agent/send-error";
 import { joinDraft } from "@/lib/bot/voice";
 import { turnWithNote } from "@/lib/bot/attachments";
+import { errorText } from "@/lib/bot/error-text";
 import type { AgentImage } from "@/lib/agent/images";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import {
@@ -388,7 +389,7 @@ export function BotChat({
       } else
         out = {
           ok: false,
-          error: err instanceof Error ? err.message : "The bot could not answer.",
+          error: errorText(err, "The bot could not answer."),
         };
     }
     stopper.current = null;
@@ -950,7 +951,7 @@ function ProposalCard({
         });
       else setError(out.error);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send.");
+      setError(errorText(err, "Could not send."));
     } finally {
       setBusy(false);
     }

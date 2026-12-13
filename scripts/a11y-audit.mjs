@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * The accessibility audit, as one command: the home page, /check, /chat, Settings, the docs and
- * the editor (with the recorded demo open), in the dark and light themes, on a laptop, a phone
- * and a phone on its side. Each page view is held to:
+ * The accessibility audit, as one command: the home page, /check, /chat, Settings, the docs, the
+ * editor (with the recorded demo open), the Bots page and a team bot's chat (a test site's
+ * made-up bot), in the dark and light themes, on a laptop, a phone and a phone on its side. Each page view is held to:
  *
  * - WCAG 2.2 A and AA as axe checks them (contrast, names, landmarks, target size, …);
  * - text 12px or more, the site's smallest size (the home page's pictures of the editor and the

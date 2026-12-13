@@ -15,6 +15,7 @@ release notes are every line from there down to the previous version.
   - The Pages menu left focus nowhere after Escape.
   - The site search's results had no name and held links that Tab could reach. They are now plain options that act on a click or Enter.
   - The crew and quick actions sat inside Composer's + menu as if they were menu items ([#406](https://github.com/Hankaws/aperture/pull/406)).
+- **The team bots' chats are in the accessibility audit, and their errors read as sentences.** The audit now covers the Bots page and a team bot's chat with its + menu. Since a real team bot needs GitHub, a test site serves the real chat with a made-up bot; a deployed site never serves it. Trying it found that a request the server turned down showed its raw input check as JSON. It now says so in one plain line ([#406](https://github.com/Hankaws/aperture/pull/406)).
 
 ## 0.50.6 - 2026-12-12
 

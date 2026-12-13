@@ -26,6 +26,9 @@ export const PAGES = [
   { name: "settings", path: "/settings?tab=appearance", signedIn: true },
   { name: "docs", path: "/docs" },
   { name: "editor", path: "/app", signedIn: true, demo: true },
+  { name: "bots", path: "/bot", signedIn: true },
+  // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.
+  { name: "team-chat", path: "/test/team-chat", signedIn: true },
 ];
 /**
  * Menus and dialogs, opened and checked on their own: what is inside them is held to the same
@@ -53,6 +56,12 @@ export const OVERLAYS = [
     page: "chat",
     name: "+ menu",
     first: "Start chatting",
+    open: 'button[aria-label="Add files and more"]',
+    shows: "[role=menu][aria-label='Add files and more']",
+  },
+  {
+    page: "team-chat",
+    name: "+ menu",
     open: 'button[aria-label="Add files and more"]',
     shows: "[role=menu][aria-label='Add files and more']",
   },

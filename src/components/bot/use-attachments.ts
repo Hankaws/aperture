@@ -75,6 +75,8 @@ export function useAttachments() {
     take,
     removeImage: pictures.remove,
     removeFile: (index: number) => setFiles((now) => now.filter((_, i) => i !== index)),
+    /** Says why something could not be added, where the box shows its other errors. */
+    fail: (message: string) => setError(message),
   };
 }
 

@@ -423,7 +423,8 @@ It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, th
 chat's + menu, the account menu, Composer's mode and + menus) and fails one that
 does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
-same rules as a page. A new menu or dialog goes in `OVERLAYS`, with a
+same rules as a page. The editor must offer "Try the demo" only when it
+opens empty: an account with a project open has none to offer. A new menu or dialog goes in `OVERLAYS`, with a
 `data-` attribute on it if it has no stable selector.
 
 A real team bot needs GitHub, so the audit's team bot chat is

@@ -167,6 +167,7 @@ export function SummonBot() {
             composer={composer}
             onNavigate={close}
             onSaved={noteLocalChat}
+            onNewChat={() => useSummon.getState().newChat()}
             summoned
             actions={
               <>

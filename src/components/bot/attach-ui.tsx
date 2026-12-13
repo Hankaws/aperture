@@ -1,5 +1,22 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Camera, Check, FileText, Paperclip, Plus, X, type LucideIcon } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
+import {
+  Camera,
+  Check,
+  ClipboardPaste,
+  FileText,
+  Paperclip,
+  Plus,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AgentImage } from "@/lib/agent/images";
 import { ACCEPT } from "@/lib/bot/attachments";
@@ -49,6 +66,35 @@ export type ComposerToggle = {
   onChange: (on: boolean) => void;
 };
 
+/** Something else the + menu does once: quote the selection, start a new chat. */
+export type ComposerAction = {
+  label: string;
+  icon: LucideIcon;
+  /** A shortcut that does the same, shown at the end of the line. */
+  keys?: string;
+  onSelect: () => void;
+};
+
+/** The pictures on the clipboard, as files to attach; why not, when there are none or it can't be read. */
+async function clipboardPictures(): Promise<File[] | string> {
+  try {
+    const items = await navigator.clipboard.read();
+    const files: File[] = [];
+    for (const item of items) {
+      const type = item.types.find((t) => t.startsWith("image/"));
+      if (!type) continue;
+      const blob = await item.getType(type);
+      const ext = type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+      files.push(new File([blob], `screenshot-${files.length + 1}.${ext}`, { type }));
+    }
+    return files.length > 0
+      ? files
+      : "There is no picture on the clipboard. Copy a screenshot, then try again.";
+  } catch {
+    return "This browser would not read the clipboard. Paste into the box with ⌘/Ctrl+V instead.";
+  }
+}
+
 /**
  * The + beside a chat's box: adding pictures and files (and a photo on a phone), plus the chat's own
  * switches, behind one button so the box stays calm. Arrow keys move, Escape closes.
@@ -57,15 +103,35 @@ export function ComposerMenu({
   att,
   disabled,
   toggles = [],
+  actions = [],
+  onOpen,
 }: {
   att: Attachments;
   disabled?: boolean;
   toggles?: ComposerToggle[];
+  actions?: ComposerAction[];
+  /** Called as the button is pressed, before the press moves focus or clears a selection. */
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [clipboard, setClipboard] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<CSSProperties>({});
+  // Kept over the conversation: no higher than its top (under the chat's header), scrolling past that.
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (!open || !el) return setFit({});
+    const area = root.current
+      ?.closest("form")
+      ?.parentElement?.querySelector("[data-chat-scroll]")
+      ?.getBoundingClientRect();
+    const top = Math.max(area?.top ?? 0, 8);
+    const at = el.getBoundingClientRect();
+    if (at.top < top) setFit({ maxHeight: Math.max(120, at.bottom - top - 4), overflowY: "auto" });
+  }, [open]);
   const picker = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const menuId = useId();
@@ -74,6 +140,8 @@ export function ComposerMenu({
     if (!open) return;
     // A camera choice only where there is one to hand: touch screens.
     setCamera(window.matchMedia("(pointer: coarse)").matches);
+    // Reading pictures off the clipboard needs the async Clipboard API.
+    setClipboard(typeof navigator.clipboard?.read === "function");
     const first = root.current?.querySelector<HTMLElement>('[role^="menuitem"]');
     first?.focus();
     const onPointer = (event: PointerEvent) => {
@@ -132,8 +200,13 @@ export function ComposerMenu({
       <button
         ref={trigger}
         type="button"
+        onPointerDown={() => {
+          if (!open) onOpen?.();
+        }}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={(event) => {
+          if (open) return;
+          if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) onOpen?.();
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             setOpen(true);
@@ -154,7 +227,9 @@ export function ComposerMenu({
       </button>
       {open && (
         <div
+          ref={menu}
           id={menuId}
+          style={fit}
           role="menu"
           aria-label="Add files and more"
           onKeyDown={onMenuKey}
@@ -186,6 +261,39 @@ export function ComposerMenu({
               Take a photo
             </button>
           )}
+          {clipboard && (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                close();
+                void clipboardPictures().then((got) =>
+                  typeof got === "string" ? att.fail(got) : att.attach(got),
+                );
+              }}
+            >
+              <ClipboardPaste className="size-4 shrink-0 text-subtle" aria-hidden />
+              Paste a screenshot
+            </button>
+          )}
+          {actions.length > 0 && <div className="my-1 h-px bg-border" role="separator" />}
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                close();
+                a.onSelect();
+              }}
+            >
+              <a.icon className="size-4 shrink-0 text-subtle" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{a.label}</span>
+              {a.keys && <kbd className="shrink-0 text-xs text-subtle">{a.keys}</kbd>}
+            </button>
+          ))}
           {toggles.length > 0 && <div className="my-1 h-px bg-border" role="separator" />}
           {toggles.map((t) => (
             <button

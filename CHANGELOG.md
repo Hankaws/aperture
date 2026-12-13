@@ -7,6 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **More in the chat box's + menu.**
+  - **Quote the selected text**, in your bot's chat and the team bots' chats. Your bot's chat now also takes ⌘/Ctrl+L, as the team chats did.
+  - **Paste a screenshot**, which takes a picture from the clipboard.
+  - **Start a new chat**, in your bot's chat.
+  - In the editor, the open file's problems are now a chip of their own, so you can send the file without them.
+  - The menu stays over the conversation on a short screen ([#406](https://github.com/Hankaws/aperture/pull/406)).
+
 ### Fixed
 
 - **The accessibility audit opens the menus, and found five things.** `npm run audit:a11y` now opens the site search, the Pages menu, the chat's + menu, the account menu and Composer's mode and + menus. It checks what is inside each one, and that each opens on screen, closes on Escape and gives focus back to its button. What it found, now fixed:

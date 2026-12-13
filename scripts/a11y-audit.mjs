@@ -261,9 +261,11 @@ try {
         }
         let demo = null;
         if (spec.demo) {
-          // The editor must offer the demo at every size: not there, or covered, fails the view.
+          // An empty editor must offer the demo at every size: not there, or covered, fails the view.
+          // One with a project open already (an account that has used it) has no demo to offer.
           const button = page.getByRole("button", { name: "Try the demo" });
-          if (!(await button.count())) demo = "not on the page";
+          if (!(await button.count()))
+            demo = (await page.locator(".cm-content").count()) ? null : "not on the page";
           else
             await button
               .first()

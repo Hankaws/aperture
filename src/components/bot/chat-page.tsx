@@ -105,6 +105,7 @@ export function ChatPage({ chat }: { chat?: string }) {
               void navigate({ to: "/chat", search: { c: fresh }, replace: true });
           }}
           lead={<MenuButton />}
+          onNewChat={newChat}
           actions={
             <Button
               variant="ghost"

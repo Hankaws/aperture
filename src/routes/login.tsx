@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
+import { OAuthState } from "@/lib/auth/oauth-state";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ApertureMark } from "@/components/ide/logo";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ const REPORT_URL = "https://github.com/Hankaws/aperture/security/advisories/new"
 function providerErrorMessage(code: string): string {
   if (code === "account_not_linked")
     return "An account with this email was already made with a password, and its email was never confirmed, so Aperture won't join this sign-in to it. Sign in with that email and password below.";
+  if (OAuthState.isGone(code)) return OAuthState.GONE_MESSAGE;
   return "That sign-in didn't complete. Try again.";
 }
 

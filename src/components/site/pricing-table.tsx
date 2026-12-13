@@ -114,8 +114,8 @@ export function PricingTable({
             <article
               key={plan.id}
               className={cn(
-                "flex flex-col rounded-2xl border bg-surface p-5",
-                plan.featured ? "border-fg/30" : "border-border",
+                "flex flex-col rounded-2xl border p-5",
+                plan.featured ? "border-fg/30 bg-elevated" : "border-border bg-surface",
               )}
             >
               <div className="flex items-center justify-between gap-2">

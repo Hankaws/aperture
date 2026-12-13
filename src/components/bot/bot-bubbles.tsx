@@ -25,6 +25,7 @@ import { MascotAvatar } from "./mascot";
 import { useLocalBot } from "./use-my-bot";
 import { useRepoBot } from "./use-repo-bot";
 import { useSummon } from "@/lib/bot/summon-store";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Pages with a chat of their own: the editor has its agent, sign-in has nothing to chat about yet. */
 const HIDDEN = new Set(["/app", "/login"]);
@@ -426,7 +427,7 @@ function BubbleBot({
             {r.setupError}
           </p>
         ) : (
-          <div className="m-4 flex-1 animate-pulse rounded-2xl bg-elevated" />
+          <Skeleton className="m-4 flex-1 rounded-2xl" />
         )}
       </div>
     );

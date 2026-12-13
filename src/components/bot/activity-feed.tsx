@@ -24,6 +24,7 @@ import { ago, byDay, headline, type Activity, type ActivityKind } from "@/lib/bo
 import { sampleActivity } from "@/lib/bot/activity-sample";
 import { botActivity } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const MARK: Record<ActivityKind, { icon: LucideIcon; tone: string }> = {
   asked: { icon: MessageSquare, tone: "border-border bg-elevated text-muted" },
@@ -145,7 +146,7 @@ export function SampleFeed({ note }: { note: string }) {
       </p>
       <div className="mt-5">
         {now === null ? (
-          <div className="h-64 animate-pulse rounded-xl bg-elevated" />
+          <Skeleton className="h-64 rounded-xl" />
         ) : (
           <ActivityFeed items={sampleActivity(now)} now={now} sample />
         )}
@@ -251,7 +252,7 @@ export function ActivityPanel({
       {week && feed && feed.length > 0 && <WeekTiles week={week} />}
       <div className="mt-5">
         {feed === null ? (
-          !error && <div className="h-48 animate-pulse rounded-2xl bg-elevated" />
+          !error && <Skeleton className="h-48 rounded-2xl" />
         ) : feed.length === 0 ? (
           <SampleFeed note="Nothing yet on these repositories. Ask a bot something, and it will show here like this." />
         ) : (

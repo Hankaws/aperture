@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { BillingCard } from "@/components/site/billing-card";
 import { AppearancePicker } from "@/components/site/appearance-picker";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type SettingsTab = "plan" | "models" | "limits" | "agents" | "appearance";
 
@@ -61,7 +62,7 @@ function SettingsPage() {
   if (isPending) {
     return (
       <div className="min-h-dvh bg-bg">
-        <div className="mx-auto mt-16 h-64 max-w-3xl animate-pulse rounded-2xl bg-elevated" />
+        <Skeleton className="mx-auto mt-16 h-64 max-w-3xl rounded-2xl" />
       </div>
     );
   }

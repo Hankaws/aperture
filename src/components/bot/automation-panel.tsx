@@ -10,6 +10,7 @@ import {
 } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
 import { MascotAvatar } from "./mascot";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const STATE: Record<TeamBriefRow["state"], { text: string; tone: string }> = {
   auto: { text: "Daily brief · does its top idea", tone: "text-ok" },
@@ -106,7 +107,7 @@ export function AutomationPanel({ bots }: { bots: BotProfile[] }) {
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
       {rows === null ? (
-        !error && <div className="mt-5 h-40 animate-pulse rounded-2xl bg-elevated" />
+        !error && <Skeleton className="mt-5 h-40 rounded-2xl" />
       ) : (
         <>
           <ul className="mt-5 divide-y divide-border rounded-2xl border border-border">

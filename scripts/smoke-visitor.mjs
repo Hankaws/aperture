@@ -422,22 +422,25 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // The paid plan button is disabled; the server must refuse it even when the button is forced.
-    // React drops clicks on a disabled button whatever the DOM says, so call its handler directly:
-    // the request then really reaches the server, and only the server's answer passes.
+    // Pro and Team are a waitlist while checkout is closed: the button is live and says so, and
+    // the server must still refuse the paid plan behind it. The handler ignores clicks until the
+    // session loads, and "Current plan" on Hobby shows once the session and the account both
+    // have: clicking any sooner tests the race, not the server.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
-    // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
-    // the session and the account both have: forcing it any sooner tests the race, not the server.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Coming soon" }).first();
-    check(await pro.isDisabled(), "Pro cannot be picked on the pricing page");
-    await pro.evaluate((el) => {
-      const props = Object.keys(el).find((key) => key.startsWith("__reactProps$"));
-      el[props].onClick();
-    });
+    const pro = page.getByRole("button", { name: "Join waitlist" }).first();
+    check(
+      (await pro.isVisible()) && (await pro.isEnabled()),
+      "Pro offers a waitlist button on the pricing page",
+    );
+    await pro.click();
+    check(
+      await waitForText(page, /You're on the list\. We'll reach out when Pro and Team open\./, 10_000),
+      "the waitlist button confirms you are on the list",
+    );
     check(
       await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
-      "the server refuses Pro when the button is forced",
+      "the server still refuses Pro behind the waitlist button",
     );
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");

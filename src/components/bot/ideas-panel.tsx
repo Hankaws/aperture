@@ -5,6 +5,7 @@ import { ago } from "@/lib/bot/activity";
 import { askFor, sourceLine, type Idea } from "@/lib/bot/ideas";
 import { askBot, setIdeaDismissed } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Sent = { url: string; number: number };
 
@@ -123,7 +124,7 @@ export function IdeasPanel({
 
       <div className="mt-5">
         {ideas === null ? (
-          !error && <div className="h-48 animate-pulse rounded-2xl bg-elevated" />
+          !error && <Skeleton className="h-48 rounded-2xl" />
         ) : open.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-6 text-center">
             <Lightbulb className="mx-auto size-6 text-subtle" />

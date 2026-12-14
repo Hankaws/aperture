@@ -10,6 +10,7 @@ import type { Taste } from "@/lib/bot/taste";
 import { askBot, setIdeaDismissed } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
 import { MascotAvatar } from "./mascot";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * The main bot's plan, as Grok's Main Bot offers to take work off the
@@ -135,7 +136,7 @@ export function NextUpPanel({
 
       <div className="mt-5">
         {!loaded ? (
-          !error && <div className="h-48 animate-pulse rounded-2xl bg-elevated" />
+          !error && <Skeleton className="h-48 rounded-2xl" />
         ) : items.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">
             Nothing needs you right now.

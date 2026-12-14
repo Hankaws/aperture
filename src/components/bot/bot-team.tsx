@@ -52,6 +52,7 @@ import { BotRules } from "./bot-rules";
 import { useRepoBot } from "./use-repo-bot";
 import { useLocalBot } from "./use-my-bot";
 import { useTeamActivity } from "./use-team-activity";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const SELECTED_KEY = "aperture-bot-selected";
 /** Set by a Needs you row so this page opens that bot's tasks. */
@@ -253,8 +254,8 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
     );
   if (!repos || !bots)
     return (
-      <div
-        className="h-[36rem] animate-pulse rounded-2xl bg-elevated"
+      <Skeleton
+        className="h-[36rem] rounded-2xl"
         aria-label="Loading your bots"
       />
     );
@@ -804,7 +805,7 @@ function BotRoom({
             <div className="flex min-h-14 items-center gap-2.5 border-b border-border px-3">
               {lead}
             </div>
-            <div className="m-4 flex-1 animate-pulse rounded-2xl bg-elevated" />
+            <Skeleton className="m-4 flex-1 rounded-2xl" />
           </>
         )}
       </div>
@@ -872,7 +873,7 @@ function BotRoom({
                 {r.tasksError && <p className="mt-3 text-sm text-danger">{r.tasksError}</p>}
                 <div className="mt-3">
                   {r.tasks === null ? (
-                    <div className="h-32 animate-pulse rounded-2xl bg-elevated" />
+                    <Skeleton className="h-32 rounded-2xl" />
                   ) : (
                     <TaskList tasks={r.tasks} now={r.now} />
                   )}
@@ -918,7 +919,7 @@ function BotRoom({
                     )}
                   </div>
                 ) : (
-                  <div className="h-32 animate-pulse rounded-2xl bg-elevated" />
+                  <Skeleton className="h-32 rounded-2xl" />
                 )}
               </PanelBoundary>
             )}

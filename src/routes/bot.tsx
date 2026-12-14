@@ -21,6 +21,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { githubStatus, type GithubAccount } from "@/lib/github/api";
 import { workflowFile } from "@/lib/bot/tasks";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** One page, three jobs: the bot team, Agent Check on pull requests, and agents that check themselves. */
 type BotTab = "team" | "check" | "agents";
@@ -101,7 +102,7 @@ function BotPage() {
               <AgentsGuide>
                 <div className="mt-8">
                   {isPending ? (
-                    <div className="h-40 animate-pulse rounded-2xl bg-elevated" />
+                    <Skeleton className="h-40 rounded-2xl" />
                   ) : user ? (
                     <AgentTokens guide={false} />
                   ) : (
@@ -163,7 +164,7 @@ function BotPage() {
 
         <div className={working ? "mt-4" : "mt-10"}>
           {isPending || (user && !github) ? (
-            <div className="h-40 animate-pulse rounded-2xl bg-elevated" aria-label="Loading" />
+            <Skeleton className="h-40 rounded-2xl" aria-label="Loading" />
           ) : !user ? (
             <SignedOut />
           ) : !github?.connected ? (

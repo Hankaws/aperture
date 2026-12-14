@@ -422,22 +422,24 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // The paid plan button is disabled; the server must refuse it even when the button is forced.
-    // React drops clicks on a disabled button whatever the DOM says, so call its handler directly:
-    // the request then really reaches the server, and only the server's answer passes.
+    // While checkout is closed, Pro and Team offer "Join waitlist". Clicking it
+    // confirms the waitlist and must not also ask the server for a checkout,
+    // whose refusal showed as an error beside the confirmation (#413).
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
-    // the session and the account both have: forcing it any sooner tests the race, not the server.
+    // the session and the account both have: clicking any sooner tests the race, not the button.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Coming soon" }).first();
-    check(await pro.isDisabled(), "Pro cannot be picked on the pricing page");
-    await pro.evaluate((el) => {
-      const props = Object.keys(el).find((key) => key.startsWith("__reactProps$"));
-      el[props].onClick();
-    });
+    const pro = page.getByRole("button", { name: "Join waitlist" }).first();
+    check(await pro.isEnabled(), "Pro offers Join waitlist on the pricing page");
+    await pro.click();
     check(
-      await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
-      "the server refuses Pro when the button is forced",
+      await waitForText(page, /You're on the list/, 10_000),
+      "Join waitlist confirms the waitlist",
+    );
+    await page.waitForTimeout(2_000);
+    check(
+      !(await bodyText(page)).includes("Paid plans are not available"),
+      "Join waitlist shows no checkout error beside the confirmation",
     );
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");

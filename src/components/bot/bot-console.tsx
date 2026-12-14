@@ -399,7 +399,7 @@ export function TaskList({ tasks, now }: { tasks: BotTask[]; now: number }) {
 
 const STATE: Record<TaskState, { label: string; tone: string }> = {
   waiting: { label: "Queued", tone: "border-border text-muted" },
-  working: { label: "Working", tone: "border-accent/30 bg-accent/10 text-accent" },
+  working: { label: "Working", tone: "border-border bg-elevated text-fg" },
   clear: { label: "Clear", tone: "border-ok/30 bg-ok/10 text-ok" },
   red: { label: "Red, not pushed", tone: "border-danger/30 bg-danger/10 text-danger" },
   stopped: { label: "Stopped", tone: "border-warn/30 bg-warn/10 text-warn" },
@@ -463,7 +463,7 @@ const CHECKED: Partial<Record<TaskState, { label: string; tone: string }>> = {
   red: { label: "Checked: red", tone: "border-danger/30 bg-danger/10 text-danger" },
 };
 
-const LOOKED = { label: "Looked over", tone: "border-accent/30 bg-accent/10 text-accent" };
+const LOOKED = { label: "Looked over", tone: "border-border bg-elevated text-fg" };
 
 /** `next` false leaves out the suggestions, for the chat, where they come as cards. */
 export function TaskCard({
@@ -602,7 +602,7 @@ export function TaskCard({
       )}
 
       {next && s?.next && s.next.length > 0 && (
-        <div className="mt-4 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5">
+        <div className="mt-4 rounded-lg border border-border bg-elevated px-3 py-2.5">
           <p className="text-xs font-medium text-accent">Suggested next</p>
           <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-pretty text-muted">
             {s.next.map((next, i) => (

@@ -902,7 +902,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             <div
               role="group"
               aria-label="Start Best of 3"
-              className="mb-2 rounded-xl border border-accent/40 bg-accent/5 px-3 py-2 text-xs"
+              className="mb-2 rounded-xl border border-border bg-elevated px-3 py-2 text-xs"
               data-best-of-confirm
             >
               <p className="text-fg">
@@ -1229,7 +1229,7 @@ function DemoNext() {
     }
   }
   return (
-    <div className="relative border-t border-border bg-accent/5 px-3 py-2.5" role="note" aria-label="Try it on your own code">
+    <div className="relative border-t border-border bg-elevated px-3 py-2.5" role="note" aria-label="Try it on your own code">
       <button
         type="button"
         aria-label="Dismiss"

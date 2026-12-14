@@ -36,8 +36,3 @@ export function extOf(path: string): string {
 export function basename(path: string): string {
   return path.split("/").pop() ?? path;
 }
-
-export function dirname(path: string): string {
-  const i = path.lastIndexOf("/");
-  return i <= 0 ? "" : path.slice(0, i);
-}

@@ -14,6 +14,7 @@ import { jsParserFor } from "../parser/lezer.ts";
 import { isScriptPath, stripJsonc } from "./syntax-check.ts";
 import { pnpmReach, yarnReach, type Reach } from "./lockfiles.ts";
 import { builtOutput, gitignoredImport } from "./made-files.ts";
+import { dirname } from "../path-parts.ts";
 
 const MAX_PARSE_CHARS = 400_000;
 
@@ -241,11 +242,6 @@ function readExports(path: string, text: string): ExportSet {
   return { names, unknown: unknownShape };
 }
 
-function dirOf(path: string): string {
-  const cut = path.lastIndexOf("/");
-  return cut === -1 ? "" : path.slice(0, cut);
-}
-
 /** Join and flatten `.`/`..` without touching the host filesystem. */
 /** Whether `rel`, taken from the folder `base`, climbs above the project's root. */
 function escapesRoot(base: string, rel: string): boolean {
@@ -282,7 +278,7 @@ const tsconfigMemo = new Map<string, { text: string; value: TsResolve }>();
 
 /** The `tsconfig.json` nearest `fromPath`, walking up to the project's root: the one TypeScript uses for it. */
 function nearestTsconfig(files: Record<string, string>, fromPath: string): string | null {
-  for (let dir = fromPath ? dirOf(fromPath) : ""; ; dir = dirOf(dir)) {
+  for (let dir = fromPath ? dirname(fromPath) : ""; ; dir = dirname(dir)) {
     const path = dir ? `${dir}/tsconfig.json` : "tsconfig.json";
     if (files[path] !== undefined) return path;
     if (!dir) return null;
@@ -321,7 +317,7 @@ function tsconfigChain(files: Record<string, string>, path: string): Array<{ pat
     // Later entries of an `extends` list win over earlier ones, so they are nearer.
     for (const parent of [...parents].reverse()) {
       if (typeof parent !== "string" || !parent.startsWith(".")) continue;
-      const target = joinPath(dirOf(at), parent);
+      const target = joinPath(dirname(at), parent);
       visit(target.endsWith(".json") ? target : `${target}.json`, depth + 1);
     }
   };
@@ -335,9 +331,9 @@ function readTsconfig(files: Record<string, string>, path: string): TsResolve {
   // As TypeScript reads them: `paths` from the nearest config that sets them, `baseUrl` likewise.
   const withPaths = chain.find((entry) => entry.json.compilerOptions?.paths !== undefined);
   const withBase = chain.find((entry) => typeof entry.json.compilerOptions?.baseUrl === "string");
-  const baseDir = withBase ? joinPath(dirOf(withBase.path), withBase.json.compilerOptions!.baseUrl!) : null;
+  const baseDir = withBase ? joinPath(dirname(withBase.path), withBase.json.compilerOptions!.baseUrl!) : null;
   // `paths` are relative to `baseUrl` when it is set, else to the tsconfig that sets them.
-  const base = baseDir ?? (withPaths ? dirOf(withPaths.path) : "");
+  const base = baseDir ?? (withPaths ? dirname(withPaths.path) : "");
   const aliases: Array<[string, string]> = [];
   const exact: Array<[string, string]> = [];
   for (const [pattern, targets] of Object.entries(withPaths?.json.compilerOptions?.paths ?? {})) {
@@ -410,8 +406,8 @@ export function importCandidates(
   const spec = rawSpec.split("?")[0]!;
   if (!spec) return null;
   if (spec.startsWith(".")) {
-    if (escapesRoot(dirOf(fromPath), spec)) return null;
-    return candidatePaths(joinPath(dirOf(fromPath), spec));
+    if (escapesRoot(dirname(fromPath), spec)) return null;
+    return candidatePaths(joinPath(dirname(fromPath), spec));
   }
   const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
   if (exact) return candidatePaths(exact[1]);
@@ -453,8 +449,8 @@ export function resolveSpecifier(
   if (!spec) return { kind: "unknown" };
   if (spec.startsWith(".")) {
     // Above the project's root (a package checked on its own in a monorepo): not in view, so not judged.
-    if (escapesRoot(dirOf(fromPath), spec)) return { kind: "unknown" };
-    const target = joinPath(dirOf(fromPath), spec);
+    if (escapesRoot(dirname(fromPath), spec)) return { kind: "unknown" };
+    const target = joinPath(dirname(fromPath), spec);
     const hit = resolveInWorkspace(target, files);
     return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing", path: target };
   }

@@ -35,7 +35,7 @@
     "release:publish": "node --experimental-strip-types scripts/release-publish.ts",
     "release:verify": "node --experimental-strip-types scripts/release-verify.ts",
     "scoreboard": "node --experimental-strip-types scripts/agent-scoreboard.ts",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format": "prettier --write ."
   },
   "dependencies": {

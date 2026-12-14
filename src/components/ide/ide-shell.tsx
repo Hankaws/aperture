@@ -95,7 +95,7 @@ function TitleBar({ talk }: { talk: boolean }) {
           <span
             className={cn(
               "hidden shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] md:inline-flex",
-              running ? "bg-accent/10 text-accent" : "bg-ok/10 text-ok",
+              running ? "bg-elevated text-fg" : "bg-ok/10 text-ok",
             )}
           >
             <span className={cn("size-1.5 rounded-full", running ? "animate-pulse bg-accent" : "bg-ok")} />

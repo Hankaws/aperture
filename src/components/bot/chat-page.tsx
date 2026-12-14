@@ -475,7 +475,7 @@ function MeetYourBot({
               className={cn(
                 "min-h-8 rounded-full border px-3 text-sm transition-colors",
                 draft.name === n
-                  ? "border-accent/60 bg-accent/10 text-fg"
+                  ? "border-fg/30 bg-elevated text-fg"
                   : "border-border text-muted hover:border-fg/30 hover:text-fg",
               )}
             >

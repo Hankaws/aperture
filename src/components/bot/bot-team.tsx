@@ -719,7 +719,7 @@ function BotRoom({
         <ListTodo className="size-4" />
         <span className="hidden sm:inline">Tasks</span>
         {working.length > 0 && (
-          <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent">
+          <span className="rounded-full bg-elevated px-1.5 text-xs text-fg">
             {working.length}
           </span>
         )}
@@ -1000,7 +1000,7 @@ export function TeamPreview() {
                   out a cent off. I&apos;d fix it in{" "}
                   <span className="font-mono text-[0.92em] text-accent">src/cart.ts</span>.
                 </p>
-                <div className="rounded-xl border border-accent/30 bg-accent/5 p-3">
+                <div className="rounded-xl border border-border bg-elevated p-3">
                   <p className="text-xs font-medium text-accent">
                     Task on #41 Cart total is off by a cent
                   </p>

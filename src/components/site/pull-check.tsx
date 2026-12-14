@@ -205,7 +205,7 @@ function Result({ result }: { result: Ok }) {
           <p className="mt-1 text-sm text-muted">
             by {pull.author || "someone"}
             {pull.agent && (
-              <span className="ml-2 rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-xs text-fg">
+              <span className="ml-2 rounded-md border border-border bg-elevated px-1.5 py-0.5 text-xs text-fg">
                 {pull.agent}
               </span>
             )}

@@ -1911,14 +1911,14 @@ const MessageBlock = memo(function MessageBlock({
             <summary className="flex min-h-11 cursor-pointer items-center text-xs text-subtle">
               {traces.length} steps
             </summary>
-            <ul className="space-y-1.5">
+            <ul aria-label="Agent steps" className="space-y-1.5">
               {traces.map((trace) => (
                 <TraceLine key={trace.id} trace={trace} />
               ))}
             </ul>
           </details>
         ) : (
-          <ul className="mt-2 space-y-1">
+          <ul aria-label="Agent steps" className="mt-2 space-y-1">
             {traces.map((trace) => (
               <TraceLine key={trace.id} trace={trace} />
             ))}

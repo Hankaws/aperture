@@ -9,6 +9,9 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Waitlist saves an email on this browser.** Join waitlist still reaches the server, which refuses a paid plan. It also asks for an email and keeps it in this browser. It no longer says we will reach out, because nothing is sent.
+- **Add a key from the empty Composer.** Next to Open a GitHub repo, when answers are not the recorded demo.
+- **Landing hero.** The accent glow behind the headline is gone.
 - **Dialogs elevated.** Open project, agent board, command palette, PR checks, history, inline edit, hooks, and GitHub send use elevated surfaces.
 - **More quieter surfaces.** Catch demo, pull-check badge, rule picker, bot team, chat page, and private chat use elevated surfaces instead of accent tints.
 - **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.

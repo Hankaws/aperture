@@ -1154,6 +1154,15 @@ function EmptyComposer({
           >
             Open a GitHub repo
           </button>
+          {!replay && (
+            <Link
+              to="/settings"
+              search={{ tab: "models" }}
+              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            >
+              Add a key
+            </Link>
+          )}
         </div>
       </div>
     );

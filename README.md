@@ -272,8 +272,8 @@ without sign-in.
 ### Selling Pro and Team
 
 Paid plans are not sold yet. Hobby is free: the editor, your own model key, and
-the self-hosted Agent Check Action. Pro and Team are shown as "Coming soon",
-with no prices, run counts, or checkout.
+the self-hosted Agent Check Action. Pro and Team are a waitlist, with no
+prices, run counts, or checkout.
 
 When paid plans are sold, billing will go through Polar (polar.sh), which will
 be the merchant of record and will handle payment and VAT. The Paddle

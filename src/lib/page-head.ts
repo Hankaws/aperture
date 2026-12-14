@@ -8,6 +8,7 @@
  * readable. Kept in one table so a test can check that none repeat.
  */
 import { canonicalLink } from "./seo.ts";
+import { PRICING_INTRO } from "./billing/plans.ts";
 
 export const SITE_NAME = "Aperture";
 
@@ -81,7 +82,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description: "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.",
+    description: PRICING_INTRO,
   },
   pay: { title: "Checkout", description: "Checkout is not open. Paid plans are not sold yet." },
   privacy: {

@@ -197,14 +197,14 @@ export function pricingVisible(authEnabled: boolean): boolean {
 
 /**
  * Paid Pro and Team are not sold at launch. The public pricing UI shows
- * them as coming soon, with no prices, run counts, seat counts or checkout.
- * Plan data and billing code stay in place for when they are sold.
+ * what they include and a waitlist, with no prices, run counts, seat counts
+ * or checkout. Plan data and billing code stay in place for when they are sold.
  */
 export const paidPlansForSale = false;
 
 /** The public sentence on /pricing, the landing plans section, and search. */
 export const PRICING_INTRO =
-  "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.";
+  "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are a waitlist.";
 
 /**
  * What a public pricing card shows. Paid plans hide price, caps, seats and

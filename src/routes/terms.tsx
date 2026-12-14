@@ -91,7 +91,7 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     title: "8. Price",
     body: (
       <>
-        Hobby is free. A provider you call with your own key charges you on their side. Plans marked “coming soon”
+        Hobby is free. A provider you call with your own key charges you on their side. Plans on the waitlist
         are not on sale. Pro and Team, where they are on sale, are sold through Polar (polar.sh), which is the
         merchant of record and handles payment and sales tax, including VAT; Polar’s buyer terms apply to the
         purchase. The price is the one shown when you buy. A plan renews each month or year until you cancel it in

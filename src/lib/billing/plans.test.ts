@@ -107,7 +107,7 @@ test("Hobby, the plan anyone can choose, has Tab, five keys, a background job an
 
 test("paid plans are not for sale, and public cards hide prices, caps and checkout wording", () => {
   assert.equal(paidPlansForSale, false);
-  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
+  assert.match(PRICING_INTRO, /Pro and Team are a waitlist/);
   assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
   const hobby = publicPlanCard(planById("hobby"));
   assert.equal(hobby.comingSoon, false);

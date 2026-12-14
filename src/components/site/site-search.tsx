@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
+import { PRICING_INTRO } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
@@ -33,7 +34,7 @@ export function SiteSearch() {
   const items = useMemo(() => {
     const all: Item[] = [
       ...PAGES,
-      ...(showPricing ? [{ label: "Pricing", hint: "Hobby is free and open source. Pro and Team are coming soon.", to: "/pricing" }] : []),
+      ...(showPricing ? [{ label: "Pricing", hint: PRICING_INTRO, to: "/pricing" }] : []),
       { label: "Open the editor", hint: user ? "Go to your project." : "Try the demo. No account needed.", to: "/app" },
     ];
     const needle = q.trim().toLowerCase();

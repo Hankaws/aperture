@@ -102,6 +102,9 @@ export function Landing() {
               Paste the link someone sent you, or see one an agent got wrong.
             </p>
             <HeroCheck />
+            <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
+              Example: a test that was already failing before the edit is marked as such, not blamed on the change. A change that weakens the tests is called out.
+            </p>
             <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
               It tells you what the agent got wrong, including a change that weakens the tests, and what it could not
               check. You can also add one step so every pull request is checked.

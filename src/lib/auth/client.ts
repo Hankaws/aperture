@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
 import { LocalUserData } from "./local-user-data";
+import { SignInWindow } from "./sign-in-window";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -79,8 +80,6 @@ function inLivePreview(): boolean {
   );
 }
 
-/** Message the popup posts back to the opener once sign-in completes. */
-type PopupMessage = { source: "grok-auth-popup"; token: string | null; error?: string };
 
 /**
  * Start sign-in with one upstream provider (`providerId` from `GROK_PROVIDERS`),
@@ -91,7 +90,9 @@ type PopupMessage = { source: "grok-auth-popup"; token: string | null; error?: s
  *   `popup.server.ts`) — 302s to the broker/upstream login (no app chrome) and,
  *   on return, posts the session bearer token back. We store it and refresh the
  *   session; no top-level navigation of the iframe to the broker.
- * - **Deployed** (and local non-iframe): a normal full-page redirect into the broker.
+ * - **Deployed** (and local non-iframe): a sign-in window on `/api/sign-in-window`,
+ *   restarted before the broker's 5-minute state runs out (see `./sign-in-window`).
+ *   If pop-ups are blocked, a normal full-page redirect into the broker.
  *
  * Either way it clears any existing local session FIRST so switching providers
  * actually switches identity.
@@ -107,6 +108,11 @@ export async function signIn(
   // (including signOut). Awaiting first drops user-gesture privilege in some
   // browsers when the opener is a cross-origin live-preview iframe.
   const popup = inLivePreview() ? openSignInPopup(providerId) : null;
+  // Deployed: a blank window now, pointed at sign-in once the old session is gone
+  // (see `./sign-in-window`). Null when pop-ups are blocked: the full-page
+  // redirect below still works, it just can't be restarted before the broker's
+  // state runs out.
+  const signInWindow = inLivePreview() ? null : openBlankSignInWindow();
 
   // Clear any prior session so switching providers actually switches identity.
   // Bounded because the popup is already open — a request that never settles
@@ -143,6 +149,11 @@ export async function signIn(
     return;
   }
 
+  if (signInWindow) {
+    await runSignInWindow(signInWindow, providerId, callbackURL, errorCallbackURL);
+    return;
+  }
+
   const { data, error } = await authClient.signIn.oauth2({
     providerId,
     callbackURL,
@@ -169,6 +180,67 @@ function openSignInPopup(providerId: string): Window | null {
   return window.open(url, name, "popup,width=500,height=650");
 }
 
+/** A blank top-level window, opened on the click so pop-up blockers allow it. */
+function openBlankSignInWindow(): Window | null {
+  if (typeof window === "undefined" || window.self !== window.top) return null;
+  return window.open("about:blank", `grok-signin-${Date.now()}`, "popup,width=500,height=650");
+}
+
+/**
+ * Deployed sign-in in its own window: start it, restart it before the broker's
+ * 5-minute state runs out, then follow the result in this page.
+ */
+async function runSignInWindow(
+  popup: Window,
+  providerId: string,
+  callbackURL: string,
+  errorCallbackURL: string,
+): Promise<void> {
+  const origin = window.location.origin;
+  const startUrl = (attempt: number) => SignInWindow.startUrl(origin, providerId, callbackURL, attempt);
+  popup.location.replace(startUrl(1));
+  const result = await SignInWindow.watch(popup, {
+    origin,
+    startUrl,
+    peek: () => {
+      try {
+        return popup.location.href;
+      } catch {
+        return null;
+      }
+    },
+    clock: {
+      now: () => Date.now(),
+      every: (fn, ms) => {
+        const id = window.setInterval(fn, ms);
+        return () => window.clearInterval(id);
+      },
+      onMessage: (fn) => {
+        const handler = (event: MessageEvent) => fn(event.origin, event.data);
+        window.addEventListener("message", handler);
+        // Same-origin only by construction; used when X's opener policy cut the window off.
+        const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(SignInWindow.CHANNEL);
+        if (channel)
+          channel.onmessage = (event: MessageEvent) => {
+            if (!SignInWindow.parseMessage(event.data)) return;
+            channel.postMessage(SignInWindow.ACK);
+            fn(origin, event.data);
+          };
+        return () => {
+          window.removeEventListener("message", handler);
+          channel?.close();
+        };
+      },
+    },
+  });
+  if (result.kind === "signed-in") window.location.href = callbackURL;
+  else if (result.kind === "failed")
+    window.location.href = SignInWindow.errorDestination(errorCallbackURL, result.error);
+  else if (result.kind === "timed-out")
+    window.location.href = SignInWindow.errorDestination(errorCallbackURL, SignInWindow.TIMED_OUT_ERROR);
+  // "closed": the person shut the window; stay put so they can pick again.
+}
+
 /**
  * Wait for the popup's completion page to postMessage the session bearer (or
  * for the user to dismiss the popup).
@@ -186,9 +258,9 @@ function waitForPopupToken(popup: Window): Promise<string | null> {
     };
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== origin) return;
-      const data = event.data as PopupMessage | undefined;
-      if (!data || data.source !== "grok-auth-popup") return;
-      settle(data.token ?? null);
+      const data = SignInWindow.parseMessage(event.data);
+      if (!data) return;
+      settle(data.token);
     };
     // Fallback when the user dismisses the popup. Grace period lets the
     // completion page's postMessage win over a racing `popup.closed`.

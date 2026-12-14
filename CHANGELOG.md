@@ -7,6 +7,9 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
 ### Changed
 
 - **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.

@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring.
 - **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover.
 - **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
 - **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.

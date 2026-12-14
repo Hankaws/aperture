@@ -88,8 +88,8 @@ export function Landing() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
       <main>
-        <section className="relative overflow-hidden px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
-          <div className="relative mx-auto flex w-full max-w-6xl flex-col">
+        <section className="px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
+          <div className="mx-auto flex w-full max-w-6xl flex-col">
             <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
               Open-source, deterministic checks{" "}
               <span className="block">for AI agents&apos; pull requests.</span>

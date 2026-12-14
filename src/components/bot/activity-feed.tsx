@@ -28,13 +28,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const MARK: Record<ActivityKind, { icon: LucideIcon; tone: string }> = {
   asked: { icon: MessageSquare, tone: "border-border bg-elevated text-muted" },
-  working: { icon: Loader2, tone: "border-accent/30 bg-accent/10 text-accent" },
+  working: { icon: Loader2, tone: "border-border bg-elevated text-fg" },
   opened: { icon: GitPullRequest, tone: "border-ok/30 bg-ok/10 text-ok" },
   pushed: { icon: GitCommitHorizontal, tone: "border-ok/30 bg-ok/10 text-ok" },
   red: { icon: ShieldX, tone: "border-danger/30 bg-danger/10 text-danger" },
   checked: { icon: ShieldCheck, tone: "border-ok/30 bg-ok/10 text-ok" },
   flagged: { icon: ShieldAlert, tone: "border-danger/30 bg-danger/10 text-danger" },
-  looked: { icon: Telescope, tone: "border-accent/30 bg-accent/10 text-accent" },
+  looked: { icon: Telescope, tone: "border-border bg-elevated text-fg" },
   reviewed: { icon: MessageSquareCode, tone: "border-ok/30 bg-ok/10 text-ok" },
   error: { icon: CircleAlert, tone: "border-danger/30 bg-danger/10 text-danger" },
   stopped: { icon: CircleSlash, tone: "border-warn/30 bg-warn/10 text-warn" },

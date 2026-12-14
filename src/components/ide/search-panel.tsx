@@ -41,7 +41,7 @@ function Toggle({
       onClick={onClick}
       className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded",
-        on ? "bg-accent/15 text-accent" : "text-subtle hover:bg-elevated hover:text-fg",
+        on ? "bg-elevated text-fg" : "text-subtle hover:bg-elevated hover:text-fg",
       )}
     >
       {children}

@@ -255,7 +255,7 @@ function NewChat({
           folded && "justify-center px-0",
         )
       : cn(
-        "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-bg px-3 text-sm font-medium hover:bg-elevated",
+        "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-elevated px-3 text-sm font-medium hover:border-fg/30",
         folded && "justify-center px-0",
       );
   const inner = (

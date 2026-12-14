@@ -531,7 +531,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:border-fg/25",
+            "border border-border bg-elevated focus-within:border-fg/30",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned
@@ -601,7 +601,7 @@ export function PrivateChat({
                 size="icon"
                 disabled={att.busy || (!draft.trim() && !att.any)}
                 aria-label="Send"
-                className="shrink-0 rounded-full"
+                className="shrink-0 rounded-full disabled:opacity-40"
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -783,9 +783,7 @@ export function PrivateChat({
                 )}
               </div>
             ) : (
-              <div key={entry.id} className="flex gap-3">
-                <Face bot={bot} size="sm" className="mt-0.5" />
-                <div className="min-w-0 flex-1">
+              <div key={entry.id} className="min-w-0">
                   {entry.error ? (
                     <ChatError
                       text={entry.text}
@@ -879,18 +877,14 @@ export function PrivateChat({
                       )}
                     </div>
                   )}
-                </div>
               </div>
             ),
           )}
 
           {busy &&
             (live && !reading ? (
-              <div className="flex gap-3">
-                <Face bot={bot} size="sm" working className="mt-0.5" />
-                <div className="min-w-0 flex-1">
+              <div className="min-w-0">
                   <Reply text={live} onNavigate={onNavigate} writing />
-                </div>
               </div>
             ) : (
               <Typing
@@ -1179,7 +1173,7 @@ function ComposerHandoff({
       )}
     >
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-elevated text-fg">
           <Wand2 className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">

@@ -102,7 +102,7 @@ function Field({
 }
 
 const inputClass =
-  "h-7 w-full min-w-0 rounded-md border border-border bg-bg px-2 font-mono text-[12px] text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none";
+  "h-7 w-full min-w-0 rounded-md border border-border bg-bg px-2 font-mono text-[12px] text-fg placeholder:text-subtle focus:border-fg/30 focus:outline-none";
 
 /** A text box that commits on Enter or blur, so typing "1" on the way to "16px" writes nothing. */
 function TextValue({

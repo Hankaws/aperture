@@ -56,7 +56,7 @@ import {
   type Entry,
   type Sent,
 } from "@/lib/bot/chat-saved";
-import { MASCOT_COLORS, type MascotMood } from "@/lib/bot/mascot";
+import { type MascotMood } from "@/lib/bot/mascot";
 import type { BotProfile } from "@/lib/bot/team";
 import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
@@ -544,9 +544,7 @@ export function BotChat({
                 )}
               </div>
             ) : (
-              <div key={entry.id} className="flex gap-3">
-                <MascotAvatar mascot={bot.mascot} size={28} className="mt-0.5" />
-                <div className="min-w-0 flex-1 space-y-3">
+              <div key={entry.id} className="min-w-0 space-y-3">
                   {entry.error ? (
                     <ChatError
                       text={entry.text}
@@ -605,15 +603,12 @@ export function BotChat({
                     />
                   )}
                 </div>
-              </div>
             ),
           )}
 
           {busy &&
             (live ? (
-              <div className="flex gap-3">
-                <MascotAvatar mascot={bot.mascot} mood="thinking" size={28} className="mt-0.5" />
-                <div className="min-w-0 flex-1 space-y-2">
+              <div className="min-w-0 space-y-2">
                   {looking.length > 0 && (
                     <p className="text-xs text-subtle">{looking.join(" · ")}</p>
                   )}
@@ -625,7 +620,6 @@ export function BotChat({
                     writing
                   />
                 </div>
-              </div>
             ) : (
               <Thinking bot={bot} looking={looking.at(-1)} />
             ))}
@@ -650,7 +644,7 @@ export function BotChat({
         }}
       >
         <div className="mx-auto w-full max-w-3xl">
-          <div className="rounded-2xl border border-border bg-elevated focus-within:border-fg/25">
+          <div className="rounded-2xl border border-border bg-elevated focus-within:border-fg/30">
             <AttachTray att={att} />
             <div className="flex items-end gap-2 p-1.5">
               <ComposerMenu
@@ -954,7 +948,7 @@ function ProposalCard({
     <div
       className={cn(
         "rounded-xl border p-4",
-        stale ? "border-border bg-elevated/40" : "border-accent/30 bg-accent/5",
+        stale ? "border-border bg-elevated/40" : "border-border bg-elevated",
       )}
     >
       <p

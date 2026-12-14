@@ -7,9 +7,34 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
+
 ### Changed
 
 - **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring.
+- **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
+- **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.
+- **More quieter surfaces.** Pull-check badge, bot team badge and card, and rule picker use elevated surfaces.
+- **Chat chrome quieter.** Attach chips, bot chat cards, chat page selection, and private chat icons use elevated surfaces.
+- **Activity and console quieter.** Activity feed and bot console status tones, plus the remaining design pane state, use elevated surfaces.
+- **Bot avatar quieter.** The bot avatar uses an elevated surface and neutral ring.
+- **Open project dialog.** Uses an elevated surface for consistency.
+- **More dialogs elevated.** Open project, agent board, and PR checks dialogs use elevated surfaces.
+- **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
+- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
+- **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.
+- **First-run guide.** Uses an elevated surface instead of an accent tint.
+- **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.
+- **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints.
+
+- **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring.
+- **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style.
+- **Broader design consistency.** Agent board cards use elevated surfaces with quieter hover. Check rows have clearer spacing. Hero input focus is subtler.
+- **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment.
+- **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states.
+- **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment.
 
 ## 0.50.7 - 2026-12-13
 

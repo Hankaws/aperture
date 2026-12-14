@@ -70,7 +70,7 @@ function PreviewAction() {
         title={open ? "Close preview" : "Open preview beside the code"}
         className={cn(
           "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors",
-          open ? "bg-accent/15 text-accent" : "text-muted hover:bg-list-hover hover:text-fg",
+          open ? "bg-elevated text-fg" : "text-muted hover:bg-elevated hover:text-fg",
         )}
       >
         <Eye className="size-3.5" strokeWidth={2} />

@@ -118,9 +118,8 @@ test("paid plans are not for sale, and public cards hide prices, caps and checko
     const card = publicPlanCard(planById(id));
     assert.equal(card.comingSoon, true, id);
     assert.equal(card.showPrice, false, id);
-    assert.equal(card.cta, "Coming soon", id);
-    assert.equal(card.blurb, "Coming soon.", id);
-    assert.deepEqual(card.features, [], id);
-    assert.doesNotMatch(card.blurb, /\$\d|seat|runs?|hosted/i);
+    assert.equal(card.cta, "Join waitlist", id);
+    assert.ok(card.features.length > 0, id);
+    assert.doesNotMatch(card.blurb, /\$\d/);
   }
 });

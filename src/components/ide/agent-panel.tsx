@@ -1176,12 +1176,12 @@ function EmptyComposer({
           A test that was already failing before the edit is marked as such, not blamed on the change.
         </p>
       </div>
-      <ul className="space-y-1">
+      <ul className="space-y-1.5">
         {shown.slice(0, 3).map((s) => (
           <li key={s}>
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-left text-[13px] text-fg hover:bg-elevated"
+              className="flex w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-[13px] text-fg hover:border-fg/30"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1">{s}</span>

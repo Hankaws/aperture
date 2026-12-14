@@ -23,6 +23,7 @@ import { PrivateChat } from "./private-chat";
 import { AppShell } from "@/components/app/app-shell";
 import { useOpenSidebar } from "@/components/app/sidebar-context";
 import { useMyBot } from "./use-my-bot";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * The person's own bot, on a page of its own, as Grok is: their chats down
@@ -49,7 +50,7 @@ export function ChatPage({ chat }: { chat?: string }) {
   if (!my.loaded && !my.bot)
     return (
       <AppShell onNewChat={newChat} scroll={false}>
-        <div className="m-4 flex-1 animate-pulse rounded-2xl bg-elevated" aria-hidden />
+        <Skeleton className="m-4 flex-1 rounded-2xl" aria-hidden />
       </AppShell>
     );
 

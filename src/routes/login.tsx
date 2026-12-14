@@ -7,6 +7,7 @@ import { ApertureMark } from "@/components/ide/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteNav } from "@/components/site/site-nav";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const NEXT_ROUTES = ["/app", "/bot", "/chat", "/check", "/pricing", "/settings"] as const;
 type NextRoute = (typeof NEXT_ROUTES)[number];
@@ -60,7 +61,7 @@ function Login() {
     return (
       <div className="min-h-dvh bg-bg">
         <SiteNav />
-        <div className="mx-auto mt-24 h-40 max-w-sm animate-pulse rounded-2xl bg-elevated" />
+        <Skeleton className="mx-auto mt-24 h-40 max-w-sm rounded-2xl" />
       </div>
     );
   }

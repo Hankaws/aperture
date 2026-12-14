@@ -5,6 +5,7 @@ import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { CHAT_ID } from "@/lib/bot/my-bot";
 import { pageHead } from "@/lib/page-head";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/chat")({
   validateSearch: (s: Record<string, unknown>): { c?: string } =>
@@ -29,7 +30,7 @@ function Chat() {
       {!isPending && <SiteNav />}
       <main className="flex min-h-0 flex-1 flex-col border-t border-border">
         {isPending ? (
-          <div className="m-4 flex-1 animate-pulse rounded-2xl bg-elevated" aria-hidden />
+          <Skeleton className="m-4 flex-1 rounded-2xl" aria-hidden />
         ) : (
           <div className="mx-auto max-w-md px-4 py-16 text-center">
             <h1 className="text-2xl font-medium tracking-tight">Your own bot</h1>

@@ -31,6 +31,7 @@ import {
 import { CHECKS_PATH } from "../workspace/project-checks.ts";
 import type { ParseCheck } from "../workspace/ts-parse.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
+import { dirname } from "../path-parts.ts";
 import { addedText, removedText, reverseApply, type DiffFile } from "./pull-diff.ts";
 
 export { headline, shareMarkdown, verdictOf, type Verdict } from "./check-summary.ts";
@@ -49,11 +50,6 @@ const SCRIPT = /\.(?:[cm]?[jt]sx?)$/i;
 /** Files that say the repository is a monorepo, whose packages import each other by name. */
 const WORKSPACE_FILES = ["pnpm-workspace.yaml", "lerna.json"];
 
-function dirOf(path: string): string {
-  const cut = path.lastIndexOf("/");
-  return cut === -1 ? "" : path.slice(0, cut);
-}
-
 /** The changed files the check reads, in the diff's order, at most 100. */
 function inScope(diff: DiffFile[]): DiffFile[] {
   return diff.filter((file) => !SKIPPED_DIR.test(file.path)).slice(0, PUBLIC_LIMITS.changedFiles);
@@ -69,7 +65,7 @@ export function firstReads(diff: DiffFile[]): string[] {
   for (const file of inScope(diff)) {
     if (!file.binary && (file.status === "modified" || file.status === "renamed"))
       reads.add(file.path);
-    for (let dir = dirOf(file.path); dir && dirs.size < PUBLIC_LIMITS.packageDirs; dir = dirOf(dir))
+    for (let dir = dirname(file.path); dir && dirs.size < PUBLIC_LIMITS.packageDirs; dir = dirname(dir))
       dirs.add(dir);
   }
   // The nearest tsconfig.json says how a package's imports resolve (`paths`, `baseUrl`).

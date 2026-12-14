@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/bot/activity";
 import { LESSON_DAYS, MAX_LESSONS, type Lesson } from "@/lib/bot/lessons";
 import { botLessons, setLessonIgnored } from "@/lib/github/bot";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Row = Lesson & { repo: string };
 
@@ -83,7 +84,7 @@ export function ReviewLessons({
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
       {lessons === null ? (
-        !error && <div className="mt-3 h-24 animate-pulse rounded-xl bg-elevated" />
+        !error && <Skeleton className="mt-3 h-24 rounded-xl" />
       ) : kept.length === 0 && ignored.length === 0 ? (
         <div className="mt-3 rounded-xl border border-dashed border-border p-4 text-sm text-pretty text-muted">
           <MessageSquareText className="mb-2 size-5 text-subtle" />

@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: a symlink named node_modules is not a directory, and `node_modules/` would let it be committed.
+node_modules
 .project_id
 .github_repo
 .env

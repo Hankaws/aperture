@@ -78,7 +78,7 @@ function ChangelogPage() {
                   aria-label={`${sectionLabel(section.title)}: ${group.title}`}
                 >
                   <h3
-                    className={`text-[0.7rem] font-medium tracking-[0.14em] uppercase ${GROUP_TONE[group.title] ?? "text-subtle"}`}
+                    className={`text-xs font-medium tracking-[0.14em] uppercase ${GROUP_TONE[group.title] ?? "text-subtle"}`}
                   >
                     {group.title}
                   </h3>

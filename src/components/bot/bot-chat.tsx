@@ -136,6 +136,9 @@ export function BotChat({
   onEditRule,
   onReply,
   shown = true,
+  answerWith,
+  kept = true,
+  hint,
 }: {
   bot: BotProfile;
   setup: BotSetup;
@@ -157,6 +160,15 @@ export function BotChat({
   onReply?: (text: string) => void;
   /** On screen: false while its bubble is minimized, the chat carrying on unseen. */
   shown?: boolean;
+  /**
+   * Where answers come from in place of the server: a sample bot's recorded ones
+   * (`team-sample.ts`), given the question just asked.
+   */
+  answerWith?: (question: string) => AsyncIterable<BotChatEvent>;
+  /** Kept on the account, shared across devices; false for a sample, kept in this browser only. */
+  kept?: boolean;
+  /** The line under the box, in place of the one about the model key and the keys. */
+  hint?: ReactNode;
 }) {
   const repo = bot.repo;
   const [owner = "", name = ""] = repo.split("/");
@@ -210,6 +222,10 @@ export function BotChat({
     }
     const opened = new Set(local.map((e) => e.id));
     show(local);
+    if (!kept) {
+      setSynced(true);
+      return;
+    }
     setSynced(false);
     // The account's copy is the one every device shares.
     void loadBotChat({ data: { id: botId } })
@@ -239,7 +255,7 @@ export function BotChat({
     return () => {
       cancel = true;
     };
-  }, [botId, repo]);
+  }, [botId, repo, kept]);
   useEffect(() => {
     if (shown) end.current?.scrollIntoView({ block: "nearest" });
   }, [entries.length, busy, shown, live, looking.length]);
@@ -255,7 +271,8 @@ export function BotChat({
   const update = (next: Entry[]) => {
     show(next);
     saveChat(chatKey(bot), next);
-    void saveBotChat({ data: { id: bot.id, entries: next.slice(-KEEP) } }).catch(() => {});
+    if (kept)
+      void saveBotChat({ data: { id: bot.id, entries: next.slice(-KEEP) } }).catch(() => {});
     onChange?.(next);
   };
 
@@ -336,17 +353,20 @@ export function BotChat({
     stoppedNow.catch(() => {});
     let iterator: AsyncIterator<BotChatEvent> | null = null;
     try {
+      const question = asked.filter((e) => e.role === "user").at(-1)?.text ?? "";
       const events = await Promise.race([
-        botChat({
-          data: {
-            owner,
-            repo: name,
-            botId: bot.id,
-            turns,
-            ...(attached.images.length > 0 ? { images: attached.images } : {}),
-            ...(attached.files.length > 0 ? { files: attached.files } : {}),
-          },
-        }),
+        answerWith
+          ? Promise.resolve(answerWith(question))
+          : botChat({
+              data: {
+                owner,
+                repo: name,
+                botId: bot.id,
+                turns,
+                ...(attached.images.length > 0 ? { images: attached.images } : {}),
+                ...(attached.files.length > 0 ? { files: attached.files } : {}),
+              },
+            }),
         stoppedNow,
       ]);
       iterator = events[Symbol.asyncIterator]();
@@ -724,8 +744,12 @@ export function BotChat({
             </p>
           ) : (
             <p className="mt-2 px-1 text-xs text-subtle">
-              Uses your model key from Settings. Enter sends, Shift+Enter adds a line. ⌘/Ctrl+L
-              quotes selected text.
+              {hint ?? (
+                <>
+                  Uses your model key from Settings. Enter sends, Shift+Enter adds a line. ⌘/Ctrl+L
+                  quotes selected text.
+                </>
+              )}
             </p>
           )}
         </div>

@@ -7,8 +7,19 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Try a team bot before connecting GitHub.** Signed in without GitHub, the Bots page now has a sample team bot, Iris, in the real team chat. She answers the four suggested questions from recorded answers on the editor demo's project: what is broken, the open issues, her recent tasks, and a fix for the newest bug. She shows what she checked, as a real bot does. Anything else gets a note that she is a sample. Nothing reaches GitHub or the server, and the chat is kept in this browser only ([#408](https://github.com/Hankaws/aperture/pull/408)).
+
+### Fixed
+
+- **The accessibility audit covers more of the site, and found three things.** It now also checks pricing, the changelog, /proof, the scoreboard, the benchmark and security, and opens the editor's Open project menu, command palette and rename box. It found that the editor's Open project menu was cut off by the file tree, showing only part of its first item; it now opens whole, from its button. The command palette ran off the bottom of a phone held sideways; it now scrolls inside the window. And the changelog's "Changed" and "Fixed" labels were 11px; they are 12px now ([#408](https://github.com/Hankaws/aperture/pull/408)).
+- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
+
 ### Changed
 
+- **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring.
+- **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover.
 - **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
 - **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.
 - **More quieter surfaces.** Pull-check badge, bot team badge and card, and rule picker use elevated surfaces.
@@ -30,6 +41,10 @@ release notes are every line from there down to the previous version.
 - **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment.
 - **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states.
 - **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment.
+
+### Fixed
+
+- **Google and X sign-in survives a slow provider screen.** Better Auth kept the sign-in's state in the database but checked it against a cookie that lasts 5 minutes, so leaving the Google or X screen open longer ended in a bare `state_mismatch` error. The state now lives in one encrypted cookie that lasts the full 10 minutes, and it is still checked on return: a missing, altered, forged or older state is refused and no account is made. A sign-in that does run out now comes back to the sign-in page, which says it took too long or was started in another tab, instead of Better Auth's error page ([#428](https://github.com/Hankaws/aperture/pull/428)).
 
 ## 0.50.7 - 2026-12-13
 

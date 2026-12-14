@@ -127,7 +127,8 @@ export function CommandPalette() {
             className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-subtle md:h-12"
           />
         </div>
-        <Command.List className="aperture-scroll max-h-80 overflow-y-auto p-2 max-md:max-h-[min(70dvh,28rem)]">
+        {/* No taller than the window below the palette's top (12vh) and its search box: a phone on its side. */}
+        <Command.List className="aperture-scroll max-h-[min(20rem,calc(88dvh-6rem))] overflow-y-auto p-2 max-md:max-h-[min(70dvh,28rem)]">
           {symbolQuery === null || (symbols.state === "done" && symbolQuery) ? (
             <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches</Command.Empty>
           ) : null}

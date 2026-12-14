@@ -4,10 +4,7 @@
  * of one that is not there proves nothing, so Imports and Types both say so instead of going red.
  */
 
-function dirOf(path: string): string {
-  const cut = path.lastIndexOf("/");
-  return cut === -1 ? "" : path.slice(0, cut);
-}
+import { dirname } from "../path-parts.ts";
 
 /**
  * A path in a build's output folder (`dist/`, `build/`, `out/`) or a code
@@ -53,7 +50,7 @@ export function gitignoredBy(path: string, files: Record<string, string>): strin
   for (const [file, text] of Object.entries(files)) {
     if (file !== ".gitignore" && !file.endsWith("/.gitignore")) continue;
     if (file.includes("node_modules/")) continue;
-    const dir = dirOf(file);
+    const dir = dirname(file);
     if (dir && !path.startsWith(`${dir}/`)) continue;
     const rel = dir ? path.slice(dir.length + 1) : path;
     let hit: string | null = null;

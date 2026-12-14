@@ -5,6 +5,29 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const helperHome = (name, module, use = name) =>
+  ["FunctionDeclaration", "VariableDeclarator"].map((type) => ({
+    selector: `${type}[id.name='${name}']`,
+    message: `Do not define \`${name}\` here: import { ${use} } from "<relative path to>/lib/${module}.ts" (src/lib/${module}.ts is its one home; use a relative path with .ts so tests can load it).`,
+  }));
+// [name nobody should define here, module that owns it, what to import from it]
+const HELPER_HOMES = [
+  ...helperHome("isRecord", "guards"),
+  ...helperHome("plural", "plural"),
+  ...helperHome("dirOf", "path-parts", "dirname"),
+  ...helperHome("dirname", "path-parts"),
+];
+
+const SKELETON_PATTERN = "animate-pulse.*bg-elevated|bg-elevated.*animate-pulse";
+const SKELETON_HOME = ["Literal", "TemplateElement"].map((type) => ({
+  selector:
+    type === "Literal"
+      ? `Literal[value=/${SKELETON_PATTERN}/]`
+      : `TemplateElement[value.raw=/${SKELETON_PATTERN}/]`,
+  message:
+    'A loading placeholder is <Skeleton className="h-40 rounded-2xl" />, imported from "@/components/ui/skeleton": do not spell out animate-pulse and bg-elevated again.',
+}));
+
 /** Flat ESLint config for the TanStack Start app-builder template. */
 export default tseslint.config(
   {
@@ -43,26 +66,21 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "off",
     },
   },
-  // One owner for each tiny helper that kept being copied. A fourth copy of
-  // `isRecord` and a sixth of `plural` were each written by someone who did not
-  // see the others, so the error names the module to import instead.
+  // One owner for each tiny helper that kept being copied: `isRecord` four
+  // times, `plural` six, a folder-of-a-path function four (while an unused
+  // `dirname` sat in utils.ts). The error names the module to import instead.
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/lib/guards.ts", "src/lib/plural.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...[
-          ["isRecord", "import { isRecord } from \"<relative path to>/lib/guards.ts\""],
-          ["plural", "import { plural } from \"<relative path to>/lib/plural.ts\""],
-        ].flatMap(([name, use]) =>
-          ["FunctionDeclaration", "VariableDeclarator"].map((type) => ({
-            selector: `${type}[id.name='${name}']`,
-            message: `Do not define \`${name}\` here: ${use} (src/lib/${name === "isRecord" ? "guards" : "plural"}.ts is its one home; use a relative path with .ts so tests can load it).`,
-          })),
-        ),
-      ],
-    },
+    ignores: ["src/lib/guards.ts", "src/lib/plural.ts", "src/lib/path-parts.ts"],
+    rules: { "no-restricted-syntax": ["error", ...HELPER_HOMES] },
+  },
+  // The loading placeholder was pasted into 22 places across 16 files
+  // (`animate-pulse` + `bg-elevated`); `Skeleton` is its one home. This block
+  // replaces the one above for these files, so it lists the helper rules too.
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/ui/skeleton.tsx"],
+    rules: { "no-restricted-syntax": ["error", ...HELPER_HOMES, ...SKELETON_HOME] },
   },
   // Disable rules that conflict with Prettier formatting.
   prettier,

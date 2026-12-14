@@ -384,7 +384,7 @@ export function DesignPane() {
             className={cn(
               "h-6 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors",
               runScripts
-                ? "border-accent/40 bg-accent/10 text-accent"
+                ? "border-fg/30 bg-elevated text-fg"
                 : "border-border bg-bg text-subtle hover:text-fg",
             )}
           >

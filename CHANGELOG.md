@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **More quieter surfaces.** Catch demo, pull-check badge, rule picker, bot team, chat page, and private chat use elevated surfaces instead of accent tints.
 - **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
 - **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo.
 - **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.

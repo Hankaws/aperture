@@ -621,7 +621,7 @@ export function PrivateChat({
               <div key={entry.id} className="flex flex-col items-end gap-1.5">
                 <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
                 {entry.text && (
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                     {entry.text}
                   </p>
                 )}
@@ -970,7 +970,7 @@ function ComposerHandoff({
       )}
     >
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-elevated text-fg">
           <Wand2 className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">

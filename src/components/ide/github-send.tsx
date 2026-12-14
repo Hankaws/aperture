@@ -170,7 +170,7 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4 outline-none"
       >
         <div className="flex items-center gap-2">
           <Github className="size-4" aria-hidden />

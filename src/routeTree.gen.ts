@@ -29,11 +29,13 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as BillingPayRouteImport } from './routes/billing/pay'
+import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBillingWebhookRouteImport } from './routes/api/billing/webhook'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
@@ -139,6 +141,11 @@ const ApiAgentRoute = ApiAgentRouteImport.update({
   path: '/api/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
@@ -162,6 +169,11 @@ const ApiTabRoute = ApiTabRouteImport.update({
 const BillingPayRoute = BillingPayRouteImport.update({
   id: '/billing/pay',
   path: '/billing/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestTeamChatRoute = TestTeamChatRouteImport.update({
+  id: '/test/team-chat',
+  path: '/test/team-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -206,11 +218,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -237,11 +251,13 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -269,11 +285,13 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
+  '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
@@ -302,11 +320,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -333,11 +353,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -364,11 +386,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
     | '/api/tab'
     | '/billing/pay'
+    | '/test/team-chat'
     | '/api/auth/$'
     | '/api/billing/webhook'
     | '/api/github/callback'
@@ -396,11 +420,13 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
   ApiTabRoute: typeof ApiTabRoute
   BillingPayRoute: typeof BillingPayRoute
+  TestTeamChatRoute: typeof TestTeamChatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBillingWebhookRoute: typeof ApiBillingWebhookRoute
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
@@ -549,6 +575,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mcp': {
       id: '/api/mcp'
       path: '/api/mcp'
@@ -582,6 +615,13 @@ declare module '@tanstack/react-router' {
       path: '/billing/pay'
       fullPath: '/billing/pay'
       preLoaderRoute: typeof BillingPayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test/team-chat': {
+      id: '/test/team-chat'
+      path: '/test/team-chat'
+      fullPath: '/test/team-chat'
+      preLoaderRoute: typeof TestTeamChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -636,11 +676,13 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
   ApiTabRoute: ApiTabRoute,
   BillingPayRoute: BillingPayRoute,
+  TestTeamChatRoute: TestTeamChatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBillingWebhookRoute: ApiBillingWebhookRoute,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,

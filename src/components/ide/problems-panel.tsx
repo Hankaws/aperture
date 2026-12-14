@@ -36,9 +36,9 @@ function ProblemRow({ path, problem }: { path: string; problem: ProjectProblem }
         ) : (
           <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warn" aria-label="Warning" />
         )}
-        <span className="min-w-0 flex-1 text-[11px] leading-snug break-words text-muted">
+        <span className="min-w-0 flex-1 text-xs leading-snug break-words text-muted">
           {first}
-          <span className="ml-1.5 font-mono text-[10px] whitespace-nowrap text-subtle">
+          <span className="ml-1.5 font-mono text-xs whitespace-nowrap text-subtle">
             {problem.code} · {problem.line}:{problem.col + 1}
           </span>
         </span>
@@ -67,7 +67,7 @@ function FixAllButton({ path, action }: { path: string; action: FixAllAction }) 
         if ("unavailable" in changes) return toast.info(changes.unavailable);
         applyQuickFix({ description: `${action.description} in ${path}`, changes }, basis);
       }}
-      className="ml-3 flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-[11px] text-accent hover:bg-elevated disabled:opacity-60"
+      className="ml-3 flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-xs text-accent hover:bg-elevated disabled:opacity-60"
     >
       {busy ? (
         <LoaderCircle className="size-3 shrink-0 animate-spin" aria-hidden />
@@ -131,7 +131,7 @@ export function ProblemsPanel() {
               <LoaderCircle className="size-3 animate-spin text-subtle" aria-label="Checking" />
             )}
           </p>
-          <p className="text-[11px] text-subtle" aria-live="polite">
+          <p className="text-xs text-subtle" aria-live="polite">
             {found === undefined
               ? "Loading TypeScript and checking every file. The first time takes a few seconds."
               : found === null
@@ -155,7 +155,7 @@ export function ProblemsPanel() {
         </button>
       </div>
       {result && result.files.length === 0 && (
-        <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center text-[11px] text-subtle">
+        <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center text-xs text-subtle">
           <CircleCheck className="size-4 text-ok" aria-hidden />
           Every TypeScript file checks clean. This list updates as you edit.
         </div>
@@ -167,10 +167,10 @@ export function ProblemsPanel() {
             <li key={path} className="mb-1">
               <p className="flex items-baseline gap-1 px-1 py-0.5">
                 <span className="truncate text-[12px] text-fg">{path.slice(slash + 1)}</span>
-                <span className="min-w-0 truncate text-[11px] text-subtle">
+                <span className="min-w-0 truncate text-xs text-subtle">
                   {path.slice(0, Math.max(0, slash))}
                 </span>
-                <span className="ml-auto shrink-0 rounded-full bg-elevated px-1.5 text-[10px] text-subtle">
+                <span className="ml-auto shrink-0 rounded-full bg-elevated px-1.5 text-xs text-subtle">
                   {problems.length}
                 </span>
               </p>

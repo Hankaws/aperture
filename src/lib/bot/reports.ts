@@ -28,8 +28,10 @@ export const LOOK_FRESH_MS = 8 * 86_400_000;
  * hello.
  */
 export function reportsDue(entries: Entry[], tasks: BotTask[], now = Date.now()): BotTask[] {
+  // A report put aside by an edit (kept in a version) was still said: it is not said again.
+  const all = entries.flatMap((e) => [e, ...(e.versions?.others.flat() ?? [])]);
   const reported = new Set(
-    entries.flatMap((e) => (e.role === "assistant" && e.report ? [e.report] : [])),
+    all.flatMap((e) => (e.role === "assistant" && e.report ? [e.report] : [])),
   );
   const due = new Map<number, BotTask>();
   for (const entry of entries) {

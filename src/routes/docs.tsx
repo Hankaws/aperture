@@ -31,7 +31,7 @@ function DocsPage() {
           and the tests pass. A red check leaves Apply off.
         </p>
         <p className="mt-3 text-sm">
-          <a href="/#checks" className="text-fg underline-offset-2 hover:underline">
+          <a href="/#checks" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
             See the checks
           </a>
         </p>
@@ -40,11 +40,11 @@ function DocsPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The same checks on a pull request, on your runner.
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {`- uses: ${ACTION_USES}`}
         </pre>
         <p className="mt-3 text-sm">
-          <Link to="/bot" search={{ tab: "check" }} className="text-fg underline-offset-2 hover:underline">
+          <Link to="/bot" search={{ tab: "check" }} className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
             Add it to a repository
           </Link>
         </p>
@@ -54,7 +54,7 @@ function DocsPage() {
           It opens a pull request only when nothing is red.
         </p>
         <p className="mt-3 text-sm">
-          <Link to="/bot" className="text-fg underline-offset-2 hover:underline">
+          <Link to="/bot" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
             Ask it
           </Link>
         </p>
@@ -63,7 +63,7 @@ function DocsPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           On your computer. No key. Needs Node 22.6 or newer.
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {LOCAL}
         </pre>
         <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -71,7 +71,7 @@ function DocsPage() {
           calls no model.
         </p>
         <p className="mt-6 text-sm leading-relaxed text-muted">On a pull request.</p>
-        <pre className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs leading-relaxed text-muted">
           {`- uses: ${ACTION_USES}`}
         </pre>
         <p className="mt-3 text-sm leading-relaxed text-muted">
@@ -81,25 +81,25 @@ function DocsPage() {
         <h2 className="mt-12 text-lg font-medium tracking-tight">Also</h2>
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
           <li>
-            <Link to="/benchmark" className="text-fg underline-offset-2 hover:underline">
+            <Link to="/benchmark" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
               Benchmark
             </Link>
             . What the checks caught, and what they missed.
           </li>
           <li>
-            <Link to="/bot" search={{ tab: "agents" }} className="text-fg underline-offset-2 hover:underline">
+            <Link to="/bot" search={{ tab: "agents" }} className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
               Connecting an agent
             </Link>
             . Claude Code, Cursor, or Grok Bot asks for the same checks.
           </li>
           <li>
-            <Link to="/security" className="text-fg underline-offset-2 hover:underline">
+            <Link to="/security" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
               Security
             </Link>
             . What the checks are allowed to reach.
           </li>
           <li>
-            <Link to="/changelog" className="text-fg underline-offset-2 hover:underline">
+            <Link to="/changelog" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
               Changelog
             </Link>
             . What changed.

@@ -37,7 +37,7 @@ export function CheckDots({ rows }: { rows: CheckRow[] }) {
             key={row.id}
             title={`${row.label}: ${row.detail}`}
             className={cn(
-              "inline-flex items-center gap-0.5 rounded border px-1 py-px text-[10px]",
+              "inline-flex items-center gap-0.5 rounded border px-1 py-px text-xs",
               row.status === "pass" && "border-ok/30 text-ok",
               row.status === "fail" && "border-danger/40 text-danger",
               row.status === "warn" && "border-warn/40 text-warn",
@@ -55,7 +55,7 @@ export function CheckDots({ rows }: { rows: CheckRow[] }) {
 
 function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
   const stage = boardStage(run);
-  const size = compact ? "h-6 px-2 text-[11px]" : undefined;
+  const size = compact ? "h-6 px-2 text-xs" : undefined;
   return (
     <div className="flex flex-wrap items-center gap-1">
       {isLive(run) && (
@@ -114,7 +114,7 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
       <p className={cn("mt-1 line-clamp-3 text-xs text-muted", isLive(run) && "shimmer-text")}>
         {run.status}
       </p>
-      <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-subtle">
+      <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-subtle">
         <span>Background</span>
         {run.steps > 0 && (
           <span className="tabular-nums">
@@ -129,7 +129,7 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
         {run.fixed && <span>1 automatic fix</span>}
       </p>
       {run.attempt && (run.checks ?? []).some((row) => row.status === "fail") && (
-        <p className="mt-2 text-[11px] leading-snug text-muted">
+        <p className="mt-2 text-xs leading-snug text-muted">
           Attempt 1 is still here ({run.attempt.rows.map((row) => row.label).join(", ") || "red"}), and this fix did not clear it.
         </p>
       )}
@@ -159,13 +159,13 @@ export function BackgroundTray() {
   return (
     <div className="border-t border-border" aria-label="Background runs">
       <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-        <p className="text-[11px] text-subtle">
+        <p className="text-xs text-subtle">
           {live > 0 ? `${live} working in the background` : "Background"}
           {ready > 0 ? ` · ${ready} ready to review` : ""}
         </p>
         <button
           type="button"
-          className="text-[11px] text-muted hover:text-fg"
+          className="text-xs text-muted hover:text-fg"
           onClick={() => useIdeUi.getState().setBoardOpen(true)}
         >
           Board
@@ -184,17 +184,17 @@ export function BackgroundTray() {
                 className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse bg-accent" : "bg-ok")}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] text-fg">
+                <span className="block truncate text-xs text-fg">
                   Best of {group.length} · {group[0]!.instruction}
                 </span>
-                <span className="block truncate text-[11px] text-subtle">
+                <span className="block truncate text-xs text-subtle">
                   {bestLine(rankAttempts(group))}
                 </span>
               </span>
               <Button
                 size="sm"
                 variant={live ? "ghost" : "default"}
-                className="h-6 px-2 text-[11px]"
+                className="h-6 px-2 text-xs"
                 onClick={() => useIdeUi.getState().setBoardOpen(true)}
               >
                 {live ? "Board" : "Pick"}
@@ -212,8 +212,8 @@ export function BackgroundTray() {
               )}
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[11px] text-fg">{run.instruction}</span>
-              <span className="block truncate text-[11px] text-subtle">{run.status}</span>
+              <span className="block truncate text-xs text-fg">{run.instruction}</span>
+              <span className="block truncate text-xs text-subtle">{run.status}</span>
             </span>
             <Actions run={run} compact />
           </li>

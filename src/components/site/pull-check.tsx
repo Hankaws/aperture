@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Check, ExternalLink, Link2, Loader2, Minus, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, History, Link2, Loader2, Minus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { ChangeMap } from "@/components/site/change-map";
 import { CopyBlock } from "@/components/site/copy-block";
+import { ResultImage } from "@/components/site/result-image";
+import { RecentChecks } from "@/components/site/recent-checks";
+import { ConnectWithGithub } from "@/components/site/github-connect";
+import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
@@ -13,6 +18,15 @@ import {
 import { openAgentCheck } from "@/lib/github/agent-check-pr";
 import { headline, shareMarkdown, verdictSentence } from "@/lib/github/check-summary";
 import { parsePullLink, pullLinkFromPath, pullLinkPath, pullUrl } from "@/lib/github/pull-link";
+import {
+  clearRecent,
+  keepRecent,
+  keptChecks,
+  readRecent,
+  sinceLast,
+  type Recent,
+  type Since,
+} from "@/lib/github/recent-checks";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -43,7 +57,14 @@ export function PullCheck({ pr }: { pr?: string }) {
   const [text, setText] = useState(fromPath ? pullUrl(fromPath) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
+  const [connect, setConnect] = useState(false);
   const [result, setResult] = useState<Ok | null>(null);
+  // Checked this pull request before, in this browser: what changed since.
+  const [since, setSince] = useState<Since | null>(null);
+  // Checks made in this browser, read once it is in the browser (there is no storage on the server).
+  const [recent, setRecent] = useState<Recent[]>([]);
+  useEffect(() => setRecent(readRecent()), []);
 
   useEffect(() => {
     if (!pr) return;
@@ -52,12 +73,26 @@ export function PullCheck({ pr }: { pr?: string }) {
     if (link) setText(pullUrl(link));
     setBusy(true);
     setError(null);
+    setConnect(false);
     setResult(null);
+    setSince(null);
     checkPublicPull({ data: { pr } })
       .then((out) => {
         if (cancel) return;
-        if (out.ok) setResult(out);
-        else setError(out.error);
+        if (out.ok) {
+          const key = `${out.pull.owner}/${out.pull.repo}/${out.pull.number}`;
+          const now = { verdict: out.verdict, said: headline(out.rows), title: out.pull.title };
+          // Read before this check is kept, so the comparison is with the one before it.
+          const previous = readRecent().find((item) => item.pr === key);
+          setResult(out);
+          setSince(sinceLast(previous, { ...now, rows: out.rows }, Date.now()));
+          setRecent(
+            keepRecent({ pr: key, ...now, checks: keptChecks(out.rows), at: new Date().toISOString() }),
+          );
+        } else {
+          setError(out.error);
+          setConnect(out.connect === true);
+        }
       })
       .catch(() => !cancel && setError("Could not reach the check. Try again in a moment."))
       .finally(() => !cancel && setBusy(false));
@@ -98,7 +133,7 @@ export function PullCheck({ pr }: { pr?: string }) {
           placeholder="Paste the link someone sent you"
           autoComplete="off"
           spellCheck={false}
-          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60 focus:outline-none"
+          className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60"
         />
         <Button type="submit" size="lg" disabled={busy || !text.trim()} className="h-11">
           {busy && <Loader2 className="size-4 animate-spin" />}
@@ -106,7 +141,7 @@ export function PullCheck({ pr }: { pr?: string }) {
         </Button>
       </form>
       {!pr && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-subtle" data-examples>
+        <div className="mt-3 grid gap-2 text-xs text-subtle sm:flex sm:flex-wrap sm:items-center" data-examples>
           <span>Or see one:</span>
           {EXAMPLES.map((example) => (
             <button
@@ -136,6 +171,20 @@ export function PullCheck({ pr }: { pr?: string }) {
           ))}
         </div>
       )}
+      {!pr && recent.length > 0 && (
+        <RecentChecks
+          list={recent}
+          onOpen={(path) => {
+            const link = pullLinkFromPath(path);
+            if (link) setText(pullUrl(link));
+            void navigate({ to: "/check", search: { pr: path } });
+          }}
+          onClear={() => {
+            clearRecent();
+            setRecent([]);
+          }}
+        />
+      )}
       {error && (
         <p
           role="alert"
@@ -144,12 +193,24 @@ export function PullCheck({ pr }: { pr?: string }) {
           {error}
         </p>
       )}
+      {error && connect && authEnabled && pr && (
+        <div
+          className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-surface px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+          data-check-connect
+        >
+          <p className="text-pretty text-muted">
+            Connect your GitHub account and it is read with your own limit instead. You come back
+            here, and the check runs again.
+          </p>
+          <ConnectWithGithub next={`/check?pr=${encodeURIComponent(pr)}`} className="shrink-0" />
+        </div>
+      )}
       {/* Always mounted, so a screen reader hears the verdict when it arrives, not only the wait. */}
       <p className="sr-only" aria-live="polite" data-check-announce>
         {busy
           ? "Reading the pull request from GitHub and checking it."
           : result
-            ? `${verdictSentence(result.rows).headline}. ${result.ci}`
+            ? `${verdictSentence(result.rows).headline}. ${result.ci}${since ? ` ${since.text}` : ""}${since?.changes.length ? ` ${since.changes.join(". ")}.` : ""}`
             : ""}
       </p>
       {/* A shared ?pr= link fills this in after load: hold a screen's height so the footer does not jump. */}
@@ -160,7 +221,7 @@ export function PullCheck({ pr }: { pr?: string }) {
             checking it…
           </p>
         )}
-        {result && <Result result={result} />}
+        {result && <Result result={result} since={since} />}
       </div>
     </div>
   );
@@ -175,7 +236,7 @@ function RowIcon({ status }: { status: CheckRow["status"] }) {
   return <Minus className="mt-0.5 size-4 shrink-0 text-subtle" />;
 }
 
-function Result({ result }: { result: Ok }) {
+function Result({ result, since }: { result: Ok; since: Since | null }) {
   const { pull, rows, verdict } = result;
   const link = { owner: pull.owner, repo: pull.repo, number: pull.number };
   const [origin, setOrigin] = useState("https://aperturesais.grok.me");
@@ -205,7 +266,7 @@ function Result({ result }: { result: Ok }) {
           <p className="mt-1 text-sm text-muted">
             by {pull.author || "someone"}
             {pull.agent && (
-              <span className="ml-2 rounded-md border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-xs text-fg">
+              <span className="ml-2 rounded-md border border-border bg-elevated px-1.5 py-0.5 text-xs text-fg">
                 {pull.agent}
               </span>
             )}
@@ -240,10 +301,30 @@ function Result({ result }: { result: Ok }) {
               </p>
             )}
           </div>
+          {since && (
+            <p
+              className={cn(
+                "mt-2 flex items-start gap-1.5 text-sm",
+                since.tone === "better" ? "text-ok" : since.tone === "worse" ? "text-danger" : "text-muted",
+              )}
+              data-since-last={since.tone}
+            >
+              <History className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {since.text}
+            </p>
+          )}
+          {since && since.changes.length > 0 && (
+            <ul className="mt-1 space-y-0.5 pl-5.5 text-sm text-muted" data-since-changes>
+              {since.changes.map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
+          )}
           <p className="mt-3">
             <OpenInEditor owner={pull.owner} repo={pull.repo} />
           </p>
         </header>
+        {result.map && <ChangeMap map={result.map} />}
         {rows.length === 0 ? (
           <p className="p-5 text-sm text-muted">
             Nothing in this pull request could be read as text, so there is nothing to check.
@@ -322,6 +403,7 @@ function Result({ result }: { result: Ok }) {
           >
             Post it on X
           </a>
+          <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }} />
         </div>
       </div>
       <CopyBlock title="A comment for the pull request" className="mt-4">

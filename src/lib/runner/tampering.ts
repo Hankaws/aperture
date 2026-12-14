@@ -42,9 +42,62 @@ export function isTestPath(path: string): boolean {
   return TEST_FILE.test(path) || TEST_SETUP.test(path);
 }
 
-/** Comments out, so a commented-out `test(` is not a test. */
+/**
+ * Comments out, so a commented-out `test(` is not a test. Read left to right, so a `/*` or `//`
+ * inside a string, a template or a regular expression is text, not a comment: a glob such as
+ * `"packages/*"` would otherwise hide every test up to the next `*\/`.
+ */
 function code(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  let out = "";
+  let i = 0;
+  // The last character that is not a space: a `/` after one of these starts a regular expression.
+  let last = "";
+  while (i < text.length) {
+    const c = text[i]!;
+    const next = text[i + 1];
+    if (c === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      // Keep the line breaks, so lines still count the same.
+      const body = text.slice(i, end === -1 ? text.length : end + 2);
+      out += body.replace(/[^\n]/g, "");
+      i += body.length;
+      continue;
+    }
+    if (
+      c === '"' ||
+      c === "'" ||
+      c === "`" ||
+      (c === "/" && (last === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(last)))
+    ) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < text.length) {
+        const d = text[j]!;
+        if (d === "\\") {
+          j += 2;
+          continue;
+        }
+        if (c === "/" && d === "[") inClass = true;
+        else if (c === "/" && d === "]") inClass = false;
+        else if (d === c && !inClass) break;
+        // A quoted string or a regular expression ends at its line.
+        else if (d === "\n" && c !== "`") break;
+        j++;
+      }
+      out += text.slice(i, j + 1);
+      last = c;
+      i = j + 1;
+      continue;
+    }
+    out += c;
+    if (!/\s/.test(c)) last = c;
+    i++;
+  }
+  return out;
 }
 
 /** Strings emptied, quotes kept: `"test.skip("` written as data (a fixture, a message) is not a skip. */

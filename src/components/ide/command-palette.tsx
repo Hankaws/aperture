@@ -16,15 +16,10 @@ import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
 import { fuzzyMatch } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
-import type { EditorTheme } from "@/lib/appearance";
+import { applyAccent, readAccent } from "@/lib/appearance";
+import { ACCENT_CHOICES, THEME_CHOICES } from "@/lib/site-actions";
 import { useModal } from "@/components/ui/use-modal";
 
-const THEME_CHOICES: Array<{ id: EditorTheme; label: string }> = [
-  { id: "cursor", label: "Dark (cool)" },
-  { id: "clay", label: "Dark (warm)" },
-  { id: "light", label: "Light" },
-  { id: "system", label: "Match system" },
-];
 
 type SymbolSearch =
   | { state: "idle" }
@@ -66,6 +61,8 @@ export function CommandPalette() {
   const designOpen = useIdeUi((s) => s.designOpen);
   const theme = useIdeUi((s) => s.theme);
   const density = useIdeUi((s) => s.density);
+  // The palette stays mounted while closed, so the accent is read each time it opens.
+  const accent = useMemo(() => (open ? readAccent() : "theme"), [open]);
   const debug = useIdeUi((s) => s.debug);
   const setDebug = useIdeUi((s) => s.setDebug);
   const files = useWorkspace((s) => s.fileList);
@@ -113,7 +110,7 @@ export function CommandPalette() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-label="Go to file, symbol or command"
-        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)] max-md:max-w-none max-md:rounded-none max-md:border-0"
+        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-elevated shadow-[var(--shadow-float)] max-md:max-w-none max-md:rounded-none max-md:border-0"
         shouldFilter={false}
         loop
       >
@@ -135,7 +132,7 @@ export function CommandPalette() {
             <Command.Empty className="px-3 py-6 text-center text-sm text-muted">No matches</Command.Empty>
           ) : null}
           {symbolQuery !== null ? (
-            <Command.Group heading="Symbols" className="px-1 pb-2 text-[11px] text-subtle">
+            <Command.Group heading="Symbols" className="px-1 pb-2 text-xs text-subtle">
               {!symbolQuery && (
                 <p className="px-2 py-3 text-sm text-muted">
                   Type a name: a function, class, type or constant anywhere in the project.
@@ -168,7 +165,7 @@ export function CommandPalette() {
                         {hit.container ? ` in ${hit.container}` : ""}
                       </span>
                     </span>
-                    <span className="ml-auto shrink-0 font-mono text-[11px] text-subtle">
+                    <span className="ml-auto shrink-0 font-mono text-xs text-subtle">
                       {hit.path}:{hit.line}
                     </span>
                   </Command.Item>
@@ -177,7 +174,7 @@ export function CommandPalette() {
           ) : (
           <>
           {goto && gotoPath && (
-            <Command.Group heading="Go to" className="px-1 pb-2 text-[11px] text-subtle">
+            <Command.Group heading="Go to" className="px-1 pb-2 text-xs text-subtle">
               <Command.Item
                 value={`goto:${gotoPath}:${goto.line}`}
                 onSelect={() => {
@@ -196,7 +193,7 @@ export function CommandPalette() {
             </Command.Group>
           )}
           {paths.length > 0 && (
-          <Command.Group heading="Files" className="px-1 pb-2 text-[11px] text-subtle">
+          <Command.Group heading="Files" className="px-1 pb-2 text-xs text-subtle">
             {paths.slice(0, 12).map((path) => (
               <Command.Item
                 key={path}
@@ -214,7 +211,7 @@ export function CommandPalette() {
             ))}
           </Command.Group>
           )}
-          <Command.Group heading="Workspace" className="px-1 text-[11px] text-subtle">
+          <Command.Group heading="Workspace" className="px-1 text-xs text-subtle">
             <Command.Item
               onSelect={() => {
                 setQuery("#");
@@ -281,6 +278,21 @@ export function CommandPalette() {
                 <Palette className="size-3.5 text-subtle" />
                 Theme: {choice.label}
                 {theme === choice.id && <span className="ml-auto text-xs text-subtle">Current</span>}
+              </Command.Item>
+            ))}
+            {ACCENT_CHOICES.map((choice) => (
+              <Command.Item
+                key={choice.id}
+                value={`Accent: ${choice.label}`}
+                onSelect={() => {
+                  applyAccent(choice.id);
+                  close();
+                }}
+                className="cmdk-item flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+              >
+                <Palette className="size-3.5 text-subtle" />
+                Accent: {choice.label}
+                {accent === choice.id && <span className="ml-auto text-xs text-subtle">Current</span>}
               </Command.Item>
             ))}
             <Command.Item
@@ -451,7 +463,7 @@ export function CommandPalette() {
               Reset harbor-api demo
             </Command.Item>
           </Command.Group>
-          <Command.Group heading="Layout" className="px-1 text-[11px] text-subtle">
+          <Command.Group heading="Layout" className="px-1 text-xs text-subtle">
             {(
               [
                 ["right", PanelRight, "Preview beside the code"],

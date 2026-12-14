@@ -221,9 +221,9 @@ export function publicPlanCard(plan: Plan): {
     return {
       comingSoon: true,
       showPrice: false,
-      blurb: "Coming soon.",
-      features: [],
-      cta: "Coming soon",
+      blurb: plan.blurb,
+      features: plan.features,
+      cta: "Join waitlist",
     };
   }
   return {

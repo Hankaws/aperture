@@ -33,11 +33,23 @@ A release is one pull request and one tag:
    or another repository, so they are there when the release is published.
    `changelog.test.ts` fails while they are missing, have no summary, or no
    longer hold that version's changelog lines.
-4. Once that pull request merges, `npm run -s release-url -- X.Y.Z` prints
-   the link that publishes it: GitHub's new-release form with the tag
-   `vX.Y.Z` on that pull request's merge commit, the title and the notes from
-   `docs/releases/X.Y.Z.md` filled in. Open it, read it over, and publish.
-   If the version is already tagged, it prints the release instead.
+4. Once that pull request merges, `npm run release:publish` publishes all of
+   it in one go, after showing what it will do and asking:
+   - the GitHub release `vX.Y.Z` on that pull request's merge commit, with
+     the notes from `docs/releases/X.Y.Z.md`;
+   - a build of Agent Check and of Aperture Bot (below), each only when the
+     release changed a file its bundle is made of, numbered after its newest
+     release (`v1.26` → `v1.27`);
+   - the tag `agent-check-vX.Y.Z` that publishes the npm package, when
+     `packages/agent-check/package.json` has a version not tagged yet.
+     It skips whatever is done already, so running it again finishes a release
+     that stopped halfway, and a build already running is not started twice.
+     `--dry-run` only shows the plan; `--yes` does not ask; a version
+     (`-- 0.49.1`) picks one other than the newest. It needs the GitHub CLI
+     signed in with the workflow scope (`gh auth login -s workflow`) and
+     ignores `GITHUB_TOKEN`. To publish the release by hand instead,
+     `npm run -s release-url -- X.Y.Z` prints GitHub's new-release form with
+     everything filled in.
 5. Once it is published (and Agent Check or Aperture Bot after it, when the
    release changed what they bundle), run `npm run -s release:verify`. It
    fails when a version was skipped, a tag is on the wrong commit, an
@@ -46,8 +58,13 @@ A release is one pull request and one tag:
    release. That last one only warns for the first six hours after the
    release, since the check also runs the moment it is published, before
    anyone can have rebuilt. The "Release check" workflow runs it every day
-   too. Locally,
-   behind a proxy, give Node the proxy with `NODE_USE_ENV_PROXY=1`.
+   too. Locally, behind a proxy, give Node the proxy with
+   `NODE_USE_ENV_PROXY=1`.
+6. Once the site has deployed, open `/api/health` on it. It answers 200 with
+   `"ok": true` when the database is reachable and every migration the
+   release ships has run there, and names the `version` deployed; otherwise
+   503, with the problems in `problems`. `npm run smoke -- <site URL>` checks
+   it too, along with the rest of the launch smoke.
 
 ## Releasing Aperture Bot or Agent Check
 
@@ -58,7 +75,8 @@ Each is published from its own repository, `Hankaws/aperture-bot` and
 workflows (`.github/workflows/`): the build copies `action.yml` and the README
 over, but not the workflows, so a change to a workflow is made in both places.
 
-Both workflows work the same way. Once the change is merged here, run the
+Both workflows work the same way. `npm run release:publish` (above) starts
+them when a release needs it. By hand: once the change is merged here, run the
 repository's "Build from Aperture" with `aperture-ref` set to `main` (or the
 merge commit) and `release` set to the next version (`v1.8`). It builds, runs
 the smoke test, commits `dist/`, tags that commit, publishes the release (title
@@ -378,6 +396,42 @@ a theme recolours the editor by setting `--ed-*` and `--syn-*`; the light block
 in `styles.css` does. Use `ED`/`SYN`, not `EDITOR`/`SYNTAX`, in editor styles,
 or that colour stays dark in the light theme. Text colours clear 4.5:1 on the
 surfaces they sit on; check a new one before adding it.
+
+## The accessibility audit
+
+`npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
+opens the home page, /check, /chat, Settings, the docs, the editor with the
+demo, the Bots page and a team bot's chat, in the dark and light themes, on a laptop, a phone and a phone on its
+side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
+text under 12px, has an icon or status dot under 3:1 against its background
+(WCAG 1.4.11, which axe does not check), or scrolls sideways. Run it against a
+dev server after a change to colours, sizes or layout. CI runs it too (the
+`a11y` job in `ci.yml`) against the production build with sign-in on and a test
+account, which is how it catches what only a site with no model shows, such as
+the editor's "add your key" line:
+
+    npm run audit:a11y -- http://127.0.0.1:8080 --sign-in email:password
+
+`--sign-in` (or `APERTURE_A11Y_SIGN_IN`) takes a password account the server
+knows, such as one in `APERTURE_TEST_PASSWORD_ACCOUNTS`; without it, pages that
+need sign-in are skipped and the report says so. `--only editor,check` narrows
+it. Text that is small on purpose (the home page's pictures of the editor, marked
+`data-a11y-illustration`, and the marks inside code) is listed in
+`SMALL_TEXT_ALLOWED`; add to it only for the same reason.
+
+It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
+chat's + menu, the account menu, Composer's mode and + menus) and fails one that
+does not open, sits partly off screen or under something else, stays open on
+Escape, or leaves focus nowhere after Escape; what is inside it is held to the
+same rules as a page. The editor must offer "Try the demo" only when it
+opens empty: an account with a project open has none to offer. A new menu or dialog goes in `OVERLAYS`, with a
+`data-` attribute on it if it has no stable selector.
+
+A real team bot needs GitHub, so the audit's team bot chat is
+`/test/team-chat`: the real chat with a made-up bot. It is served only on a test
+site (`isTestSite` in `src/lib/test-site.api.ts`: the test password accounts on,
+so no `DATABASE_URL` and a loopback `BETTER_AUTH_URL`) and is not found anywhere
+else. Asking it something shows the chat's "Connect GitHub first" notice.
 
 ## End to end in CI
 
@@ -891,7 +945,7 @@ Check").
 - **Same checks.** `staticChangeChecks` from `src/lib/workspace/static-checks.ts`,
   given the pull request's files: `git.ts` reads the base (`git merge-base`,
   `git ls-tree`, one `git cat-file --batch`) and the working tree;
-  `project.ts` keeps JS, TS, JSON, HTML and CSS under 5,000 files / 50 MB
+  `project.ts` keeps JS, TS, JSON, HTML and CSS under 20,000 files / 200 MB
   and reports "not checked" above that, never a pass.
 - **Deleted files** are handled in `staticChangeChecks` (`deleted`): files
   that imported one are checked again, and a deleted test file counts as

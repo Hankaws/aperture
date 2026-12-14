@@ -157,6 +157,73 @@ export function isUnusedIssue(issue: string): boolean {
 }
 
 /**
+ * An error about a value typed `unknown` that tsc-core traced to a package not installed: without
+ * its types every value it gives is `any`, and TypeScript turns some of those into `unknown`
+ * (`Object.values(anyValue)` is `unknown[]`). With the package's types the line can be right, so
+ * it is worth a look, not red. Ends with the note tsc-core adds. A package installed whose
+ * generated types are not there yet (a Prisma client before `prisma generate`) is the same.
+ */
+const UNTYPED = / \(through "[^"]+", which is not installed\)$/;
+const UNGENERATED = / \(through "[^"]+", whose generated types are not there: [^)]*\)$/;
+/** A file a build or a setup step makes, imported and not there (`src/generated/prisma`). */
+const UNBUILT = / \(through "[^"]+", which a build or a setup step makes: [^)]*\)$/;
+/** A tsconfig path alias that leads to no file here: Imports says why, red or amber. */
+const ALIASED = / \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)$/;
+
+/** Why an untyped issue is untyped, as the amber row opens with it. */
+function untypedBecause(detail: string): string {
+  if (/ \(through "[^"]+", whose generated types are not there: /.test(detail))
+    return "Untyped only because a package's generated types are not there";
+  if (/ \(through "[^"]+", which a build or a setup step makes: /.test(detail))
+    return "Untyped only because a file a build makes is not there";
+  if (/ \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)/.test(detail))
+    return "Untyped only because a path alias does not resolve here";
+  return "Untyped only because a package is not installed";
+}
+
+export function isUntypedIssue(issue: string): boolean {
+  return UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue) || ALIASED.test(issue);
+}
+
+/**
+ * An import of a file the project's `.gitignore` leaves out (made-files' `gitignoredImport`): a
+ * build or a setup step makes it, so a fresh checkout not having it proves nothing. Worth a look,
+ * not red.
+ */
+const GITIGNORED = /, which is not in the repository: \.gitignore leaves out "[^"]+", so something must make it first \(a build or a setup step\)$/;
+
+export function isGitignoredImportIssue(issue: string): boolean {
+  return GITIGNORED.test(issue);
+}
+
+/**
+ * The Imports row: red for an import this change breaks, amber for one of a file only a build
+ * makes (`isGitignoredImportIssue`), and for one that was already broken.
+ */
+function importsRow(
+  rows: FileIssues[],
+  files: Record<string, string>,
+): Pick<CheckRow, "id" | "label" | "status" | "detail" | "path" | "evidence"> | null {
+  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isGitignoredImportIssue(issue)) }));
+  const judged = judgedRow("imports", "Imports resolve", blocking, files);
+  if (judged?.status === "fail") return judged;
+  const built = rows
+    .map((row) => ({ path: row.path, issues: row.fresh.filter(isGitignoredImportIssue) }))
+    .filter((row) => row.issues.length > 0);
+  if (built.length > 0) {
+    const first = firstIssue(built);
+    return {
+      id: "imports",
+      label: "Imports resolve",
+      status: "warn",
+      detail: `Made by a build or a setup step, worth a look: ${first.detail}`,
+      path: first.path,
+    };
+  }
+  return judged;
+}
+
+/**
  * The Types row from real `tsc`. Like the other checks, an error the applied
  * files already had is amber, not blamed on the change. So is code the change
  * declares and never uses: worth a look, not a reason to hold it back.
@@ -169,7 +236,10 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
       return { path, issues, fresh: newIssues(issues, tsc.before[path] ?? []) };
     })
     .filter((row) => row.issues.length > 0);
-  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isUnusedIssue(issue)) }));
+  const blocking = rows.map((row) => ({
+    ...row,
+    fresh: row.fresh.filter((issue) => !isUnusedIssue(issue) && !isUntypedIssue(issue)),
+  }));
   const judged = judgedRow("types", "Types", blocking, files);
   if (judged?.status === "fail") return judged;
   const unused = rows
@@ -178,6 +248,19 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
   if (unused.length > 0) {
     const first = firstIssue(unused);
     return { id: "types", label: "Types", status: "warn", detail: `Declared and never used, worth a look: ${first.detail}`, path: first.path };
+  }
+  const untyped = rows
+    .map((row) => ({ path: row.path, issues: row.fresh.filter(isUntypedIssue) }))
+    .filter((row) => row.issues.length > 0);
+  if (untyped.length > 0) {
+    const first = firstIssue(untyped);
+    return {
+      id: "types",
+      label: "Types",
+      status: "warn",
+      detail: `${untypedBecause(first.detail)}, worth a look: ${first.detail}`,
+      path: first.path,
+    };
   }
   if (judged) return judged;
   return {
@@ -307,9 +390,7 @@ export function changeChecks(input: {
   // A file that does not parse yields a partial import list; judging imports
   // then would bury the real cause under a second failure.
   const parsed = scripts.filter((p) => !broken.some((r) => r.path === p));
-  const unresolved = judgedRow(
-    "imports",
-    "Imports resolve",
+  const unresolved = importsRow(
     judged(parsed, (path, set) => importIssues(path, set, input.outsidePackages), snapshot, files),
     snapshot,
   );

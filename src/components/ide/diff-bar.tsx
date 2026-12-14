@@ -28,8 +28,8 @@ export function DiffBar({ edit }: { edit: ProposedEdit }) {
           <span>File changed since this was staged. Apply overwrites it.</span>
         )}
       </p>
-      <span className="hidden font-mono text-[11px] tabular-nums text-ok sm:inline">+{stats.added}</span>
-      <span className="hidden font-mono text-[11px] tabular-nums text-danger sm:inline">−{stats.removed}</span>
+      <span className="hidden font-mono text-xs tabular-nums text-ok sm:inline">+{stats.added}</span>
+      <span className="hidden font-mono text-xs tabular-nums text-danger sm:inline">−{stats.removed}</span>
       <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => rejectEdit(edit.id)} aria-label="Reject edit">
         <X className="size-3.5" />
         Reject

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdirSync,
@@ -21,8 +22,9 @@ import {
   parseOptions,
   type Options,
 } from "./main.ts";
-import { annotationsFor, summaryMarkdown, workflowCommands } from "./report.ts";
+import { annotationsFor, commentMarkdown, summaryMarkdown, workflowCommands } from "./report.ts";
 import { testEnv } from "./tests.ts";
+import { LOAD_LIMITS } from "./project.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -248,6 +250,27 @@ test("Safety reads changed files that are not code: a key in a workflow or a .en
     summaryMarkdown(result.rows, result.meta),
     /Safety only: `\.env`, `\.github\/workflows\/deploy\.yml`\. Not code, so the other checks do not read them\./,
   );
+  // The comment on the pull request draws what changed (both files, red, as Safety named them),
+  // and so does the run's summary page.
+  const comment = commentMarkdown(result.rows, result.meta, { repo: "acme/shop", number: 7 }, null);
+  for (const page of [comment, summaryMarkdown(result.rows, result.meta)]) {
+    assert.match(page, /<details open><summary>What changed: 2 files, 2 red<\/summary>/);
+    // A name, or in the comment a link to its change.
+    assert.match(page, /^- \*\*\.\/\*\* 🔴 (?:\.env|\[\.env\]\([^)]+\)) \(new \+1\)$/m);
+    assert.match(
+      page,
+      /^- \*\*\.github\/workflows\/\*\* 🔴 (?:deploy\.yml|\[deploy\.yml\]\([^)]+\)) \(new \+5\)$/m,
+    );
+  }
+  // In the comment each file opens its change on the pull request, at the line Safety named.
+  const anchor = createHash("sha256").update(".github/workflows/deploy.yml").digest("hex");
+  assert.ok(
+    comment.includes(`🔴 [deploy.yml](https://github.com/acme/shop/pull/7/files#diff-${anchor}R5)`),
+    comment,
+  );
+  // Under the table, above the links.
+  assert.ok(comment.indexOf("| Safety |") < comment.indexOf("What changed"));
+  assert.ok(comment.indexOf("What changed") < comment.indexOf("[See this result]"));
 });
 
 test("a key in a Python file or a key file is red too; docs with none pass", () => {
@@ -289,6 +312,43 @@ test("Safety judges a non-code file against its base: an old key is not blamed, 
     /^Worth a look: \.github\/workflows\/ci\.yml edits the CI that checks your pull requests$/,
   );
   assert.equal(result.meta.deleted, 1);
+});
+
+test("a repository over the read limit is checked from the package the change is in; a change outside one package is not checked", () => {
+  // grafana, langfuse: too many files to read in all, but a pull request is mostly in one package.
+  // Smaller limits stand in for LOAD_LIMITS, so the repository stays small.
+  const loadLimits = { files: 40, totalBytes: LOAD_LIMITS.totalBytes };
+  const big: Record<string, string> = {};
+  for (let i = 0; i <= loadLimits.files; i++) big[`docs/data/${i}.json`] = "{}\n";
+  const base = {
+    ...big,
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }),
+    "packages/app/package.json": JSON.stringify({ name: "app", private: true }),
+    "packages/app/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true },
+      include: ["src"],
+    }),
+    "packages/app/src/total.ts": "export const total = (a: number, b: number): number => a + b;\n",
+  };
+  const broken = {
+    "packages/app/src/total.ts":
+      "export const total = (a: number, b: number): number => `${a}${b}`;\n",
+  };
+  const scoped = check(options(repo(base, broken), { loadLimits }));
+  assert.equal(scoped.verdict, "red");
+  const types = scoped.rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail");
+  assert.match(types.detail, /^src\/total\.ts: TS2322 at line 1/);
+  assert.equal(scoped.meta.scope, "packages/app");
+  assert.match(
+    scoped.text,
+    /Checked from packages\/app\/, the package this change is in\. The project has 4\d files to read .*the limit is 40 files and 200 MB\. Files outside it were not read\./,
+  );
+  // A change that also reaches the root (a workflow, a lockfile) would go half unread: not checked.
+  const wide = check(options(repo(base, { ...broken, "README.md": "# root\n" }), { loadLimits }));
+  assert.equal(wide.rows.length, 0);
+  assert.match(wide.text, /^Aperture Agent Check: not checked\. The project has/);
 });
 
 test("one package of a monorepo, checked from its folder: hoisted, sibling and ESM imports resolve", () => {
@@ -485,6 +545,36 @@ test("a Vite project's tsconfig that only points at others is read through to ts
   assert.match(types.detail, /^src\/api\.ts: TS2322 at line 1/);
 });
 
+test("a project on TypeScript 6 is checked with 6.0, whose DOM library makes NodeListOf iterable", () => {
+  // akina-admin-dashboard: on TypeScript 6.0.3, which passes this; checked with the bundled 5.9 it
+  // went red, since 5.9 keeps that iterator in DOM.Iterable and the project lists only DOM.
+  const files = (typescript: string) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "t", private: true, devDependencies: { typescript } }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", lib: ["ES2022", "DOM"], types: [] },
+      include: ["src"],
+    }),
+    "src/list.ts": "export const count = 0;\n",
+  });
+  const change = {
+    "src/list.ts":
+      'export function hide(): void {\n  for (const el of document.querySelectorAll("div")) el.remove();\n}\n',
+  };
+  const six = check(options(repo(files("^6.0.3"), change))).rows.find((row) => row.id === "types")!;
+  assert.equal(six.status, "pass", six.detail);
+  assert.match(
+    six.detail,
+    /Checked with TypeScript 6\.0\.3, as this project is on TypeScript 6\.$/,
+  );
+  const five = check(options(repo(files("^5.9.3"), change))).rows.find(
+    (row) => row.id === "types",
+  )!;
+  assert.equal(five.status, "fail");
+  assert.match(five.detail, /^src\/list\.ts: TS2488 at line 2/);
+  assert.doesNotMatch(five.detail, /Checked with TypeScript/);
+});
+
 test("a monorepo package is checked with its own tsconfig and its own node_modules", () => {
   // The root is loose; the package is strict, and its dependency sits in its own node_modules,
   // as pnpm installs a workspace. Checked with the root's settings and the root's packages, a
@@ -555,6 +645,515 @@ test("a monorepo package nobody installed is checked loosely, not red for its pa
     "node_modules/tool/package.json": JSON.stringify({ name: "tool" }),
   });
   assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
+});
+
+test("an uninstalled React Native package knows __DEV__; a typo of it, or __DEV__ elsewhere, is still red", () => {
+  // birdgo: mobile/ declares react-native and nobody installed it. React Native's own types
+  // declare __DEV__, so without them every use of it was "cannot find name".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "root",
+      private: true,
+      devDependencies: { tool: "1.0.0" },
+    }),
+    "mobile/package.json": JSON.stringify({
+      name: "mobile",
+      dependencies: { "react-native": "0.80.0" },
+    }),
+    "mobile/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "mobile/src/config.ts": "export const verbose = false;\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const verbose = false;\n",
+  };
+  const types = (change: Record<string, string>) => {
+    const dir = repo(base, change);
+    install(dir, { "node_modules/tool/package.json": JSON.stringify({ name: "tool" }) });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const uses = (name: string) => `export const verbose: boolean = ${name};\n`;
+  assert.equal(types({ "mobile/src/config.ts": uses("__DEV__") }).status, "pass");
+  const typo = types({ "mobile/src/config.ts": uses("__DEVV__") });
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /^mobile\/src\/config\.ts: TS2552 at line 1: .*Did you mean '__DEV__'\?/,
+  );
+  const web = types({ "web/src/config.ts": uses("__DEV__") });
+  assert.equal(web.status, "fail");
+  assert.match(web.detail, /^web\/src\/config\.ts: TS2304 at line 1/);
+});
+
+test("an uninstalled Vite package knows import.meta.env and glob; its own env types still hold, and a package without Vite is red", () => {
+  // LexCraft: app/ declares vite, its tsconfig loads vite/client, and nobody installed it.
+  // Vite's own types declare import.meta.env, so without them every use of it was red.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "app/package.json": JSON.stringify({ name: "app", devDependencies: { vite: "7.0.0" } }),
+    "app/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, types: ["vite/client"] },
+      include: ["src"],
+    }),
+    "app/src/vite-env.d.ts":
+      '/// <reference types="vite/client" />\ninterface ImportMetaEnv { readonly VITE_COUNT: number }\n',
+    "app/src/config.ts": "export const base = '/';\n",
+    "web/package.json": JSON.stringify({ name: "web", dependencies: { lodash: "4.0.0" } }),
+    "web/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }),
+    "web/src/config.ts": "export const base = '/';\n",
+  };
+  const types = (change: Record<string, string>) =>
+    check(options(repo(base, change))).rows.find((row) => row.id === "types")!;
+  const right = [
+    "export const base: string = `${import.meta.env.BASE_URL}illustrations/`;",
+    "export const api: string = import.meta.env.VITE_API_URL || '/api';",
+    "export const count: number = import.meta.env.VITE_COUNT;",
+    "export const dev: boolean = import.meta.env.DEV;",
+    "export const files = import.meta.glob<string>(['./*.ts'], { eager: true });",
+    "",
+  ].join("\n");
+  const passed = types({ "app/src/config.ts": right });
+  assert.equal(passed.status, "pass", passed.detail);
+  const own = types({
+    "app/src/config.ts": "export const n: string = import.meta.env.VITE_COUNT;\n",
+  });
+  assert.equal(own.status, "fail");
+  assert.match(
+    own.detail,
+    /^app\/src\/config\.ts: TS2322 at line 1: Type 'number' is not assignable to type 'string'/,
+  );
+  const typo = types({ "app/src/config.ts": "export const base = import.meta.envv.BASE_URL;\n" });
+  assert.equal(typo.status, "fail");
+  assert.match(typo.detail, /^app\/src\/config\.ts: TS2551 at line 1: .*Did you mean 'env'\?/);
+  const web = types({ "web/src/config.ts": "export const base = import.meta.env.BASE_URL;\n" });
+  assert.equal(web.status, "fail");
+  assert.match(
+    web.detail,
+    /^web\/src\/config\.ts: TS2339 at line 1: Property 'env' does not exist on type 'ImportMeta'/,
+  );
+});
+
+test("a value typed unknown only because its package is not installed is amber; other unknown errors stay red", () => {
+  // birdgo: React not installed, so useState is any and Object.values of what it gives is unknown[].
+  // With React's types the line is right, so it is worth a look, naming the package.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "t", private: true, dependencies: { react: "18.2.0" } }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022" },
+      include: ["src"],
+    }),
+    "src/fled.ts": "export const fled = 0;\n",
+  };
+  const types = (code: string) =>
+    check(options(repo(base, { "src/fled.ts": code }))).rows.find((row) => row.id === "types")!;
+  const fromReact = [
+    'import { useState } from "react";',
+    "export function useFled(now: number) {",
+    "  const [fled, setFled] = useState<Record<string, number>>({});",
+    "  const next = Math.min(...Object.values(fled).filter((until) => until > now));",
+    "  setFled((current) => Object.fromEntries(Object.entries(current).filter(([, until]) => until > now)));",
+    "  return next;",
+    "}",
+    "",
+  ].join("\n");
+  const amber = types(fromReact);
+  assert.equal(amber.status, "warn", amber.detail);
+  assert.match(
+    amber.detail,
+    /^Untyped only because a package is not installed, worth a look: src\/fled\.ts: TS2345 at line 4: .*\(through "react", which is not installed\)/,
+  );
+  // The same file, with an unknown that comes from its own code: red, as before.
+  const own = types(
+    `${fromReact}export function message(): string {\n  try {\n    return "";\n  } catch (e) {\n    return e.message;\n  }\n}\n`,
+  );
+  assert.equal(own.status, "fail");
+  assert.match(own.detail, /^src\/fled\.ts: TS18046 at line 12: 'e' is of type 'unknown'\.$/);
+});
+
+test("a monorepo app's own path alias, with no baseUrl, is its own folder: an error through it is found", () => {
+  // opencmo: apps/web/tsconfig.json maps "@/*" to "./*". Read from the repository's root, the alias
+  // led nowhere, so Types took "@/lib/…" for a package not installed and its values for `any`.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({ name: "mono", private: true, workspaces: ["apps/*"] }),
+    "apps/web/package.json": JSON.stringify({ name: "web", private: true }),
+    "apps/web/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, paths: { "@/*": ["./*"] } },
+    }),
+    "apps/web/lib/card.ts":
+      "export function card(): { lines: string[] } {\n  return { lines: [] };\n}\n",
+    "apps/web/page.ts": "export const n = 0;\n",
+  };
+  const page = 'import { card } from "@/lib/card";\nexport const n: number = card().lines[0];\n';
+  const result = check(options(repo(base, { "apps/web/page.ts": page })));
+  const types = result.rows.find((row) => row.id === "types")!;
+  assert.equal(types.status, "fail", types.detail);
+  assert.match(
+    types.detail,
+    /^apps\/web\/page\.ts: TS2322 at line 2: Type 'string' is not assignable to type 'number'\.$/,
+  );
+  assert.doesNotMatch(types.detail, /not installed/);
+  assert.equal(result.rows.find((row) => row.id === "imports")!.status, "pass");
+});
+
+test("a generated file the .gitignore leaves out is amber in Types too, and so is what comes from it; a missing file it does not leave out stays red", () => {
+  // Prisma 7 writes the client into the project (src/generated/prisma) and the .gitignore leaves it
+  // out. Imports does not count such an import red, so Types does not either.
+  const base = {
+    ".gitignore": "node_modules/\n/src/generated/prisma\n",
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "es2022",
+        module: "esnext",
+        moduleResolution: "bundler",
+      },
+      include: ["src"],
+    }),
+    "src/db.ts":
+      'import { PrismaClient } from "./generated/prisma/client";\n\nexport const prisma = new PrismaClient();\n',
+    "src/shifts.ts": "export const ids: number[] = [];\n",
+  };
+  // Installed, so the project's own strict settings stand and an untyped callback is an error.
+  const types = (change: Record<string, string>) => {
+    const dir = repo(base, change);
+    install(dir, { "node_modules/.keep/package.json": "{}" });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const shifts = [
+    'import { prisma } from "./db";',
+    "",
+    "export async function ids(): Promise<number[]> {",
+    "  const rows = await prisma.shift.findMany();",
+    "  return rows.map((row) => row.id);",
+    "}",
+    "",
+  ].join("\n");
+  const traced = types({ "src/shifts.ts": shifts });
+  assert.equal(traced.status, "warn", traced.detail);
+  assert.match(
+    traced.detail,
+    /^Untyped only because a file a build makes is not there, worth a look: src\/shifts\.ts: TS7006 at line 5: Parameter 'row' implicitly has an 'any' type\. \(through "\.\/generated\/prisma\/client", which a build or a setup step makes: \.gitignore leaves out "\/src\/generated\/prisma"\)$/,
+  );
+  // The import itself, in a file the change adds.
+  const direct = types({
+    "src/client.ts": 'export { PrismaClient } from "./generated/prisma/client";\n',
+  });
+  assert.equal(direct.status, "warn", direct.detail);
+  assert.match(
+    direct.detail,
+    /src\/client\.ts: TS2307 at line 1: Cannot find module '\.\/generated\/prisma\/client'.* \(through /,
+  );
+  // A missing file nothing makes: red, as before.
+  const typo = types({
+    "src/client.ts": 'export { PrismaClient } from "./generatd/prisma/client";\n',
+  });
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /^src\/client\.ts: TS2307 at line 1: Cannot find module '\.\/generatd\/prisma\/client'/,
+  );
+});
+
+test("a Prisma client nobody generated is amber and says to run prisma generate; generated, its types hold", () => {
+  // bynder and planning-hcr: @prisma/client is installed, but its types are
+  // `export * from '.prisma/client/default'`, which only `prisma generate` writes.
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      dependencies: { "@prisma/client": "6.19.0" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "es2022",
+        module: "esnext",
+        moduleResolution: "bundler",
+      },
+      include: ["src"],
+    }),
+    "src/db.ts":
+      'import { PrismaClient } from "@prisma/client";\n\nexport const prisma = new PrismaClient();\n',
+    "src/shifts.ts": "export const ids: number[] = [];\n",
+  };
+  const prismaClient = {
+    "node_modules/@prisma/client/package.json": JSON.stringify({
+      name: "@prisma/client",
+      version: "6.19.0",
+      types: "index.d.ts",
+    }),
+    "node_modules/@prisma/client/index.d.ts": "export * from '.prisma/client/default'\n",
+  };
+  const generated = {
+    "node_modules/.prisma/client/package.json": JSON.stringify({
+      name: ".prisma/client",
+      types: "default.d.ts",
+    }),
+    "node_modules/.prisma/client/default.d.ts":
+      "export type Shift = { id: number };\nexport declare class PrismaClient {\n  shift: { findMany(): Promise<Shift[]> };\n}\n",
+  };
+  const types = (code: string, more: Record<string, string> = {}) => {
+    const dir = repo(base, { "src/shifts.ts": code });
+    install(dir, { ...prismaClient, ...more });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const shifts = [
+    'import type { Shift } from "@prisma/client";',
+    'import { prisma } from "./db";',
+    "",
+    "export async function ids(): Promise<number[]> {",
+    "  const rows = await prisma.shift.findMany();",
+    "  return rows.map((row) => row.id);",
+    "}",
+    "export const first = (shift: Shift) => shift.id;",
+    "",
+  ].join("\n");
+  const amber = types(shifts);
+  assert.equal(amber.status, "warn", amber.detail);
+  assert.match(
+    amber.detail,
+    /^Untyped only because a package's generated types are not there, worth a look: src\/shifts\.ts: TS2305 at line 1: Module '"@prisma\/client"' has no exported member 'Shift'\. \(through "@prisma\/client", whose generated types are not there: run "prisma generate" before the check\)/,
+  );
+  // The callback's parameter, untyped only because prisma is (traced through ./db): amber too.
+  const callback = types(
+    shifts
+      .replace('import type { Shift } from "@prisma/client";\n', "")
+      .replace(/export const first.*\n/, ""),
+  );
+  assert.equal(callback.status, "warn", callback.detail);
+  assert.match(
+    callback.detail,
+    /src\/shifts\.ts: TS7006 at line 5: Parameter 'row' implicitly has an 'any' type\. \(through "@prisma\/client", whose generated types/,
+  );
+  // An error of the file's own stays red beside them.
+  const own = types(`${shifts}export const n: number = "x";\n`);
+  assert.equal(own.status, "fail");
+  assert.match(own.detail, /^src\/shifts\.ts: TS2322 at line 9:/);
+  // Generated, the client's own types judge the code: a wrong use is red.
+  assert.equal(types(shifts, generated).status, "pass");
+  const wrong = types(shifts.replace("Promise<number[]>", "Promise<string[]>"), generated);
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^src\/shifts\.ts: TS2322 at line 6:/);
+});
+
+test("an import the lockfile installs only through a declared package stays red, and says why it runs", () => {
+  // birdgo: on Expo 51, expo depends on @expo/vector-icons and npm installs it at the top, so the
+  // undeclared import runs today. On Expo 58, expo no longer depends on it, and it would break.
+  const lock = (expoDeps: Record<string, string>, iconsAt: string | null) =>
+    JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "app", dependencies: { expo: "~51.0.28" } },
+        "node_modules/expo": { version: "51.0.39", dependencies: expoDeps },
+        ...(iconsAt ? { [iconsAt]: { version: "14.0.4" } } : {}),
+      },
+    });
+  const base = (lockfile: string | null) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "app",
+      private: true,
+      dependencies: { expo: "~51.0.28" },
+    }),
+    ...(lockfile ? { "package-lock.json": lockfile } : {}),
+    "App.js": "export const app = 1;\n",
+  });
+  const imports = (lockfile: string | null) =>
+    check(
+      options(
+        repo(base(lockfile), {
+          "App.js":
+            'import Ionicons from "@expo/vector-icons/Ionicons";\nexport const app = Ionicons;\n',
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const through = imports(
+    lock({ "@expo/vector-icons": "^14.0.3" }, "node_modules/@expo/vector-icons"),
+  );
+  assert.equal(through.status, "fail");
+  assert.equal(
+    through.detail,
+    'App.js: imports "@expo/vector-icons" at line 1, which is not in package.json. It runs only because "expo" depends on it, so add it to package.json',
+  );
+  // Expo 58 (expo does not depend on it), installed only inside expo's own node_modules, or no
+  // lockfile: nothing installs it where this import looks, so it is said plainly.
+  for (const lockfile of [
+    lock({}, null),
+    lock({ "@expo/vector-icons": "^14.0.3" }, "node_modules/expo/node_modules/@expo/vector-icons"),
+    null,
+  ]) {
+    const plain = imports(lockfile);
+    assert.equal(plain.status, "fail");
+    assert.match(plain.detail, /which is not in package\.json$/);
+  }
+});
+
+test("with pnpm, the same import says pnpm keeps it to expo, unless .npmrc hoists everything", () => {
+  const lock = [
+    "lockfileVersion: '9.0'",
+    "",
+    "importers:",
+    "",
+    "  .:",
+    "    dependencies:",
+    "      expo:",
+    "        specifier: ~51.0.28",
+    "        version: 51.0.39",
+    "",
+    "packages:",
+    "",
+    "  '@expo/vector-icons@14.0.4':",
+    "    resolution: {integrity: sha512-x}",
+    "",
+    "  expo@51.0.39:",
+    "    resolution: {integrity: sha512-y}",
+    "",
+    "snapshots:",
+    "",
+    "  '@expo/vector-icons@14.0.4': {}",
+    "",
+    "  expo@51.0.39:",
+    "    dependencies:",
+    "      '@expo/vector-icons': 14.0.4",
+    "",
+  ].join("\n");
+  const base = (more: Record<string, string>) => ({
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "app",
+      private: true,
+      dependencies: { expo: "~51.0.28" },
+    }),
+    "pnpm-lock.yaml": lock,
+    "App.js": "export const app = 1;\n",
+    ...more,
+  });
+  const imports = (more: Record<string, string>) =>
+    check(
+      options(
+        repo(base(more), {
+          "App.js":
+            'import Ionicons from "@expo/vector-icons/Ionicons";\nexport const app = Ionicons;\n',
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const strict = imports({});
+  assert.equal(strict.status, "fail");
+  assert.equal(
+    strict.detail,
+    'App.js: imports "@expo/vector-icons" at line 1, which is not in package.json. "expo" depends on it, but pnpm installs it only for "expo", so this import cannot find it: add it to package.json',
+  );
+  const hoisted = imports({ ".npmrc": "node-linker=hoisted\n" });
+  assert.equal(hoisted.status, "fail");
+  assert.match(
+    hoisted.detail,
+    /It runs only because "expo" depends on it, so add it to package\.json$/,
+  );
+});
+
+test("a test runner's typed globals are the project's own, not Agent Check's untyped stand-ins", () => {
+  // mystme: tsconfig loads vitest/globals, which types `vi`. Agent Check's shim also declared
+  // `vi: any`, its `any` won, and `vi.fn<T>()` was "untyped function calls may not accept type arguments".
+  const base = {
+    ".gitignore": "node_modules/\n",
+    "package.json": JSON.stringify({
+      name: "t",
+      private: true,
+      devDependencies: { vitest: "2.1.8" },
+    }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, target: "es2022", types: ["vitest/globals"] },
+      include: ["src"],
+    }),
+    "src/a.test.ts": "export {};\n",
+  };
+  const types = (code: string) => {
+    const dir = repo(base, { "src/a.test.ts": code });
+    install(dir, {
+      "node_modules/vitest/package.json": JSON.stringify({
+        name: "vitest",
+        exports: { "./globals": { types: "./globals.d.ts" } },
+      }),
+      "node_modules/vitest/globals.d.ts":
+        "declare global {\n  const vi: { fn<T extends (...args: any[]) => any = (...args: any[]) => any>(impl?: T): T };\n}\nexport {};\n",
+    });
+    return check(options(dir)).rows.find((row) => row.id === "types")!;
+  };
+  const typed = types("export const parse = vi.fn<(code: string) => number>(() => 1);\n");
+  assert.equal(typed.status, "pass", typed.detail);
+  // vitest's own type for `vi` holds: a wrong use of what it returns is still red.
+  const wrong = types("export const n: string = vi.fn<() => number>(() => 1)();\n");
+  assert.equal(wrong.status, "fail");
+  assert.match(wrong.detail, /^src\/a\.test\.ts: TS2322 at line 1/);
+});
+
+test("an alias to a file the .gitignore leaves out is amber too, matched with the extension the import leaves off", () => {
+  // OpenHands: `#/*` is `./src/*`, and `make build` writes src/i18n/declaration.ts, which the
+  // .gitignore names with its extension.
+  const base = {
+    ".gitignore": "node_modules/\nsrc/i18n/declaration.ts\n",
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, paths: { "#/*": ["./src/*"] } },
+      include: ["src"],
+    }),
+    "src/pins.ts": "export const pins = 1;\n",
+  };
+  const imports = (code: string) =>
+    check(options(repo(base, { "src/pins.ts": code }))).rows.find((row) => row.id === "imports")!;
+  const made = imports(
+    'import { I18nKey } from "#/i18n/declaration";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(made.status, "warn", made.detail);
+  assert.match(
+    made.detail,
+    /src\/pins\.ts: imports "#\/i18n\/declaration" at line 1, which is not in the repository: \.gitignore leaves out "src\/i18n\/declaration\.ts"/,
+  );
+  const typo = imports(
+    'import { I18nKey } from "#/i18n/declaraton";\nexport const key = I18nKey;\n',
+  );
+  assert.equal(typo.status, "fail");
+  assert.match(
+    typo.detail,
+    /imports "#\/i18n\/declaraton" at line 1, which does not exist in the project$/,
+  );
+});
+
+test("an import of a file the .gitignore leaves out is amber, as a build makes it; any other missing file stays red", () => {
+  // vibeweb: the Cloudflare worker imports ./.open-next/worker.js, which OpenNext's build makes and
+  // .gitignore leaves out. A fresh checkout never has it, so its absence is no mistake.
+  const base = (ignore: string) => ({
+    ".gitignore": ignore,
+    "package.json": JSON.stringify({ name: "t", private: true }),
+    "hosting/worker.mjs": "export default {};\n",
+  });
+  const imports = (ignore: string, target: string) =>
+    check(
+      options(
+        repo(base(ignore), {
+          "hosting/worker.mjs": `import handler from "${target}";\nexport default handler;\n`,
+        }),
+      ),
+    ).rows.find((row) => row.id === "imports")!;
+  const built = imports("node_modules/\n.open-next\n", "./.open-next/worker.js");
+  assert.equal(built.status, "warn", built.detail);
+  assert.equal(
+    built.detail,
+    'Made by a build or a setup step, worth a look: hosting/worker.mjs: imports "./.open-next/worker.js" at line 1, which is not in the repository: .gitignore leaves out ".open-next", so something must make it first (a build or a setup step)',
+  );
+  // Anchored to the .gitignore's folder: /hosting/.cache/ matches, /.cache/ does not.
+  assert.equal(imports("/hosting/.cache/\n", "./.cache/w.js").status, "warn");
+  assert.equal(imports("/.cache/\n", "./.cache/w.js").status, "fail");
+  // Not ignored, or taken back in with !: a missing file, red as before.
+  assert.equal(imports("node_modules/\n", "./.open-next/worker.js").status, "fail");
+  assert.equal(
+    imports(".open-next/*\n!.open-next/worker.js\n", "./.open-next/worker.js").status,
+    "fail",
+  );
 });
 
 test("with pnpm's linked install, a package's own dependencies are found beside it", () => {

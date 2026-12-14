@@ -9,11 +9,14 @@ import {
   CircleX,
   Copy,
   Eye,
-  EyeOff,
+  ListChecks,
   LoaderCircle,
   Lock,
+  Pencil,
   RefreshCw,
+  SquarePen,
   Square,
+  TextQuote,
   Trash2,
   Wand2,
 } from "lucide-react";
@@ -22,7 +25,17 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
 import { Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
-import { KEEP, loadChat, mergeChats, saveChat, type Entry } from "@/lib/bot/chat-saved";
+import {
+  KEEP,
+  droppedBy,
+  loadChat,
+  mergeChats,
+  rewindTo,
+  saveChat,
+  showVersion,
+  withVersion,
+  type Entry,
+} from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
 import { loadPrivateChat, savePrivateChat } from "@/lib/bot/private-chat.api";
 import { replyFollowUps } from "@/lib/bot/follow-ups";
@@ -44,7 +57,15 @@ import {
   type ComposerStatus,
   type HandoffView,
 } from "@/lib/bot/composer-status";
-import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
+import { ChatError } from "./chat-error";
+import {
+  AttachTray,
+  ComposerMenu,
+  SentAttachments,
+  ToggleChips,
+  type ComposerAction,
+  type ComposerToggle,
+} from "./attach-ui";
 import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
 import {
   DEFAULT_BOT_NAME,
@@ -72,8 +93,11 @@ import { useTour } from "./use-tour";
 import { MemoryOffer, MemoryPanel } from "./memory-ui";
 import { useMemory } from "./use-memory";
 import { useLocalBot } from "./use-my-bot";
+import { useQuote } from "./use-quote";
 import { useVoice } from "./use-voice";
 import { VoiceButton } from "./voice-button";
+import { EditMessage, VersionSwitch } from "./chat-edit";
+import { ChatExportMenu } from "./chat-export-menu";
 
 const THINKING = ["Thinking it through", "Working it out", "Putting it into words"];
 
@@ -107,6 +131,8 @@ export function PrivateChat({
   peek = null,
   summoned = false,
   composer: following = IDLE_COMPOSER,
+  title,
+  onNewChat,
 }: {
   className?: string;
   /** Before the header's name: the team view's back button, on a phone. */
@@ -137,6 +163,10 @@ export function PrivateChat({
   summoned?: boolean;
   /** In the editor: what Composer is doing, to follow a change the bot handed it. */
   composer?: ComposerStatus;
+  /** The chat's name as the list shows it (renamed or not), for an export. */
+  title?: string;
+  /** Starts a new chat, from the + menu; left out where there is none to start. */
+  onNewChat?: () => void;
 }) {
   const known = useLocalBot();
   const bot = given === undefined ? known : given;
@@ -145,12 +175,15 @@ export function PrivateChat({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** One of the person's messages being edited, to ask again from there. */
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   /** The answer as it is being written; null when none is. */
   const [live, setLive] = useState<string | null>(null);
   /** Stops the answer being written. */
   const stopper = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   /** What was typed before the microphone was pressed: what is said goes after it. */
   const typedBefore = useRef("");
   /** Pictures and text files for the next message (`attachments.ts`). */
@@ -168,6 +201,8 @@ export function PrivateChat({
   const [memoryOpen, setMemoryOpen] = useState(false);
   /** In the editor: whether what it shows goes with the next message. */
   const [seeing, setSeeing] = useState(true);
+  /** In the editor, while it sees the file: whether the file's problems go too. */
+  const [problemsOn, setProblemsOn] = useState(true);
   /** The files it is reading before it answers; null when it is not. */
   const [reading, setReading] = useState<string[] | null>(null);
   /** Changes this visit handed to Composer, by the reply that did: followed until Apply. */
@@ -250,13 +285,34 @@ export function PrivateChat({
     await ask(asked, attached);
   }
 
-  /** The last answer, written again: the same question asked once more. */
+  /** The last answer, written again: the same question asked once more, the old answer kept as a version. */
   async function regenerate() {
     const last = latest.current.at(-1);
     if (busy || last?.role !== "assistant") return;
     const rest = latest.current.slice(0, -1);
     update(rest);
-    await ask(rest, lastAttached.current);
+    await ask(rest, lastAttached.current, [last]);
+  }
+
+  /** Another version of what follows entry `at`: an earlier question and its answers, or an earlier answer. */
+  function showOther(at: number, index: number) {
+    if (busy) return;
+    setEditing(null);
+    update(showVersion(latest.current, at, index));
+  }
+
+  /**
+   * Back to one of the person's messages, said again as edited: what came after it is put aside as
+   * an earlier version (`rewindTo`), here and on the account, and it is answered afresh.
+   */
+  async function askAgainFrom(messageId: string, text: string) {
+    if (busy) return;
+    const next = rewindTo(latest.current, messageId, text, id());
+    if (!next) return;
+    setEditing(null);
+    lastAttached.current = NOTHING_ATTACHED;
+    update(next);
+    await ask(next);
   }
 
   const stop = useCallback(() => stopper.current?.abort(), []);
@@ -272,8 +328,21 @@ export function PrivateChat({
   /** The newest hand-off is the one Composer is on; an older one only says it went. */
   const liveHandoff = Object.entries(handoffs).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? null;
 
-  /** Asks for the answer to the conversation as it stands, and shows it as it is written. */
-  async function ask(conversation: Entry[], attached: Attached = NOTHING_ATTACHED) {
+  /**
+   * Asks for the answer to the conversation as it stands, and shows it as it is written. `replacing`
+   * is an answer being written again: it is kept as a version of the new one, or put back if none comes.
+   */
+  /** What the editor shows, for the next message: without its problems when they are switched off. */
+  const look = async (asked?: string[]) => {
+    const context = await editor!.context(asked).catch(() => null);
+    return context && !problemsOn ? { ...context, problems: [] } : context;
+  };
+
+  async function ask(
+    conversation: Entry[],
+    attached: Attached = NOTHING_ATTACHED,
+    replacing: Entry[] = [],
+  ) {
     setBusy(true);
     setLive("");
     const control = new AbortController();
@@ -293,7 +362,7 @@ export function PrivateChat({
       }));
     let raw = "";
     // In the editor: what it shows now, with this message only.
-    let context = editor && seeing ? await editor.context().catch(() => null) : null;
+    let context = editor && seeing ? await look() : null;
     /** The files it asked to read for this answer, as the project names them. */
     const asked: string[] = [];
     let out: Awaited<ReturnType<typeof streamPrivateChat>>;
@@ -318,7 +387,7 @@ export function PrivateChat({
       asked.push(...fresh);
       setReading(fresh);
       setLive("");
-      const next = await editor!.context(asked).catch(() => null);
+      const next = await look(asked);
       if (!next) break;
       context = next;
     }
@@ -347,8 +416,14 @@ export function PrivateChat({
     } else reply = { id: id(), role: "assistant", text: out.error, error: true };
     setLive(null);
     setBusy(false);
+    if (!reply && replacing.length > 0) update([...latest.current, ...replacing]);
     if (reply) {
-      update([...latest.current, reply]);
+      const now = latest.current;
+      update(
+        replacing.length > 0
+          ? withVersion([...now, ...replacing], now.length, [reply])
+          : [...now, reply],
+      );
       if (!reply.error) onReply?.(reply.text);
       // Told to change the code: the job goes to Composer at once, and this panel follows it.
       const instruction =
@@ -357,6 +432,55 @@ export function PrivateChat({
     }
     requestAnimationFrame(() => box.current?.focus());
   }
+
+  /**
+   * In the editor: whether what it has open goes along, and its problems with it, switched from the
+   * + menu and shown as chips. The problems are the open file's, so they go only with it.
+   */
+  const toggles: ComposerToggle[] = editor
+    ? [
+        {
+          label: "Send the open file",
+          chip: peek ? peekLine(peek) : "What the editor has open",
+          hint: "The open file and your selection go with each message.",
+          icon: Eye,
+          on: seeing,
+          onChange: setSeeing,
+        },
+        ...(seeing
+          ? [
+              {
+                label: "Send its problems",
+                chip: "Its problems",
+                hint: "The errors and warnings in the open file go with each message.",
+                icon: ListChecks,
+                on: problemsOn,
+                onChange: setProblemsOn,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  // ⌘/Ctrl+L, or the + menu: the text selected in the thread, quoted in the box.
+  const quoting = useQuote({ thread, box, draft, setDraft });
+  /** What was selected as the + was pressed, for its menu. */
+  const [quotable, setQuotable] = useState<string | null>(null);
+  const menuActions: ComposerAction[] = [
+    ...(quotable
+      ? [
+          {
+            label: "Quote the selected text",
+            icon: TextQuote,
+            keys: "⌘/Ctrl+L",
+            onSelect: () => quoting.quote(quotable),
+          },
+        ]
+      : []),
+    ...(onNewChat && entries.length > 0
+      ? [{ label: "Start a new chat", icon: SquarePen, onSelect: onNewChat }]
+      : []),
+  ];
 
   const suggestions = (
     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -385,7 +509,11 @@ export function PrivateChat({
   const composer = (
     <form
       className={cn(
-        empty ? "w-full" : summoned ? "px-3 pt-2 pb-3" : "border-t border-border px-3 py-3",
+        empty
+          ? "w-full"
+          : summoned
+            ? "px-3 pt-2 pb-3"
+            : "relative px-3 pt-1 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg before:to-transparent",
       )}
       onSubmit={(event) => {
         event.preventDefault();
@@ -403,7 +531,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40",
+            "border border-border bg-elevated focus-within:border-fg/30",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned
@@ -411,9 +539,16 @@ export function PrivateChat({
                 : "rounded-2xl",
           )}
         >
+          <ToggleChips toggles={toggles} />
           <AttachTray att={att} />
-          <div className={cn("flex items-end gap-2", empty ? "p-1.5" : "p-1.5")}>
-            <AttachButton att={att} disabled={busy} />
+          <div className="flex items-end gap-2 p-1.5">
+            <ComposerMenu
+              att={att}
+              disabled={busy}
+              toggles={toggles}
+              actions={menuActions}
+              onOpen={() => setQuotable(quoting.selected())}
+            />
             <Textarea
               ref={box}
               value={draft}
@@ -466,7 +601,7 @@ export function PrivateChat({
                 size="icon"
                 disabled={att.busy || (!draft.trim() && !att.any)}
                 aria-label="Send"
-                className="shrink-0 rounded-full"
+                className="shrink-0 rounded-full disabled:opacity-40"
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -477,31 +612,6 @@ export function PrivateChat({
           <p className="mt-2 px-1 text-xs text-danger" role="alert">
             {att.error ?? voice.error}
           </p>
-        ) : editor ? (
-          <button
-            type="button"
-            onClick={() => setSeeing((v) => !v)}
-            aria-pressed={seeing}
-            title={
-              seeing
-                ? "The open file, your selection and its problems go with each message. Click to stop sending them."
-                : "Click to send the open file, your selection and its problems with each message."
-            }
-            className="mt-1.5 inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-xs text-subtle hover:text-fg"
-          >
-            {seeing ? (
-              <Eye className="size-3.5 shrink-0 text-accent" aria-hidden />
-            ) : (
-              <EyeOff className="size-3.5 shrink-0" aria-hidden />
-            )}
-            <span className="truncate">
-              {seeing
-                ? peek
-                  ? peekLine(peek)
-                  : "Sees what the editor has open"
-                : "Not looking at the editor"}
-            </span>
-          </button>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
             Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
@@ -521,9 +631,14 @@ export function PrivateChat({
           {lead}
           <Face bot={bot} size="sm" working={busy} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">
-              {page || bot || summoned ? name : "Private chat"}
-            </p>
+            {/* On the chat page, the bot's name is the page's heading; in a bubble, a line of it. */}
+            {page ? (
+              <h1 className="truncate text-sm font-medium">{name}</h1>
+            ) : (
+              <p className="truncate text-sm font-medium">
+                {bot || summoned ? name : "Private chat"}
+              </p>
+            )}
             <p className="flex items-center gap-1 truncate text-xs text-subtle">
               <Lock className="size-3 shrink-0" aria-hidden />
               {editor && peek
@@ -548,6 +663,9 @@ export function PrivateChat({
               {kept > 0 && <span className="text-xs tabular-nums">{kept}</span>}
             </Button>
           )}
+          {entries.length > 0 && (
+            <ChatExportMenu title={title || titleOf(entries)} botName={name} entries={entries} />
+          )}
           {/* On the chat page, a chat is deleted from the list of chats instead. */}
           {entries.length > 0 && !page && !summoned && (
             <Button
@@ -567,11 +685,11 @@ export function PrivateChat({
 
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
-            <WelcomeTour onNavigate={onNavigate} />
+            <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
           )}
           {empty && (
             <div className="flex min-h-[min(60dvh,32rem)] flex-col items-center justify-center py-6 text-center">
@@ -618,41 +736,77 @@ export function PrivateChat({
 
           {entries.map((entry, at) =>
             entry.role === "user" ? (
-              <div key={entry.id} className="flex flex-col items-end gap-1.5">
+              <div key={entry.id} className="group flex flex-col items-end gap-1.5">
                 <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
-                {entry.text && (
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {entry.text}
-                  </p>
+                {editing?.id === entry.id ? (
+                  <EditMessage
+                    text={editing.text}
+                    dropped={droppedBy(entries, entry.id)}
+                    hadFiles={(entry.files?.length ?? 0) > 0}
+                    onChange={(text) => setEditing({ id: entry.id, text })}
+                    onCancel={() => setEditing(null)}
+                    onSend={() => void askAgainFrom(entry.id, editing.text)}
+                  />
+                ) : (
+                  <>
+                    {entry.text && (
+                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {entry.text}
+                      </p>
+                    )}
+                    {(entry.versions || (entry.text && !busy)) && (
+                      <div className="flex items-center gap-1">
+                        {entry.versions && (
+                          <VersionSwitch
+                            versions={entry.versions}
+                            disabled={busy}
+                            what="question"
+                            onShow={(index) => showOther(at, index)}
+                          />
+                        )}
+                        {entry.text && !busy && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ id: entry.id, text: entry.text })}
+                            className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                            aria-label="Edit this message and ask again from here"
+                            title="Edit and ask again from here"
+                            data-edit-message
+                          >
+                            <Pencil className="size-3" aria-hidden />
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
-              <div key={entry.id} className="flex gap-3">
-                <Face bot={bot} size="sm" className="mt-0.5" />
-                <div className="min-w-0 flex-1">
+              <div key={entry.id} className="min-w-0">
                   {entry.error ? (
-                    <div className="space-y-2">
-                      <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                        {entry.text}{" "}
-                        {/key|endpoint|Settings/i.test(entry.text) && (
-                          <Link to="/settings" search={{ tab: "models" }} className="underline">
-                            Open Settings
-                          </Link>
-                        )}
-                      </p>
-                      {askedBefore(entries, at) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const again = askedBefore(entries, at);
-                            if (again) void send(again);
-                          }}
-                          className="min-h-6 text-xs font-medium text-accent hover:underline"
-                        >
-                          Try again
-                        </button>
+                    <ChatError
+                      text={entry.text}
+                      busy={busy}
+                      onNavigate={onNavigate}
+                      onRetry={
+                        askedBefore(entries, at)
+                          ? () => {
+                              const again = askedBefore(entries, at);
+                              if (again) void send(again);
+                            }
+                          : undefined
+                      }
+                    >
+                      {entry.versions && (
+                        <VersionSwitch
+                          versions={entry.versions}
+                          disabled={busy}
+                          what="answer"
+                          onShow={(index) => showOther(at, index)}
+                        />
                       )}
-                    </div>
+                    </ChatError>
                   ) : (
                     <div className="space-y-2.5">
                       {entry.looked && entry.looked.length > 0 && (
@@ -704,6 +858,16 @@ export function PrivateChat({
                         onRegenerate={
                           at === entries.length - 1 && !busy ? () => void regenerate() : undefined
                         }
+                        versions={
+                          entry.versions && (
+                            <VersionSwitch
+                              versions={entry.versions}
+                              disabled={busy}
+                              what="answer"
+                              onShow={(index) => showOther(at, index)}
+                            />
+                          )
+                        }
                       />
                       {at === entries.length - 1 && !busy && (
                         <FollowUps
@@ -713,18 +877,14 @@ export function PrivateChat({
                       )}
                     </div>
                   )}
-                </div>
               </div>
             ),
           )}
 
           {busy &&
             (live && !reading ? (
-              <div className="flex gap-3">
-                <Face bot={bot} size="sm" working className="mt-0.5" />
-                <div className="min-w-0 flex-1">
+              <div className="min-w-0">
                   <Reply text={live} onNavigate={onNavigate} writing />
-                </div>
               </div>
             ) : (
               <Typing
@@ -751,10 +911,53 @@ export function PrivateChat({
  * ticking themselves off from the account. It goes when all are done, or when
  * the person hides it.
  */
-function WelcomeTour({ onNavigate }: { onNavigate?: () => void }) {
+function WelcomeTour({
+  onNavigate,
+  compact = false,
+}: {
+  onNavigate?: () => void;
+  /** Over a conversation: one line with the next step, so the chat leads, not the checklist. */
+  compact?: boolean;
+}) {
   const tour = useTour();
   if (!tour.show || !tour.progress) return null;
   const { done, total, next } = tour.progress;
+  if (compact)
+    return (
+      <section
+        aria-label="Get set up"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-elevated/40 px-3 py-2"
+        data-tour-compact
+      >
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-medium">Get set up</span>{" "}
+          <span className="text-subtle">
+            · {done} of {total} done
+          </span>
+          {/* The button says the next step; on a phone the line would only wrap. */}
+          {next && (
+            <span className="hidden text-subtle sm:inline">
+              {" "}
+              · next: {next.title.toLowerCase()}
+            </span>
+          )}
+        </p>
+        {next && (
+          <ActionLink
+            action={{ id: next.id, label: ACTIONS[next.id] }}
+            onNavigate={onNavigate}
+            primary
+          />
+        )}
+        <button
+          type="button"
+          onClick={tour.hide}
+          className="min-h-6 px-1 text-xs text-subtle hover:text-fg"
+        >
+          Hide
+        </button>
+      </section>
+    );
   return (
     <section
       aria-label="Get set up"
@@ -970,7 +1173,7 @@ function ComposerHandoff({
       )}
     >
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-elevated text-fg">
           <Wand2 className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -1118,7 +1321,16 @@ function ActionLink({
 }
 
 /** Under an answer: copy it, and for the last one, have it written again. */
-function ReplyTools({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+function ReplyTools({
+  text,
+  onRegenerate,
+  versions,
+}: {
+  text: string;
+  onRegenerate?: () => void;
+  /** Its other versions, when it was written again. */
+  versions?: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -1129,6 +1341,7 @@ function ReplyTools({ text, onRegenerate }: { text: string; onRegenerate?: () =>
     "inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-xs text-subtle hover:bg-elevated hover:text-fg";
   return (
     <div className="-ml-1.5 flex items-center gap-0.5">
+      {versions}
       <button
         type="button"
         className={tool}

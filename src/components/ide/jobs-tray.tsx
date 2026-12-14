@@ -59,14 +59,14 @@ export function JobsTray({
   return (
     <div className="border-t border-border">
       <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-        <p className="text-[11px] text-subtle">
+        <p className="text-xs text-subtle">
           <Clock className="mr-1 inline size-3" />
           {liveCount}/{cap} background {cap === 1 ? "job" : "jobs"}
         </p>
         {acp && (
           <button
             type="button"
-            className="min-h-6 px-1 text-[11px] text-muted hover:text-fg"
+            className="min-h-6 px-1 text-xs text-muted hover:text-fg"
             onClick={() => setPatchOpen((v) => !v)}
           >
             Import patch
@@ -87,12 +87,12 @@ export function JobsTray({
                       : "bg-danger",
                 )}
               />
-              <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted">
                 {job.agentName ? `${job.agentName} · ` : ""}
                 {job.instruction}
               </span>
               {job.status === "done" && job.edits && job.edits.length > 0 && (
-                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => importJob(job)}>
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => importJob(job)}>
                   Open
                 </Button>
               )}

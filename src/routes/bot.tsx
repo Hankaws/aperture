@@ -349,7 +349,7 @@ function HowItWorks({ className }: { className: string }) {
       </h2>
       <ol className="mt-5 grid gap-3 sm:grid-cols-3">
         {STEPS.map(([title, text], i) => (
-          <li key={title} className="rounded-2xl border border-border bg-surface p-4">
+          <li key={title} className="rounded-2xl border border-border bg-elevated p-4">
             <p className="font-mono text-xs text-subtle">{i + 1}</p>
             <p className="mt-2 font-medium">{title}</p>
             <p className="mt-1 text-sm text-pretty text-muted">{text}</p>

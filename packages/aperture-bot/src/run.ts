@@ -129,6 +129,7 @@ export async function runTask(
           };
         }
       : undefined,
+    cwd,
   );
   const cfg = { ...options.model, userId: sandbox ? OWNER : undefined };
   const instruction = instructionFor(options.task, options.context);

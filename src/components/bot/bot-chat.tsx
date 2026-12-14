@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
-import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
   CircleDot,
   Clock,
   GitPullRequest,
   Loader2,
+  Pencil,
   Send,
   ShieldCheck,
   Square,
+  TextQuote,
   Trash2,
   X,
 } from "lucide-react";
@@ -28,13 +29,13 @@ import { liveText } from "@/lib/bot/private-chat-stream";
 import { cutOffLine } from "@/lib/agent/send-error";
 import { joinDraft } from "@/lib/bot/voice";
 import { turnWithNote } from "@/lib/bot/attachments";
+import { errorText } from "@/lib/bot/error-text";
 import type { AgentImage } from "@/lib/agent/images";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import {
   cardAsk,
   expired,
   isCheckCard,
-  quoteSelection,
   sendsItself,
   withFiles,
   withRefs,
@@ -45,14 +46,17 @@ import {
   KEEP,
   chatKey,
   clearSavedChat,
+  droppedBy,
   loadChat,
   mergeChats,
+  rewindTo,
   saveChat,
+  showVersion,
   type Card,
   type Entry,
   type Sent,
 } from "@/lib/bot/chat-saved";
-import { MASCOT_COLORS, type MascotMood } from "@/lib/bot/mascot";
+import { type MascotMood } from "@/lib/bot/mascot";
 import type { BotProfile } from "@/lib/bot/team";
 import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
@@ -62,9 +66,13 @@ import { cn } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
 import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
+import { useQuote } from "./use-quote";
 import { useVoice } from "./use-voice";
-import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
-import { attachedNames, useAttachments } from "./use-attachments";
+import { AttachTray, ComposerMenu, SentAttachments } from "./attach-ui";
+import { ChatError } from "./chat-error";
+import { attachedNames, NOTHING_ATTACHED, useAttachments, type Attached } from "./use-attachments";
+import { EditMessage, VersionSwitch } from "./chat-edit";
+import { ChatExportMenu } from "./chat-export-menu";
 import { VoiceButton } from "./voice-button";
 import { MascotAvatar } from "./mascot";
 import { MemoryOffer } from "./memory-ui";
@@ -155,6 +163,8 @@ export function BotChat({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** One of the person's messages being edited, to ask again from there. */
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   /** The answer as it is being written; null when none is. */
   const [live, setLive] = useState<string | null>(null);
   /** What the bot is looking up for this answer, as it goes ("Reading #12"). */
@@ -173,11 +183,9 @@ export function BotChat({
   /** The pictures each message of this visit was sent with, to show them in it. */
   const [sentPictures, setSentPictures] = useState<Record<string, AgentImage[]>>({});
   const box = useRef<HTMLTextAreaElement>(null);
-  const draftNow = useRef("");
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
   const botId = bot.id;
-  draftNow.current = draft;
   /** What this bot remembers: lines a reply offers wait here for a yes (`memory.ts`). */
   const memory = useMemory(bot.id);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
@@ -239,27 +247,10 @@ export function BotChat({
   // Leaving (the bubble closed, another bot chosen): an answer still being written stops.
   useEffect(() => () => stopper.current?.abort(), []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "l" || event.altKey || event.shiftKey) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
-      const sel = window.getSelection();
-      const text = sel?.toString() ?? "";
-      const node = sel?.anchorNode;
-      if (!text.trim() || !node || !thread.current?.contains(node)) return;
-      event.preventDefault();
-      const next = quoteSelection(draftNow.current, text);
-      setDraft(next);
-      requestAnimationFrame(() => {
-        const el = box.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(next.length, next.length);
-      });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // ⌘/Ctrl+L, or the + menu: the text selected in the thread, quoted in the box.
+  const quoting = useQuote({ thread, box, draft, setDraft });
+  /** What was selected as the + was pressed, for its menu. */
+  const [quotable, setQuotable] = useState<string | null>(null);
 
   const update = (next: Entry[]) => {
     show(next);
@@ -298,6 +289,31 @@ export function BotChat({
     const asked: Entry[] = [...latest.current, entry];
     update(asked);
     setDraft("");
+    await answer(asked, attached);
+  }
+
+  /**
+   * Back to one of the person's messages, said again as edited: what came after it is put aside as
+   * an earlier version (`rewindTo`), here and on the account, and the bot answers afresh.
+   */
+  async function askAgainFrom(messageId: string, text: string) {
+    if (busy) return;
+    const next = rewindTo(latest.current, messageId, text, id());
+    if (!next) return;
+    setEditing(null);
+    update(next);
+    await answer(next, NOTHING_ATTACHED);
+  }
+
+  /** Another version of what follows entry `at`: an earlier question and what followed it. */
+  function showOther(at: number, index: number) {
+    if (busy) return;
+    setEditing(null);
+    update(showVersion(latest.current, at, index));
+  }
+
+  /** Asks the bot about the conversation as it stands, and shows the answer as it is written. */
+  async function answer(asked: Entry[], attached: Attached) {
     setBusy(true);
     // The server reads the newest turns, each clipped: send no more than it takes.
     const turns: ChatTurn[] = asked
@@ -352,11 +368,10 @@ export function BotChat({
       if (control.signal.aborted) {
         stopped = true;
         void iterator?.return?.(undefined)?.catch(() => {});
-      }
-      else
+      } else
         out = {
           ok: false,
-          error: err instanceof Error ? err.message : "The bot could not answer.",
+          error: errorText(err, "The bot could not answer."),
         };
     }
     stopper.current = null;
@@ -435,6 +450,9 @@ export function BotChat({
         <div className="flex min-w-0 items-center gap-2.5">{lead}</div>
         <div className="flex shrink-0 items-center gap-1">
           {entries.length > 0 && (
+            <ChatExportMenu title={`Chat with ${bot.name}`} botName={bot.name} entries={entries} />
+          )}
+          {entries.length > 0 && (
             <Button
               variant="ghost"
               size="sm"
@@ -450,141 +468,168 @@ export function BotChat({
       </div>
       {notice}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
-        {entries.length === 0 && !busy && (
-          <div className="flex flex-col items-center px-2 py-6 text-center">
-            <MascotAvatar mascot={bot.mascot} mood={mood} size={72} />
-            <p className="mt-4 text-lg font-medium text-balance">Hi, I&apos;m {bot.name}.</p>
-            <p className="mt-1 max-w-md text-sm text-pretty text-muted">
-              I look after <span className="font-mono text-xs">{repo}</span>: I read its issues,
-              pull requests and CI, and suggest tasks. Nothing reaches GitHub until you send it.
-            </p>
-            {intro ?? (
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => void send(s)}
-                    className="h-9 rounded-full border border-border px-3.5 text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {entries.map((entry, at) =>
-          entry.role === "user" ? (
-            <div key={entry.id} className="flex flex-col items-end gap-1.5">
-              <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
-              {entry.text && (
-                <p
-                  className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
-                  style={{
-                    background: `color-mix(in srgb, ${MASCOT_COLORS[bot.mascot.color]} 36%, var(--color-elevated))`,
-                  }}
-                >
-                  {entry.text}
-                </p>
+          {entries.length === 0 && !busy && (
+            <div className="flex flex-col items-center px-2 py-6 text-center">
+              <MascotAvatar mascot={bot.mascot} mood={mood} size={72} />
+              <p className="mt-4 text-lg font-medium text-balance">Hi, I&apos;m {bot.name}.</p>
+              <p className="mt-1 max-w-md text-sm text-pretty text-muted">
+                I look after <span className="font-mono text-xs">{repo}</span>: I read its issues,
+                pull requests and CI, and suggest tasks. Nothing reaches GitHub until you send it.
+              </p>
+              {intro ?? (
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => void send(s)}
+                      className="h-9 rounded-full border border-border px-3.5 text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-          ) : (
-            <div key={entry.id} className="flex gap-3">
-              <MascotAvatar mascot={bot.mascot} size={28} className="mt-0.5" />
-              <div className="min-w-0 flex-1 space-y-3">
-                {entry.error ? (
-                  <div className="space-y-2">
-                    <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-                      {entry.text}{" "}
-                      {/key|endpoint|Settings/i.test(entry.text) && (
-                        <Link to="/settings" search={{ tab: "models" }} className="underline">
-                          Open Settings
-                        </Link>
-                      )}
-                    </p>
-                    {askedBefore(entries, at) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const again = askedBefore(entries, at);
-                          if (again) void send(again);
-                        }}
-                        className="text-xs font-medium text-accent hover:underline"
-                      >
-                        Try again
-                      </button>
-                    )}
-                  </div>
+          )}
+
+          {entries.map((entry, at) =>
+            entry.role === "user" ? (
+              <div key={entry.id} className="group flex flex-col items-end gap-1.5">
+                <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
+                {editing?.id === entry.id ? (
+                  <EditMessage
+                    text={editing.text}
+                    dropped={droppedBy(entries, entry.id)}
+                    hadFiles={(entry.files?.length ?? 0) > 0}
+                    onChange={(text) => setEditing({ id: entry.id, text })}
+                    onCancel={() => setEditing(null)}
+                    onSend={() => void askAgainFrom(entry.id, editing.text)}
+                  />
                 ) : (
+                  <>
+                    {entry.text && (
+                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {entry.text}
+                      </p>
+                    )}
+                    {(entry.versions || (entry.text && !busy)) && (
+                      <div className="flex items-center gap-1">
+                        {entry.versions && (
+                          <VersionSwitch
+                            versions={entry.versions}
+                            disabled={busy}
+                            what="question"
+                            onShow={(index) => showOther(at, index)}
+                          />
+                        )}
+                        {entry.text && !busy && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing({ id: entry.id, text: entry.text })}
+                            className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                            aria-label="Edit this message and ask again from here"
+                            title="Edit and ask again from here"
+                            data-edit-message
+                          >
+                            <Pencil className="size-3" aria-hidden />
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
+              <div key={entry.id} className="min-w-0 space-y-3">
+                  {entry.error ? (
+                    <ChatError
+                      text={entry.text}
+                      busy={busy}
+                      onRetry={
+                        askedBefore(entries, at)
+                          ? () => {
+                              const again = askedBefore(entries, at);
+                              if (again) void send(again);
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <Reply
+                      text={entry.text}
+                      open={setup.open}
+                      repo={repo}
+                      branch={setup.defaultBranch}
+                    />
+                  )}
+                  {offers[entry.id]?.map((offerId) => (
+                    <MemoryOffer key={offerId} id={offerId} store={memory} />
+                  ))}
+                  {entry.looked && entry.looked.length > 0 && (
+                    <p className="text-xs text-subtle">
+                      Looked at {[...new Set(entry.looked)].join(" · ")}
+                    </p>
+                  )}
+                  {entry.cards?.map((card, i) =>
+                    card.dismissed ? null : (
+                      <ProposalCard
+                        key={i}
+                        card={card}
+                        bot={bot.name}
+                        allow={bot.allow}
+                        asked={entry.report ? null : askedBefore(entries, at)}
+                        onEditRule={onEditRule}
+                        owner={owner}
+                        name={name}
+                        setup={setup}
+                        task={taskFor(card, tasks)}
+                        now={now}
+                        onSent={(sent) => {
+                          setCard(entry.id, i, { sent });
+                          onSent();
+                        }}
+                        onDismiss={() => setCard(entry.id, i, { dismissed: true })}
+                      />
+                    ),
+                  )}
+                  {at === entries.length - 1 && !busy && !entry.error && (
+                    <FollowUps
+                      asks={replyFollowUps(entry.text).asks}
+                      onAsk={(ask) => void send(ask)}
+                    />
+                  )}
+                </div>
+            ),
+          )}
+
+          {busy &&
+            (live ? (
+              <div className="min-w-0 space-y-2">
+                  {looking.length > 0 && (
+                    <p className="text-xs text-subtle">{looking.join(" · ")}</p>
+                  )}
                   <Reply
-                    text={entry.text}
+                    text={live}
                     open={setup.open}
                     repo={repo}
                     branch={setup.defaultBranch}
+                    writing
                   />
-                )}
-                {offers[entry.id]?.map((offerId) => (
-                  <MemoryOffer key={offerId} id={offerId} store={memory} />
-                ))}
-                {entry.looked && entry.looked.length > 0 && (
-                  <p className="text-xs text-subtle">
-                    Looked at {[...new Set(entry.looked)].join(" · ")}
-                  </p>
-                )}
-                {entry.cards?.map((card, i) =>
-                  card.dismissed ? null : (
-                    <ProposalCard
-                      key={i}
-                      card={card}
-                      bot={bot.name}
-                      allow={bot.allow}
-                      asked={entry.report ? null : askedBefore(entries, at)}
-                      onEditRule={onEditRule}
-                      owner={owner}
-                      name={name}
-                      setup={setup}
-                      task={taskFor(card, tasks)}
-                      now={now}
-                      onSent={(sent) => {
-                        setCard(entry.id, i, { sent });
-                        onSent();
-                      }}
-                      onDismiss={() => setCard(entry.id, i, { dismissed: true })}
-                    />
-                  ),
-                )}
-                {at === entries.length - 1 && !busy && !entry.error && (
-                  <FollowUps asks={replyFollowUps(entry.text).asks} onAsk={(ask) => void send(ask)} />
-                )}
-              </div>
-            </div>
-          ),
-        )}
-
-        {busy &&
-          (live ? (
-            <div className="flex gap-3">
-              <MascotAvatar mascot={bot.mascot} mood="thinking" size={28} className="mt-0.5" />
-              <div className="min-w-0 flex-1 space-y-2">
-                {looking.length > 0 && (
-                  <p className="text-xs text-subtle">{looking.join(" · ")}</p>
-                )}
-                <Reply text={live} open={setup.open} repo={repo} branch={setup.defaultBranch} writing />
-              </div>
-            </div>
-          ) : (
-            <Thinking bot={bot} looking={looking.at(-1)} />
-          ))}
-        <div ref={end} />
+                </div>
+            ) : (
+              <Thinking bot={bot} looking={looking.at(-1)} />
+            ))}
+          <div ref={end} />
         </div>
       </div>
 
+      {/* The conversation fades under the box, as in your own bot's chat; no rule across the page. */}
       <form
-        className="border-t border-border px-3 py-3"
+        className="relative px-3 pt-1 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-bg before:to-transparent"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
@@ -599,74 +644,90 @@ export function BotChat({
         }}
       >
         <div className="mx-auto w-full max-w-3xl">
-        <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
-        <AttachTray att={att} />
-        <div className="flex items-end gap-2 p-1.5">
-          <AttachButton att={att} disabled={busy} />
-          <Textarea
-            ref={box}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void send(draft);
-              }
-            }}
-            onPaste={(event) => {
-              const pasted = [...event.clipboardData.files];
-              if (pasted.length === 0) return;
-              event.preventDefault();
-              void att.attach(pasted);
-            }}
-            rows={1}
-            maxLength={6000}
-            placeholder={voice.listening ? "Listening…" : `Message ${bot.name}`}
-            aria-label={`Message to ${bot.name}`}
-            className="max-h-40 min-h-10 border-0 bg-transparent focus-visible:ring-0"
-          />
-          <VoiceButton
-            voice={voice}
-            disabled={busy}
-            onStart={() => {
-              typedBefore.current = draft;
-            }}
-          />
-          {busy ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              onClick={() => stopper.current?.abort()}
-              aria-label="Stop the answer"
-              title="Stop"
-              className="shrink-0 rounded-full"
-            >
-              <Square className="size-3.5 fill-current" />
-            </Button>
+          <div className="rounded-2xl border border-border bg-elevated focus-within:border-fg/30">
+            <AttachTray att={att} />
+            <div className="flex items-end gap-2 p-1.5">
+              <ComposerMenu
+                att={att}
+                disabled={busy}
+                onOpen={() => setQuotable(quoting.selected())}
+                actions={
+                  quotable
+                    ? [
+                        {
+                          label: "Quote the selected text",
+                          icon: TextQuote,
+                          keys: "⌘/Ctrl+L",
+                          onSelect: () => quoting.quote(quotable),
+                        },
+                      ]
+                    : []
+                }
+              />
+              <Textarea
+                ref={box}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void send(draft);
+                  }
+                }}
+                onPaste={(event) => {
+                  const pasted = [...event.clipboardData.files];
+                  if (pasted.length === 0) return;
+                  event.preventDefault();
+                  void att.attach(pasted);
+                }}
+                rows={1}
+                maxLength={6000}
+                placeholder={voice.listening ? "Listening…" : `Message ${bot.name}`}
+                aria-label={`Message to ${bot.name}`}
+                className="max-h-40 min-h-10 border-0 bg-transparent focus-visible:ring-0"
+              />
+              <VoiceButton
+                voice={voice}
+                disabled={busy}
+                onStart={() => {
+                  typedBefore.current = draft;
+                }}
+              />
+              {busy ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={() => stopper.current?.abort()}
+                  aria-label="Stop the answer"
+                  title="Stop"
+                  className="shrink-0 rounded-full"
+                >
+                  <Square className="size-3.5 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  disabled={att.busy || (!draft.trim() && !att.any)}
+                  aria-label="Send"
+                  className="shrink-0 rounded-full"
+                >
+                  <ArrowUp className="size-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+          {att.error || voice.error ? (
+            <p className="mt-2 px-1 text-xs text-danger" role="alert">
+              {att.error ?? voice.error}
+            </p>
           ) : (
-            <Button
-              type="submit"
-              size="icon"
-              disabled={att.busy || (!draft.trim() && !att.any)}
-              aria-label="Send"
-              className="shrink-0 rounded-full"
-            >
-              <ArrowUp className="size-4" />
-            </Button>
+            <p className="mt-2 px-1 text-xs text-subtle">
+              Uses your model key from Settings. Enter sends, Shift+Enter adds a line. ⌘/Ctrl+L
+              quotes selected text.
+            </p>
           )}
-        </div>
-        </div>
-        {att.error || voice.error ? (
-          <p className="mt-2 px-1 text-xs text-danger" role="alert">
-            {att.error ?? voice.error}
-          </p>
-        ) : (
-          <p className="mt-2 px-1 text-xs text-subtle">
-            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
-            ⌘/Ctrl+L quotes selected text.
-          </p>
-        )}
         </div>
       </form>
     </section>
@@ -712,15 +773,7 @@ function FileBits({ text, repo, branch }: { text: string; repo: string; branch: 
   );
 }
 
-function FileLink({
-  repo,
-  branch,
-  file,
-}: {
-  repo: string;
-  branch: string;
-  file: FileRef;
-}) {
+function FileLink({ repo, branch, file }: { repo: string; branch: string; file: FileRef }) {
   const clean = file.path.replace(/^\.\//, "");
   const safeBranch = branch.split("/").map(encodeURIComponent).join("/");
   const path = clean
@@ -766,7 +819,7 @@ function RefLink({ thread, repo }: { thread: Thread; repo: string }) {
           Open {thread.isPull ? "pull request" : "issue"} #{thread.number}
         </span>
         <span className="mt-1 block text-sm font-medium text-fg">{thread.title}</span>
-        <span className="mt-0.5 block font-mono text-[11px] text-subtle">{repo}</span>
+        <span className="mt-0.5 block font-mono text-xs text-subtle">{repo}</span>
       </span>
     </span>
   );
@@ -885,7 +938,7 @@ function ProposalCard({
         });
       else setError(out.error);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send.");
+      setError(errorText(err, "Could not send."));
     } finally {
       setBusy(false);
     }
@@ -895,7 +948,7 @@ function ProposalCard({
     <div
       className={cn(
         "rounded-xl border p-4",
-        stale ? "border-border bg-elevated/40" : "border-accent/30 bg-accent/5",
+        stale ? "border-border bg-elevated/40" : "border-border bg-elevated",
       )}
     >
       <p

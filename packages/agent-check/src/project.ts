@@ -13,7 +13,15 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { changedFiles, filesAt, git, readAt, repoPrefix, type Change } from "./git.ts";
 
-export const LOAD_LIMITS = { files: 5_000, fileBytes: 1_000_000, totalBytes: 50_000_000 } as const;
+/**
+ * What a check reads at most. Reading is cheap next to the compiler, which has limits of its own
+ * (RUNNER_TSC_LIMITS): /proof's biggest repository, grafana at 11,740 files and 117 MB, read in
+ * about 50 seconds and 500 MB on a runner, so these leave room above it.
+ */
+export const LOAD_LIMITS = { files: 20_000, fileBytes: 1_000_000, totalBytes: 200_000_000 } as const;
+
+/** The limits a check reads within: LOAD_LIMITS, or smaller ones a test sets. */
+export type LoadLimits = { files: number; totalBytes: number };
 
 const RELEVANT = /\.(?:[cm]?[jt]sx?|json|html?|css)$/i;
 const SKIPPED_DIR = /(^|\/)(node_modules|\.git)\//;
@@ -42,8 +50,15 @@ export type Project = {
   outsidePackages: string[];
 };
 
+/**
+ * Read though not code: `.gitignore`, as an import of a file it leaves out is made by a build, not
+ * missing; pnpm's and Yarn's lockfiles and settings, which say whether an undeclared import runs.
+ */
+const READ_TOO =
+  /(^|\/)(\.gitignore|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|yarn\.lock|\.yarnrc\.yml)$/;
+
 export function isRelevant(path: string): boolean {
-  return RELEVANT.test(path) && !SKIPPED_DIR.test(path);
+  return (RELEVANT.test(path) || READ_TOO.test(path)) && !SKIPPED_DIR.test(path);
 }
 
 /** Text, judged the way git does: no NUL byte near the start. */
@@ -51,7 +66,7 @@ function isText(bytes: Buffer): boolean {
   return !bytes.subarray(0, 8_000).includes(0);
 }
 
-export function loadProject(cwd: string, rev: string): Project {
+export function loadProject(cwd: string, rev: string, limits: LoadLimits = LOAD_LIMITS): Project {
   const changes: Record<string, string> = {};
   const deleted: string[] = [];
   const safetyOnly: SafetyOnly[] = [];
@@ -63,7 +78,7 @@ export function loadProject(cwd: string, rev: string): Project {
     (file) => isRelevant(file.path) && file.bytes <= LOAD_LIMITS.fileBytes,
   );
   const total = listed.reduce((n, file) => n + file.bytes, 0);
-  if (listed.length > LOAD_LIMITS.files || total > LOAD_LIMITS.totalBytes) {
+  if (listed.length > limits.files || total > limits.totalBytes) {
     return {
       before: {},
       changes,
@@ -71,7 +86,7 @@ export function loadProject(cwd: string, rev: string): Project {
       safetyOnly,
       notChecked: changed.map((change) => change.path),
       outsidePackages: [],
-      tooLarge: `The project has ${listed.length.toLocaleString("en-US")} files to read (${Math.round(total / 1_000_000)} MB); the limit is ${LOAD_LIMITS.files.toLocaleString("en-US")} files and ${LOAD_LIMITS.totalBytes / 1_000_000} MB.`,
+      tooLarge: `The project has ${listed.length.toLocaleString("en-US")} files to read (${Math.round(total / 1_000_000)} MB); the limit is ${limits.files.toLocaleString("en-US")} files and ${limits.totalBytes / 1_000_000} MB.`,
     };
   }
   const before = readAt(
@@ -81,7 +96,7 @@ export function loadProject(cwd: string, rev: string): Project {
   );
   // Code over the size limit stays out: empty, it would read as a file with no exports.
   for (const file of tracked) {
-    if (!RELEVANT.test(file.path) && !SKIPPED_DIR.test(file.path)) before[file.path] = "";
+    if (!isRelevant(file.path) && !SKIPPED_DIR.test(file.path)) before[file.path] = "";
   }
 
   // The base text of the changed files only Safety reads, those small enough to read.
@@ -195,4 +210,29 @@ function readOther(cwd: string, change: Change, base: Record<string, string>): S
   }
   if (!isText(bytes)) return null;
   return { path: change.path, oldText: oldText ?? "", newText: bytes.toString("utf8") };
+}
+
+/**
+ * The package a change is in, for a repository over LOAD_LIMITS: the deepest folder with its own
+ * `package.json` that holds every file the change touches, relative to `cwd`. Checked from there,
+ * as `working-directory` would, it is often within the limits when the whole repository is not
+ * (one package of a big monorepo). Null when the change reaches outside any one package, a root
+ * lockfile or workflow included: checked from a folder, those would go unread.
+ */
+export function packageScope(cwd: string, rev: string): string | null {
+  const changed = changedFiles(rev, cwd).map((change) => change.path);
+  if (changed.length === 0) return null;
+  const packages = new Set(
+    filesAt(rev, cwd)
+      .map((file) => file.path)
+      .filter((path) => path.endsWith("/package.json") && !SKIPPED_DIR.test(path))
+      .map((path) => path.slice(0, -"/package.json".length)),
+  );
+  const first = changed[0]!;
+  const parts = first.split("/").slice(0, -1);
+  for (let depth = parts.length; depth > 0; depth--) {
+    const dir = parts.slice(0, depth).join("/");
+    if (packages.has(dir) && changed.every((path) => path.startsWith(`${dir}/`))) return dir;
+  }
+  return null;
 }

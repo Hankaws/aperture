@@ -20,7 +20,7 @@ export function QuestionCard({
   const options = Array.isArray(question.options) ? question.options : [];
   return (
     <div
-      className="mt-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-2"
+      className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2"
       role="group"
       aria-label="The agent asks"
     >

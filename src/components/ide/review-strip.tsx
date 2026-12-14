@@ -61,7 +61,7 @@ function ApplyDock({
           <Icon className={cn("mt-px size-3.5 shrink-0", look === "checking" && "animate-spin")} aria-hidden />
           <span className="line-clamp-2">{verdict.headline}</span>
         </p>
-        {blocked && !onSendBack && <p className="truncate text-[11px] text-muted">{blocked}</p>}
+        {blocked && !onSendBack && <p className="truncate text-xs text-muted">{blocked}</p>}
       </div>
       {onSendBack ? (
         <Button size="sm" className="h-11 shrink-0 px-4" data-send-back="dock" onClick={onSendBack}>
@@ -308,7 +308,7 @@ export function ReviewStrip() {
                 type="button"
                 onClick={() => setActiveCopy(id)}
                 className={cn(
-                  "h-6 shrink-0 rounded-md border px-2 text-[11px]",
+                  "h-6 shrink-0 rounded-md border px-2 text-xs",
                   on ? "border-border bg-bg text-fg" : "border-transparent text-subtle hover:text-fg",
                 )}
                 aria-pressed={on}
@@ -372,19 +372,19 @@ export function ReviewStrip() {
                 </span>
                 {/* A move is two rows with one name: say which one goes and which one comes. */}
                 {edit.deleted ? (
-                  <span className="shrink-0 text-[10px] text-subtle">removed</span>
+                  <span className="shrink-0 text-xs text-subtle">removed</span>
                 ) : (
-                  files[edit.path] === undefined && <span className="shrink-0 text-[10px] text-subtle">new file</span>
+                  files[edit.path] === undefined && <span className="shrink-0 text-xs text-subtle">new file</span>
                 )}
-                <span className="hidden truncate text-[11px] text-subtle sm:inline">{edit.description}</span>
+                <span className="hidden truncate text-xs text-subtle sm:inline">{edit.description}</span>
                 {blocked && (
-                  <span className="flex shrink-0 items-center gap-0.5 text-[10px] text-accent">
+                  <span className="flex shrink-0 items-center gap-0.5 text-xs text-accent">
                     <MessageSquare className="size-3" />
                     {edit.notes?.length}
                   </span>
                 )}
-                <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-ok">+{stats.added}</span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-danger">−{stats.removed}</span>
+                <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-ok">+{stats.added}</span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-danger">−{stats.removed}</span>
               </button>
               <Button
                 variant="ghost"

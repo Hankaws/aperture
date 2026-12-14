@@ -81,7 +81,7 @@ export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => voi
       </form>
       <p
         className={
-          error ? "mt-1.5 px-0.5 text-[11px] text-danger" : "mt-1.5 px-0.5 text-[11px] text-subtle"
+          error ? "mt-1.5 px-0.5 text-xs text-danger" : "mt-1.5 px-0.5 text-xs text-subtle"
         }
       >
         {error ??

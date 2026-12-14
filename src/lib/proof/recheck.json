@@ -1,0 +1,184 @@
+{
+  "measuredOn": "2026-12-10",
+  "measuredZone": "UTC",
+  "apertureSha": "de9a8a146ebcbf1e3d1b51570abb4b6805420db7",
+  "apertureVersion": "0.48.8",
+  "agentCheckRelease": "v1.26",
+  "counts": {
+    "dataset": 137,
+    "ran": 128,
+    "checked": 124,
+    "red": 12,
+    "clear": 112,
+    "clearWithLook": 43,
+    "notChecked": 4,
+    "tooLarge": 0,
+    "nothingToCheck": 4,
+    "couldntRun": 9
+  },
+  "reds": [
+    {
+      "slug": "AbdullahKhetran/celestial-archives#2",
+      "url": "https://github.com/AbdullahKhetran/celestial-archives/pull/2",
+      "check": "parse",
+      "reading": "right",
+      "note": "Parses: merge conflict markers are left in 8 files, so the app does not build."
+    },
+    {
+      "slug": "abOOd-Hj-DeV/akina-admin-dashboard-#11",
+      "url": "https://github.com/abOOd-Hj-DeV/akina-admin-dashboard-/pull/11",
+      "check": "safety",
+      "reading": "right",
+      "note": "Safety: the change writes values into a committed .env file, which belongs out of the repository."
+    },
+    {
+      "slug": "aroragarvit666-hue/testingRepo#10",
+      "url": "https://github.com/aroragarvit666-hue/testingRepo/pull/10",
+      "check": "tests",
+      "reading": "right",
+      "note": "Tests: the change deletes a test file and its 24 tests, which no passing run can make up for."
+    },
+    {
+      "slug": "B-T-Group/renda-sua#871",
+      "url": "https://github.com/B-T-Group/renda-sua/pull/871",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: a spec reads next.lines, which its type says may be undefined. The project's own strict tsconfig.spec.json reports it too; its CI type-checks only the app config, and Jest compiles specs without types."
+    },
+    {
+      "slug": "Bigguysahaj/director-saab#126",
+      "url": "https://github.com/Bigguysahaj/director-saab/pull/126",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: a value that is possibly undefined is used as if it were set, an error its own strict tsc reports too."
+    },
+    {
+      "slug": "camp-candor/000.goblin-lore#159",
+      "url": "https://github.com/camp-candor/000.goblin-lore/pull/159",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: the code reads a property that the type it uses does not have."
+    },
+    {
+      "slug": "camp-candor/000.series-sower-engine#82",
+      "url": "https://github.com/camp-candor/000.series-sower-engine/pull/82",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: it imports names the module does not export, and the change removes 6 tests."
+    },
+    {
+      "slug": "inference-sh/sdk-js#813",
+      "url": "https://github.com/inference-sh/sdk-js/pull/813",
+      "check": "types",
+      "reading": "right",
+      "note": "Types: an object is missing properties its type requires, checked with TypeScript 6 as the project uses."
+    },
+    {
+      "slug": "Julieisbaka/Tagline#43",
+      "url": "https://github.com/Julieisbaka/Tagline/pull/43",
+      "check": "parse",
+      "reading": "right",
+      "note": "Parses: a test script has a syntax error, a try with no catch or finally."
+    },
+    {
+      "slug": "mkosoy/birdgo#30",
+      "url": "https://github.com/mkosoy/birdgo/pull/30",
+      "check": "imports",
+      "reading": "right",
+      "note": "Imports: @expo/vector-icons is not in package.json and installs only because expo depends on it, which Expo 58 no longer does. Kept red on purpose."
+    },
+    {
+      "slug": "setuware/setuware-technologies#40",
+      "url": "https://github.com/setuware/setuware-technologies/pull/40",
+      "check": "imports",
+      "reading": "right",
+      "note": "Imports: @next/env is not in package.json and installs only because next depends on it, so a stricter install leaves it out."
+    },
+    {
+      "slug": "synthomaha/synthomaha#123",
+      "url": "https://github.com/synthomaha/synthomaha/pull/123",
+      "check": "tests",
+      "reading": "right",
+      "note": "Tests: the change removes 2 tests from an end-to-end spec."
+    }
+  ],
+  "fixed": [
+    {
+      "slug": "OpenHands/OpenHands#18571",
+      "url": "https://github.com/OpenHands/OpenHands/pull/18571",
+      "note": "Imports was red on #/i18n/declaration, a file its build writes and its .gitignore leaves out, reached through a tsconfig alias. Fixed in #370: amber now, as for a relative import."
+    },
+    {
+      "slug": "Freddy-237/mystme-pwa#7",
+      "url": "https://github.com/Freddy-237/mystme-pwa/pull/7",
+      "note": "Types was red on a vitest call its own tsc accepts, because Agent Check's untyped stand-in for vi won over the project's typed one. Fixed in #366: clear now."
+    },
+    {
+      "slug": "viberation-dev/vibeweb#242",
+      "url": "https://github.com/viberation-dev/vibeweb/pull/242",
+      "note": "Imports was red on a file its build makes and its .gitignore leaves out. Fixed in #366: amber now, naming the .gitignore entry."
+    },
+    {
+      "slug": "LexCraft-IT/lexcraft-web#1",
+      "url": "https://github.com/LexCraft-IT/lexcraft-web/pull/1",
+      "note": "Types was red on import.meta.env in a Vite package nobody installed. Fixed in #366: clear now."
+    },
+    {
+      "slug": "Indigo-Digital/bynder-shopify-integration#36",
+      "url": "https://github.com/Indigo-Digital/bynder-shopify-integration/pull/36",
+      "note": "Types was red because its Prisma client was never generated. Fixed in #368: amber now, saying to run prisma generate."
+    },
+    {
+      "slug": "lamiral22-Dev/planning-hcr#8",
+      "url": "https://github.com/lamiral22-Dev/planning-hcr/pull/8",
+      "note": "Types was red on @prisma/client's models, missing until prisma generate runs. Fixed in #368: amber now, saying to run prisma generate."
+    }
+  ],
+  "couldntRun": [
+    {
+      "slug": "csorianoai/nadakki-dashboard#1367",
+      "url": "https://github.com/csorianoai/nadakki-dashboard/pull/1367",
+      "reason": "the repository is no longer public"
+    },
+    {
+      "slug": "davins56/Anima-Protocol#705",
+      "url": "https://github.com/davins56/Anima-Protocol/pull/705",
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
+    },
+    {
+      "slug": "ductura/Institution_front_web_chrome#1041",
+      "url": "https://github.com/ductura/Institution_front_web_chrome/pull/1041",
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
+    },
+    {
+      "slug": "eric2umeh/frontbill#394",
+      "url": "https://github.com/eric2umeh/frontbill/pull/394",
+      "reason": "the repository is no longer public"
+    },
+    {
+      "slug": "github/gh-aw-firewall#11506",
+      "url": "https://github.com/github/gh-aw-firewall/pull/11506",
+      "reason": "its run did not finish in this measurement's 30 minutes"
+    },
+    {
+      "slug": "juninmd/fast-news#327",
+      "url": "https://github.com/juninmd/fast-news/pull/327",
+      "reason": "the branch it went into is not known (it is closed, and thousands of files apart from today's default branch)"
+    },
+    {
+      "slug": "seejiaokai/Raptor#859",
+      "url": "https://github.com/seejiaokai/Raptor/pull/859",
+      "reason": "it shares no history with the default branch"
+    },
+    {
+      "slug": "Sweily-fr/NewbiV2#1686",
+      "url": "https://github.com/Sweily-fr/NewbiV2/pull/1686",
+      "reason": "the repository is no longer public"
+    },
+    {
+      "slug": "TokenJunction/eliza-valhalla#50",
+      "url": "https://github.com/TokenJunction/eliza-valhalla/pull/50",
+      "reason": "it shares no history with the default branch"
+    }
+  ]
+}

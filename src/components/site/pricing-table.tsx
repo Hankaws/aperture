@@ -114,8 +114,8 @@ export function PricingTable({
             <article
               key={plan.id}
               className={cn(
-                "flex flex-col rounded-2xl border bg-surface p-5",
-                plan.featured ? "border-fg/30" : "border-border",
+                "flex flex-col rounded-2xl border p-5",
+                plan.featured ? "border-fg/30 bg-elevated" : "border-border bg-surface",
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -226,12 +226,14 @@ function PlanButton({
       <Button
         className={buttonClass}
         variant="outline"
-        disabled
         // A forced handler still reaches the server so smoke tests can prove
         // paid plans are refused while checkout is closed.
-        onClick={onActivate}
+        onClick={() => {
+          toast.message("You're on the list. We'll reach out when Pro and Team open.");
+          onActivate();
+        }}
       >
-        Coming soon
+        Join waitlist
       </Button>
     );
   }

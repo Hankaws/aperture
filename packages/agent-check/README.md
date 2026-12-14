@@ -56,6 +56,11 @@ missing. It is red when the change edits what gets installed (a lockfile,
 `.npmrc`, or a `package.json`'s packages), so the base's install is not the
 one failing. Pass `--no-tests` to check without them.
 
+Types runs TypeScript 5.9, or 6.0 when the project is on TypeScript 6 or 7
+(the version installed, or else the one a `package.json` asks for).
+TypeScript 7 is the native compiler and cannot run inside the bundle; 6.0 is
+the release that bridges to it, with 7.0's defaults and libraries.
+
 ## Exit codes
 
 | Code | Meaning |

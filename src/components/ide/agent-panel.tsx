@@ -702,7 +702,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     <div className="ide-stack bg-surface [grid-template-rows:auto_auto_minmax(0,1fr)_auto]">
       <div className="flex h-8 items-center gap-1.5 border-b border-border px-2">
         {/* Ask, Plan or Edit is chosen in the box, as Grok's (`composer-menu.tsx`). */}
-        <p className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted">
+        <p className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted">
           <Sparkles className="size-3" aria-hidden />
           Composer
         </p>
@@ -857,13 +857,13 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
           </p>
           {steerQueue.length > 0 && (
             <div className="mb-2">
-              <p className="mb-1 text-[11px] text-subtle">{QUEUED_NOTE}</p>
+              <p className="mb-1 text-xs text-subtle">{QUEUED_NOTE}</p>
               <ul className="flex flex-wrap gap-1.5">
                 {steerQueue.map((item, i) => (
                   <li key={`${i}-${item.slice(0, 24)}`}>
                     <button
                       type="button"
-                      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] text-fg"
+                      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
                       onClick={() => useIdeUi.getState().dropSteer(i)}
                       title="Remove this queued message"
                       aria-label={`Remove queued message: ${item}`}
@@ -882,7 +882,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
                 <li key={cap.id}>
                   <button
                     type="button"
-                    className="flex items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-[11px] text-fg"
+                    className="flex items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
                     onClick={() => removeCapture(cap.id)}
                     title="Remove capture"
                   >
@@ -902,7 +902,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             <div
               role="group"
               aria-label="Start Best of 3"
-              className="mb-2 rounded-xl border border-accent/40 bg-accent/5 px-3 py-2 text-xs"
+              className="mb-2 rounded-xl border border-border bg-elevated px-3 py-2 text-xs"
               data-best-of-confirm
             >
               <p className="text-fg">
@@ -1064,24 +1064,29 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             </div>
           </div>
           {/* One quiet line under the box: what goes along, and what a send costs; why it cannot, only when it cannot. */}
-          <div className="mt-1.5 flex min-w-0 items-center gap-3 px-1 text-[11px] text-subtle" data-composer-meta>
+          <div className="mt-1.5 flex min-w-0 items-start gap-3 px-1 text-xs text-subtle" data-composer-meta>
             {autoPaths.length > 0 && (
               <p className="max-w-[45%] min-w-0 shrink-0 truncate" title={autoPaths.join(" · ")}>
                 With {autoPaths.map((p) => basename(p)).join(" · ")}
               </p>
             )}
             {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
-            <p className="ml-auto min-w-0 truncate text-right" title={`${quote.label} · ${quote.sub}`}>
+            <p className="ml-auto min-w-0 text-right leading-snug text-balance" title={`${quote.label} · ${quote.sub}`}>
               {target.kind === "acp" && target.remote
                 ? `ACP session on ${target.name}`
                 : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
             </p>
           </div>
           {quote.blocked && quote.blockReason && !(target.kind === "acp" && target.remote) && (
-            <p className="mt-1 px-1 text-[11px] leading-snug text-warn">
+            <p className="mt-1 px-1 text-xs leading-snug text-warn">
               {quote.blockReason}{" "}
               {/* A cap is raised in Limits; a missing key or endpoint is added in Models. */}
-              <Link to="/settings" search={{ tab: quote.capped ? "limits" : "models" }} className="text-accent hover:underline">
+              {/* Underlined: in a sentence, a link told apart by colour alone fails WCAG 1.4.1. */}
+              <Link
+                to="/settings"
+                search={{ tab: quote.capped ? "limits" : "models" }}
+                className="text-accent underline underline-offset-2"
+              >
                 {quote.capped ? "Limits" : "Models"}
               </Link>
             </p>
@@ -1134,7 +1139,7 @@ function EmptyComposer({
           {website && (
             <button
               type="button"
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1142,10 +1147,17 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
             onClick={onTryDemo}
           >
             Try the demo
+          </button>
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center rounded-xl border border-fg/30 bg-elevated px-3 text-left text-sm font-medium text-fg hover:border-fg/50"
+            onClick={() => useIdeUi.getState().setGithubOpen(true)}
+          >
+            Open a GitHub repo
           </button>
         </div>
       </div>
@@ -1165,6 +1177,9 @@ function EmptyComposer({
           {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
           to add a file, or click part of the Preview.
         </p>
+        <p className="mt-2 text-xs text-subtle">
+          A test that was already failing before the edit is marked as such, not blamed on the change.
+        </p>
       </div>
       <ul className="space-y-1">
         {shown.slice(0, 3).map((s) => (
@@ -1176,7 +1191,7 @@ function EmptyComposer({
             >
               <span className="min-w-0 flex-1">{s}</span>
               {s === HELD_DEMO && (
-                <span className="shrink-0 rounded-full border border-danger/40 px-1.5 py-px text-[11px] text-danger">
+                <span className="shrink-0 rounded-full border border-danger/40 px-1.5 py-px text-xs text-danger">
                   a check holds this
                 </span>
               )}
@@ -1219,7 +1234,7 @@ function DemoNext() {
     }
   }
   return (
-    <div className="relative border-t border-border bg-accent/5 px-3 py-2.5" role="note" aria-label="Try it on your own code">
+    <div className="relative border-t border-border bg-elevated px-3 py-2.5" role="note" aria-label="Try it on your own code">
       <button
         type="button"
         aria-label="Dismiss"
@@ -1524,12 +1539,12 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
   if (!last) return null;
   if (saved && exists) {
     return (
-      <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-subtle">
+      <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-subtle">
         <span>Saved as skill</span>
         <button
           type="button"
           title={`Open ${saved.path}`}
-          className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+          className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-xs text-muted hover:text-fg"
           onClick={() => {
             useWorkspace.getState().openFile(saved.path);
             useIdeUi.getState().setMobilePane("editor");
@@ -1553,7 +1568,7 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
           </Button>
           <button
             type="button"
-            className="min-h-6 px-1 text-[11px] text-subtle hover:text-fg"
+            className="min-h-6 px-1 text-xs text-subtle hover:text-fg"
             onClick={() => useWorkspace.getState().patchMessage(messageId, { skillHint: "dismissed" })}
           >
             Not now
@@ -1567,7 +1582,7 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
       <button
         type="button"
         title="Turn this run into a skill in .aperture/skills/: the agent, and Aperture Bot, load it for tasks like this one"
-        className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg"
+        className="min-h-6 rounded-md border border-border px-2 py-0.5 text-xs text-muted hover:text-fg"
         onClick={() => save(repeat ?? undefined)}
       >
         Save as skill
@@ -1594,7 +1609,7 @@ function LessonBar({
   );
   if (standing && !missed) {
     return (
-      <div className="mt-2 flex items-center gap-2 text-[11px] text-subtle">
+      <div className="mt-2 flex items-center gap-2 text-xs text-subtle">
         <span title="On this account, for every project. Not written into the repository, and not a bot rule.">
           Saved for every project
         </span>
@@ -1606,7 +1621,7 @@ function LessonBar({
   }
   if (saved && !missed) {
     return (
-      <div className="mt-2 flex items-center gap-2 text-[11px] text-subtle">
+      <div className="mt-2 flex items-center gap-2 text-xs text-subtle">
         <span title="In .aperture/lessons.md. The GitHub bot reads it once the file is in the repository. It is not a permission.">
           Saved in this project
         </span>
@@ -1627,7 +1642,7 @@ function LessonBar({
         <button
           type="button"
           disabled={disabled}
-          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
+          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-40"
           onClick={() => useWorkspace.getState().recordLesson(messageId, "up", "")}
         >
           Worked
@@ -1635,7 +1650,7 @@ function LessonBar({
         <button
           type="button"
           disabled={disabled}
-          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-[11px] text-muted hover:text-fg disabled:opacity-40"
+          className="min-h-6 rounded-md border border-border px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-40"
           onClick={() => setMissed(true)}
         >
           Missed
@@ -1662,7 +1677,7 @@ function LessonBar({
             type="submit"
             disabled={disabled || !note.trim()}
             title="Writes .aperture/lessons.md. The GitHub bot reads it from the repository. It is not a permission."
-            className="rounded-md border border-border px-2 text-[11px] text-fg disabled:opacity-40"
+            className="rounded-md border border-border px-2 text-xs text-fg disabled:opacity-40"
           >
             This project
           </button>
@@ -1670,7 +1685,7 @@ function LessonBar({
             type="button"
             disabled={disabled || !note.trim()}
             title="Stays on this account, in every project. It is not written into the repository or the bot's rules."
-            className="rounded-md border border-border px-2 text-[11px] text-fg disabled:opacity-40"
+            className="rounded-md border border-border px-2 text-xs text-fg disabled:opacity-40"
             onClick={() => {
               saveStanding(messageId, note);
               setNote("");
@@ -1720,7 +1735,7 @@ function TaskStrip({
       <span
         className={cn(
           "flex min-w-0 flex-1 items-center gap-1",
-          hint.tone ? "text-[12px] font-medium" : "text-[11px] text-muted",
+          hint.tone ? "text-[12px] font-medium" : "text-xs text-muted",
           hint.tone === "ok" && "text-ok",
           hint.tone === "danger" && "text-danger",
         )}
@@ -1775,7 +1790,7 @@ function CommitLine({ messageId }: { messageId: string }) {
   if (!commit) return null;
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
-      <p className="min-w-0 truncate font-mono text-[11px] text-muted" title={commit.message}>
+      <p className="min-w-0 truncate font-mono text-xs text-muted" title={commit.message}>
         {commit.message}
       </p>
       {commit.id === latest && (
@@ -1920,7 +1935,7 @@ const MessageBlock = memo(function MessageBlock({
               key={path}
               type="button"
               title={`Open ${path}`}
-              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-xs text-muted hover:text-fg"
               onClick={() => useWorkspace.getState().openFile(path)}
             >
               {skillName(path.replace(/\/SKILL\.md$/i, "").split("/").pop() ?? path)}
@@ -1936,7 +1951,7 @@ const MessageBlock = memo(function MessageBlock({
               key={path}
               type="button"
               title={`Open ${path}`}
-              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted hover:text-fg"
+              className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-xs text-muted hover:text-fg"
               onClick={() => useWorkspace.getState().openFile(path)}
             >
               {path.split("/").pop()}
@@ -2010,7 +2025,7 @@ const MessageBlock = memo(function MessageBlock({
                   } · review in the editor`
                 : `${edits.filter((e) => e.status === "applied").length} applied`}
             </span>
-            <span className="shrink-0 font-mono text-[11px] text-subtle">
+            <span className="shrink-0 font-mono text-xs text-subtle">
               {edits.map((e) => e.path.split("/").pop()).slice(0, 3).join(" · ")}
             </span>
           </button>

@@ -68,7 +68,7 @@ export function AppErrorComponent({ error }: ErrorComponentProps) {
       </p>
       {place.length > 0 && (
         <ul
-          className="max-w-md font-mono text-[11px] break-all text-subtle"
+          className="max-w-md font-mono text-xs break-all text-subtle"
           aria-label="Where it happened"
         >
           {place.map((line) => (

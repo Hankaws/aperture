@@ -41,7 +41,7 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
             {call.server} / {call.tool}
           </p>
           {call.args && call.args !== "{}" && (
-            <p className="mt-1 truncate font-mono text-[11px] text-muted" title={call.args}>
+            <p className="mt-1 truncate font-mono text-xs text-muted" title={call.args}>
               {call.args}
             </p>
           )}
@@ -57,7 +57,7 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
           )}
           {call.status === "rejected" && <p className="mt-1 text-[12px] text-muted">Cancelled. Nothing ran.</p>}
           {call.result && (
-            <pre className="mt-2 max-h-32 overflow-auto font-mono text-[11px] whitespace-pre-wrap text-muted">{call.result}</pre>
+            <pre className="mt-2 max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted">{call.result}</pre>
           )}
           {call.status === "done" && call.result && (
             <Button

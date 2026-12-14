@@ -45,7 +45,7 @@ export async function answerQuestion(
   deps: { model?: Model } = {},
 ): Promise<AskResult> {
   const budget = new Budget(options.maxTokens);
-  const host = runnerHost(deps.model ?? providerModel, budget);
+  const host = runnerHost(deps.model ?? providerModel, budget, undefined, options.cwd);
   const working = loadWorkingFiles(options.cwd);
   const out = await runLoop(
     {

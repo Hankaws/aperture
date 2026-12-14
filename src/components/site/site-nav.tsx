@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { Moon, Sun } from "lucide-react";
 import { applyAppearance, readDensity } from "@/lib/appearance";
 import { AuthSlot } from "./auth-slot";
 import { SiteSearch } from "./site-search";
 import { SiteLinks, SiteTabs } from "./site-tabs";
 
-export function ThemeToggle() {
+/** Dark or light. `icon`: a sun or moon button, for a tight row such as the sidebar's foot. */
+export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   const [light, setLight] = useState(false);
   useEffect(() => {
     const sync = () => setLight(document.documentElement.dataset.theme === "light");
@@ -14,6 +16,25 @@ export function ThemeToggle() {
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => obs.disconnect();
   }, []);
+  const flip = () => {
+    const next = document.documentElement.dataset.theme === "light" ? "cursor" : "light";
+    applyAppearance(next, readDensity());
+    setLight(next === "light");
+  };
+  if (icon)
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={!light}
+        aria-label="Dark mode"
+        title={light ? "Dark mode is off" : "Dark mode is on"}
+        className="grid size-8 shrink-0 place-items-center rounded-lg text-subtle hover:bg-elevated hover:text-fg"
+        onClick={flip}
+      >
+        {light ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
+      </button>
+    );
   return (
     <button
       type="button"
@@ -22,11 +43,7 @@ export function ThemeToggle() {
       aria-label="Dark mode"
       title="Dark mode"
       className="flex min-h-9 shrink-0 items-center gap-2 text-sm text-muted hover:text-fg"
-      onClick={() => {
-        const next = document.documentElement.dataset.theme === "light" ? "cursor" : "light";
-        applyAppearance(next, readDensity());
-        setLight(next === "light");
-      }}
+      onClick={flip}
     >
       Dark
       <span className={`relative h-5 w-9 rounded-full border border-border ${light ? "bg-elevated" : "bg-fg"}`}>

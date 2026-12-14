@@ -216,6 +216,120 @@ html[data-theme="light"] {
   --syn-invalid: #cf222e;
 }
 
+/* Dark, high contrast. Text clears 7:1 (WCAG AAA) on every surface here, and
+   borders 3:1, so edges and secondary text read without effort; the test in
+   src/lib/appearance.test.ts holds it to that. The editor follows through --ed-*. */
+html[data-theme="contrast"] {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-surface: #0a0a0a;
+  --color-elevated: #161616;
+  --color-fg: #ffffff;
+  --color-muted: #dcdce0;
+  --color-subtle: #c4c4cc;
+  --color-primary: #ffffff;
+  --color-primary-fg: #000000;
+  --color-border: #8c8c96;
+  --color-accent: #a8d1ff;
+  --color-danger: #ff9b9b;
+  --color-ok: #7df2c4;
+  --color-warn: #ffd166;
+  --color-editor: #000000;
+  --color-tab-hover: #1f1f1f;
+  --color-tab-modified: #ffffff;
+  --color-selection-inactive: #1d3a33;
+  --color-ghost: #9a9aa4;
+  --color-inlay-bg: #1a1a1a;
+  --color-inlay-fg: #c4c4cc;
+  --color-sticky: #0a0a0a;
+  --color-list-hover: #1f1f1f;
+  --color-list-selected: #262626;
+  --color-list-selected-inactive: #1a1a1a;
+  --color-list-focus: #123a63;
+  --color-list-drop: #123a63;
+  --color-palette-focus: #123a63;
+  --color-scrollbar: #6b6b75;
+  --color-scrollbar-hover: #a1a1aa;
+  --color-selection: #1e5a48;
+  --color-tab-preview: #dcdce0;
+  --color-peek-border: #a8d1ff;
+  --shadow-border: 0 0 0 1px rgba(255, 255, 255, 0.45);
+  --shadow-border-hover: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  --ed-page: #000000;
+  --ed-bg: #000000;
+  --ed-surface: #0a0a0a;
+  --ed-elevated: #161616;
+  --ed-fg: #ffffff;
+  --ed-fg-bright: #ffffff;
+  --ed-muted: #dcdce0;
+  --ed-subtle: #c4c4cc;
+  --ed-gutter-fg: #c4c4cc;
+  --ed-border: #8c8c96;
+  --ed-accent: #a8d1ff;
+  --ed-ok: #7df2c4;
+  --ed-danger: #ff9b9b;
+  --ed-warn: #ffd166;
+  --ed-caret: #ffffff;
+  --ed-active-line: #121212;
+  --ed-selection: #1e5a48;
+  --ed-list-focus: #123a63;
+  --ed-palette-focus: #123a63;
+  --ed-peek-border: #a8d1ff;
+  --ed-match-border: #a8d1ff;
+  --syn-bg: #000000;
+  --syn-fg: #ffffff;
+  --syn-caret: #ffffff;
+}
+
+/* Accent choices (⌘K: "Accent"). The dark values serve the cool and warm themes; light and high
+   contrast have their own. Each clears the theme's text contrast (4.5:1, 7:1 in high contrast) on
+   every surface, so text-accent stays readable whichever is picked. Checked in appearance.test.ts. */
+html[data-accent="blue"] {
+  --color-accent: #93c5fd;
+}
+html[data-accent="green"] {
+  --color-accent: #86efac;
+}
+html[data-accent="violet"] {
+  --color-accent: #c4b5fd;
+}
+html[data-accent="orange"] {
+  --color-accent: #fdba74;
+}
+html[data-accent="pink"] {
+  --color-accent: #f9a8d4;
+}
+html[data-theme="light"][data-accent="blue"] {
+  --color-accent: #1d4ed8;
+}
+html[data-theme="light"][data-accent="green"] {
+  --color-accent: #166534;
+}
+html[data-theme="light"][data-accent="violet"] {
+  --color-accent: #6d28d9;
+}
+html[data-theme="light"][data-accent="orange"] {
+  --color-accent: #9a3412;
+}
+html[data-theme="light"][data-accent="pink"] {
+  --color-accent: #9d174d;
+}
+html[data-theme="contrast"][data-accent="blue"] {
+  --color-accent: #a8d1ff;
+}
+html[data-theme="contrast"][data-accent="green"] {
+  --color-accent: #86efac;
+}
+html[data-theme="contrast"][data-accent="violet"] {
+  --color-accent: #d4c8ff;
+}
+html[data-theme="contrast"][data-accent="orange"] {
+  --color-accent: #ffc58f;
+}
+html[data-theme="contrast"][data-accent="pink"] {
+  --color-accent: #ffb3dc;
+}
+
 @layer base {
   html,
   body,
@@ -283,6 +397,11 @@ html[data-theme="light"] {
   :focus-visible {
     outline: 2px solid color-mix(in oklab, var(--color-accent) 70%, white);
     outline-offset: 2px;
+  }
+
+  /* "Skip to content" focuses the page's <main> from script: no ring round the whole page. */
+  main[tabindex="-1"]:focus {
+    outline: none;
   }
 }
 
@@ -627,7 +746,8 @@ html[data-theme="light"] {
   @media (min-width: 768px) {
     /* Search sits dead centre, like the VS Code and Cursor command centre. */
     .ide-title {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 28rem) minmax(0, 1fr);
+      /* The right column is never narrower than its buttons, which would otherwise spill left over the search. */
+      grid-template-columns: minmax(0, 1fr) minmax(12rem, 28rem) minmax(max-content, 1fr);
       height: 2.25rem;
       padding-inline: 0.625rem;
     }
@@ -647,7 +767,7 @@ html[data-theme="light"] {
     border-top: 1px solid var(--color-border);
     background: var(--color-surface);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--color-subtle);
   }
   /* A 24px hit area for a mouse too (the bar is 24 to 28px tall); touch gets 44px below. */
@@ -901,7 +1021,7 @@ html[data-theme="light"] {
   .cm-aperture-add-more {
     padding: 2px 12px 2px 1.4rem;
     color: var(--color-ok);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .composer-rim {
@@ -980,7 +1100,7 @@ html[data-theme="light"] {
     border: 1px solid var(--color-border);
     background: var(--color-bg);
     color: var(--color-muted);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     line-height: 1;
     transition:
       border-color 150ms var(--ease-out),

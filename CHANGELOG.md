@@ -7,8 +7,246 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
+- **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.
+- **More quieter surfaces.** Pull-check badge, bot team badge and card, and rule picker use elevated surfaces.
+- **Chat chrome quieter.** Attach chips, bot chat cards, chat page selection, and private chat icons use elevated surfaces.
+- **Activity and console quieter.** Activity feed and bot console status tones, plus the remaining design pane state, use elevated surfaces.
+- **Bot avatar quieter.** The bot avatar uses an elevated surface and neutral ring.
+- **Open project dialog.** Uses an elevated surface for consistency.
+- **More dialogs elevated.** Open project, agent board, and PR checks dialogs use elevated surfaces.
+- **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
+- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
+- **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.
+- **First-run guide.** Uses an elevated surface instead of an accent tint.
+- **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.
+- **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints.
+
+- **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring.
+- **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style.
+- **Broader design consistency.** Agent board cards use elevated surfaces with quieter hover. Check rows have clearer spacing. Hero input focus is subtler.
+- **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment.
+- **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states.
+- **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment.
+
+## 0.50.7 - 2026-12-13
+
+### Changed
+
+- **More in the chat box's + menu.** It can now quote the selected text, in your bot's chat and the team bots' chats; your bot's chat also takes ⌘/Ctrl+L now, as the team chats did. It can paste a screenshot from the clipboard, and start a new chat in your bot's chat. In the editor, the open file's problems are a chip of their own, so you can send the file without them. On a short screen the menu stays over the conversation ([#406](https://github.com/Hankaws/aperture/pull/406)).
+
 ### Fixed
 
+- **The accessibility audit opens the menus, and found five things.** `npm run audit:a11y` now opens the site search, the Pages menu, the chat's + menu, the account menu and Composer's mode and + menus. It checks what is inside each one, and that each opens on screen, closes on Escape and gives focus back to its button. It found that Composer's menus ran off the right edge and, on a short screen, under the panel's header; they now stay inside the panel and scroll. The account menu stayed open on Escape and on a click elsewhere, and the Pages menu left focus nowhere after Escape. The site search's results had no name and held links that Tab could reach; they are now plain options that act on a click or Enter. And the crew and quick actions sat inside Composer's + menu as if they were menu items ([#406](https://github.com/Hankaws/aperture/pull/406)).
+- **The team bots' chats are in the accessibility audit, and their errors read as sentences.** The audit now covers the Bots page and a team bot's chat with its + menu. Since a real team bot needs GitHub, a test site serves the real chat with a made-up bot; a deployed site never serves it. Trying it found that a request the server turned down showed its raw input check as JSON. It now says so in one plain line ([#406](https://github.com/Hankaws/aperture/pull/406)).
+
+## 0.50.6 - 2026-12-12
+
+### Changed
+
+- **The team bots' chats match your own bot's chat.** On the Bot page, an answer that fails is a plain notice with Open Settings and Try again as buttons instead of a red bubble, and the conversation fades under the message box ([#403](https://github.com/Hankaws/aperture/pull/403)).
+- **A + menu in the chat box.** In your bot's chat and the team bots' chats, the paperclip is now a +: it adds pictures or files, takes a photo on a phone, and in the editor switches sending the open file, which shows as a chip in the box that you can close. Arrow keys move through it and Escape closes it ([#404](https://github.com/Hankaws/aperture/pull/404)).
+
+### Fixed
+
+- **The accessibility audit runs in CI, and found one thing.** A new check runs `npm run audit:a11y` against the production build on every pull request. Run that way, it found that with no model set up, the editor's "add your key" line linked to Settings by colour alone; the link is underlined now ([#403](https://github.com/Hankaws/aperture/pull/403)).
+- **The editor works on a phone held sideways.** On a short or narrow screen the editor now opens with the sidebar folded, so Composer has room for its buttons and "Try the demo" can be pressed; the button still opens the sidebar, and the choice isn't saved. The accessibility audit now fails if "Try the demo" can't be clicked at any size ([#404](https://github.com/Hankaws/aperture/pull/404)).
+- **Your chat list on a short screen.** With the window only about 375px tall, the sidebar squeezed the chat list's note into a sliver that scrolled where no key could reach; it keeps room for it now ([#404](https://github.com/Hankaws/aperture/pull/404)).
+
+## 0.50.5 - 2026-12-12
+
+### Changed
+
+- **A calmer chat, a one-row sidebar foot, and a tidier Settings, after a look at how Claude, ChatGPT, Grok, Linear and Figma lay out their apps.** In a conversation, "Get set up" is one line with the next step (the full card stays on the empty chat); an answer that fails is a plain notice with Open Settings and Try again as buttons instead of a red bubble; and the conversation fades under the docked message box. The sidebar's foot is one row: Settings, About and the theme as icons, and your avatar. Settings' Appearance card is full width, and Delete account is under Plan instead of under every tab ([#401](https://github.com/Hankaws/aperture/pull/401)).
+
+### Fixed
+
+- **The account menu opens fully in a folded or short sidebar and in the phone menu.** Since the sidebar scrolls on short screens, it cut off the avatar's menu when folded. The menu is now placed from the avatar, outside the sidebar, and opens where it can be seen ([#401](https://github.com/Hankaws/aperture/pull/401)).
+
+## 0.50.4 - 2026-12-12
+
+### Added
+
+- **`npm run audit:a11y`: the accessibility audit as one command.** It opens the home page, /check, /chat, Settings, the docs and the editor (with the demo), in the dark and light themes on a laptop, a phone and a phone on its side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows text under 12px, has an icon or status dot under 3:1, or scrolls sideways. All 36 page views pass today ([#399](https://github.com/Hankaws/aperture/pull/399)).
+- **The home page offers your recent checks.** Under the home page's check box, someone who has checked pull requests in this browser sees the latest two under "Check again", each a tap from its result, with "All" leading to the rest on Check a PR. Someone who has not still sees "See one an agent got wrong" ([#399](https://github.com/Hankaws/aperture/pull/399)).
+- **A re-check on /check says which checks changed.** Under "Since your last check", each check whose result moved is listed: "Types: was red, now passed", "Tests: was passed, now red". The same count of reds from different checks now reads "still 1 red, but not from the same checks" instead of "Same as your last check". Recent checks keep each check's result to compare; ones kept before this compare on the verdict as before ([#399](https://github.com/Hankaws/aperture/pull/399)).
+
+### Fixed
+
+- **`npm run release:publish` builds to be safe when GitHub's file list is cut short.** GitHub lists at most 300 changed files between two commits. When an action was last built further back than that, "none of the files it bundles changed" could come from part of the change, and a needed rebuild could be skipped. The plan now builds such an action and says why ([#398](https://github.com/Hankaws/aperture/pull/398)).
+
+## 0.50.3 - 2026-12-12
+
+### Added
+
+- **The shared /check picture says how a re-check moved.** When a pull request this browser checked before has moved since, the picture you save or share says so under the verdict, in green or red ("Was 2 red yesterday, now nothing red"), and so does the text that goes with it. A re-check where nothing moved leaves the picture as it was ([#396](https://github.com/Hankaws/aperture/pull/396)).
+
+### Fixed
+
+- **The editor's small text is 12px.** Labels, counts, badges, the status bar, the find panel and the selection chips in the editor were 10 to 11px; they are now 12px, the smallest size used elsewhere on the site, and so are the few left on the Bot page, the chat bubbles and the benchmark. The line under Composer's box now wraps instead of cutting off "no cost". The home page's picture of the editor keeps its small text, and the inline type hints and +/− marks inside the code stay smaller than the code ([#396](https://github.com/Hankaws/aperture/pull/396)).
+- **`npm run release:publish` works when the actions were last built several releases back.** The comparison it reads from GitHub to see whether Agent Check or Aperture Bot need a rebuild could pass a megabyte, more than the script accepted, and it stopped with "GitHub refused …" and no reason. It now asks GitHub only for the file names, accepts a larger answer, and says why when a read fails ([#395](https://github.com/Hankaws/aperture/pull/395)).
+
+## 0.50.2 - 2026-12-11
+
+### Added
+
+- **Export a team bot's chat too.** On the Bot page, each bot's chat has the same Export as your own bot's: copy the conversation as Markdown, or save it as a file named after the bot ("chat-with-iris-…md") ([#392](https://github.com/Hankaws/aperture/pull/392)).
+- **/check remembers your recent checks.** Under the box, "Your recent checks" lists the last six pull requests you checked in this browser, newest first, each with its title and a dot for how it went; one tap checks it again. A pull request checked again moves to the top. Kept in this browser only, with Clear to empty it ([#392](https://github.com/Hankaws/aperture/pull/392)).
+- **/check says what changed since you last checked.** Check a pull request this browser checked before and a line under the verdict says how it moved: "Since your last check yesterday: was 2 red, now nothing red" in green when it got better, in red when it got worse, or "Same as your last check" when nothing moved, and it mentions a new title. Screen readers hear it with the verdict ([#393](https://github.com/Hankaws/aperture/pull/393)).
+
+### Fixed
+
+- **Easier to use by keyboard, on small text and on short screens.** An accessibility pass over the home page, /check, /chat, Settings and the docs, at desktop, phone and phone-on-its-side sizes in light and dark: a "Skip to content" link is the first thing Tab reaches on every page; the link boxes on /check and the home page, and the search box, now show the focus ring; code blocks in the docs can be scrolled by keyboard; /chat has a page heading; the sidebar's "Recent" and "Today" labels are 12px instead of 11px; and the phone header's logo is a bigger target. On a short screen (a phone on its side), the sidebar now scrolls instead of its chat list covering Settings, and /chat no longer scrolls the whole page away from the message box ([#393](https://github.com/Hankaws/aperture/pull/393)).
+
+## 0.50.1 - 2026-12-11
+
+### Added
+
+- **A red file in "What changed" opens at its line.** When a check names a line in a file ("src/cart.ts: TS2554 at line 3", "deploy.yml: adds a GitHub token at line 5"), the file's link opens the pull request's diff at that line, on /check and in Agent Check's comment; a red check's line comes before one worth a look. /check's tooltip says the line too. A deleted file opens at its top ([#390](https://github.com/Hankaws/aperture/pull/390)).
+- **Export a chat with your bot.** In a chat's header, Export copies the conversation as Markdown or saves it as a file named after the chat: each message and answer as written, the files a message came with, what the bot looked at, and the tasks it suggested (with the pull request each became). Only the version on screen goes in, and it says when earlier versions were left out ([#390](https://github.com/Hankaws/aperture/pull/390)).
+
+## 0.50.0 - 2026-12-11
+
+### Added
+
+- **Share a /check result's picture from a phone, and see it first.** "Share this check" now shows the picture before you save it, and where the device can share a file (phones, mostly) Share image opens its share sheet with the picture and a line saying how it went, with the link. Save as image and Copy image stay; on a computer, Share image does not show. The picture is drawn once, when the result shows ([#388](https://github.com/Hankaws/aperture/pull/388)).
+- **Appearance on the Settings page.** Settings has an Appearance tab with the theme, the accent and the density, the same choices as ⌘K and the phone menu, on any screen. They are kept in this browser ([#388](https://github.com/Hankaws/aperture/pull/388)).
+- **Each file in "What changed" opens its change.** On /check, a file's chip opens the pull request's Files tab at that file, in a new tab. In Agent Check's comment, each file name is a link to the same place (on GitHub Enterprise, its own address); the comment's links reach pull requests once Agent Check is next built ([#388](https://github.com/Hankaws/aperture/pull/388)).
+- **`npm run release:publish` publishes a merged release in one command.** It shows what it will do and asks first: the GitHub release with its notes, a build of Agent Check and of Aperture Bot when the release changed what they bundle (numbered after their newest release), and the npm tag when Agent Check's package has a new version. What is done already is skipped, so running it again finishes a release that stopped halfway; `--dry-run` only shows the plan. It replaces the link, the two workflow commands and the tag that each release took by hand ([#387](https://github.com/Hankaws/aperture/pull/387)).
+
+## 0.49.1 - 2026-12-11
+
+### Added
+
+- **Theme, accent and density in the phone menu.** On a narrow screen the search that offers them is not in the bar, so only Dark could be switched there. The Menu now ends with Appearance: the theme as a list, the accent as swatches in the colours the current theme draws them (the theme's own is a dot in a dashed ring, as it is often one of the others), and Compact or Comfortable. Each is kept as soon as it is picked ([#385](https://github.com/Hankaws/aperture/pull/385)).
+- **Save a /check result as an image.** Under "Share this check", Save as image makes a 1200×630 picture of the result to attach to a post or a chat: the pull request and who wrote it, the verdict on its colour, the checks, a square for each changed file (red first), and the link to read it in full. Copy image puts it on the clipboard where the browser allows. A link to /check still previews with the site's one picture, as the host gives every page the same one; this is the picture of the result itself ([#385](https://github.com/Hankaws/aperture/pull/385)).
+
+### Fixed
+
+- **"What changed" is in Agent Check's comment on the pull request, as 0.49.0 said.** 0.49.0 drew it only on the run's summary page (under "Everything it found"); the comment itself still ended at the table. It now sits under the table in the comment too, folded, and open when a file is red or worth a look ([#385](https://github.com/Hankaws/aperture/pull/385)).
+
+## 0.49.0 - 2026-12-10
+
+### Added
+
+- **Agent Check's comment draws what changed.** Under its table, the comment on a pull request now has the same picture as /check: the changed files by folder, 🔴 by one a red check names, 🟡 by one worth a look, with the lines each gained and lost and whether it is new or deleted. It is a folded section, open when something is flagged, and draws up to 40 files ([#383](https://github.com/Hankaws/aperture/pull/383)).
+- **Pick an accent colour.** Next to the themes in the search (⌘K) and the editor's palette, "Accent" sets the colour of links, focus rings and highlights: the theme's own, blue, green, violet, orange or pink. It is kept like the theme and drawn before the page paints. Each has its own shade in the light and high-contrast themes, so text in it clears 4.5:1 (7:1 in high contrast) on every surface, even on its own tint ([#383](https://github.com/Hankaws/aperture/pull/383)).
+- **Copy a team bot.** A bot's profile on the Bot page has Make a copy: a new bot with its face, how it works, its model and its rule, named after it with the next free number ("Iris 2") and on a repository none of your bots has yet, as Grok Bot copies a bot. It starts with no memory and no chat; change anything before you make it ([#382](https://github.com/Hankaws/aperture/pull/382)).
+- **/check draws what changed.** Above the checks, a result now shows the pull request's files by folder, each with a dot for what the checks found in it (red, worth a look, or nothing) and the lines it gained and lost, and whether it is new, deleted or renamed. A file is red or amber when a check that is red or worth a look names it; hover one to see which. Up to 40 files are drawn, as Greptile draws a change ([#382](https://github.com/Hankaws/aperture/pull/382)).
+
+## 0.48.9 - 2026-12-10
+
+### Added
+
+- **Edit a message in your bot's chat and ask again from there.** Each of your messages has Edit (on hover, or always on a touch screen). Change it and send, and the conversation goes back to it: what came after is put aside, here and on the account, and it is answered afresh, as an edited message is in Grok or ChatGPT. The box says how many messages are put aside before you send; Enter sends, Shift+Enter adds a line, Escape leaves it as it was. Pictures or files the message came with are not sent again, and it says so ([#379](https://github.com/Hankaws/aperture/pull/379)).
+- **Earlier versions are kept when you edit or regenerate, and "‹ 1 / 2 ›" goes back to them.** An edited message, or an answer written again, used to replace what was there. Now what it replaced is kept as a version: on the message or answer, arrows show the one before or after, each with the conversation that followed it then, as Grok and ChatGPT do. Up to five versions are kept at each point, on the account as well as in the browser; a version kept inside another keeps no versions of its own. An answer written again that fails leaves the arrows on its error, so the earlier answer is one click away ([#380](https://github.com/Hankaws/aperture/pull/380)).
+- **Team bots' chats on the Bot page have Edit and the earlier versions too**, as your own bot's chat does: edit one of your messages to ask the bot again from there, with what came after kept as an earlier version. A task report the edit puts aside is not said again ([#380](https://github.com/Hankaws/aperture/pull/380)).
+
+### Changed
+
+- **/proof's re-check is with v0.48.8's checks.** The same 137 pull requests, checked again on 10 December: 124 checked (117 with v0.48.4), as none is over the new read limit. 12 red, and all 12 read as right: OpenHands' false red is gone (#370), and renda-sua#871, one the old limit left out, is red for a spec reading `next.lines`, which its type says may be undefined, as the project's own strict spec tsconfig reports, though its CI type-checks only the app. 9 could not be run, one more than before as another repository has gone private ([#380](https://github.com/Hankaws/aperture/pull/380)).
+
+### Fixed
+
+- **/check offers a way past GitHub's hourly limit, instead of only "Try again later".** When GitHub stops serving a pull request's diff and the limit used up is the one every visitor shares (no token, or the site's own read token), /check now offers Connect with GitHub: the check reads with the visitor's own account, and they come back to the same pull request, where it runs again. Someone not signed in signs in first and lands on that same check, as sign-in now keeps the pull request a /check page was on. Back from GitHub, /check says how it went, once: connected, cancelled, failed, or not set up on the site, with where a token can be pasted instead. When it is the visitor's own account whose limit is used up, it says so ([#379](https://github.com/Hankaws/aperture/pull/379)).
+
+## 0.48.8 - 2026-12-10
+
+### Added
+
+- **A high-contrast dark theme.** "Dark (high contrast)" sits beside Dark (cool), Dark (warm) and Light, in ⌘K (search "contrast" or "accessibility") and in the editor's palette. Pages are black, text is white or near it, and edges are drawn bright: every text colour clears 7:1 (WCAG AAA) on every surface, borders clear 3:1, and the editor follows. A test reads the theme's colours from the stylesheet and holds them to those ratios ([#376](https://github.com/Hankaws/aperture/pull/376)).
+
+### Fixed
+
+- **A monorepo app's own path aliases resolve in Types.** When an app's `tsconfig.json` maps `"@/*": ["./*"]` with no `baseUrl`, `./` is the app's folder, as `tsc` knows from where it read the file. Agent Check passed the options to the compiler without that folder, so the alias led from the repository's root to nothing, every `@/…` import was taken for a package not installed, and what it gave was `any`: a type error through one was missed (Types was clear), and others were amber as "through "@/lib/cmo/jobs/price-card", which is not installed" (opencmo, where all 20 of those go). The alias now resolves from the tsconfig's folder. One that really leads to no file says so: "a path alias in the tsconfig that does not resolve to a file here" ([#377](https://github.com/Hankaws/aperture/pull/377)).
+- **The editor's title bar no longer overlaps itself.** Between about 800 and 1,400 pixels wide, the buttons on the right (Ask Aperture Bot and the panel toggles) were wider than their column and spilled left over the file search, hiding its shortcut. The column now grows to fit them; the search stays centred where there is room ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **The home page headline is two lines, as written.** It was sized for a wider box than it has, so "checks" fell onto a line of its own on a laptop, and wide screens got four lines. It now fits its two lines from 640 pixels up ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **Links in running text are underlined.** On /docs, the home page's apply section and the model-keys note, links were the same colour as the text and underlined only on hover, so on a phone "See the checks" or "Ask it" did not look like links at all ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **/check's examples stack on a phone**, one per row under "Or see one:", instead of wrapping around the label ([#376](https://github.com/Hankaws/aperture/pull/376)).
+- **The scoreboard writes big numbers with commas**: "5 of 1,726", as the totals above it already did ([#376](https://github.com/Hankaws/aperture/pull/376)).
+
+## 0.48.7 - 2026-12-09
+
+### Added
+
+- **⌘K runs things, not only pages.** The site's search (⌘K or Ctrl+K) jumped to pages only. Paste a pull request's link, or `owner/repo#12`, and its first result is "Check owner/repo#12", which opens the checker on it. It also sets the theme (Dark (cool), Dark (warm), Light, Match system) and the density, saying which is in use, and starts a chat with your bot. A result whose name holds every word typed comes first: "light" is Theme: Light ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
+### Changed
+
+- **Agent Check reads repositories up to 20,000 files and 200 MB, up from 5,000 and 50 MB.** Eight of /proof's 137 pull requests were "not checked" for size. Measured on all eight with no limit, each read in 16 to 83 seconds, with at most 500 MB where the compiler did not run (its own limit of 3,000 files is unchanged) and 2.4 GB where it did, well within a GitHub runner. All eight are now checked: seven clear, and renda-sua#871 red for a `'next.lines' is possibly 'undefined'` in a spec file its strict tsconfig would report. `/benchmark` shows the new limits ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
+### Fixed
+
+- **An alias the tsconfig inherits, or one without a `*`, resolves in Imports.** Imports read `paths` only from the nearest `tsconfig.json`, and only in their `prefix/*` form. An Nx app's `tsconfig.json` extends `../../tsconfig.base.json`, where its aliases are, and `"@core/shared/gql": ["libs/shared/gql/src"]` has no `*`, so JesusFilm's `import { graphql } from "@core/shared/gql"` was red as "not in package.json". Imports now follows `extends` through the project's own tsconfig files (one from a package is skipped), takes `paths` and `baseUrl` from the nearest that sets them, as TypeScript does, reads aliases without a wildcard, and tries the longest prefix first ([#374](https://github.com/Hankaws/aperture/pull/374)).
+
+## 0.48.6 - 2026-12-09
+
+### Added
+
+- **A repository over the read limit is checked from the package the change is in.** Agent Check reads at most 5,000 files and 50 MB, so a pull request in a big monorepo was "not checked" at all. When every file a change touches is inside one package (the deepest folder with its own `package.json`) and that package is within the limits, it is now checked from there, as `working-directory` would, and the report says so: "Checked from packages/app/, the package this change is in." A change that also reaches outside it (a root lockfile, a workflow, a second package) is still not checked, as those files would go unread ([#372](https://github.com/Hankaws/aperture/pull/372)).
+
+### Fixed
+
+- **A glob in a test file no longer reads as removed tests.** To count a test file's tests, Agent Check took its comments out with a pattern that did not know strings, so a `/*` inside one, such as `workspaces: ["packages/*"]` or `"src/**/*.ts"`, began a "comment" that ran to the next `*/` and hid every test in between: Tests was red with "removes 1 test" on a change that added one. Comments are now found by reading the file in order, past strings, templates and regular expressions; a test that is really commented out still counts as removed ([#372](https://github.com/Hankaws/aperture/pull/372)).
+- **/proof stops linking to csorianoai/nadakki-dashboard#1367**, which is no longer public. Its row stays, as it was measured ([#372](https://github.com/Hankaws/aperture/pull/372)).
+
+## 0.48.5 - 2026-12-09
+
+### Changed
+
+- **/proof's re-check is of v0.48.4, and reaches 7 more pull requests.** It fetched 400 commits of each repository, which left 12 with no base. Fetched deeper, 7 of them are checked now, and why each of the other 8 cannot be run is on the page: 3 closed pull requests whose branch is not known, 2 repositories no longer public, 2 with no history in common with the default branch, and 1 that did not finish in 30 minutes. 12 red of 117 checked: 11 right, and OpenHands, an alias to a file its build writes, a false red that this pull request makes amber. The two Prisma reds join the false reds fixed before the run. A red can now be read as a false red ([#370](https://github.com/Hankaws/aperture/pull/370)).
+
+### Fixed
+
+- **A generated file the `.gitignore` leaves out is amber in Types too, not only in Imports.** Prisma 7, and Prisma 6 with a custom `output`, write the client into the project, such as `src/generated/prisma`, and the `.gitignore` leaves it out. Since #366 Imports did not count such an import red, but Types still did: "Cannot find module './generated/prisma/client'", and every query result from it an implicit `any`. A missing file that a `.gitignore` leaves out, or that is in a build's or a code generator's output folder, is now amber in Types, and so is a value traced to it from any file (`prisma`, made in `db.ts`): "(through "./generated/prisma/client", which a build or a setup step makes: .gitignore leaves out "/src/generated/prisma")". An import through a tsconfig alias counts too, as does a `.gitignore` entry that names the file with the extension the import leaves off: OpenHands' `#/i18n/declaration` is `src/i18n/declaration.ts`, which `make build` writes, and was red in Imports. A missing file nothing makes stays red ([#370](https://github.com/Hankaws/aperture/pull/370)).
+
+## 0.48.4 - 2026-12-08
+
+### Added
+
+- **/proof shows the static checks run again with v0.48.3.** The page's measurement is of v0.38.0, with tests. A new section beside it, kept apart, has the same 137 pull requests checked again with v0.48.3 (Agent Check v1.21), tests off: 13 red of 115 checked. Each red is read: 11 are right, and 2 come from how it was measured (a Prisma client never generated, as install scripts were off). It also lists the three false reds #366 fixed, and why 15 could not be run. Sweily-fr/NewbiV2 is no longer public, so /proof stops linking to it ([#368](https://github.com/Hankaws/aperture/pull/368)).
+
+### Changed
+
+- **An undeclared import says how pnpm and Yarn install it, not only npm.** #364's note read only npm's lockfile. `pnpm-lock.yaml` and `yarn.lock` are read now, with `.npmrc`, `pnpm-workspace.yaml` and `.yarnrc.yml`, and the note says what each does. pnpm keeps a package's dependencies to it, so `"expo" depends on it, but pnpm installs it only for "expo", so this import cannot find it`; Yarn's Plug'n'Play the same. Yarn 1, a hoisted pnpm (`node-linker=hoisted`, `shamefully-hoist`) or Yarn set to `nodeLinker: node-modules` put it at the top, so `It runs only because "expo" depends on it`, as with npm. Where it cannot be told (a hoist pattern of the project's own, two versions in a yarn.lock) nothing is added. The import stays red either way ([#368](https://github.com/Hankaws/aperture/pull/368)).
+
+### Fixed
+
+- **A Prisma client nobody generated is amber, and says to run `prisma generate`.** `@prisma/client`'s types are `export * from '.prisma/client/default'`, which only `prisma generate` writes. Where it had not run, every model was missing and every query result `any`, so bynder's `subscriptions.map((sub) => …)` and planning-hcr's `import { type Shift } from "@prisma/client"` were red, though both are right once the client is generated. An installed package whose types re-export code that is not there now counts as untyped: "has no exported member" from it, and an `unknown` or implicit `any` traced to it, are amber with "(through "@prisma/client", whose generated types are not there: run "prisma generate" before the check)". The trace now follows a name imported from a project file to where it is declared (`prisma` from `db.server.ts`), and covers a callback's implicit `any` as well as `unknown`, for a package not installed too. Generated, the client's own types judge the code as before ([#368](https://github.com/Hankaws/aperture/pull/368)).
+
+## 0.48.3 - 2026-12-08
+
+### Fixed
+
+- **A test runner's typed globals are the project's own.** Agent Check declares `describe`, `vi`, `jest` and the like as `any` for projects without their types. mystme's tsconfig loads `vitest/globals`, which types `vi`, but Agent Check's `any` won, so `vi.fn<(code: string) => Promise<Link>>()` was red with "untyped function calls may not accept type arguments", which its own `tsc` does not say. A global the project's own types declare (in a script, or in a `declare global`) is now left to them, and a wrong use of it is red by their types ([#366](https://github.com/Hankaws/aperture/pull/366)).
+- **An import of a file the `.gitignore` leaves out is amber.** vibeweb's `hosting/worker.mjs` imports `./.open-next/worker.js`, which its build makes and its `.gitignore` leaves out, and Imports was red with "does not exist in the project". The import now reads "is not in the repository: .gitignore leaves out ".open-next", so something must make it first (a build or a setup step)", amber and worth a look. A missing file no `.gitignore` leaves out, or one a `!` line puts back, stays red ([#366](https://github.com/Hankaws/aperture/pull/366)).
+- **A Vite package nobody installed knows `import.meta.env`.** LexCraft's `app/` declares `vite` and its tsconfig loads `vite/client`, but nothing was installed, so `import.meta.env.BASE_URL` was red with "Property 'env' does not exist on type 'ImportMeta'". For a package that declares `vite` and is not installed, Agent Check and the editor now declare what Vite's own types do, loosely: `import.meta.env` with `BASE_URL`, `MODE`, `DEV`, `PROD` and `SSR`, `import.meta.glob` and `import.meta.hot`. A project's own `interface ImportMetaEnv` still types its variables, and a package without Vite stays red ([#366](https://github.com/Hankaws/aperture/pull/366)).
+
+## 0.48.2 - 2026-12-08
+
+### Fixed
+
+- **An undeclared import that runs only through another package says so.** birdgo's app imports `@expo/vector-icons` without listing it in `package.json`; on Expo 51 to 54, `expo` depends on it, so `npm ci` installs it and the app runs, which made the red Imports row look wrong. It stays red, since Expo 58 dropped the icons and a stricter install leaves such a package out, but when the project's npm lockfile installs the package where the import looks because a declared package depends on it, the finding now says so and what to do: `It runs only because "expo" depends on it, so add it to package.json`. pnpm and Yarn lockfiles are not read yet ([#364](https://github.com/Hankaws/aperture/pull/364)).
+- **A value typed `unknown` only because its package is not installed is amber, not red.** Without a package's types every value it gives is `any`, and TypeScript turns some of those into `unknown`: `Object.values(anyValue)` is `unknown[]`. So birdgo's `Math.min(...Object.values(fled))`, right with React's types, was red when React was not installed, because `fled` came from `useState`. When an error is about a value typed `unknown` and the line takes that value from a package that is not installed (a name imported from it, a variable it set, or a callback handed to it), Types is amber and names the package. Other `unknown` errors stay red: a `catch (e) { e.message }` in the same file is still an error ([#363](https://github.com/Hankaws/aperture/pull/363)).
+
+## 0.48.1 - 2026-12-08
+
+### Fixed
+
+- **Aperture Bot checks a project on TypeScript 6 or 7 with TypeScript 6.0, as Agent Check does.** 0.48.0 gave Agent Check a second compiler but not the Bot, so the Bot's own Agent Check run still went red on what TypeScript 6 allows (akina's `for (const el of document.querySelectorAll(...))`). The Bot's bundle now carries TypeScript 6.0 beside it too, and its questions about the code (where a name is used, renames) use the compiler its checks use. Its bundle grows by 13 MB, read only for a project on 6 or 7. The step that copies both compilers beside a bundle is shared by the two builds ([#361](https://github.com/Hankaws/aperture/pull/361)).
+
+## 0.48.0 - 2026-12-07
+
+### Added
+
+- **`/api/health` says whether a deployment is whole.** It answers whether the database can be reached, whether every migration the build ships has run there (naming any that has not), and the version and commit deployed: 200 when all is well, 503 with the problems in words when not. After 0.47.0 nobody could see from CI whether its new `rate_limit_counts` table reached the live database; the release steps now end with opening this page, and the launch smoke checks it, against the live site too. It reads the database at most once every 30 seconds per server copy ([#359](https://github.com/Hankaws/aperture/pull/359)).
+
+### Fixed
+
+- **An uninstalled React Native package knows `__DEV__`.** A monorepo package nobody installed is checked loosely, without its packages' types; for a React Native app that left React Native's own globals undeclared, so birdgo's `mobile/` was red on every `__DEV__`. When the package (or the nearest `package.json` above the file) declares `react-native` or `expo`, `__DEV__` and `ErrorUtils` are now declared for it. Anywhere else `__DEV__` is still an error, and a typo of it still says "Did you mean `__DEV__`?" ([#359](https://github.com/Hankaws/aperture/pull/359)).
+- **Agent Check checks a project on TypeScript 6 or 7 with TypeScript 6.0.** It bundled only 5.9, so a project on 6 went red on what 6 allows: akina's dashboard, whose own `tsc` passes, failed on `for (const el of document.querySelectorAll(...))`, because 6.0's DOM library makes `NodeListOf` iterable and 5.9's keeps that in `DOM.Iterable`. Types now uses the TypeScript the project installs, or else the highest a `package.json` asks for: 6.0.3 from 6 up, 5.9 otherwise, and says when it used 6.0. TypeScript 7 is the native compiler, with no JavaScript API to bundle; 6.0 bridges to it with 7.0's defaults and libraries. TypeScript 6.0 sits beside the bundle and is read only when a project needs it; the npm package grows from 11 MB to 24 MB unpacked (4 MB to download). Aperture Bot still checks with 5.9 ([#359](https://github.com/Hankaws/aperture/pull/359)).
 - **Publishing a release no longer leaves a red Release check.** The check runs the moment a release is published, before Agent Check and Aperture Bot can have been rebuilt from it, so it failed on every release; it did on 0.47.0. An action not yet rebuilt now only warns for the first six hours after the release, and says when it will fail; the daily run fails as before once that has passed. A tag in the wrong place or `v1` left behind still fails at once ([#357](https://github.com/Hankaws/aperture/pull/357)).
 
 ## 0.47.0 - 2026-12-07

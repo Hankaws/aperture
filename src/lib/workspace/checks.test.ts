@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_FIX_WINDOW_MS, applyHeldBecause, canApply, mayApply, changeChecks, checksReady, checkStripState, importersOfRemoved, inTurnCheckPrompt, isUnusedIssue, lookPrompt, newIssues, renderEntry, shouldAutoFix, shouldLookAgain, verifyForPending, type BrowserTests, type CheckRow } from "./checks.ts";
+import { AUTO_FIX_WINDOW_MS, applyHeldBecause, canApply, mayApply, changeChecks, checksReady, checkStripState, importersOfRemoved, inTurnCheckPrompt, isUnusedIssue, isUntypedIssue, lookPrompt, newIssues, renderEntry, shouldAutoFix, shouldLookAgain, verifyForPending, type BrowserTests, type CheckRow } from "./checks.ts";
 import { RENDER_PROBE_SCRIPT, renderProbeDocument } from "./design-mode.ts";
 import type { ProposedEdit, VerifyReport } from "./types.ts";
 
@@ -463,4 +463,10 @@ test("Apply anyway keeps a red change, never one still being checked", () => {
   assert.equal(mayApply("clear", true), true);
   assert.equal(mayApply("running", true), false);
   assert.equal(mayApply(null, true), false);
+});
+
+test("an unknown that tsc-core traced to a package not installed is told apart from other errors", () => {
+  assert.equal(isUntypedIssue(`TS18046 at line 4: 'until' is of type 'unknown'. (through "react", which is not installed)`), true);
+  assert.equal(isUntypedIssue("TS18046 at line 4: 'e' is of type 'unknown'."), false);
+  assert.equal(isUntypedIssue(`TS2322 at line 2: Type 'string' is not assignable to type 'number'.`), false);
 });

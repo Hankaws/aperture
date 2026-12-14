@@ -7,10 +7,7 @@
  * they are flags (see `parseOptions`).
  */
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { join, resolve } from "node:path";
 import type { BrowserTests, CheckRow } from "../../../src/lib/workspace/checks.ts";
 import {
   addedDependencies,
@@ -25,9 +22,10 @@ import {
 import { safetyFindings } from "../../../src/lib/workspace/safety.ts";
 import { staticChangeChecks } from "../../../src/lib/workspace/static-checks.ts";
 import { baseFromCacheOrRun, type BaselineMode } from "./baseline.ts";
-import { diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
+import { changedFiles, diffNumstat, mergeBase, readAt, repoPrefix } from "./git.ts";
 import { Install, installedFiles } from "./installed.ts";
-import { loadProject } from "./project.ts";
+import { bundledCompiler, compilerFor, projectTypeScriptMajor } from "./compiler.ts";
+import { loadProject, packageScope, type LoadLimits } from "./project.ts";
 import { upsertComment } from "./comment.ts";
 import {
   annotationsFor,
@@ -54,6 +52,8 @@ import {
 import { CHECKS_PATH } from "../../../src/lib/workspace/project-checks.ts";
 
 export type Options = {
+  /** What a check reads at most; LOAD_LIMITS unless a test sets smaller ones. */
+  loadLimits?: LoadLimits;
   cwd: string;
   /** A branch, tag or commit; the check compares against where it meets this checkout. */
   base: string;
@@ -111,30 +111,9 @@ export type Options = {
 /** The runner can afford a bigger project than a browser tab. */
 export const RUNNER_TSC_LIMITS = { files: 3_000, bytes: 30_000_000, where: "on this runner" };
 
-function hereDir(): string {
-  if (typeof __dirname === "string") return __dirname;
-  return dirname(fileURLToPath(import.meta.url));
-}
-
-/** The compiler's library files: beside the bundle in the action, from node_modules otherwise. */
+/** The bundled compiler's library files: beside the bundle in the action, from node_modules otherwise. */
 export function libReader(): (name: string) => string | undefined {
-  const bundled = join(hereDir(), "lib");
-  let dir = bundled;
-  if (!existsSync(join(bundled, "lib.d.ts"))) {
-    const load = typeof require === "function" ? require : createRequire(import.meta.url);
-    dir = dirname(load.resolve("typescript/lib/lib.d.ts"));
-  }
-  const texts = new Map<string, string | undefined>();
-  return (name) => {
-    if (!texts.has(name)) {
-      try {
-        texts.set(name, readFileSync(join(dir, name), "utf8"));
-      } catch {
-        texts.set(name, undefined);
-      }
-    }
-    return texts.get(name);
-  };
+  return bundledCompiler().readLib;
 }
 
 /** The pull request a GitHub event is for, or null for a push. */
@@ -225,6 +204,17 @@ function changedForMaintainer(cwd: string, rev: string, extra: string[]): Change
     seen.add(path);
   }
   return files;
+}
+
+/** Each changed file, how it changed and its lines added and removed, for the comment's picture. */
+function changeList(cwd: string, rev: string): Meta["files"] {
+  const counts = new Map(diffNumstat(rev, cwd).map((row) => [row.path, row]));
+  return changedFiles(rev, cwd).map((change) => ({
+    path: change.path,
+    status: change.status === "A" ? "added" : change.status === "D" ? "removed" : "modified",
+    added: counts.get(change.path)?.added ?? 0,
+    removed: counts.get(change.path)?.removed ?? 0,
+  }));
 }
 
 /** The base a GitHub event names: the pull request's base, or the commit before a push. */
@@ -427,15 +417,30 @@ function testsFor(options: Options, rev: string, planned: Planned): BrowserTests
   };
 }
 
-export function check(options: Options): Result {
-  const rev = mergeBase(options.base, options.cwd);
-  const project = loadProject(options.cwd, rev);
+export function check(given: Options): Result {
+  const rev = mergeBase(given.base, given.cwd);
+  let options = given;
+  let project = loadProject(given.cwd, rev, given.loadLimits);
+  // Over the read limit, a change all in one package is checked from that package, as
+  // `working-directory` would: often within the limits when the whole repository is not.
+  let scope: { dir: string; whole: string } | null = null;
+  if (project.tooLarge) {
+    const dir = packageScope(given.cwd, rev);
+    const inner = dir ? loadProject(join(given.cwd, dir), rev, given.loadLimits) : null;
+    if (dir && inner && !inner.tooLarge) {
+      scope = { dir, whole: project.tooLarge };
+      options = { ...given, cwd: join(given.cwd, dir) };
+      project = inner;
+    }
+  }
   const others = project.safetyOnly;
   const meta: Meta = {
     changed: Object.keys(project.changes).length + others.filter((f) => !f.deleted).length,
     deleted: project.deleted.length + others.filter((f) => f.deleted).length,
     notChecked: project.notChecked,
     safetyOnly: others.map((f) => f.path),
+    ...(scope ? { scope: scope.dir, overLimit: scope.whole } : {}),
+    files: changeList(options.cwd, rev),
   };
   if (project.tooLarge) {
     const text = `Aperture Agent Check: not checked. ${project.tooLarge}`;
@@ -468,10 +473,13 @@ export function check(options: Options): Result {
   const installEdits = installProblem
     ? Install.changedInputs(rev, testDir ? [options.cwd, testDir] : [options.cwd])
     : [];
+  // The project's own TypeScript decides the compiler: 6.0 for a project on 6 or 7, else 5.9.
+  const tsMajor = projectTypeScriptMajor(options.cwd, { ...project.before, ...project.changes });
+  const compiler = compilerFor(tsMajor);
   const rows = shownRows(
     staticChangeChecks({
-      tsc: ts,
-      readLib: libReader(),
+      tsc: compiler.ts,
+      readLib: compiler.readLib,
       cache: new Map(),
       before: project.before,
       changes: project.changes,
@@ -491,7 +499,12 @@ export function check(options: Options): Result {
   ).map((row) =>
     installProblem && row.id === "tests"
       ? Install.testsRow(row, installProblem, installEdits)
-      : row,
+      : row.id === "types" && compiler !== bundledCompiler() && row.status !== "skip"
+        ? {
+            ...row,
+            detail: `${row.detail} Checked with TypeScript ${compiler.version}, as this project is on TypeScript ${tsMajor}.`,
+          }
+        : row,
   );
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
   const maintainer = maintainerRow({
@@ -549,10 +562,12 @@ export async function checkWithRegistry(options: Options): Promise<Result> {
   const result = check(options);
   if (options.checkRegistry === false || result.rows.length === 0) return result;
   const rev = mergeBase(options.base, options.cwd);
-  const project = loadProject(options.cwd, rev);
+  // From the package the check ran from, when the repository was over the read limit.
+  const cwd = result.meta.scope ? join(options.cwd, result.meta.scope) : options.cwd;
+  const project = loadProject(cwd, rev, options.loadLimits);
   const { files, edits } = safetyInputs(project);
   const added = addedDependencies(files, edits);
-  const npmrc = readNpmrc(options.cwd, files);
+  const npmrc = readNpmrc(cwd, files);
   const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
   if (toCheck.length === 0) return result;
   const lookups = await lookupPackages(toCheck, { fetch: options.registryFetch });
@@ -610,16 +625,18 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   console.log(result.text);
   if (env.GITHUB_ACTIONS) {
     // GitHub names files from the repository root; a project in a subfolder reports from there.
-    const prefix = repoPrefix(options.cwd);
+    const prefix = `${repoPrefix(options.cwd)}${result.meta.scope ? `${result.meta.scope}/` : ""}`;
     const annotations = annotationsFor(result.rows).map((a) => ({
       ...a,
       file: `${prefix}${a.file}`,
     }));
     for (const line of workflowCommands(annotations)) console.log(line);
   }
-  const pull = env.GITHUB_ACTIONS
+  const found = env.GITHUB_ACTIONS
     ? pullFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY)
     : null;
+  // GitHub's own address, so links to a file's change work on GitHub Enterprise too.
+  const pull = found && env.GITHUB_SERVER_URL ? { ...found, server: env.GITHUB_SERVER_URL } : found;
   if (env.GITHUB_STEP_SUMMARY) {
     const summary =
       result.rows.length > 0

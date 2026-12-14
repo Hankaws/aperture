@@ -131,7 +131,7 @@ function CheckRow({ check, onOpenFile }: { check: CiCheck; onOpenFile: () => voi
           {check.annotations.slice(0, 6).map((note, i) => {
             const here = files[note.path] !== undefined;
             return (
-              <li key={i} className="font-mono text-[11px] text-danger">
+              <li key={i} className="font-mono text-xs text-danger">
                 {here ? (
                   <button
                     type="button"
@@ -161,8 +161,8 @@ function CheckRow({ check, onOpenFile }: { check: CiCheck; onOpenFile: () => voi
       )}
       {check.state === "failure" && check.log && (
         <details className="mt-1.5">
-          <summary className="cursor-pointer text-[11px] text-subtle">End of the log</summary>
-          <pre className="aperture-scroll mt-1 max-h-48 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted">
+          <summary className="cursor-pointer text-xs text-subtle">End of the log</summary>
+          <pre className="aperture-scroll mt-1 max-h-48 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted">
             {check.log}
           </pre>
         </details>
@@ -300,7 +300,7 @@ function PrChecks() {
             ref={modal.ref}
             {...modal.dialogProps}
             aria-labelledby="pr-checks-title"
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-elevated p-4 outline-none"
           >
             <div className="flex items-center gap-2">
               <h2 id="pr-checks-title" className="min-w-0 flex-1 truncate text-base font-medium">

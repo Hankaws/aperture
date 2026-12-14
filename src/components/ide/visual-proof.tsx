@@ -101,18 +101,18 @@ function Picture({
 }) {
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-1 text-[11px] text-subtle">{title}</figcaption>
+      <figcaption className="mb-1 text-xs text-subtle">{title}</figcaption>
       <div className="aperture-scroll max-h-64 overflow-y-auto rounded-md border border-border bg-bg">
         {shot === "none" ? (
-          <p className="px-2 py-6 text-center text-[11px] text-subtle">
+          <p className="px-2 py-6 text-center text-xs text-subtle">
             A new page: nothing before it.
           </p>
         ) : !shot ? (
-          <p className="px-2 py-6 text-center text-[11px] text-subtle shimmer-text">
+          <p className="px-2 py-6 text-center text-xs text-subtle shimmer-text">
             Drawing the page…
           </p>
         ) : !shot.url ? (
-          <p className="px-2 py-6 text-center text-[11px] text-subtle">
+          <p className="px-2 py-6 text-center text-xs text-subtle">
             This browser would not draw a picture of it.
           </p>
         ) : (
@@ -207,7 +207,7 @@ export function VisualProof({
     >
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[12px] font-medium text-fg">How the page looks</p>
-        <p className="min-w-0 flex-1 text-[11px] text-muted sm:truncate" data-visual-line>
+        <p className="min-w-0 flex-1 text-xs text-muted sm:truncate" data-visual-line>
           {line}
         </p>
         <div role="group" aria-label="Width" className="flex rounded-md border border-border p-0.5">
@@ -218,7 +218,7 @@ export function VisualProof({
               aria-pressed={view === v}
               onClick={() => setView(v)}
               className={cn(
-                "h-6 rounded px-2 text-[11px]",
+                "h-6 rounded px-2 text-xs",
                 view === v ? "bg-elevated text-fg" : "text-muted hover:text-fg",
               )}
             >
@@ -228,7 +228,7 @@ export function VisualProof({
         </div>
       </div>
       {sideways > 0 && (
-        <p className="mt-1 text-[11px] text-warn" data-visual-sideways>
+        <p className="mt-1 text-xs text-warn" data-visual-sideways>
           After this change the page scrolls sideways by {sideways}px at{" "}
           {VIEWS[view].label.toLowerCase()} width; before it did not.
         </p>

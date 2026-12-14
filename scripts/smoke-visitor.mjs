@@ -45,6 +45,9 @@ const benchCases = JSON.parse(
   readFileSync(new URL("../src/lib/bench/results.json", import.meta.url), "utf8"),
 ).cases.length;
 
+const appVersion = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
 const given = process.argv[2]?.replace(/\/$/, "");
 const base = given ?? `http://127.0.0.1:${OWN_PORT}`;
 const failures = [];
@@ -228,6 +231,21 @@ const browser = await chromium.launch(
 const marker = `// smoke ${stamp}: saved to the account`;
 
 try {
+  // 0. The deployment says it is whole: its database reachable, every migration it ships run
+  // there, and this version. Against the live site after a release, this is the release landing.
+  const health = await fetch(`${base}/api/health`).then(
+    async (r) => ({ status: r.status, body: await r.json().catch(() => null) }),
+    () => ({ status: 0, body: null }),
+  );
+  check(
+    health.status === 200 && health.body?.ok === true && health.body.migrations?.pending?.length === 0,
+    `/api/health is ok${health.body?.problems?.length ? `: ${health.body.problems.join(" ")}` : health.status === 200 ? "" : ` (answered ${health.status})`}`,
+  );
+  check(
+    health.body?.version === appVersion,
+    `/api/health says version ${appVersion}${health.body?.version && health.body.version !== appVersion ? `, not ${health.body.version}` : ""}`,
+  );
+
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [
     ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],

@@ -29,6 +29,8 @@ import {
   publicRows,
 } from "./public-check";
 import { parseDiff } from "./pull-diff";
+import { changeMap, type MappedFolder } from "./change-map";
+import { pullFileLink } from "./diff-link";
 import { pullPageFacts, type PullLink } from "./pull-link";
 import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
 import {
@@ -74,8 +76,17 @@ export type PublicCheckResult =
       /** How the pull request's own CI went, and that Aperture did not run it. */
       ci: string;
       checkedAt: string;
+      /** Its files by folder, each marked by the checks that named it (`changeMap`). */
+      map?: MappedFolder[];
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /** GitHub's hourly limit stopped the read (`limitedResult` words it). */
+      limited?: true;
+      /** Connecting a GitHub account would give the check its own limit. */
+      connect?: true;
+    };
 
 /** The caller's address, for a signed-out visitor's rate limit. Vercel sets the first `x-forwarded-for` entry. */
 export function callerAddress(): string {
@@ -268,9 +279,9 @@ export async function readAndCheck(
         ? `GitHub shows no public pull request #${asked.number} in ${asked.owner}/${asked.repo}. Private repositories cannot be checked here: add Agent Check to them instead.`
         : diffGot.error === "large"
           ? "This pull request's diff is too big to read here. Agent Check reads any size in the repository's own CI."
-          : diffGot.error === "limited"
-            ? "GitHub is not serving this pull request's diff right now and its hourly limit for reads without a token is used up. Try again later."
-            : "Could not read that pull request from GitHub. Try again in a moment.";
+          : "Could not read that pull request from GitHub. Try again in a moment.";
+    // Whose limit it was is the caller's to say (`limitedResult`): it knows which token it gave.
+    if (diffGot.error === "limited") return { ok: false, error, limited: true };
     return { ok: false, error };
   }
   const link: PullLink = facts
@@ -391,6 +402,18 @@ export async function readAndCheck(
     notes,
     ci: ci.line,
     checkedAt: new Date(now).toISOString(),
+    // Each file opens its change on the pull request's Files tab.
+    map: changeMap(diff.slice(0, PUBLIC_LIMITS.changedFiles), rows).map((folder) => ({
+      ...folder,
+      files: folder.files.map((file) => ({
+        ...file,
+        link: pullFileLink(
+          { repo: `${link.owner}/${link.repo}`, number: link.number },
+          file.path,
+          file.line,
+        ),
+      })),
+    })),
   };
   if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
   kept.set(key, { at: now, result });

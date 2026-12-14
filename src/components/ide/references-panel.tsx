@@ -23,10 +23,10 @@ function RefRow({ name, reference }: { name: string; reference: Reference }) {
         }}
         className="flex w-full min-w-0 items-baseline gap-2 rounded py-0.5 pr-1 pl-3 text-left hover:bg-elevated"
       >
-        <span className="w-7 shrink-0 text-right font-mono text-[10px] text-subtle">
+        <span className="w-7 shrink-0 text-right font-mono text-xs text-subtle">
           {reference.line}
         </span>
-        <span className="min-w-0 truncate font-mono text-[11px] text-muted">
+        <span className="min-w-0 truncate font-mono text-xs text-muted">
           {at < 0 ? (
             reference.text
           ) : (
@@ -37,7 +37,7 @@ function RefRow({ name, reference }: { name: string; reference: Reference }) {
             </>
           )}
         </span>
-        {reference.definition && <span className="shrink-0 text-[10px] text-subtle">declared</span>}
+        {reference.definition && <span className="shrink-0 text-xs text-subtle">declared</span>}
       </button>
     </li>
   );
@@ -65,7 +65,7 @@ export function ReferencesPanel() {
           <p className="truncate text-[12px] text-fg">
             References · <span className="font-mono">{found?.name ?? ""}</span>
           </p>
-          <p className="text-[11px] text-subtle" aria-live="polite">
+          <p className="text-xs text-subtle" aria-live="polite">
             {count === 1 ? "1 place" : `${count} places`} in{" "}
             {byFile.length === 1 ? "1 file" : `${byFile.length} files`}. Shift+F12 on a name again
             to refresh.
@@ -88,10 +88,10 @@ export function ReferencesPanel() {
             <li key={path} className="mb-1">
               <p className="flex items-baseline gap-1 px-1 py-0.5">
                 <span className="truncate text-[12px] text-fg">{path.slice(slash + 1)}</span>
-                <span className="min-w-0 truncate text-[11px] text-subtle">
+                <span className="min-w-0 truncate text-xs text-subtle">
                   {path.slice(0, Math.max(0, slash))}
                 </span>
-                <span className="ml-auto shrink-0 rounded-full bg-elevated px-1.5 text-[10px] text-subtle">
+                <span className="ml-auto shrink-0 rounded-full bg-elevated px-1.5 text-xs text-subtle">
                   {refs.length}
                 </span>
               </p>

@@ -158,7 +158,8 @@ export function scorecard(pulls: PullSummary[], now: number, days = 90): Scoreca
 /** "2 of 40 (5%)", or "none of 40". */
 export function share(count: number, of: number): string {
   if (of === 0) return "none";
-  if (count === 0) return `none of ${of}`;
+  const total = of.toLocaleString("en-US");
+  if (count === 0) return `none of ${total}`;
   const pct = (count / of) * 100;
-  return `${count} of ${of} (${pct < 0.1 ? pct.toFixed(2) : pct < 1 ? pct.toFixed(1) : Math.round(pct)}%)`;
+  return `${count.toLocaleString("en-US")} of ${total} (${pct < 0.1 ? pct.toFixed(2) : pct < 1 ? pct.toFixed(1) : Math.round(pct)}%)`;
 }

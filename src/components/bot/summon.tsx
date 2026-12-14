@@ -167,6 +167,7 @@ export function SummonBot() {
             composer={composer}
             onNavigate={close}
             onSaved={noteLocalChat}
+            onNewChat={() => useSummon.getState().newChat()}
             summoned
             actions={
               <>
@@ -290,7 +291,7 @@ function ChatMenu({ current, onPick }: { current: string; onPick: () => void }) 
       </button>
     </li>
   );
-  const label = "px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase";
+  const label = "px-2.5 pt-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase";
   return (
     <div
       role="menu"
@@ -379,7 +380,7 @@ export function SummonButton({ className }: { className?: string }) {
         </span>
       )}
       <span className="hidden max-w-28 truncate lg:inline">Ask {name}</span>{" "}
-      <kbd className="hidden font-mono text-[10px] text-subtle lg:inline">{key}</kbd>
+      <kbd className="hidden font-mono text-xs text-subtle lg:inline">{key}</kbd>
     </button>
   );
 }

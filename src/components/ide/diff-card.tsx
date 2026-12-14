@@ -74,12 +74,12 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
           <FileDiff className="size-3.5 shrink-0 text-accent" />
           <span className="truncate font-mono text-[12px] text-fg">{edit.path}</span>
           {edit.deleted ? (
-            <span className="shrink-0 text-[10px] text-subtle">removed</span>
+            <span className="shrink-0 text-xs text-subtle">removed</span>
           ) : (
-            created && <span className="shrink-0 text-[10px] text-subtle">new file</span>
+            created && <span className="shrink-0 text-xs text-subtle">new file</span>
           )}
           {notes.length > 0 && (
-            <span className="flex items-center gap-1 text-[10px] text-accent">
+            <span className="flex items-center gap-1 text-xs text-accent">
               <MessageSquare className="size-3" />
               {notes.length}
             </span>
@@ -102,7 +102,7 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
             </Button>
           </div>
         ) : (
-          <span className={cn("text-[11px]", edit.status === "applied" ? "text-ok" : "text-subtle")}>
+          <span className={cn("text-xs", edit.status === "applied" ? "text-ok" : "text-subtle")}>
             {edit.status}
           </span>
         )}
@@ -111,9 +111,9 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
         <p className="border-b border-border px-3 py-1.5 text-[12px] text-muted">{edit.description}</p>
       )}
       {pending && (
-        <p className="border-b border-border px-3 py-1 text-[11px] text-subtle">Click a line to note it for Composer.</p>
+        <p className="border-b border-border px-3 py-1 text-xs text-subtle">Click a line to note it for Composer.</p>
       )}
-      <pre className="aperture-scroll max-h-56 overflow-auto font-mono text-[11px] leading-5">
+      <pre className="aperture-scroll max-h-56 overflow-auto font-mono text-xs leading-5">
         {shown.map((line, i) => {
           const lineNotes = notes.filter((n) => n.type === line.type && n.excerpt === line.text.slice(0, 80));
           return (
@@ -145,7 +145,7 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
                   <MessageSquare className="mt-0.5 size-3 shrink-0 text-accent" />
                   <span className="min-w-0 flex-1 font-sans">{note.text}</span>
                   {typeof note.confidence === "number" && (
-                    <span className="shrink-0 font-mono text-[10px] text-subtle" title="How sure the review was">
+                    <span className="shrink-0 font-mono text-xs text-subtle" title="How sure the review was">
                       {Math.round(note.confidence * 100)}
                     </span>
                   )}

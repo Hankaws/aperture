@@ -160,6 +160,7 @@ export function CatchDemo() {
     <div
       className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)]"
       data-catch-demo
+      data-a11y-illustration
       data-act={act}
     >
       <div className="flex h-10 items-center gap-2 border-b border-border px-3">
@@ -256,7 +257,7 @@ export function CatchDemo() {
               <span
                 className={cn(
                   "mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors duration-300",
-                  pressed ? "border-accent/60 bg-accent/10 text-fg" : "border-border text-muted",
+                  pressed ? "border-fg/30 bg-elevated text-fg" : "border-border text-muted",
                 )}
               >
                 <Sparkles className="size-3.5 text-accent" /> Make it a check

@@ -40,10 +40,10 @@ export function MentionPopover({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-[13px] text-fg">{item.path}</span>
                 {item.description && (
-                  <span className="block truncate text-[11px] leading-snug text-subtle">{item.description}</span>
+                  <span className="block truncate text-xs leading-snug text-subtle">{item.description}</span>
                 )}
               </span>
-              <span className="mt-0.5 shrink-0 text-[10px] tracking-wide text-subtle uppercase">
+              <span className="mt-0.5 shrink-0 text-xs tracking-wide text-subtle uppercase">
                 {item.kind === "source" ? "ctx" : item.kind}
               </span>
             </button>

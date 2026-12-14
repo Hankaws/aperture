@@ -14,8 +14,6 @@
  * an action behind a release under six hours old only warns.
  */
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { rolldown } from "rolldown";
 import { parseChangelog, parseHeading } from "../src/lib/changelog.ts";
 import {
   judgeAction,
@@ -27,22 +25,7 @@ import {
   type ActionFacts,
   type Finding,
 } from "../src/lib/release-verify.ts";
-
-const APERTURE = "Hankaws/aperture";
-const ACTIONS = [
-  {
-    name: "Aperture Agent Check",
-    repo: "Hankaws/aperture-agent-check",
-    entries: ["packages/agent-check/src/cli.ts"],
-  },
-  {
-    name: "Aperture Bot",
-    repo: "Hankaws/aperture-bot",
-    entries: ["packages/aperture-bot/src/cli.ts", "packages/aperture-bot/src/action-entry.ts"],
-  },
-];
-
-const root = fileURLToPath(new URL("..", import.meta.url));
+import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 
 async function gh<T>(path: string): Promise<T | null> {
   const headers: Record<string, string> = {
@@ -65,23 +48,6 @@ async function tagCommit(repo: string, tag: string): Promise<string | null> {
   if (ref.object.type !== "tag") return ref.object.sha;
   const obj = await gh<{ object: { sha: string } }>(`repos/${repo}/git/tags/${ref.object.sha}`);
   return obj?.object.sha ?? null;
-}
-
-/** The Aperture files a bundle is made of, relative to the repository. */
-async function bundleInputs(entries: string[]): Promise<Set<string>> {
-  const bundle = await rolldown({
-    input: entries.map((e) => `${root}${e}`),
-    platform: "node",
-    logLevel: "silent",
-  });
-  const out = await bundle.generate({ format: "cjs" });
-  await bundle.close();
-  const ids = out.output.flatMap((c) => (c.type === "chunk" ? c.moduleIds : []));
-  return new Set(
-    ids
-      .filter((id) => id.startsWith(root) && !id.includes("/node_modules/"))
-      .map((id) => id.slice(root.length)),
-  );
 }
 
 async function appFindings(): Promise<{

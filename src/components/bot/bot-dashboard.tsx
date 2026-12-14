@@ -89,7 +89,7 @@ export function BotDashboard({
                   <span className="flex items-center gap-2">
                     <span className="truncate text-sm font-medium">{bot.name}</span>
                     {needs > 0 && (
-                      <span className="shrink-0 rounded-full bg-warn/15 px-1.5 text-[11px] font-medium text-warn">
+                      <span className="shrink-0 rounded-full bg-warn/15 px-1.5 text-xs font-medium text-warn">
                         {needs} for you
                       </span>
                     )}
@@ -100,7 +100,7 @@ export function BotDashboard({
                       {!loaded ? "Reading its work…" : (status?.line ?? "Idle")}
                     </span>
                   </span>
-                  <span className="block truncate text-[11px] text-subtle">{bot.repo}</span>
+                  <span className="block truncate text-xs text-subtle">{bot.repo}</span>
                 </span>
               </button>
             </li>
@@ -159,7 +159,7 @@ function Card({ card }: { card: BoardCard }) {
           />
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted">{card.line}</span>
-        <span className="block truncate text-[11px] text-subtle">
+        <span className="block truncate text-xs text-subtle">
           {card.repo.split("/")[1]} #{card.number}
         </span>
       </a>

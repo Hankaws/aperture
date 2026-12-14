@@ -97,7 +97,8 @@ export function BotBubbles() {
   }, [user]);
 
   // The Bot page links to the Chat page at the top of the roster: Aperture Bot's bubble steps aside there.
-  const onBotPage = path === "/bot";
+  // The test page of a team bot's chat (`routes/test/team-chat.tsx`) is the Bot page's chat, alone.
+  const onBotPage = path === "/bot" || path === "/test/team-chat";
   // The chat page is the person's own bot, whole: its bubble steps aside there too.
   const onChatPage = path === "/chat";
 
@@ -363,14 +364,14 @@ function Bubble({
         {unread ? (
           <span
             aria-hidden
-            className="bubble-pop absolute -top-0.5 -left-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-semibold text-white ring-2 ring-bg"
+            className="bubble-pop absolute -top-0.5 -left-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-xs font-semibold text-white ring-2 ring-bg"
           >
             {unread > 9 ? "9+" : unread}
           </span>
         ) : badge ? (
           <span
             aria-hidden
-            className="absolute -top-0.5 -left-0.5 grid size-5 place-items-center rounded-full bg-accent text-[11px] font-semibold text-bg ring-2 ring-bg"
+            className="absolute -top-0.5 -left-0.5 grid size-5 place-items-center rounded-full bg-accent text-xs font-semibold text-bg ring-2 ring-bg"
           >
             {badge}
           </span>
@@ -409,7 +410,7 @@ function BubbleBot({
       <MascotAvatar mascot={bot.mascot} size={30} label="" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{bot.name}</span>
-        <span className="block truncate font-mono text-[11px] text-subtle">{bot.repo}</span>
+        <span className="block truncate font-mono text-xs text-subtle">{bot.repo}</span>
       </span>
     </>
   );

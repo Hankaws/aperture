@@ -15,7 +15,7 @@ export function Breadcrumbs() {
 
   return (
     <nav aria-label="Breadcrumb" // On a phone with a change under check, the row gives its height to the code: the tab already names the file.
-      className="flex h-6 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-bg px-2.5 text-[11px] pointer-coarse:h-11 max-md:group-has-[[data-review-strip]]/code:hidden">
+      className="flex h-6 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-bg px-2.5 text-xs pointer-coarse:h-11 max-md:group-has-[[data-review-strip]]/code:hidden">
       {parts.map((part, i) => {
         const acc = parts.slice(0, i + 1).join("/");
         const last = i === parts.length - 1;

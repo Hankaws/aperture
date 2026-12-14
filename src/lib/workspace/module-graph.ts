@@ -12,6 +12,8 @@
  */
 import { jsParserFor } from "../parser/lezer.ts";
 import { isScriptPath, stripJsonc } from "./syntax-check.ts";
+import { pnpmReach, yarnReach, type Reach } from "./lockfiles.ts";
+import { builtOutput, gitignoredImport } from "./made-files.ts";
 
 const MAX_PARSE_CHARS = 400_000;
 
@@ -267,13 +269,15 @@ export function joinPath(base: string, rel: string): string {
 }
 
 type TsResolve = {
-  /** `paths` in their common single-wildcard form, as [prefix, folder prefix in the project]. */
+  /** `paths` in their common single-wildcard form, as [prefix, folder prefix in the project], longest prefix first. */
   aliases: Array<[string, string]>;
+  /** `paths` with no wildcard, as [the exact import, its target in the project]: `@core/shared/gql`. */
+  exact: Array<[string, string]>;
   /** The folder bare specifiers are looked for in first (`baseUrl`), or null when none is set. */
   baseDir: string | null;
 };
 
-const NO_RESOLVE: TsResolve = { aliases: [], baseDir: null };
+const NO_RESOLVE: TsResolve = { aliases: [], exact: [], baseDir: null };
 const tsconfigMemo = new Map<string, { text: string; value: TsResolve }>();
 
 /** The `tsconfig.json` nearest `fromPath`, walking up to the project's root: the one TypeScript uses for it. */
@@ -285,33 +289,82 @@ function nearestTsconfig(files: Record<string, string>, fromPath: string): strin
   }
 }
 
-function readTsconfig(path: string, raw: string): TsResolve {
-  let parsed: { compilerOptions?: { paths?: Record<string, string[]>; baseUrl?: string } };
+type TsconfigJson = {
+  extends?: string | string[];
+  compilerOptions?: { paths?: Record<string, string[]>; baseUrl?: string };
+};
+
+function parseTsconfig(raw: string): TsconfigJson | null {
   try {
     // tsconfig carries comments far more often than not; a strict parse here
     // silently drops every alias and turns `@/lib/x` into a phantom package.
-    parsed = JSON.parse(stripJsonc(raw)) as typeof parsed;
+    return JSON.parse(stripJsonc(raw)) as TsconfigJson;
   } catch {
-    return NO_RESOLVE;
+    return null;
   }
-  const options = parsed.compilerOptions ?? {};
-  const here = dirOf(path);
-  // `paths` are relative to `baseUrl` when it is set, else to the tsconfig's own folder.
-  const base = typeof options.baseUrl === "string" ? joinPath(here, options.baseUrl) : here;
+}
+
+/**
+ * The tsconfig at `path` and those it `extends` in the project, nearest first: an Nx app's
+ * `tsconfig.json` extends `../../tsconfig.base.json`, where its `paths` are. A shared config
+ * from a package (`@tsconfig/node20`) is not in the project and is skipped.
+ */
+function tsconfigChain(files: Record<string, string>, path: string): Array<{ path: string; json: TsconfigJson }> {
+  const chain: Array<{ path: string; json: TsconfigJson }> = [];
+  const visit = (at: string, depth: number) => {
+    if (depth > 5 || chain.some((entry) => entry.path === at)) return;
+    const raw = files[at];
+    const json = raw === undefined ? null : parseTsconfig(raw);
+    if (!json) return;
+    chain.push({ path: at, json });
+    const parents = typeof json.extends === "string" ? [json.extends] : Array.isArray(json.extends) ? json.extends : [];
+    // Later entries of an `extends` list win over earlier ones, so they are nearer.
+    for (const parent of [...parents].reverse()) {
+      if (typeof parent !== "string" || !parent.startsWith(".")) continue;
+      const target = joinPath(dirOf(at), parent);
+      visit(target.endsWith(".json") ? target : `${target}.json`, depth + 1);
+    }
+  };
+  visit(path, 0);
+  return chain;
+}
+
+function readTsconfig(files: Record<string, string>, path: string): TsResolve {
+  const chain = tsconfigChain(files, path);
+  if (chain.length === 0) return NO_RESOLVE;
+  // As TypeScript reads them: `paths` from the nearest config that sets them, `baseUrl` likewise.
+  const withPaths = chain.find((entry) => entry.json.compilerOptions?.paths !== undefined);
+  const withBase = chain.find((entry) => typeof entry.json.compilerOptions?.baseUrl === "string");
+  const baseDir = withBase ? joinPath(dirOf(withBase.path), withBase.json.compilerOptions!.baseUrl!) : null;
+  // `paths` are relative to `baseUrl` when it is set, else to the tsconfig that sets them.
+  const base = baseDir ?? (withPaths ? dirOf(withPaths.path) : "");
   const aliases: Array<[string, string]> = [];
-  for (const [pattern, targets] of Object.entries(options.paths ?? {})) {
+  const exact: Array<[string, string]> = [];
+  for (const [pattern, targets] of Object.entries(withPaths?.json.compilerOptions?.paths ?? {})) {
     const target = targets?.[0];
-    if (!pattern.endsWith("/*") || !(target === "*" || target?.endsWith("/*"))) continue;
+    if (typeof target !== "string") continue;
+    if (!pattern.includes("*") && !target.includes("*")) {
+      exact.push([pattern, joinPath(base, target)]);
+      continue;
+    }
+    if (!pattern.endsWith("/*") || !(target === "*" || target.endsWith("/*"))) continue;
     const folder = joinPath(base, target.slice(0, -1));
     aliases.push([pattern.slice(0, -1), folder ? `${folder}/` : ""]);
   }
-  return { aliases, baseDir: typeof options.baseUrl === "string" ? base : null };
+  // The longest prefix wins, as in TypeScript: `@core/shared/ui/` before `@core/`.
+  aliases.sort((a, b) => b[0].length - a[0].length);
+  return { aliases, exact, baseDir };
 }
 
 /** How the tsconfig nearest `fromPath` resolves non-relative imports. */
 function tsResolveFor(files: Record<string, string>, fromPath: string): TsResolve {
   const path = nearestTsconfig(files, fromPath);
-  return path ? memoByText(tsconfigMemo, path, files[path]!, () => readTsconfig(path, files[path]!)) : NO_RESOLVE;
+  if (!path) return NO_RESOLVE;
+  // Read again when it or a config it extends changed.
+  const text = tsconfigChain(files, path)
+    .map((entry) => files[entry.path])
+    .join("\0");
+  return memoByText(tsconfigMemo, path, text, () => readTsconfig(files, path));
 }
 
 /**
@@ -360,6 +413,8 @@ export function importCandidates(
     if (escapesRoot(dirOf(fromPath), spec)) return null;
     return candidatePaths(joinPath(dirOf(fromPath), spec));
   }
+  const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
+  if (exact) return candidatePaths(exact[1]);
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (spec.startsWith(prefix)) return candidatePaths(`${target}${spec.slice(prefix.length)}`);
   }
@@ -380,19 +435,11 @@ function isBare(spec: string): boolean {
   );
 }
 
-/**
- * A path in a build's output folder (`dist/`, `build/`, `out/`) or a code
- * generator's (`__generated__/client/` from Prisma): made by a build step and
- * usually not committed, so its absence proves nothing.
- */
-function builtOutput(path: string): boolean {
-  return /(^|\/)(dist|build|out|__generated__|generated)\//.test(path);
-}
-
 export type Resolution =
   | { kind: "file"; path: string }
   | { kind: "external"; pkg: string }
-  | { kind: "missing" }
+  /** Not there: `path` is the project path it was looked for at, as a relative import or an alias names it. */
+  | { kind: "missing"; path: string }
   | { kind: "unknown" };
 
 export function resolveSpecifier(
@@ -409,13 +456,18 @@ export function resolveSpecifier(
     if (escapesRoot(dirOf(fromPath), spec)) return { kind: "unknown" };
     const target = joinPath(dirOf(fromPath), spec);
     const hit = resolveInWorkspace(target, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing" };
+    return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing", path: target };
+  }
+  const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
+  if (exact) {
+    const hit = resolveInWorkspace(exact[1], files);
+    return hit ? { kind: "file", path: hit } : builtOutput(exact[1]) ? { kind: "unknown" } : { kind: "missing", path: exact[1] };
   }
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (!spec.startsWith(prefix)) continue;
     const where = `${target}${spec.slice(prefix.length)}`;
     const hit = resolveInWorkspace(where, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(where) ? { kind: "unknown" } : { kind: "missing" };
+    return hit ? { kind: "file", path: hit } : builtOutput(where) ? { kind: "unknown" } : { kind: "missing", path: where };
   }
   // `baseUrl`: `lib/x` or `const/abis/A.json` is a project file before it is a package.
   const based = isBare(spec) ? underBaseUrl(fromPath, spec, files) : null;
@@ -479,6 +531,96 @@ export function packageDeclared(pkg: string, files: Record<string, string>): boo
   return names ? isDeclared(pkg, names) : null;
 }
 
+type NpmLock = {
+  packages?: Record<
+    string,
+    {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    }
+  >;
+};
+const lockMemo = new Map<string, NpmLock | null>();
+
+function readLock(text: string): NpmLock | null {
+  if (!lockMemo.has(text)) {
+    if (lockMemo.size > 4) lockMemo.clear();
+    let lock: NpmLock | null = null;
+    try {
+      const parsed = JSON.parse(text) as NpmLock;
+      lock = parsed && typeof parsed.packages === "object" ? parsed : null;
+    } catch {
+      // An unreadable lockfile says nothing.
+    }
+    lockMemo.set(text, lock);
+  }
+  return lockMemo.get(text) ?? null;
+}
+
+/**
+ * The declared package that installs `pkg` for `fromPath`, and whether the import finds it, by the
+ * lockfile nearest above it. npm (`package-lock.json` or `npm-shrinkwrap.json`, lockfile version 2
+ * or 3): `pkg` is installed where the import looks, and a package the project declares depends on
+ * it. Expo 51 to 54 depend on `@expo/vector-icons`, so an app on them that imports it without
+ * declaring it runs, until a release drops it (Expo 58 did). pnpm and Yarn: see `lockfiles.ts`;
+ * by default they keep it to its dependents, so the import fails. The import is red either way;
+ * this only says why. Null when no lockfile shows that.
+ */
+function installedThrough(
+  pkg: string,
+  fromPath: string,
+  files: Record<string, string>,
+  declared: Set<string>,
+): Reach | null {
+  let dir = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/")) : "";
+  for (;;) {
+    const at = (name: string) => files[dir ? `${dir}/${name}` : name];
+    const text = at("package-lock.json") ?? at("npm-shrinkwrap.json");
+    if (text !== undefined) {
+      const through = npmThrough(text, pkg, fromPath, dir, declared);
+      return through ? { kind: "runs", through, manager: "npm" } : null;
+    }
+    const pnpm = at("pnpm-lock.yaml");
+    if (pnpm !== undefined) return pnpm ? pnpmReach(pnpm, pkg, declared, at(".npmrc") ?? "", at("pnpm-workspace.yaml") ?? "") : null;
+    const yarn = at("yarn.lock");
+    if (yarn !== undefined) return yarn ? yarnReach(yarn, pkg, declared, at(".yarnrc.yml") ?? "") : null;
+    if (!dir) return null;
+    dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+  }
+}
+
+/** The declared package that installs `pkg` where `fromPath` imports it from, by an npm lockfile in `dir`. */
+function npmThrough(text: string, pkg: string, fromPath: string, dir: string, declared: Set<string>): string | null {
+  const entries = readLock(text)?.packages;
+  if (!entries) return null;
+  // Where the import looks: node_modules in the file's folder and each one above, up to the lockfile's.
+  const rel = fromPath.slice(dir ? dir.length + 1 : 0);
+  const folders = [""];
+  for (const part of rel.split("/").slice(0, -1)) {
+    const last = folders.at(-1)!;
+    folders.push(last ? `${last}/${part}` : part);
+  }
+  const where = (name: string) => folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
+  if (!where(pkg).some((key) => entries[key] !== undefined)) return null;
+  for (const name of declared) {
+    for (const key of where(name)) {
+      const entry = entries[key];
+      if (entry?.dependencies?.[pkg] ?? entry?.optionalDependencies?.[pkg] ?? entry?.peerDependencies?.[pkg]) return name;
+    }
+  }
+  return null;
+}
+
+/** What an undeclared import's finding adds about why it runs, or why it does not. */
+function reachNote(reach: Reach | null): string {
+  if (!reach) return "";
+  if (reach.kind === "runs") return `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
+  return reach.manager === "pnpm"
+    ? `. "${reach.through}" depends on it, but pnpm installs it only for "${reach.through}", so this import cannot find it: add it to package.json`
+    : `. "${reach.through}" depends on it, but Yarn lets only "${reach.through}" reach it, so this import cannot find it: add it to package.json`;
+}
+
 /** A package counts as declared through its types too: `vscode` comes with `@types/vscode`, `@a/b` with `@types/a__b`. */
 function isDeclared(pkg: string, names: Set<string>): boolean {
   if (names.has(pkg)) return true;
@@ -507,12 +649,21 @@ export function importIssues(
     if (ref.guarded) continue;
     const resolved = resolveSpecifier(path, ref.spec, files);
     if (resolved.kind === "missing") {
-      issues.push(`${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which does not exist in the project`);
+      // A relative import, or an alias to a project path (`#/i18n/declaration` for `src/*`).
+      const entry = gitignoredImport(resolved.path, files);
+      issues.push(
+        entry
+          ? `${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which is not in the repository: .gitignore leaves out "${entry}", so something must make it first (a build or a setup step)`
+          : `${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which does not exist in the project`,
+      );
       continue;
     }
     if (resolved.kind === "external") {
       if (packages && !isDeclared(resolved.pkg, packages)) {
-        issues.push(`${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json`);
+        issues.push(
+          `${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json` +
+            reachNote(installedThrough(resolved.pkg, path, files, packages)),
+        );
       }
       continue;
     }

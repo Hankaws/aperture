@@ -72,7 +72,7 @@ test("relative specifiers resolve through extensions and index files", () => {
     kind: "file",
     path: "src/c.json",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), { kind: "missing", path: "src/nope" });
 });
 
 test("tsconfig path aliases resolve into the workspace", () => {
@@ -85,7 +85,7 @@ test("tsconfig path aliases resolve into the workspace", () => {
     kind: "file",
     path: "src/lib/t.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), { kind: "missing", path: "src/lib/gone" });
 });
 
 test("builtins and bare packages are classified, not resolved", () => {
@@ -419,7 +419,7 @@ test("a package checked on its own: packages declared above it and imports that 
   assert.deepEqual(importIssues("src/x.ts", files, ["vitest"]), []);
   assert.deepEqual(resolveSpecifier("src/x.ts", "../../locations", files), { kind: "unknown" });
   // Climbing inside the project is still resolved.
-  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), { kind: "missing", path: "locations" });
 });
 
 test("an export list with inline type names still lists every name", () => {
@@ -455,7 +455,7 @@ test("tsconfig `paths` are relative to its `baseUrl`, and `x.js` is the source `
     kind: "file",
     path: "src/utils/header-value.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), { kind: "missing", path: "src/utils/gone.js" });
 });
 
 test("a package's own tsconfig resolves its imports, `baseUrl` folders before packages", () => {
@@ -498,10 +498,54 @@ test("a missing file in a build's output folder is not called missing", () => {
   const files = { "src/print.ts": 'import init from "../dist/deckpress_core_wasm.js";\nexport const go = init;\n' };
   assert.deepEqual(resolveSpecifier("src/print.ts", "../dist/deckpress_core_wasm.js", files), { kind: "unknown" });
   assert.deepEqual(importIssues("src/print.ts", files), []);
-  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), { kind: "missing" });
+  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), { kind: "missing", path: "src/nowhere.js" });
   // JesusFilm/core#10664: Prisma writes `__generated__/client/` at build time.
   assert.deepEqual(
     resolveSpecifier("libs/media/src/__generated__/pothos-types.ts", "./client/client.js", {}),
     { kind: "unknown" },
   );
+});
+
+test("an Nx app's aliases come from the tsconfig it extends, exact ones too, longest prefix first", () => {
+  // JesusFilm/core: apps/videos-admin/tsconfig.json extends ../../tsconfig.base.json, whose paths
+  // map `@core/shared/gql` exactly and `@core/shared/ui/*` and `@core/*` by prefix.
+  const files: Record<string, string> = {
+    "package.json": JSON.stringify({ name: "core", dependencies: { react: "19.0.0" } }),
+    "tsconfig.base.json": `{
+      // comments, as Nx writes them
+      "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+          "@core/shared/gql": ["libs/shared/gql/src"],
+          "@core/*": ["libs/other/*"],
+          "@core/shared/ui/*": ["libs/shared/ui/src/*"]
+        }
+      }
+    }`,
+    "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", compilerOptions: { strict: false } }),
+    "libs/shared/gql/src/index.ts": "export const graphql = (text: string) => text;\n",
+    "libs/shared/ui/src/Button.tsx": "export const Button = () => null;\n",
+    "apps/videos-admin/src/page.tsx": [
+      'import { graphql } from "@core/shared/gql";',
+      'import { Button } from "@core/shared/ui/Button";',
+      'import { gone } from "@core/shared/gone";',
+      "export const page = [graphql, Button, gone];",
+      "",
+    ].join("\n"),
+  };
+  assert.deepEqual(readAliases(files, "apps/videos-admin/src/page.tsx"), [
+    ["@core/shared/ui/", "libs/shared/ui/src/"],
+    ["@core/", "libs/other/"],
+  ]);
+  assert.deepEqual(resolveSpecifier("apps/videos-admin/src/page.tsx", "@core/shared/gql", files), {
+    kind: "file",
+    path: "libs/shared/gql/src/index.ts",
+  });
+  // The exact alias and the longer prefix resolve; a name under the shorter prefix that is not there is missing, not a package.
+  assert.deepEqual(importIssues("apps/videos-admin/src/page.tsx", files), [
+    'imports "@core/shared/gone" at line 3, which does not exist in the project',
+  ]);
+  // A config the project's tsconfig extends from a package is not in the project, and is skipped.
+  const fromPackage = { ...files, "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "@tsconfig/node20/tsconfig.json" }) };
+  assert.deepEqual(readAliases(fromPackage, "apps/videos-admin/src/page.tsx"), []);
 });

@@ -16,7 +16,7 @@ export function MoreBelowHint({ more, onMore }: { more: MoreBelow | null; onMore
       <button
         type="button"
         onClick={onMore}
-        className="pointer-events-auto inline-flex min-h-6 items-center gap-1 rounded-full border border-border bg-surface px-2.5 text-[11px] text-fg shadow-[var(--shadow-float)]"
+        className="pointer-events-auto inline-flex min-h-6 items-center gap-1 rounded-full border border-border bg-surface px-2.5 text-xs text-fg shadow-[var(--shadow-float)]"
       >
         <ChevronDown className="size-3.5" aria-hidden />
         {moreBelowLabel(more)}

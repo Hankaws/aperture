@@ -95,7 +95,7 @@ export function BotUsage({
             </div>
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[11px] text-subtle" aria-hidden>
+        <div className="mt-1 flex justify-between text-xs text-subtle" aria-hidden>
           <span>{DAYS - 1} days ago</span>
           <span>Today</span>
         </div>

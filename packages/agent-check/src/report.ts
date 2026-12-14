@@ -4,6 +4,12 @@
  * Pure, so the formats are tested without git or a runner.
  */
 import type { CheckRow } from "../../../src/lib/workspace/checks.ts";
+import { pullFileLink } from "../../../src/lib/github/diff-link.ts";
+import {
+  changeMap,
+  changeMapMarkdown,
+  type ChangedFile,
+} from "../../../src/lib/github/change-map.ts";
 
 export type Meta = {
   /** Files the change adds or edits that the checks read. */
@@ -13,7 +19,25 @@ export type Meta = {
   notChecked: string[];
   /** Changed files that are not code: only Safety reads them. */
   safetyOnly?: string[];
+  /**
+   * The package the check ran from, relative to the folder it was given, when the repository was
+   * over the read limit (`overLimit` says by how much) and the change was all in that package.
+   */
+  scope?: string;
+  overLimit?: string;
+  /** Every changed file, how it changed and by how many lines, for the comment's picture. */
+  files?: ChangedFile[];
 };
+
+/** What a check run from one package says about it. */
+export function scopeNote(meta: Meta): string | null {
+  return meta.scope
+    ? `Checked from ${meta.scope}/, the package this change is in. ${meta.overLimit ?? ""} Files outside it were not read.`.replace(
+        /\s+/g,
+        " ",
+      )
+    : null;
+}
 
 function listed(paths: string[], max: number, code = false): string {
   const shown = paths
@@ -110,6 +134,8 @@ export function consoleText(rows: CheckRow[], meta: Meta): string {
       lines.push(row.evidence.slice(0, 6_000).replace(/^/gm, "    "));
   }
   const safetyOnly = meta.safetyOnly ?? [];
+  const scoped = scopeNote(meta);
+  if (scoped) lines.push("", scoped);
   if (safetyOnly.length > 0 || meta.notChecked.length > 0) lines.push("");
   if (safetyOnly.length > 0)
     lines.push(
@@ -125,7 +151,8 @@ const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 const SITE = "https://aperturesais.grok.me";
 
 /** The pull request a run is for: its repository and number. */
-export type PullRef = { repo: string; number: number };
+/** A pull request; `server` is GitHub's address (GitHub Enterprise), github.com when unset. */
+export type PullRef = { repo: string; number: number; server?: string };
 
 /** The pull request's page on Aperture's public checker, which anyone can open. */
 export function checkLink(pull: PullRef): string {
@@ -176,6 +203,13 @@ export function commentMarkdown(
     lines.push(
       `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail.slice(0, 300))} |`,
     );
+  // What changed, by folder, as on the run's summary page and on /check; each file opens its change.
+  const picture = changeMapMarkdown(
+    changeMap(meta.files ?? [], shownRows(rows)),
+    40,
+    (path, line) => pullFileLink(pull, path, line),
+  );
+  if (picture) lines.push("", picture);
   lines.push(
     "",
     [`[See this result](${checkLink(pull)})`, runUrl ? `[Everything it found](${runUrl})` : null]
@@ -212,6 +246,16 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
       "</details>",
     );
   }
+  // What changed, by folder, marked by the checks that named each file (`changeMap`); on a pull
+  // request each file opens its change.
+  const picture = changeMapMarkdown(
+    changeMap(meta.files ?? [], shownRows(rows)),
+    40,
+    pull ? (path, line) => pullFileLink(pull, path, line) : undefined,
+  );
+  if (picture) lines.push("", picture);
+  const scoped = scopeNote(meta);
+  if (scoped) lines.push("", scoped);
   const safetyOnly = meta.safetyOnly ?? [];
   if (safetyOnly.length > 0)
     lines.push(

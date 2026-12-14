@@ -10,6 +10,7 @@ import { publicCallerMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
 import { publicPullInput } from "@/lib/security/inputs";
 import { parsePullLink, pullLinkFromPath } from "./pull-link";
+import { limitedResult, type Reader } from "./read-limit";
 import type { PublicCheckResult } from "./public-pull.server";
 
 export type { PublicCheckResult, PublicPull } from "./public-pull.server";
@@ -42,9 +43,15 @@ export const checkPublicPull = createServerFn({ method: "POST" })
         token = null;
       }
     }
+    const whose: Reader = token
+      ? "account"
+      : process.env.APERTURE_GITHUB_READ_TOKEN?.trim()
+        ? "site"
+        : "none";
     token ??= process.env.APERTURE_GITHUB_READ_TOKEN?.trim() || null;
     try {
-      return await readAndCheck(link, token);
+      const result = await readAndCheck(link, token);
+      return !result.ok && result.limited ? limitedResult(whose) : result;
     } catch (error) {
       console.error("[public-check]", error);
       return {

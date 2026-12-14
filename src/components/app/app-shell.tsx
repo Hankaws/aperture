@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Bot,
@@ -91,13 +91,20 @@ export function AppShell({
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const face = useProjectFace();
+  // Where the page was when it arrived: the fold is decided once, and a later move leaves it alone.
+  const arrivedAt = useRef(path);
 
   useEffect(() => {
+    let stored = false;
     try {
-      setFolded(window.localStorage.getItem(FOLD_KEY) === "1");
+      stored = window.localStorage.getItem(FOLD_KEY) === "1";
     } catch {
       // Storage blocked: open.
     }
+    // The editor on a cramped screen (a small laptop, a phone on its side) starts folded: open,
+    // the sidebar leaves Composer too narrow for its controls. Not saved; the button still opens it.
+    const cramped = window.innerWidth < 1024 || window.innerHeight < 500;
+    setFolded(stored || (arrivedAt.current === "/app" && cramped));
   }, []);
   // Somewhere else: the phone's sidebar gets out of the way.
   useEffect(() => setDrawer(false), [path, search]);
@@ -141,7 +148,7 @@ export function AppShell({
       <div className="flex h-dvh bg-bg text-fg">
         <aside
           className={cn(
-            "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 md:flex",
+            "hidden shrink-0 flex-col border-r border-border bg-surface overflow-y-auto transition-[width] duration-200 md:flex",
             folded ? "w-14" : "w-64",
           )}
           aria-label="Aperture"
@@ -169,7 +176,7 @@ export function AppShell({
               ref={menu.ref}
               {...menu.dialogProps}
               aria-label="Menu"
-              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl outline-none"
+              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col overflow-y-auto border-r border-border bg-surface shadow-2xl outline-none"
             >
               <Sidebar
                 path={path}
@@ -200,7 +207,7 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" search={{}} className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              <Link to="/app" search={{}} className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium">
                 <ApertureMark className="size-4 shrink-0" />
                 <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
@@ -248,7 +255,7 @@ function NewChat({
           folded && "justify-center px-0",
         )
       : cn(
-        "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-bg px-3 text-sm font-medium hover:bg-elevated",
+        "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-elevated px-3 text-sm font-medium hover:border-fg/30",
         folded && "justify-center px-0",
       );
   const inner = (
@@ -394,7 +401,7 @@ function Sidebar({
                 </span>
                 {!folded && label}
                 {!folded && to === "/bot" && pulse && pulse.needs > 0 && (
-                  <span className="ml-auto rounded-full bg-warn/15 px-1.5 text-[11px] font-medium text-warn tabular-nums">
+                  <span className="ml-auto rounded-full bg-warn/15 px-1.5 text-xs font-medium text-warn tabular-nums">
                     {pulse.needs}
                   </span>
                 )}
@@ -447,16 +454,23 @@ function Sidebar({
         <NewChat onNewChat={onNewChat} folded={folded} plain className="w-full" />
       </div>
       <NeedsYou folded={folded} />
-      <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-border">
+      <div className="mt-3 flex min-h-32 flex-1 flex-col overflow-hidden border-t border-border">
         {!folded && (section ?? <RecentChats />)}
       </div>
-      <div className={cn("shrink-0 space-y-0.5 border-t border-border p-2", folded && "px-1.5")}>
+      {/* One row at the foot, as the chat apps keep it: Settings stays in sight (and lit on its
+          page); About and the theme are icons; the account menu is the avatar. */}
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1 border-t border-border p-2",
+          folded && "flex-col gap-1.5 px-1.5",
+        )}
+      >
         <Link
           to="/settings"
           search={{ tab: "models" }}
           className={cn(
             item,
-            folded && "justify-center px-0",
+            folded ? "w-full justify-center px-0" : "min-w-0 flex-1",
             path === "/settings" ? "bg-elevated font-medium text-fg" : "text-muted",
           )}
           aria-current={path === "/settings" ? "page" : undefined}
@@ -467,18 +481,20 @@ function Sidebar({
           {!folded && "Settings"}
         </Link>
         {!folded && (
-          <Link to="/" className={cn(item, "text-muted")}>
-            <Info className="size-4 shrink-0" aria-hidden />
-            About Aperture
-          </Link>
+          <>
+            <Link
+              to="/"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-subtle hover:bg-elevated hover:text-fg"
+              aria-label="About Aperture"
+              title="About Aperture"
+            >
+              <Info className="size-4" aria-hidden />
+            </Link>
+            <ThemeToggle icon />
+          </>
         )}
-        <div className={cn("flex items-center gap-2 px-1.5 pt-1.5", folded && "flex-col px-0")}>
+        <div className={cn("shrink-0", !folded && "pl-1")}>
           <SidebarAccount folded={folded} />
-          {!folded && (
-            <div className="ml-auto">
-              <ThemeToggle />
-            </div>
-          )}
         </div>
       </div>
     </>
@@ -492,7 +508,8 @@ function Sidebar({
  */
 function SidebarAccount({ folded }: { folded: boolean }) {
   const { user, isPending } = useCurrentUserState();
-  if (user) return <UserButton compact menu="above" />;
+  // Open, the avatar ends the foot's row, so its menu opens from its right edge.
+  if (user) return <UserButton compact menu={folded ? "above" : "above-end"} />;
   if (isPending || !authEnabled) return <div className="size-7" aria-hidden />;
   return (
     <Link
@@ -551,7 +568,7 @@ function NeedsYou({ folded }: { folded: boolean }) {
   }
   return (
     <div className="mt-3 min-h-0 px-2">
-      <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">
+      <p className="px-2.5 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase">
         Needs you
       </p>
       <ul className="max-h-40 space-y-0.5 overflow-y-auto">
@@ -629,7 +646,7 @@ function NeedLink({ row }: { row: NeedRow }) {
           href={row.github}
           target="_blank"
           rel="noreferrer"
-          className="mt-0.5 block truncate text-[11px] text-subtle hover:text-fg"
+          className="mt-0.5 block truncate text-xs text-subtle hover:text-fg"
         >
           On GitHub
         </a>
@@ -660,7 +677,7 @@ function RecentChats() {
       </Link>
     </li>
   );
-  const label = "px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase";
+  const label = "px-2.5 pt-3 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase";
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label="Your chats">
       {my.bot && path !== "/chat" && (

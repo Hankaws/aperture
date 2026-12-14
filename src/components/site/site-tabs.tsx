@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Search } from "lucide-react";
 import { showPricing } from "@/lib/billing/pricing-visible";
+import { AppearancePicker } from "./appearance-picker";
 
 /**
  * `wide`: in the bar only on wide screens. `menu`: never in the bar, which
@@ -50,6 +51,7 @@ export function SiteTabs() {
   const [q, setQ] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const items = ITEMS.filter((item) => item.label.toLowerCase().includes(q.trim().toLowerCase()));
 
   useEffect(() => {
@@ -59,6 +61,7 @@ export function SiteTabs() {
       if (event.key === "Escape") {
         setOpen(false);
         setQ("");
+        trigger.current?.focus();
       }
     };
     const onPointer = (event: PointerEvent) => {
@@ -79,8 +82,9 @@ export function SiteTabs() {
   const row = "block px-3 py-2 text-sm text-muted hover:bg-surface hover:text-fg";
 
   return (
-    <div ref={root} className="relative lg:hidden">
+    <div ref={root} data-site-pages className="relative lg:hidden">
       <button
+        ref={trigger}
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -94,7 +98,7 @@ export function SiteTabs() {
         <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} />
       </button>
       {open && (
-        <div role="menu" className="absolute top-full left-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-bg py-1 shadow-[var(--shadow-float)]">
+        <div className="absolute top-full left-0 z-50 mt-2 max-h-[calc(100dvh-4.5rem)] w-64 overflow-y-auto rounded-xl border border-border bg-bg py-1 shadow-[var(--shadow-float)]">
           <label className="mx-2 mt-1 mb-1 flex items-center gap-2 rounded-lg border border-border px-2">
             <Search className="size-3.5 shrink-0 text-subtle" strokeWidth={1.75} />
             <input
@@ -109,7 +113,8 @@ export function SiteTabs() {
           {items.length === 0 ? (
             <p className="px-3 py-2 text-sm text-subtle">Nothing matches.</p>
           ) : (
-            items.map((item) =>
+            <div role="menu" aria-label="Pages">
+              {items.map((item) =>
               item.to ? (
                 <Link key={item.label} to={item.to} role="menuitem" className={row} onClick={close}>
                   {item.label}
@@ -119,8 +124,10 @@ export function SiteTabs() {
                   {item.label}
                 </a>
               ),
-            )
+              )}
+            </div>
           )}
+          {!q.trim() && <AppearancePicker />}
         </div>
       )}
     </div>

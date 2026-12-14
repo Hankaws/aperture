@@ -1,0 +1,10 @@
+{
+  "name": "aperture-typescript6",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TypeScript 6.0 for Agent Check, kept apart so the repository's own tsc stays 5.9. See packages/agent-check/src/compiler.ts.",
+  "main": "index.cjs",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

@@ -7,6 +7,9 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
 ### Changed
 
 - **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover.

@@ -36,7 +36,7 @@ export function InlineEdit() {
         onClick={() => setInlineOpen(false)}
       />
       <form
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow-float)]"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-3 shadow-[var(--shadow-float)]"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!draft.trim() || !canSend) return;

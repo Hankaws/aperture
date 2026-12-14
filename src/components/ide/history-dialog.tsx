@@ -38,7 +38,7 @@ export function HistoryDialog() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-5 outline-none"
+        className="relative z-10 flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-elevated p-5 outline-none"
       >
         <div className="flex items-start gap-3">
           <History className="mt-0.5 size-4 text-subtle" />

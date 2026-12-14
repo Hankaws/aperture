@@ -113,7 +113,7 @@ export function CommandPalette() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-label="Go to file, symbol or command"
-        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)] max-md:max-w-none max-md:rounded-none max-md:border-0"
+        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-elevated shadow-[var(--shadow-float)] max-md:max-w-none max-md:rounded-none max-md:border-0"
         shouldFilter={false}
         loop
       >

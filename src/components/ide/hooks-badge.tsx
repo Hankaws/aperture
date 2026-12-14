@@ -159,7 +159,7 @@ export function HooksBadge() {
             ref={modal.ref}
             {...modal.dialogProps}
             aria-labelledby="save-hooks-title"
-            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border border-border bg-elevated p-4 outline-none"
           >
             <div className="flex items-center gap-2">
               <h2 id="save-hooks-title" className="min-w-0 flex-1 truncate text-base font-medium">

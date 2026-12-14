@@ -32,6 +32,7 @@ import { Route as ApiAgentRouteImport } from './routes/api/agent'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
+import { Route as ApiSignInWindowRouteImport } from './routes/api/sign-in-window'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as BillingPayRouteImport } from './routes/billing/pay'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -154,6 +155,11 @@ const ApiSandboxCheckRoute = ApiSandboxCheckRouteImport.update({
   path: '/api/sandbox-check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSignInWindowRoute = ApiSignInWindowRouteImport.update({
+  id: '/api/sign-in-window',
+  path: '/api/sign-in-window',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTabRoute = ApiTabRouteImport.update({
   id: '/api/tab',
   path: '/api/tab',
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
+  '/api/sign-in-window': typeof ApiSignInWindowRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -240,6 +247,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
+  '/api/sign-in-window': typeof ApiSignInWindowRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -272,6 +280,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
+  '/api/sign-in-window': typeof ApiSignInWindowRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -305,6 +314,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
+    | '/api/sign-in-window'
     | '/api/tab'
     | '/billing/pay'
     | '/api/auth/$'
@@ -336,6 +346,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
+    | '/api/sign-in-window'
     | '/api/tab'
     | '/billing/pay'
     | '/api/auth/$'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
+    | '/api/sign-in-window'
     | '/api/tab'
     | '/billing/pay'
     | '/api/auth/$'
@@ -399,6 +411,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
+  ApiSignInWindowRoute: typeof ApiSignInWindowRoute
   ApiTabRoute: typeof ApiTabRoute
   BillingPayRoute: typeof BillingPayRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -570,6 +583,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSandboxCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sign-in-window': {
+      id: '/api/sign-in-window'
+      path: '/api/sign-in-window'
+      fullPath: '/api/sign-in-window'
+      preLoaderRoute: typeof ApiSignInWindowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tab': {
       id: '/api/tab'
       path: '/api/tab'
@@ -639,6 +659,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
+  ApiSignInWindowRoute: ApiSignInWindowRoute,
   ApiTabRoute: ApiTabRoute,
   BillingPayRoute: BillingPayRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

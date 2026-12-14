@@ -58,8 +58,9 @@ function pgliteBootstrapPlugin(): Plugin {
  *
  * `signIn` (client.ts) opens `/auth/popup?providerId=…` in a top-level window.
  * This middleware runs before TanStack Start, calls `handleAuthPopupRequest`,
- * and returns the 302 / completion HTML. Deployed apps do not use the popup
- * (full-page OAuth redirect), so `apply: "serve"` is enough.
+ * and returns the 302 / completion HTML. Deployed apps use their own server
+ * route, `/api/sign-in-window` (see `src/lib/auth/sign-in-window.ts`), so
+ * `apply: "serve"` is enough.
  */
 function authPopupPlugin(): Plugin {
   return {

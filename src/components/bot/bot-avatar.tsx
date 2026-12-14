@@ -23,7 +23,7 @@ export function BotAvatar({
   return (
     <span
       className={cn(
-        "relative flex shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent ring-1 ring-accent/30",
+        "relative flex shrink-0 items-center justify-center rounded-full bg-elevated text-fg ring-1 ring-border",
         SIZES[size],
         working && "motion-safe:animate-pulse",
         className,

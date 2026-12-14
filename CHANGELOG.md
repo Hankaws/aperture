@@ -35,6 +35,10 @@ release notes are every line from there down to the previous version.
 - **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states.
 - **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment.
 
+### Fixed
+
+- **Google and X sign-in survives a slow provider screen.** Better Auth kept the sign-in's state in the database but checked it against a cookie that lasts 5 minutes, so leaving the Google or X screen open longer ended in a bare `state_mismatch` error. The state now lives in one encrypted cookie that lasts the full 10 minutes, and it is still checked on return: a missing, altered, forged or older state is refused and no account is made. A sign-in that does run out now comes back to the sign-in page, which says it took too long or was started in another tab, instead of Better Auth's error page ([#428](https://github.com/Hankaws/aperture/pull/428)).
+
 ## 0.50.7 - 2026-12-13
 
 ### Changed

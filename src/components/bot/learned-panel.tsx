@@ -8,6 +8,7 @@ import { KIND_WORDS, type Taste } from "@/lib/bot/taste";
 import { setIdeaDismissed } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
 import { ReviewLessons } from "./review-lessons";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Shown at first; the rest behind "Show all". */
 const SHORT = 5;
@@ -113,7 +114,7 @@ export function LearnedPanel({
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
       {!loaded ? (
-        !error && <div className="mt-5 h-40 animate-pulse rounded-2xl bg-elevated" />
+        !error && <Skeleton className="mt-5 h-40 rounded-2xl" />
       ) : (
         <div className="mt-5 grid gap-6 md:grid-cols-2">
           <div className="min-w-0">

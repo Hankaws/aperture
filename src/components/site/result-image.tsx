@@ -57,7 +57,7 @@ function roundRect(
 }
 
 /** Draws `card` at CARD_WIDTH × CARD_HEIGHT (times `scale`) on `ctx`. */
-export function drawCard(ctx: CanvasRenderingContext2D, card: Card, scale = 1) {
+function drawCard(ctx: CanvasRenderingContext2D, card: Card, scale = 1) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.textBaseline = "alphabetic";
   // Each measure sets its own font: measureText reads whichever font was set last.

@@ -9,6 +9,7 @@ import {
 import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { cn } from "@/lib/utils";
+import { fixedFrame } from "@/lib/fixed-frame";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
@@ -86,25 +87,6 @@ export function SignInButtons() {
       ))}
     </div>
   );
-}
-
-/**
- * The box a `position: fixed` element inside `el` is placed in: the window, unless an ancestor
- * has a transform, filter or containment (the phone menu slides in with one), which then is.
- */
-function fixedFrame(el: HTMLElement): { left: number; right: number; bottom: number } {
-  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
-    const style = getComputedStyle(n);
-    if (
-      style.transform !== "none" ||
-      style.filter !== "none" ||
-      /paint|layout|strict|content/.test(style.contain)
-    ) {
-      const box = n.getBoundingClientRect();
-      return { left: box.left, right: box.right, bottom: box.bottom };
-    }
-  }
-  return { left: 0, right: window.innerWidth, bottom: window.innerHeight };
 }
 
 /**

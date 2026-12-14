@@ -175,12 +175,14 @@ function placeOf(selector) {
   const r = el.getBoundingClientRect();
   const onScreen =
     r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  // In from the corners far enough to be inside a rounded one (up to 1.5rem across).
+  const inset = Math.min(12, r.width / 4, r.height / 4);
   const points = [
     [r.left + r.width / 2, r.top + r.height / 2],
-    [r.left + 6, r.top + 6],
-    [r.right - 6, r.top + 6],
-    [r.left + 6, r.bottom - 6],
-    [r.right - 6, r.bottom - 6],
+    [r.left + inset, r.top + inset],
+    [r.right - inset, r.top + inset],
+    [r.left + inset, r.bottom - inset],
+    [r.right - inset, r.bottom - inset],
   ];
   let covered = null;
   for (const [x, y] of points) {
@@ -207,12 +209,27 @@ async function auditOverlay(page, overlay) {
       await page.waitForTimeout(2500);
     }
   }
-  if (overlay.keys) await page.keyboard.press(overlay.keys);
-  else {
-    const button = page.locator(overlay.open).first();
-    if (await button.count()) await button.click({ timeout: 5000 }).catch(() => {});
+  const press = async () => {
+    if (overlay.at) {
+      const line = page.locator(".cm-line", { hasText: overlay.at.line }).first();
+      if (!(await line.count())) return;
+      await line.click();
+      await page.keyboard.press("Home");
+      for (let i = 0; i < overlay.at.column; i++) await page.keyboard.press("ArrowRight");
+    }
+    if (overlay.keys) await page.keyboard.press(overlay.keys);
+    else {
+      const button = page.locator(overlay.open).first();
+      if (await button.count()) await button.click({ timeout: 5000 }).catch(() => {});
+    }
+    await page.waitForTimeout(400);
+  };
+  await press();
+  for (let waited = 0; overlay.retryFor && waited < overlay.retryFor; waited += 2000) {
+    if (await menu.isVisible()) break;
+    await page.waitForTimeout(1600);
+    await press();
   }
-  await page.waitForTimeout(400);
   if (!(await menu.isVisible())) return overlayFindings({ opened: false });
   const place = await page.evaluate(placeOf, overlay.shows);
   const inside = await audit(page, { scope: overlay.shows });

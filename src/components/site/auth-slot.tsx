@@ -3,13 +3,14 @@ import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function AuthSlot({ compact = false, plain = false }: { compact?: boolean; plain?: boolean }) {
   const { user, isPending } = useCurrentUserState();
   if (isPending) {
     // The bar's "Open →" is a short text link. A wide pill here jumps the nav when the session settles.
-    if (plain) return <div className="h-4 w-14 animate-pulse rounded-full bg-elevated" aria-hidden />;
-    return <div className={cn("animate-pulse rounded-lg bg-elevated", compact ? "h-8 w-8 rounded-full" : "h-10 w-28")} />;
+    if (plain) return <Skeleton className="h-4 w-14 rounded-full" aria-hidden />;
+    return <Skeleton className={cn("rounded-lg", compact ? "h-8 w-8 rounded-full" : "h-10 w-28")} />;
   }
   if (user) {
     return (

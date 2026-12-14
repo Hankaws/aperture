@@ -8,6 +8,7 @@ import { newSkillUrl, type SkillSuggestion } from "@/lib/bot/skill-suggest";
 import { checksLine, type SkillUse } from "@/lib/bot/skill-usage";
 import { botSkills, type RepoSkills } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type { RepoSkills };
 
@@ -149,7 +150,7 @@ export function SkillsView({
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
       {rows === null ? (
-        !error && <div className="mt-5 h-24 animate-pulse rounded-2xl bg-elevated" />
+        !error && <Skeleton className="mt-5 h-24 rounded-2xl" />
       ) : withSkills.length === 0 ? (
         <div className="mt-5 rounded-xl border border-dashed border-border p-4 text-sm text-pretty text-muted">
           <BookOpen className="mb-2 size-5 text-subtle" />

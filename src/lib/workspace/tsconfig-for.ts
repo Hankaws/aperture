@@ -8,6 +8,7 @@
  * Paths here are the project's own, relative and with `/`: `apps/web/src/main.tsx`.
  */
 import type ts from "typescript";
+import { dirname } from "../path-parts.ts";
 
 type Ts = typeof ts;
 
@@ -18,7 +19,6 @@ type RawConfig = {
   references?: unknown;
 };
 
-const dirOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const join = (dir: string, rel: string) => normalize(dir ? `${dir}/${rel}` : rel);
 
 /** `a/./b/../c` → `a/c`, without a leading `./` or `/`. */
@@ -64,7 +64,7 @@ function patternRegex(pattern: string): RegExp {
 
 /** Whether the config at `configPath` takes in `path`, by its `files`, `include` and `exclude`. */
 export function configIncludes(config: RawConfig, configPath: string, path: string): boolean {
-  const dir = dirOf(configPath);
+  const dir = dirname(configPath);
   if (dir && !path.startsWith(`${dir}/`)) return false;
   const rel = dir ? path.slice(dir.length + 1) : path;
   const listed = strings(config.files);
@@ -93,7 +93,7 @@ function referenced(
   config: RawConfig,
   configPath: string,
 ): string[] {
-  const dir = dirOf(configPath);
+  const dir = dirname(configPath);
   const out: string[] = [];
   for (const ref of Array.isArray(config.references) ? config.references : []) {
     const target = (ref as { path?: unknown } | null)?.path;
@@ -111,13 +111,13 @@ function referenced(
  * itself, as before.
  */
 export function configFor(ts: Ts, files: Record<string, string>, path: string): string | null {
-  let dir = dirOf(path);
+  let dir = dirname(path);
   for (;;) {
     const candidate = dir ? `${dir}/tsconfig.json` : "tsconfig.json";
     const config = files[candidate] !== undefined ? readConfig(ts, files, candidate) : null;
     if (config) return resolveSolution(ts, files, candidate, config, path, 0);
     if (!dir) return null;
-    dir = dirOf(dir);
+    dir = dirname(dir);
   }
 }
 

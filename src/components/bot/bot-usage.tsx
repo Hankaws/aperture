@@ -4,6 +4,7 @@ import { MAX_TASKS, type BotTask } from "@/lib/bot/tasks";
 import { dayName, DAYS, mergeRate, usageOf, usageScope, usageTiles } from "@/lib/bot/usage";
 import type { BotPulls } from "@/lib/github/bot";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const label = "text-xs font-medium tracking-[0.12em] text-subtle uppercase";
 
@@ -32,7 +33,7 @@ export function BotUsage({
     return (
       <section aria-label="Usage">
         <p className={label}>Usage</p>
-        <div className="mt-2 h-28 animate-pulse rounded-xl bg-elevated" />
+        <Skeleton className="mt-2 h-28 rounded-xl" />
       </section>
     );
   if (tasks.length === 0)

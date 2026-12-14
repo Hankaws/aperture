@@ -3,7 +3,7 @@ import { BotChat } from "@/components/bot/bot-chat";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import type { BotProfile } from "@/lib/bot/team";
-import type { BotSetup } from "@/lib/github/bot";
+import { SAMPLE_TEAM_BOT, SAMPLE_TEAM_SETUP } from "@/lib/bot/team-sample";
 import { isTestSite } from "@/lib/test-site.api";
 
 /**
@@ -23,33 +23,9 @@ export const Route = createFileRoute("/test/team-chat")({
   component: TeamChatTest,
 });
 
-const SAMPLE_BOT: BotProfile = {
-  id: "testiris00000001",
-  name: "Iris",
-  repo: "example/harbor-api",
-  mascot: { color: "teal", body: "lens", face: "happy" },
-  personality: "Reviews pull requests and keeps main green.",
-  model: "",
-  allow: "ask",
-  lastLine: "",
-  main: true,
-  createdAt: "2026-12-01T00:00:00.000Z",
-  updatedAt: "2026-12-01T00:00:00.000Z",
-};
-
-const SAMPLE_SETUP: BotSetup = {
-  fullName: "example/harbor-api",
-  defaultBranch: "main",
-  canWrite: true,
-  isAdmin: false,
-  workflow: null,
-  ownerType: "User",
-  appVariable: null,
-  appSecret: null,
-  secret: null,
-  pullsAllowed: null,
-  open: [],
-};
+/** The sample bot under another id: this page shows the real chat's answers (and its errors). */
+const SAMPLE_BOT: BotProfile = { ...SAMPLE_TEAM_BOT, id: "testiris00000001" };
+const SAMPLE_SETUP = SAMPLE_TEAM_SETUP;
 
 function TeamChatTest() {
   const { user, isPending } = useCurrentUserState();

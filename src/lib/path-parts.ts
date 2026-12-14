@@ -1,0 +1,5 @@
+/** The folder part of a slash-separated path: "a/b/c.ts" → "a/b", and "c.ts" or "/c.ts" → "". */
+export function dirname(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i <= 0 ? "" : path.slice(0, i);
+}

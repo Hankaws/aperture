@@ -404,15 +404,14 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // The paid plan button is disabled; the server must refuse it even when the button is forced.
-    // React drops clicks on a disabled button whatever the DOM says, so call its handler directly:
-    // the request then really reaches the server, and only the server's answer passes.
+    // Join waitlist is not a checkout. Forcing its handler still reaches the server,
+    // which refuses a paid plan while checkout is closed.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: forcing it any sooner tests the race, not the server.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Coming soon" }).first();
-    check(await pro.isDisabled(), "Pro cannot be picked on the pricing page");
+    const pro = page.getByRole("button", { name: "Join waitlist" }).first();
+    check(await pro.isEnabled(), "Pro is a waitlist, not a checkout");
     await pro.evaluate((el) => {
       const props = Object.keys(el).find((key) => key.startsWith("__reactProps$"));
       el[props].onClick();

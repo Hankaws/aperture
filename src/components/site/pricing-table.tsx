@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
 import { foundingPriceNote, paidPlansForSale, PLANS, planPriceUnit, publicPlanCard, type Plan, type PlanId } from "@/lib/billing/plans";
+import { readWaitlistEmail, saveWaitlistEmail, waitlistEmailOk, type WaitlistPlan } from "@/lib/billing/waitlist";
 import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -196,6 +197,83 @@ export function PricingTable({
   );
 }
 
+function WaitlistJoin({ plan, onActivate }: { plan: WaitlistPlan; onActivate: () => void }) {
+  const [email, setEmail] = useState("");
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      setSaved(readWaitlistEmail(plan, window.localStorage));
+    } catch {
+      setSaved(null);
+    }
+  }, [plan]);
+
+  if (saved) {
+    return (
+      <p className="mt-6 text-sm text-muted">
+        Saved on this browser for {plan === "pro" ? "Pro" : "Team"}. It does not leave this browser.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-6">
+      <Button
+        className="h-11 w-full"
+        variant="outline"
+        // A forced handler still reaches the server so smoke tests can prove
+        // paid plans are refused while checkout is closed.
+        onClick={() => {
+          setOpen(true);
+          onActivate();
+        }}
+      >
+        Join waitlist
+      </Button>
+      {open && (
+        <form
+          className="mt-2 flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!waitlistEmailOk(email)) {
+              toast.error("Enter an email address.");
+              return;
+            }
+            try {
+              const clean = saveWaitlistEmail(plan, email, window.localStorage);
+              setSaved(clean);
+              toast.message("Saved on this browser. It does not leave this browser.");
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not save that email");
+            }
+          }}
+        >
+          <label className="sr-only" htmlFor={`waitlist-${plan}`}>
+            Email for the {plan} waitlist
+          </label>
+          <input
+            id={`waitlist-${plan}`}
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Email, saved on this browser"
+            className="h-11 w-full rounded-xl border border-border bg-bg px-3 text-sm text-fg placeholder:text-subtle"
+          />
+          <button
+            type="submit"
+            className="h-11 w-full rounded-xl border border-border text-sm text-fg hover:border-fg/30"
+          >
+            Save email
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function PlanButton({
   plan,
   active,
@@ -221,20 +299,9 @@ function PlanButton({
     !comingSoon && isPaidPlan(plan.id) ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS) : null;
   const buttonClass = "mt-6 h-11 w-full";
 
-  if (comingSoon) {
+  if (comingSoon && (plan.id === "pro" || plan.id === "team")) {
     return (
-      <Button
-        className={buttonClass}
-        variant="outline"
-        // A forced handler still reaches the server so smoke tests can prove
-        // paid plans are refused while checkout is closed.
-        onClick={() => {
-          toast.message("You're on the list. We'll reach out when Pro and Team open.");
-          onActivate();
-        }}
-      >
-        Join waitlist
-      </Button>
+      <WaitlistJoin plan={plan.id} onActivate={onActivate} />
     );
   }
 

@@ -7,9 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Try a team bot before connecting GitHub.** Signed in without GitHub, the Bots page now has a sample team bot, Iris, in the real team chat. She answers the four suggested questions from recorded answers on the editor demo's project: what is broken, the open issues, her recent tasks, and a fix for the newest bug. She shows what she checked, as a real bot does. Anything else gets a note that she is a sample. Nothing reaches GitHub or the server, and the chat is kept in this browser only ([#408](https://github.com/Hankaws/aperture/pull/408)).
+
 ### Fixed
 
+- **The accessibility audit covers more of the site, and found three things.** It now also checks pricing, the changelog, /proof, the scoreboard, the benchmark and security, and opens the editor's Open project menu, command palette and rename box. It found that the editor's Open project menu was cut off by the file tree, showing only part of its first item; it now opens whole, from its button. The command palette ran off the bottom of a phone held sideways; it now scrolls inside the window. And the changelog's "Changed" and "Fixed" labels were 11px; they are 12px now ([#408](https://github.com/Hankaws/aperture/pull/408)).
 - **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
+
 ### Changed
 
 - **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover.

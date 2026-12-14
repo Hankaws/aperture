@@ -404,7 +404,8 @@ surfaces they sit on; check a new one before adding it.
 ## The accessibility audit
 
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
-opens the home page, /check, /chat, Settings, the docs, the editor with the
+opens the home page, /check, /chat, Settings, the docs, pricing, the
+changelog, /proof, the scoreboard, the benchmark, security, the editor with the
 demo, the Bots page and a team bot's chat, in the dark and light themes, on a laptop, a phone and a phone on its
 side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
 text under 12px, has an icon or status dot under 3:1 against its background
@@ -424,12 +425,16 @@ it. Text that is small on purpose (the home page's pictures of the editor, marke
 `SMALL_TEXT_ALLOWED`; add to it only for the same reason.
 
 It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
-chat's + menu, the account menu, Composer's mode and + menus) and fails one that
+chat's + menu, the account menu, the editor's Open project menu, command palette
+and rename box, Composer's mode and + menus) and fails one that
 does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
 same rules as a page. The editor must offer "Try the demo" only when it
 opens empty: an account with a project open has none to offer. A new menu or dialog goes in `OVERLAYS`, with a
-`data-` attribute on it if it has no stable selector.
+`data-` attribute on it if it has no stable selector. The rename box waits for
+the editor's TypeScript, which loads in a production build; on a dev server in a
+git worktree whose `node_modules` is a link, it may not load, and the rename row
+then fails.
 
 A real team bot needs GitHub, so the audit's team bot chat is
 `/test/team-chat`: the real chat with a made-up bot. It is served only on a test

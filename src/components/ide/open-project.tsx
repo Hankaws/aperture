@@ -233,7 +233,7 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
       )}
       {(dragging || busy) && (
         <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-list-drop/80">
-          <div className="rounded-2xl border border-border bg-surface px-6 py-5 text-center shadow-[var(--shadow-float)]">
+          <div className="rounded-2xl border border-border bg-elevated px-6 py-5 text-center shadow-[var(--shadow-float)]">
             {busy ? (
               <LoaderCircle className="mx-auto size-5 animate-spin text-muted" />
             ) : (
@@ -274,7 +274,7 @@ function ReplaceDialog({
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4 outline-none"
       >
         <h2 id={title} className="text-base font-medium">
           {link ? "Open this repository?" : "Replace this project?"}
@@ -366,7 +366,7 @@ function GithubDialog({
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4 outline-none"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

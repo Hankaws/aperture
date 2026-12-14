@@ -441,7 +441,7 @@ export function AgentBoard() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby="agent-board-title"
-        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-elevated p-4 outline-none"
       >
         <div className="mb-3 flex items-center gap-2">
           {comparing ? (

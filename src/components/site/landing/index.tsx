@@ -89,10 +89,6 @@ export function Landing() {
       <SiteNav overlay />
       <main>
         <section className="relative overflow-hidden px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,var(--color-accent)_0%,transparent_58%)] opacity-[0.14]"
-          />
           <div className="relative mx-auto flex w-full max-w-6xl flex-col">
             <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
               Open-source, deterministic checks{" "}
@@ -102,6 +98,9 @@ export function Landing() {
               Paste the link someone sent you, or see one an agent got wrong.
             </p>
             <HeroCheck />
+            <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
+              Example: a test that was already failing before the edit is marked as such, not blamed on the change. A change that weakens the tests is called out.
+            </p>
             <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
               It tells you what the agent got wrong, including a change that weakens the tests, and what it could not
               check. You can also add one step so every pull request is checked.

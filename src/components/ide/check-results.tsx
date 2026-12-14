@@ -276,8 +276,8 @@ function CheckRowItem({
         data-status={row.status}
         onClick={onClick}
         className={cn(
-          "grid w-full grid-cols-[0.875rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-sm px-1 py-0.5 text-left text-[12px] leading-snug disabled:cursor-default md:grid-cols-[0.875rem_8.5rem_minmax(0,1fr)]",
-          "enabled:hover:bg-bg",
+          "grid w-full grid-cols-[0.875rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-md px-1.5 py-1 text-left text-[12.5px] leading-snug disabled:cursor-default md:grid-cols-[0.875rem_8.5rem_minmax(0,1fr)]",
+          "enabled:hover:bg-elevated/60",
         )}
       >
         <Icon
@@ -345,7 +345,7 @@ function ChecksExplainer() {
     }
   }
   return (
-    <div role="note" className="mt-1.5 flex items-start gap-2 rounded-md border border-accent/30 bg-accent/5 px-2.5 py-2 text-[12px] leading-snug text-muted">
+    <div role="note" className="mt-1.5 flex items-start gap-2 rounded-md border border-border bg-elevated px-2.5 py-2 text-[12px] leading-snug text-muted">
       <p className="min-w-0 flex-1">
         <span className="text-fg">These checks ran on the staged change, before anything touched your files.</span>{" "}
         Green passed. Red holds Apply and goes back to Composer once. Amber was already failing before this change, or is worth a look; it holds nothing.

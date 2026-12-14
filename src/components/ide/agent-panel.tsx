@@ -902,7 +902,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
             <div
               role="group"
               aria-label="Start Best of 3"
-              className="mb-2 rounded-xl border border-accent/40 bg-accent/5 px-3 py-2 text-xs"
+              className="mb-2 rounded-xl border border-border bg-elevated px-3 py-2 text-xs"
               data-best-of-confirm
             >
               <p className="text-fg">
@@ -1139,7 +1139,7 @@ function EmptyComposer({
           {website && (
             <button
               type="button"
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1147,10 +1147,17 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            className="flex min-h-11 w-full items-center rounded-xl border border-border bg-elevated px-3 text-left text-sm text-fg hover:border-fg/30"
             onClick={onTryDemo}
           >
             Try the demo
+          </button>
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center rounded-xl border border-fg/30 bg-elevated px-3 text-left text-sm font-medium text-fg hover:border-fg/50"
+            onClick={() => useIdeUi.getState().setGithubOpen(true)}
+          >
+            Open a GitHub repo
           </button>
         </div>
       </div>
@@ -1169,6 +1176,9 @@ function EmptyComposer({
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
           to add a file, or click part of the Preview.
+        </p>
+        <p className="mt-2 text-xs text-subtle">
+          A test that was already failing before the edit is marked as such, not blamed on the change.
         </p>
       </div>
       <ul className="space-y-1">
@@ -1224,7 +1234,7 @@ function DemoNext() {
     }
   }
   return (
-    <div className="relative border-t border-border bg-accent/5 px-3 py-2.5" role="note" aria-label="Try it on your own code">
+    <div className="relative border-t border-border bg-elevated px-3 py-2.5" role="note" aria-label="Try it on your own code">
       <button
         type="button"
         aria-label="Dismiss"

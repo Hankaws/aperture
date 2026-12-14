@@ -82,8 +82,8 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
     <div>
       <div
         className={cn(
-          "tree-row group relative flex h-11 items-center gap-1 rounded-sm pr-1 text-[15px] md:h-7 md:text-[13px]",
-          active ? "is-active text-fg" : "text-muted",
+          "tree-row group relative flex h-11 items-center gap-1 rounded-md pr-1 text-[15px] md:h-7 md:text-[13px] hover:bg-elevated/50",
+          active ? "is-active bg-elevated text-fg" : "text-muted",
         )}
       >
         {active && !isFolder && (

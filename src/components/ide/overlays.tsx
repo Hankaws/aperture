@@ -24,7 +24,7 @@ export function NewFileDialog() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby={title}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4"
         onSubmit={(e) => {
           e.preventDefault();
           const clean = path.trim();
@@ -82,7 +82,7 @@ function RenameForm({ from }: { from: string }) {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-label={folder ? "Rename folder" : "Rename file"}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-4"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-elevated p-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
@@ -186,7 +186,7 @@ export function HelpDialog() {
         aria-labelledby={title}
         // Taller than most screens: it scrolls, and starts with focus on itself so the arrow keys scroll it.
         data-autofocus
-        className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-5 outline-none"
+        className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-elevated p-5 outline-none"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id={title} className="text-base font-medium">

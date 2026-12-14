@@ -102,7 +102,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
         type="button"
         data-run-id={run.id}
         onClick={() => openRun(run)}
-        className="w-full rounded-xl border border-border bg-bg p-3 text-left transition-colors hover:border-accent/60 focus-visible:border-accent"
+        className="w-full rounded-xl border border-border bg-elevated p-3 text-left transition-colors hover:border-fg/30 focus-visible:border-fg/40"
       >
         <p className="line-clamp-2 text-sm text-fg">{run.title}</p>
         <p
@@ -168,7 +168,7 @@ function JobCard({ job }: { job: JobRecord }) {
         <button
           type="button"
           onClick={() => openJob(job)}
-          className="w-full rounded-xl border border-dashed border-border bg-bg p-3 text-left transition-colors hover:border-accent/60"
+          className="w-full rounded-xl border border-dashed border-border bg-elevated/40 p-3 text-left transition-colors hover:border-fg/30"
         >
           {body}
         </button>
@@ -441,7 +441,7 @@ export function AgentBoard() {
         ref={modal.ref}
         {...modal.dialogProps}
         aria-labelledby="agent-board-title"
-        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-surface p-4 outline-none"
+        className="relative z-10 flex h-[min(88vh,820px)] w-full max-w-6xl flex-col rounded-2xl border border-border bg-elevated p-4 outline-none"
       >
         <div className="mb-3 flex items-center gap-2">
           {comparing ? (

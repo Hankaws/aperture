@@ -51,53 +51,100 @@ function fakeWindow() {
   return win;
 }
 
-function watch(win: WatchedWindow, clock: SignInWindowClock) {
+function watch(win: WatchedWindow, clock: SignInWindowClock, phases: string[] = []) {
   return SignInWindow.watch(win, {
     origin: ORIGIN,
     clock,
     startUrl: (attempt) => SignInWindow.startUrl(ORIGIN, "grok-google", "/app", attempt),
+    onPhase: (phase) => phases.push(phase),
   });
 }
 
-test("restarts before the broker's 5-minute state cookie expires", () => {
-  assert.ok(SignInWindow.RESTART_AFTER_MS < SignInWindow.BROKER_STATE_TTL_MS);
-  assert.ok(SignInWindow.BROKER_STATE_TTL_MS - SignInWindow.RESTART_AFTER_MS >= 15_000);
+test("the notice comes 30 s before the broker's 5-minute state cookie expires", () => {
   assert.equal(SignInWindow.BROKER_STATE_TTL_MS, 300_000);
+  assert.equal(SignInWindow.NOTICE_AFTER_MS, 270_000);
+  assert.equal(SignInWindow.phase(269_999), "fresh");
+  assert.equal(SignInWindow.phase(270_000), "expiring");
+  assert.equal(SignInWindow.phase(299_999), "expiring");
+  assert.equal(SignInWindow.phase(300_000), "expired");
+  assert.equal(SignInWindow.NOTICES.fresh, null);
+  assert.match(SignInWindow.NOTICES.expiring!, /restart sign-in/i);
+  assert.match(SignInWindow.NOTICES.expired!, /expired/);
 });
 
-test("a sign-in approved after 7 minutes lands on a fresh start, not a stale state", async () => {
+test("the window is never reloaded or closed on its own while sign-in is under way", async () => {
   const t = fakeClock();
   const win = fakeWindow();
-  const done = watch(win, t.clock);
-  t.advance(4 * 60_000);
-  assert.deepEqual(win.visits, [], "no restart while the first start is still valid");
-  t.advance(60_000);
-  assert.equal(win.visits.length, 1, "restarted once before 5 minutes");
-  assert.match(
-    win.visits[0]!,
-    /\/api\/sign-in-window\?providerId=grok-google&next=%2Fapp&attempt=2$/,
-  );
-  t.advance(2 * 60_000);
-  assert.equal(win.visits.length, 1, "the fresh start is under 5 minutes old at 7 minutes");
+  const phases: string[] = [];
+  const w = watch(win, t.clock, phases);
+  t.advance(SignInWindow.NOTICE_AFTER_MS - SignInWindow.TICK_MS);
+  assert.deepEqual(phases, ["fresh"]);
+  t.advance(SignInWindow.TICK_MS);
+  assert.deepEqual(phases, ["fresh", "expiring"], "the notice shows at 4:30");
+  t.advance(30_000);
+  assert.deepEqual(phases, ["fresh", "expiring", "expired"], "expired at 5:00");
+  t.advance(60 * 60_000);
+  assert.deepEqual(win.visits, [], "an hour on, the window was never sent anywhere");
+  assert.equal(win.closed, false, "and never closed");
+  assert.equal(phases.length, 3, "phases are reported once each");
+  // The person can still finish (for example after logging in to X in the same window).
   t.post(ORIGIN, { source: "grok-auth-popup", ok: true, token: null });
-  assert.deepEqual(await done, { kind: "signed-in" });
+  assert.deepEqual(await w.result, { kind: "signed-in" });
   assert.equal(t.listening, 0, "stops watching once settled");
 });
 
-test("gives up after MAX_STARTS and closes the window", async () => {
+test("only Restart starts the window again, with a fresh 5 minutes", async () => {
   const t = fakeClock();
   const win = fakeWindow();
-  const done = watch(win, t.clock);
-  t.advance(SignInWindow.RESTART_AFTER_MS * SignInWindow.MAX_STARTS + 1_000);
-  assert.deepEqual(await done, { kind: "timed-out" });
-  assert.equal(win.visits.length, SignInWindow.MAX_STARTS - 1);
-  assert.equal(win.closed, true);
+  const phases: string[] = [];
+  const w = watch(win, t.clock, phases);
+  t.advance(SignInWindow.BROKER_STATE_TTL_MS);
+  assert.deepEqual(phases, ["fresh", "expiring", "expired"]);
+  w.restart();
+  assert.equal(win.visits.length, 1);
+  assert.match(win.visits[0]!, /\/api\/sign-in-window\?providerId=grok-google&next=%2Fapp&attempt=2$/);
+  assert.equal(phases.at(-1), "fresh", "the notice clears on restart");
+  t.advance(SignInWindow.NOTICE_AFTER_MS - SignInWindow.TICK_MS);
+  assert.equal(phases.at(-1), "fresh", "the restarted start gets its own 4:30");
+  t.advance(SignInWindow.TICK_MS);
+  assert.equal(phases.at(-1), "expiring");
+  assert.equal(win.visits.length, 1, "and is not restarted again without a click");
+  t.post(ORIGIN, { source: "grok-auth-popup", ok: true, token: null });
+  assert.deepEqual(await w.result, { kind: "signed-in" });
+});
+
+test("Restart can move to a new window when the old one is closed or cut off", async () => {
+  const t = fakeClock();
+  const win = fakeWindow();
+  const w = watch(win, t.clock);
+  t.advance(1_000);
+  win.closed = true;
+  t.advance(SignInWindow.BROKER_STATE_TTL_MS);
+  const fresh = fakeWindow();
+  w.restart(fresh);
+  assert.deepEqual(win.visits, [], "the closed window is left alone");
+  assert.equal(fresh.visits.length, 1);
+  t.advance(SignInWindow.DETACHED_WAIT_MS - 1_000);
+  t.post(ORIGIN, { source: "grok-auth-popup", ok: true, token: null });
+  assert.deepEqual(await w.result, { kind: "signed-in" }, "the closed timer restarted with the new window");
+});
+
+test("cancel stops watching without touching the window", async () => {
+  const t = fakeClock();
+  const win = fakeWindow();
+  const w = watch(win, t.clock);
+  w.cancel();
+  w.restart();
+  assert.deepEqual(await w.result, { kind: "cancelled" });
+  assert.deepEqual(win.visits, [], "a settled watch ignores restart");
+  assert.equal(win.closed, false);
+  assert.equal(t.listening, 0);
 });
 
 test("a failed callback reports its code; messages from other origins are ignored", async () => {
   const t = fakeClock();
   const win = fakeWindow();
-  const done = watch(win, t.clock);
+  const done = watch(win, t.clock).result;
   t.post("https://evil.example", { source: "grok-auth-popup", ok: true, token: null });
   t.post(ORIGIN, { source: "something-else", ok: true });
   t.post(ORIGIN, {
@@ -118,7 +165,7 @@ test("a window sent to /login?error=... finishes with that code and closes", asy
     clock: t.clock,
     startUrl: (attempt) => SignInWindow.startUrl(ORIGIN, "grok-x", "/app", attempt),
     peek: () => at,
-  });
+  }).result;
   t.advance(2_000);
   at = "https://evil.example/login?error=x";
   t.advance(1_000);
@@ -131,7 +178,7 @@ test("a window sent to /login?error=... finishes with that code and closes", asy
 test("a window cut off by X's opener policy still signs in via the channel", async () => {
   const t = fakeClock();
   const win = fakeWindow();
-  const done = watch(win, t.clock);
+  const done = watch(win, t.clock).result;
   t.advance(1_000);
   win.closed = true; // what the opener sees once x.com/i/flow/login loads
   t.advance(6 * 60_000);
@@ -143,7 +190,7 @@ test("a window cut off by X's opener policy still signs in via the channel", asy
 test("a window that stays closed settles as closed after DETACHED_WAIT_MS", async () => {
   const t = fakeClock();
   const win = fakeWindow();
-  const done = watch(win, t.clock);
+  const done = watch(win, t.clock).result;
   win.closed = true;
   t.advance(SignInWindow.DETACHED_WAIT_MS + SignInWindow.TICK_MS);
   assert.deepEqual(await done, { kind: "closed" });

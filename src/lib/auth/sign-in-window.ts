@@ -1,6 +1,5 @@
 /**
- * Google and X sign-in in its own window, restarted before the broker's state
- * runs out. Dependency-free so the browser, the server route and the tests share
+ * Google and X sign-in in its own window, watched from the tab that started it. Dependency-free so the browser, the server route and the tests share
  * one copy.
  *
  * Sign-in goes app -> Grok auth broker (auth.grok.me) -> Google or X. The broker
@@ -10,11 +9,14 @@
  * and that page has no way back to this app. Nothing in this app can extend the
  * broker's cookie, and its check must not be weakened.
  *
- * So the deployed site opens sign-in in a window it can watch. Before the
- * broker's 5 minutes are up the window is sent to a fresh sign-in, with new
- * state on both legs, so the person approves on a screen that can still finish.
- * After MAX_STARTS starts the window is closed and the sign-in page says it took
- * too long.
+ * So the deployed site opens sign-in in a window it can watch, and the tab that
+ * started it counts the broker's 5 minutes. The window itself is never reloaded
+ * or closed by this code while sign-in is under way: a person may be typing a
+ * password in it, and a reload would wipe it. Instead, 30 seconds before the
+ * broker's state runs out the starting tab shows a notice with a Restart
+ * sign-in button, and at 5 minutes it says the sign-in expired. Only that
+ * button (a person's click) sends the window to a fresh start, with new state
+ * on both legs.
  *
  * X's login page (x.com/i/flow/login) sends Cross-Origin-Opener-Policy:
  * same-origin-allow-popups, which cuts the window off from this page: it then
@@ -46,7 +48,19 @@ export type SignInWindowResult =
   | { kind: "signed-in" }
   | { kind: "failed"; error: string }
   | { kind: "closed" }
-  | { kind: "timed-out" };
+  | { kind: "cancelled" };
+
+/** How old the current start is, against the broker's 5-minute state. */
+export type SignInWindowPhase = "fresh" | "expiring" | "expired";
+
+/** A running watch: its result, and the person's own Restart and a new sign-in's cancel. */
+export type SignInWindowWatch = {
+  readonly result: Promise<SignInWindowResult>;
+  /** Call only from a person's click. Sends `next` (or the same window) to a fresh start. */
+  restart(next?: WatchedWindow): void;
+  /** Stop watching without touching the window (another sign-in replaced this one). */
+  cancel(): void;
+};
 
 export type SignInWindowClock = {
   now(): number;
@@ -59,11 +73,17 @@ export class SignInWindow {
   /** The broker's __Secure-better-auth.state Max-Age, measured on auth.grok.me. */
   static readonly BROKER_STATE_TTL_MS = 5 * 60_000;
 
-  /** Restart this long after a start: 30 s before the broker's state expires. */
-  static readonly RESTART_AFTER_MS = SignInWindow.BROKER_STATE_TTL_MS - 30_000;
+  /** Offer Restart this long after a start: 30 s before the broker's state expires. */
+  static readonly NOTICE_AFTER_MS = SignInWindow.BROKER_STATE_TTL_MS - 30_000;
 
-  /** Starts before giving up (about 18 minutes in all). */
-  static readonly MAX_STARTS = 4;
+  /** What the starting tab says in each phase; null while the start is fresh. */
+  static readonly NOTICES: Readonly<Record<SignInWindowPhase, string | null>> = {
+    fresh: null,
+    expiring:
+      "This sign-in expires in 30 seconds. If you're still on the Google or X screen, finish now, or restart sign-in to get a fresh 5 minutes.",
+    expired:
+      "This sign-in expired after 5 minutes, so Google or X can't finish it. Restart sign-in to try again.",
+  };
 
   /** The deployed server route that starts and finishes sign-in in the window. */
   static readonly PATH = "/api/sign-in-window";
@@ -79,13 +99,11 @@ export class SignInWindow {
   /** What the opener answers on CHANNEL, so the finish page knows to close. */
   static readonly ACK = { source: "grok-auth-ack" } as const;
 
-  /** Error code the sign-in page already explains as "took too long". */
-  static readonly TIMED_OUT_ERROR = "state_mismatch";
-
-  /** What to do now, given when the current start began and how many starts there have been. */
-  static next(elapsedMs: number, starts: number): "wait" | "restart" | "give-up" {
-    if (elapsedMs < SignInWindow.RESTART_AFTER_MS) return "wait";
-    return starts >= SignInWindow.MAX_STARTS ? "give-up" : "restart";
+  /** The phase of a start that began `elapsedMs` ago. Never acts on the window. */
+  static phase(elapsedMs: number): SignInWindowPhase {
+    if (elapsedMs >= SignInWindow.BROKER_STATE_TTL_MS) return "expired";
+    if (elapsedMs >= SignInWindow.NOTICE_AFTER_MS) return "expiring";
+    return "fresh";
   }
 
   /** Same-origin path only; anything else becomes "/". */
@@ -151,7 +169,7 @@ export class SignInWindow {
     }
   }
 
-  /** Where the opener goes after a failed or timed-out sign-in. */
+  /** Where the opener goes after a failed sign-in. */
   static errorDestination(errorCallbackURL: string, error: string): string {
     const url = new URL(errorCallbackURL, "https://app.invalid");
     url.searchParams.set("error", error);
@@ -159,9 +177,11 @@ export class SignInWindow {
   }
 
   /**
-   * Watch a sign-in window that is already on its first start URL. Restarts it
-   * before the broker's state expires, and settles on the finish message, the
-   * window closing, or the last start running out.
+   * Watch a sign-in window that is already on its first start URL. Reports the
+   * phase of the current start as it changes, and settles on the finish
+   * message, the window staying closed, or cancel. It never reloads or closes
+   * the window while sign-in is under way: only `restart` (a person's click)
+   * sends it to a fresh start.
    */
   static watch(
     popup: WatchedWindow,
@@ -171,62 +191,78 @@ export class SignInWindow {
       clock: SignInWindowClock;
       /** The window's URL when it is on this origin, else null (cross-origin reads throw). */
       peek?: () => string | null;
+      /** Called with the starting phase, then whenever it changes. */
+      onPhase?: (phase: SignInWindowPhase) => void;
     },
-  ): Promise<SignInWindowResult> {
+  ): SignInWindowWatch {
     const { clock } = opts;
-    return new Promise((resolve) => {
-      let settled = false;
-      let starts = 1;
-      let startedAt = clock.now();
-      let closedAt: number | null = null;
-      const settle = (result: SignInWindowResult) => {
+    let target = popup;
+    let settled = false;
+    let starts = 1;
+    let startedAt = clock.now();
+    let closedAt: number | null = null;
+    let phase: SignInWindowPhase = "fresh";
+    let settle: (result: SignInWindowResult) => void = () => {};
+    const result = new Promise<SignInWindowResult>((resolve) => {
+      settle = (r) => {
         if (settled) return;
         settled = true;
         stopTick();
         stopMessages();
-        resolve(result);
+        resolve(r);
       };
-      const stopMessages = clock.onMessage((origin, data) => {
-        if (origin !== opts.origin) return;
-        const message = SignInWindow.parseMessage(data);
-        if (!message) return;
-        if (message.ok) settle({ kind: "signed-in" });
-        else settle({ kind: "failed", error: message.error ?? "sign_in_failed" });
-      });
-      const stopTick = clock.every(() => {
-        const now = clock.now();
-        if (closedAt !== null || popup.closed) {
-          closedAt ??= now;
-          if (now - closedAt >= SignInWindow.DETACHED_WAIT_MS) settle({ kind: "closed" });
-          return;
-        }
-        // A failure before the state could be read sends the window to the sign-in
-        // page itself; take its code and finish here instead of leaving it there.
-        const landed = SignInWindow.landedError(opts.peek?.() ?? null, opts.origin);
-        if (landed !== null) {
-          try {
-            popup.close();
-          } catch {
-            /* already gone */
-          }
-          settle({ kind: "failed", error: landed });
-          return;
-        }
-        const step = SignInWindow.next(now - startedAt, starts);
-        if (step === "wait") return;
-        if (step === "give-up") {
-          try {
-            popup.close();
-          } catch {
-            /* already gone */
-          }
-          settle({ kind: "timed-out" });
-          return;
-        }
-        starts += 1;
-        startedAt = now;
-        popup.location.replace(opts.startUrl(starts));
-      }, SignInWindow.TICK_MS);
     });
+    const report = (now: number) => {
+      const current = SignInWindow.phase(now - startedAt);
+      if (current === phase) return;
+      phase = current;
+      opts.onPhase?.(phase);
+    };
+    const stopMessages = clock.onMessage((origin, data) => {
+      if (origin !== opts.origin) return;
+      const message = SignInWindow.parseMessage(data);
+      if (!message) return;
+      if (message.ok) settle({ kind: "signed-in" });
+      else settle({ kind: "failed", error: message.error ?? "sign_in_failed" });
+    });
+    const stopTick = clock.every(() => {
+      const now = clock.now();
+      // The broker's clock runs whether or not the window can still be seen (X's
+      // opener policy makes it read as closed while the person logs in).
+      report(now);
+      if (closedAt !== null || target.closed) {
+        closedAt ??= now;
+        if (now - closedAt >= SignInWindow.DETACHED_WAIT_MS) settle({ kind: "closed" });
+        return;
+      }
+      // A failure before the state could be read sends the window to this app's
+      // sign-in page: sign-in is over, nothing is being typed there. Take its code
+      // and finish in the starting tab instead of leaving a second sign-in page.
+      const landed = SignInWindow.landedError(opts.peek?.() ?? null, opts.origin);
+      if (landed !== null) {
+        try {
+          target.close();
+        } catch {
+          /* already gone */
+        }
+        settle({ kind: "failed", error: landed });
+      }
+    }, SignInWindow.TICK_MS);
+    opts.onPhase?.(phase);
+    return {
+      result,
+      restart(next?: WatchedWindow) {
+        if (settled) return;
+        if (next) target = next;
+        starts += 1;
+        startedAt = clock.now();
+        closedAt = null;
+        target.location.replace(opts.startUrl(starts));
+        report(startedAt);
+      },
+      cancel() {
+        settle({ kind: "cancelled" });
+      },
+    };
   }
 }

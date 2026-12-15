@@ -4,6 +4,7 @@ import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
 import { OAuthState } from "@/lib/auth/oauth-state";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { SignInWindowNotice } from "@/lib/auth/gates";
 import { ApertureMark } from "@/components/ide/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,6 +125,8 @@ function Login() {
               )}
             </p>
           )}
+
+          <SignInWindowNotice className="mt-4" />
 
           {authEnabled ? (
             <div className="mt-6 flex flex-col gap-2">

@@ -32,6 +32,13 @@ export function readWaitlistEmail(plan: WaitlistPlan, store: WaitlistStore): str
   return typeof email === "string" && waitlistEmailOk(email) ? email.trim() : null;
 }
 
+/** Removes one plan's saved email. The other plan is left as it was. */
+export function clearWaitlistEmail(plan: WaitlistPlan, store: WaitlistStore): void {
+  const all = readAll(store);
+  delete all[plan];
+  store.setItem(KEY, JSON.stringify(all));
+}
+
 /** Saves a checked email for one plan. Throws when the address is not usable. */
 export function saveWaitlistEmail(plan: WaitlistPlan, email: string, store: WaitlistStore): string {
   const clean = email.trim();

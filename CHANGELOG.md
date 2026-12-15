@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Press feedback on the empty Composer and the assist chips.** Make a website, Try the demo, Open a GitHub repo, Add a key, the suggestions, and Explain / Fix / Find bugs ease down to 96% while held, and ease back if you let go.
 - **The demo guide can start the bug list.** On the sample project, the first tip has Find bugs in this project, the same recorded answer as the first suggestion. Another project does not get that button. The guide’s close control darkens on hover instead of disappearing into the card.
 - **Editor dialogs rise in.** New file, rename, history, command palette, inline edit, GitHub, hooks, checks, the agent board, and open project share one short entrance. Rename in the file tree stays put, because it is positioned on the name.
 - **Find bugs works when Composer plans first.** That suggestion was the first one on the demo, but plan mode answered with the list of recorded tasks instead of the three known bugs. It now reads the files and names the bugs. An unknown change still gets the task list.

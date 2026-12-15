@@ -146,13 +146,16 @@ export function HelpDialog() {
 
   const steps = [
     { n: "1", title: "Open a file", body: "Single-click previews it (italic tab). Double-click keeps it. Pin from the tab. Open a folder, zip, or GitHub from Open." },
-    { n: "2", title: "Ask Composer", body: "Manual mode: Composer plans and waits — edit the steps if you like, click Build it, then Apply. Toggle Crew so Claude and GPT can split a confirmed build. Design Mode strips page scripts; click an element, add a note, send it here." },
+    { n: "2", title: "Ask Composer", body: "Composer plans first and waits for Build it. Edit the steps if you like, then Apply. Toggle Crew so Claude and GPT can split a confirmed build. Design Mode strips page scripts; click an element, add a note, send it here." },
     { n: "3", title: "Apply the diffs", body: "Green and red draw in the file. A failing check puts a dot in the margin: hover it for the message. Apply, reject, or undo the run." },
   ];
 
   const rows = [
     [`${mod}P`, "Go to file"],
     [`${mod}P, then #`, "Go to a symbol: any function, class, type or constant in the project"],
+    [`${mod}S`, "Save the open file and run its save hooks"],
+    [`${mod}B`, "Show or hide the file tree"],
+    [`${mod}L`, "Show or hide Composer"],
     [`${mod}⇧F`, "Search and replace in every file"],
     [`F12 · ${mod}click`, "Go to definition (TypeScript) · hover a name for its type"],
     ["F2", "Rename a TypeScript name everywhere it is used"],
@@ -173,7 +176,6 @@ export function HelpDialog() {
     ["/review /fix /explain", "Slash commands in Composer"],
     ["Tab", "Accept ghost text"],
     [`${mod}→`, "Accept the next ghost word"],
-    [`${mod}Space`, "Workspace symbols"],
     [`${mod}/`, "This guide"],
   ];
 

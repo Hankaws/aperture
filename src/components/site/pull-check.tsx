@@ -27,11 +27,12 @@ const EXAMPLES: ReadonlyArray<{
   pr: string;
   agent: string;
   verdict: "red" | "clear" | "look";
-  label: string;
+  /** What this pull request actually shows. Omit and the button names only the verdict. */
+  say?: string;
 }> = [
-  { pr: "Julieisbaka/Tagline#43", agent: "Copilot", verdict: "red", label: "1 red" },
-  { pr: "langfuse/langfuse#20929", agent: "Cursor", verdict: "clear", label: "nothing red" },
-  { pr: "compulim/onvif-camera#10", agent: "Copilot", verdict: "look", label: "1 to look at" },
+  { pr: "Julieisbaka/Tagline#43", agent: "Copilot", verdict: "red", say: "Copilot left a brace unclosed" },
+  { pr: "langfuse/langfuse#20929", agent: "Cursor", verdict: "clear" },
+  { pr: "compulim/onvif-camera#10", agent: "Copilot", verdict: "look" },
 ];
 
 type Ok = Extract<PublicCheckResult, { ok: true }>;
@@ -130,7 +131,12 @@ export function PullCheck({ pr }: { pr?: string }) {
                       : "text-ok",
                 )}
               >
-                {example.agent} {example.verdict === "red" ? "got something wrong" : example.verdict === "look" ? "left one thing to look at" : "got nothing wrong"}
+                {example.say ??
+                  (example.verdict === "red"
+                    ? `${example.agent} got something wrong`
+                    : example.verdict === "look"
+                      ? `${example.agent} left one thing to look at`
+                      : `${example.agent} got nothing wrong`)}
               </span>
             </button>
           ))}

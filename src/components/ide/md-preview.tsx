@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
 import { refLabel, splitRefs, type CodeRef } from "@/lib/bot/code-refs";
 
@@ -106,11 +107,7 @@ export function MarkdownPreview({ text }: { text: string }) {
           );
         }
         if (block.type === "code") {
-          return (
-            <pre key={i} className="aperture-scroll mb-3 overflow-auto rounded-lg border border-border bg-elevated p-3 font-mono text-[12px] leading-5 text-fg">
-              {block.text}
-            </pre>
-          );
+          return <CodeBlock key={i} text={block.text} />;
         }
         if (block.type === "quote") {
           return (
@@ -127,4 +124,37 @@ export function MarkdownPreview({ text }: { text: string }) {
       })}
     </div>
   );
+}
+
+/** A code block in a chat or a markdown file, with a copy control. */
+export function CodeBlock({ text, className }: { text: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className={cn("grok-code group relative mb-3", className)}>
+      <button
+        type="button"
+        aria-label={copied ? "Copied" : "Copy code"}
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(
+            () => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1200);
+            },
+            () => {},
+          );
+        }}
+        className="absolute top-2 right-2 inline-flex h-7 items-center gap-1 rounded-md border border-[#262626] bg-[#171717] px-2 text-[11px] text-[#8E8E93] opacity-100 hover:text-[#F5F5F5] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+      >
+        {copied ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <pre className="aperture-scroll overflow-auto rounded-xl border border-[#262626] bg-[#171717] p-3 pr-16 text-[12px] leading-5 text-[#F5F5F5]">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+function cn(...parts: Array<string | undefined>) {
+  return parts.filter(Boolean).join(" ");
 }

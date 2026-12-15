@@ -20,11 +20,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
-import { Inline, type OpenRef } from "@/components/ide/md-preview";
+import { CodeBlock, Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import { KEEP, loadChat, mergeChats, saveChat, type Entry } from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
 import { loadPrivateChat, savePrivateChat } from "@/lib/bot/private-chat.api";
+import { quoteSelection } from "@/lib/bot/cards";
 import { replyFollowUps } from "@/lib/bot/follow-ups";
 import { joinDraft } from "@/lib/bot/voice";
 import type { AgentImage } from "@/lib/agent/images";
@@ -63,9 +64,9 @@ import {
   replyBlocks,
   type ReplyAction,
 } from "@/lib/bot/private-chat";
-import { cn } from "@/lib/utils";
+import { cn, modSymbol } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
-import { FollowUps } from "./follow-ups";
+import { FollowUps, suggestingId, sentHold } from "./follow-ups";
 import { MascotAvatar } from "./mascot";
 import { Typing } from "./typing";
 import { useTour } from "./use-tour";
@@ -150,6 +151,7 @@ export function PrivateChat({
   /** Stops the answer being written. */
   const stopper = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   /** What was typed before the microphone was pressed: what is said goes after it. */
   const typedBefore = useRef("");
@@ -160,11 +162,44 @@ export function PrivateChat({
   /** What the newest message was sent with: Regenerate sends it again. */
   const lastAttached = useRef<Attached>(NOTHING_ATTACHED);
   const voice = useVoice((spoken) => setDraft(joinDraft(typedBefore.current, spoken)));
+  /** The draft as it is now, for the quote shortcut. */
+  const draftNow = useRef("");
+  draftNow.current = draft;
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
+
+  useEffect(() => {
+    // In the editor, Ctrl/⌘+L shows or hides Composer, so quoting stays off there.
+    if (editor) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "l" || event.altKey || event.shiftKey) return;
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const sel = window.getSelection();
+      const text = sel?.toString() ?? "";
+      const node = sel?.anchorNode;
+      if (!text.trim() || !node || !thread.current?.contains(node)) return;
+      event.preventDefault();
+      const next = quoteSelection(draftNow.current, text);
+      setDraft(next);
+      requestAnimationFrame(() => {
+        const el = box.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(next.length, next.length);
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor]);
   const memory = useMemory();
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** The suggestion that was tapped, until the next answer replaces it. */
+  const [follow, setFollow] = useState<{
+    from: string;
+    ask: string;
+    phase: "loading" | "error" | "success";
+  } | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
   /** In the editor: whether what it shows goes with the next message. */
   const [seeing, setSeeing] = useState(true);
@@ -229,10 +264,12 @@ export function PrivateChat({
     if (title) onSaved?.({ id: chat, title, updatedAt: new Date().toISOString() });
   };
 
-  async function send(text: string) {
+  async function send(text: string, fromFollow?: string) {
     const said = text.trim();
     if ((!said && !att.any) || busy || att.busy) return;
     voice.cancel();
+    if (fromFollow) setFollow({ from: fromFollow, ask: said, phase: "loading" });
+    else setFollow(null);
     const attached = att.take();
     const names = attachedNames(attached);
     const entry: Entry = {
@@ -247,13 +284,14 @@ export function PrivateChat({
     const asked: Entry[] = [...latest.current, entry];
     update(asked);
     setDraft("");
-    await ask(asked, attached);
+    await ask(asked, attached, fromFollow ? { from: fromFollow, ask: said } : null);
   }
 
   /** The last answer, written again: the same question asked once more. */
   async function regenerate() {
     const last = latest.current.at(-1);
     if (busy || last?.role !== "assistant") return;
+    setFollow(null);
     const rest = latest.current.slice(0, -1);
     update(rest);
     await ask(rest, lastAttached.current);
@@ -273,7 +311,11 @@ export function PrivateChat({
   const liveHandoff = Object.entries(handoffs).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? null;
 
   /** Asks for the answer to the conversation as it stands, and shows it as it is written. */
-  async function ask(conversation: Entry[], attached: Attached = NOTHING_ATTACHED) {
+  async function ask(
+    conversation: Entry[],
+    attached: Attached = NOTHING_ATTACHED,
+    followAsk: { from: string; ask: string } | null = null,
+  ) {
     setBusy(true);
     setLive("");
     const control = new AbortController();
@@ -347,9 +389,19 @@ export function PrivateChat({
     } else reply = { id: id(), role: "assistant", text: out.error, error: true };
     setLive(null);
     setBusy(false);
-    if (reply) {
+    if (!reply) {
+      if (followAsk) setFollow(null);
+    } else {
       update([...latest.current, reply]);
       if (!reply.error) onReply?.(reply.text);
+      if (followAsk) {
+        if (reply.error) setFollow({ ...followAsk, phase: "error" });
+        else {
+          setFollow({ ...followAsk, phase: "success" });
+          await sentHold();
+          setFollow((now) => (now?.phase === "success" && now.ask === followAsk.ask ? null : now));
+        }
+      }
       // Told to change the code: the job goes to Composer at once, and this panel follows it.
       const instruction =
         editor && !reply.error ? replyComposer(replyFollowUps(reply.text).text).instruction : null;
@@ -385,7 +437,7 @@ export function PrivateChat({
   const composer = (
     <form
       className={cn(
-        empty ? "w-full" : summoned ? "px-3 pt-2 pb-3" : "border-t border-border px-3 py-3",
+        empty ? "w-full" : "px-3 pb-3",
       )}
       onSubmit={(event) => {
         event.preventDefault();
@@ -403,7 +455,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40",
+            "grok-dock border border-border bg-elevated/90 focus-within:ring-2 focus-within:ring-accent/40",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned
@@ -466,7 +518,7 @@ export function PrivateChat({
                 size="icon"
                 disabled={att.busy || (!draft.trim() && !att.any)}
                 aria-label="Send"
-                className="shrink-0 rounded-full"
+                className="grok-send shrink-0"
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -504,7 +556,8 @@ export function PrivateChat({
           </button>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
-            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
+            Uses your model key from Settings. Enter sends, Shift+Enter adds a line. {modSymbol()}L
+            quotes selected text.
           </p>
         )}
       </div>
@@ -513,7 +566,7 @@ export function PrivateChat({
 
   return (
     <section
-      className={cn("relative flex h-full min-h-0 flex-col", className)}
+      className={cn("grok-chat relative flex h-full min-h-0 flex-col", className)}
       aria-label={`Private chat with ${name}`}
     >
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
@@ -567,7 +620,7 @@ export function PrivateChat({
 
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div ref={thread} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
@@ -618,7 +671,7 @@ export function PrivateChat({
 
           {entries.map((entry, at) =>
             entry.role === "user" ? (
-              <div key={entry.id} className="flex flex-col items-end gap-1.5">
+              <div key={entry.id} className="grok-msg flex flex-col items-end gap-1.5">
                 <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
                 {entry.text && (
                   <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -627,7 +680,7 @@ export function PrivateChat({
                 )}
               </div>
             ) : (
-              <div key={entry.id} className="flex gap-3">
+              <div key={entry.id} className="grok-msg flex gap-3">
                 <Face bot={bot} size="sm" className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   {entry.error ? (
@@ -705,10 +758,13 @@ export function PrivateChat({
                           at === entries.length - 1 && !busy ? () => void regenerate() : undefined
                         }
                       />
-                      {at === entries.length - 1 && !busy && (
+                      {entry.id === (follow ? follow.from : suggestingId(entries)) && (
                         <FollowUps
                           asks={replyFollowUps(entry.text).asks}
-                          onAsk={(ask) => void send(ask)}
+                          onAsk={(ask) => void send(ask, entry.id)}
+                          active={follow?.from === entry.id ? follow.ask : null}
+                          phase={follow?.from === entry.id ? follow.phase : "idle"}
+                          disabled={busy && follow?.phase !== "loading"}
                         />
                       )}
                     </div>
@@ -870,12 +926,7 @@ function Reply({
             );
           })()
         ) : block.type === "code" ? (
-          <pre
-            key={i}
-            className="overflow-x-auto rounded-lg border border-border bg-elevated p-3 font-mono text-xs"
-          >
-            {block.text}
-          </pre>
+          <CodeBlock key={i} text={block.text} />
         ) : block.type === "quote" ? (
           <blockquote key={i} className="border-l-2 border-border pl-3 text-muted">
             <Inline text={block.text} openRef={openRef} />

@@ -328,7 +328,7 @@ export function StyleInspector({
           <select
             value={`${target.path}|${target.selector}`}
             onChange={(e) => setChoice(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
+            className="h-8 min-h-8 min-w-16 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
             aria-label="CSS rule to edit"
           >
             {options.map((t) => (

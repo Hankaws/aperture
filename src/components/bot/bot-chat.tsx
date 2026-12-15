@@ -3,6 +3,7 @@ import { useLatest } from "@/lib/use-keyed-async";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
+  Check,
   CircleDot,
   Clock,
   GitPullRequest,
@@ -57,10 +58,11 @@ import type { BotProfile } from "@/lib/bot/team";
 import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
 import type { BotTask } from "@/lib/bot/tasks";
+import { CodeBlock } from "@/components/ide/md-preview";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
-import { cn } from "@/lib/utils";
+import { cn, modSymbol } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
-import { FollowUps } from "./follow-ups";
+import { FollowUps, suggestingId, sentHold } from "./follow-ups";
 import { Typing } from "./typing";
 import { useVoice } from "./use-voice";
 import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
@@ -182,6 +184,12 @@ export function BotChat({
   const memory = useMemory(bot.id);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** The suggestion that was tapped, until the next answer replaces it. */
+  const [follow, setFollow] = useState<{
+    from: string;
+    ask: string;
+    phase: "loading" | "error" | "success";
+  } | null>(null);
 
   const show = (next: Entry[]) => {
     latest.current = next;
@@ -281,9 +289,11 @@ export function BotChat({
     if (said) reportRef.current.onReply?.(said);
   }, [tasks, synced, reportRef]);
 
-  async function send(text: string) {
+  async function send(text: string, fromFollow?: string) {
     const said = text.trim();
     if ((!said && !att.any) || busy || att.busy) return;
+    if (fromFollow) setFollow({ from: fromFollow, ask: said, phase: "loading" });
+    else setFollow(null);
     voice.cancel();
     const attached = att.take();
     const names = attachedNames(attached);
@@ -385,10 +395,21 @@ export function BotChat({
     setLive(null);
     setLooking([]);
     setBusy(false);
-    if (!reply) return;
+    if (!reply) {
+      if (fromFollow) setFollow(null);
+      return;
+    }
     // After the conversation as it is now: a card sent or dismissed meanwhile stays so.
     update([...latest.current, reply]);
     if (reply.role === "assistant" && !reply.error) onReply?.(reply.text);
+    if (fromFollow) {
+      if (reply.error) setFollow({ from: fromFollow, ask: said, phase: "error" });
+      else {
+        setFollow({ from: fromFollow, ask: said, phase: "success" });
+        await sentHold();
+        setFollow((now) => (now?.phase === "success" && now.ask === said ? null : now));
+      }
+    }
     if (reply.role === "assistant") await sendByRule(reply.id, reply.cards ?? []);
   }
 
@@ -430,7 +451,7 @@ export function BotChat({
     );
 
   return (
-    <section className="flex h-full min-h-0 flex-col" aria-label={`Chat with ${bot.name}`}>
+    <section className="grok-chat flex h-full min-h-0 flex-col" aria-label={`Chat with ${bot.name}`}>
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">{lead}</div>
         <div className="flex shrink-0 items-center gap-1">
@@ -479,7 +500,7 @@ export function BotChat({
 
         {entries.map((entry, at) =>
           entry.role === "user" ? (
-            <div key={entry.id} className="flex flex-col items-end gap-1.5">
+            <div key={entry.id} className="grok-msg flex flex-col items-end gap-1.5">
               <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
               {entry.text && (
                 <p
@@ -493,7 +514,7 @@ export function BotChat({
               )}
             </div>
           ) : (
-            <div key={entry.id} className="flex gap-3">
+            <div key={entry.id} className="grok-msg flex gap-3">
               <MascotAvatar mascot={bot.mascot} size={28} className="mt-0.5" />
               <div className="min-w-0 flex-1 space-y-3">
                 {entry.error ? (
@@ -531,9 +552,21 @@ export function BotChat({
                   <MemoryOffer key={offerId} id={offerId} store={memory} />
                 ))}
                 {entry.looked && entry.looked.length > 0 && (
-                  <p className="text-xs text-subtle">
-                    Looked at {[...new Set(entry.looked)].join(" · ")}
-                  </p>
+                  <details className="grok-step">
+                    <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-muted">
+                      <Check className="size-3.5 text-fg" aria-hidden />
+                      Looked up
+                      <span className="ml-auto tabular-nums">{entry.looked.length}</span>
+                    </summary>
+                    <ul className="space-y-1 px-1.5 pb-1.5">
+                      {[...new Set(entry.looked)].map((line) => (
+                        <li key={line} className="flex items-center gap-2 px-2 py-1 text-xs text-muted">
+                          <Check className="size-3.5 shrink-0 text-fg" aria-hidden />
+                          <span className="truncate text-fg">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {entry.cards?.map((card, i) =>
                   card.dismissed ? null : (
@@ -557,8 +590,14 @@ export function BotChat({
                     />
                   ),
                 )}
-                {at === entries.length - 1 && !busy && !entry.error && (
-                  <FollowUps asks={replyFollowUps(entry.text).asks} onAsk={(ask) => void send(ask)} />
+                {entry.id === (follow ? follow.from : suggestingId(entries)) && !entry.error && (
+                  <FollowUps
+                    asks={replyFollowUps(entry.text).asks}
+                    onAsk={(ask) => void send(ask, entry.id)}
+                    active={follow?.from === entry.id ? follow.ask : null}
+                    phase={follow?.from === entry.id ? follow.phase : "idle"}
+                    disabled={busy && follow?.phase !== "loading"}
+                  />
                 )}
               </div>
             </div>
@@ -571,7 +610,21 @@ export function BotChat({
               <MascotAvatar mascot={bot.mascot} mood="thinking" size={28} className="mt-0.5" />
               <div className="min-w-0 flex-1 space-y-2">
                 {looking.length > 0 && (
-                  <p className="text-xs text-subtle">{looking.join(" · ")}</p>
+                  <ul className="space-y-1" aria-label="Looking up">
+                    {looking.map((line, i) => (
+                      <li
+                        key={`${i}-${line}`}
+                        className="grok-step flex items-center gap-2 px-2.5 py-1.5 text-xs text-muted"
+                      >
+                        {i === looking.length - 1 ? (
+                          <span className="grok-pulse shrink-0" aria-hidden />
+                        ) : (
+                          <Check className="size-3.5 shrink-0 text-fg" aria-hidden />
+                        )}
+                        <span className="min-w-0 truncate text-fg">{line}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 <Reply text={live} open={setup.open} repo={repo} branch={setup.defaultBranch} writing />
               </div>
@@ -584,7 +637,7 @@ export function BotChat({
       </div>
 
       <form
-        className="border-t border-border px-3 py-3"
+        className="px-3 pb-3"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
@@ -598,8 +651,7 @@ export function BotChat({
           void att.attach([...event.dataTransfer.files]);
         }}
       >
-        <div className="mx-auto w-full max-w-3xl">
-        <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
+        <div className="grok-dock mx-auto w-full max-w-3xl p-1.5">
         <AttachTray att={att} />
         <div className="flex items-end gap-2 p-1.5">
           <AttachButton att={att} disabled={busy} />
@@ -650,7 +702,7 @@ export function BotChat({
               size="icon"
               disabled={att.busy || (!draft.trim() && !att.any)}
               aria-label="Send"
-              className="shrink-0 rounded-full"
+              className="grok-send shrink-0"
             >
               <ArrowUp className="size-4" />
             </Button>
@@ -663,11 +715,10 @@ export function BotChat({
           </p>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
-            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
-            ⌘/Ctrl+L quotes selected text.
+            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.{" "}
+            {modSymbol()}L quotes selected text.
           </p>
         )}
-        </div>
       </form>
     </section>
   );
@@ -803,12 +854,7 @@ function Reply({
             ))}
           </ul>
         ) : block.type === "code" ? (
-          <pre
-            key={i}
-            className="overflow-x-auto rounded-lg border border-border bg-elevated p-3 font-mono text-xs"
-          >
-            {block.text}
-          </pre>
+          <CodeBlock key={i} text={block.text} />
         ) : (
           <p key={i} className={block.type === "h" ? "font-medium" : undefined}>
             <Linked text={block.text} open={open} repo={repo} branch={branch} />

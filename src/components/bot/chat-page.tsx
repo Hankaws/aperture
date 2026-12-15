@@ -89,7 +89,7 @@ export function ChatPage({ chat }: { chat?: string }) {
   );
 
   return (
-    <AppShell section={sidebar} onNewChat={newChat} bar={false} scroll={false}>
+    <AppShell section={sidebar} onNewChat={newChat} bar={false} scroll={false} tone="grok">
       <div className="flex min-w-0 flex-1 flex-col">
         <PrivateChat
           key={open}
@@ -360,7 +360,7 @@ function ChatRow({
         search={{ c: chat.id }}
         className={cn(
           "block rounded-lg py-1.5 pr-20 pl-2 text-sm",
-          open ? "bg-elevated text-fg" : "text-muted hover:bg-elevated/60 hover:text-fg",
+          open ? "bg-elevated text-fg" : "text-muted transition-colors duration-150 hover:bg-elevated hover:text-fg",
         )}
         aria-current={open ? "page" : undefined}
         title={chat.title}

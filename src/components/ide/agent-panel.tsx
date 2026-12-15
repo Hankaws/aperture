@@ -131,6 +131,12 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     requestAnimationFrame(() => composerRef.current?.focus());
   }, [focusTick, composerRef]);
   useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 200)}px`;
+  }, [draft, composerRef]);
+  useEffect(() => {
     // After the saved draft is read, so an example replaces it instead of losing the race.
     if (!seed || !draftLoaded.current) return;
     setDraft(seed);
@@ -703,7 +709,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
 
   return (
     // Four rows: tabs, plan chrome, the thread (the only part that scrolls), composer.
-    <div className="ide-stack bg-surface [grid-template-rows:auto_auto_minmax(0,1fr)_auto]">
+    <div className="grok-chat ide-stack bg-surface [grid-template-rows:auto_auto_minmax(0,1fr)_auto]">
       <div className="flex h-8 items-center gap-1.5 border-b border-border px-2">
         {/* Ask, Plan or Edit is chosen in the box, as Grok's (`composer-menu.tsx`). */}
         <p className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted">
@@ -832,7 +838,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
         />
       )}
 
-      <div className="border-t border-border p-2.5" data-composer-pill data-verb={verbKind ?? "off"}>
+      <div className="grok-dock p-2.5" data-composer-pill data-verb={verbKind ?? "off"}>
         {verbKind && (
           <p
             data-composer-verdict
@@ -1058,9 +1064,9 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
                     {verbLabel}
                   </Button>
                 ) : (
-                  <Button type="submit" size="sm" className="h-8 rounded-full" disabled={sendBlocked} aria-label={sendLabel}>
+                  <Button type="submit" size="icon" className="grok-send size-8 shrink-0 rounded-full p-0" disabled={sendBlocked} aria-label={sendLabel}>
                     {sendPhase === "build" ? <Play className="size-3.5" /> : <ArrowUp className="size-3.5" />}
-                    {sendLabel}
+                    <span className="sr-only">{sendLabel}</span>
                   </Button>
                 )}
               </div>
@@ -1128,19 +1134,21 @@ function EmptyComposer({
   const fresh = useProjectFace().fresh;
   // The demo lists the bug overview, three recorded fixes, and the change a check holds.
   const demo = suggestions.includes(HELD_DEMO);
-  const shown = suggestions.slice(0, demo ? 5 : 3);
+  const shown = suggestions.slice(0, demo ? 5 : 4);
   if (fresh) {
     const website = canStartWebsite(replay);
     return (
-      <div className="flex min-h-full flex-col justify-end gap-3 py-2" data-project-start>
-        <p className="text-sm font-medium text-fg">
-          {website ? "Make a website, or try the demo." : "Try the recorded demo."}
-        </p>
-        <div className="flex flex-col gap-2">
+      <div className="flex min-h-full flex-col items-center justify-center gap-6 px-1 py-8" data-project-start>
+        <div className="w-full max-w-lg text-center">
+          <p className="text-lg font-medium text-fg">
+            {website ? "Make a website, or try the demo." : "Try the recorded demo."}
+          </p>
+        </div>
+        <div className="grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
           {website && (
             <button
               type="button"
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1148,14 +1156,14 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
+            className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             onClick={onTryDemo}
           >
             Try the demo
           </button>
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-fg/30 bg-elevated px-3 text-left text-sm font-medium text-fg transition-transform duration-150 ease-out hover:border-fg/50 active:scale-[0.96]"
+            className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm font-medium text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             onClick={() => useIdeUi.getState().setGithubOpen(true)}
           >
             Open a GitHub repo
@@ -1164,7 +1172,7 @@ function EmptyComposer({
             <Link
               to="/settings"
               search={{ tab: "models" }}
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             >
               Add a key
             </Link>
@@ -1175,12 +1183,12 @@ function EmptyComposer({
   }
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
-    <div className="flex min-h-full flex-col justify-end gap-3 py-2">
+    <div className="flex min-h-full flex-col items-center justify-center gap-6 px-1 py-8">
       <FirstRunGuide
         replay={replay}
         onFindBugs={demo ? () => onPick(BUG_LIST_ASK) : undefined}
       />
-      <div>
+      <div className="w-full max-w-lg text-center">
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">
           Every change is checked before it touches your files. You&apos;ll see what
@@ -1196,12 +1204,12 @@ function EmptyComposer({
             " On this demo, Find bugs lists the three. Fix one: the tests that still fail were already failing."}
         </p>
       </div>
-      <ul className="space-y-1.5">
+      <ul className="grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
         {shown.map((s) => (
-          <li key={s}>
+          <li key={s} className={s === HELD_DEMO ? "sm:col-span-2" : undefined}>
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-[13px] text-fg transition-transform duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end gap-2 rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-[13px] text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1">{s}</span>
@@ -1483,7 +1491,7 @@ function MessageList({
   return (
     <div
       ref={listRef}
-      className="aperture-scroll min-h-0 overflow-y-auto px-2.5 py-2"
+      className="aperture-scroll min-h-0 overflow-y-auto px-4 py-6"
       onScroll={(e) => {
         const el = e.currentTarget;
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
@@ -1499,9 +1507,9 @@ function MessageList({
           replay={replay}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grok-stream space-y-4">
           {messages.map((message) => (
-            <div key={message.id} data-message-id={message.id}>
+            <div key={message.id} data-message-id={message.id} className="grok-msg">
               <MessageBlock
                 message={message}
                 running={running}
@@ -1880,9 +1888,9 @@ const MessageBlock = memo(function MessageBlock({
       );
     }
     return (
-      <div className="rounded-xl border border-border bg-bg px-3 py-2">
-        <p className="text-xs font-medium text-subtle">You</p>
-        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{content}</p>
+      <div className="ml-auto max-w-[85%] rounded-2xl border border-border bg-elevated px-3 py-2">
+        <p className="sr-only">You</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg">{content}</p>
         <MessageImages images={message.images} />
       </div>
     );
@@ -1920,20 +1928,22 @@ const MessageBlock = memo(function MessageBlock({
       )}
       {traces.length > 0 &&
         (traces.length > 1 && !empty ? (
-          <details className="mt-2">
-            <summary className="flex min-h-11 cursor-pointer items-center text-xs text-subtle">
-              {traces.length} steps
+          <details className="grok-step mt-2">
+            <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-muted">
+              {live ? <span className="grok-pulse" aria-hidden /> : <Check className="size-3.5 text-fg" aria-hidden />}
+              Tool steps
+              <span className="ml-auto tabular-nums">{traces.length}</span>
             </summary>
-            <ul className="space-y-1">
-              {traces.map((trace) => (
-                <TraceLine key={trace.id} trace={trace} />
+            <ul className="space-y-1 px-1.5 pb-1.5">
+              {traces.map((trace, i) => (
+                <TraceLine key={trace.id} trace={trace} active={live && i === traces.length - 1} />
               ))}
             </ul>
           </details>
         ) : (
           <ul className="mt-2 space-y-1">
-            {traces.map((trace) => (
-              <TraceLine key={trace.id} trace={trace} />
+            {traces.map((trace, i) => (
+              <TraceLine key={trace.id} trace={trace} active={live && i === traces.length - 1} />
             ))}
           </ul>
         ))}
@@ -2089,7 +2099,7 @@ function DebugBlock({ debug }: { debug: AgentDebug }) {
   );
 }
 
-function TraceLine({ trace }: { trace: ToolTrace }) {
+function TraceLine({ trace, active = false }: { trace: ToolTrace; active?: boolean }) {
   const name = trace.name;
   const Icon =
     name.includes("plan") ? ListTodo
@@ -2101,12 +2111,13 @@ function TraceLine({ trace }: { trace: ToolTrace }) {
   const took = TraceLabel.duration(trace.ms);
 
   return (
-    <li className="flex items-center gap-2 rounded-md border border-border/80 bg-bg px-2 py-1 text-xs text-muted">
-      <Icon className="size-3.5 shrink-0 text-subtle" strokeWidth={1.7} />
+    <li className="grok-step flex items-center gap-2 px-2.5 py-1.5 text-xs text-muted">
+      {active ? <span className="grok-pulse shrink-0" aria-hidden /> : <Check className="size-3.5 shrink-0 text-fg" aria-hidden />}
+      <Icon className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />
       <span className="truncate text-fg" title={label}>
         {label}
       </span>
-      {took ? <span className="ml-auto shrink-0 tabular-nums text-subtle">{took}</span> : null}
+      {took ? <span className="ml-auto shrink-0 tabular-nums">{took}</span> : null}
     </li>
   );
 }

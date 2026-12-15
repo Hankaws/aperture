@@ -26,6 +26,12 @@ test("a reply's suggestions come out of its text, each once, at most three", () 
   ]);
 });
 
+test("a suggestion may name code that contains a bracket", () => {
+  const out = replyFollowUps("The bug is the index.\n[[ask: Why use arr[0]?]]\n[[ask: Compare a] and b]]");
+  assert.equal(out.text, "The bug is the index.");
+  assert.deepEqual(out.asks, ["Why use arr[0]?", "Compare a] and b"]);
+});
+
 test("markers inside a line leave the line, and a reply without any is untouched", () => {
   assert.deepEqual(replyFollowUps("Done. [[ask: What next?]] [[ask: Why?]]"), {
     text: "Done.",

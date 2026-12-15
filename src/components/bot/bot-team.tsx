@@ -1020,7 +1020,7 @@ export function TeamPreview() {
                 Message Iris
               </p>
               <p className="mt-2 px-1 text-xs text-subtle">
-                Enter sends. ⌘/Ctrl+L quotes a selection.
+                Enter sends. Ctrl/⌘+L quotes a selection.
               </p>
             </div>
           </div>

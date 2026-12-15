@@ -320,7 +320,7 @@ export function DesignPane() {
         <select
           value={entry ?? pages[0]}
           onChange={(e) => setEntry(e.target.value)}
-          className="h-6 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
+          className="h-8 min-h-8 min-w-24 max-w-56 flex-1 rounded-md border border-border bg-bg px-2 font-mono text-[11px] text-fg"
           aria-label="Preview page"
         >
           {pages.map((path) => (

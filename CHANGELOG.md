@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The demo can list its bugs before a fix.** Empty Composer starts with Find bugs in this project, the recorded answer that names the three known bugs, then the three fixes and the change a check holds.
+- **Opening a checked repository waits for sign-in to load.** The link does not send a signed-out visitor to the editor before the session is known.
 - **The demo shows all three known bugs.** Empty Composer lists the third recorded fix as well as the change a check holds, and says the tests that still fail were already failing.
 - **A saved waitlist email can be replaced.** The address is shown, and Use a different email clears only that plan.
 - **The same two sentences on the landing page, the check page, and the empty Composer.** A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change. On the check page they sit in the introduction, not under the examples.

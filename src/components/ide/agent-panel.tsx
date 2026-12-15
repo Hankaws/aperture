@@ -73,12 +73,11 @@ const QUEUED_NOTE = "Sends after this turn";
 const HELD_DEMO = "Make listTasks return a number";
 
 const DEMO_SUGGESTIONS = [
-  DEMO_PLAIN_EXAMPLES[0],
+  // Recorded answer: the three known bugs, before any fix.
+  "Find bugs in this project",
+  ...DEMO_PLAIN_EXAMPLES,
   // The demo's bad change: the checks hold it back, so the Held back / Send back path is one click.
   HELD_DEMO,
-  DEMO_PLAIN_EXAMPLES[1],
-  DEMO_PLAIN_EXAMPLES[2],
-  "Explain @src/store.ts",
 ];
 
 const GENERIC_SUGGESTIONS = [
@@ -1122,9 +1121,9 @@ function EmptyComposer({
   replay: boolean;
 }) {
   const fresh = useProjectFace().fresh;
-  // The demo lists three recorded fixes and the change a check holds. Three would hide the last fix.
+  // The demo lists the bug overview, three recorded fixes, and the change a check holds.
   const demo = suggestions.includes(HELD_DEMO);
-  const shown = suggestions.slice(0, demo ? 4 : 3);
+  const shown = suggestions.slice(0, demo ? 5 : 3);
   if (fresh) {
     const website = canStartWebsite(replay);
     return (
@@ -1185,7 +1184,8 @@ function EmptyComposer({
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
           A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
-          {demo && " On this demo, fix one known bug. The tests that still fail were already failing."}
+          {demo &&
+            " On this demo, Find bugs lists the three. Fix one: the tests that still fail were already failing."}
         </p>
       </div>
       <ul className="space-y-1.5">

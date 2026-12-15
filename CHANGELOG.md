@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.19 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it (PRLINK).
+
 ### Added
 
 - **Try a team bot before connecting GitHub.** Signed in without GitHub, the Bots page now has a sample team bot, Iris, in the real team chat. She answers the four suggested questions from recorded answers on the editor demo's project: what is broken, the open issues, her recent tasks, and a fix for the newest bug. She shows what she checked, as a real bot does. Anything else gets a note that she is a sample. Nothing reaches GitHub or the server, and the chat is kept in this browser only ([#408](https://github.com/Hankaws/aperture/pull/408)).

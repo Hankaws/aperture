@@ -353,7 +353,7 @@ export function reviewReply(
     found > 0
       ? [
           ...review.placed.map((n) => `- \`${n.path}:${n.line}\`: ${quiet(n.text)}`),
-          ...review.unplaced.map((n) => `- \`${n.path}\`: ${quiet(n.text)}`),
+          ...review.unplaced.map((n) => `- \`${n.path}\` (not on a changed line): ${quiet(n.text)}`),
         ]
       : [],
     review.skipped > 0

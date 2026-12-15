@@ -410,22 +410,38 @@ export function PrivateChat({
     requestAnimationFrame(() => box.current?.focus());
   }
 
-  const suggestions = (
+  const starters = editor ? EDITOR_SUGGESTIONS : PRIVATE_SUGGESTIONS;
+  const askStarter = (s: string) => {
+    // A whole question is asked as it is, as is anything for the editor; the rest are a start to finish.
+    if (s.endsWith("?") || editor) {
+      void send(s);
+      return;
+    }
+    setDraft(`${s}: `);
+    requestAnimationFrame(() => box.current?.focus());
+  };
+  const suggestions = page ? (
+    <ul className="mt-6 grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
+      {starters.map((s) => (
+        <li key={s}>
+          <button
+            type="button"
+            onClick={() => askStarter(s)}
+            className="flex min-h-11 w-full items-center rounded-2xl border border-border bg-elevated px-3.5 py-2.5 text-left text-sm text-fg transition-[transform,border-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
+          >
+            {s}
+          </button>
+        </li>
+      ))}
+    </ul>
+  ) : (
     <div className="mt-6 flex flex-wrap justify-center gap-2">
-      {(editor ? EDITOR_SUGGESTIONS : PRIVATE_SUGGESTIONS).map((s) => (
+      {starters.map((s) => (
         <button
           key={s}
           type="button"
-          onClick={() => {
-            // A whole question is asked as it is, as is anything for the editor; the rest are a start to finish.
-            if (s.endsWith("?") || editor) {
-              void send(s);
-              return;
-            }
-            setDraft(`${s}: `);
-            requestAnimationFrame(() => box.current?.focus());
-          }}
-          className="min-h-9 rounded-full border border-border px-3.5 text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg"
+          onClick={() => askStarter(s)}
+          className="min-h-11 rounded-full border border-border px-3.5 text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg sm:min-h-9"
         >
           {s}
         </button>

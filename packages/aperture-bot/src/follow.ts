@@ -1,10 +1,11 @@
 /**
  * Following its own threads (`follow-threads: true`): a comment that comes
  * right after one of the bot's replies, from the person it was answering,
- * needs no `/aperture`. "Yes" or "do the second one" starts that suggestion
- * of the reply (checked as a tick is, against the reply's signature); thanks
- * are let be; anything else is answered on the thread, changing nothing, and
- * the answer's own suggestions can be done the same way. Pure, for tests.
+ * needs no `/aperture`. "Yes", "let's do it", or "can you do the second one"
+ * starts that suggestion of the reply (checked as a tick is, against the
+ * reply's signature); thanks are let be; anything else is answered on the
+ * thread, changing nothing, and the answer's own suggestions can be done the
+ * same way. Pure, for tests.
  */
 import type { BotSummary } from "../../../src/lib/bot/summary.ts";
 
@@ -13,7 +14,7 @@ export type FollowKind = { kind: "thanks" } | { kind: "do"; index: number } | { 
 const THANKS =
   /^(thanks|thank you|thx|ty|great|nice|perfect|cool|awesome|ok,? thanks|lgtm|👍|🎉|🙏|❤️)[\s!.]*$/iu;
 const YES =
-  /^(yes|yep|yeah|yup|ok|okay|sure|go ahead|do it|please do|ship it|sounds good)(,?\s*please)?[\s!.]*$/i;
+  /^(?:(?:let's|lets|can you|could you)\s+)?(yes|yep|yeah|yup|ok|okay|sure|go ahead|do it|please do|ship it|sounds good)(,?\s*please)?[\s!.]*$/i;
 const ORDINALS: Record<string, number> = {
   first: 0,
   "1st": 0,
@@ -27,7 +28,7 @@ const ORDINALS: Record<string, number> = {
   "5th": 4,
 };
 const NTH =
-  /^(?:yes,?\s*)?(?:please\s+)?(?:do|go with|start|pick)\s+(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|#?[1-5])(?:\s+one)?(?:,?\s*please)?[\s!.]*$/i;
+  /^(?:(?:let's|lets|can you|could you)\s+)?(?:yes,?\s*)?(?:please\s+)?(?:do|go with|start|pick)\s+(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|#?[1-5])(?:\s+one)?(?:,?\s*please)?[\s!.]*$/i;
 
 /** What a follow-up comment asks: to do one of the reply's suggestions, nothing, or an answer. */
 export function followKind(text: string): FollowKind {

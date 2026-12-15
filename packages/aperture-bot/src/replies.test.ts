@@ -9,6 +9,7 @@ import {
   notDoneReply,
   pullBody,
   refusedReply,
+  reviewReply,
   skillsLine,
   titleFor,
   withDecision,
@@ -262,4 +263,19 @@ test("the decision stays in the hidden summary after the visible line is edited 
   const kept = withDecision(body.replace(line, "Edited away."), line, decision);
   assert.deepEqual(readSummary(kept)?.decision, decision);
   assert.ok(kept.includes(line));
+});
+
+test("a review note that is not on a changed line says so", () => {
+  const body = reviewReply(
+    {
+      head: "abcdef1234567890",
+      placed: [],
+      unplaced: [{ path: "src/cart.ts", text: "The empty cart still charges." }],
+      next: [],
+      skipped: 0,
+      url: null,
+    },
+    { asked: 1, run: "https://github.com/acme/shop/actions/runs/1", usage: "10 tokens" },
+  );
+  assert.match(body, /`src\/cart\.ts` \(not on a changed line\): The empty cart still charges\./);
 });

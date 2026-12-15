@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Start a team bot from a role.** In a bot's profile, and on the card a new bot opens with, "Start from a role" offers eight ways of working: code reviewer, AI-code security auditor, smallest-diff fixer, test keeper, accessibility auditor, technical writer, Git workflow keeper and reality checker. Each sets the bot's focus, which you can change after. They are adapted, much shortened, from agents in [The Agency](https://github.com/msitarzewski/agency-agents) (MIT), credited in `THIRD_PARTY_NOTICES.md` ([#458](https://github.com/Hankaws/aperture/pull/458)).
 - **Try a team bot before connecting GitHub.** Signed in without GitHub, the Bots page now has a sample team bot, Iris, in the real team chat. She answers the four suggested questions from recorded answers on the editor demo's project: what is broken, the open issues, her recent tasks, and a fix for the newest bug. She shows what she checked, as a real bot does. Anything else gets a note that she is a sample. Nothing reaches GitHub or the server, and the chat is kept in this browser only ([#408](https://github.com/Hankaws/aperture/pull/408)).
 
 ### Fixed

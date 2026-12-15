@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { downloadMascot } from "@/lib/bot/mascot-png";
 import { MascotAvatar } from "./mascot";
 import { ModelPicker } from "./model-picker";
+import { RolePicker } from "./role-picker";
 import { MemoryList } from "./memory-ui";
 import { useMemory } from "./use-memory";
 import { RulePicker } from "./rule-picker";
@@ -266,6 +267,10 @@ function Fields({
           ))}
         </span>
       </label>
+      <RolePicker
+        current={draft.personality}
+        onPick={(role) => setDraft({ ...draft, personality: role.personality })}
+      />
     </div>
   );
 }
@@ -570,6 +575,7 @@ export function FocusCard({
           </li>
         ))}
       </ol>
+      <RolePicker disabled={busy} onPick={(role) => void pick(role.personality)} />
       <form
         className="mt-2"
         onSubmit={(event) => {

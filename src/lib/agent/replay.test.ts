@@ -257,6 +257,18 @@ test("an unknown task gets the list of recorded tasks, in plan and build alike",
   }
 });
 
+test("finding the bugs while Composer plans still names the three, not the task list", () => {
+  for (const tools of [PLAN_TOOLS, BUILD_TOOLS]) {
+    const overview = runTurn("Find bugs in this project", tools);
+    assert.match(overview.text, /three known bugs/);
+    assert.doesNotMatch(overview.text, /replay model/);
+    assert.deepEqual(overview.staged, []);
+  }
+  const other = runTurn("Find bugs in the indexed files", PLAN_TOOLS);
+  assert.match(other.text, /replay model/);
+  assert.doesNotMatch(other.text, /three known bugs/);
+});
+
 test("questions read the code, then answer", () => {
   const overview = runTurn("Find bugs in this project", READ_TOOLS);
   assert.match(overview.text, /three known bugs/);

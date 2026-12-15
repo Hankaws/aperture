@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
-import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
+import { GROK_PROVIDERS, SignInNotices, authEnabled, signIn, signOut } from "./client";
 import { cn } from "@/lib/utils";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
@@ -8,6 +8,37 @@ import { useCurrentUser, useCurrentUserState } from "./use-current-user";
 
 const subscribeToNothing = () => () => {};
 const noGateSessionOnServer = () => false;
+const noSignInNoticeOnServer = () => null;
+
+/**
+ * The starting tab's notice while a sign-in window's start is about to expire,
+ * or has: what happened and a Restart sign-in button. The window itself is
+ * never restarted without this click, so nothing typed there is lost.
+ */
+export function SignInWindowNotice({ className }: { className?: string }) {
+  const notice = useSyncExternalStore(SignInNotices.subscribe, SignInNotices.current, noSignInNoticeOnServer);
+  if (!notice) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-phase={notice.phase}
+      className={cn(
+        "rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg",
+        className,
+      )}
+    >
+      <p>{notice.message}</p>
+      <button
+        type="button"
+        onClick={notice.restart}
+        className="mt-3 h-9 w-full cursor-pointer rounded-md border border-border px-4 text-sm hover:bg-surface"
+      >
+        Restart sign-in
+      </button>
+    </div>
+  );
+}
 
 /**
  * Auth state components — plain wrappers around `useCurrentUserState()`.
@@ -67,6 +98,7 @@ export function SignInGate({
 export function SignInButtons() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
+      <SignInWindowNotice />
       {GROK_PROVIDERS.map((p) => (
         <button
           key={p.providerId}

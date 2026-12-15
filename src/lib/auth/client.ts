@@ -3,7 +3,7 @@ import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
 import { LocalUserData } from "./local-user-data";
-import { SignInWindow } from "./sign-in-window";
+import { SignInWindow, type SignInWindowPhase, type SignInWindowWatch } from "./sign-in-window";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -90,8 +90,9 @@ function inLivePreview(): boolean {
  *   `popup.server.ts`) — 302s to the broker/upstream login (no app chrome) and,
  *   on return, posts the session bearer token back. We store it and refresh the
  *   session; no top-level navigation of the iframe to the broker.
- * - **Deployed** (and local non-iframe): a sign-in window on `/api/sign-in-window`,
- *   restarted before the broker's 5-minute state runs out (see `./sign-in-window`).
+ * - **Deployed** (and local non-iframe): a sign-in window on `/api/sign-in-window`.
+ *   The window is never reloaded while sign-in is under way; near the broker's
+ *   5-minute limit `SignInNotices` offers the person a Restart (see `./sign-in-window`).
  *   If pop-ups are blocked, a normal full-page redirect into the broker.
  *
  * Either way it clears any existing local session FIRST so switching providers
@@ -110,8 +111,8 @@ export async function signIn(
   const popup = inLivePreview() ? openSignInPopup(providerId) : null;
   // Deployed: a blank window now, pointed at sign-in once the old session is gone
   // (see `./sign-in-window`). Null when pop-ups are blocked: the full-page
-  // redirect below still works, it just can't be restarted before the broker's
-  // state runs out.
+  // redirect below still works, it just can't warn before the broker's state
+  // runs out.
   const signInWindow = inLivePreview() ? null : openBlankSignInWindow();
 
   // Clear any prior session so switching providers actually switches identity.
@@ -180,15 +181,55 @@ function openSignInPopup(providerId: string): Window | null {
   return window.open(url, name, "popup,width=500,height=650");
 }
 
+const SIGN_IN_WINDOW_FEATURES = "popup,width=500,height=650";
+
 /** A blank top-level window, opened on the click so pop-up blockers allow it. */
 function openBlankSignInWindow(): Window | null {
   if (typeof window === "undefined" || window.self !== window.top) return null;
-  return window.open("about:blank", `grok-signin-${Date.now()}`, "popup,width=500,height=650");
+  return window.open("about:blank", `grok-signin-${Date.now()}`, SIGN_IN_WINDOW_FEATURES);
+}
+
+/** What the starting tab shows when the sign-in window's start is about to expire, or has. */
+export type SignInNotice = {
+  phase: Exclude<SignInWindowPhase, "fresh">;
+  message: string;
+  /** Run only from the Restart button's click: it may open a new window. */
+  restart: () => void;
+};
+
+/**
+ * The one sign-in window being watched, and its notice for the page. A React
+ * view reads it with `useSyncExternalStore(SignInNotices.subscribe, SignInNotices.current)`.
+ */
+export class SignInNotices {
+  private static notice: SignInNotice | null = null;
+  private static readonly listeners = new Set<() => void>();
+  private static watching: SignInWindowWatch | null = null;
+
+  static current = (): SignInNotice | null => SignInNotices.notice;
+
+  static subscribe = (listener: () => void): (() => void) => {
+    SignInNotices.listeners.add(listener);
+    return () => void SignInNotices.listeners.delete(listener);
+  };
+
+  static set(notice: SignInNotice | null): void {
+    SignInNotices.notice = notice;
+    for (const listener of SignInNotices.listeners) listener();
+  }
+
+  /** Track a new watch, cancelling the one a previous click started. */
+  static replace(watch: SignInWindowWatch | null): void {
+    if (SignInNotices.watching && SignInNotices.watching !== watch) SignInNotices.watching.cancel();
+    SignInNotices.watching = watch;
+    SignInNotices.set(null);
+  }
 }
 
 /**
- * Deployed sign-in in its own window: start it, restart it before the broker's
- * 5-minute state runs out, then follow the result in this page.
+ * Deployed sign-in in its own window: start it, warn in this page before the
+ * broker's 5-minute state runs out, and follow the result here. The window is
+ * only sent to a fresh start by the person's Restart click.
  */
 async function runSignInWindow(
   popup: Window,
@@ -198,13 +239,44 @@ async function runSignInWindow(
 ): Promise<void> {
   const origin = window.location.origin;
   const startUrl = (attempt: number) => SignInWindow.startUrl(origin, providerId, callbackURL, attempt);
+  let current = popup;
   popup.location.replace(startUrl(1));
-  const result = await SignInWindow.watch(popup, {
+  // Runs on the Restart click, so opening a new window is allowed: the old one is
+  // reused when it can still be reached, else (closed, or cut off by X) a new one.
+  const restart = () => {
+    const next = current.closed
+      ? window.open("about:blank", `grok-signin-${Date.now()}`, SIGN_IN_WINDOW_FEATURES)
+      : current;
+    if (!next) {
+      // Pop-ups blocked now: restart as a full-page redirect.
+      SignInNotices.replace(null);
+      void authClient.signIn
+        .oauth2({ providerId, callbackURL, errorCallbackURL })
+        .then(({ data }) => {
+          if (data?.url) window.location.href = data.url;
+        });
+      return;
+    }
+    current = next;
+    watch.restart(next);
+    try {
+      next.focus();
+    } catch {
+      /* cross-origin focus can throw in some browsers */
+    }
+  };
+  const watch = SignInWindow.watch(popup, {
     origin,
     startUrl,
+    onPhase: (phase) => {
+      if (SignInNotices.current() === null && phase === "fresh") return;
+      SignInNotices.set(
+        phase === "fresh" ? null : { phase, message: SignInWindow.NOTICES[phase] ?? "", restart },
+      );
+    },
     peek: () => {
       try {
-        return popup.location.href;
+        return current.location.href;
       } catch {
         return null;
       }
@@ -233,11 +305,13 @@ async function runSignInWindow(
       },
     },
   });
+  SignInNotices.replace(watch);
+  const result = await watch.result;
+  if (result.kind === "cancelled") return;
+  SignInNotices.replace(null);
   if (result.kind === "signed-in") window.location.href = callbackURL;
   else if (result.kind === "failed")
     window.location.href = SignInWindow.errorDestination(errorCallbackURL, result.error);
-  else if (result.kind === "timed-out")
-    window.location.href = SignInWindow.errorDestination(errorCallbackURL, SignInWindow.TIMED_OUT_ERROR);
   // "closed": the person shut the window; stay put so they can pick again.
 }
 

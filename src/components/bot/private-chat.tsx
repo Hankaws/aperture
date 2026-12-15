@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
-import { Inline, type OpenRef } from "@/components/ide/md-preview";
+import { CodeBlock, Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import { KEEP, loadChat, mergeChats, saveChat, type Entry } from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
@@ -437,7 +437,7 @@ export function PrivateChat({
   const composer = (
     <form
       className={cn(
-        empty ? "w-full" : summoned ? "px-3 pt-2 pb-3" : "border-t border-border px-3 py-3",
+        empty ? "w-full" : "px-3 pb-3",
       )}
       onSubmit={(event) => {
         event.preventDefault();
@@ -455,7 +455,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40",
+            "grok-dock border border-[#262626] bg-[#171717]/90 focus-within:ring-2 focus-within:ring-white/15",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned
@@ -518,7 +518,7 @@ export function PrivateChat({
                 size="icon"
                 disabled={att.busy || (!draft.trim() && !att.any)}
                 aria-label="Send"
-                className="shrink-0 rounded-full"
+                className="grok-send shrink-0"
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -566,7 +566,7 @@ export function PrivateChat({
 
   return (
     <section
-      className={cn("relative flex h-full min-h-0 flex-col", className)}
+      className={cn("grok-chat relative flex h-full min-h-0 flex-col", className)}
       aria-label={`Private chat with ${name}`}
     >
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
@@ -671,7 +671,7 @@ export function PrivateChat({
 
           {entries.map((entry, at) =>
             entry.role === "user" ? (
-              <div key={entry.id} className="flex flex-col items-end gap-1.5">
+              <div key={entry.id} className="grok-msg flex flex-col items-end gap-1.5">
                 <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
                 {entry.text && (
                   <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -680,7 +680,7 @@ export function PrivateChat({
                 )}
               </div>
             ) : (
-              <div key={entry.id} className="flex gap-3">
+              <div key={entry.id} className="grok-msg flex gap-3">
                 <Face bot={bot} size="sm" className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   {entry.error ? (
@@ -926,12 +926,7 @@ function Reply({
             );
           })()
         ) : block.type === "code" ? (
-          <pre
-            key={i}
-            className="overflow-x-auto rounded-lg border border-border bg-elevated p-3 font-mono text-xs"
-          >
-            {block.text}
-          </pre>
+          <CodeBlock key={i} text={block.text} />
         ) : block.type === "quote" ? (
           <blockquote key={i} className="border-l-2 border-border pl-3 text-muted">
             <Inline text={block.text} openRef={openRef} />

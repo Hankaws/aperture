@@ -75,6 +75,7 @@ export function AppShell({
   bar = true,
   scroll = true,
   landmark = true,
+  tone,
 }: {
   children: ReactNode;
   section?: ReactNode;
@@ -83,6 +84,8 @@ export function AppShell({
   scroll?: boolean;
   /** The page's own `<main>` is inside: the frame's part is a plain box, so there is one. */
   landmark?: boolean;
+  /** Chat page: black canvas and a near-black sidebar. Other pages keep the editor theme. */
+  tone?: "grok";
 }) {
   const [folded, setFolded] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -138,11 +141,12 @@ export function AppShell({
 
   return (
     <DrawerContext.Provider value={() => setDrawer(true)}>
-      <div className="flex h-dvh bg-bg text-fg">
+      <div className={cn("flex h-dvh bg-bg text-fg", tone === "grok" && "grok-chat")}>
         <aside
           className={cn(
             "hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 md:flex",
             folded ? "w-14" : "w-64",
+            tone === "grok" && "grok-side",
           )}
           aria-label="Aperture"
         >
@@ -169,7 +173,10 @@ export function AppShell({
               ref={menu.ref}
               {...menu.dialogProps}
               aria-label="Menu"
-              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl outline-none"
+              className={cn(
+                "bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col border-r border-border bg-surface shadow-2xl outline-none",
+                tone === "grok" && "grok-side",
+              )}
             >
               <Sidebar
                 path={path}

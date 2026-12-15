@@ -57,6 +57,7 @@ import type { BotProfile } from "@/lib/bot/team";
 import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
 import type { BotTask } from "@/lib/bot/tasks";
+import { CodeBlock } from "@/components/ide/md-preview";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
 import { cn, modSymbol } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
@@ -449,7 +450,7 @@ export function BotChat({
     );
 
   return (
-    <section className="flex h-full min-h-0 flex-col" aria-label={`Chat with ${bot.name}`}>
+    <section className="grok-chat flex h-full min-h-0 flex-col" aria-label={`Chat with ${bot.name}`}>
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">{lead}</div>
         <div className="flex shrink-0 items-center gap-1">
@@ -498,7 +499,7 @@ export function BotChat({
 
         {entries.map((entry, at) =>
           entry.role === "user" ? (
-            <div key={entry.id} className="flex flex-col items-end gap-1.5">
+            <div key={entry.id} className="grok-msg flex flex-col items-end gap-1.5">
               <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
               {entry.text && (
                 <p
@@ -512,7 +513,7 @@ export function BotChat({
               )}
             </div>
           ) : (
-            <div key={entry.id} className="flex gap-3">
+            <div key={entry.id} className="grok-msg flex gap-3">
               <MascotAvatar mascot={bot.mascot} size={28} className="mt-0.5" />
               <div className="min-w-0 flex-1 space-y-3">
                 {entry.error ? (
@@ -609,7 +610,7 @@ export function BotChat({
       </div>
 
       <form
-        className="border-t border-border px-3 py-3"
+        className="px-3 pb-3"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
@@ -623,8 +624,7 @@ export function BotChat({
           void att.attach([...event.dataTransfer.files]);
         }}
       >
-        <div className="mx-auto w-full max-w-3xl">
-        <div className="rounded-2xl border border-border bg-elevated focus-within:ring-2 focus-within:ring-accent/40">
+        <div className="grok-dock mx-auto w-full max-w-3xl p-1.5">
         <AttachTray att={att} />
         <div className="flex items-end gap-2 p-1.5">
           <AttachButton att={att} disabled={busy} />
@@ -675,7 +675,7 @@ export function BotChat({
               size="icon"
               disabled={att.busy || (!draft.trim() && !att.any)}
               aria-label="Send"
-              className="shrink-0 rounded-full"
+              className="grok-send shrink-0"
             >
               <ArrowUp className="size-4" />
             </Button>
@@ -692,7 +692,6 @@ export function BotChat({
             {modSymbol()}L quotes selected text.
           </p>
         )}
-        </div>
       </form>
     </section>
   );
@@ -828,12 +827,7 @@ function Reply({
             ))}
           </ul>
         ) : block.type === "code" ? (
-          <pre
-            key={i}
-            className="overflow-x-auto rounded-lg border border-border bg-elevated p-3 font-mono text-xs"
-          >
-            {block.text}
-          </pre>
+          <CodeBlock key={i} text={block.text} />
         ) : (
           <p key={i} className={block.type === "h" ? "font-medium" : undefined}>
             <Linked text={block.text} open={open} repo={repo} branch={branch} />

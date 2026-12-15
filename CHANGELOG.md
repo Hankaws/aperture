@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **More kinds of keys stay out of Composer.** A GitHub token that is not `ghp_` (the OAuth, user, server and refresh kinds), a Stripe secret or restricted key, a Stripe webhook secret, and an npm token are replaced with `[redacted]`, the same as the keys already caught.
+- **The status bar names what its controls do.** Ask, Plan and Edit are announced with what that mode means. The unsaved count, the diffs, the GitHub repo and the type-error count say what they open. Save in the command palette shows Ctrl/⌘+S.
 - **Ask shows on the status bar, and Save clears every unsaved file.** Switching Composer to Ask no longer leaves the bar on Plan or Edit. Ctrl/⌘+S, the palette, and the unsaved count clear every unsaved file, and the save hooks still run for the file you are in.
 - **The status bar says Plan or Edit, and unsaved saves.** It no longer says Manual. Plan means Composer waits for Build it; Edit means it edits straight away. The unsaved count is a button, and it saves the same way as Ctrl/⌘+S and the palette command.
 - **The shortcut guide matches the keys.** Ctrl/⌘+Space was listed as workspace symbols, but that key is not used (on a Mac it is the system search). Symbols stay on Ctrl/⌘+P, then #. Save, the file tree, and Composer are listed, because those keys already work. The guide no longer says “Manual mode.” Save is also a command in the palette.

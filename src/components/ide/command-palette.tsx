@@ -11,7 +11,7 @@ import { downloadCurrentWorkspace } from "@/lib/workspace/download";
 import { abortAgent } from "@/lib/agent/run";
 import { RULES_DIR, RULE_TEMPLATE } from "@/lib/workspace/scoped-rules";
 import { SKILLS_DIR, skillName, skillTemplate } from "@/lib/workspace/skills";
-import { openHooksFile, runSaveHooks } from "./save-hooks";
+import { openHooksFile, runSaveHooks, saveWorkspace } from "./save-hooks";
 import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
 import { fuzzyMatch } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
@@ -338,10 +338,7 @@ export function CommandPalette() {
             <Command.Item
               onSelect={() => {
                 close();
-                toast.success("Saved", { id: "workspace-saved" });
-                const saved = useWorkspace.getState().activePath;
-                void runSaveHooks(saved);
-                if (saved) useWorkspace.getState().markSaved([saved]);
+                saveWorkspace();
               }}
               className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
             >

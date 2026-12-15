@@ -65,6 +65,7 @@ import { nextComposerPhase, isBuildIntent } from "@/lib/agent/phase";
 import { activeSlash, expandSlash, filterSlash, parseSkillSlash, parseSlash, skillInstruction } from "@/lib/agent/slash";
 import { autoContextPaths } from "@/lib/agent/auto-context";
 import { LearnMore } from "@/components/ui/learn-more";
+import { readPlanFirst, writePlanFirst } from "@/lib/agent/plan-first";
 
 /** A recorded change the checks refuse (`list-bad-return` in replay.ts): its words must match that tape. */
 /** Under a message queued while the agent is working. */
@@ -151,20 +152,12 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
   // Build it, then iterating on the staged change), or edit straight away. Remembered per browser.
   const [planFirst, setPlanFirst] = useState(true);
   useEffect(() => {
-    try {
-      if (window.localStorage.getItem(PLAN_FIRST_KEY) === "0") setPlanFirst(false);
-    } catch {
-      // Storage blocked: plan first.
-    }
+    setPlanFirst(readPlanFirst());
   }, []);
   function togglePlanFirst() {
     const next = !planFirst;
     setPlanFirst(next);
-    try {
-      window.localStorage.setItem(PLAN_FIRST_KEY, next ? "1" : "0");
-    } catch {
-      // Storage blocked: it holds for this page.
-    }
+    writePlanFirst(next);
   }
   const phaseLock: AgentPhase | "auto" = planFirst ? "auto" : "skip";
   const [caret, setCaret] = useState(0);
@@ -1213,8 +1206,6 @@ function EmptyComposer({
   );
 }
 
-const PLAN_FIRST_KEY = "aperture-plan-first";
-// The request being typed, for this tab only: it survives a reload and the trip to sign in and back.
 const DRAFT_KEY = "aperture-composer-draft";
 const DEMO_NEXT_KEY = "aperture-demo-next-dismissed";
 

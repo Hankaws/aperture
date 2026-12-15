@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-react";
+import { saveWorkspace } from "./save-hooks";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { FileTree } from "./file-tree";
 import { EditorColumn } from "./editor-column";
@@ -12,7 +11,7 @@ import { InlineEdit } from "./inline-edit";
 import { HelpDialog, NewFileDialog, RenameFileDialog } from "./overlays";
 import { HistoryDialog } from "./history-dialog";
 import { AgentBoard } from "./agent-board";
-import { runSaveHooks } from "./save-hooks";
+import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-react";
 import { OpenProjectHost } from "./open-project";
 import { useSummonBridge } from "./summon-bridge";
 import { SummonButton } from "@/components/bot/summon";
@@ -323,10 +322,7 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
         setHelpOpen(true);
       } else if (key === "s") {
         e.preventDefault();
-        toast.success("Saved", { id: "workspace-saved" });
-        const saved = useWorkspace.getState().activePath;
-        void runSaveHooks(saved);
-        if (saved) useWorkspace.getState().markSaved([saved]);
+        saveWorkspace();
       }
     }
     window.addEventListener("keydown", onKey);

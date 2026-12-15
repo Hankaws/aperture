@@ -18,3 +18,9 @@ test("an HTML comment opener cannot hide the rest of the bot's comment", () => {
   assert.equal(quiet("before <!-- after"), "before <\u200b!-- after");
   assert.equal(quiet(quiet("<!--")), quiet("<!--"));
 });
+
+test("a key the model echoed is not posted", () => {
+  const key = "sk-" + "abcdefghijklmnopqrstuv";
+  assert.equal(quiet(`the token is ${key}`), "the token is [redacted]");
+  assert.equal(quiet(quiet(`see ${key}`)), quiet(`see ${key}`));
+});

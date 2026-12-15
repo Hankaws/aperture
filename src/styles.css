@@ -1190,6 +1190,11 @@ html[data-theme="light"] {
   animation: rise-in 0.3s var(--ease-smooth-out) both;
 }
 
+/* Editor dialogs: a short rise when they open. Rename stays put; it positions itself. */
+.panel-in {
+  animation: rise-in 0.22s var(--ease-smooth-out) both;
+}
+
 /* Your bot over the page (components/bot/summon.tsx): it slides in from the right. */
 @keyframes summon-in {
   from {

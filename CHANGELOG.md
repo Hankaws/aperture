@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.19 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it (PRLINK).
+- **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.19 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
 
 ### Added
 

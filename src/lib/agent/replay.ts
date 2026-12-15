@@ -281,8 +281,17 @@ export function replayInline(messages: ReplayMessage[]): string {
 }
 
 /** The demo suggestion that lists harbor-api's three bugs. Not a looser "find bugs", which on another repo would invent them. */
+export const BUG_LIST_ASK = "Find bugs in this project";
+
 export function isBugListAsk(text: string): boolean {
   return /^\s*find bugs in this project\s*[.?!]?\s*$/i.test(text);
+}
+
+/** What the Find bugs chip sends. On the demo it is the recorded sentence, so the three bugs play. */
+export function findBugsAsk(activePath: string | null, replay: boolean): string {
+  if (replay) return BUG_LIST_ASK;
+  const target = activePath ? ` in @${activePath}` : "";
+  return `Find bugs${target}. Cite path:line. Do not edit unless I ask.`;
 }
 
 function latestAsk(messages: ReplayMessage[]): string {

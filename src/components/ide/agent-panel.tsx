@@ -21,6 +21,7 @@ import { ModelPicker, type RunTarget } from "./model-picker";
 import { CrewBar, WorkerConfirm } from "./crew-bar";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
+import { BUG_LIST_ASK } from "@/lib/agent/replay";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
@@ -75,7 +76,7 @@ const HELD_DEMO = "Make listTasks return a number";
 
 const DEMO_SUGGESTIONS = [
   // Recorded answer: the three known bugs, before any fix.
-  "Find bugs in this project",
+  BUG_LIST_ASK,
   ...DEMO_PLAIN_EXAMPLES,
   // The demo's bad change: the checks hold it back, so the Held back / Send back path is one click.
   HELD_DEMO,
@@ -1177,7 +1178,7 @@ function EmptyComposer({
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
       <FirstRunGuide
         replay={replay}
-        onFindBugs={demo ? () => onPick("Find bugs in this project") : undefined}
+        onFindBugs={demo ? () => onPick(BUG_LIST_ASK) : undefined}
       />
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}

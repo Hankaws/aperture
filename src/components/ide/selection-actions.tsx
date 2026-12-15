@@ -7,6 +7,7 @@ import { useAccount } from "@/lib/billing/use-account";
 import { quoteRun, replayQuote } from "@/lib/billing/cost";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import { findBugsAsk } from "@/lib/agent/replay";
 import { hasCodeRange } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
 
@@ -51,8 +52,7 @@ function useAssistActions() {
         phase: "skip",
       });
     } else {
-      const target = activePath ? ` in @${activePath}` : "";
-      await submitAgent(`Find bugs${target}. Cite path:line. Do not edit unless I ask.`, "chat", source);
+      await submitAgent(findBugsAsk(activePath, replay), "chat", source);
     }
     void refresh();
   }

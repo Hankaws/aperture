@@ -14,6 +14,8 @@ import {
   replayEnabled,
   replayInline,
   streamPieces,
+  findBugsAsk,
+  isBugListAsk,
   type ReplayMessage,
 } from "./replay.ts";
 
@@ -267,6 +269,15 @@ test("finding the bugs while Composer plans still names the three, not the task 
   const other = runTurn("Find bugs in the indexed files", PLAN_TOOLS);
   assert.match(other.text, /replay model/);
   assert.doesNotMatch(other.text, /three known bugs/);
+});
+
+test("the Find bugs chip uses the recorded sentence on the demo only", () => {
+  assert.equal(isBugListAsk(findBugsAsk("src/store.ts", true)), true);
+  assert.equal(isBugListAsk(findBugsAsk(null, true)), true);
+  const live = findBugsAsk("src/store.ts", false);
+  assert.equal(isBugListAsk(live), false);
+  assert.match(live, /@src\/store\.ts/);
+  assert.equal(findBugsAsk(null, false), "Find bugs. Cite path:line. Do not edit unless I ask.");
 });
 
 test("questions read the code, then answer", () => {

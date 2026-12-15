@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Command } from "cmdk";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowLeftRight, Braces, Bug, Clock, Download, FileCheck, ListChecks, Eye, FileArchive, FileCode, FolderOpen, Github, History, LayoutGrid, LayoutPanelLeft, Maximize2, MessageCircle, Palette, PanelBottom, PanelRight, RotateCcw, Save, Search, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeftRight, Braces, Bug, Clock, Download, FileCheck, Keyboard, ListChecks, Eye, FileArchive, FileCode, FolderOpen, Github, History, LayoutGrid, LayoutPanelLeft, Maximize2, MessageCircle, Palette, PanelBottom, PanelRight, RotateCcw, Save, Search, Sparkles, Undo2 } from "lucide-react";
 import { useIdeUi } from "@/lib/ui-store";
 import { useSummon } from "@/lib/bot/summon-store";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -240,12 +240,90 @@ export function CommandPalette() {
             <Command.Item
               onSelect={() => {
                 close();
+                useIdeUi.getState().openSearch();
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <Search className="size-3.5 text-subtle" />
+              Search in every file
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}⇧F</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().openProblems();
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <ListChecks className="size-3.5 text-subtle" />
+              Problems in the project
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}⇧M</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().focusComposer();
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <Sparkles className="size-3.5 text-subtle" />
+              Focus Composer
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}I</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().toggleSidebar();
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <LayoutPanelLeft className="size-3.5 text-subtle" />
+              Show or hide the file tree
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}B</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().toggleChat();
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <PanelRight className="size-3.5 text-subtle" />
+              Show or hide Composer
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}L</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().setInlineOpen(true);
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <FileCode className="size-3.5 text-subtle" />
+              Inline edit
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}K</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                useIdeUi.getState().setHelpOpen(true);
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <Keyboard className="size-3.5 text-subtle" />
+              How this editor works
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}/</kbd>
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
                 useIdeUi.getState().setBoardOpen(true);
               }}
               className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
             >
               <LayoutGrid className="size-3.5 text-subtle" />
               Agent board
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}⇧B</kbd>
             </Command.Item>
             <Command.Item
               onSelect={() => {

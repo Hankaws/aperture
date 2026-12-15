@@ -439,7 +439,7 @@ try {
     await page.goto(`${base}/check`, { waitUntil: "networkidle" });
     const first = page.locator("[data-example]").first();
     check(
-      (await first.getAttribute("data-example")) === "red" && /Copilot got something wrong/.test(await first.innerText()),
+      (await first.getAttribute("data-example")) === "red" && /Copilot left a brace unclosed/.test(await first.innerText()),
       `the first example on /check is a labelled red catch (${(await first.innerText()).replace(/\s+/g, " ")})`,
     );
     check((await page.locator("[data-check-announce]").count()) === 1, "the check page has one live region for its verdict, there before any result");

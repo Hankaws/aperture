@@ -709,9 +709,20 @@ export function PrivateChat({
                   ) : (
                     <div className="space-y-2.5">
                       {entry.looked && entry.looked.length > 0 && (
-                        <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
-                          Read {entry.looked.join(" · ")}
-                        </p>
+                        <details className="grok-step">
+                          <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-muted">
+                            <Check className="size-3.5 text-fg" aria-hidden />
+                            Read
+                            <span className="ml-auto tabular-nums">{entry.looked.length}</span>
+                          </summary>
+                          <ul className="space-y-1 px-1.5 pb-1.5">
+                            {entry.looked.map((line) => (
+                              <li key={line} className="truncate px-2 py-1 text-xs text-fg" title={line}>
+                                {line}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
                       )}
                       <Reply
                         text={entry.text}

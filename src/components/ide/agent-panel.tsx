@@ -997,7 +997,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
               rows={2}
               className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
             />
-            <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1.5">
               <PlusMenu
                 onContext={openContextPicker}
                 onAttach={() => attachRef.current?.click()}
@@ -1183,33 +1183,14 @@ function EmptyComposer({
   }
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 px-1 py-8">
-      <FirstRunGuide
-        replay={replay}
-        onFindBugs={demo ? () => onPick(BUG_LIST_ASK) : undefined}
-      />
-      <div className="w-full max-w-lg text-center">
-        {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
-        <p className="text-sm font-medium text-fg">
-          Every change is checked before it touches your files. You&apos;ll see what
-          passed, what failed, and what could not be checked.
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
-          {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
-          to add a file, or click part of the Preview.
-        </p>
-        <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
-          {demo &&
-            " On this demo, Find bugs lists the three. Fix one: the tests that still fail were already failing."}
-        </p>
-      </div>
-      <ul className="grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
+    // Suggestions first: on a phone the guide used to sit above them and push them off the screen.
+    <div className="flex min-h-full flex-col gap-3 py-2">
+      <ul className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2">
         {shown.map((s) => (
           <li key={s} className={s === HELD_DEMO ? "sm:col-span-2" : undefined}>
             <button
               type="button"
-              className="flex min-h-24 w-full items-end gap-2 rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-[13px] text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
+              className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2 text-left text-[13px] text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1">{s}</span>
@@ -1222,6 +1203,22 @@ function EmptyComposer({
           </li>
         ))}
       </ul>
+      <div>
+        <p className="text-sm font-medium text-fg">
+          Every change is checked before it touches your files. You'll see what
+          passed, what failed, and what could not be checked.
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
+          {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
+          to add a file, or click part of the Preview.
+        </p>
+        <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
+          A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
+          {demo &&
+            " On this demo, Find bugs lists the three. Fix one: the tests that still fail were already failing."}
+        </p>
+      </div>
+      <FirstRunGuide replay={replay} onFindBugs={demo ? () => onPick(BUG_LIST_ASK) : undefined} />
     </div>
   );
 }

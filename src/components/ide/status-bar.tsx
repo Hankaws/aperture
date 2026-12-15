@@ -8,7 +8,7 @@ import { pendingForRun } from "@/lib/workspace/copies";
 import { languageLabel } from "@/lib/parser/language";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
-import { PLAN_FIRST_EVENT, readPlanFirst } from "@/lib/agent/plan-first";
+import { COMPOSER_CHOICE_EVENT, readComposerChoice, type ComposerChoice } from "@/lib/agent/plan-first";
 import { cn } from "@/lib/utils";
 import { GithubSendDialog } from "./github-send";
 import { PrChecksBadge } from "./pr-checks";
@@ -17,19 +17,15 @@ import { saveWorkspace } from "./save-hooks";
 import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
 import { boardStage, isLive } from "@/lib/agent/background";
 
-function usePlanFirst() {
-  const [on, setOn] = useState(true);
+function useComposerChoice(): ComposerChoice {
+  const [choice, setChoice] = useState<ComposerChoice>("plan");
   useEffect(() => {
-    const read = () => setOn(readPlanFirst());
+    const read = () => setChoice(readComposerChoice());
     read();
-    window.addEventListener(PLAN_FIRST_EVENT, read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener(PLAN_FIRST_EVENT, read);
-      window.removeEventListener("storage", read);
-    };
+    window.addEventListener(COMPOSER_CHOICE_EVENT, read);
+    return () => window.removeEventListener(COMPOSER_CHOICE_EVENT, read);
   }, []);
-  return on;
+  return choice;
 }
 
 export function StatusBar({ aiLabel }: { aiLabel: string }) {
@@ -49,7 +45,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
   const captures = useIdeUi((s) => s.captures.length);
   const setHistoryOpen = useIdeUi((s) => s.setHistoryOpen);
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
-  const planFirst = usePlanFirst();
+  const choice = useComposerChoice();
   const lang = activePath ? languageLabel(activePath) : "";
   const typeErrors = useIdeUi((s) => s.typeErrors);
   const line = selection && selection.path === activePath ? selection.fromLine : null;
@@ -102,7 +98,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           <button
             type="button"
             className="hidden shrink-0 text-fg hover:underline sm:inline"
-            title="Save (Ctrl/⌘+S). Your work is kept in this browser either way."
+            title="Save unsaved files (Ctrl/⌘+S). Your work is kept in this browser either way."
             onClick={() => saveWorkspace()}
           >
             {dirty} unsaved
@@ -168,12 +164,14 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
         <span
           className="hidden shrink-0 text-subtle md:inline"
           title={
-            planFirst
-              ? "Composer posts a plan and waits for Build it. Nothing is applied until you Apply."
-              : "Composer edits straight away. Nothing is applied until you Apply."
+            choice === "ask"
+              ? "Questions about the code. Nothing is edited."
+              : choice === "plan"
+                ? "Composer posts a plan and waits for Build it. Nothing is applied until you Apply."
+                : "Composer edits straight away. Nothing is applied until you Apply."
           }
         >
-          {planFirst ? "Plan" : "Edit"}
+          {choice === "ask" ? "Ask" : choice === "plan" ? "Plan" : "Edit"}
         </span>
         {/* Signed out, the header and Composer already say where to sign in; a third link says nothing new. */}
         {aiLabel !== "Sign in" && (

@@ -65,7 +65,7 @@ import { nextComposerPhase, isBuildIntent } from "@/lib/agent/phase";
 import { activeSlash, expandSlash, filterSlash, parseSkillSlash, parseSlash, skillInstruction } from "@/lib/agent/slash";
 import { autoContextPaths } from "@/lib/agent/auto-context";
 import { LearnMore } from "@/components/ui/learn-more";
-import { readPlanFirst, writePlanFirst } from "@/lib/agent/plan-first";
+import { publishComposerChoice, readPlanFirst, writePlanFirst } from "@/lib/agent/plan-first";
 
 /** A recorded change the checks refuse (`list-bad-return` in replay.ts): its words must match that tape. */
 /** Under a message queued while the agent is working. */
@@ -151,14 +151,20 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
   // One choice instead of Plan / Build / Iterate: plan first (Composer follows the turn: a plan,
   // Build it, then iterating on the staged change), or edit straight away. Remembered per browser.
   const [planFirst, setPlanFirst] = useState(true);
+  const [planReady, setPlanReady] = useState(false);
   useEffect(() => {
     setPlanFirst(readPlanFirst());
+    setPlanReady(true);
   }, []);
   function togglePlanFirst() {
     const next = !planFirst;
     setPlanFirst(next);
     writePlanFirst(next);
   }
+  useEffect(() => {
+    if (!planReady) return;
+    publishComposerChoice(mode === "chat" ? "ask" : planFirst ? "plan" : "edit");
+  }, [mode, planFirst, planReady]);
   const phaseLock: AgentPhase | "auto" = planFirst ? "auto" : "skip";
   const [caret, setCaret] = useState(0);
   const [mentionHi, setMentionHi] = useState(0);

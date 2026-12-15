@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Ask shows on the status bar, and Save clears every unsaved file.** Switching Composer to Ask no longer leaves the bar on Plan or Edit. Ctrl/⌘+S, the palette, and the unsaved count clear every unsaved file, and the save hooks still run for the file you are in.
 - **The status bar says Plan or Edit, and unsaved saves.** It no longer says Manual. Plan means Composer waits for Build it; Edit means it edits straight away. The unsaved count is a button, and it saves the same way as Ctrl/⌘+S and the palette command.
 - **The shortcut guide matches the keys.** Ctrl/⌘+Space was listed as workspace symbols, but that key is not used (on a Mac it is the system search). Symbols stay on Ctrl/⌘+P, then #. Save, the file tree, and Composer are listed, because those keys already work. The guide no longer says “Manual mode.” Save is also a command in the palette.
 - **Press feedback on the empty Composer and the assist chips.** Make a website, Try the demo, Open a GitHub repo, Add a key, the suggestions, and Explain / Fix / Find bugs ease down to 96% while held, and ease back if you let go.

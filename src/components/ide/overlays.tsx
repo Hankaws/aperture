@@ -153,7 +153,7 @@ export function HelpDialog() {
   const rows = [
     [`${mod}P`, "Go to file"],
     [`${mod}P, then #`, "Go to a symbol: any function, class, type or constant in the project"],
-    [`${mod}S`, "Save the open file and run its save hooks"],
+    [`${mod}S`, "Save unsaved files and run save hooks for the open one"],
     [`${mod}B`, "Show or hide the file tree"],
     [`${mod}L`, "Show or hide Composer"],
     [`${mod}⇧F`, "Search and replace in every file"],

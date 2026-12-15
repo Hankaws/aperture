@@ -13,7 +13,7 @@ export function FollowUps({ asks, onAsk }: { asks: string[]; onAsk: (ask: string
           key={ask}
           type="button"
           onClick={() => onAsk(ask)}
-          className="bubble-rise flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1 text-left text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg"
+          className="bubble-rise flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1 text-left text-sm text-muted transition-[color,transform] duration-150 ease-out hover:border-fg/30 hover:text-fg active:scale-[0.96]"
         >
           <CornerDownRight className="size-3.5 shrink-0 text-subtle" aria-hidden />
           <span className="min-w-0 [overflow-wrap:anywhere]">{ask}</span>

@@ -10,7 +10,8 @@
 /** Suggestions shown at most, and how long one may be before it is left out. */
 export const FOLLOW_UPS = { max: 3, chars: 90 } as const;
 
-const ASK = /\[\[ask:\s*([^\]]*)\]\]/gi;
+/** A suggestion. A `]` inside the question is fine (`arr[0]`); the marker ends at `]]`. */
+const ASK = /\[\[ask:\s*((?:(?!\]\])[\s\S])*)\]\]/gi;
 
 /** What the model is told, beside each chat's own rules. `examples`: two of the chat's kind. */
 export function followUpRules(examples: [string, string]): string {

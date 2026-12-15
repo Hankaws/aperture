@@ -25,6 +25,7 @@ import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import { KEEP, loadChat, mergeChats, saveChat, type Entry } from "@/lib/bot/chat-saved";
 import { getBearerToken } from "@/lib/auth/client";
 import { loadPrivateChat, savePrivateChat } from "@/lib/bot/private-chat.api";
+import { quoteSelection } from "@/lib/bot/cards";
 import { replyFollowUps } from "@/lib/bot/follow-ups";
 import { joinDraft } from "@/lib/bot/voice";
 import type { AgentImage } from "@/lib/agent/images";
@@ -63,7 +64,7 @@ import {
   replyBlocks,
   type ReplyAction,
 } from "@/lib/bot/private-chat";
-import { cn } from "@/lib/utils";
+import { cn, modSymbol } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
 import { FollowUps } from "./follow-ups";
 import { MascotAvatar } from "./mascot";
@@ -150,6 +151,7 @@ export function PrivateChat({
   /** Stops the answer being written. */
   const stopper = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   /** What was typed before the microphone was pressed: what is said goes after it. */
   const typedBefore = useRef("");
@@ -160,8 +162,35 @@ export function PrivateChat({
   /** What the newest message was sent with: Regenerate sends it again. */
   const lastAttached = useRef<Attached>(NOTHING_ATTACHED);
   const voice = useVoice((spoken) => setDraft(joinDraft(typedBefore.current, spoken)));
+  /** The draft as it is now, for the quote shortcut. */
+  const draftNow = useRef("");
+  draftNow.current = draft;
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
+
+  useEffect(() => {
+    // In the editor, Ctrl/⌘+L shows or hides Composer, so quoting stays off there.
+    if (editor) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "l" || event.altKey || event.shiftKey) return;
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const sel = window.getSelection();
+      const text = sel?.toString() ?? "";
+      const node = sel?.anchorNode;
+      if (!text.trim() || !node || !thread.current?.contains(node)) return;
+      event.preventDefault();
+      const next = quoteSelection(draftNow.current, text);
+      setDraft(next);
+      requestAnimationFrame(() => {
+        const el = box.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(next.length, next.length);
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor]);
   const memory = useMemory();
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
@@ -504,7 +533,8 @@ export function PrivateChat({
           </button>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
-            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
+            Uses your model key from Settings. Enter sends, Shift+Enter adds a line. {modSymbol()}L
+            quotes selected text.
           </p>
         )}
       </div>
@@ -567,7 +597,7 @@ export function PrivateChat({
 
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div ref={thread} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (

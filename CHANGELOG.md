@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The bot keeps a suggestion that names code.** A follow-up such as “Why use arr[0]?” was cut at the bracket, and the rest stayed in the answer. The marker now ends at `]]`, so the question stays whole. The chips ease down while held. On a private chat that is not inside the editor, Ctrl/⌘+L quotes the selected text into the box, the same as a repository bot. In the editor that key still shows or hides Composer.
 - **Find bugs on the demo uses the recorded sentence.** The chip under Composer sent a different question, so the sample project answered with the list of recorded tasks instead of the three known bugs. It now asks “Find bugs in this project”, the same as the suggestion and the guide. Another project still asks about the open file. New file is in the command palette, and Ask your bot shows Ctrl/⌘+J.
 - **The command palette lists the shortcuts.** Search in every file, Problems, Focus Composer, the file tree, Composer, inline edit, and How this editor works are commands, each with the key already in the guide. Ctrl/⌘+I still focuses the box, including from the palette.
 - **More kinds of keys stay out of Composer.** A GitHub token that is not `ghp_` (the OAuth, user, server and refresh kinds), a Stripe secret or restricted key, a Stripe webhook secret, and an npm token are replaced with `[redacted]`, the same as the keys already caught.

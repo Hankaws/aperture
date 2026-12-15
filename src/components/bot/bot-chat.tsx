@@ -58,7 +58,7 @@ import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
 import type { BotTask } from "@/lib/bot/tasks";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
-import { cn } from "@/lib/utils";
+import { cn, modSymbol } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
 import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
@@ -663,8 +663,8 @@ export function BotChat({
           </p>
         ) : (
           <p className="mt-2 px-1 text-xs text-subtle">
-            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
-            ⌘/Ctrl+L quotes selected text.
+            Uses your model key from Settings. Enter sends, Shift+Enter adds a line.{" "}
+            {modSymbol()}L quotes selected text.
           </p>
         )}
         </div>

@@ -32,9 +32,7 @@ function CheckPage() {
             What did the agent get wrong?
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-pretty text-muted">
-            Paste any public pull request. Deterministic checks say what the agent got wrong,
-            including tests weakened to get a pass, and what could not be checked. No sign-in,
-            nothing to install.
+            Paste any public pull request. A skipped, deleted, or early-exited test is not counted as a pass, and a failure that was already there is not blamed on the change. No sign-in, nothing to install.
           </p>
         </div>
         <div className="mt-8">

@@ -142,11 +142,6 @@ export function PullCheck({ pr }: { pr?: string }) {
           ))}
         </div>
       )}
-      {!pr && (
-        <p className="mt-3 text-sm text-muted">
-          A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
-        </p>
-      )}
       {error && (
         <p
           role="alert"

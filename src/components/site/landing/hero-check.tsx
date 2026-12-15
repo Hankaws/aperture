@@ -60,7 +60,7 @@ export function HeroCheck() {
         search={{ pr: SEE_ONE }}
         className="mt-3 flex min-h-12 items-center justify-between rounded-lg border border-border bg-bg px-3 text-base text-fg hover:bg-elevated"
       >
-        See one an agent got wrong
+        See the brace Copilot left unclosed
         <span aria-hidden>→</span>
       </Link>
     </div>

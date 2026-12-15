@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Demo suggestions stay on screen.** On a phone they sit above the first-run guide, so the guide cannot cover them. Composer's controls wrap instead of sliding over the model menu, and that menu cannot shrink below 32px.
 - **Aperture Bot does not post a key.** Text it did not write (a review note, an answer, an error) already could not ping someone or hide the rest of the comment. A key or token in that text is now replaced before the comment is published. In a private chat, the files it read fold into a pill, the same as a repository bot's lookups.
 - **The dark chat surface stays in the dark theme.** Light and clay keep their own colours, so a red result still clears 4.5:1. Selects in the editor and on a bot are at least 32px, so they meet the target size. While a bot looks something up, each lookup is a pill: a pulse on the one in progress, a check when it is done, and the finished list folds away.
 - **Chat and Composer use a darker surface.** The canvas is black, the chat sidebar is near-black, and cards, the prompt dock, and tool steps sit on the raised surface with a hairline border. The prompt floats, the send control is a white circle, and an empty chat opens on starter cards. Tool steps fold into a pill with a pulse while one is running and a check when it is done. Code blocks use JetBrains Mono and can be copied. Nothing about how a run is sent, checked, or applied changed.

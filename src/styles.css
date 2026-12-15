@@ -1324,6 +1324,11 @@ html:not([data-theme="light"]):not([data-theme="clay"]) .grok-chat .grok-step su
   display: none;
 }
 
+select {
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
 .grok-code {
   font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
 }

@@ -225,7 +225,7 @@ function RunPicker({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
+      className="h-8 min-h-8 w-full min-w-16 rounded-md border border-border bg-bg px-2 text-sm text-fg"
     >
       {runs.map((run) => (
         <option key={run.id} value={run.id}>
@@ -330,7 +330,7 @@ function AttemptCompare({
               aria-label={label}
               value={a.run.id}
               onChange={(e) => pick(e.target.value)}
-              className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
+              className="h-8 min-h-8 w-full min-w-16 rounded-md border border-border bg-bg px-2 text-sm text-fg"
             >
               {ranked.map((option) => (
                 <option key={option.run.id} value={option.run.id}>

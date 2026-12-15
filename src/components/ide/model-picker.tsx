@@ -35,7 +35,7 @@ export function ModelPicker({
   }
 
   return (
-    <label className="relative min-w-0 shrink">
+    <label className="relative min-w-16 shrink-0">
       <span className="sr-only">Model</span>
       <select
         className={cn(

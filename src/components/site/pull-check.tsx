@@ -342,7 +342,14 @@ function OpenInEditor({ owner, repo }: { owner: string; repo: string }) {
   const { user, isPending } = useCurrentUserState();
   const slug = `${owner}/${repo}`;
   const className = "inline-flex min-h-6 items-center text-sm text-fg underline underline-offset-2";
-  if (!isPending && !user) {
+  if (isPending) {
+    return (
+      <span className="inline-flex min-h-6 items-center text-sm text-muted" aria-busy="true">
+        Open this repository in the editor
+      </span>
+    );
+  }
+  if (!user) {
     return (
       <Link to="/login" search={{ next: "/app" }} className={className} onClick={() => rememberOpenRepo(slug)}>
         Open this repository in the editor

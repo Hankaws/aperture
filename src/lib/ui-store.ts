@@ -86,6 +86,8 @@ type IdeUiState = {
   references: ReferencesResult | null;
   /** Bumped to put the cursor in the Search view's box. */
   searchFocusTick: number;
+  /** Bumped to put the caret in Composer. The panel opens if it was closed. */
+  composerFocusTick: number;
   chatOpen: boolean;
   commandOpen: boolean;
   helpOpen: boolean;
@@ -188,6 +190,8 @@ type IdeUiState = {
   openReferences: (found: ReferencesResult) => void;
   /** Opens the sidebar on Problems: every type error in the project. */
   openProblems: () => void;
+  /** Opens Composer, on the agent pane on a phone, and puts the caret in the box. */
+  focusComposer: () => void;
   requestFind: () => void;
   enqueueSteer: (text: string) => void;
   shiftSteer: () => string | undefined;
@@ -205,6 +209,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   sidebarView: "files",
   references: null,
   searchFocusTick: 0,
+  composerFocusTick: 0,
   chatOpen: true,
   commandOpen: false,
   helpOpen: false,
@@ -373,6 +378,8 @@ export const useIdeUi = create<IdeUiState>((set) => ({
     set((s) => ({ sidebarOpen: true, sidebarView: "search", mobilePane: "files", searchFocusTick: s.searchFocusTick + 1 })),
   openReferences: (found) => set({ sidebarOpen: true, sidebarView: "references", mobilePane: "files", references: found }),
   openProblems: () => set({ sidebarOpen: true, sidebarView: "problems", mobilePane: "files" }),
+  focusComposer: () =>
+    set((s) => ({ chatOpen: true, mobilePane: "agent", composerFocusTick: s.composerFocusTick + 1 })),
   requestFind: () => set((s) => ({ findTick: s.findTick + 1 })),
   enqueueSteer: (text) =>
     set((s) => {

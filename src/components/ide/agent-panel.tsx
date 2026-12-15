@@ -124,6 +124,11 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     draftLoaded.current = true;
   }, []);
   const seed = useIdeUi((s) => s.composerSeed);
+  const focusTick = useIdeUi((s) => s.composerFocusTick);
+  useEffect(() => {
+    if (!focusTick) return;
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }, [focusTick, composerRef]);
   useEffect(() => {
     // After the saved draft is read, so an example replaces it instead of losing the race.
     if (!seed || !draftLoaded.current) return;

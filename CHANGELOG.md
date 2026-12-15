@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The command palette lists the shortcuts.** Search in every file, Problems, Focus Composer, the file tree, Composer, inline edit, and How this editor works are commands, each with the key already in the guide. Ctrl/⌘+I still focuses the box, including from the palette.
 - **More kinds of keys stay out of Composer.** A GitHub token that is not `ghp_` (the OAuth, user, server and refresh kinds), a Stripe secret or restricted key, a Stripe webhook secret, and an npm token are replaced with `[redacted]`, the same as the keys already caught.
 - **The status bar names what its controls do.** Ask, Plan and Edit are announced with what that mode means. The unsaved count, the diffs, the GitHub repo and the type-error count say what they open. Save in the command palette shows Ctrl/⌘+S.
 - **Ask shows on the status bar, and Save clears every unsaved file.** Switching Composer to Ask no longer leaves the bar on Plan or Edit. Ctrl/⌘+S, the palette, and the unsaved count clear every unsaved file, and the save hooks still run for the file you are in.

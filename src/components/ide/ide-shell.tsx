@@ -304,8 +304,7 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
         setInlineOpen(true);
       } else if (key === "i") {
         e.preventDefault();
-        useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
-        requestAnimationFrame(() => composerRef.current?.focus());
+        useIdeUi.getState().focusComposer();
       } else if (key === "b" && e.shiftKey) {
         // Ctrl/⌘+J is your bot's, on every page (`summon.tsx`).
         e.preventDefault();

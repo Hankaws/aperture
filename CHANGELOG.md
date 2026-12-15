@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The check page says what else is red.** Under the examples: a skipped, deleted, or early-exited test is not counted as a pass, and a failure that was already there is not blamed on the change.
 - **The check page names the red example.** The first one is Copilot leaving a brace unclosed, the same pull request the landing page opens.
 - **The landing example matches the pull request it opens.** The one-tap check is Copilot leaving a brace unclosed, not a test that was already failing.
 - **Public copy says waitlist.** Pricing, search, the page description, the terms, and the README no longer say Pro and Team are only “coming soon.”

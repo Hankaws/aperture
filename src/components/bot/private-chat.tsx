@@ -66,7 +66,7 @@ import {
 } from "@/lib/bot/private-chat";
 import { cn, modSymbol } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
-import { FollowUps } from "./follow-ups";
+import { FollowUps, suggestingId, sentHold } from "./follow-ups";
 import { MascotAvatar } from "./mascot";
 import { Typing } from "./typing";
 import { useTour } from "./use-tour";
@@ -194,6 +194,12 @@ export function PrivateChat({
   const memory = useMemory();
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** The suggestion that was tapped, until the next answer replaces it. */
+  const [follow, setFollow] = useState<{
+    from: string;
+    ask: string;
+    phase: "loading" | "error" | "success";
+  } | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
   /** In the editor: whether what it shows goes with the next message. */
   const [seeing, setSeeing] = useState(true);
@@ -258,10 +264,12 @@ export function PrivateChat({
     if (title) onSaved?.({ id: chat, title, updatedAt: new Date().toISOString() });
   };
 
-  async function send(text: string) {
+  async function send(text: string, fromFollow?: string) {
     const said = text.trim();
     if ((!said && !att.any) || busy || att.busy) return;
     voice.cancel();
+    if (fromFollow) setFollow({ from: fromFollow, ask: said, phase: "loading" });
+    else setFollow(null);
     const attached = att.take();
     const names = attachedNames(attached);
     const entry: Entry = {
@@ -276,13 +284,14 @@ export function PrivateChat({
     const asked: Entry[] = [...latest.current, entry];
     update(asked);
     setDraft("");
-    await ask(asked, attached);
+    await ask(asked, attached, fromFollow ? { from: fromFollow, ask: said } : null);
   }
 
   /** The last answer, written again: the same question asked once more. */
   async function regenerate() {
     const last = latest.current.at(-1);
     if (busy || last?.role !== "assistant") return;
+    setFollow(null);
     const rest = latest.current.slice(0, -1);
     update(rest);
     await ask(rest, lastAttached.current);
@@ -302,7 +311,11 @@ export function PrivateChat({
   const liveHandoff = Object.entries(handoffs).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? null;
 
   /** Asks for the answer to the conversation as it stands, and shows it as it is written. */
-  async function ask(conversation: Entry[], attached: Attached = NOTHING_ATTACHED) {
+  async function ask(
+    conversation: Entry[],
+    attached: Attached = NOTHING_ATTACHED,
+    followAsk: { from: string; ask: string } | null = null,
+  ) {
     setBusy(true);
     setLive("");
     const control = new AbortController();
@@ -376,9 +389,19 @@ export function PrivateChat({
     } else reply = { id: id(), role: "assistant", text: out.error, error: true };
     setLive(null);
     setBusy(false);
-    if (reply) {
+    if (!reply) {
+      if (followAsk) setFollow(null);
+    } else {
       update([...latest.current, reply]);
       if (!reply.error) onReply?.(reply.text);
+      if (followAsk) {
+        if (reply.error) setFollow({ ...followAsk, phase: "error" });
+        else {
+          setFollow({ ...followAsk, phase: "success" });
+          await sentHold();
+          setFollow((now) => (now?.phase === "success" && now.ask === followAsk.ask ? null : now));
+        }
+      }
       // Told to change the code: the job goes to Composer at once, and this panel follows it.
       const instruction =
         editor && !reply.error ? replyComposer(replyFollowUps(reply.text).text).instruction : null;
@@ -735,10 +758,13 @@ export function PrivateChat({
                           at === entries.length - 1 && !busy ? () => void regenerate() : undefined
                         }
                       />
-                      {at === entries.length - 1 && !busy && (
+                      {entry.id === (follow ? follow.from : suggestingId(entries)) && (
                         <FollowUps
                           asks={replyFollowUps(entry.text).asks}
-                          onAsk={(ask) => void send(ask)}
+                          onAsk={(ask) => void send(ask, entry.id)}
+                          active={follow?.from === entry.id ? follow.ask : null}
+                          phase={follow?.from === entry.id ? follow.phase : "idle"}
+                          disabled={busy && follow?.phase !== "loading"}
                         />
                       )}
                     </div>

@@ -7,6 +7,7 @@ import { GithubAccountCard } from "@/components/site/github-account";
 import { CopyBlock } from "@/components/site/copy-block";
 import { AgentTokens } from "@/components/site/agent-tokens";
 import { SampleFeed } from "@/components/bot/activity-feed";
+import { FollowUpStates } from "@/components/bot/follow-ups";
 import { AgentsGuide } from "@/components/bot/agents-guide";
 import { CheckGuide } from "@/components/bot/check-guide";
 import { CheckPull } from "@/components/bot/check-pull";
@@ -189,6 +190,7 @@ function BotPage() {
             </h2>
             <TeamPreview />
             <SampleFeed note="A week of the bots' work on two repositories: each ask, and what came of it." />
+            <FollowUpStates />
           </section>
         )}
 

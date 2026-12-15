@@ -60,7 +60,7 @@ import type { BotTask } from "@/lib/bot/tasks";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
 import { cn, modSymbol } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
-import { FollowUps } from "./follow-ups";
+import { FollowUps, suggestingId, sentHold } from "./follow-ups";
 import { Typing } from "./typing";
 import { useVoice } from "./use-voice";
 import { AttachButton, AttachTray, SentAttachments } from "./attach-ui";
@@ -182,6 +182,12 @@ export function BotChat({
   const memory = useMemory(bot.id);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** The suggestion that was tapped, until the next answer replaces it. */
+  const [follow, setFollow] = useState<{
+    from: string;
+    ask: string;
+    phase: "loading" | "error" | "success";
+  } | null>(null);
 
   const show = (next: Entry[]) => {
     latest.current = next;
@@ -281,9 +287,11 @@ export function BotChat({
     if (said) reportRef.current.onReply?.(said);
   }, [tasks, synced, reportRef]);
 
-  async function send(text: string) {
+  async function send(text: string, fromFollow?: string) {
     const said = text.trim();
     if ((!said && !att.any) || busy || att.busy) return;
+    if (fromFollow) setFollow({ from: fromFollow, ask: said, phase: "loading" });
+    else setFollow(null);
     voice.cancel();
     const attached = att.take();
     const names = attachedNames(attached);
@@ -385,10 +393,21 @@ export function BotChat({
     setLive(null);
     setLooking([]);
     setBusy(false);
-    if (!reply) return;
+    if (!reply) {
+      if (fromFollow) setFollow(null);
+      return;
+    }
     // After the conversation as it is now: a card sent or dismissed meanwhile stays so.
     update([...latest.current, reply]);
     if (reply.role === "assistant" && !reply.error) onReply?.(reply.text);
+    if (fromFollow) {
+      if (reply.error) setFollow({ from: fromFollow, ask: said, phase: "error" });
+      else {
+        setFollow({ from: fromFollow, ask: said, phase: "success" });
+        await sentHold();
+        setFollow((now) => (now?.phase === "success" && now.ask === said ? null : now));
+      }
+    }
     if (reply.role === "assistant") await sendByRule(reply.id, reply.cards ?? []);
   }
 
@@ -557,8 +576,14 @@ export function BotChat({
                     />
                   ),
                 )}
-                {at === entries.length - 1 && !busy && !entry.error && (
-                  <FollowUps asks={replyFollowUps(entry.text).asks} onAsk={(ask) => void send(ask)} />
+                {entry.id === (follow ? follow.from : suggestingId(entries)) && !entry.error && (
+                  <FollowUps
+                    asks={replyFollowUps(entry.text).asks}
+                    onAsk={(ask) => void send(ask, entry.id)}
+                    active={follow?.from === entry.id ? follow.ask : null}
+                    phase={follow?.from === entry.id ? follow.phase : "idle"}
+                    disabled={busy && follow?.phase !== "loading"}
+                  />
                 )}
               </div>
             </div>

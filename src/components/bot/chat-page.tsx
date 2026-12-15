@@ -360,7 +360,7 @@ function ChatRow({
         search={{ c: chat.id }}
         className={cn(
           "block rounded-lg py-1.5 pr-20 pl-2 text-sm",
-          open ? "bg-[#171717] text-[#F5F5F5]" : "text-[#8E8E93] transition-colors duration-150 hover:bg-[#171717] hover:text-[#F5F5F5]",
+          open ? "bg-elevated text-fg" : "text-muted transition-colors duration-150 hover:bg-elevated hover:text-fg",
         )}
         aria-current={open ? "page" : undefined}
         title={chat.title}

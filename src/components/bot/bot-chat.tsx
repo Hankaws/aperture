@@ -3,6 +3,7 @@ import { useLatest } from "@/lib/use-keyed-async";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
+  Check,
   CircleDot,
   Clock,
   GitPullRequest,
@@ -551,9 +552,21 @@ export function BotChat({
                   <MemoryOffer key={offerId} id={offerId} store={memory} />
                 ))}
                 {entry.looked && entry.looked.length > 0 && (
-                  <p className="text-xs text-subtle">
-                    Looked at {[...new Set(entry.looked)].join(" · ")}
-                  </p>
+                  <details className="grok-step">
+                    <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-muted">
+                      <Check className="size-3.5 text-fg" aria-hidden />
+                      Looked up
+                      <span className="ml-auto tabular-nums">{entry.looked.length}</span>
+                    </summary>
+                    <ul className="space-y-1 px-1.5 pb-1.5">
+                      {[...new Set(entry.looked)].map((line) => (
+                        <li key={line} className="flex items-center gap-2 px-2 py-1 text-xs text-muted">
+                          <Check className="size-3.5 shrink-0 text-fg" aria-hidden />
+                          <span className="truncate text-fg">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {entry.cards?.map((card, i) =>
                   card.dismissed ? null : (
@@ -597,7 +610,21 @@ export function BotChat({
               <MascotAvatar mascot={bot.mascot} mood="thinking" size={28} className="mt-0.5" />
               <div className="min-w-0 flex-1 space-y-2">
                 {looking.length > 0 && (
-                  <p className="text-xs text-subtle">{looking.join(" · ")}</p>
+                  <ul className="space-y-1" aria-label="Looking up">
+                    {looking.map((line, i) => (
+                      <li
+                        key={`${i}-${line}`}
+                        className="grok-step flex items-center gap-2 px-2.5 py-1.5 text-xs text-muted"
+                      >
+                        {i === looking.length - 1 ? (
+                          <span className="grok-pulse shrink-0" aria-hidden />
+                        ) : (
+                          <Check className="size-3.5 shrink-0 text-fg" aria-hidden />
+                        )}
+                        <span className="min-w-0 truncate text-fg">{line}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 <Reply text={live} open={setup.open} repo={repo} branch={setup.defaultBranch} writing />
               </div>

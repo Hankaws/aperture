@@ -1148,7 +1148,7 @@ function EmptyComposer({
           {website && (
             <button
               type="button"
-              className="flex min-h-24 w-full items-end rounded-2xl border border-[#262626] bg-[#171717] px-3 py-3 text-left text-sm text-[#F5F5F5] transition-[transform,background-color] duration-150 ease-out hover:bg-[#1f1f1f] active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1156,14 +1156,14 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-24 w-full items-end rounded-2xl border border-[#262626] bg-[#171717] px-3 py-3 text-left text-sm text-[#F5F5F5] transition-[transform,background-color] duration-150 ease-out hover:bg-[#1f1f1f] active:scale-[0.96]"
+            className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             onClick={onTryDemo}
           >
             Try the demo
           </button>
           <button
             type="button"
-            className="flex min-h-24 w-full items-end rounded-2xl border border-[#262626] bg-[#171717] px-3 py-3 text-left text-sm font-medium text-[#F5F5F5] transition-[transform,background-color] duration-150 ease-out hover:bg-[#1f1f1f] active:scale-[0.96]"
+            className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm font-medium text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             onClick={() => useIdeUi.getState().setGithubOpen(true)}
           >
             Open a GitHub repo
@@ -1172,7 +1172,7 @@ function EmptyComposer({
             <Link
               to="/settings"
               search={{ tab: "models" }}
-              className="flex min-h-24 w-full items-end rounded-2xl border border-[#262626] bg-[#171717] px-3 py-3 text-left text-sm text-[#F5F5F5] transition-[transform,background-color] duration-150 ease-out hover:bg-[#1f1f1f] active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-sm text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
             >
               Add a key
             </Link>
@@ -1209,7 +1209,7 @@ function EmptyComposer({
           <li key={s} className={s === HELD_DEMO ? "sm:col-span-2" : undefined}>
             <button
               type="button"
-              className="flex min-h-24 w-full items-end gap-2 rounded-2xl border border-[#262626] bg-[#171717] px-3 py-3 text-left text-[13px] text-[#F5F5F5] transition-[transform,background-color] duration-150 ease-out hover:bg-[#1f1f1f] active:scale-[0.96]"
+              className="flex min-h-24 w-full items-end gap-2 rounded-2xl border border-border bg-elevated px-3 py-3 text-left text-[13px] text-fg transition-[transform,background-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1">{s}</span>
@@ -1929,8 +1929,8 @@ const MessageBlock = memo(function MessageBlock({
       {traces.length > 0 &&
         (traces.length > 1 && !empty ? (
           <details className="grok-step mt-2">
-            <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-[#8E8E93]">
-              {live ? <span className="grok-pulse" aria-hidden /> : <Check className="size-3.5 text-[#F5F5F5]" aria-hidden />}
+            <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-3 text-xs text-muted">
+              {live ? <span className="grok-pulse" aria-hidden /> : <Check className="size-3.5 text-fg" aria-hidden />}
               Tool steps
               <span className="ml-auto tabular-nums">{traces.length}</span>
             </summary>
@@ -2111,10 +2111,10 @@ function TraceLine({ trace, active = false }: { trace: ToolTrace; active?: boole
   const took = TraceLabel.duration(trace.ms);
 
   return (
-    <li className="grok-step flex items-center gap-2 px-2.5 py-1.5 text-xs text-[#8E8E93]">
-      {active ? <span className="grok-pulse shrink-0" aria-hidden /> : <Check className="size-3.5 shrink-0 text-[#F5F5F5]" aria-hidden />}
+    <li className="grok-step flex items-center gap-2 px-2.5 py-1.5 text-xs text-muted">
+      {active ? <span className="grok-pulse shrink-0" aria-hidden /> : <Check className="size-3.5 shrink-0 text-fg" aria-hidden />}
       <Icon className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />
-      <span className="truncate text-[#F5F5F5]" title={label}>
+      <span className="truncate text-fg" title={label}>
         {label}
       </span>
       {took ? <span className="ml-auto shrink-0 tabular-nums">{took}</span> : null}

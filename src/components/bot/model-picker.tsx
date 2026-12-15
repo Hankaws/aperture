@@ -53,7 +53,7 @@ export function ModelPicker({
         disabled={busy}
         onChange={(event) => void pick(event.target.value as BotModel)}
         className={cn(
-          "h-8 max-w-[11rem] appearance-none truncate rounded-full border bg-elevated pr-7 pl-7 text-xs text-fg focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none disabled:opacity-60",
+          "h-8 min-h-8 min-w-16 max-w-[11rem] appearance-none truncate rounded-full border bg-elevated pr-7 pl-7 text-xs text-fg focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none disabled:opacity-60",
           error ? "border-danger/50" : "border-border",
         )}
       >

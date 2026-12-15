@@ -455,7 +455,7 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "grok-dock border border-[#262626] bg-[#171717]/90 focus-within:ring-2 focus-within:ring-white/15",
+            "grok-dock border border-border bg-elevated/90 focus-within:ring-2 focus-within:ring-accent/40",
             empty
               ? "rounded-3xl p-1 shadow-lg"
               : summoned

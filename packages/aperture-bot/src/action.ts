@@ -905,7 +905,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         log(`Aperture Bot: refused: ${commentGate.rule}`);
         unplaced = [
           ...unplaced,
-          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
+          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence, line: n.line })),
         ];
         placed = placed.filter((n) => !fresh.includes(n));
       } else {
@@ -928,7 +928,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         log(`Aperture Bot: could not comment on the lines: ${describeError(error)}`);
         unplaced = [
           ...unplaced,
-          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
+          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence, line: n.line })),
         ];
         placed = placed.filter((n) => !fresh.includes(n));
       }

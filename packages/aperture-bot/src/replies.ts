@@ -332,7 +332,7 @@ export function reviewReply(
   review: {
     head: string;
     placed: Array<{ path: string; line: number; text: string }>;
-    unplaced: Array<{ path: string; text: string }>;
+    unplaced: Array<{ path: string; text: string; line?: number }>;
     next: string[];
     /** Files changed but not read: binary, very large, or past the limit. */
     skipped: number;
@@ -353,7 +353,11 @@ export function reviewReply(
     found > 0
       ? [
           ...review.placed.map((n) => `- \`${n.path}:${n.line}\`: ${quiet(n.text)}`),
-          ...review.unplaced.map((n) => `- \`${n.path}\` (not on a changed line): ${quiet(n.text)}`),
+          ...review.unplaced.map((n) => {
+            const where = n.line ? `${n.path}:${n.line}` : n.path;
+            const why = n.line ? "could not comment on this line" : "not on a changed line";
+            return `- \`${where}\` (${why}): ${quiet(n.text)}`;
+          }),
         ]
       : [],
     review.skipped > 0

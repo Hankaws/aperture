@@ -1866,8 +1866,11 @@ test("when GitHub refuses the lines, every note is still in the reply", async ()
   });
   assert.equal(run.code, 0, run.lines.join("\n"));
   assert.match(run.lines.join("\n"), /could not comment on the lines/);
-  assert.match(run.replied(), /: 1 likely bug\.\n\n- `src\/price\.ts`: Divides by 10/);
-  assert.match(run.replied(), /- \[ \] Fix src\/price\.ts: Divides by 10/);
+  assert.match(
+    run.replied(),
+    /: 1 likely bug\.\n\n- `src\/price\.ts:2` \(could not comment on this line\): Divides by 10/,
+  );
+  assert.match(run.replied(), /- \[ \] Fix src\/price\.ts:2: Divides by 10/);
 });
 
 test("a push is checked and reviewed when the workflow asks for both, each with its own reply", async () => {

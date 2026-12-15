@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The shortcut guide matches the keys.** Ctrl/⌘+Space was listed as workspace symbols, but that key is not used (on a Mac it is the system search). Symbols stay on Ctrl/⌘+P, then #. Save, the file tree, and Composer are listed, because those keys already work. The guide no longer says “Manual mode.” Save is also a command in the palette.
 - **Press feedback on the empty Composer and the assist chips.** Make a website, Try the demo, Open a GitHub repo, Add a key, the suggestions, and Explain / Fix / Find bugs ease down to 96% while held, and ease back if you let go.
 - **The demo guide can start the bug list.** On the sample project, the first tip has Find bugs in this project, the same recorded answer as the first suggestion. Another project does not get that button. The guide’s close control darkens on hover instead of disappearing into the card.
 - **Editor dialogs rise in.** New file, rename, history, command palette, inline edit, GitHub, hooks, checks, the agent board, and open project share one short entrance. Rename in the file tree stays put, because it is positioned on the name.

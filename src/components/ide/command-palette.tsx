@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Command } from "cmdk";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowLeftRight, Braces, Bug, Clock, Download, FileCheck, ListChecks, Eye, FileArchive, FileCode, FolderOpen, Github, History, LayoutGrid, LayoutPanelLeft, Maximize2, MessageCircle, Palette, PanelBottom, PanelRight, RotateCcw, Search, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeftRight, Braces, Bug, Clock, Download, FileCheck, ListChecks, Eye, FileArchive, FileCode, FolderOpen, Github, History, LayoutGrid, LayoutPanelLeft, Maximize2, MessageCircle, Palette, PanelBottom, PanelRight, RotateCcw, Save, Search, Sparkles, Undo2 } from "lucide-react";
 import { useIdeUi } from "@/lib/ui-store";
 import { useSummon } from "@/lib/bot/summon-store";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -334,6 +334,19 @@ export function CommandPalette() {
             >
               <Download className="size-3.5 text-subtle" />
               Download zip
+            </Command.Item>
+            <Command.Item
+              onSelect={() => {
+                close();
+                toast.success("Saved", { id: "workspace-saved" });
+                const saved = useWorkspace.getState().activePath;
+                void runSaveHooks(saved);
+                if (saved) useWorkspace.getState().markSaved([saved]);
+              }}
+              className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
+            >
+              <Save className="size-3.5 text-subtle" />
+              Save
             </Command.Item>
             <Command.Item
               onSelect={() => {

@@ -21,12 +21,12 @@ type SaveHooks = {
 
 export const useSaveHooks = create<SaveHooks>(() => ({ path: null, runs: [] }));
 
-/** Ctrl/⌘+S, the palette, and the unsaved count: mark the open file saved and run its hooks. */
+/** Ctrl/⌘+S, the palette, and the unsaved count: clear every unsaved file and run hooks for the open one. */
 export function saveWorkspace() {
+  const state = useWorkspace.getState();
   toast.success("Saved", { id: "workspace-saved" });
-  const saved = useWorkspace.getState().activePath;
-  void runSaveHooks(saved);
-  if (saved) useWorkspace.getState().markSaved([saved]);
+  void runSaveHooks(state.activePath);
+  if (state.dirtyPaths.length > 0) state.markSaved(state.dirtyPaths);
 }
 
 let current: AbortController | null = null;

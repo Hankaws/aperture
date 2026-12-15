@@ -1182,7 +1182,7 @@ function EmptyComposer({
           to add a file, or click part of the Preview.
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          A test that was already failing before the edit is marked as such, not blamed on the change.
+          A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
         </p>
       </div>
       <ul className="space-y-1.5">

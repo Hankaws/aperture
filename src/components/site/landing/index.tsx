@@ -99,7 +99,7 @@ export function Landing() {
             </p>
             <HeroCheck />
             <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
-              That example is a red check: Copilot left a brace unclosed, so the file does not parse. A test that was already failing before an edit is marked as such, not blamed on the change. A change that weakens the tests is called out too.
+              That example is a red check: Copilot left a brace unclosed, so the file does not parse. A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
             </p>
             <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
               It tells you what the agent got wrong, including a change that weakens the tests, and what it could not

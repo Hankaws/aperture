@@ -62,6 +62,14 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
     messages,
   });
 
+  const modeLabel = choice === "ask" ? "Ask" : choice === "plan" ? "Plan" : "Edit";
+  const modeHint =
+    choice === "ask"
+      ? "Questions about the code. Nothing is edited."
+      : choice === "plan"
+        ? "Composer posts a plan and waits for Build it. Nothing is applied until you Apply."
+        : "Composer edits straight away. Nothing is applied until you Apply.";
+
   function openComposer() {
     useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
   }
@@ -99,6 +107,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
             type="button"
             className="hidden shrink-0 text-fg hover:underline sm:inline"
             title="Save unsaved files (Ctrl/⌘+S). Your work is kept in this browser either way."
+            aria-label={`Save ${dirty} unsaved ${dirty === 1 ? "file" : "files"}`}
             onClick={() => saveWorkspace()}
           >
             {dirty} unsaved
@@ -108,6 +117,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           <button
             type="button"
             className="shrink-0 text-ok hover:text-fg"
+            aria-label={`${staged} ${staged === 1 ? "diff" : "diffs"} to review`}
             onClick={() => useIdeUi.setState({ chatOpen: true, mobilePane: "editor" })}
           >
             {staged} {staged === 1 ? "diff" : "diffs"}
@@ -145,7 +155,12 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
         <HooksBadge />
         <PrChecksBadge />
         {github && (
-          <button type="button" className="max-w-36 truncate hover:text-fg" onClick={() => setSendOpen(true)}>
+          <button
+            type="button"
+            className="max-w-36 truncate hover:text-fg"
+            aria-label={`Send to GitHub, ${github.owner}/${github.repo}`}
+            onClick={() => setSendOpen(true)}
+          >
             {github.owner}/{github.repo}
           </button>
         )}
@@ -157,21 +172,17 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
             onClick={() => useIdeUi.getState().openProblems()}
             className={cn("hidden hover:text-fg md:inline", typeErrors > 0 ? "text-danger" : "text-subtle")}
             title="TypeScript, in this file. Click for every problem in the project (Ctrl/⌘+Shift+M)."
+            aria-label={typeErrors === 0 ? "No type errors. Open every problem in the project." : `${typeErrors} type ${typeErrors === 1 ? "error" : "errors"}. Open every problem in the project.`}
           >
             {typeErrors === 0 ? "No type errors" : `${typeErrors} type ${typeErrors === 1 ? "error" : "errors"}`}
           </button>
         )}
         <span
           className="hidden shrink-0 text-subtle md:inline"
-          title={
-            choice === "ask"
-              ? "Questions about the code. Nothing is edited."
-              : choice === "plan"
-                ? "Composer posts a plan and waits for Build it. Nothing is applied until you Apply."
-                : "Composer edits straight away. Nothing is applied until you Apply."
-          }
+          aria-label={`${modeLabel}. ${modeHint}`}
+          title={modeHint}
         >
-          {choice === "ask" ? "Ask" : choice === "plan" ? "Plan" : "Edit"}
+          {modeLabel}
         </span>
         {/* Signed out, the header and Composer already say where to sign in; a third link says nothing new. */}
         {aiLabel !== "Sign in" && (

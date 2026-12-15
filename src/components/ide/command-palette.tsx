@@ -13,7 +13,7 @@ import { RULES_DIR, RULE_TEMPLATE } from "@/lib/workspace/scoped-rules";
 import { SKILLS_DIR, skillName, skillTemplate } from "@/lib/workspace/skills";
 import { openHooksFile, runSaveHooks, saveWorkspace } from "./save-hooks";
 import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
-import { fuzzyMatch } from "@/lib/utils";
+import { fuzzyMatch, modSymbol } from "@/lib/utils";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
 import type { EditorTheme } from "@/lib/appearance";
@@ -344,6 +344,7 @@ export function CommandPalette() {
             >
               <Save className="size-3.5 text-subtle" />
               Save
+              <kbd className="ml-auto font-mono text-xs text-subtle">{modSymbol()}S</kbd>
             </Command.Item>
             <Command.Item
               onSelect={() => {

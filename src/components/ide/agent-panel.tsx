@@ -1135,7 +1135,7 @@ function EmptyComposer({
           {website && (
             <button
               type="button"
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
               onClick={onMakeWebsite}
             >
               Make a website
@@ -1143,14 +1143,14 @@ function EmptyComposer({
           )}
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+            className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
             onClick={onTryDemo}
           >
             Try the demo
           </button>
           <button
             type="button"
-            className="flex min-h-11 w-full items-center rounded-lg border border-fg/30 bg-elevated px-3 text-left text-sm font-medium text-fg hover:border-fg/50"
+            className="flex min-h-11 w-full items-center rounded-lg border border-fg/30 bg-elevated px-3 text-left text-sm font-medium text-fg transition-transform duration-150 ease-out hover:border-fg/50 active:scale-[0.96]"
             onClick={() => useIdeUi.getState().setGithubOpen(true)}
           >
             Open a GitHub repo
@@ -1159,7 +1159,7 @@ function EmptyComposer({
             <Link
               to="/settings"
               search={{ tab: "models" }}
-              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg hover:bg-elevated"
+              className="flex min-h-11 w-full items-center rounded-lg border border-border bg-bg px-3 text-left text-sm text-fg transition-transform duration-150 ease-out hover:bg-elevated active:scale-[0.96]"
             >
               Add a key
             </Link>
@@ -1196,7 +1196,7 @@ function EmptyComposer({
           <li key={s}>
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-[13px] text-fg hover:border-fg/30"
+              className="flex w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-[13px] text-fg transition-transform duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1">{s}</span>

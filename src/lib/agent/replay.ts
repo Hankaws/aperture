@@ -280,6 +280,21 @@ export function replayInline(messages: ReplayMessage[]): string {
   throw new Error(REPLAY_INLINE_ERROR);
 }
 
+/** The demo suggestion that lists harbor-api's three bugs. Not a looser "find bugs", which on another repo would invent them. */
+export function isBugListAsk(text: string): boolean {
+  return /^\s*find bugs in this project\s*[.?!]?\s*$/i.test(text);
+}
+
+function latestAsk(messages: ReplayMessage[]): string {
+  const asks = messages
+    .slice(2)
+    .filter((m) => m.role === "user" && typeof m.content === "string")
+    .map((m) => m.content as string)
+    .filter((text) => !text.startsWith(CONTINUATION_PREFIX))
+    .filter((text) => !isFailedFixAsk(text) && !/^build it\b/i.test(text));
+  return asks.at(-1) ?? "";
+}
+
 export function findTape(messages: ReplayMessage[]): Tape | null {
   // Skip the system prompt and the context message (which quotes file
   // contents, including the bugs' own comments); search the newest ask first.
@@ -364,8 +379,11 @@ export function replayCompletion(messages: ReplayMessage[], toolNames: readonly 
   const rounds = roundsOf(messages);
   const did = (name: string) => rounds.some((r) => r.names.includes(name));
   const last = messages.at(-1);
+  // Plan mode still offers set_plan. A question about the bugs is not a change,
+  // so it reads and answers instead of falling through to the task list.
+  const bugList = !tape && isBugListAsk(latestAsk(messages));
 
-  if (phase === "read") {
+  if (phase === "read" || bugList) {
     const reads = tape?.reads ?? OVERVIEW.reads;
     if (!did("read_file")) return callsAt(rounds.length, reads);
     return { content: tape?.answer ?? OVERVIEW.answer };

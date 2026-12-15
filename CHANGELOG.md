@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The landing example matches the pull request it opens.** The one-tap check is Copilot leaving a brace unclosed, not a test that was already failing.
 - **Public copy says waitlist.** Pricing, search, the page description, the terms, and the README no longer say Pro and Team are only “coming soon.”
 - **Waitlist saves an email on this browser.** Join waitlist still reaches the server, which refuses a paid plan. It also asks for an email and keeps it in this browser. It no longer says we will reach out, because nothing is sent.
 - **Add a key from the empty Composer.** Next to Open a GitHub repo, when answers are not the recorded demo.

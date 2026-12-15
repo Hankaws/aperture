@@ -1122,7 +1122,9 @@ function EmptyComposer({
   replay: boolean;
 }) {
   const fresh = useProjectFace().fresh;
-  const shown = suggestions.slice(0, 3);
+  // The demo lists three recorded fixes and the change a check holds. Three would hide the last fix.
+  const demo = suggestions.includes(HELD_DEMO);
+  const shown = suggestions.slice(0, demo ? 4 : 3);
   if (fresh) {
     const website = canStartWebsite(replay);
     return (
@@ -1183,10 +1185,11 @@ function EmptyComposer({
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
           A skipped, deleted, or early-exited test is not counted as a pass. A failure that was already there is not blamed on the change.
+          {demo && " On this demo, fix one known bug. The tests that still fail were already failing."}
         </p>
       </div>
       <ul className="space-y-1.5">
-        {shown.slice(0, 3).map((s) => (
+        {shown.map((s) => (
           <li key={s}>
             <button
               type="button"

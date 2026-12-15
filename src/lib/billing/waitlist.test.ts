@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readWaitlistEmail, saveWaitlistEmail, waitlistEmailOk, type WaitlistStore } from "./waitlist.ts";
+import { clearWaitlistEmail, readWaitlistEmail, saveWaitlistEmail, waitlistEmailOk, type WaitlistStore } from "./waitlist.ts";
 
 function memory(): WaitlistStore & { raw: Map<string, string> } {
   const raw = new Map<string, string>();
@@ -27,6 +27,15 @@ test("a saved email stays on that plan and does not leak to the other", () => {
   assert.equal(readWaitlistEmail("pro", store), "ada@example.com");
   assert.equal(readWaitlistEmail("team", store), null);
   assert.throws(() => saveWaitlistEmail("team", "nope", store), /Enter an email address/);
+});
+
+test("clearing one plan leaves the other", () => {
+  const store = memory();
+  saveWaitlistEmail("pro", "ada@example.com", store);
+  saveWaitlistEmail("team", "grace@example.com", store);
+  clearWaitlistEmail("pro", store);
+  assert.equal(readWaitlistEmail("pro", store), null);
+  assert.equal(readWaitlistEmail("team", store), "grace@example.com");
 });
 
 test("a broken saved value reads as nothing", () => {

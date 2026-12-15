@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
 import { foundingPriceNote, paidPlansForSale, PLANS, planPriceUnit, publicPlanCard, type Plan, type PlanId } from "@/lib/billing/plans";
-import { readWaitlistEmail, saveWaitlistEmail, waitlistEmailOk, type WaitlistPlan } from "@/lib/billing/waitlist";
+import { clearWaitlistEmail, readWaitlistEmail, saveWaitlistEmail, waitlistEmailOk, type WaitlistPlan } from "@/lib/billing/waitlist";
 import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -212,9 +212,27 @@ function WaitlistJoin({ plan, onActivate }: { plan: WaitlistPlan; onActivate: ()
 
   if (saved) {
     return (
-      <p className="mt-6 text-sm text-muted">
-        Saved on this browser for {plan === "pro" ? "Pro" : "Team"}. It does not leave this browser.
-      </p>
+      <div className="mt-6">
+        <p className="text-sm text-muted">
+          Saved on this browser for {plan === "pro" ? "Pro" : "Team"}: {saved}. It does not leave this browser.
+        </p>
+        <button
+          type="button"
+          className="mt-2 text-sm text-fg underline underline-offset-2"
+          onClick={() => {
+            try {
+              clearWaitlistEmail(plan, window.localStorage);
+            } catch {
+              // Storage blocked: the form opens again for this page only.
+            }
+            setSaved(null);
+            setEmail("");
+            setOpen(true);
+          }}
+        >
+          Use a different email
+        </button>
+      </div>
     );
   }
 

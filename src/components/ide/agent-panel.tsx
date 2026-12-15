@@ -1171,7 +1171,10 @@ function EmptyComposer({
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
-      <FirstRunGuide replay={replay} />
+      <FirstRunGuide
+        replay={replay}
+        onFindBugs={demo ? () => onPick("Find bugs in this project") : undefined}
+      />
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">

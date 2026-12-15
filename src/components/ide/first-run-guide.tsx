@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * suggestions: what the checks do, how to bring your own code, and what
  * model answers. Dismissed once, it stays dismissed in this browser.
  */
-export function FirstRunGuide({ replay }: { replay: boolean }) {
+export function FirstRunGuide({ replay, onFindBugs }: { replay: boolean; onFindBugs?: () => void }) {
   // Hidden until the browser says otherwise, so the server render and a returning visitor never flash it.
   const [visible, setVisible] = useState(false);
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
@@ -46,7 +46,7 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
         aria-label="Dismiss the guide"
         title="Dismiss"
         onClick={dismiss}
-        className="absolute top-2 right-2 grid size-7 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"
+        className="absolute top-2 right-2 grid size-7 place-items-center rounded-md text-subtle hover:bg-bg hover:text-fg"
       >
         <X className="size-3.5" />
       </button>
@@ -65,6 +65,17 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-fg">{tip.title}</p>
               <p className="mt-0.5 text-xs leading-relaxed text-pretty text-muted">{tip.body}</p>
+              {tip.id === "checks" && onFindBugs && (
+                <div className="mt-1.5">
+                  <button
+                    type="button"
+                    onClick={onFindBugs}
+                    className={cn(buttonVariants({ size: "sm", variant: "outline" }), "h-7 text-xs")}
+                  >
+                    Find bugs in this project
+                  </button>
+                </div>
+              )}
               {tip.id === "own-code" && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <button

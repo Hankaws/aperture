@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The demo guide can start the bug list.** On the sample project, the first tip has Find bugs in this project, the same recorded answer as the first suggestion. Another project does not get that button. The guide’s close control darkens on hover instead of disappearing into the card.
+- **Editor dialogs rise in.** New file, rename, history, command palette, inline edit, GitHub, hooks, checks, the agent board, and open project share one short entrance. Rename in the file tree stays put, because it is positioned on the name.
 - **Find bugs works when Composer plans first.** That suggestion was the first one on the demo, but plan mode answered with the list of recorded tasks instead of the three known bugs. It now reads the files and names the bugs. An unknown change still gets the task list.
 - **The demo can list its bugs before a fix.** Empty Composer starts with Find bugs in this project, the recorded answer that names the three known bugs, then the three fixes and the change a check holds.
 - **Opening a checked repository waits for sign-in to load.** The link does not send a signed-out visitor to the editor before the session is known.

@@ -14,7 +14,9 @@ test("the guide has three tips in order, and says answers are recorded only on a
   assert.equal(live[2]!.title, "Pick a model");
   assert.doesNotMatch(live[2]!.body, /recorded/);
   // The first tip names the label the held suggestion actually carries.
+  assert.match(replay[0]!.body, /Find bugs/);
   assert.match(replay[0]!.body, /A check holds this/i);
+  assert.doesNotMatch(live[0]!.body, /Find bugs/);
 });
 
 test("the guide shows until it is dismissed, and when storage is blocked", () => {

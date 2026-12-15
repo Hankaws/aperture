@@ -17,7 +17,9 @@ export function firstRunTips(replay: boolean): FirstRunTip[] {
     {
       id: "checks",
       title: "Try a suggestion",
-      body: "Composer plans, you click Build it, and the checks run before a file changes. “A check holds this” marks one they stop.",
+      body: replay
+        ? "Find bugs lists the three known bugs. “A check holds this” marks a change the checks stop."
+        : "Composer plans, you click Build it, and the checks run before a file changes. “A check holds this” marks one they stop.",
     },
     {
       id: "own-code",

@@ -48,7 +48,7 @@ import { check } from "../../agent-check/src/main.ts";
 import { summaryMarkdown } from "../../agent-check/src/report.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 import { decide, initiatorOf, loadBotPolicy, type BotAction, type Initiator } from "../../../src/lib/bot/policy.ts";
-import { alreadySaid, bugCount, commentBody, fixTask, placeNotes } from "./review.ts";
+import { alreadySaid, bugCount, fixTask, placeNotes, reviewComments } from "./review.ts";
 import { reviewChanges } from "./reviewer.ts";
 import {
   authorFor,
@@ -921,12 +921,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
             await gh.createReview(command.number, {
               commitId: read.head,
               body: `Aperture Bot: ${bugCount(fresh.length)}, at least 80% sure each. Its reply on this pull request has the fixes to tick.`,
-              comments: fresh.map((note) => ({
-                path: note.path,
-                line: note.line,
-                side: note.side,
-                body: commentBody(note),
-              })),
+              comments: reviewComments(fresh),
             })
           ).url || null;
       } catch (error) {

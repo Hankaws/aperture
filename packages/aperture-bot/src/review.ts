@@ -171,6 +171,49 @@ export function commentBody(note: Placed): string {
   ].join("\n");
 }
 
+/** One comment GitHub can take: two notes on the same line share it. */
+export type ReviewComment = {
+  path: string;
+  line: number;
+  side: "RIGHT" | "LEFT";
+  body: string;
+};
+
+/**
+ * Comments for a review, one per line. GitHub keeps one comment on a line of
+ * a review, so two notes there become one comment that still names both fixes.
+ */
+export function reviewComments(notes: Placed[]): ReviewComment[] {
+  const groups: Placed[][] = [];
+  const at = new Map<string, number>();
+  for (const note of notes) {
+    const key = `${note.side}\0${note.path}\0${note.line}`;
+    const found = at.get(key);
+    if (found == null) {
+      at.set(key, groups.length);
+      groups.push([note]);
+    } else groups[found]!.push(note);
+  }
+  return groups.map((group) => {
+    const first = group[0]!;
+    if (group.length === 1) {
+      return { path: first.path, line: first.line, side: first.side, body: commentBody(first) };
+    }
+    const sure = Math.round(Math.max(...group.map((n) => n.confidence)) * 100);
+    return {
+      path: first.path,
+      line: first.line,
+      side: first.side,
+      body: [
+        `**Likely bugs** · ${sure}% sure`,
+        "",
+        ...group.flatMap((n) => [n.text, "", `**Fix:** ${fixTask(n)}`, ""]),
+        "_Aperture Bot posts only what it is at least 80% sure is a bug. Tick those fixes on this pull request._",
+      ].join("\n"),
+    };
+  });
+}
+
 /** True when a review comment already on the pull request says this note, on this line: a later push does not repeat it. A comment that does not name a line still counts for the whole file. */
 export function alreadySaid(
   note: Placed,

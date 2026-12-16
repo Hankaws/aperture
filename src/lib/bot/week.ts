@@ -6,6 +6,7 @@
  */
 import { isCheck, isLook, type BotTask, type Thread } from "./tasks.ts";
 import { pullNumber } from "./usage.ts";
+import { priorAside } from "./activity.ts";
 
 export type Week = {
   pulls: { opened: number; merged: number; waiting: number; closed: number };
@@ -14,8 +15,8 @@ export type Week = {
   reviews: number;
   /** Likely bugs the reviews found. */
   bugs: number;
-  /** Agent Check on pull requests: clear, and red. */
-  checks: { clear: number; red: number };
+  /** Agent Check on pull requests: clear, red, and how many clear ones still had an old failure. */
+  checks: { clear: number; red: number; prior: number };
   answered: { questions: number; issues: number; red: number };
   briefs: number;
   /** Suggestions someone ticked. */
@@ -29,7 +30,7 @@ export const EMPTY_WEEK: Week = {
   commits: 0,
   reviews: 0,
   bugs: 0,
-  checks: { clear: 0, red: 0 },
+  checks: { clear: 0, red: 0, prior: 0 },
   answered: { questions: 0, issues: 0, red: 0 },
   briefs: 0,
   ticked: 0,
@@ -65,8 +66,10 @@ export function weekFrom(
       continue;
     }
     if (isCheck(task)) {
-      if (task.state === "clear") week.checks.clear += 1;
-      else if (task.state === "red") week.checks.red += 1;
+      if (task.state === "clear") {
+        week.checks.clear += 1;
+        if (priorAside(s.checks ?? [])) week.checks.prior += 1;
+      } else if (task.state === "red") week.checks.red += 1;
       continue;
     }
     if (s.kind === "answer") {
@@ -102,6 +105,7 @@ export function addWeeks(weeks: Week[]): Week {
     total.bugs += w.bugs;
     total.checks.clear += w.checks.clear;
     total.checks.red += w.checks.red;
+    total.checks.prior += w.checks.prior;
     total.answered.questions += w.answered.questions;
     total.answered.issues += w.answered.issues;
     total.answered.red += w.answered.red;
@@ -169,7 +173,7 @@ export function weekTiles(w: Week): Array<{ label: string; value: number; detail
       value: w.checks.clear + w.checks.red,
       detail:
         parts([
-          [w.checks.clear, "clear"],
+          [w.checks.clear, w.checks.prior > 0 ? `clear, ${w.checks.prior} already failing` : "clear"],
           [w.checks.red, "found red"],
         ]) || "No checks this week",
     },

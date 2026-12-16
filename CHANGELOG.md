@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A look-over and a check say where it stands, in one line.** Red, waiting, and quiet for a look. Red, already failing, and already there for a check. The longer list stays under it.
 - **The Bot page and the editor say which way it may act.** Ask waits. Auto works and asks before a push or Apply. Full access does not ask. The built-in rules are Auto. A fix with no Agent Check says it was not checked.
 - **"Look this over" on a reply is a look.** A follow-up with no `/aperture` runs the look-over. "Look at the login and fix it" is still just an answer.
 - **Look it over needs no pull request.** With no number, the Bot page opens an issue and posts `/aperture look` on it. Check and review still need a number. A short command on a new issue is the comment, so the bot does not treat "look" as the work.

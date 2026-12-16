@@ -40,6 +40,8 @@ test("an open task-list box is a suggestion when the reply has no ask markers", 
   assert.deepEqual(out.asks, ["Add a test for an empty cart", "Round half cents up"]);
   const marked = replyFollowUps("- [ ] Add a test\n[[ask: Why that test?]]");
   assert.deepEqual(marked.asks, ["Why that test?"]);
+  const sample = replyFollowUps("A sample:\n\n```\n- [ ] not a task\n```\n\n- [ ] Add the test");
+  assert.deepEqual(sample.asks, ["Add the test"]);
 });
 
 test("markers inside a line leave the line, and a reply without any is untouched", () => {

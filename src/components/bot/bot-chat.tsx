@@ -199,7 +199,8 @@ export function BotChat({
   const latest = useRef<Entry[]>([]);
   const botId = bot.id;
   /** What this bot remembers: lines a reply offers wait here for a yes (`memory.ts`). */
-  const memory = useMemory(bot.id);
+  // A sample (kept nowhere) has no memory on the account to read.
+  const memory = useMemory(bot.id, kept);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
 

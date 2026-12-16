@@ -6,7 +6,8 @@ import { SAMPLE_TEAM_BOT, SAMPLE_TEAM_SETUP, sampleTeamStream } from "@/lib/bot/
  * A team bot to talk to before GitHub is connected: the real chat, with Iris answering the four
  * suggestions from recorded answers on the editor demo's project. Kept in this browser only.
  */
-export function TryTeamBot() {
+export function TryTeamBot({ heading = "h2" }: { heading?: "h2" | "h3" } = {}) {
+  const Heading = heading;
   return (
     <section
       aria-labelledby="try-team-bot"
@@ -14,9 +15,9 @@ export function TryTeamBot() {
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs text-subtle">
         <span className="rounded-full border border-border px-2 py-0.5 font-medium">Example</span>
-        <h2 id="try-team-bot" className="font-medium text-fg">
+        <Heading id="try-team-bot" className="font-medium text-fg">
           Try a team bot
-        </h2>
+        </Heading>
         <span>Recorded answers on a sample project. Nothing reaches GitHub.</span>
       </div>
       <div className="flex h-[34rem] max-h-[80dvh] flex-col">

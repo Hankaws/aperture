@@ -406,7 +406,8 @@ surfaces they sit on; check a new one before adding it.
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
 opens the home page, /check, /chat, Settings, the docs, pricing, the
 changelog, /proof, the scoreboard, the benchmark, security, the editor with the
-demo, the Bots page and a team bot's chat, in the dark and light themes, on a laptop, a phone and a phone on its
+demo, the Bots page (signed in, and as a visitor) and a team bot's chat, in
+the dark and light themes, on a laptop, a phone and a phone on its
 side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
 text under 12px, has an icon or status dot under 3:1 against its background
 (WCAG 1.4.11, which axe does not check), or scrolls sideways. Run it against a

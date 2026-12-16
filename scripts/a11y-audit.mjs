@@ -254,20 +254,31 @@ const results = [];
 try {
   for (const theme of THEMES)
     for (const size of SIZES) {
-      const context = await browser.newContext({
-        viewport: { width: size.width, height: size.height },
-        reducedMotion: "reduce",
-      });
-      await context.addInitScript((t) => {
-        try {
-          localStorage.setItem("aperture-theme", t);
-        } catch {
-          // Storage blocked: the page opens in its default theme instead.
-        }
-      }, theme);
-      const page = await context.newPage();
-      if (opts.signIn) await signIn(page);
+      const themed = async () => {
+        const made = await browser.newContext({
+          viewport: { width: size.width, height: size.height },
+          reducedMotion: "reduce",
+        });
+        await made.addInitScript((t) => {
+          try {
+            localStorage.setItem("aperture-theme", t);
+          } catch {
+            // Storage blocked: the page opens in its default theme instead.
+          }
+        }, theme);
+        return made;
+      };
+      const context = await themed();
+      const signedPage = await context.newPage();
+      if (opts.signIn) await signIn(signedPage);
+      // Pages seen as a visitor (`signedOut`) get a context of their own, never signed in.
+      let visitor = null;
+      const visitorPage = async () => {
+        visitor ??= await themed();
+        return visitor.pages()[0] ?? visitor.newPage();
+      };
       for (const spec of pages) {
+        const page = spec.signedOut ? await visitorPage() : signedPage;
         const row = { page: spec.name, theme, size: size.name, findings: [] };
         await page.goto(`${opts.base}${spec.path}`, { waitUntil: "load" });
         await page.waitForTimeout(1500);
@@ -302,6 +313,7 @@ try {
           }
       }
       await context.close();
+      await visitor?.close();
     }
 } finally {
   await browser.close();

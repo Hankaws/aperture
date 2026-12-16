@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { threadContext } from "./context.ts";
-import { isCheck, isReview, parseEvent, taskFrom } from "./event.ts";
+import { isCheck, isLook, isReview, parseEvent, taskFrom } from "./event.ts";
 
 test("only a comment that starts with the trigger is a task", () => {
   assert.equal(taskFrom("/aperture fix the cart"), "fix the cart");
@@ -444,6 +444,31 @@ test("/aperture review asks for a review; a sentence that starts with review is 
   const task = parsed("/aperture review the login flow and fix it");
   assert.equal(task.review, undefined);
   assert.equal(task.task, "review the login flow and fix it");
+});
+
+test("/aperture look asks for a look-over; looking at something stays a task", () => {
+  const parsed = (body: string) => {
+    const p = parseEvent(
+      "issue_comment",
+      payload({
+        issue: { number: 3, title: "Prices", body: "" },
+        comment: { id: 9, body, user: { login: "ada", type: "User" } },
+      }),
+    );
+    assert.ok("command" in p);
+    return p.command;
+  };
+  const look = parsed("/aperture look");
+  assert.equal(look.look, true);
+  assert.equal(look.task, "Look this repository over");
+  assert.equal(look.ask, undefined);
+  assert.equal(parsed("/aperture look this over?").look, true);
+  assert.equal(parsed("/aperture please look").look, true);
+  assert.equal(isLook("look-over"), true);
+  assert.equal(isLook("a look-over."), true);
+  const task = parsed("/aperture look at the login and fix it");
+  assert.equal(task.look, undefined);
+  assert.equal(task.task, "look at the login and fix it");
 });
 
 test("with follow-threads, a comment without the trigger may follow the bot's reply", () => {

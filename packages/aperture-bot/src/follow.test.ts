@@ -47,6 +47,13 @@ test("thanks are let be; anything else is answered", () => {
     assert.deepEqual(followKind(text), { kind: "ask" }, text);
 });
 
+test("look this over on a reply is a look, not an answer", () => {
+  assert.deepEqual(followKind("look this over"), { kind: "look" });
+  assert.deepEqual(followKind("please look"), { kind: "look" });
+  assert.deepEqual(followKind("look-over"), { kind: "look" });
+  assert.deepEqual(followKind("look at the login and fix it"), { kind: "ask" });
+});
+
 test("a comment that @mentions someone is addressed to them", () => {
   assert.ok(mentionsSomeone("@bob what do you think?"));
   assert.ok(mentionsSomeone("cc @acme-team"));

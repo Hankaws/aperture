@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { threadContext } from "./context.ts";
-import { isCheck, parseEvent, taskFrom } from "./event.ts";
+import { isCheck, isReview, parseEvent, taskFrom } from "./event.ts";
 
 test("only a comment that starts with the trigger is a task", () => {
   assert.equal(taskFrom("/aperture fix the cart"), "fix the cart");
@@ -200,6 +200,9 @@ test("a push to a pull request is a check for whoever pushed, but not a draft's 
 test("a check is the first line alone: a signature under it is fine, more words make a task", () => {
   assert.equal(isCheck("check\n\n---\n_Sent from my phone_"), true);
   assert.equal(isCheck("  Check!  \nthanks"), true);
+  assert.equal(isCheck("please check"), true);
+  assert.equal(isCheck("check this"), true);
+  assert.equal(isCheck("check the pull request"), true);
   assert.equal(isCheck("check the login flow\nplease"), false);
   assert.equal(isCheck("please\ncheck"), false);
 });
@@ -428,6 +431,10 @@ test("/aperture review asks for a review; a sentence that starts with review is 
   assert.equal(review.task, "Review this pull request");
   assert.equal(review.ask, undefined);
   assert.equal(parsed("/aperture Review.\nthanks").review, true);
+  assert.equal(parsed("/aperture please review").review, true);
+  assert.equal(parsed("/aperture review this").review, true);
+  assert.equal(parsed("/aperture review the pull request").review, true);
+  assert.equal(isReview("review this pull request"), true);
   const task = parsed("/aperture review the login flow and fix it");
   assert.equal(task.review, undefined);
   assert.equal(task.task, "review the login flow and fix it");

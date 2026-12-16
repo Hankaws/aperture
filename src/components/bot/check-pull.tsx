@@ -6,9 +6,9 @@ import { listGithubRepos, type GithubRepoSummary } from "@/lib/github/api";
 import { askBot } from "@/lib/github/bot";
 
 /**
- * Asks the bot for Agent Check on one pull request: posts `/aperture check`
- * on it, as the person, and the bot's workflow on that repository does the
- * rest. Nothing on the pull request changes.
+ * Asks the bot for Agent Check, or a review, on one pull request: posts
+ * `/aperture check` or `/aperture review` on it, as the person, and the bot's
+ * workflow on that repository does the rest. Nothing on the pull request changes.
  */
 export function CheckPull() {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
@@ -16,7 +16,9 @@ export function CheckPull() {
   const [number, setNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [asked, setAsked] = useState<{ number: number; url: string } | null>(null);
+  const [asked, setAsked] = useState<{ number: number; url: string; what: "check" | "review" } | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancel = false;
@@ -40,15 +42,15 @@ export function CheckPull() {
   const pull = Number(number.replace(/^#/, ""));
   const ready = Boolean(repo) && Number.isSafeInteger(pull) && pull > 0;
 
-  async function send() {
+  async function send(what: "check" | "review") {
     const [owner, name] = repo.split("/");
     if (!owner || !name || !ready) return;
     setBusy(true);
     setError(null);
     setAsked(null);
     try {
-      const out = await askBot({ data: { owner, repo: name, number: pull, task: "check" } });
-      if (out.ok) setAsked({ number: out.number, url: out.url });
+      const out = await askBot({ data: { owner, repo: name, number: pull, task: what } });
+      if (out.ok) setAsked({ number: out.number, url: out.url, what });
       else setError(out.error);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not ask the bot.");
@@ -64,17 +66,18 @@ export function CheckPull() {
     >
       <h3 id="check-pull" className="flex items-center gap-2 text-sm font-medium">
         <ShieldCheck className="size-4 text-subtle" />
-        Check a pull request now
+        Check or review a pull request
       </h3>
       <p className="mt-1 text-sm text-pretty text-muted">
-        Posts <code className="font-mono text-xs">/aperture check</code> on it as you. The
+        Posts <code className="font-mono text-xs">/aperture check</code> or{" "}
+        <code className="font-mono text-xs">/aperture review</code> on it as you. The
         repository needs the bot&apos;s workflow: add it from a bot&apos;s Setup, on the Team tab.
       </p>
       <form
         className="mt-4 flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
-          void send();
+          void send("check");
         }}
       >
         <select
@@ -104,10 +107,13 @@ export function CheckPull() {
           {busy && <Loader2 className="size-4 animate-spin" />}
           Check it
         </Button>
+        <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void send("review")}>
+          Review it
+        </Button>
       </form>
       {asked && (
         <p className="mt-3 text-sm text-muted">
-          Asked on{" "}
+          Asked for a {asked.what} on{" "}
           <a
             href={asked.url}
             target="_blank"

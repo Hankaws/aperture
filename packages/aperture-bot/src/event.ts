@@ -145,16 +145,26 @@ export function taskFrom(body: string, trigger = DEFAULT_TRIGGER): string | null
 }
 
 /**
- * `/aperture check`: the first line is the word alone, so "check the login
- * flow" stays a task, and a signature or footer under it changes nothing.
+ * `/aperture check`: the first line is the word, or a short way of pointing at
+ * this pull request. "check the login flow" stays a task. A signature under
+ * the line changes nothing.
  */
 export function isCheck(task: string): boolean {
-  return /^check[.!]?$/i.test(task.trim().split("\n")[0]!.trim());
+  return firstLineIs(task, "check");
 }
 
-/** `/aperture review`: the word alone on the first line, as with `check`. */
+/** `/aperture review`: the same short forms as `check`. A sentence that asks for work stays a task. */
 export function isReview(task: string): boolean {
-  return /^review[.!]?$/i.test(task.trim().split("\n")[0]!.trim());
+  return firstLineIs(task, "review");
+}
+
+function firstLineIs(task: string, word: "check" | "review"): boolean {
+  const line = task.trim().split("\n")[0]!.trim();
+  const match =
+    /^(?:please\s+)?(check|review)(?:\s+(?:this|it|please|the\s+pull\s+request|this\s+pull\s+request))?[.!]?\s*$/i.exec(
+      line,
+    );
+  return match?.[1]?.toLowerCase() === word;
 }
 
 export function parseEvent(

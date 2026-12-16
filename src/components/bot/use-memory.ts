@@ -13,20 +13,22 @@ const changed = (scope: string) =>
  * What a bot remembers about the person (`memory.ts`): Aperture Bot's own
  * with no `botId`, or a team bot's. Read once, then kept in step with each
  * keep, edit and forget, here and wherever else the same bot's memory shows.
- * `available` is false for a visitor, who has no account to keep it on.
+ * `available` is false for a visitor, who has no account to keep it on. `enabled` false (a
+ * sample bot, kept nowhere) asks the server nothing.
  */
-export function useMemory(botId?: string) {
+export function useMemory(botId?: string, enabled = true) {
   const scope = botId ?? "private";
   const [memories, setMemories] = useState<Memory[]>([]);
   const [available, setAvailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
+    if (!enabled) return;
     const out = await loadMemory({ data: botId ? { botId } : {} }).catch(() => null);
     if (!out?.ok) return;
     setMemories(out.memories);
     setAvailable(true);
-  }, [botId]);
+  }, [botId, enabled]);
 
   useEffect(() => {
     void reload();

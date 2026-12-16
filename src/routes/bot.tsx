@@ -190,7 +190,8 @@ function BotPage() {
             <h2 id="bot-team-sample" className="text-xl font-medium tracking-tight">
               What you will see
             </h2>
-            <TeamPreview />
+            {/* Signed out, the example is one to try: the sample bot, answering from recorded answers. */}
+            {user ? <TeamPreview /> : <TryTeamBot heading="h3" />}
             <SampleFeed note="A week of the bots' work on two repositories: each ask, and what came of it." />
           </section>
         )}

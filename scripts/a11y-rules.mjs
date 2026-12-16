@@ -33,6 +33,8 @@ export const PAGES = [
   { name: "security", path: "/security" },
   { name: "editor", path: "/app", signedIn: true, demo: true },
   { name: "bots", path: "/bot", signedIn: true },
+  // The Bots page as a visitor sees it, with the sample team bot to try.
+  { name: "bots-visitor", path: "/bot", signedOut: true },
   // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.
   { name: "team-chat", path: "/test/team-chat", signedIn: true },
 ];

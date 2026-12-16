@@ -561,12 +561,16 @@ export function lookReply(
     date: string;
     /** On Mondays: what the bot did in the last seven days (`weekLines`). */
     week?: string[];
+    /** Someone asked, rather than the standing daily job. */
+    askedFor?: boolean;
   },
   ctx: Asked & { usage: string },
 ): string {
   const at = where.sha ? ` at ${where.sha.slice(0, 7)}` : "";
+  const title = where.askedFor ? "Looked the repository over" : "Daily brief";
+  const when = where.askedFor ? "on" : "for";
   return join(
-    [`**Daily brief** for ${where.date}, on ${where.branch}${at}.`],
+    [`**${title}** ${when} ${where.date}, on ${where.branch}${at}.`],
     ["**What needs you**", ...where.needs],
     where.week?.length ? ["**Last 7 days**", ...where.week] : [],
     look.note ? [quiet(look.note)] : [],

@@ -14,7 +14,7 @@ export function CheckPull() {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
   const [repo, setRepo] = useState("");
   const [number, setNumber] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"check" | "review" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState<{ number: number; url: string; what: "check" | "review" } | null>(
     null,
@@ -44,8 +44,8 @@ export function CheckPull() {
 
   async function send(what: "check" | "review") {
     const [owner, name] = repo.split("/");
-    if (!owner || !name || !ready) return;
-    setBusy(true);
+    if (!owner || !name || !ready || busy) return;
+    setBusy(what);
     setError(null);
     setAsked(null);
     try {
@@ -55,7 +55,7 @@ export function CheckPull() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not ask the bot.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -103,11 +103,12 @@ export function CheckPull() {
           aria-label="Pull request number"
           className="sm:w-40"
         />
-        <Button type="submit" disabled={busy || !ready}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
+        <Button type="submit" disabled={busy !== null || !ready}>
+          {busy === "check" && <Loader2 className="size-4 animate-spin" />}
           Check it
         </Button>
-        <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void send("review")}>
+        <Button type="button" variant="outline" disabled={busy !== null || !ready} onClick={() => void send("review")}>
+          {busy === "review" && <Loader2 className="size-4 animate-spin" />}
           Review it
         </Button>
       </form>

@@ -10,6 +10,8 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **A clear week names what was already there.** A check that only had an old warning is not called already failing. Two bugs on one line say how sure the bot is of the less sure one, as "at least".
+- **"Review this?" reviews the pull request.** A question mark on those short forms no longer turns them into a question. A task-list box inside a code sample is not offered as something to ask next. The button you pressed is the one that shows it is working.
+- **A check that was already there is not called already failing.** The editor's headline names it apart from a check that was already failing, and from a warning that is only worth a look. A code block in chat uses the theme, so a light theme is not a black box with gray type.
 - **"Check this please" is a check.** So is "review this please". A chat reply that offers next steps as open task-list boxes, the way a GitHub reply does, shows those boxes as suggestions to tap. A box already ticked is not one.
 - **"Please review" reviews the pull request.** So do "review this" and "check the pull request". "Review the login flow and fix it" is still a task. The Bot page can ask for a review of a pull request, not only a check.
 - **Two bugs on one line share one review comment.** GitHub keeps one comment on a line, so both bugs and both fixes are in it. The week's pull-request tile names a clear check that still had something already failing.

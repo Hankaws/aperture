@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.8 - 2026-12-16
+
 ### Added
 
 - **Start a team bot from a role.** In a bot's profile, and on the card a new bot opens with, "Start from a role" offers eight ways of working: code reviewer, AI-code security auditor, smallest-diff fixer, test keeper, accessibility auditor, technical writer, Git workflow keeper and reality checker. Each sets the bot's focus, which you can change after. They are adapted, much shortened, from agents in The Agency (msitarzewski/agency-agents, MIT), credited in `THIRD_PARTY_NOTICES.md` ([#488](https://github.com/Hankaws/aperture/pull/488)).
@@ -15,33 +17,33 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The accessibility audit covers more of the site, and found three things.** It now also checks pricing, the changelog, /proof, the scoreboard, the benchmark and security, and opens the editor's Open project menu, command palette and rename box. It found that the editor's Open project menu was cut off by the file tree, showing only part of its first item; it now opens whole, from its button. The command palette ran off the bottom of a phone held sideways; it now scrolls inside the window. And the changelog's "Changed" and "Fixed" labels were 11px; they are 12px now ([#408](https://github.com/Hankaws/aperture/pull/408)).
-- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist.
+- **Join waitlist no longer shows a checkout error.** On the pricing page, clicking Join waitlist on Pro or Team said you're on the list and, beside it, "Paid plans are not available on this deployment yet." It now only confirms the waitlist ([#430](https://github.com/Hankaws/aperture/pull/430)).
 
 ### Changed
 
-- **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring.
-- **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover.
-- **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open.
-- **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints.
-- **More quieter surfaces.** Pull-check badge, bot team badge and card, and rule picker use elevated surfaces.
-- **Chat chrome quieter.** Attach chips, bot chat cards, chat page selection, and private chat icons use elevated surfaces.
-- **Activity and console quieter.** Activity feed and bot console status tones, plus the remaining design pane state, use elevated surfaces.
-- **Bot avatar quieter.** The bot avatar uses an elevated surface and neutral ring.
-- **Open project dialog.** Uses an elevated surface for consistency.
-- **More dialogs elevated.** Open project, agent board, and PR checks dialogs use elevated surfaces.
-- **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon.
-- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border.
-- **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change.
-- **First-run guide.** Uses an elevated surface instead of an accent tint.
-- **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states.
-- **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints.
+- **Cleaner conversation surfaces.** The landing hero no longer uses a radial accent glow. User messages in both bot chats use a neutral elevated background and simpler rounding. The composer focus state is a subtle border instead of a ring ([#409](https://github.com/Hankaws/aperture/pull/409)).
+- **Empty Composer upgrade.** The concrete check example is now an elevated note, and suggestions use elevated cards with clearer spacing and hover ([#432](https://github.com/Hankaws/aperture/pull/432)).
+- **Waitlist wording.** The Pro and Team button confirms you are on the list and that we will reach out when they open ([#416](https://github.com/Hankaws/aperture/pull/416)).
+- **Quieter surfaces.** Question cards, the running indicator, and the catch demo pressed state use elevated surfaces instead of accent tints ([#417](https://github.com/Hankaws/aperture/pull/417)).
+- **More quieter surfaces.** Pull-check badge, bot team badge and card, and rule picker use elevated surfaces ([#418](https://github.com/Hankaws/aperture/pull/418)).
+- **Chat chrome quieter.** Attach chips, bot chat cards, chat page selection, and private chat icons use elevated surfaces ([#419](https://github.com/Hankaws/aperture/pull/419)).
+- **Activity and console quieter.** Activity feed and bot console status tones, plus the remaining design pane state, use elevated surfaces ([#420](https://github.com/Hankaws/aperture/pull/420)).
+- **Bot avatar quieter.** The bot avatar uses an elevated surface and neutral ring ([#426](https://github.com/Hankaws/aperture/pull/426)).
+- **Open project dialog.** Uses an elevated surface for consistency ([#427](https://github.com/Hankaws/aperture/pull/427)).
+- **More dialogs elevated.** Open project, agent board, and PR checks dialogs use elevated surfaces ([#429](https://github.com/Hankaws/aperture/pull/429)).
+- **Pro and Team are a waitlist.** While checkout is closed the cards still show what you get, and the button joins the list instead of saying only Coming soon ([#413](https://github.com/Hankaws/aperture/pull/413)).
+- **One click to your own repo.** The empty Composer has an Open a GitHub repo button next to the demo. It stands out with a clearer border ([#413](https://github.com/Hankaws/aperture/pull/413)).
+- **A concrete check, higher.** The landing and the empty Composer say a test that was already failing is marked as such, not blamed on the change ([#413](https://github.com/Hankaws/aperture/pull/413)).
+- **First-run guide.** Uses an elevated surface instead of an accent tint ([#414](https://github.com/Hankaws/aperture/pull/414)).
+- **Layout polish.** Preview toggle and dialogs use elevated surfaces with quieter active states ([#411](https://github.com/Hankaws/aperture/pull/411)).
+- **Quieter notes.** Agent panel, check results, and search panel notes and toggles use elevated surfaces instead of accent tints ([#412](https://github.com/Hankaws/aperture/pull/412)).
 
-- **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring.
-- **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style.
-- **Broader design consistency.** Agent board cards use elevated surfaces with quieter hover. Check rows have clearer spacing. Hero input focus is subtler.
-- **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment.
-- **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states.
-- **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment.
+- **The conversation is the words.** On the first screen there is no glow behind the headline. In a chat, what you wrote is one quiet block and the reply is the text, not a face on every turn. The message field brightens its edge when you are in it, instead of a coloured ring ([#410](https://github.com/Hankaws/aperture/pull/410)).
+- **Chat and composer polish.** User messages use consistent rounded corners. The send button dims when there is nothing to send. Empty Composer actions use a clearer card style ([#410](https://github.com/Hankaws/aperture/pull/410)).
+- **Broader design consistency.** Agent board cards use elevated surfaces with quieter hover. Check rows have clearer spacing. Hero input focus is subtler ([#410](https://github.com/Hankaws/aperture/pull/410)).
+- **More surfaces.** Design inspector inputs and the sidebar New chat button use the same quieter focus and elevated treatment ([#410](https://github.com/Hankaws/aperture/pull/410)).
+- **Pricing, bot steps, and file tree.** Featured pricing card and bot how-it-works cards use elevated surfaces. File tree rows have clearer active and hover states ([#410](https://github.com/Hankaws/aperture/pull/410)).
+- **Remaining corners.** Command palette uses an elevated surface. Design pane select and staged toggle use the quieter focus and elevated treatment ([#410](https://github.com/Hankaws/aperture/pull/410)).
 
 ### Fixed
 

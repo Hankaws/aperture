@@ -158,6 +158,16 @@ export function isReview(task: string): boolean {
   return firstLineIs(task, "review");
 }
 
+/** `/aperture look`: the short forms, as with `check`. "look at the login" stays a task. */
+export function isLook(task: string): boolean {
+  const line = task.trim().split("\n")[0]!.trim();
+  return (
+    /^(?:please\s+)?look(?:\s+(?:this\s+over|over\s+this|the\s+repository\s+over))?(?:\s+please)?[.!?]?\s*$/i.test(
+      line,
+    ) || /^(?:a\s+)?look-over[.!?]?\s*$/i.test(line)
+  );
+}
+
 function firstLineIs(task: string, word: "check" | "review"): boolean {
   const line = task.trim().split("\n")[0]!.trim();
   const match =
@@ -219,7 +229,8 @@ export function parseEvent(
   // On an issue too, so the bot can answer that a check needs a pull request.
   const check = isCheck(task);
   const review = !check && isReview(task);
-  const asked = !check && !review && isQuestion(task);
+  const look = !check && !review && isLook(task);
+  const asked = !check && !review && !look && isQuestion(task);
   return {
     command: {
       number: issue.number,
@@ -230,12 +241,15 @@ export function parseEvent(
         ? "Check this pull request"
         : review
           ? "Review this pull request"
-          : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
+          : look
+            ? "Look this repository over"
+            : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
       commentId: event.comment.id,
       author: user.login,
       via: "comment",
       ...(check ? { check: true } : {}),
       ...(review ? { review: true } : {}),
+      ...(look ? { look: true } : {}),
       ...(asked ? { ask: true } : {}),
       owner: repo.owner.login,
       repo: repo.name,

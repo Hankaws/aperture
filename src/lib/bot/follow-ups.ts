@@ -13,6 +13,23 @@ export const FOLLOW_UPS = { max: 3, chars: 90 } as const;
 /** A suggestion. A `]` inside the question is fine (`arr[0]`); the marker ends at `]]`. */
 const ASK = /\[\[ask:\s*((?:(?!\]\])[\s\S])*)\]\]/gi;
 
+/** An open task-list box, the way a GitHub reply offers a next step. */
+const BOX = /^\s*[-*] \[ \] (.+)$/;
+
+function boxAsks(text: string): string[] {
+  const asks: string[] = [];
+  for (const line of text.split("\n")) {
+    const match = BOX.exec(line);
+    if (!match) continue;
+    const ask = match[1]!.replace(/\s+/g, " ").trim();
+    if (!ask || ask.length > FOLLOW_UPS.chars) continue;
+    if (asks.some((a) => a.toLowerCase() === ask.toLowerCase())) continue;
+    if (asks.length >= FOLLOW_UPS.max) break;
+    asks.push(ask);
+  }
+  return asks;
+}
+
 /** What the model is told, beside each chat's own rules. `examples`: two of the chat's kind. */
 export function followUpRules(examples: [string, string]): string {
   return [
@@ -25,7 +42,8 @@ export function followUpRules(examples: [string, string]): string {
 /**
  * A reply's text without its `[[ask: …]]` markers, and the questions they
  * hold: each once, none empty or too long, at most three. A line that held
- * only markers goes; any other just loses them.
+ * only markers goes; any other just loses them. With no markers, an open
+ * task-list box (`- [ ] …`) is a suggestion too, and the line stays.
  */
 export function replyFollowUps(text: string): { text: string; asks: string[] } {
   const asks: string[] = [];
@@ -35,7 +53,10 @@ export function replyFollowUps(text: string): { text: string; asks: string[] } {
     if (asks.some((a) => a.toLowerCase() === ask.toLowerCase())) continue;
     if (asks.length < FOLLOW_UPS.max) asks.push(ask);
   }
-  if (!/\[\[ask:/i.test(text)) return { text, asks };
+  if (!/\[\[ask:/i.test(text)) {
+    if (asks.length === 0) asks.push(...boxAsks(text));
+    return { text, asks };
+  }
   const clean = text
     .split("\n")
     .flatMap((line) => {

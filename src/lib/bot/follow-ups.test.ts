@@ -32,6 +32,16 @@ test("a suggestion may name code that contains a bracket", () => {
   assert.deepEqual(out.asks, ["Why use arr[0]?", "Compare a] and b"]);
 });
 
+test("an open task-list box is a suggestion when the reply has no ask markers", () => {
+  const out = replyFollowUps(
+    ["I would do two things.", "", "- [ ] Add a test for an empty cart", "- [x] Already started", "- [ ] Add a test for an empty cart", `- [ ] ${"y".repeat(FOLLOW_UPS.chars + 1)}`, "- [ ] Round half cents up"].join("\n"),
+  );
+  assert.match(out.text, /Add a test for an empty cart/);
+  assert.deepEqual(out.asks, ["Add a test for an empty cart", "Round half cents up"]);
+  const marked = replyFollowUps("- [ ] Add a test\n[[ask: Why that test?]]");
+  assert.deepEqual(marked.asks, ["Why that test?"]);
+});
+
 test("markers inside a line leave the line, and a reply without any is untouched", () => {
   assert.deepEqual(replyFollowUps("Done. [[ask: What next?]] [[ask: Why?]]"), {
     text: "Done.",

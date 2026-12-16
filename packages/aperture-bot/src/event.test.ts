@@ -203,6 +203,8 @@ test("a check is the first line alone: a signature under it is fine, more words 
   assert.equal(isCheck("please check"), true);
   assert.equal(isCheck("check this"), true);
   assert.equal(isCheck("check the pull request"), true);
+  assert.equal(isCheck("check this please"), true);
+  assert.equal(isCheck("check the pull request please"), true);
   assert.equal(isCheck("check the login flow\nplease"), false);
   assert.equal(isCheck("please\ncheck"), false);
 });
@@ -434,6 +436,7 @@ test("/aperture review asks for a review; a sentence that starts with review is 
   assert.equal(parsed("/aperture please review").review, true);
   assert.equal(parsed("/aperture review this").review, true);
   assert.equal(parsed("/aperture review the pull request").review, true);
+  assert.equal(parsed("/aperture review this please").review, true);
   assert.equal(isReview("review this pull request"), true);
   const task = parsed("/aperture review the login flow and fix it");
   assert.equal(task.review, undefined);

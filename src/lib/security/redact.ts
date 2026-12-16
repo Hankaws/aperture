@@ -90,6 +90,9 @@ function redactValues(text: string, code: boolean): string {
 const KEY_LIKE =
   /\b(sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|rk_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}|npm_[A-Za-z0-9]{36}|xai-[A-Za-z0-9_-]{16,}|gh[opurs]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+(?!\$\{)[A-Za-z0-9\-._~+/]{20,}=*)\b/g;
 
+/** A Slack incoming webhook. The word boundary in KEY_LIKE does not see a URL. */
+const SLACK_HOOK = /https:\/\/hooks\.slack(?:-gov)?\.com\/services\/[A-Za-z0-9/_-]+/g;
+
 const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 
 export function safeRelPath(path: string): string | null {
@@ -119,10 +122,9 @@ export function isSecretPath(path: string): boolean {
  */
 export function redactSecrets(text: string, path?: string): string {
   if (!text) return text;
-  return redactValues(text.replace(PEM_BLOCK, "[redacted private key]"), isCodePath(path)).replace(
-    KEY_LIKE,
-    "[redacted]",
-  );
+  return redactValues(text.replace(PEM_BLOCK, "[redacted private key]"), isCodePath(path))
+    .replace(KEY_LIKE, "[redacted]")
+    .replace(SLACK_HOOK, "[redacted]");
 }
 
 export function sanitizeFileMap(files: Record<string, string>): Record<string, string> {

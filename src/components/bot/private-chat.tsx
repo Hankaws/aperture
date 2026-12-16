@@ -716,7 +716,7 @@ export function PrivateChat({
                             const again = askedBefore(entries, at);
                             if (again) void send(again);
                           }}
-                          className="min-h-6 text-xs font-medium text-accent hover:underline"
+                          className="inline-flex min-h-8 items-center text-xs font-medium text-accent hover:underline"
                         >
                           Try again
                         </button>
@@ -853,7 +853,7 @@ function WelcomeTour({ onNavigate }: { onNavigate?: () => void }) {
         <button
           type="button"
           onClick={tour.hide}
-          className="min-h-6 px-1 text-xs text-subtle hover:text-fg"
+          className="inline-flex min-h-8 items-center px-1 text-xs text-subtle hover:text-fg"
         >
           Hide
         </button>

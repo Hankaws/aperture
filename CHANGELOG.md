@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A review comment lands on the changed line.** When the same words appear on the unchanged line above an edit, the note is placed on the edit, not the line it did not change. A Slack incoming webhook is replaced before it can be sent to Composer or posted by Aperture Bot. Try again, Hide, and Choose its face are at least 32px.
 - **A second look does not hide a different line.** A review comment already on a file no longer blocks the same words on another line. An empty repository bot offers its four starters as cards.
 - **A follow-up can name a suggestion the way people do.** "let's do it", "can you do the second one", and "could you please do the first" start that suggestion. A review note that is not on a changed line says so. One GitHub would not take says it could not comment on that line, and still lists the fix to tick. An empty chat on its own page offers its starters as cards.
 - **Demo suggestions stay on screen.** On a phone they sit above the first-run guide, so the guide cannot cover them. Composer's controls wrap instead of sliding over the model menu, and that menu cannot shrink below 32px.

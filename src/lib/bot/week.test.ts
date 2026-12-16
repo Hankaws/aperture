@@ -69,6 +69,7 @@ test("a week counts what the bot posted in the last seven days", () => {
     task({ via: "issue", summary: { kind: "answer" } }),
     task({ via: "red", summary: { kind: "answer" } }),
     task({ via: "schedule", summary: { kind: "look" } }),
+    task({ summary: { kind: "look" } }),
     // Older than a week, still working, or never answered: not counted.
     task({ updatedAt: ago(8), summary: { link: pull(30) } }),
     task({ state: "working", summary: { state: "working" } }),
@@ -85,6 +86,7 @@ test("a week counts what the bot posted in the last seven days", () => {
     checks: { clear: 1, red: 1, prior: 0, there: 0 },
     answered: { questions: 1, issues: 1, red: 1 },
     briefs: 1,
+    looks: 1,
     ticked: 1,
   });
   assert.deepEqual(weekTiles(week), [
@@ -97,7 +99,7 @@ test("a week counts what the bot posted in the last seven days", () => {
     { label: "Answered", value: 3, detail: "1 question · 1 new issue · 1 red run" },
     { label: "Pull requests checked", value: 2, detail: "1 clear · 1 found red" },
   ]);
-  assert.equal(weekNote(week), "Also 1 daily brief, and 1 suggestion ticked.");
+  assert.equal(weekNote(week), "Also 1 daily brief, 1 look you asked for, and 1 suggestion ticked.");
 });
 
 test("the team's week adds up, and a quiet week shows no tiles", () => {

@@ -92,8 +92,9 @@ export function usageOf(
       usage.lastAt = task.updatedAt;
     const s = task.summary;
     if (!s) continue;
-    if (isLook(task)) usage.briefs += 1;
-    else if (s.kind === "review") usage.reviews += 1;
+    if (isLook(task)) {
+      if (task.via === "schedule") usage.briefs += 1;
+    } else if (s.kind === "review") usage.reviews += 1;
     else if (isCheck(task)) usage.checks += 1;
     else if (s.kind === "answer") usage.answers += 1;
     else if (task.state === "clear" && s.link?.what === "commit") usage.commits += 1;

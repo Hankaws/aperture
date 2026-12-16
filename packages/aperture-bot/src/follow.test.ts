@@ -21,6 +21,8 @@ test("yes, or naming one, does that suggestion", () => {
   assert.deepEqual(followKind("let's do it"), { kind: "do", index: 0 });
   assert.deepEqual(followKind("can you do the second one"), { kind: "do", index: 1 });
   assert.deepEqual(followKind("could you please do the first"), { kind: "do", index: 0 });
+  assert.deepEqual(followKind("do the last one"), { kind: "do", index: -1 });
+  assert.deepEqual(followKind("can you do the last"), { kind: "do", index: -1 });
 });
 
 test("thanks are let be; anything else is answered", () => {

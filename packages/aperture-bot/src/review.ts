@@ -155,14 +155,16 @@ export function fixTask(note: { path: string; line?: number; text: string }): st
   return clip(`Fix ${where}: ${note.text}`, 200);
 }
 
-/** A review comment's text, on its line. */
+/** A review comment's text, on its line: the bug, and the fix to tick. */
 export function commentBody(note: Placed): string {
   return [
     `**Likely bug** · ${Math.round(note.confidence * 100)}% sure`,
     "",
     note.text,
     "",
-    "_Aperture Bot posts only what it is at least 80% sure is a bug. Its reply on this pull request has the fix to tick._",
+    `**Fix:** ${fixTask(note)}`,
+    "",
+    "_Aperture Bot posts only what it is at least 80% sure is a bug. Tick that fix on this pull request._",
   ].join("\n");
 }
 

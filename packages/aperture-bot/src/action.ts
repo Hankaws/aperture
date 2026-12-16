@@ -766,7 +766,11 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     const week = digest && learned ? [...digest, learned] : digest;
     const needs = needsYou(view);
     await reply(
-      lookReply(look, { branch, sha, needs, date, week }, { ...asked, usage: result.usage }),
+      lookReply(
+        look,
+        { branch, sha, needs, date, week, askedFor: command.via !== "schedule" },
+        { ...asked, usage: result.usage },
+      ),
     );
     await toSlack(
       briefMessage({
@@ -779,6 +783,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         week,
         ideas: look.next.length,
         url: commentUrl(),
+        asked: command.via !== "schedule",
       }),
     );
     setOutput(env, { outcome: "clear" });

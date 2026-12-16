@@ -58,10 +58,13 @@ export function briefMessage(brief: {
   week?: string[];
   ideas: number;
   url: string;
+  /** Someone asked for a look, rather than the standing daily job. */
+  asked?: boolean;
 }): string {
   const at = brief.sha ? ` at ${brief.sha.slice(0, 7)}` : "";
+  const title = brief.asked ? "Looked the repository over" : "Daily brief";
   return [
-    `*Daily brief* · ${slackLink(brief.repoUrl, brief.repo)} on ${slackEscape(brief.branch)}${at}`,
+    `*${title}* · ${slackLink(brief.repoUrl, brief.repo)} on ${slackEscape(brief.branch)}${at}`,
     ...slackLines(brief.needs),
     ...(brief.note?.trim() ? ["", slackEscape(clip(brief.note, 500))] : []),
     ...(brief.week?.length ? ["", "*Last 7 days*", ...slackLines(brief.week)] : []),

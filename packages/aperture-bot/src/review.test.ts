@@ -117,7 +117,7 @@ test("each note's fix is a box to tick, and a later push does not repeat a comme
     { ...placed, path: "src/other.ts", line: 4, text: "Unused." },
   ]);
   assert.equal(shared.length, 2);
-  assert.match(shared[0]!.body, /\*\*Likely bugs\*\* · 91% sure/);
+  assert.match(shared[0]!.body, /\*\*Likely bugs\*\* · at least 86% sure/);
   assert.match(shared[0]!.body, /Off by one\./);
   assert.match(shared[0]!.body, /The last item is dropped\./);
   assert.equal(shared[1]!.path, "src/other.ts");

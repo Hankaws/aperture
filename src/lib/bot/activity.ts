@@ -113,6 +113,15 @@ function suggestions(count: number): string {
   return count === 1 ? "1 suggestion" : `${count} suggestions`;
 }
 
+/** The look-over's own sentence, then how many suggestions it made. */
+function lookDetail(note: string | undefined, count: number): string {
+  const line = (note ?? "").replace(/\s+/g, " ").trim();
+  const first = line.split(/(?<=[.!?])\s/)[0] ?? "";
+  const clipped = first.length > 140 ? `${first.slice(0, 139)}…` : first;
+  const n = suggestions(count);
+  return clipped ? `${clipped} · ${n}` : n;
+}
+
 /** The number in a pull request's URL, or null. */
 export function pullNumber(url: string | undefined): number | null {
   const match = /\/pull\/(\d+)(?:$|[/#?])/.exec(url ?? "");
@@ -148,7 +157,7 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
       kind === "working"
         ? phaseLine(s ?? {})
         : kind === "looked"
-          ? suggestions(s?.next?.length ?? 0)
+          ? lookDetail(s?.note, s?.next?.length ?? 0)
           : kind === "reviewed"
             ? (s?.note ?? null)
             : kind === "declined"
@@ -329,8 +338,14 @@ export function statusOf(items: Activity[], repo: string, now: number): BotStatu
     }
     case "flagged":
       return was("done", `Found red on ${n}`, "danger");
-    case "looked":
-      return was("done", "Looked things over", "ok");
+    case "looked": {
+      const note = a.detail?.split(" · ")[0];
+      const said =
+        note && note !== "Nothing to do right now" && !/^\d+ suggestions?$/.test(note)
+          ? `: ${note}`
+          : "";
+      return was("done", `Looked things over${said}`, "ok");
+    }
     case "reviewed":
       return was("done", `Reviewed ${n}`, "ok");
     case "error":

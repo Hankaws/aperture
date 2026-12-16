@@ -199,13 +199,13 @@ export function reviewComments(notes: Placed[]): ReviewComment[] {
     if (group.length === 1) {
       return { path: first.path, line: first.line, side: first.side, body: commentBody(first) };
     }
-    const sure = Math.round(Math.max(...group.map((n) => n.confidence)) * 100);
+    const sure = Math.round(Math.min(...group.map((n) => n.confidence)) * 100);
     return {
       path: first.path,
       line: first.line,
       side: first.side,
       body: [
-        `**Likely bugs** · ${sure}% sure`,
+        `**Likely bugs** · at least ${sure}% sure`,
         "",
         ...group.flatMap((n) => [n.text, "", `**Fix:** ${fixTask(n)}`, ""]),
         "_Aperture Bot posts only what it is at least 80% sure is a bug. Tick those fixes on this pull request._",

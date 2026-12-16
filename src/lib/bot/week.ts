@@ -6,7 +6,6 @@
  */
 import { isCheck, isLook, type BotTask, type Thread } from "./tasks.ts";
 import { pullNumber } from "./usage.ts";
-import { priorAside } from "./activity.ts";
 
 export type Week = {
   pulls: { opened: number; merged: number; waiting: number; closed: number };
@@ -15,8 +14,8 @@ export type Week = {
   reviews: number;
   /** Likely bugs the reviews found. */
   bugs: number;
-  /** Agent Check on pull requests: clear, red, and how many clear ones still had an old failure. */
-  checks: { clear: number; red: number; prior: number };
+  /** Agent Check on pull requests: clear, red, and how many clear ones still had an old failure or an old warning. */
+  checks: { clear: number; red: number; prior: number; there: number };
   answered: { questions: number; issues: number; red: number };
   briefs: number;
   /** Suggestions someone ticked. */
@@ -30,7 +29,7 @@ export const EMPTY_WEEK: Week = {
   commits: 0,
   reviews: 0,
   bugs: 0,
-  checks: { clear: 0, red: 0, prior: 0 },
+  checks: { clear: 0, red: 0, prior: 0, there: 0 },
   answered: { questions: 0, issues: 0, red: 0 },
   briefs: 0,
   ticked: 0,
@@ -40,6 +39,18 @@ export const EMPTY_WEEK: Week = {
 function bugsIn(note: string | undefined): number {
   const match = /^(\d+) likely bugs?$/.exec(note ?? "");
   return match ? Number(match[1]) : 0;
+}
+
+/** Whether a clear check still had an old failure, or a warning that was already there. */
+function oldAmber(checks: Array<{ status: string; detail: string }>): { failing: boolean; there: boolean } {
+  let failing = false;
+  let there = false;
+  for (const check of checks) {
+    if (check.status !== "warn") continue;
+    if (/^Already failing\b/i.test(check.detail)) failing = true;
+    else if (/^Already there\b/i.test(check.detail)) there = true;
+  }
+  return { failing, there };
 }
 
 /** One repository's week: its tasks settled in the last seven days. */
@@ -68,7 +79,9 @@ export function weekFrom(
     if (isCheck(task)) {
       if (task.state === "clear") {
         week.checks.clear += 1;
-        if (priorAside(s.checks ?? [])) week.checks.prior += 1;
+        const old = oldAmber(s.checks ?? []);
+        if (old.failing) week.checks.prior += 1;
+        if (old.there) week.checks.there += 1;
       } else if (task.state === "red") week.checks.red += 1;
       continue;
     }
@@ -106,6 +119,7 @@ export function addWeeks(weeks: Week[]): Week {
     total.checks.clear += w.checks.clear;
     total.checks.red += w.checks.red;
     total.checks.prior += w.checks.prior;
+    total.checks.there += w.checks.there;
     total.answered.questions += w.answered.questions;
     total.answered.issues += w.answered.issues;
     total.answered.red += w.answered.red;
@@ -173,7 +187,18 @@ export function weekTiles(w: Week): Array<{ label: string; value: number; detail
       value: w.checks.clear + w.checks.red,
       detail:
         parts([
-          [w.checks.clear, w.checks.prior > 0 ? `clear, ${w.checks.prior} already failing` : "clear"],
+          [
+            w.checks.clear,
+            w.checks.prior > 0 || w.checks.there > 0
+              ? [
+                  "clear",
+                  w.checks.prior > 0 ? `${w.checks.prior} already failing` : "",
+                  w.checks.there > 0 ? `${w.checks.there} already there` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")
+              : "clear",
+          ],
           [w.checks.red, "found red"],
         ]) || "No checks this week",
     },

@@ -257,15 +257,21 @@ export class GitHub {
   /** The review comments on a pull request's lines: what the bot already said there. */
   async reviewComments(
     pull: number,
-  ): Promise<Array<{ path: string; body: string; authorType: string }>> {
-    const out = await this.all<{ path?: string; body?: string; user?: { type?: string } }>(
-      `${this.base}/pulls/${pull}/comments`,
-      3,
-    );
+  ): Promise<Array<{ path: string; body: string; authorType: string; line?: number }>> {
+    const out = await this.all<{
+      path?: string;
+      body?: string;
+      line?: number | null;
+      original_line?: number | null;
+      user?: { type?: string };
+    }>(`${this.base}/pulls/${pull}/comments`, 3);
     return out.map((c) => ({
       path: c.path ?? "",
       body: c.body ?? "",
       authorType: c.user?.type ?? "User",
+      ...(typeof (c.line ?? c.original_line) === "number"
+        ? { line: (c.line ?? c.original_line)! }
+        : {}),
     }));
   }
 

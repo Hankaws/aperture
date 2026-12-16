@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A follow-up can name a suggestion by itself.** "the second one", "#2", "number 2", "option 3", and "last" start that suggestion. A bare "2", or a sentence that goes on, is still just an answer. A review note whose words appear on two changed lines is placed on the shorter one, the line those words are about.
 - **"Do the last one" does the last suggestion.** A review comment on a line now includes the fix to tick, not only a pointer back to the reply.
 - **A review comment lands on the changed line.** When the same words appear on the unchanged line above an edit, the note is placed on the edit, not the line it did not change. A Slack incoming webhook is replaced before it can be sent to Composer or posted by Aperture Bot. Try again, Hide, and Choose its face are at least 32px.
 - **A second look does not hide a different line.** A review comment already on a file no longer blocks the same words on another line. An empty repository bot offers its four starters as cards.

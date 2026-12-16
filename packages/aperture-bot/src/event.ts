@@ -161,7 +161,7 @@ export function isReview(task: string): boolean {
 function firstLineIs(task: string, word: "check" | "review"): boolean {
   const line = task.trim().split("\n")[0]!.trim();
   const match =
-    /^(?:please\s+)?(check|review)(?:\s+(?:this|it|the\s+pull\s+request|this\s+pull\s+request))?(?:\s+please)?[.!]?\s*$/i.exec(
+    /^(?:please\s+)?(check|review)(?:\s+(?:this|it|the\s+pull\s+request|this\s+pull\s+request))?(?:\s+please)?[.!?]?\s*$/i.exec(
       line,
     );
   return match?.[1]?.toLowerCase() === word;

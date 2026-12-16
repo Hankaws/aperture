@@ -18,7 +18,13 @@ const BOX = /^\s*[-*] \[ \] (.+)$/;
 
 function boxAsks(text: string): string[] {
   const asks: string[] = [];
+  let fenced = false;
   for (const line of text.split("\n")) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
     const match = BOX.exec(line);
     if (!match) continue;
     const ask = match[1]!.replace(/\s+/g, " ").trim();
@@ -43,7 +49,8 @@ export function followUpRules(examples: [string, string]): string {
  * A reply's text without its `[[ask: …]]` markers, and the questions they
  * hold: each once, none empty or too long, at most three. A line that held
  * only markers goes; any other just loses them. With no markers, an open
- * task-list box (`- [ ] …`) is a suggestion too, and the line stays.
+ * task-list box (`- [ ] …`) is a suggestion too, and the line stays. A box
+ * inside a code sample is an example, not a suggestion.
  */
 export function replyFollowUps(text: string): { text: string; asks: string[] } {
   const asks: string[] = [];

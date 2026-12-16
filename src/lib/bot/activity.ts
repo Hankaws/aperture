@@ -54,12 +54,37 @@ function who(task: BotTask): string {
   return `@${task.author}`;
 }
 
+/** Amber rows that were already a problem, named apart from a warning that is only worth a look. */
+export function priorAside(checks: Array<{ status: string; detail: string }>): string | null {
+  let failing = 0;
+  let there = 0;
+  for (const check of checks) {
+    if (check.status !== "warn") continue;
+    if (/^Already failing\b/i.test(check.detail)) failing += 1;
+    else if (/^Already there\b/i.test(check.detail)) there += 1;
+  }
+  const parts = [
+    failing === 1 ? "1 already failing" : failing > 1 ? `${failing} already failing` : "",
+    there === 1 ? "1 already there" : there > 1 ? `${there} already there` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
+
 function checksLine(task: BotTask): string | null {
   const s = task.summary;
   const parts: string[] = [];
   if (s?.checks?.length) {
     const red = s.checks.filter((c) => c.status === "fail").length;
-    parts.push(red ? `${red} of ${s.checks.length} checks red` : `${s.checks.length} checks clear`);
+    const n = s.checks.length;
+    const prior = priorAside(s.checks);
+    parts.push(
+      red
+        ? `${red} of ${n} checks red`
+        : prior
+          ? "nothing red"
+          : `${n} ${n === 1 ? "check" : "checks"} clear`,
+    );
+    if (prior) parts.push(prior);
   }
   if (s?.files?.length) parts.push(s.files.length === 1 ? "1 file" : `${s.files.length} files`);
   return parts.length ? parts.join(" · ") : null;
@@ -298,8 +323,10 @@ export function statusOf(items: Activity[], repo: string, now: number): BotStatu
       return was("done", `Pushed to ${n}`, "ok");
     case "red":
       return was("stuck", `Stuck: checks red on ${n}`, "danger");
-    case "checked":
-      return was("done", `Checked ${n}: clear`, "ok");
+    case "checked": {
+      const failing = a.detail?.match(/\d+ already failing/)?.[0];
+      return was("done", failing ? `Checked ${n}: clear, ${failing}` : `Checked ${n}: clear`, "ok");
+    }
     case "flagged":
       return was("done", `Found red on ${n}`, "danger");
     case "looked":

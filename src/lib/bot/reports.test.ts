@@ -82,6 +82,29 @@ test("the report says how it went, in the bot's voice", () => {
     ),
     "Checked #7: 1 of 2 checks red. It is not ready to merge.",
   );
+  assert.equal(
+    reportText(
+      task({
+        state: "clear",
+        summary: {
+          v: 1,
+          state: "clear",
+          asked: 1,
+          run: RUN,
+          kind: "check",
+          checks: [
+            { status: "pass", label: "Parses", detail: "" },
+            {
+              status: "warn",
+              label: "Tests",
+              detail: "Already failing before this change: npm test failed on the base.",
+            },
+          ],
+        },
+      }),
+    ),
+    "Checked #7: nothing new is red. 1 already failing.",
+  );
   assert.match(
     reportText(task({ state: "red", summary: { v: 1, state: "red", asked: 1, run: RUN, checks } })),
     /still red after my fixes \(1 of 2 checks red\), so I pushed nothing\.$/,

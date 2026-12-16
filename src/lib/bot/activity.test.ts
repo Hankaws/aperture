@@ -265,13 +265,38 @@ test("a check on a pull request reads as a review, and a push names who pushed",
       ["asked", "@grace pushed", null],
       ["flagged", "Checked the pull request: red, not ready to merge", "1 of 2 checks red"],
       ["asked", "@ada asked", null],
-      ["checked", "Checked the pull request: nothing red", "1 checks clear"],
+      ["checked", "Checked the pull request: nothing red", "1 check clear"],
     ],
   );
   assert.equal(statusOf(feedOf([items.slice(0, 2)]), "acme/shop", NOW)?.line, "Found red on #7");
   const clear = statusOf(feedOf([items]), "acme/shop", NOW);
   assert.equal(clear?.line, "Checked #7: clear");
   assert.equal(clear?.mood, "done");
+  const prior = activityFrom("acme/shop", [
+    make({
+      id: 8,
+      task: "check",
+      state: "clear",
+      updatedAt: at(1),
+      summary: {
+        v: 1,
+        state: "clear",
+        kind: "check",
+        asked: 8,
+        run: RUN,
+        checks: [
+          { status: "pass", label: "Parses", detail: "" },
+          {
+            status: "warn",
+            label: "Tests",
+            detail: "Already failing before this change: npm test failed on the base.",
+          },
+        ],
+      },
+    }),
+  ]);
+  assert.equal(prior[1]!.detail, "nothing red · 1 already failing");
+  assert.equal(statusOf(feedOf([prior]), "acme/shop", NOW)?.line, "Checked #7: clear, 1 already failing");
 });
 
 test("a look-over reads as one, with how many suggestions it made", () => {

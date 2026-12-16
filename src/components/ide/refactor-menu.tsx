@@ -57,8 +57,10 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
       : { left, top: (ask.at?.bottom ?? 120) + 4 };
 
   return (
+    // Above the editor's own tooltips (z-index 500), so a hover over the code cannot cover it.
     <div
-      className="fixed z-50 w-[22rem] rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-float)]"
+      data-refactor-menu
+      className="fixed z-[510] w-[22rem] rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-float)]"
       style={style}
     >
       <p className="px-2 pt-1 pb-1.5 text-xs text-subtle">

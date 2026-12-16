@@ -426,16 +426,16 @@ it. Text that is small on purpose (the home page's pictures of the editor, marke
 `SMALL_TEXT_ALLOWED`; add to it only for the same reason.
 
 It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
-chat's + menu, the account menu, the editor's Open project menu, command palette
-and rename box, Composer's mode and + menus) and fails one that
+chat's + menu, the account menu, the editor's Open project menu, command palette,
+rename box and refactor menu, Composer's mode and + menus) and fails one that
 does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
 same rules as a page. The editor must offer "Try the demo" only when it
 opens empty: an account with a project open has none to offer. A new menu or dialog goes in `OVERLAYS`, with a
-`data-` attribute on it if it has no stable selector. The rename box waits for
-the editor's TypeScript, which loads in a production build; on a dev server in a
-git worktree whose `node_modules` is a link, it may not load, and the rename row
-then fails.
+`data-` attribute on it if it has no stable selector. The rename box and refactor
+menu wait for the editor's TypeScript, which loads in a production build; on a dev server in a
+git worktree whose `node_modules` is a link, it may not load, and those rows then
+fail.
 
 A real team bot needs GitHub, so the audit's team bot chat is
 `/test/team-chat`: the real chat with a made-up bot. It is served only on a test

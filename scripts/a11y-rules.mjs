@@ -44,7 +44,7 @@ export const PAGES = [
  * focus back to it. `open` is the button that opens it, or `keys` a shortcut; `shows` is the
  * menu itself. `sizes` limits it to the sizes where its button is on screen. `first` is a button
  * pressed before, when the page shows it: a new account meets its bot before the chat box. `at`
- * puts the editor's cursor in a line first (`line` is text in it, `column` where), for menus that
+ * puts the editor's cursor in a line first (`line` is text in it, `column` where, or `end`), for menus that
  * open on the code under the cursor. `retryFor` presses again until it opens, for that long.
  */
 export const OVERLAYS = [
@@ -103,6 +103,16 @@ export const OVERLAYS = [
     // The first F2 starts loading TypeScript; it opens once that is done.
     retryFor: 20000,
     shows: "[role=dialog][aria-label^=Rename]",
+    sizes: ["desktop"],
+  },
+  {
+    page: "editor",
+    name: "refactor menu",
+    at: { line: "return tasks.slice", end: true },
+    keys: "Control+Shift+R",
+    // Like rename, it waits for TypeScript, and offers refactors only where there are some.
+    retryFor: 20000,
+    shows: "[data-refactor-menu]",
     sizes: ["desktop"],
   },
   {

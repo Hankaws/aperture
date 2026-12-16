@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **Visitors can try a team bot too.** Signed out, the Bots page's "What you will see" now has Iris, the sample team bot, in place of the still picture: ask her one of the four suggested questions and she answers from recorded answers, without an account and without anything reaching the server. The accessibility audit now looks at the Bots page as a visitor as well ([#490](https://github.com/Hankaws/aperture/pull/490)).
 
+### Fixed
+
+- **The editor's refactor menu and rename box stay on top.** A type hint shown while the mouse rests on the code could sit over the refactor menu (Ctrl/⌘+Shift+R) or the rename box (F2), hiding an item. Both now open above the editor's hints. The accessibility audit now opens the refactor menu too ([#491](https://github.com/Hankaws/aperture/pull/491)).
+
 ## 0.50.8 - 2026-12-16
 
 ### Added

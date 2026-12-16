@@ -1,7 +1,7 @@
 /**
  * Following its own threads (`follow-threads: true`): a comment that comes
  * right after one of the bot's replies, from the person it was answering,
- * needs no `/aperture`. "Yes", "let's do it", or "can you do the second one"
+ * needs no `/aperture`. "Yes", "the second one", "#2", or "do the last one"
  * starts that suggestion of the reply (checked as a tick is, against the
  * reply's signature); thanks are let be; anything else is answered on the
  * thread, changing nothing, and the answer's own suggestions can be done the
@@ -30,6 +30,9 @@ const ORDINALS: Record<string, number> = {
 };
 const NTH =
   /^(?:(?:let's|lets|can you|could you)\s+)?(?:yes,?\s*)?(?:please\s+)?(?:do|go with|start|pick)\s+(?:the\s+)?(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|#?[1-5])(?:\s+one)?(?:,?\s*please)?[\s!.]*$/i;
+/** The whole comment names one suggestion and nothing else: "the second one", "#2", "number 2". */
+const NAMED =
+  /^(?:(?:number|option|no\.?)\s+#?([1-5])|#([1-5])|(?:the\s+)?(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th)(?:\s+one)?)[\s!.]*$/i;
 
 /** What a follow-up comment asks: to do one of the reply's suggestions, nothing, or an answer. */
 export function followKind(text: string): FollowKind {
@@ -37,9 +40,9 @@ export function followKind(text: string): FollowKind {
   if (!line) return { kind: "thanks" };
   if (THANKS.test(line)) return { kind: "thanks" };
   if (YES.test(line)) return { kind: "do", index: 0 };
-  const nth = NTH.exec(line);
+  const nth = NTH.exec(line) ?? NAMED.exec(line);
   if (nth) {
-    const word = nth[1]!.toLowerCase().replace(/^#/, "");
+    const word = (nth[1] ?? nth[2] ?? nth[3])!.toLowerCase().replace(/^#/, "");
     return { kind: "do", index: ORDINALS[word] ?? Number(word) - 1 };
   }
   return { kind: "ask" };

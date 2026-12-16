@@ -71,6 +71,15 @@ test("a note sits on the line of the diff that holds its excerpt", () => {
   };
   assert.equal(placeNote(shared, note("items.length"))?.line, 2);
   assert.deepEqual([...changedLines(shared.patch).added], [2]);
+  // Two changed lines contain the words. The shorter one is the line the excerpt is about.
+  const both = {
+    ...file,
+    newText: "const total = items.length - 1;\nconst n = items.length;\n",
+    patch: ["@@ -1,0 +1,2 @@", "+const total = items.length - 1;", "+const n = items.length;"].join(
+      "\n",
+    ),
+  };
+  assert.equal(placeNote(both, note("items.length"))?.line, 2);
   const { placed, unplaced } = placeNotes(
     [file],
     [

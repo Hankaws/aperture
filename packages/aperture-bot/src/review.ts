@@ -103,25 +103,28 @@ export function placeNote(file: PullFile, note: DiffNote): Placed | null {
   const allowed = side === "LEFT" ? hunks.left : hunks.right;
   const changed = changedLines(file.patch);
   const prefer = side === "LEFT" ? changed.removed : changed.added;
-  let fallback: number | null = null;
+  const onChange: number[] = [];
+  const onContext: number[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const lineNo = i + 1;
     if (!allowed.has(lineNo) || !lines[i]!.includes(excerpt)) continue;
-    if (prefer.has(lineNo)) {
-      return {
-        path: file.path,
-        line: lineNo,
-        side,
-        text: quiet(note.text),
-        confidence: note.confidence ?? 0.8,
-      };
-    }
-    if (fallback == null) fallback = lineNo;
+    (prefer.has(lineNo) ? onChange : onContext).push(lineNo);
   }
-  if (fallback == null) return null;
+  const pool = onChange.length > 0 ? onChange : onContext;
+  if (pool.length === 0) return null;
+  // The shortest line that holds the excerpt is the one it is about, not a longer line that merely contains the words.
+  let lineNo = pool[0]!;
+  let size = lines[lineNo - 1]!.trim().length;
+  for (const candidate of pool) {
+    const next = lines[candidate - 1]!.trim().length;
+    if (next < size) {
+      lineNo = candidate;
+      size = next;
+    }
+  }
   return {
     path: file.path,
-    line: fallback,
+    line: lineNo,
     side,
     text: quiet(note.text),
     confidence: note.confidence ?? 0.8,

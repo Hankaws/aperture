@@ -6,6 +6,7 @@
 import type { Thread } from "./cards.ts";
 import type { Card, Entry } from "./chat-saved.ts";
 import { isCheck, isLook, isSettled, type BotTask } from "./tasks.ts";
+import { priorAside } from "./activity.ts";
 
 /**
  * The task a sent card started: on its thread, asked since it was sent, with
@@ -60,7 +61,10 @@ export function reportText(task: BotTask): string {
     return s?.note ? `I looked things over. ${s.note}` : "I looked things over.";
   switch (task.state) {
     case "clear":
-      if (isCheck(task)) return `Checked ${n}: nothing red.`;
+      if (isCheck(task)) {
+        const prior = priorAside(s?.checks ?? []);
+        return prior ? `Checked ${n}: nothing new is red. ${prior}.` : `Checked ${n}: nothing red.`;
+      }
       if (s?.link?.what === "pull")
         return `Done: I opened pull request #${pull ?? "?"} for ${n}. Aperture Agent Check found nothing red.`;
       if (s?.link?.what === "commit")

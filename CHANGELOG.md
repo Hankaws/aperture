@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The Bot page says what was already failing.** A clear check no longer reads "1 checks". It says "1 check clear", and names a check that was already failing or already there. The bot says the same when it comes back to the chat: nothing new is red, and what was already failing.
 - **An already-failing check is named.** A clear pull request says how many checks were already failing, and how many were already there, instead of calling all of them something to look at. A bot's message box grows with the draft, up to a few lines, the same as Composer.
 - **A follow-up can name a suggestion by itself.** "the second one", "#2", "number 2", "option 3", and "last" start that suggestion. A bare "2", or a sentence that goes on, is still just an answer. A review note whose words appear on two changed lines is placed on the shorter one, the line those words are about.
 - **"Do the last one" does the last suggestion.** A review comment on a line now includes the fix to tick, not only a pointer back to the reply.

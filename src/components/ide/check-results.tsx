@@ -247,6 +247,13 @@ function useStageHooks(files: Record<string, string>, edits: ProposedEdit[]): Ho
 const ICON = { pass: Check, fail: X, warn: TriangleAlert, skip: Minus, running: LoaderCircle } as const;
 const SPOKEN = { pass: "passed", fail: "failed", warn: "failing before this change", skip: "not run", running: "running" } as const;
 
+function spokenStatus(row: CheckRow): string {
+  if (row.status !== "warn") return SPOKEN[row.status];
+  if (/^Already failing\b/i.test(row.detail)) return "already failing before this change";
+  if (/^Already there\b/i.test(row.detail)) return "already there before this change";
+  return "worth a look";
+}
+
 /**
  * One check, one row: what it checked and what it found. A red or amber row's
  * reason is written out in full; the others keep to one line (all of it on
@@ -300,7 +307,7 @@ function CheckRowItem({
           {row.label}
           {/* The name is the row's own words, with the status said after the label: an aria-label that rewords
               them leaves a voice-control user saying text the button does not answer to (WCAG 2.5.3). */}
-          <span className="sr-only">: {row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}. </span>
+          <span className="sr-only">: {spokenStatus(row)}. </span>
           {expanded !== undefined && (
             <span className="ml-1 font-normal text-subtle">{expanded ? "· hide output" : "· output"}</span>
           )}

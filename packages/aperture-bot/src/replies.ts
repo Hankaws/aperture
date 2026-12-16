@@ -13,6 +13,7 @@ import {
 } from "../../../src/lib/bot/summary.ts";
 import type { Command } from "./event.ts";
 import { quiet } from "./quiet.ts";
+import { priorAside } from "../../../src/lib/bot/activity.ts";
 import { skillName } from "../../../src/lib/workspace/skills.ts";
 import { SAVE_SKILL, skillNameOf } from "../../../src/lib/bot/skill-suggest.ts";
 import { suggestionBoxes } from "./suggestions.ts";
@@ -67,6 +68,21 @@ export function titleFor(command: Command): string {
   if (saving) return `Add the ${skillNameOf(saving[1]!)} skill`.slice(0, 72);
   const title = asked.startsWith("Do what this ") ? command.title : asked;
   return title.length <= 72 ? title : `${title.slice(0, 71)}…`;
+}
+
+function checkVerdictLine(result: BotResult): string {
+  if (result.check?.verdict !== "clear") return "**Aperture Agent Check**: red.";
+  const prior = priorAside(shownRows(result.check.rows));
+  return prior
+    ? `**Aperture Agent Check**: nothing new is red. ${prior}.`
+    : "**Aperture Agent Check**: nothing red.";
+}
+
+function foundClear(result: BotResult): string {
+  const prior = result.check ? priorAside(shownRows(result.check.rows)) : null;
+  return prior
+    ? `Aperture Agent Check found nothing new that is red. ${prior}.`
+    : "Aperture Agent Check found nothing red.";
 }
 
 function checksTable(result: BotResult): string[] {
@@ -206,7 +222,7 @@ export function pullBody(
     command.isPull || command.idea || command.keepOpen ? [] : [`Fixes #${command.number}`],
     plan(result),
     [
-      `**Aperture Agent Check**: ${result.check?.verdict === "clear" ? "nothing red" : "red"}.`,
+      checkVerdictLine(result),
       "",
       ...checksTable(result),
     ],
@@ -250,10 +266,11 @@ export function doneReply(
   ctx: ReplyContext,
 ): string {
   const files = result.written.map((p) => `\`${p}\``).join(", ");
+  const checked = foundClear(result);
   const text =
     link.what === "pull"
-      ? `Opened ${link.url}, changing ${files}. Aperture Agent Check found nothing red.`
-      : `Pushed ${link.url} to this pull request, changing ${files}. Aperture Agent Check found nothing red.`;
+      ? `Opened ${link.url}, changing ${files}. ${checked}`
+      : `Pushed ${link.url} to this pull request, changing ${files}. ${checked}`;
   return join(
     [text],
     plan(result),

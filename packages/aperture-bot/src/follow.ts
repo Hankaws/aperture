@@ -14,7 +14,7 @@ export type FollowKind = { kind: "thanks" } | { kind: "do"; index: number } | { 
 const THANKS =
   /^(thanks|thank you|thx|ty|great|nice|perfect|cool|awesome|ok,? thanks|lgtm|👍|🎉|🙏|❤️)[\s!.]*$/iu;
 const YES =
-  /^(?:(?:let's|lets|can you|could you)\s+)?(yes|yep|yeah|yup|ok|okay|sure|go ahead|do it|please do|ship it|sounds good)(,?\s*please)?[\s!.]*$/i;
+  /^(?:(?:let's|lets|can you|could you)\s+)?(yes|yep|yeah|yup|ok|okay|sure|go ahead|do it|do that|go for it|please do|ship it|sounds good)(,?\s*please)?[\s!.]*$/i;
 const ORDINALS: Record<string, number> = {
   first: 0,
   "1st": 0,

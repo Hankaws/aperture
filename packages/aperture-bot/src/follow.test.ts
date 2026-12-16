@@ -11,6 +11,8 @@ test("yes, or naming one, does that suggestion", () => {
     "Sure, please",
     "go ahead.",
     "Do it",
+    "do that",
+    "go for it",
     "ship it",
   ])
     assert.deepEqual(followKind(text), { kind: "do", index: 0 }, text);

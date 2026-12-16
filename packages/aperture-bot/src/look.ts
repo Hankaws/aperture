@@ -97,6 +97,24 @@ export function needsYou(view: LookView): string[] {
   return lines;
 }
 
+const count = (n: number, word: string) => (n === 1 ? `1 ${word}` : `${n} ${word}`);
+
+/**
+ * The picture in one line, the way the week's tiles are: what is red, and
+ * what is waiting. Already-failing belongs to a check, not to a look-over.
+ */
+export function standLine(view: LookView): string {
+  const waiting = view.pulls.filter((p) => !p.draft).length;
+  const quiet = view.issues.filter((i) => (days(i.updatedAt, view.now) ?? 0) >= QUIET_DAYS).length;
+  return [
+    view.failing.length === 0 ? "Nothing red" : count(view.failing.length, "red"),
+    waiting ? count(waiting, "waiting") : "",
+    quiet ? count(quiet, "quiet") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function threads(list: LookThread[], now: number): string {
   if (list.length === 0) return "none";
   const shown = list.slice(0, MAX_THREADS).map((t) => {

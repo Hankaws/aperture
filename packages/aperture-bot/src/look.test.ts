@@ -6,6 +6,7 @@ import {
   learnedLine,
   needsYou,
   QUIET_DAYS,
+  standLine,
   withoutDeclined,
   type LookView,
 } from "./look.ts";
@@ -64,6 +65,17 @@ test("what needs you is read from GitHub: red CI, pull requests waiting longest 
   );
   assert.equal(many.at(-1), "- and 2 more pull requests waiting.");
   assert.match(many[1]!, /^- #7 P6/);
+  assert.equal(standLine(view()), "Nothing red");
+  assert.equal(
+    standLine(
+      view({
+        failing: ["test"],
+        pulls: [{ number: 8, title: "Show dollars", updatedAt: ago(2) }],
+        issues: [{ number: 3, title: "Prices show cents", updatedAt: ago(40) }],
+      }),
+    ),
+    "1 red · 1 waiting · 1 quiet",
+  );
 });
 
 test("the brief asks for up to five ideas from the code, with the state and TODOs as data", () => {

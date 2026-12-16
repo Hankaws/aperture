@@ -226,6 +226,7 @@ export function pullBody(
     command.isPull || command.idea || command.keepOpen ? [] : [`Fixes #${command.number}`],
     plan(result),
     [
+      ...(result.check ? [`**Where it stands:** ${checkStand(result.check.rows)}`, ""] : []),
       checkVerdictLine(result),
       "",
       ...checksTable(result),
@@ -524,6 +525,26 @@ export function errorReply(message: string, ctx: Asked): string {
  * Aperture Agent Check on a pull request, asked with `/aperture check` or by a
  * push: its report, and nothing changed.
  */
+function checkStand(rows: CheckResult["rows"]): string {
+  const shown = shownRows(rows);
+  let red = 0;
+  let failing = 0;
+  let there = 0;
+  for (const row of shown) {
+    if (row.status === "fail") red += 1;
+    else if (row.status === "warn" && /^Already failing\b/i.test(row.detail)) failing += 1;
+    else if (row.status === "warn" && /^Already there\b/i.test(row.detail)) there += 1;
+  }
+  const word = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}`);
+  return [
+    red === 0 ? "Nothing red" : word(red, "red"),
+    failing ? word(failing, "already failing") : "",
+    there ? word(there, "already there") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function checkReply(check: CheckResult, ctx: ReplyContext): string {
   const report =
     check.rows.length > 0
@@ -531,6 +552,7 @@ export function checkReply(check: CheckResult, ctx: ReplyContext): string {
       : `### Aperture Agent Check\n\n${check.text.replace(/^Aperture Agent Check: /, "")}`;
   const tests = ctx.tests ? `Tests ran ${ctx.tests}.` : "Tests were not run.";
   return join(
+    check.rows.length > 0 ? [`**Where it stands:** ${checkStand(check.rows)}`] : [],
     [report],
     [`${tests} Nothing was changed. [The run](${ctx.run}) · [Aperture Bot](${SITE})`],
     [
@@ -562,6 +584,8 @@ export function lookReply(
     branch: string;
     sha: string;
     needs: string[];
+    /** One line: red, waiting, quiet. The week's tiles, said once. */
+    stand?: string;
     date: string;
     /** On Mondays: what the bot did in the last seven days (`weekLines`). */
     week?: string[];
@@ -575,6 +599,7 @@ export function lookReply(
   const when = where.askedFor ? "on" : "for";
   return join(
     [`**${title}** ${when} ${where.date}, on ${where.branch}${at}.`],
+    where.stand ? [`**Where it stands:** ${where.stand}`] : [],
     ["**What needs you**", ...where.needs],
     where.week?.length ? ["**Last 7 days**", ...where.week] : [],
     look.note ? [quiet(look.note)] : [],

@@ -38,6 +38,7 @@ import {
   ideaToDo,
   learnedLine,
   needsYou,
+  standLine,
   withoutDeclined,
   type LookView,
 } from "./look.ts";
@@ -772,7 +773,7 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     await reply(
       lookReply(
         look,
-        { branch, sha, needs, date, week, askedFor: command.via !== "schedule" },
+        { branch, sha, needs, stand: standLine(view), date, week, askedFor: command.via !== "schedule" },
         { ...asked, usage: result.usage },
       ),
     );

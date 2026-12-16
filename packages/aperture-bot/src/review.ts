@@ -26,8 +26,14 @@ export type Placed = {
   confidence: number;
 };
 
-/** A note that has no line in the diff to sit on. */
-export type Unplaced = { path: string; text: string; confidence: number };
+/** A note that has no review comment on its line. */
+export type Unplaced = {
+  path: string;
+  text: string;
+  confidence: number;
+  /** Set when it was on a line, but GitHub or the rules would not take the comment. */
+  line?: number;
+};
 
 /** The lines of each side a diff's hunks cover: the only ones a review comment may name. */
 export function hunkLines(patch: string): { right: Set<number>; left: Set<number> } {

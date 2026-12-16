@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A follow-up can name a suggestion the way people do.** "let's do it", "can you do the second one", and "could you please do the first" start that suggestion. A review note that is not on a changed line says so. One GitHub would not take says it could not comment on that line, and still lists the fix to tick. An empty chat on its own page offers its starters as cards.
 - **Demo suggestions stay on screen.** On a phone they sit above the first-run guide, so the guide cannot cover them. Composer's controls wrap instead of sliding over the model menu, and that menu cannot shrink below 32px.
 - **Aperture Bot does not post a key.** Text it did not write (a review note, an answer, an error) already could not ping someone or hide the rest of the comment. A key or token in that text is now replaced before the comment is published. In a private chat, the files it read fold into a pill, the same as a repository bot's lookups.
 - **The dark chat surface stays in the dark theme.** Light and clay keep their own colours, so a red result still clears 4.5:1. Selects in the editor and on a bot are at least 32px, so they meet the target size. While a bot looks something up, each lookup is a pill: a pulse on the one in progress, a check when it is done, and the finished list folds away.

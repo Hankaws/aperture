@@ -88,6 +88,14 @@ test("each note's fix is a box to tick, and a later push does not repeat a comme
   assert.match(commentBody(placed), /^\*\*Likely bug\*\* · 86% sure\n\nOff by one\.\n/);
   assert.equal(alreadySaid(placed, [{ path: "src/cart.ts", body: commentBody(placed) }]), true);
   assert.equal(alreadySaid(placed, [{ path: "src/other.ts", body: commentBody(placed) }]), false);
+  assert.equal(
+    alreadySaid(placed, [{ path: "src/cart.ts", line: 2, body: commentBody(placed) }]),
+    true,
+  );
+  assert.equal(
+    alreadySaid(placed, [{ path: "src/cart.ts", line: 9, body: commentBody(placed) }]),
+    false,
+  );
   assert.equal(bugCount(1), "1 likely bug");
   assert.equal(bugCount(3), "3 likely bugs");
 });

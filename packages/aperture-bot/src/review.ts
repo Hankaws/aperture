@@ -115,12 +115,15 @@ export function commentBody(note: Placed): string {
   ].join("\n");
 }
 
-/** True when a review comment already on the pull request says this note: a later push does not repeat it. */
+/** True when a review comment already on the pull request says this note, on this line: a later push does not repeat it. A comment that does not name a line still counts for the whole file. */
 export function alreadySaid(
   note: Placed,
-  existing: Array<{ path: string; body: string }>,
+  existing: Array<{ path: string; body: string; line?: number }>,
 ): boolean {
-  return existing.some((c) => c.path === note.path && c.body.includes(note.text));
+  return existing.some((c) => {
+    if (c.path !== note.path || !c.body.includes(note.text)) return false;
+    return c.line == null || c.line === note.line;
+  });
 }
 
 /** How many, in words: "1 likely bug", "3 likely bugs". */

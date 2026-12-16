@@ -482,18 +482,19 @@ export function BotChat({
               pull requests and CI, and suggest tasks. Nothing reaches GitHub until you send it.
             </p>
             {intro ?? (
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
+              <ul className="mt-6 grid w-full max-w-lg grid-cols-1 gap-2 text-left sm:grid-cols-2">
                 {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => void send(s)}
-                    className="h-9 rounded-full border border-border px-3.5 text-sm text-muted transition-colors hover:border-fg/30 hover:text-fg"
-                  >
-                    {s}
-                  </button>
+                  <li key={s}>
+                    <button
+                      type="button"
+                      onClick={() => void send(s)}
+                      className="flex min-h-11 w-full items-center rounded-2xl border border-border bg-elevated px-3.5 py-2.5 text-left text-sm text-fg transition-[transform,border-color] duration-150 ease-out hover:border-fg/30 active:scale-[0.96]"
+                    >
+                      {s}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
         )}

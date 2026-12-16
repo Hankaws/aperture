@@ -186,6 +186,13 @@ test("a push to a pull request is a check for whoever pushed, but not a draft's 
     defaultBranch: "main",
   });
   assert.ok("ignored" in parseEvent("pull_request", pull({ action: "closed" })));
+  const merged = parseEvent(
+    "pull_request",
+    pull({ action: "closed", pull_request: { number: 12, title: "Dollars", draft: false, merged: true } }),
+  );
+  assert.ok("command" in merged);
+  assert.equal(merged.command.raise, "merge");
+  assert.equal(merged.command.check, undefined);
   assert.ok("ignored" in parseEvent("pull_request", pull({ action: "labeled" })));
   assert.ok(
     "ignored" in

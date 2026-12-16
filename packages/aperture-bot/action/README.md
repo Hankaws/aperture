@@ -159,7 +159,7 @@ on:
   schedule:
     - cron: "17 3 * * *" # every night at 03:17 UTC
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   workflow_run:
     workflows: ["CI"] # your other workflows, by name
     types: [completed]

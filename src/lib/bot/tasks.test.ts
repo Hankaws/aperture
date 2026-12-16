@@ -408,7 +408,7 @@ test("checking every pull request is a job: its trigger, only this repository's 
   const text = workflowFile("grok", "v1", jobs);
   assert.match(
     text,
-    /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review\]\n/m,
+    /^ {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review, closed\]\n/m,
   );
   assert.match(
     text,

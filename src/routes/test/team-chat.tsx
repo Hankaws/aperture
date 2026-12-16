@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { BotChat } from "@/components/bot/bot-chat";
+import { FocusCard } from "@/components/bot/bot-profile";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import type { BotProfile } from "@/lib/bot/team";
@@ -24,7 +25,8 @@ export const Route = createFileRoute("/test/team-chat")({
 });
 
 /** The sample bot under another id: this page shows the real chat's answers (and its errors). */
-const SAMPLE_BOT: BotProfile = { ...SAMPLE_TEAM_BOT, id: "testiris00000001" };
+// No focus yet, as a new bot: its chat opens with the card that asks for one (roles included).
+const SAMPLE_BOT: BotProfile = { ...SAMPLE_TEAM_BOT, id: "testiris00000001", personality: "" };
 const SAMPLE_SETUP = SAMPLE_TEAM_SETUP;
 
 function TeamChatTest() {
@@ -40,6 +42,7 @@ function TeamChatTest() {
         now={Date.parse("2026-12-13T09:00:00Z")}
         mood="idle"
         onSent={() => {}}
+        intro={<FocusCard bot={SAMPLE_BOT} onSaved={() => {}} />}
         lead={
           <>
             <MascotAvatar mascot={SAMPLE_BOT.mascot} mood="idle" size={32} />

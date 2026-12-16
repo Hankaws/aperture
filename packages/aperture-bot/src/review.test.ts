@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   alreadySaid,
   bugCount,
+  changedLines,
   commentBody,
   fixTask,
   hunkLines,
@@ -56,6 +57,20 @@ test("a note sits on the line of the diff that holds its excerpt", () => {
   assert.equal(placeNote(file, note("export { a }")), null);
   assert.equal(placeNote(file, note("nowhere")), null);
   assert.equal(placeNote(file, note("  ")), null);
+  // The excerpt also sits on the unchanged line above the edit. The comment goes on the edit.
+  const shared = {
+    ...file,
+    oldText: "const items = items.length;\nconst total = items.length;\n",
+    newText: "const items = items.length;\nconst total = items.length - 1;\n",
+    patch: [
+      "@@ -1,2 +1,2 @@",
+      " const items = items.length;",
+      "-const total = items.length;",
+      "+const total = items.length - 1;",
+    ].join("\n"),
+  };
+  assert.equal(placeNote(shared, note("items.length"))?.line, 2);
+  assert.deepEqual([...changedLines(shared.patch).added], [2]);
   const { placed, unplaced } = placeNotes(
     [file],
     [

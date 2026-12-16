@@ -52,9 +52,47 @@ export function hunkLines(patch: string): { right: Set<number>; left: Set<number
   return { right, left };
 }
 
+/** Lines a hunk actually adds or removes. The unchanged lines around them are left out. */
+export function changedLines(patch: string): { added: Set<number>; removed: Set<number> } {
+  const added = new Set<number>();
+  const removed = new Set<number>();
+  let oldLine = 0;
+  let newLine = 0;
+  for (const line of patch.split("\n")) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) {
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+      continue;
+    }
+    if (!oldLine && !newLine) continue;
+    if (
+      line.startsWith("diff ") ||
+      line.startsWith("index ") ||
+      line.startsWith("--- ") ||
+      line.startsWith("+++ ") ||
+      line.startsWith("\\")
+    ) {
+      continue;
+    }
+    if (line.startsWith("+")) {
+      added.add(newLine);
+      newLine += 1;
+    } else if (line.startsWith("-")) {
+      removed.add(oldLine);
+      oldLine += 1;
+    } else {
+      oldLine += 1;
+      newLine += 1;
+    }
+  }
+  return { added, removed };
+}
+
 /**
- * Where a note sits: the first line of its side that holds its excerpt and
- * is in the diff. A removed line is on the left; anything else on the right.
+ * Where a note sits: a changed line that holds its excerpt, or the first
+ * unchanged line of the hunk if the excerpt is only there. A removed line is
+ * on the left; anything else on the right.
  */
 export function placeNote(file: PullFile, note: DiffNote): Placed | null {
   const excerpt = note.excerpt.trim();
@@ -63,18 +101,31 @@ export function placeNote(file: PullFile, note: DiffNote): Placed | null {
   const lines = (side === "LEFT" ? file.oldText : file.newText).split("\n");
   const hunks = hunkLines(file.patch);
   const allowed = side === "LEFT" ? hunks.left : hunks.right;
+  const changed = changedLines(file.patch);
+  const prefer = side === "LEFT" ? changed.removed : changed.added;
+  let fallback: number | null = null;
   for (let i = 0; i < lines.length; i += 1) {
-    if (allowed.has(i + 1) && lines[i]!.includes(excerpt)) {
+    const lineNo = i + 1;
+    if (!allowed.has(lineNo) || !lines[i]!.includes(excerpt)) continue;
+    if (prefer.has(lineNo)) {
       return {
         path: file.path,
-        line: i + 1,
+        line: lineNo,
         side,
         text: quiet(note.text),
         confidence: note.confidence ?? 0.8,
       };
     }
+    if (fallback == null) fallback = lineNo;
   }
-  return null;
+  if (fallback == null) return null;
+  return {
+    path: file.path,
+    line: fallback,
+    side,
+    text: quiet(note.text),
+    confidence: note.confidence ?? 0.8,
+  };
 }
 
 /** Every kept note on the files, placed where it can be, the rest listed. */

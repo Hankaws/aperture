@@ -25,6 +25,11 @@ const MUST_REDACT: Array<[line: string, path: string | undefined, secret: string
   [`const t = "${"ghs_" + "abcdefghijklmnopqrstuvwxyz0123"}";`, CODE, "ghs_" + "abcdefghijklmnopqrstuvwxyz0123"],
   [`const stripe = "${"sk_" + "live_" + "abcdefghijklmnopqr"}";`, CODE, "sk_" + "live_" + "abcdefghijklmnopqr"],
   [`const npm = "${"npm_" + "abcdefghij" + "klmnopqrst" + "uvwxyz0123456789"}";`, CODE, "npm_" + "abcdefghij" + "klmnopqrst" + "uvwxyz0123456789"],
+  [
+    `post("${"https://hooks.slack.com/services/" + "T0123/B0456/" + "abcdefghijklmnop"}")`,
+    undefined,
+    "https://hooks.slack.com/services/" + "T0123/B0456/" + "abcdefghijklmnop",
+  ],
   ['  "password": "hunter2hunter2",', "config.json", "hunter2hunter2"],
   ["PASSWORD=hunter2hunter2", ".env.example", "hunter2hunter2"],
   ["DB_PASSWORD=pa55w0rd!", ".env.example", "pa55w0rd!"],

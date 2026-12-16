@@ -535,7 +535,7 @@ export function BotChat({
                           const again = askedBefore(entries, at);
                           if (again) void send(again);
                         }}
-                        className="text-xs font-medium text-accent hover:underline"
+                        className="inline-flex min-h-8 items-center text-xs font-medium text-accent hover:underline"
                       >
                         Try again
                       </button>

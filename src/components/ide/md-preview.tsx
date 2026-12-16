@@ -143,12 +143,12 @@ export function CodeBlock({ text, className }: { text: string; className?: strin
             () => {},
           );
         }}
-        className="absolute top-2 right-2 inline-flex h-7 items-center gap-1 rounded-md border border-[#262626] bg-[#171717] px-2 text-[11px] text-[#8E8E93] opacity-100 hover:text-[#F5F5F5] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+        className="absolute top-2 right-2 inline-flex h-8 items-center gap-1 rounded-md border border-border bg-elevated px-2 text-[11px] text-muted opacity-100 hover:text-fg sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
       >
         {copied ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
         {copied ? "Copied" : "Copy"}
       </button>
-      <pre className="aperture-scroll overflow-auto rounded-xl border border-[#262626] bg-[#171717] p-3 pr-16 text-[12px] leading-5 text-[#F5F5F5]">
+      <pre className="aperture-scroll overflow-auto rounded-xl border border-border bg-elevated p-3 pr-16 text-[12px] leading-5 text-fg">
         {text}
       </pre>
     </div>

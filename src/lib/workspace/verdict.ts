@@ -38,9 +38,12 @@ export function checkVerdict(rows: Array<{ status: CheckStatus; detail?: string 
   const warns = rows.filter((row) => row.status === "warn");
   // No detail (an older caller): an amber row stays "already failing", as before.
   const alreadyFailing = warns.filter(
-    (row) => !row.detail || /^Already (failing|there)\b/i.test(row.detail),
+    (row) => !row.detail || /^Already failing\b/i.test(row.detail),
   ).length;
-  const worthALook = warns.length - alreadyFailing;
+  const alreadyThere = warns.filter(
+    (row) => !!row.detail && /^Already there\b/i.test(row.detail),
+  ).length;
+  const worthALook = warns.length - alreadyFailing - alreadyThere;
   const running = count("running");
   const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
   const noun = plural(total, "check", "checks");
@@ -54,9 +57,10 @@ export function checkVerdict(rows: Array<{ status: CheckStatus; detail?: string 
   else if (state === "held") headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
   else if (total === 0) headline = "Nothing to check here";
-  else if (alreadyFailing > 0 || worthALook > 0) {
+  else if (alreadyFailing > 0 || alreadyThere > 0 || worthALook > 0) {
     const bits = [`${passed} passed`];
     if (alreadyFailing > 0) bits.push(`${alreadyFailing} already failing`);
+    if (alreadyThere > 0) bits.push(`${alreadyThere} already there`);
     if (worthALook > 0) bits.push(`${worthALook} worth a look`);
     headline = `Safe to apply: nothing new fails (${bits.join(", ")})`;
   } else if (total === 1) headline = "Safe to apply: the 1 check passed";
@@ -67,6 +71,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus; detail?: string 
   if (state === "checking") notes.push("Apply unlocks when every check is in.");
   if (state === "held" && !settled) notes.push(`${running} still checking`);
   if (alreadyFailing > 0) notes.push(`${alreadyFailing} already failing before this change, not caused by it`);
+  if (alreadyThere > 0) notes.push(`${alreadyThere} already there before this change, not caused by it`);
   if (worthALook > 0) notes.push(`${worthALook} worth a look`);
   if (skipped > 0) notes.push(`${skipped} could not run`);
 

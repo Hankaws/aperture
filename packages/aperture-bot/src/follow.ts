@@ -8,8 +8,13 @@
  * same way. Pure, for tests.
  */
 import type { BotSummary } from "../../../src/lib/bot/summary.ts";
+import { routineOf } from "./routine.ts";
 
-export type FollowKind = { kind: "thanks" } | { kind: "do"; index: number } | { kind: "ask" };
+export type FollowKind =
+  | { kind: "thanks" }
+  | { kind: "do"; index: number }
+  | { kind: "routine" }
+  | { kind: "ask" };
 
 const THANKS =
   /^(thanks|thank you|thx|ty|great|nice|perfect|cool|awesome|ok,? thanks|lgtm|👍|🎉|🙏|❤️)[\s!.]*$/iu;
@@ -45,6 +50,7 @@ export function followKind(text: string): FollowKind {
     const word = (nth[1] ?? nth[2] ?? nth[3])!.toLowerCase().replace(/^#/, "");
     return { kind: "do", index: ORDINALS[word] ?? Number(word) - 1 };
   }
+  if (routineOf(line)) return { kind: "routine" };
   return { kind: "ask" };
 }
 

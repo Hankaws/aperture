@@ -180,6 +180,12 @@ export function BotChat({
   const latest = useRef<Entry[]>([]);
   const botId = bot.id;
   draftNow.current = draft;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 40), 160)}px`;
+  }, [draft]);
   /** What this bot remembers: lines a reply offers wait here for a yes (`memory.ts`). */
   const memory = useMemory(bot.id);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */

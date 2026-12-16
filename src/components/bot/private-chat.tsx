@@ -165,6 +165,12 @@ export function PrivateChat({
   /** The draft as it is now, for the quote shortcut. */
   const draftNow = useRef("");
   draftNow.current = draft;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 40), 160)}px`;
+  }, [draft]);
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
 

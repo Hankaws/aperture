@@ -4,7 +4,7 @@
  * the dot on the sidebar's Bots. Built from the feed (`activity.ts`) and the
  * pull requests waiting for review (`next-up.ts`). Pure, for tests.
  */
-import type { Activity } from "./activity.ts";
+import { lookTitle, type Activity } from "./activity.ts";
 import type { WaitingPull } from "./next-up.ts";
 
 export type BoardColumn = "working" | "needs" | "done";
@@ -56,7 +56,7 @@ function lineOf(a: Activity): string {
     case "checked":
       return "Checked: clear";
     case "looked":
-      return "Looked things over";
+      return lookTitle(a.who);
     case "reviewed":
       return "Reviewed";
     case "replied":

@@ -113,7 +113,10 @@ function suggestions(count: number): string {
   return count === 1 ? "1 suggestion" : `${count} suggestions`;
 }
 
-/** The look-over's own sentence, then how many suggestions it made. */
+/** A standing job posted the daily brief. Someone who asked got a look-over. */
+export function lookTitle(who: string): string {
+  return who === "A standing job" ? "Posted the daily brief" : "Looked the repository over";
+}
 function lookDetail(note: string | undefined, count: number): string {
   const line = (note ?? "").replace(/\s+/g, " ").trim();
   const first = line.split(/(?<=[.!?])\s/)[0] ?? "";
@@ -230,7 +233,7 @@ export function headline(a: Activity): string {
     case "flagged":
       return "Checked the pull request: red, not ready to merge";
     case "looked":
-      return "Looked things over";
+      return lookTitle(a.who);
     case "reviewed":
       return "Reviewed the pull request";
     case "stopped":
@@ -344,7 +347,7 @@ export function statusOf(items: Activity[], repo: string, now: number): BotStatu
         note && note !== "Nothing to do right now" && !/^\d+ suggestions?$/.test(note)
           ? `: ${note}`
           : "";
-      return was("done", `Looked things over${said}`, "ok");
+      return was("done", `${lookTitle(a.who)}${said}`, "ok");
     }
     case "reviewed":
       return was("done", `Reviewed ${n}`, "ok");

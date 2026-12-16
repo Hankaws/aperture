@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Two bugs on one line share one review comment.** GitHub keeps one comment on a line, so both bugs and both fixes are in it. The week's pull-request tile names a clear check that still had something already failing.
 - **"Do that" and "go for it" start the first suggestion.** The same as "do it" and "yes".
 - **A warning that is only worth a look is not called a failure.** The editor's headline names already-failing checks apart from a warning that is just worth a look, and a screen reader says which. A pull request the bot opens says the same: nothing new is red, and what was already failing.
 - **The Bot page says what was already failing.** A clear check no longer reads "1 checks". It says "1 check clear", and names a check that was already failing or already there. The bot says the same when it comes back to the chat: nothing new is red, and what was already failing.

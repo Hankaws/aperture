@@ -9,6 +9,7 @@ import {
   hunkLines,
   placeNote,
   placeNotes,
+  reviewComments,
   type PullFile,
 } from "./review.ts";
 
@@ -110,6 +111,17 @@ test("each note's fix is a box to tick, and a later push does not repeat a comme
     confidence: 0.86,
   };
   assert.match(commentBody(placed), /^\*\*Likely bug\*\* · 86% sure\n\nOff by one\.\n\n\*\*Fix:\*\* Fix src\/cart\.ts:2: Off by one\./);
+  const shared = reviewComments([
+    placed,
+    { ...placed, text: "The last item is dropped.", confidence: 0.91 },
+    { ...placed, path: "src/other.ts", line: 4, text: "Unused." },
+  ]);
+  assert.equal(shared.length, 2);
+  assert.match(shared[0]!.body, /\*\*Likely bugs\*\* · 91% sure/);
+  assert.match(shared[0]!.body, /Off by one\./);
+  assert.match(shared[0]!.body, /The last item is dropped\./);
+  assert.equal(shared[1]!.path, "src/other.ts");
+  assert.match(shared[1]!.body, /^\*\*Likely bug\*\*/);
   assert.equal(alreadySaid(placed, [{ path: "src/cart.ts", body: commentBody(placed) }]), true);
   assert.equal(alreadySaid(placed, [{ path: "src/other.ts", body: commentBody(placed) }]), false);
   assert.equal(

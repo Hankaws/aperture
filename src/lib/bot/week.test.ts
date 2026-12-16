@@ -82,7 +82,7 @@ test("a week counts what the bot posted in the last seven days", () => {
     commits: 1,
     reviews: 3,
     bugs: 4,
-    checks: { clear: 1, red: 1 },
+    checks: { clear: 1, red: 1, prior: 0 },
     answered: { questions: 1, issues: 1, red: 1 },
     briefs: 1,
     ticked: 1,
@@ -134,6 +134,27 @@ test("tiles with nothing in them say so in words", () => {
     NOW,
   );
   assert.equal(weekTiles(pushed)[0]!.detail, "1 fix pushed to open ones");
+  const prior = weekFrom(
+    [
+      task({
+        summary: {
+          kind: "check",
+          checks: [
+            { status: "pass", label: "Parses", detail: "" },
+            {
+              status: "warn",
+              label: "Tests",
+              detail: "Already failing before this change: npm test failed on the base.",
+            },
+          ],
+        },
+      }),
+    ],
+    new Map(),
+    NOW,
+  );
+  assert.equal(prior.checks.prior, 1);
+  assert.equal(weekTiles(prior)[3]!.detail, "1 clear, 1 already failing");
 });
 
 test("weekLines writes the week for the brief, a quiet one in one line", () => {

@@ -245,7 +245,7 @@ function watched(text: string): string[] {
 }
 
 /** The pull request events the bot checks: new code to look at. */
-const PULL_TYPES = "[opened, synchronize, reopened, ready_for_review]";
+const PULL_TYPES = "[opened, synchronize, reopened, ready_for_review, closed]";
 /** Off the hour, when GitHub's schedules are busiest. UTC. */
 export const NIGHTLY = "17 3 * * *";
 export const WEEKLY = "17 3 * * 1";

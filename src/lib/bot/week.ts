@@ -18,6 +18,8 @@ export type Week = {
   checks: { clear: number; red: number; prior: number; there: number };
   answered: { questions: number; issues: number; red: number };
   briefs: number;
+  /** Look-overs someone asked for. The standing job is `briefs`. */
+  looks: number;
   /** Suggestions someone ticked. */
   ticked: number;
 };
@@ -32,6 +34,7 @@ export const EMPTY_WEEK: Week = {
   checks: { clear: 0, red: 0, prior: 0, there: 0 },
   answered: { questions: 0, issues: 0, red: 0 },
   briefs: 0,
+  looks: 0,
   ticked: 0,
 };
 
@@ -68,7 +71,8 @@ export function weekFrom(
     const s = task.summary;
     if (!s || task.state === "working" || task.state === "waiting") continue;
     if (isLook(task)) {
-      week.briefs += 1;
+      if (task.via === "schedule") week.briefs += 1;
+      else week.looks += 1;
       continue;
     }
     if (s.kind === "review") {
@@ -124,6 +128,7 @@ export function addWeeks(weeks: Week[]): Week {
     total.answered.issues += w.answered.issues;
     total.answered.red += w.answered.red;
     total.briefs += w.briefs;
+    total.looks += w.looks;
     total.ticked += w.ticked;
   }
   return total;
@@ -141,6 +146,7 @@ export function quietWeek(w: Week): boolean {
       w.answered.issues +
       w.answered.red +
       w.briefs +
+      w.looks +
       w.ticked ===
     0
   );
@@ -218,9 +224,13 @@ export function weekTiles(w: Week): Array<{ label: string; value: number; detail
 export function weekNote(w: Week): string | null {
   const bits = [
     w.briefs ? plural(w.briefs, "daily brief") : "",
+    w.looks ? plural(w.looks, "look you asked for", "looks you asked for") : "",
     w.ticked ? `${plural(w.ticked, "suggestion")} ticked` : "",
   ].filter(Boolean);
-  return bits.length ? `Also ${bits.join(", and ")}.` : null;
+  if (bits.length === 0) return null;
+  const last = bits[bits.length - 1]!;
+  const head = bits.slice(0, -1);
+  return `Also ${head.length ? `${head.join(", ")}, and ${last}` : last}.`;
 }
 
 /**

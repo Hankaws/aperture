@@ -6,17 +6,17 @@ import { listGithubRepos, type GithubRepoSummary } from "@/lib/github/api";
 import { askBot } from "@/lib/github/bot";
 
 /**
- * Asks the bot for Agent Check, or a review, on one pull request: posts
- * `/aperture check` or `/aperture review` on it, as the person, and the bot's
- * workflow on that repository does the rest. Nothing on the pull request changes.
+ * Asks the bot for Agent Check, a review, or a look-over: posts `/aperture
+ * check`, `/aperture review`, or `/aperture look` on one pull request, as the
+ * person. A look-over reports how the repository stands, on that thread.
  */
 export function CheckPull() {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
   const [repo, setRepo] = useState("");
   const [number, setNumber] = useState("");
-  const [busy, setBusy] = useState<"check" | "review" | null>(null);
+  const [busy, setBusy] = useState<"check" | "review" | "look" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [asked, setAsked] = useState<{ number: number; url: string; what: "check" | "review" } | null>(
+  const [asked, setAsked] = useState<{ number: number; url: string; what: "check" | "review" | "look" } | null>(
     null,
   );
 
@@ -42,7 +42,7 @@ export function CheckPull() {
   const pull = Number(number.replace(/^#/, ""));
   const ready = Boolean(repo) && Number.isSafeInteger(pull) && pull > 0;
 
-  async function send(what: "check" | "review") {
+  async function send(what: "check" | "review" | "look") {
     const [owner, name] = repo.split("/");
     if (!owner || !name || !ready || busy) return;
     setBusy(what);
@@ -66,11 +66,13 @@ export function CheckPull() {
     >
       <h3 id="check-pull" className="flex items-center gap-2 text-sm font-medium">
         <ShieldCheck className="size-4 text-subtle" />
-        Check or review a pull request
+        Check, review, or look it over
       </h3>
       <p className="mt-1 text-sm text-pretty text-muted">
-        Posts <code className="font-mono text-xs">/aperture check</code> or{" "}
-        <code className="font-mono text-xs">/aperture review</code> on it as you. The
+        Posts <code className="font-mono text-xs">/aperture check</code>,{" "}
+        <code className="font-mono text-xs">/aperture review</code>, or{" "}
+        <code className="font-mono text-xs">/aperture look</code> on it as you. A look reports how
+        the repository stands, on that thread. The
         repository needs the bot&apos;s workflow: add it from a bot&apos;s Setup, on the Team tab.
       </p>
       <form
@@ -110,6 +112,10 @@ export function CheckPull() {
         <Button type="button" variant="outline" disabled={busy !== null || !ready} onClick={() => void send("review")}>
           {busy === "review" && <Loader2 className="size-4 animate-spin" />}
           Review it
+        </Button>
+        <Button type="button" variant="outline" disabled={busy !== null || !ready} onClick={() => void send("look")}>
+          {busy === "look" && <Loader2 className="size-4 animate-spin" />}
+          Look it over
         </Button>
       </form>
       {asked && (

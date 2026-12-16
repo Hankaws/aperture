@@ -7,8 +7,8 @@ import { askBot } from "@/lib/github/bot";
 
 /**
  * Asks the bot for Agent Check, a review, or a look-over: posts `/aperture
- * check`, `/aperture review`, or `/aperture look` on one pull request, as the
- * person. A look-over reports how the repository stands, on that thread.
+ * check`, `/aperture review`, or `/aperture look`. Check and review need a pull
+ * request. A look does not: with no number it opens an issue and reports there.
  */
 export function CheckPull() {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
@@ -40,16 +40,23 @@ export function CheckPull() {
   }, []);
 
   const pull = Number(number.replace(/^#/, ""));
-  const ready = Boolean(repo) && Number.isSafeInteger(pull) && pull > 0;
+  const pullReady = Boolean(repo) && Number.isSafeInteger(pull) && pull > 0;
+  const lookReady = Boolean(repo);
 
   async function send(what: "check" | "review" | "look") {
     const [owner, name] = repo.split("/");
-    if (!owner || !name || !ready || busy) return;
+    if (!owner || !name || busy) return;
+    if (what !== "look" && !pullReady) return;
     setBusy(what);
     setError(null);
     setAsked(null);
     try {
-      const out = await askBot({ data: { owner, repo: name, number: pull, task: what } });
+      const out = await askBot({
+        data:
+          what === "look" && !pullReady
+            ? { owner, repo: name, task: "look", title: "Look this repository over" }
+            : { owner, repo: name, number: pull, task: what },
+      });
       if (out.ok) setAsked({ number: out.number, url: out.url, what });
       else setError(out.error);
     } catch (err) {
@@ -71,9 +78,10 @@ export function CheckPull() {
       <p className="mt-1 text-sm text-pretty text-muted">
         Posts <code className="font-mono text-xs">/aperture check</code>,{" "}
         <code className="font-mono text-xs">/aperture review</code>, or{" "}
-        <code className="font-mono text-xs">/aperture look</code> on it as you. A look reports how
-        the repository stands, on that thread. The
-        repository needs the bot&apos;s workflow: add it from a bot&apos;s Setup, on the Team tab.
+        <code className="font-mono text-xs">/aperture look</code> as you. Check and review need a
+        pull request number. Look it over does not: with no number it opens an issue and reports
+        there. The repository needs the bot&apos;s workflow: add it from a bot&apos;s Setup, on the
+        Team tab.
       </p>
       <form
         className="mt-4 flex flex-col gap-2 sm:flex-row"
@@ -105,15 +113,15 @@ export function CheckPull() {
           aria-label="Pull request number"
           className="sm:w-40"
         />
-        <Button type="submit" disabled={busy !== null || !ready}>
+        <Button type="submit" disabled={busy !== null || !pullReady}>
           {busy === "check" && <Loader2 className="size-4 animate-spin" />}
           Check it
         </Button>
-        <Button type="button" variant="outline" disabled={busy !== null || !ready} onClick={() => void send("review")}>
+        <Button type="button" variant="outline" disabled={busy !== null || !pullReady} onClick={() => void send("review")}>
           {busy === "review" && <Loader2 className="size-4 animate-spin" />}
           Review it
         </Button>
-        <Button type="button" variant="outline" disabled={busy !== null || !ready} onClick={() => void send("look")}>
+        <Button type="button" variant="outline" disabled={busy !== null || !lookReady} onClick={() => void send("look")}>
           {busy === "look" && <Loader2 className="size-4 animate-spin" />}
           Look it over
         </Button>

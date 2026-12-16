@@ -29,19 +29,24 @@ function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
-export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
+export function checkVerdict(rows: Array<{ status: CheckStatus; detail?: string }>): Verdict {
   const count = (status: CheckStatus) => rows.filter((row) => row.status === status).length;
   const skipped = count("skip");
   const total = rows.length - skipped;
   const passed = count("pass");
   const failed = count("fail");
-  const alreadyFailing = count("warn");
+  const warns = rows.filter((row) => row.status === "warn");
+  // No detail (an older caller): an amber row stays "already failing", as before.
+  const alreadyFailing = warns.filter(
+    (row) => !row.detail || /^Already (failing|there)\b/i.test(row.detail),
+  ).length;
+  const worthALook = warns.length - alreadyFailing;
   const running = count("running");
   const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
   const noun = plural(total, "check", "checks");
 
-  // An amber check was failing before this change, so the headline never counts it
-  // against the change: "5 of 6 passed" read as if the change broke the sixth.
+  // An amber check that was already failing is not counted against the change.
+  // A warning that is only worth a look is named as that, not as a failure.
   let headline: string;
   const settled = running === 0;
   if (state === "held" && !settled)
@@ -49,8 +54,12 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   else if (state === "held") headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
   else if (total === 0) headline = "Nothing to check here";
-  else if (alreadyFailing > 0) headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
-  else if (total === 1) headline = "Safe to apply: the 1 check passed";
+  else if (alreadyFailing > 0 || worthALook > 0) {
+    const bits = [`${passed} passed`];
+    if (alreadyFailing > 0) bits.push(`${alreadyFailing} already failing`);
+    if (worthALook > 0) bits.push(`${worthALook} worth a look`);
+    headline = `Safe to apply: nothing new fails (${bits.join(", ")})`;
+  } else if (total === 1) headline = "Safe to apply: the 1 check passed";
   else headline = `Safe to apply: all ${total} checks passed`;
 
   const notes: string[] = [];
@@ -58,6 +67,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   if (state === "checking") notes.push("Apply unlocks when every check is in.");
   if (state === "held" && !settled) notes.push(`${running} still checking`);
   if (alreadyFailing > 0) notes.push(`${alreadyFailing} already failing before this change, not caused by it`);
+  if (worthALook > 0) notes.push(`${worthALook} worth a look`);
   if (skipped > 0) notes.push(`${skipped} could not run`);
 
   return { state, total, passed, failed, alreadyFailing, running, skipped, settled, headline, detail: notes.join(" · ") };

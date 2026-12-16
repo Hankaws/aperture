@@ -62,13 +62,13 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
     messages,
   });
 
-  const modeLabel = choice === "ask" ? "Ask" : choice === "plan" ? "Plan" : "Edit";
+  const modeLabel = choice === "ask" ? "Ask" : choice === "plan" ? "Auto · Plan" : "Auto · Edit";
   const modeHint =
     choice === "ask"
-      ? "Questions about the code. Nothing is edited."
+      ? "Ask. It waits. Nothing is written. Full access is not on."
       : choice === "plan"
-        ? "Composer posts a plan and waits for Build it. Nothing is applied until you Apply."
-        : "Composer edits straight away. Nothing is applied until you Apply.";
+        ? "Auto. It posts a plan and waits for Build it. Nothing lands before Apply. Full access is not on."
+        : "Auto. It works in the project and asks before Apply. Full access is not on.";
 
   function openComposer() {
     useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });

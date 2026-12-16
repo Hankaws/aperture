@@ -188,10 +188,17 @@ export const botRules = createServerFn({ method: "POST" })
       `${base}/contents/.aperture/bot.json?ref=${encodeURIComponent(branch)}`,
       token,
     );
-    const { defaultPolicy, parseBotPolicy, policyLines } = await import("@/lib/bot/policy.ts");
+    const { actAs, defaultPolicy, parseBotPolicy, policyLines } = await import("@/lib/bot/policy.ts");
     if (file.status === 404) {
       const policy = defaultPolicy();
-      return { ok: true as const, source: policy.source, branch, error: null, lines: policyLines(policy) };
+      return {
+        ok: true as const,
+        source: policy.source,
+        branch,
+        error: null,
+        lines: policyLines(policy),
+        act: actAs(policy),
+      };
     }
     if (file.status !== 200) return { ok: false as const, error: `GitHub returned ${file.status}.` };
     const body = file.body as { content?: string };
@@ -206,6 +213,7 @@ export const botRules = createServerFn({ method: "POST" })
       branch,
       error: policy.error,
       lines: policyLines(policy),
+      act: actAs(policy),
     };
   });
 

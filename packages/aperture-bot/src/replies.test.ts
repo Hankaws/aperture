@@ -4,6 +4,7 @@ import type { Command } from "./event.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 import {
   answerReply,
+  commitMessage,
   decisionLine,
   doneReply,
   notDoneReply,
@@ -129,6 +130,14 @@ test("the pull request says who asked, what it fixes, the plan and the checks", 
     doneReply(prior, { url: "https://github.com/acme/shop/pull/8", what: "pull" }, { asked: 1, run: "r", tests: null }),
     /found nothing new that is red\. 1 already failing\./,
   );
+  const unchecked = result({ check: null, checks: 0 });
+  assert.match(pullBody(command, unchecked, "r", null), /did not run\. This is not checked/);
+  assert.match(
+    doneReply(unchecked, { url: "https://github.com/acme/shop/pull/8", what: "pull" }, { asked: 1, run: "r", tests: null }),
+    /did not run, so this is not checked/,
+  );
+  assert.match(commitMessage(command, unchecked), /Not checked\. Aperture Agent Check did not run/);
+  assert.doesNotMatch(commitMessage(command, unchecked), /Checked by Aperture Agent Check/);
 });
 
 test("a stopped run says it pushed nothing, and why", () => {

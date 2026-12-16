@@ -3,6 +3,7 @@ import { botRulePull, botRules } from "@/lib/github/bot";
 import { Button } from "@/components/ui/button";
 
 type Line = { effect: "deny" | "allow"; action: string; initiator: string; why: string };
+type Act = { id: string; name: string; line: string };
 type Pull = { busy?: "allow" | "keep"; error?: string; url?: string };
 
 const NAMED_ACTION = new Set(["reply", "open-pr", "push", "fix-red", "do-brief", "comment", "slack", "sandbox"]);
@@ -32,7 +33,7 @@ const WHO: Record<string, string> = {
  */
 export function BotRules({ repo }: { repo: string }) {
   const [state, setState] = useState<
-    | { ok: true; source: string; branch: string; error: string | null; lines: Line[] }
+    | { ok: true; source: string; branch: string; error: string | null; lines: Line[]; act: Act }
     | { ok: false; error: string }
     | null
   >(null);
@@ -107,8 +108,11 @@ export function BotRules({ repo }: { repo: string }) {
   return (
     <details className="border-b border-border px-4 py-2">
       <summary className="cursor-pointer text-sm text-muted">
-        What <span className="font-mono text-xs text-fg">{repo}</span> allows
+        <span className="text-fg">{state?.ok ? state.act.name : "Rules"}</span>
+        {" · "}
+        <span className="font-mono text-xs text-fg">{repo}</span>
       </summary>
+      {state?.ok && <p className="mt-2 text-sm text-pretty text-fg">{state.act.line}</p>}
       <p className="mt-2 text-xs text-pretty text-subtle">{note}</p>
       {exceptions.length > 0 && (
         <ul className="mt-2 space-y-2 pb-1">

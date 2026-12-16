@@ -21,19 +21,19 @@ const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: Lucide
   {
     id: "ask",
     label: "Ask",
-    hint: "Questions about the code. Nothing is edited.",
+    hint: "Ask. It waits. Nothing is written.",
     icon: MessageSquare,
   },
   {
     id: "plan",
     label: "Plan",
-    hint: "Composer posts a plan and waits for Build it.",
+    hint: "Auto. It posts a plan and waits for Build it. Nothing lands before Apply.",
     icon: ListTodo,
   },
   {
     id: "edit",
     label: "Edit",
-    hint: "Composer edits straight away. Nothing lands before Apply.",
+    hint: "Auto. It works in the project and asks before Apply.",
     icon: Sparkles,
   },
 ];

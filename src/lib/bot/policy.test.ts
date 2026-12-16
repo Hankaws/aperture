@@ -7,6 +7,7 @@ import { parseSkill } from "../workspace/skills.ts";
 import {
   BOT_POLICY_PATH,
   allowAction,
+  actAs,
   decide,
   defaultPolicy,
   initiatorOf,
@@ -34,6 +35,31 @@ function write(dir: string, path: string, text: string) {
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, text);
 }
+
+test("the built-in rules are Auto, and a push without asking is Full access", () => {
+  assert.equal(actAs(defaultPolicy()).id, "auto");
+  assert.match(actAs(defaultPolicy()).line, /asks before a push/);
+  const ask = parseBotPolicy(
+    JSON.stringify({
+      deny: [
+        { action: "open-pr", initiator: "schedule" },
+        { action: "open-pr", initiator: "always-allow" },
+        { action: "push", initiator: "*" },
+      ],
+      allow: [{ action: "open-pr", initiator: "person", why: "A person may open one." }],
+    }),
+  );
+  assert.equal(actAs(ask).id, "ask");
+  const full = parseBotPolicy(
+    JSON.stringify({
+      allow: [{ action: "push", initiator: "schedule", why: "A schedule may push." }],
+    }),
+  );
+  assert.equal(actAs(full).id, "full");
+  assert.match(actAs(full).line, /does not ask/);
+  assert.equal(actAs(parseBotPolicy("")).id, "ask");
+  assert.match(actAs(parseBotPolicy("")).line, /could not be trusted/);
+});
 
 test("deny is read before allow, and * matches every action or initiator", () => {
   const policy = parseBotPolicy(

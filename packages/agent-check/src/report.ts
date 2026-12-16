@@ -94,9 +94,24 @@ export function workflowCommands(annotations: Annotation[]): string[] {
 function headline(rows: CheckRow[], meta: Meta): string {
   const shown = shownRows(rows);
   const red = shown.filter((row) => row.status === "fail").length;
-  const look = shown.filter((row) => row.status === "warn").length;
+  let failing = 0;
+  let there = 0;
+  let look = 0;
+  for (const row of shown) {
+    if (row.status !== "warn") continue;
+    if (/^Already failing\b/i.test(row.detail)) failing += 1;
+    else if (/^Already there\b/i.test(row.detail)) there += 1;
+    else look += 1;
+  }
+  const extra = [
+    failing > 0 ? `${failing} already failing` : "",
+    there > 0 ? `${there} already there` : "",
+    look > 0 ? `${look} to look at` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const looking = extra ? `, ${extra}` : "";
   const files = `${meta.changed} changed file${meta.changed === 1 ? "" : "s"}${meta.deleted ? ` and ${meta.deleted} deleted` : ""}`;
-  const looking = look > 0 ? `, ${look} to look at` : "";
   return red > 0
     ? `${red} check${red === 1 ? "" : "s"} red on ${files}${looking}. Do not merge this as it is.`
     : `Nothing red on ${files}${looking}.`;

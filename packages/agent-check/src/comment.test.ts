@@ -30,6 +30,34 @@ const clear: CheckRow[] = [
   { id: "parse", label: "Parses", status: "pass", detail: "3 files parse." },
 ];
 
+test("an already-failing check is named in the headline, not lumped in with a look", () => {
+  const body = summaryMarkdown(
+    [
+      ...clear,
+      {
+        id: "tests",
+        label: "Tests",
+        status: "warn",
+        detail: "Already failing before this change: npm test failed on the base.",
+      },
+      {
+        id: "types",
+        label: "Types",
+        status: "warn",
+        detail: "Already there before this change: src/cart.ts unused.",
+      },
+      {
+        id: "maintainer",
+        label: "For maintainers",
+        status: "warn",
+        detail: "Possible duplicate of #8.",
+      },
+    ],
+    meta,
+  );
+  assert.match(body, /Nothing red on 3 changed files, 1 already failing, 1 already there, 1 to look at\./);
+});
+
 test("the badge says how it went and links the pull request on Aperture", () => {
   assert.equal(checkLink(pull), "https://aperturesais.grok.me/check?pr=acme/shop/42");
   assert.equal(

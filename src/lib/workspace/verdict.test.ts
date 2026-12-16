@@ -32,6 +32,20 @@ test("a warning that is only worth a look is not called already failing", () => 
   assert.equal(v.detail, "1 already failing before this change, not caused by it · 1 worth a look");
 });
 
+test("a warning that was already there is not called already failing", () => {
+  const v = checkVerdict([
+    { status: "pass" },
+    { status: "warn", detail: "Already there before this change: src/cart.ts unused." },
+    { status: "warn", detail: "Possible duplicate of #8." },
+  ]);
+  assert.equal(v.headline, "Safe to apply: nothing new fails (1 passed, 1 already there, 1 worth a look)");
+  assert.equal(v.alreadyFailing, 0);
+  assert.equal(
+    v.detail,
+    "1 already there before this change, not caused by it · 1 worth a look",
+  );
+});
+
 test("a red check holds the change back and says how many failed", () => {
   const v = checkVerdict(rows("pass", "fail", "pass", "pass", "warn"));
   assert.equal(v.state, "held");

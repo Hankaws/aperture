@@ -10,6 +10,7 @@ import {
   pullBody,
   refusedReply,
   reviewReply,
+  lookReply,
   skillsLine,
   titleFor,
   withDecision,
@@ -54,6 +55,16 @@ const result = (more: Partial<BotResult> = {}): BotResult => ({
   skillChecks: [],
   next: [],
   ...more,
+});
+
+test("a look someone asked for is not called the daily brief", () => {
+  const where = { branch: "main", sha: "abc1234def", needs: ["- ✓ main is green."], date: "December 16" };
+  const ctx = { asked: 1, run: "https://run", tests: null, usage: "no model call" };
+  assert.match(lookReply({ note: "Main is green.", next: [] }, where, ctx), /^\*\*Daily brief\*\* for December 16/);
+  assert.match(
+    lookReply({ note: "Main is green.", next: [] }, { ...where, askedFor: true }, ctx),
+    /^\*\*Looked the repository over\*\* on December 16/,
+  );
 });
 
 test("the title is the task's first line, or the issue's title when the task is the default", () => {

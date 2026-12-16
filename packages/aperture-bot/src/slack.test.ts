@@ -72,6 +72,19 @@ test("the brief, a red run and an unasked pull request read well in Slack", () =
       "3 ideas from the code: <https://github.com/acme/shop/issues/3#issuecomment-9|the brief>",
     ].join("\n"),
   );
+  assert.match(
+    briefMessage({
+      repo: "acme/shop",
+      repoUrl: "https://github.com/acme/shop",
+      branch: "main",
+      sha: "abc1234def",
+      needs: [],
+      ideas: 0,
+      url: "https://github.com/acme/shop/issues/3#issuecomment-9",
+      asked: true,
+    }),
+    /^\*Looked the repository over\*/,
+  );
   const red = redMessage({
     repo: "acme/shop",
     repoUrl: "https://github.com/acme/shop",

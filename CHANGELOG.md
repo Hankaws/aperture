@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Look it over needs no pull request.** With no number, the Bot page opens an issue and posts `/aperture look` on it. Check and review still need a number. A short command on a new issue is the comment, so the bot does not treat "look" as the work.
 - **A look you asked for is not a daily brief.** The week's note says "1 look you asked for" apart from the standing brief. The usage count of daily briefs does the same.
 - **A look someone asked for is not called the daily brief.** `/aperture look` says it looked the repository over. The standing job still says daily brief, on GitHub and in Slack.
 - **A look-over says what it found.** The Bot page shows the bot's sentence, not only how many suggestions it made. "Main is green" stays on the status line.

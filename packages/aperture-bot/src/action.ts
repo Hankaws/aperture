@@ -342,9 +342,13 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     parsed = {
       command: pick
         ? { ...base, task: pick, ticked: { commentId: prev.id, body: prev.body, postedBy: null } }
-        : { ...base, task: f.text.trim(), ask: true },
+        : kind.kind === "look"
+          ? { ...base, task: "Look this repository over", look: true }
+          : { ...base, task: f.text.trim(), ask: true },
     };
-    log(`Aperture Bot: following #${f.number}: ${pick ? `doing ${pick}` : "answering"}`);
+    log(
+      `Aperture Bot: following #${f.number}: ${pick ? `doing ${pick}` : kind.kind === "look" ? "looking it over" : "answering"}`,
+    );
   }
 
   let command: Command;

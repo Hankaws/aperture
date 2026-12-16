@@ -5,11 +5,16 @@
  * starts that suggestion of the reply (checked as a tick is, against the
  * reply's signature); thanks are let be; anything else is answered on the
  * thread, changing nothing, and the answer's own suggestions can be done the
- * same way. Pure, for tests.
+ * same way. "look this over" runs a look-over. Pure, for tests.
  */
 import type { BotSummary } from "../../../src/lib/bot/summary.ts";
+import { isLook } from "./event.ts";
 
-export type FollowKind = { kind: "thanks" } | { kind: "do"; index: number } | { kind: "ask" };
+export type FollowKind =
+  | { kind: "thanks" }
+  | { kind: "do"; index: number }
+  | { kind: "look" }
+  | { kind: "ask" };
 
 const THANKS =
   /^(thanks|thank you|thx|ty|great|nice|perfect|cool|awesome|ok,? thanks|lgtm|👍|🎉|🙏|❤️)[\s!.]*$/iu;
@@ -45,6 +50,7 @@ export function followKind(text: string): FollowKind {
     const word = (nth[1] ?? nth[2] ?? nth[3])!.toLowerCase().replace(/^#/, "");
     return { kind: "do", index: ORDINALS[word] ?? Number(word) - 1 };
   }
+  if (isLook(line)) return { kind: "look" };
   return { kind: "ask" };
 }
 

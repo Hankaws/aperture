@@ -325,12 +325,24 @@ test("a look-over reads as one, with how many suggestions it made", () => {
     items.map((a) => [a.kind, headline(a), a.detail]),
     [
       ["asked", "A standing job asked", null],
-      ["looked", "Looked things over", "Main is green. · 2 suggestions"],
+      ["looked", "Posted the daily brief", "Main is green. · 2 suggestions"],
     ],
   );
   assert.equal(activityFrom("acme/shop", [look(9)])[1]?.detail, "Main is green. · Nothing to do right now");
   const status = statusOf(feedOf([items]), "acme/shop", NOW);
-  assert.deepEqual([status?.line, status?.mood], ["Looked things over: Main is green.", "done"]);
+  assert.deepEqual([status?.line, status?.mood], ["Posted the daily brief: Main is green.", "done"]);
+  const asked = activityFrom("acme/shop", [
+    make({
+      id: 10,
+      via: "comment",
+      author: "ada",
+      number: 30,
+      state: "clear",
+      updatedAt: at(2),
+      summary: { v: 1, state: "clear", kind: "look", asked: 1, run: RUN, note: "Main is green." },
+    }),
+  ]);
+  assert.equal(headline(asked[1]!), "Looked the repository over");
 });
 
 test("a refusal names the rule, and a fork decline stays a fork decline", () => {

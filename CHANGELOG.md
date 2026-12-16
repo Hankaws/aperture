@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The Bot page tells a daily brief from a look you asked for.** A standing job says "Posted the daily brief". A look you asked for says "Looked the repository over". The board uses the same words.
+- **A look you asked for is not a daily brief.** The week's note says "1 look you asked for" apart from the standing brief. The usage count of daily briefs does the same.
 - **A look someone asked for is not called the daily brief.** `/aperture look` says it looked the repository over. The standing job still says daily brief, on GitHub and in Slack.
 - **A look-over says what it found.** The Bot page shows the bot's sentence, not only how many suggestions it made. "Main is green" stays on the status line.
 - **"/aperture look" looks the repository over.** So do "look this over", "please look", and "look-over". "Look at the login and fix it" stays a task. The report is posted on the thread, the same as the daily brief. The Bot page can ask for that look on a pull request.

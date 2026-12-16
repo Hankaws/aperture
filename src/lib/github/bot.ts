@@ -54,7 +54,6 @@ import {
   threadText,
 } from "@/lib/bot/github-text";
 import {
-  DEFAULT_TRIGGER,
   endedRun,
   runId,
   tasksFrom,
@@ -77,6 +76,7 @@ import {
 } from "@/lib/bot/tasks";
 import { checksFromGithub } from "./ci";
 import { parseGithubUrl } from "./parse";
+import { botAskComment, isShortAsk } from "./ask-comment";
 
 /** The server-only half, loaded when a handler runs. */
 const github = () => import("./bot-github.server");
@@ -1033,7 +1033,7 @@ export const askBot = createServerFn({ method: "POST" })
           const title = oneLine(data.title || task.split("\n")[0]!, 200);
           const created = await githubJson(`${base}/issues`, token, {
             method: "POST",
-            body: JSON.stringify({ title, body: task }),
+            body: JSON.stringify({ title, body: isShortAsk(task) && data.title ? data.title : task }),
           });
           if (created.status === 410)
             return { ok: false, error: "Issues are turned off in this repo." };
@@ -1042,7 +1042,8 @@ export const askBot = createServerFn({ method: "POST" })
           number = Number((created.body as { number?: number }).number);
         }
         // On a new issue the issue says it all: `/aperture` alone asks for what it says.
-        const body = data.number ? `${DEFAULT_TRIGGER} ${task}`.trim() : DEFAULT_TRIGGER;
+        // A short command has to be the comment, or the bot does what the title asks.
+        const body = botAskComment(task, Boolean(data.number));
         const posted = await githubJson(`${base}/issues/${number}/comments`, token, {
           method: "POST",
           body: JSON.stringify({ body }),

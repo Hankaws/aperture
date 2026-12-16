@@ -100,7 +100,7 @@ test("each note's fix is a box to tick, and a later push does not repeat a comme
     text: "Off by one.",
     confidence: 0.86,
   };
-  assert.match(commentBody(placed), /^\*\*Likely bug\*\* · 86% sure\n\nOff by one\.\n/);
+  assert.match(commentBody(placed), /^\*\*Likely bug\*\* · 86% sure\n\nOff by one\.\n\n\*\*Fix:\*\* Fix src\/cart\.ts:2: Off by one\./);
   assert.equal(alreadySaid(placed, [{ path: "src/cart.ts", body: commentBody(placed) }]), true);
   assert.equal(alreadySaid(placed, [{ path: "src/other.ts", body: commentBody(placed) }]), false);
   assert.equal(

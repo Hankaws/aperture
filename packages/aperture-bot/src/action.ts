@@ -317,9 +317,15 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       return ignore(`the bot's reply answered @${asker}, so it follows only them.`);
     const kind = followKind(f.text);
     if (kind.kind === "thanks") return ignore("the comment needs no answer.");
-    const pick = kind.kind === "do" ? summary.next?.[kind.index] : undefined;
+    const list = summary.next ?? [];
+    const pickAt = kind.kind === "do" ? (kind.index < 0 ? list.length - 1 : kind.index) : -1;
+    const pick = kind.kind === "do" && pickAt >= 0 ? list[pickAt] : undefined;
     if (kind.kind === "do" && !pick)
-      return ignore(`the bot's reply has no suggestion ${kind.index + 1} to do.`);
+      return ignore(
+        kind.index < 0
+          ? "the bot's reply has no suggestion to do."
+          : `the bot's reply has no suggestion ${kind.index + 1} to do.`,
+      );
     const base = {
       number: f.number,
       isPull: f.isPull,

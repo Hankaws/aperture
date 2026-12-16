@@ -1501,6 +1501,8 @@ test('following its thread, "yes" does the reply\'s first suggestion, as a tick 
   // "do the second one" picks that one.
   const second = await act(following("do the second one"));
   assert.match(second.lines.join("\n"), /following #7: doing Add a test for 100 cents/);
+  const last = await act(following("do the last one"));
+  assert.match(last.lines.join("\n"), /following #7: doing Add a test for 100 cents/);
 });
 
 test("following its thread, anything else is answered and changes nothing", async () => {

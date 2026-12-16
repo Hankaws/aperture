@@ -26,9 +26,10 @@ const ORDINALS: Record<string, number> = {
   "4th": 3,
   fifth: 4,
   "5th": 4,
+  last: -1,
 };
 const NTH =
-  /^(?:(?:let's|lets|can you|could you)\s+)?(?:yes,?\s*)?(?:please\s+)?(?:do|go with|start|pick)\s+(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|#?[1-5])(?:\s+one)?(?:,?\s*please)?[\s!.]*$/i;
+  /^(?:(?:let's|lets|can you|could you)\s+)?(?:yes,?\s*)?(?:please\s+)?(?:do|go with|start|pick)\s+(?:the\s+)?(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th|#?[1-5])(?:\s+one)?(?:,?\s*please)?[\s!.]*$/i;
 
 /** What a follow-up comment asks: to do one of the reply's suggestions, nothing, or an answer. */
 export function followKind(text: string): FollowKind {

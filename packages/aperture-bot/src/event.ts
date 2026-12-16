@@ -22,6 +22,7 @@
  * that GitHub username every time the bot is asked for something.
  */
 import { isQuestion } from "./question.ts";
+import { routineOf } from "./routine.ts";
 import { tickedTask } from "./suggestions.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 
@@ -56,6 +57,8 @@ export type Command = {
   review?: boolean;
   /** Look the repository over and report how it stands, changing nothing (`jobs.ts`). */
   look?: boolean;
+  /** A routine in the person's words: the morning look-over, or a watch for a green pull request. */
+  routine?: { kind: "morning" } | { kind: "green"; number: number };
   /**
    * An idea from the daily brief, done at once without a tick
    * (`always-allow: brief`): its pull request leaves the brief's issue open.
@@ -230,7 +233,8 @@ export function parseEvent(
   const check = isCheck(task);
   const review = !check && isReview(task);
   const look = !check && !review && isLook(task);
-  const asked = !check && !review && !look && isQuestion(task);
+  const routine = !check && !review && !look ? routineOf(task) : null;
+  const asked = !check && !review && !look && !routine && isQuestion(task);
   return {
     command: {
       number: issue.number,
@@ -243,13 +247,18 @@ export function parseEvent(
           ? "Review this pull request"
           : look
             ? "Look this repository over"
-            : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
+            : routine?.kind === "morning"
+              ? "Look this repository over every morning"
+              : routine?.kind === "green"
+                ? `Tell me when #${routine.number} is green`
+                : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
       commentId: event.comment.id,
       author: user.login,
       via: "comment",
       ...(check ? { check: true } : {}),
       ...(review ? { review: true } : {}),
       ...(look ? { look: true } : {}),
+      ...(routine ? { routine } : {}),
       ...(asked ? { ask: true } : {}),
       owner: repo.owner.login,
       repo: repo.name,

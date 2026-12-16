@@ -32,6 +32,7 @@ import { threadContext } from "./context.ts";
 import { LESSON_DAYS, LESSON_PULLS, lessonsContext, lessonsFrom, loadProjectLessons, projectLessonsContext } from "./lessons.ts";
 import { DEFAULT_LABEL, DEFAULT_TRIGGER, parseEvent, type Command, type Parsed } from "./event.ts";
 import { askerOf, followKind, mentionsSomeone } from "./follow.ts";
+import { openWatch, routineOf, watchMarker } from "./routine.ts";
 import { canWrite, GitHub, GitHubError, type Fetch, type Pull } from "./github.ts";
 import {
   briefQuestion,
@@ -342,9 +343,13 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     parsed = {
       command: pick
         ? { ...base, task: pick, ticked: { commentId: prev.id, body: prev.body, postedBy: null } }
-        : { ...base, task: f.text.trim(), ask: true },
+        : kind.kind === "routine"
+          ? { ...base, task: f.text.trim(), routine: routineOf(f.text)! }
+          : { ...base, task: f.text.trim(), ask: true },
     };
-    log(`Aperture Bot: following #${f.number}: ${pick ? `doing ${pick}` : "answering"}`);
+    log(
+      `Aperture Bot: following #${f.number}: ${pick ? `doing ${pick}` : kind.kind === "routine" ? "a routine" : "answering"}`,
+    );
   }
 
   let command: Command;
@@ -607,6 +612,13 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
           : `### Aperture Agent Check\n\n${result.text.replace(/^Aperture Agent Check: /, "")}\n`,
       );
     await reply(checkReply(result, { ...asked, tests: sandbox?.where ?? null }));
+    if (result.verdict === "clear") {
+      const watching = openWatch(await gh.comments(command.number), command.number);
+      if (watching !== null)
+        await gh
+          .editComment(watching, `It's green.\n\n${watchMarker(command.number, true)}`)
+          .catch(() => undefined);
+    }
     setOutput(env, { outcome: result.verdict, verdict: result.verdict });
     return result.exitCode;
   };
@@ -969,6 +981,36 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       return code;
     }
     if (command.review) return await reviewPull();
+    if (command.routine?.kind === "morning") {
+      const scheduled = (input(env, "scheduled") ?? "").trim().toLowerCase();
+      const on = scheduled === "look-over";
+      await gh.comment(
+        command.number,
+        on
+          ? "That is the morning look-over, not a change. The standing job already looks this repository over on its schedule."
+          : "That is the morning look-over, not a change. Turn it on from a bot's Setup: the nightly schedule is that look-over. I will not change the code for this.",
+      );
+      setOutput(env, { outcome: "clear" });
+      return 0;
+    }
+    if (command.routine?.kind === "green") {
+      const n = command.routine.number;
+      const existing = openWatch(await gh.comments(n), n);
+      if (existing === null)
+        await gh.comment(
+          n,
+          `I'll post here once, when this pull request is green.\n\n${watchMarker(n)}`,
+        );
+      if (command.number !== n || existing !== null)
+        await gh.comment(
+          command.number,
+          existing !== null
+            ? `I was already going to say when #${n} is green.`
+            : `I'll post on #${n} once, when it is green. Nothing else changes.`,
+        );
+      setOutput(env, { outcome: "clear" });
+      return 0;
+    }
     if (command.look) {
       const code = await lookOver();
       if (command.via !== "schedule" || !alwaysAllowed(input(env, "always-allow")).has("brief"))

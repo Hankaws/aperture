@@ -71,7 +71,8 @@ export function titleFor(command: Command): string {
 }
 
 function checkVerdictLine(result: BotResult): string {
-  if (result.check?.verdict !== "clear") return "**Aperture Agent Check**: red.";
+  if (!result.check) return "**Aperture Agent Check**: did not run. This is not checked.";
+  if (result.check.verdict !== "clear") return "**Aperture Agent Check**: red.";
   const prior = priorAside(shownRows(result.check.rows));
   return prior
     ? `**Aperture Agent Check**: nothing new is red. ${prior}.`
@@ -79,7 +80,8 @@ function checkVerdictLine(result: BotResult): string {
 }
 
 function foundClear(result: BotResult): string {
-  const prior = result.check ? priorAside(shownRows(result.check.rows)) : null;
+  if (!result.check) return "Aperture Agent Check did not run, so this is not checked.";
+  const prior = priorAside(shownRows(result.check.rows));
   return prior
     ? `Aperture Agent Check found nothing new that is red. ${prior}.`
     : "Aperture Agent Check found nothing red.";
@@ -203,7 +205,9 @@ const join = (...blocks: string[][]) =>
 export function commitMessage(command: Command, result: BotResult): string {
   return join(
     [titleFor(command)],
-    [`${askedBy(command)}. Checked by Aperture Agent Check.`],
+    [
+      `${askedBy(command)}. ${result.check ? "Checked by Aperture Agent Check." : "Not checked. Aperture Agent Check did not run."}`,
+    ],
     result.plan.length > 0 ? result.plan.map((s) => `- ${s.content}`) : [],
   );
 }

@@ -243,6 +243,48 @@ export function allowAction(policy: BotPolicy, action: BotAction, initiator: Ini
   return { ...policy, deny, allow, error: null, source: "file" };
 }
 
+export type ActAs = "ask" | "auto" | "full";
+
+/**
+ * Which of the three ways the current rules already are. This does not add a
+ * permission. Ask waits for a person. Auto may open a pull request and asks
+ * before a push. Full access lets a schedule, or work the bot starts itself, push.
+ */
+export function actAs(policy: BotPolicy): { id: ActAs; name: string; line: string } {
+  const opens =
+    decide(policy, "open-pr", "schedule").ok || decide(policy, "open-pr", "always-allow").ok;
+  const pushes = decide(policy, "push", "schedule").ok || decide(policy, "push", "always-allow").ok;
+  const personWrites =
+    decide(policy, "open-pr", "person").ok ||
+    decide(policy, "open-pr", "tick").ok ||
+    decide(policy, "push", "person").ok;
+  if (pushes)
+    return {
+      id: "full",
+      name: "Full access",
+      line: "Full access. It does not ask. A schedule, or work it starts itself, may push.",
+    };
+  if (opens)
+    return {
+      id: "auto",
+      name: "Auto",
+      line: "Auto. It works in the repository and asks before a push.",
+    };
+  if (personWrites)
+    return {
+      id: "ask",
+      name: "Ask",
+      line: "Ask. It waits. A person asks, or ticks a suggestion, before it writes.",
+    };
+  return {
+    id: "ask",
+    name: "Ask",
+    line: policy.error
+      ? "Ask. The policy file could not be trusted, so it waits. Writes are refused."
+      : "Ask. It waits. No rule lets it write.",
+  };
+}
+
 /** The rules as a file, so a pull request can put the built-in ones on the default branch. */
 export function policyFile(policy: BotPolicy): string {
   const list = (rows: PolicyRule[]) =>

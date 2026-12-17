@@ -133,8 +133,39 @@ test("Aperture: a version skipped between published ones fails; merged and not y
     waiting.map((f) => f.level),
     ["ok", "warn"],
   );
-  assert.match(waiting[1]!.text, /0\.29\.0 is merged but not published yet/);
+  assert.equal(
+    waiting[1]!.text,
+    "Aperture 0.29.0 is merged but not published yet: npm run -s release:publish -- 0.29.0",
+  );
   assert.equal(report(waiting).failed, false);
+});
+
+test("Aperture: two merged releases waiting are named, to publish oldest first", () => {
+  const findings = judgeApp({
+    version: "0.52.0",
+    changelog: ["0.52.0", "0.51.0", "0.50.9"],
+    published: ["v0.50.9"],
+    versionAtTag: { "v0.50.9": "0.50.9" },
+  });
+  assert.deepEqual(
+    findings.map((f) => f.level),
+    ["ok", "warn"],
+  );
+  assert.equal(
+    findings[1]!.text,
+    "Aperture 0.51.0 and 0.52.0 are merged but not published yet. Publish them oldest first, or 0.51.0 counts as never published once a newer one is out: npm run -s release:publish -- 0.51.0, then npm run -s release:publish -- 0.52.0",
+  );
+  assert.equal(report(findings).failed, false);
+
+  // Published out of order: the older one is then the slip, and fails.
+  const late = judgeApp({
+    version: "0.52.0",
+    changelog: ["0.52.0", "0.51.0", "0.50.9"],
+    published: ["v0.52.0", "v0.50.9"],
+    versionAtTag: {},
+  });
+  assert.equal(report(late).failed, true);
+  assert.match(late[0]!.text, /0\.51\.0 was never published, though 0\.52\.0 was/);
 });
 
 test("Aperture: a tag on a commit whose package.json says another version fails", () => {

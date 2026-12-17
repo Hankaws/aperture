@@ -7,6 +7,16 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **See what a check finds before you paste a link.** /check now has "What a result looks like": a recorded check of a made-up pull request, with a red row, one to look at and the map of changed files, shown at once and without reaching GitHub. The live examples are still there. The accessibility audit opens it too ([#498](https://github.com/Hankaws/aperture/pull/498)).
+- **Find in file and Go to file on a phone.** The Code actions button by the code now also opens Find in file and the command palette (go to a file, a symbol or a command), which needed a keyboard before ([#498](https://github.com/Hankaws/aperture/pull/498)).
+- **The release check names every release waiting to go out.** `npm run release:verify` now warns about each merged release that is not published yet, not only the newest, and says to publish them oldest first, as 0.51.0 and 0.52.0 had to be ([#498](https://github.com/Hankaws/aperture/pull/498)).
+
+### Fixed
+
+- **The editor's Find panel is easier to read and tap.** Its buttons used 9px text and its boxes were under 24px tall. Both are now 12px text and 28px tall. The accessibility audit now opens Find in file at every size ([#498](https://github.com/Hankaws/aperture/pull/498)).
+
 ## 0.52.0 - 2026-12-17
 
 ### Added

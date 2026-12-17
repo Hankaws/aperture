@@ -28,6 +28,13 @@ export const PAGES = [
     path: "/check?pr=example/harbor-api/pull/12",
     ready: "text=Fix pagination",
   },
+  // The example result /check offers before anything is checked, opened.
+  {
+    name: "check-example",
+    path: "/check",
+    open: "[data-check-sample-toggle] > summary",
+    ready: "[data-check-sample]",
+  },
   { name: "chat", path: "/chat", signedIn: true },
   { name: "settings", path: "/settings?tab=appearance", signedIn: true },
   { name: "settings-models", path: "/settings?tab=models", signedIn: true },
@@ -118,6 +125,14 @@ export const OVERLAYS = [
   },
   {
     page: "editor",
+    name: "find in file",
+    pane: CODE_TAB,
+    at: { line: "const tasks" },
+    keys: "Control+f",
+    shows: ".cm-search",
+  },
+  {
+    page: "editor",
     name: "rename",
     pane: CODE_TAB,
     at: { line: "const tasks", column: 7 },
@@ -143,6 +158,28 @@ export const OVERLAYS = [
     pane: CODE_TAB,
     open: "[data-code-actions]",
     shows: "[data-code-actions-menu]",
+    sizes: ["phone"],
+  },
+  {
+    page: "editor",
+    name: "find from Code actions",
+    pane: CODE_TAB,
+    open: [
+      "[data-code-actions]",
+      '[data-code-actions-menu] [role=menuitem]:has-text("Find in file")',
+    ],
+    shows: ".cm-search",
+    sizes: ["phone"],
+  },
+  {
+    page: "editor",
+    name: "command palette from Code actions",
+    pane: CODE_TAB,
+    open: [
+      "[data-code-actions]",
+      '[data-code-actions-menu] [role=menuitem]:has-text("Go to file")',
+    ],
+    shows: '[aria-label="Go to file, symbol or command"]',
     sizes: ["phone"],
   },
   {

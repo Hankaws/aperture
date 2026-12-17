@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { Bug, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CodeActions } from "./code-actions";
 import { submitAgent } from "@/lib/agent/run";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAccount } from "@/lib/billing/use-account";
@@ -79,6 +80,8 @@ export function SelectionActions() {
           <Wand2 className="size-3.5" />
           Fix this
         </Button>
+        {/* No F2 on a touch screen: rename, refactor and go to, for what was just selected. */}
+        <CodeActions chip className="hidden max-md:inline-flex pointer-coarse:inline-flex" />
       </div>
     </div>
   );

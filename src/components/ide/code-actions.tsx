@@ -10,7 +10,7 @@ import {
   Wand2,
   Wrench,
 } from "lucide-react";
-import { runCodeAction, type CodeAction } from "@/lib/editor/ts-intel";
+import { currentEditor, runCodeAction, type CodeAction } from "@/lib/editor/ts-intel";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 
@@ -49,11 +49,15 @@ function run(action: Action, editor: EditorView | null) {
  * key would: tap a name in the code first.
  */
 export function CodeActions({
-  view,
+  view = currentEditor,
   className,
+  chip = false,
 }: {
-  view: () => EditorView | null;
+  /** The editor to act in; the one open now when not given. */
+  view?: () => EditorView | null;
   className?: string;
+  /** A labelled chip, for the selection bar, in place of the round button in the corner. */
+  chip?: boolean;
 }) {
   // Picked: the menu closes first, then the action runs, so its own box can take the focus.
   const picked = useRef<Action | null>(null);
@@ -70,22 +74,38 @@ export function CodeActions({
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
-        <button
-          type="button"
-          data-code-actions
-          aria-label="Code actions"
-          title="Code actions: find, go to a file, rename, refactor"
-          className={cn(
-            "size-11 place-items-center rounded-full border border-border bg-surface text-muted shadow-[var(--shadow-float)] transition-colors hover:text-fg data-[state=open]:text-fg",
-            className,
-          )}
-        >
-          <Wand2 className="size-5" strokeWidth={1.6} aria-hidden />
-        </button>
+        {chip ? (
+          <button
+            type="button"
+            data-code-actions-chip
+            // Keep the selection: a tap here must not move the editor's cursor first.
+            onMouseDown={(event) => event.preventDefault()}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-sm text-fg shadow-[var(--shadow-float)] data-[state=open]:bg-elevated",
+              className,
+            )}
+          >
+            <Wand2 className="size-4 text-subtle" strokeWidth={1.6} aria-hidden />
+            Code actions
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-code-actions
+            aria-label="Code actions"
+            title="Code actions: find, go to a file, rename, refactor"
+            className={cn(
+              "size-11 place-items-center rounded-full border border-border bg-surface text-muted shadow-[var(--shadow-float)] transition-colors hover:text-fg data-[state=open]:text-fg",
+              className,
+            )}
+          >
+            <Wand2 className="size-5" strokeWidth={1.6} aria-hidden />
+          </button>
+        )}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
-          align="end"
+          align={chip ? "center" : "end"}
           side="top"
           sideOffset={8}
           collisionPadding={8}

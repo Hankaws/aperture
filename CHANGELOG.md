@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Code actions next to what you selected, on a phone.** With code selected on a touch screen, the bar under it (Explain, Fix this) now has Code actions too: rename, refactor, go to definition and the rest, for what you just picked out. The phone's own press-and-hold, its selection handles and its copy and paste are left as they are. The round Code actions button in the corner steps aside while the bar is showing ([#502](https://github.com/Hankaws/aperture/pull/502)).
+
 ## 0.53.1 - 2026-12-17
 
 ### Added

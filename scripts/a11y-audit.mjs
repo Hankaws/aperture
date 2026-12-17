@@ -214,8 +214,8 @@ async function auditOverlay(page, overlay) {
       const line = page.locator(".cm-line", { hasText: overlay.at.line }).first();
       if (!(await line.count())) return;
       await line.click();
-      await page.keyboard.press("Home");
-      for (let i = 0; i < overlay.at.column; i++) await page.keyboard.press("ArrowRight");
+      await page.keyboard.press(overlay.at.end ? "End" : "Home");
+      for (let i = 0; i < (overlay.at.column ?? 0); i++) await page.keyboard.press("ArrowRight");
     }
     if (overlay.keys) await page.keyboard.press(overlay.keys);
     else {

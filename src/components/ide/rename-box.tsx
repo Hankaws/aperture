@@ -50,7 +50,8 @@ export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => voi
     <div
       role="dialog"
       aria-label={`Rename ${ask.name}`}
-      className="fixed z-50 w-80 rounded-lg border border-border bg-surface p-2 shadow-[var(--shadow-float)]"
+      // Above the editor's own tooltips (z-index 500), as the refactor menu is.
+      className="fixed z-[510] w-80 rounded-lg border border-border bg-surface p-2 shadow-[var(--shadow-float)]"
       style={style}
     >
       <form

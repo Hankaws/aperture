@@ -11,7 +11,9 @@ const OUTCOMES: readonly ConnectOutcome[] = ["connected", "denied", "failed", "u
 
 /** Check anyone's public pull request from its link; the address (`?pr=owner/repo/12`) is the result's link to share. */
 export const Route = createFileRoute("/check")({
-  validateSearch: (search: Record<string, unknown>): { pr?: string; github?: ConnectOutcome } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { pr?: string; github?: ConnectOutcome; example?: true } => ({
     ...(typeof search.pr === "string" && search.pr.trim()
       ? { pr: search.pr.trim().slice(0, 300) }
       : {}),
@@ -19,13 +21,17 @@ export const Route = createFileRoute("/check")({
     ...(OUTCOMES.includes(search.github as ConnectOutcome)
       ? { github: search.github as ConnectOutcome }
       : {}),
+    // From the home page's glance at a result: "What a result looks like", opened.
+    ...(search.example === 1 || search.example === "1" || search.example === true
+      ? { example: true as const }
+      : {}),
   }),
   head: () => pageHead("check"),
   component: CheckPage,
 });
 
 function CheckPage() {
-  const { pr, github } = Route.useSearch();
+  const { pr, github, example } = Route.useSearch();
   const navigate = useNavigate();
   // Said once; the address goes back to the result's own link, the one to share.
   const [outcome] = useState(() => outcomeMessage(github));
@@ -86,7 +92,7 @@ function CheckPage() {
           </p>
         )}
         <div className="mt-8">
-          <PullCheck pr={pr} />
+          <PullCheck pr={pr} example={example} />
         </div>
       </main>
     </PageFrame>

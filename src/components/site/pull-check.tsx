@@ -65,7 +65,7 @@ type Ok = Extract<PublicCheckResult, { ok: true }>;
 const SAMPLE: Ok = sampleCheckResult(new Date("2026-12-17T09:00:00Z"));
 
 /** The check page: paste a public pull request's link, read Aperture's checks on it, share the result. */
-export function PullCheck({ pr }: { pr?: string }) {
+export function PullCheck({ pr, example = false }: { pr?: string; example?: boolean }) {
   const navigate = useNavigate();
   const fromPath = pr ? pullLinkFromPath(pr) : null;
   const [text, setText] = useState(fromPath ? pullUrl(fromPath) : "");
@@ -200,7 +200,17 @@ export function PullCheck({ pr }: { pr?: string }) {
         />
       )}
       {!pr && (
-        <details className="group mt-6" data-check-sample-toggle>
+        <details
+          className="group mt-6"
+          data-check-sample-toggle
+          // Opened by ?example=1 (the home page's glance at a result); closed after that if they like.
+          ref={(el) => {
+            if (el && example && !el.dataset.opened) {
+              el.dataset.opened = "1";
+              el.open = true;
+            }
+          }}
+        >
           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
             What a result looks like

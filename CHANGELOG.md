@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.50.9 - 2026-12-17
+
 ### Added
 
 - **Visitors can try a team bot too.** Signed out, the Bots page's "What you will see" now has Iris, the sample team bot, in place of the still picture: ask her one of the four suggested questions and she answers from recorded answers, without an account and without anything reaching the server. The accessibility audit now looks at the Bots page as a visitor as well ([#490](https://github.com/Hankaws/aperture/pull/490)).

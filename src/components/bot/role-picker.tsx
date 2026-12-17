@@ -9,11 +9,20 @@ export function RolePicker({
   onPick,
   disabled,
   current,
+  label = "Start from a role",
+  after = "Each sets how the bot works; change it as you like after.",
+  closeOnPick = false,
 }: {
   onPick: (role: BotRole) => void;
   disabled?: boolean;
   /** The focus as it is now: the role it came from is marked. */
   current?: string;
+  /** What the folded line says. */
+  label?: string;
+  /** The sentence after the credit: what picking one does. */
+  after?: string;
+  /** Fold it again once a role is picked, so what the role changed is in view. */
+  closeOnPick?: boolean;
 }) {
   return (
     <details className="group mt-2 rounded-xl border border-border">
@@ -22,7 +31,7 @@ export function RolePicker({
           className="size-4 shrink-0 -rotate-90 transition-transform group-open:rotate-0"
           aria-hidden
         />
-        Start from a role
+        {label}
         <span className="text-xs text-subtle">({BOT_ROLES.length})</span>
       </summary>
       <ul className="grid gap-1 border-t border-border p-1.5 sm:grid-cols-2">
@@ -34,7 +43,10 @@ export function RolePicker({
                 type="button"
                 disabled={disabled}
                 aria-pressed={on}
-                onClick={() => onPick(role)}
+                onClick={(event) => {
+                  onPick(role);
+                  if (closeOnPick) event.currentTarget.closest("details")?.removeAttribute("open");
+                }}
                 title={role.personality}
                 className="flex h-full w-full flex-col items-start rounded-lg px-2.5 py-2 text-left hover:bg-surface disabled:opacity-60 aria-pressed:bg-accent/10"
               >
@@ -55,7 +67,7 @@ export function RolePicker({
         >
           {ROLES_SOURCE.name}
         </a>{" "}
-        ({ROLES_SOURCE.license}). Each sets how the bot works; change it as you like after.
+        ({ROLES_SOURCE.license}). {after}
       </p>
     </details>
   );

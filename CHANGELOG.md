@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Rename, refactor and go to definition on a phone.** The editor's TypeScript actions needed a keyboard (F2, Ctrl/⌘+Shift+R, F12, Shift+F12). On a phone, and on any touch screen, a Code actions button now sits by the code: tap a name, then pick Rename symbol, Refactor, Go to definition or Find references. The refactor menu and rename box now fit on small and short screens, stay above a phone's keyboard, and have larger rows to tap. The accessibility audit now checks both at every size, and the new menu on a phone ([#496](https://github.com/Hankaws/aperture/pull/496)).
+
 ### Fixed
 
 - **Agent setup steps can be scrolled from the keyboard.** The setup blocks for agents (under Settings → Agents and on the Bots page's Agents tab) scroll sideways on a phone, but the keyboard could not reach them to scroll. Each is now a named region you can tab to. The accessibility audit now also opens a check's result, every Settings tab, sign-in, the editor tour, privacy, terms and the Bots page's other two tabs: 204 page views in all, up from 138. On a test site, a check's result comes from a recorded sample, so the audit needs no GitHub ([#495](https://github.com/Hankaws/aperture/pull/495)).

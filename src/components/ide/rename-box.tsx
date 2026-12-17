@@ -4,6 +4,7 @@ import type { RenameAsk } from "@/lib/editor/ts-intel";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
 import { applyRename, renameProblem } from "@/lib/workspace/ts-service";
+import { useViewportHeight } from "./use-viewport-height";
 
 /**
  * F2's box: the new name for a TypeScript name, put in every place it is
@@ -15,6 +16,7 @@ export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => voi
   const [next, setNext] = useState(ask.name);
   const [error, setError] = useState<string | null>(null);
   const paths = [...new Set(ask.locations.map((l) => l.path))];
+  const viewport = useViewportHeight();
 
   function commit() {
     const problem = renameProblem(ask.name, next.trim());
@@ -39,19 +41,22 @@ export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => voi
     onClose();
   }
 
+  // Under the name, kept inside what is on screen: on a phone, above its keyboard.
+  const width = Math.min(320, window.innerWidth - 16);
   const style = ask.at
     ? {
-        left: Math.max(8, Math.min(ask.at.left, window.innerWidth - 328)),
-        top: Math.min(ask.at.bottom + 4, window.innerHeight - 120),
+        width,
+        left: Math.max(8, Math.min(ask.at.left, window.innerWidth - width - 8)),
+        top: Math.max(8, Math.min(ask.at.bottom + 4, viewport - 120)),
       }
-    : { left: "50%", top: "30%", transform: "translateX(-50%)" };
+    : { width, left: "50%", top: "30%", transform: "translateX(-50%)" };
 
   return (
     <div
       role="dialog"
       aria-label={`Rename ${ask.name}`}
       // Above the editor's own tooltips (z-index 500), as the refactor menu is.
-      className="fixed z-[510] w-80 rounded-lg border border-border bg-surface p-2 shadow-[var(--shadow-float)]"
+      className="fixed z-[510] rounded-lg border border-border bg-surface p-2 shadow-[var(--shadow-float)]"
       style={style}
     >
       <form

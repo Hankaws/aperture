@@ -44,7 +44,7 @@ export const EDITOR_FEATURES: EditorFeature[] = [
   {
     key: "F2",
     title: "Rename everywhere",
-    body: "Every use, in every file, in one step. Comments and strings keep the old name. One Undo puts it back.",
+    body: "Every use, in every file, in one step. Comments and strings keep the old name. One Undo puts it back. On a phone or tablet, tap the name, then Code actions.",
   },
   {
     key: "Shift+F12",

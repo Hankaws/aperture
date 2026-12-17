@@ -54,6 +54,11 @@ export const PAGES = [
   // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.
   { name: "team-chat", path: "/test/team-chat", signedIn: true },
 ];
+
+/** The phone's tabs under the editor: the code, or Composer, is on screen only while its tab is chosen. */
+const CODE_TAB = 'nav.ide-dock button:has-text("Code")';
+const COMPOSER_TAB = 'nav.ide-dock button:has-text("Composer")';
+
 /**
  * Menus and dialogs, opened and checked on their own: what is inside them is held to the same
  * rules as a page, and each must be on screen, close on Escape, and (opened from a button) give
@@ -114,32 +119,63 @@ export const OVERLAYS = [
   {
     page: "editor",
     name: "rename",
+    pane: CODE_TAB,
     at: { line: "const tasks", column: 7 },
     keys: "F2",
     // The first F2 starts loading TypeScript; it opens once that is done.
     retryFor: 20000,
     shows: "[role=dialog][aria-label^=Rename]",
-    sizes: ["desktop"],
   },
   {
     page: "editor",
     name: "refactor menu",
+    pane: CODE_TAB,
     at: { line: "return tasks.slice", end: true },
     keys: "Control+Shift+R",
     // Like rename, it waits for TypeScript, and offers refactors only where there are some.
     retryFor: 20000,
     shows: "[data-refactor-menu]",
-    sizes: ["desktop"],
+  },
+  // A phone has no F2: the Code actions button by the code offers the same, and opens the same boxes.
+  {
+    page: "editor",
+    name: "Code actions menu",
+    pane: CODE_TAB,
+    open: "[data-code-actions]",
+    shows: "[data-code-actions-menu]",
+    sizes: ["phone"],
+  },
+  {
+    page: "editor",
+    name: "rename from Code actions",
+    pane: CODE_TAB,
+    at: { line: "const tasks", column: 7 },
+    open: ["[data-code-actions]", '[data-code-actions-menu] [role=menuitem]:has-text("Rename")'],
+    retryFor: 20000,
+    shows: "[role=dialog][aria-label^=Rename]",
+    sizes: ["phone"],
+  },
+  {
+    page: "editor",
+    name: "refactor from Code actions",
+    pane: CODE_TAB,
+    at: { line: "return tasks.slice", end: true },
+    open: ["[data-code-actions]", '[data-code-actions-menu] [role=menuitem]:has-text("Refactor")'],
+    retryFor: 20000,
+    shows: "[data-refactor-menu]",
+    sizes: ["phone"],
   },
   {
     page: "editor",
     name: "Composer mode",
+    pane: COMPOSER_TAB,
     open: 'button[aria-label^="Mode:"]',
     shows: "[data-menu=mode]",
   },
   {
     page: "editor",
     name: "Composer + menu",
+    pane: COMPOSER_TAB,
     open: 'button[aria-label="Add context, files and more"]',
     shows: "[data-menu=add]",
   },

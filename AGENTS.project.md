@@ -428,12 +428,18 @@ it. Text that is small on purpose (the home page's pictures of the editor, marke
 
 It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
 chat's + menu, the account menu, the editor's Open project menu, command palette,
-rename box and refactor menu, Composer's mode and + menus) and fails one that
+rename box and refactor menu at every size, Composer's mode and + menus, and on a
+phone the Code actions button's menu and the rename box and refactor menu opened
+from it) and fails one that
 does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
 same rules as a page. The editor must offer "Try the demo" only when it
 opens empty: an account with a project open has none to offer. A new menu or dialog goes in `OVERLAYS`, with a
-`data-` attribute on it if it has no stable selector. The rename box and refactor
+`data-` attribute on it if it has no stable selector. On a phone the editor shows
+one pane at a time, so an entry's `pane` names the tab to choose first (the Code
+tab, or Composer's), and a line named in `at` is scrolled to when it is not on
+screen. `open` can list buttons to click in turn, such as Code actions and then
+an item in its menu. The rename box and refactor
 menu wait for the editor's TypeScript, which loads in a production build; on a dev server in a
 git worktree whose `node_modules` is a link, it may not load, and those rows then
 fail.

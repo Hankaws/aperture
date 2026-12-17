@@ -4,6 +4,7 @@ import type { RefactorAsk } from "@/lib/editor/ts-intel";
 import { useIdeUi } from "@/lib/ui-store";
 import { applyRefactor } from "@/lib/workspace/quick-fix";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useViewportHeight } from "./use-viewport-height";
 
 /** The line and column of `offset` in `text`, and the length of the name there, for the editor to select. */
 function nameAt(text: string, offset: number) {
@@ -24,6 +25,7 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  const viewport = useViewportHeight();
 
   useEffect(() => list.current?.focus(), []);
 
@@ -48,30 +50,35 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
     useIdeUi.getState().setReveal({ path: rename.path, ...nameAt(written, rename.offset) });
   }
 
-  // Under the selection, or over it when the bottom of the window is too near: never on top of it.
-  const left = Math.max(8, Math.min(ask.at?.left ?? 80, window.innerWidth - 368));
-  const below = ask.at ? window.innerHeight - ask.at.bottom : window.innerHeight;
+  // Under the selection, or over it when there is more room there: never on top of it, and never
+  // past the edge of what is on screen (a phone on its side has little height, a keyboard less).
+  const width = Math.min(352, window.innerWidth - 16);
+  const left = Math.max(8, Math.min(ask.at?.left ?? 80, window.innerWidth - width - 8));
+  const top = ask.at?.top ?? 116;
+  const bottom = ask.at?.bottom ?? 116;
+  const below = viewport - bottom - 12;
+  const above = top - 12;
   const style =
-    ask.at && below < 300
-      ? { left, bottom: window.innerHeight - ask.at.top + 4 }
-      : { left, top: (ask.at?.bottom ?? 120) + 4 };
+    below < 200 && above > below
+      ? { left, width, bottom: window.innerHeight - top + 4, maxHeight: above }
+      : { left, width, top: bottom + 4, maxHeight: below };
 
   return (
     // Above the editor's own tooltips (z-index 500), so a hover over the code cannot cover it.
     <div
       data-refactor-menu
-      className="fixed z-[510] w-[22rem] rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-float)]"
+      className="fixed z-[510] flex flex-col rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-float)]"
       style={style}
     >
       <p className="px-2 pt-1 pb-1.5 text-xs text-subtle">
-        {busy ? "Working it out…" : "Refactor · Enter to apply, Esc to close"}
+        {busy ? "Working it out…" : "Refactor · Enter or tap to apply, Esc to close"}
       </p>
       <ul
         ref={list}
         role="menu"
         aria-label="Refactor"
         tabIndex={-1}
-        className="aperture-scroll max-h-64 overflow-y-auto outline-none"
+        className="aperture-scroll max-h-64 min-h-0 flex-1 overflow-y-auto outline-none"
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) onClose();
         }}
@@ -103,8 +110,8 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
               onClick={() => void run(i)}
               className={
                 i === active
-                  ? "w-full rounded px-2 py-1.5 text-left text-[12px] text-fg bg-elevated"
-                  : "w-full rounded px-2 py-1.5 text-left text-[12px] text-muted"
+                  ? "w-full rounded px-2 py-1.5 text-left text-[12px] text-fg bg-elevated pointer-coarse:py-3"
+                  : "w-full rounded px-2 py-1.5 text-left text-[12px] text-muted pointer-coarse:py-3"
               }
             >
               {action.description}

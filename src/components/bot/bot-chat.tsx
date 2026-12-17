@@ -139,6 +139,7 @@ export function BotChat({
   answerWith,
   kept = true,
   hint,
+  suggestions = SUGGESTIONS,
 }: {
   bot: BotProfile;
   setup: BotSetup;
@@ -169,6 +170,8 @@ export function BotChat({
   kept?: boolean;
   /** The line under the box, in place of the one about the model key and the keys. */
   hint?: ReactNode;
+  /** What to ask first, under the greeting; a sample's are what it has answers to. */
+  suggestions?: readonly string[];
 }) {
   const repo = bot.repo;
   const [owner = "", name = ""] = repo.split("/");
@@ -501,7 +504,7 @@ export function BotChat({
               </p>
               {intro ?? (
                 <div className="mt-6 flex flex-wrap justify-center gap-2">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button
                       key={s}
                       type="button"

@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Agent setup steps can be scrolled from the keyboard.** The setup blocks for agents (under Settings → Agents and on the Bots page's Agents tab) scroll sideways on a phone, but the keyboard could not reach them to scroll. Each is now a named region you can tab to. The accessibility audit now also opens a check's result, every Settings tab, sign-in, the editor tour, privacy, terms and the Bots page's other two tabs: 204 page views in all, up from 138. On a test site, a check's result comes from a recorded sample, so the audit needs no GitHub ([#495](https://github.com/Hankaws/aperture/pull/495)).
+
 ## 0.51.0 - 2026-12-17
 
 ### Added

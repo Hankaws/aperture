@@ -404,9 +404,10 @@ surfaces they sit on; check a new one before adding it.
 ## The accessibility audit
 
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
-opens the home page, /check, /chat, Settings, the docs, pricing, the
-changelog, /proof, the scoreboard, the benchmark, security, the editor with the
-demo, the Bots page (signed in, and as a visitor) and a team bot's chat, in
+opens the home page, /check and a check's result, /chat, every Settings tab,
+sign-in, the editor tour, privacy, terms, the docs, pricing, the changelog,
+/proof, the scoreboard, the benchmark, security, the editor with the demo, the
+Bots page's three tabs (and its Team tab as a visitor) and a team bot's chat, in
 the dark and light themes, on a laptop, a phone and a phone on its
 side, and fails any page view that breaks WCAG 2.2 AA as axe checks it, shows
 text under 12px, has an icon or status dot under 3:1 against its background
@@ -442,6 +443,11 @@ A real team bot needs GitHub, so the audit's team bot chat is
 site (`isTestSite` in `src/lib/test-site.api.ts`: the test password accounts on,
 so no `DATABASE_URL` and a loopback `BETTER_AUTH_URL`) and is not found anywhere
 else. Asking it something shows the chat's "Connect GitHub first" notice.
+A check's result needs GitHub too, so on a test site `/check?pr=example/harbor-api/pull/12`
+gets a recorded result (`src/lib/github/public-check-sample.ts`) with a red row,
+an amber one and the map of files; anywhere else that link is read from GitHub
+like any other. A page with `ready` in `PAGES` is judged only once that selector
+shows, and fails if it never does.
 
 ## End to end in CI
 

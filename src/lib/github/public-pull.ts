@@ -11,6 +11,7 @@ import { overLimit } from "@/lib/security/rate-limit";
 import { publicPullInput } from "@/lib/security/inputs";
 import { parsePullLink, pullLinkFromPath } from "./pull-link";
 import { limitedResult, type Reader } from "./read-limit";
+import { isSampleCheckPull, sampleCheckResult } from "./public-check-sample";
 import type { PublicCheckResult } from "./public-pull.server";
 
 export type { PublicCheckResult, PublicPull } from "./public-pull.server";
@@ -28,6 +29,11 @@ export const checkPublicPull = createServerFn({ method: "POST" })
         error:
           "That is not a pull request link. Paste one like https://github.com/owner/repo/pull/12.",
       };
+    // The test site's recorded sample (`public-check-sample.ts`), for the accessibility audit.
+    if (isSampleCheckPull(link)) {
+      const { EmailPassword } = await import("@/lib/auth/email-password");
+      if (EmailPassword.testAccounts(process.env).length > 0) return sampleCheckResult();
+    }
     const { callerAddress, readAndCheck } = await reader();
     const userId = context.userId;
     const busy =

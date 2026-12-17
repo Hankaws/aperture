@@ -22,8 +22,22 @@ export const SMALL_TEXT_ALLOWED = [
 export const PAGES = [
   { name: "home", path: "/" },
   { name: "check", path: "/check" },
+  // A result: a test site serves this one recorded, without GitHub (`public-check-sample.ts`).
+  {
+    name: "check-result",
+    path: "/check?pr=example/harbor-api/pull/12",
+    ready: "text=Fix pagination",
+  },
   { name: "chat", path: "/chat", signedIn: true },
   { name: "settings", path: "/settings?tab=appearance", signedIn: true },
+  { name: "settings-models", path: "/settings?tab=models", signedIn: true },
+  { name: "settings-plan", path: "/settings?tab=plan", signedIn: true },
+  { name: "settings-limits", path: "/settings?tab=limits", signedIn: true },
+  { name: "settings-agents", path: "/settings?tab=agents", signedIn: true },
+  { name: "login", path: "/login", signedOut: true },
+  { name: "editor-tour", path: "/editor" },
+  { name: "privacy", path: "/privacy" },
+  { name: "terms", path: "/terms" },
   { name: "docs", path: "/docs" },
   { name: "pricing", path: "/pricing" },
   { name: "changelog", path: "/changelog" },
@@ -33,6 +47,8 @@ export const PAGES = [
   { name: "security", path: "/security" },
   { name: "editor", path: "/app", signedIn: true, demo: true },
   { name: "bots", path: "/bot", signedIn: true },
+  { name: "bots-check", path: "/bot?tab=check", signedIn: true },
+  { name: "bots-agents", path: "/bot?tab=agents", signedIn: true },
   // The Bots page as a visitor sees it, with the sample team bot to try.
   { name: "bots-visitor", path: "/bot", signedOut: true },
   // A team bot's chat needs GitHub; a test site serves one with a made-up bot instead.

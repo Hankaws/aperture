@@ -25,6 +25,7 @@ import { gotoImport } from "@/lib/editor/goto-import";
 import { tsCompletesHere, tsIntel, type RefactorAsk, type RenameAsk } from "@/lib/editor/ts-intel";
 import { RenameBox } from "./rename-box";
 import { RefactorMenu } from "./refactor-menu";
+import { CodeActions } from "./code-actions";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import { applyQuickFix } from "@/lib/workspace/quick-fix";
 import { jumpReview } from "@/lib/editor/review-jump";
@@ -664,6 +665,13 @@ export function CodePane() {
         </div>
       )}
       <div ref={parentRef} className={activePath ? "h-full min-h-0 min-w-0 flex-1" : "hidden"} />
+      {activePath && (
+        // No F2 on a touch screen: its keyboard-only actions as a button, by the code.
+        <CodeActions
+          view={() => viewRef.current}
+          className="absolute right-3 bottom-3 z-20 hidden max-md:grid pointer-coarse:grid"
+        />
+      )}
       {refactorAsk && (
         <RefactorMenu
           ask={refactorAsk}

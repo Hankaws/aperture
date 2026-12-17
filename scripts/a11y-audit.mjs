@@ -210,18 +210,39 @@ async function auditOverlay(page, overlay) {
     }
   }
   const press = async () => {
+    // On a phone, the editor's panes take turns: show the one the menu belongs to.
+    if (overlay.pane) {
+      const tab = page.locator(overlay.pane).first();
+      if (await tab.isVisible()) {
+        await tab.click();
+        await page.waitForTimeout(300);
+      }
+    }
     if (overlay.at) {
       const line = page.locator(".cm-line", { hasText: overlay.at.line }).first();
+      // The editor draws only the lines on screen: on a small one, scroll down to find it.
+      for (let i = 0; i < 20 && !(await line.count()); i++)
+        await page
+          .locator(".cm-scroller")
+          .first()
+          .evaluate((el) => el.scrollBy(0, el.clientHeight * 0.8))
+          .then(
+            () => page.waitForTimeout(150),
+            () => {},
+          );
       if (!(await line.count())) return;
       await line.click();
       await page.keyboard.press(overlay.at.end ? "End" : "Home");
       for (let i = 0; i < (overlay.at.column ?? 0); i++) await page.keyboard.press("ArrowRight");
     }
     if (overlay.keys) await page.keyboard.press(overlay.keys);
-    else {
-      const button = page.locator(overlay.open).first();
-      if (await button.count()) await button.click({ timeout: 5000 }).catch(() => {});
-    }
+    else
+      for (const step of [overlay.open].flat()) {
+        // A list is clicked in turn: a button, then an item in the menu it opened.
+        const button = page.locator(step).first();
+        if (await button.count()) await button.click({ timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(200);
+      }
     await page.waitForTimeout(400);
   };
   await press();
@@ -236,9 +257,11 @@ async function auditOverlay(page, overlay) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   const closesOnEscape = !(await menu.isVisible());
-  const focusBack = overlay.keys
-    ? null
-    : await page.evaluate((s) => Boolean(document.activeElement?.closest(s)), overlay.open);
+  // Opened by a shortcut, or from a menu (which is gone by then): no one button to go back to.
+  const focusBack =
+    overlay.keys || Array.isArray(overlay.open)
+      ? null
+      : await page.evaluate((s) => Boolean(document.activeElement?.closest(s)), overlay.open);
   // Still open: start the next menu from a fresh page rather than click somewhere that navigates.
   if (!closesOnEscape) {
     await page.reload({ waitUntil: "load" });

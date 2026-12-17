@@ -9,7 +9,14 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { linter, openLintPanel, type Diagnostic } from "@codemirror/lint";
 import { EditorState, StateEffect, StateField } from "@codemirror/state";
-import { EditorView, hoverTooltip, keymap, showTooltip, type Tooltip } from "@codemirror/view";
+import {
+  EditorView,
+  hoverTooltip,
+  keymap,
+  showTooltip,
+  ViewPlugin,
+  type Tooltip,
+} from "@codemirror/view";
 import type {
   CompletionEntry,
   DefinitionTarget,
@@ -192,6 +199,23 @@ export type RenameAsk = {
   /** Where the name is on screen, to put the box under it. */
   at: { left: number; bottom: number } | null;
 };
+
+/** What the Code actions button offers: the same as F2, Ctrl/⌘+Shift+R, F12 and Shift+F12. */
+export type CodeAction = "rename" | "refactor" | "definition" | "references";
+
+/** Each editor's way to run a code action at its cursor, for a button to call (`runCodeAction`). */
+const actors = new WeakMap<EditorView, (action: CodeAction) => void>();
+
+/**
+ * Run a code action at `view`'s cursor, as its key would: for a touch screen, which has no F2.
+ * False when the editor has no TypeScript features.
+ */
+export function runCodeAction(view: EditorView, action: CodeAction): boolean {
+  const act = actors.get(view);
+  if (!act) return false;
+  act(action);
+  return true;
+}
 
 export function tsIntel(
   current: () => string | null,
@@ -393,7 +417,24 @@ export function tsIntel(
     return { from, options: entries.map(completionOf), validFor: /^[\w$]*$/ };
   }
 
+  /** A code action from a button: says why when it cannot run here, where a key would stay quiet. */
+  function act(view: EditorView, action: CodeAction) {
+    const path = current();
+    if (!path || !isTsPath(path))
+      return say("Rename, refactor and go to definition work in TypeScript files.");
+    if (action === "refactor") return void askRefactors(view);
+    const pos = view.state.selection.main.head;
+    if (!ready(view, pos)) return say("Tap a name in the code first, then choose this again.");
+    if (action === "rename") void startRename(view, pos);
+    else if (action === "definition") void goToDefinition(view, pos);
+    else void findReferences(view, pos);
+  }
+
   return [
+    ViewPlugin.define((view) => {
+      actors.set(view, (action) => act(view, action));
+      return { destroy: () => actors.delete(view) };
+    }),
     tipTheme,
     EditorView.updateListener.of((update) => {
       if (update.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete")))

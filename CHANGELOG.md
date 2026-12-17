@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A glance at a result on the home page.** Before your first check, the home page shows what a result says: the example's verdict and the two things it flagged. Tap it for the whole example on /check, opened. "See one an agent got wrong" is still under it, for a real pull request ([#500](https://github.com/Hankaws/aperture/pull/500)).
+
 ## 0.53.0 - 2026-12-17
 
 ### Added

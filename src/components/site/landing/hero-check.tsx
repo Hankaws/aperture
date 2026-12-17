@@ -4,11 +4,54 @@ import { RecentLine } from "@/components/site/recent-checks";
 import { Button } from "@/components/ui/button";
 import { parsePullLink, pullLinkPath } from "@/lib/github/pull-link";
 import { readRecent, type Recent } from "@/lib/github/recent-checks";
+import { AlertTriangle, X } from "lucide-react";
+import { sampleCheckResult } from "@/lib/github/public-check-sample";
+import { verdictSentence } from "@/lib/github/check-summary";
 
 /** The red example on Check a PR: one tap, no link to paste. */
 const SEE_ONE = "Julieisbaka/Tagline/43";
 /** Recent checks shown here; the rest are on Check a PR. */
 const HERO_RECENT = 2;
+/** What a result says, for a first visit: the recorded example's verdict and what it flagged. */
+const EXAMPLE = sampleCheckResult(new Date("2026-12-17T09:00:00Z"));
+
+/**
+ * A glance at a result before anything is checked: the recorded example's verdict and the rows
+ * it flagged, said as an example. The full one is on Check a PR.
+ */
+function ExamplePeek() {
+  const flagged = EXAMPLE.rows.filter((row) => row.status === "fail" || row.status === "warn");
+  return (
+    <Link
+      to="/check"
+      search={{ example: true }}
+      className="mt-3 block rounded-lg border border-border bg-bg p-3 text-left hover:bg-elevated"
+      data-hero-example
+    >
+      <span className="block text-xs text-subtle">
+        What a result looks like · an example, on a made-up pull request
+      </span>
+      <span className="mt-1 flex items-start gap-1.5 text-sm font-medium text-danger">
+        <X className="mt-0.5 size-4 shrink-0" aria-hidden />
+        {verdictSentence(EXAMPLE.rows).headline}
+      </span>
+      <span className="mt-1 block space-y-0.5">
+        {flagged.map((row) => (
+          <span key={row.id} className="flex items-start gap-1.5 text-sm text-muted">
+            {row.status === "fail" ? (
+              <X className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+            ) : (
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+            )}
+            <span className="min-w-0 break-words">
+              <span className="font-medium text-fg">{row.label}:</span> {row.detail}
+            </span>
+          </span>
+        ))}
+      </span>
+    </Link>
+  );
+}
 
 /**
  * The shortest way to a first result: paste a link someone sent, or open one
@@ -91,6 +134,8 @@ export function HeroCheck() {
           </ul>
         </section>
       ) : (
+        <>
+        <ExamplePeek />
         <Link
           to="/check"
           search={{ pr: SEE_ONE }}
@@ -99,6 +144,7 @@ export function HeroCheck() {
           See one an agent got wrong
           <span aria-hidden>→</span>
         </Link>
+        </>
       )}
     </div>
   );

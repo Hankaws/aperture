@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.51.0 - 2026-12-17
+
 ### Added
 
 - **Give the sample team bot a role.** Under "Try a team bot", pick one of the eight roles for Iris (code reviewer, test keeper, reality checker and the rest) and she takes on its focus and gets one more question to answer the way that role works: the reality checker says "needs work" until she sees evidence, the smallest-diff fixer changes three lines and nothing else. Picking a role starts the chat afresh, and "No role" goes back to the four plain questions. Two of Iris's recorded answers now match the sample project's code ([#493](https://github.com/Hankaws/aperture/pull/493)).

@@ -57,7 +57,10 @@ A release is one pull request and one tag:
    release, or an action was built from Aperture code older than the live
    release. That last one only warns for the first six hours after the
    release, since the check also runs the moment it is published, before
-   anyone can have rebuilt. The "Release check" workflow runs it every day
+   anyone can have rebuilt. It warns when merged releases are waiting to be
+   published, naming each one oldest first: publish them in that order with
+   `npm run release:publish -- X.Y.Z`, or the older one fails as skipped once
+   the newer is out. The "Release check" workflow runs it every day
    too. Locally, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with
@@ -404,7 +407,7 @@ surfaces they sit on; check a new one before adding it.
 ## The accessibility audit
 
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)
-opens the home page, /check and a check's result, /chat, every Settings tab,
+opens the home page, /check (and its example result, opened) and a check's result, /chat, every Settings tab,
 sign-in, the editor tour, privacy, terms, the docs, pricing, the changelog,
 /proof, the scoreboard, the benchmark, security, the editor with the demo, the
 Bots page's three tabs (and its Team tab as a visitor) and a team bot's chat, in
@@ -428,9 +431,9 @@ it. Text that is small on purpose (the home page's pictures of the editor, marke
 
 It also opens each menu listed in `OVERLAYS` (the site search and Pages menu, the
 chat's + menu, the account menu, the editor's Open project menu, command palette,
-rename box and refactor menu at every size, Composer's mode and + menus, and on a
-phone the Code actions button's menu and the rename box and refactor menu opened
-from it) and fails one that
+Find in file, rename box and refactor menu at every size, Composer's mode and + menus, and on a
+phone the Code actions button's menu and what it opens: Find in file, the command
+palette, the rename box and the refactor menu) and fails one that
 does not open, sits partly off screen or under something else, stays open on
 Escape, or leaves focus nowhere after Escape; what is inside it is held to the
 same rules as a page. The editor must offer "Try the demo" only when it
@@ -452,7 +455,9 @@ else. Asking it something shows the chat's "Connect GitHub first" notice.
 A check's result needs GitHub too, so on a test site `/check?pr=example/harbor-api/pull/12`
 gets a recorded result (`src/lib/github/public-check-sample.ts`) with a red row,
 an amber one and the map of files; anywhere else that link is read from GitHub
-like any other. A page with `ready` in `PAGES` is judged only once that selector
+like any other. /check also shows that result itself, folded under "What a result
+looks like", with nothing on it linking to GitHub. A page with `open` in `PAGES`
+has that clicked first, and one with `ready` is judged only once that selector
 shows, and fails if it never does.
 
 ## End to end in CI

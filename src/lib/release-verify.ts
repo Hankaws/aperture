@@ -126,12 +126,22 @@ export function judgeApp(facts: AppFacts): Finding[] {
       text: `Older Aperture versions in CHANGELOG.md were never published: ${[...older].sort(compareVersions).join(", ")}. Publish them with npm run -s release-url -- <version>, or leave them.`,
     });
 
-  if (!published.has(facts.version)) {
+  // Merged, and newer than every published release: waiting to go out. Two or more must go out
+  // oldest first, or the older becomes "never published" the moment the newer is out.
+  const waiting = [...new Set([...facts.changelog, facts.version])]
+    .filter((v) => !published.has(v) && (newest === undefined || compareVersions(v, newest) < 0))
+    .sort(compareVersions)
+    .reverse();
+  if (waiting.length === 1)
     out.push({
       level: "warn",
-      text: `Aperture ${facts.version} is merged but not published yet: npm run -s release-url -- ${facts.version}`,
+      text: `Aperture ${waiting[0]} is merged but not published yet: npm run -s release:publish -- ${waiting[0]}`,
     });
-  }
+  else if (waiting.length > 1)
+    out.push({
+      level: "warn",
+      text: `Aperture ${waiting.slice(0, -1).join(", ")} and ${waiting.at(-1)} are merged but not published yet. Publish them oldest first, or ${waiting[0]} counts as never published once a newer one is out: ${waiting.map((v) => `npm run -s release:publish -- ${v}`).join(", then ")}`,
+    });
 
   for (const tag of facts.published) {
     const want = tag.replace(/^v/, "");

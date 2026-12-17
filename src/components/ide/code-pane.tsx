@@ -122,12 +122,17 @@ const theme = EditorView.theme(
       color: ED.fg,
       borderRadius: "6px",
       padding: "2px 8px",
+      // CodeMirror's own is 70% of the code (9px): the site's smallest text is 12px, a target 24px.
+      fontSize: "12px",
+      minHeight: "28px",
     },
     ".cm-button": {
       background: ED.elevated,
       border: `1px solid ${ED.border}`,
       color: ED.fg,
       borderRadius: "6px",
+      fontSize: "12px",
+      minHeight: "28px",
     },
     ".cm-panel.cm-search label": { fontSize: "12px", color: ED.muted },
   },

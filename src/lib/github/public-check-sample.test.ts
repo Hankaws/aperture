@@ -22,9 +22,8 @@ test("the sample is red, with an amber row and both files on the map", () => {
   const tests = files.find((f) => f.path === "tests/store.test.ts");
   assert.equal(store?.status, "fail");
   assert.equal(store?.line, 3);
-  assert.match(
-    store?.link ?? "",
-    /^https:\/\/github\.com\/example\/harbor-api\/pull\/12\/files#diff-/,
-  );
+  // No links: it is also shown in the browser, about a pull request that is not on GitHub.
+  assert.equal(store?.link, undefined);
+  assert.match(result.notes.join(" "), /nothing was read from GitHub/);
   assert.equal(tests?.status, "warn");
 });

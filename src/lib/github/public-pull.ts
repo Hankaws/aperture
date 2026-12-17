@@ -32,7 +32,20 @@ export const checkPublicPull = createServerFn({ method: "POST" })
     // The test site's recorded sample (`public-check-sample.ts`), for the accessibility audit.
     if (isSampleCheckPull(link)) {
       const { EmailPassword } = await import("@/lib/auth/email-password");
-      if (EmailPassword.testAccounts(process.env).length > 0) return sampleCheckResult();
+      if (EmailPassword.testAccounts(process.env).length > 0) {
+        const result = sampleCheckResult();
+        // As a real result has: each file opens its change on the pull request's Files tab.
+        const { pullFileLink } = await import("./diff-link");
+        const pull = { repo: `${link.owner}/${link.repo}`, number: link.number };
+        const map = result.map?.map((folder) => ({
+          ...folder,
+          files: folder.files.map((file) => ({
+            ...file,
+            link: pullFileLink(pull, file.path, file.line),
+          })),
+        }));
+        return { ...result, map };
+      }
     }
     const { callerAddress, readAndCheck } = await reader();
     const userId = context.userId;

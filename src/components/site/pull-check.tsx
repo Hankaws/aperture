@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Check, ExternalLink, History, Link2, Loader2, Minus, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  History,
+  Link2,
+  Loader2,
+  Minus,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { ChangeMap } from "@/components/site/change-map";
@@ -10,6 +20,7 @@ import { RecentChecks } from "@/components/site/recent-checks";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
+import { sampleCheckResult } from "@/lib/github/public-check-sample";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
   agentCheckWorkflow,
@@ -49,6 +60,9 @@ const EXAMPLES: ReadonlyArray<{
 ];
 
 type Ok = Extract<PublicCheckResult, { ok: true }>;
+
+/** What a result looks like, before anything is checked: recorded, and the same on every visit. */
+const SAMPLE: Ok = sampleCheckResult(new Date("2026-12-17T09:00:00Z"));
 
 /** The check page: paste a public pull request's link, read Aperture's checks on it, share the result. */
 export function PullCheck({ pr }: { pr?: string }) {
@@ -185,6 +199,19 @@ export function PullCheck({ pr }: { pr?: string }) {
           }}
         />
       )}
+      {!pr && (
+        <details className="group mt-6" data-check-sample-toggle>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            What a result looks like
+          </summary>
+          <p className="mt-1 text-xs text-pretty text-subtle">
+            A recorded check of a made-up pull request, so you can see one before you paste a link.
+            Nothing is read from GitHub.
+          </p>
+          <Result result={SAMPLE} since={null} sample />
+        </details>
+      )}
       {error && (
         <p
           role="alert"
@@ -236,7 +263,19 @@ function RowIcon({ status }: { status: CheckRow["status"] }) {
   return <Minus className="mt-0.5 size-4 shrink-0 text-subtle" />;
 }
 
-function Result({ result, since }: { result: Ok; since: Since | null }) {
+/**
+ * One check's result. `sample`: the recorded example under "What a result looks like", about a
+ * made-up pull request, so nothing on it links to GitHub, opens the repository or shares it.
+ */
+function Result({
+  result,
+  since,
+  sample = false,
+}: {
+  result: Ok;
+  since: Since | null;
+  sample?: boolean;
+}) {
   const { pull, rows, verdict } = result;
   const link = { owner: pull.owner, repo: pull.repo, number: pull.number };
   const [origin, setOrigin] = useState("https://aperturesais.grok.me");
@@ -249,7 +288,12 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
   const comment = shareMarkdown(rows, shareUrl, setupUrl, result.ci);
 
   return (
-    <section className="mt-8" aria-labelledby="check-result" data-pull-check={verdict}>
+    <section
+      className={sample ? "mt-3" : "mt-8"}
+      aria-labelledby={sample ? "check-sample" : "check-result"}
+      data-pull-check={sample ? undefined : verdict}
+      data-check-sample={sample ? verdict : undefined}
+    >
       <div className="rounded-2xl border border-border bg-surface">
         <header className="border-b border-border p-4 sm:p-5">
           <p className="font-mono text-xs text-subtle">
@@ -257,11 +301,18 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
             {pull.state && ` · ${pull.state}`} · {pull.changedFiles}{" "}
             {pull.changedFiles === 1 ? "file" : "files"} changed
           </p>
-          <h2 id="check-result" className="mt-1 text-lg font-medium tracking-tight text-pretty">
-            <a href={pullUrl(link)} target="_blank" rel="noreferrer" className="hover:underline">
-              {pull.title}
-              <ExternalLink className="ml-1.5 inline size-3.5 align-baseline text-subtle" />
-            </a>
+          <h2
+            id={sample ? "check-sample" : "check-result"}
+            className="mt-1 text-lg font-medium tracking-tight text-pretty"
+          >
+            {sample ? (
+              pull.title
+            ) : (
+              <a href={pullUrl(link)} target="_blank" rel="noreferrer" className="hover:underline">
+                {pull.title}
+                <ExternalLink className="ml-1.5 inline size-3.5 align-baseline text-subtle" />
+              </a>
+            )}
           </h2>
           <p className="mt-1 text-sm text-muted">
             by {pull.author || "someone"}
@@ -320,9 +371,11 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
               ))}
             </ul>
           )}
-          <p className="mt-3">
-            <OpenInEditor owner={pull.owner} repo={pull.repo} />
-          </p>
+          {!sample && (
+            <p className="mt-3">
+              <OpenInEditor owner={pull.owner} repo={pull.repo} />
+            </p>
+          )}
         </header>
         {result.map && <ChangeMap map={result.map} />}
         {rows.length === 0 ? (
@@ -380,35 +433,39 @@ function Result({ result, since }: { result: Ok; since: Since | null }) {
         )}
       </div>
 
-      <p className="mt-3 text-xs text-pretty text-subtle">
-        Read from GitHub {new Date(result.checkedAt).toLocaleString()}. Nothing was installed and
-        none of the pull request&apos;s code ran: Types and the tests need the project installed, so
-        Agent Check runs them in the repository&apos;s own CI.
-      </p>
-
-      <div className="mt-8 grid items-start gap-4 sm:grid-cols-2">
-        <AddAgentCheck pull={pull} setup={result.setup} comment={comment} prPath={pullLinkPath(link)} />
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <Link2 className="size-4 text-subtle" /> Share this check
+      {!sample && (
+        <>
+          <p className="mt-3 text-xs text-pretty text-subtle">
+            Read from GitHub {new Date(result.checkedAt).toLocaleString()}. Nothing was installed and
+            none of the pull request&apos;s code ran: Types and the tests need the project installed, so
+            Agent Check runs them in the repository&apos;s own CI.
           </p>
-          <CopyBlock title="Link" className="mt-3">
-            {shareUrl}
+
+          <div className="mt-8 grid items-start gap-4 sm:grid-cols-2">
+            <AddAgentCheck pull={pull} setup={result.setup} comment={comment} prPath={pullLinkPath(link)} />
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Link2 className="size-4 text-subtle" /> Share this check
+              </p>
+              <CopyBlock title="Link" className="mt-3">
+                {shareUrl}
+              </CopyBlock>
+              <a
+                href={`https://x.com/intent/post?text=${encodeURIComponent(post)}&url=${encodeURIComponent(shareUrl)}`}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
+              >
+                Post it on X
+              </a>
+              <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }} />
+            </div>
+          </div>
+          <CopyBlock title="A comment for the pull request" className="mt-4">
+            {comment}
           </CopyBlock>
-          <a
-            href={`https://x.com/intent/post?text=${encodeURIComponent(post)}&url=${encodeURIComponent(shareUrl)}`}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
-          >
-            Post it on X
-          </a>
-          <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }} />
-        </div>
-      </div>
-      <CopyBlock title="A comment for the pull request" className="mt-4">
-        {comment}
-      </CopyBlock>
+        </>
+      )}
     </section>
   );
 }

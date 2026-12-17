@@ -1,13 +1,13 @@
 /**
- * A recorded /check result for the test site only (`isTestSite`): the accessibility audit opens
- * /check?pr=example/harbor-api/pull/12 and gets this, with a red row, an amber one and a map of
- * the files, without reaching GitHub. `checkPublicPull` serves it only when the server has the
- * launch smoke's password accounts, which a deployed site never has.
+ * A recorded /check result of a made-up pull request, with a red row, an amber one and a map of
+ * the files. /check shows it as "What a result looks like" before anything is checked. On the
+ * test site only (`isTestSite`), `checkPublicPull` also answers /check?pr=example/harbor-api/pull/12
+ * with it, adding the files' links, so the accessibility audit sees a result without GitHub.
+ * Nothing here needs the server, so the page can build it in the browser.
  */
 import type { CheckRow } from "../workspace/checks.ts";
 import { changeMap } from "./change-map.ts";
 import { verdictOf } from "./check-summary.ts";
-import { pullFileLink } from "./diff-link.ts";
 import { parseDiff } from "./pull-diff.ts";
 import type { PullLink } from "./pull-link.ts";
 import type { PublicCheckResult } from "./public-pull.server.ts";
@@ -71,7 +71,7 @@ const ROWS: CheckRow[] = [
 ];
 
 /** The recorded result, checked at `now`. */
-export function sampleCheckResult(now = new Date()): PublicCheckResult {
+export function sampleCheckResult(now = new Date()): Extract<PublicCheckResult, { ok: true }> {
   const diff = parseDiff(DIFF);
   const { owner, repo, number } = SAMPLE_CHECK_PULL;
   return {
@@ -90,15 +90,9 @@ export function sampleCheckResult(now = new Date()): PublicCheckResult {
     rows: ROWS,
     verdict: verdictOf(ROWS),
     notChecked: [],
-    notes: ["A recorded sample on the test site: nothing was read from GitHub."],
+    notes: ["A recorded example of a made-up pull request: nothing was read from GitHub."],
     ci: "Its own CI: 1 of 2 checks failed (test). Aperture did not run it.",
     checkedAt: now.toISOString(),
-    map: changeMap(diff, ROWS).map((folder) => ({
-      ...folder,
-      files: folder.files.map((file) => ({
-        ...file,
-        link: pullFileLink({ repo: `${owner}/${repo}`, number }, file.path, file.line),
-      })),
-    })),
+    map: changeMap(diff, ROWS),
   };
 }

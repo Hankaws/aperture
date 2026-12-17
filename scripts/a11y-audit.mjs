@@ -305,6 +305,13 @@ try {
         const row = { page: spec.name, theme, size: size.name, findings: [] };
         await page.goto(`${opts.base}${spec.path}`, { waitUntil: "load" });
         await page.waitForTimeout(1500);
+        // A fold to open first, such as /check's example result.
+        if (spec.open)
+          await page
+            .locator(spec.open)
+            .first()
+            .click({ timeout: 5000 })
+            .catch(() => {});
         // What has to be on screen before the page is judged, such as a check's result.
         let notReady = null;
         if (spec.ready)

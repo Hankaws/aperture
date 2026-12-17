@@ -282,7 +282,15 @@ try {
         const row = { page: spec.name, theme, size: size.name, findings: [] };
         await page.goto(`${opts.base}${spec.path}`, { waitUntil: "load" });
         await page.waitForTimeout(1500);
-        if (new URL(page.url()).pathname.startsWith("/login")) {
+        // What has to be on screen before the page is judged, such as a check's result.
+        let notReady = null;
+        if (spec.ready)
+          await page
+            .locator(spec.ready)
+            .first()
+            .waitFor({ timeout: 20_000 })
+            .catch(() => (notReady = `never showed ${spec.ready}`));
+        if (!spec.path.startsWith("/login") && new URL(page.url()).pathname.startsWith("/login")) {
           row.skipped = "needs sign-in";
           results.push(row);
           continue;
@@ -301,7 +309,7 @@ try {
               .catch(() => (demo = "covered by something else"));
           await page.waitForTimeout(3000);
         }
-        row.findings = await audit(page, { demo });
+        row.findings = [...(notReady ? [notReady] : []), ...(await audit(page, { demo }))];
         results.push(row);
         process.stdout.write(row.findings.length ? "✗" : "·");
         for (const overlay of OVERLAYS)

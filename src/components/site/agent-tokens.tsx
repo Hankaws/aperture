@@ -179,7 +179,13 @@ export function AgentTokens({ guide = true }: { guide?: boolean }) {
                     Copy
                   </Button>
                 </div>
-                <pre className="mt-1 overflow-x-auto rounded-lg border border-border bg-bg p-3 font-mono text-xs whitespace-pre">
+                <pre
+                  // It scrolls sideways, so the keyboard has to be able to reach it to scroll it.
+                  tabIndex={0}
+                  role="region"
+                  aria-label={`${setup.name} setup`}
+                  className="mt-1 overflow-x-auto rounded-lg border border-border bg-bg p-3 font-mono text-xs whitespace-pre"
+                >
                   {setup.text}
                 </pre>
               </div>

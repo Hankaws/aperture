@@ -13,8 +13,9 @@
  * refusing a paid plan, the project saved to the account and opened on a
  * second device, an agent token checking a change through the MCP server,
  * Composer on any other host refusing to run without the visitor's own key, and
- * the anonymous counts (a server of its own only): "Check every new change"
- * pressed after an example is counted, and nothing is with tracking declined.
+ * the anonymous counts (a server of its own only): a result's picture saved and
+ * "Check every new change" pressed after an example are counted, and nothing is
+ * with tracking declined.
  *
  * When it serves the build itself it sets BETTER_AUTH_URL to the URL it serves
  * (Better Auth only trusts origins it knows) and a decoy XAI_API_KEY, so the
@@ -307,7 +308,7 @@ try {
       const sent = [];
       page.on("request", (req) => {
         const body = req.method() === "POST" ? (req.postData() ?? "") : "";
-        const event = /example-home|example-check|check-after-example|add-after-example/.exec(body);
+        const event = /example-home|example-check|check-after-example|add-after-example|result-shared/.exec(body);
         if (event) sent.push(event[0]);
       });
       await page.goto(`${base}/`, { waitUntil: "networkidle" });
@@ -325,6 +326,23 @@ try {
       if (!check(shown, `${who}: a checked pull request offers Check every new change`)) {
         await context.close();
         continue;
+      }
+      // Saving the result's picture passes it on: `result-shared`.
+      const saved = declines
+        ? null
+        : page.waitForResponse(
+            (res) =>
+              res.request().method() === "POST" &&
+              (res.request().postData() ?? "").includes("result-shared"),
+            { timeout: 20_000 },
+          );
+      await page.locator("[data-pull-check]").getByRole("button", { name: "Save as image" }).click();
+      if (saved) {
+        const res = await saved.catch(() => null);
+        check(
+          res?.ok() === true,
+          `${who}: saving a result's picture is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
+        );
       }
       const took = declines
         ? null

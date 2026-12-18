@@ -63,7 +63,8 @@ A release is one pull request and one tag:
    them in one go, oldest first: skipped ones without becoming the latest,
    and the builds and npm tag only from the newest, which has the older ones'
    code. The "Release check" workflow runs it every day
-   too. Locally, behind a proxy, give Node the proxy with
+   too. Locally it reads through the GitHub CLI when that is signed in, like
+   `release:publish`; otherwise, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with
    `"ok": true` when the database is reachable and every migration the
@@ -408,11 +409,13 @@ surfaces they sit on; check a new one before adding it.
 
 ## What the site counts
 
-Four anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
+Five anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
 `migrations/0024_event_counts.sql`): the home page's glance at a result opened,
 "What a result looks like" opened on /check, a real pull request checked after
-an example in the same tab, and "Check every new change" (or "Send this to the
-person who can") pressed on a real result after an example. The page sends each at most once per tab
+an example in the same tab, "Check every new change" (or "Send this to the
+person who can") pressed on a real result after an example, and a checked
+result passed on (its picture shared, saved or copied, its link copied, or
+Post it on X). The page sends each at most once per tab
 (`src/lib/count-once.ts`), and nothing when the browser sends Do Not Track or
 Global Privacy Control. The server adds one to the day's row and keeps no
 address, account or cookie; its rate limit is one key for everyone together

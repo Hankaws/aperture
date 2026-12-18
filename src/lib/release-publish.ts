@@ -31,6 +31,11 @@ export type PublishFacts = {
   target: string;
   /** `vX.Y.Z` exists on GitHub already. */
   released: boolean;
+  /**
+   * A release newer than this one that is out already ("0.54.1"), or null. Then this one is
+   * published without becoming the latest, which stays the newer one.
+   */
+  newerOut?: string | null;
   /** Where the release notes were written for `gh release create --notes-file`. */
   notesFile: string;
   actions: PublishAction[];
@@ -47,6 +52,8 @@ export type Step =
       notesFile: string;
       /** False for a release older than one already out: published without becoming the latest. */
       latest?: boolean;
+      /** The newer release that stays the latest, when it is known. */
+      newer?: string;
     }
   | { kind: "build"; name: string; repo: string; release: string; ref: string; why: string }
   | { kind: "npm"; tag: string; target: string };
@@ -78,6 +85,7 @@ export function publishPlan(facts: PublishFacts): Plan {
       target: facts.target,
       title: `Aperture ${facts.version}`,
       notesFile: facts.notesFile,
+      ...(facts.newerOut ? { latest: false, newer: facts.newerOut } : {}),
     });
 
   for (const action of facts.actions) {
@@ -166,7 +174,7 @@ export function planText(plan: Plan): string {
       const n = `${i + 1}.`;
       if (step.kind === "release")
         lines.push(
-          `${n} Publish the GitHub release ${step.title} (tag ${step.tag} on ${step.target.slice(0, 9)})${step.latest === false ? ", not as the latest" : ""}.`,
+          `${n} Publish the GitHub release ${step.title} (tag ${step.tag} on ${step.target.slice(0, 9)})${step.latest === false ? `, not as the latest${step.newer ? ` (${step.newer} is newer and stays the latest)` : ""}` : ""}.`,
         );
       else if (step.kind === "build")
         lines.push(`${n} Build ${step.name} ${step.release} from ${step.ref}: ${step.why}.`);

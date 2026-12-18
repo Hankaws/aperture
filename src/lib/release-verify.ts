@@ -140,6 +140,12 @@ export function skippedVersions(
     .reverse();
 }
 
+/** The newest published release when it is newer than `version` ("0.54.1"), else null. */
+export function newerPublished(version: string, published: readonly string[]): string | null {
+  const newest = published.map((t) => t.replace(/^v/, "")).sort(compareVersions)[0];
+  return newest !== undefined && compareVersions(newest, version) < 0 ? newest : null;
+}
+
 export function judgeApp(facts: AppFacts): Finding[] {
   const out: Finding[] = [];
   const published = new Set(facts.published.map((t) => t.replace(/^v/, "")));
@@ -160,7 +166,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
   if (older.length > 0)
     out.push({
       level: "warn",
-      text: `Older Aperture versions in CHANGELOG.md were never published: ${[...older].sort(compareVersions).join(", ")}. Publish them with npm run -s release-url -- <version>, or leave them.`,
+      text: `Older Aperture versions in CHANGELOG.md were never published: ${[...older].sort(compareVersions).join(", ")}. Publish them, none becoming the latest, with npm run -s release:publish -- <version>, or leave them.`,
     });
 
   // Merged, and newer than every published release: waiting to go out. Two or more must go out

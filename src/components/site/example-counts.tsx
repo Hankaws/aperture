@@ -59,6 +59,7 @@ export function ExampleCounts() {
   const totalOpened = summary.events["example-home"].total + summary.events["example-check"].total;
   const totalAfter = summary.events["check-after-example"].total;
   const totalAdded = summary.events["add-after-example"].total;
+  const totalShared = summary.events["result-shared"].total;
   const share = (rate: number | null) =>
     rate === null ? "" : `: ${Math.round(rate * 100)}% of the examples opened`;
   const most = Math.max(1, ...days.map(opened));
@@ -87,6 +88,11 @@ export function ExampleCounts() {
           label={`times "Check every new change" was pressed after one${share(summary.addThrough)}`}
         />
       </div>
+      <p className="mt-3 text-sm text-pretty text-muted" data-results-shared>
+        Apart from the example: <span className="text-fg tabular-nums">{totalShared}</span> checked{" "}
+        {totalShared === 1 ? "result was" : "results were"} passed on in the same {summary.days}{" "}
+        days, as a picture, a link or a post.
+      </p>
 
       <figure className="mt-6">
         <figcaption className="text-sm text-muted">

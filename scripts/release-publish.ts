@@ -12,7 +12,7 @@
  * whose builds and npm tag cover the older ones' code.
  *
  *   npm run release:publish                  # the newest version on main; asks first
- *   npm run release:publish -- 0.49.1        # a given version
+ *   npm run release:publish -- 0.49.1        # a given version; never takes "Latest" from a newer one
  *   npm run release:publish -- --all         # every merged release not out yet, oldest first
  *   npm run release:publish -- --dry-run     # only say what it would do
  *   npm run release:publish -- --yes         # do not ask
@@ -43,7 +43,12 @@ import {
   type Step,
 } from "../src/lib/release-publish.ts";
 import { releaseCommit } from "../src/lib/release-url.ts";
-import { releaseBuiltFrom, skippedVersions, waitingVersions } from "../src/lib/release-verify.ts";
+import {
+  newerPublished,
+  releaseBuiltFrom,
+  skippedVersions,
+  waitingVersions,
+} from "../src/lib/release-verify.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 
 class Stop extends Error {}
@@ -264,13 +269,15 @@ async function main(): Promise<number> {
   checkSignIn();
   git(["fetch", "-q", "origin", "main"]);
   const log = parseChangelog(git(["show", "origin/main:CHANGELOG.md"]));
+  const published = (
+    api<Array<{ tag_name: string; draft: boolean }>>(`repos/${APERTURE}/releases?per_page=100`) ??
+    []
+  )
+    .filter((r) => !r.draft)
+    .map((r) => r.tag_name);
   let skipped: OlderRelease[] = [];
   let versions: string[];
   if (all) {
-    const releases =
-      api<Array<{ tag_name: string; draft: boolean }>>(`repos/${APERTURE}/releases?per_page=100`) ??
-      [];
-    const published = releases.filter((r) => !r.draft).map((r) => r.tag_name);
     const merged = log.sections
       .map((s) => parseHeading(s.title).version)
       .filter((v): v is string => v !== null);
@@ -315,6 +322,7 @@ async function main(): Promise<number> {
     version,
     target,
     released: (await tagCommit(APERTURE, `v${version}`)) !== null,
+    newerOut: newerPublished(version, published),
     notesFile,
     actions,
     npm: {

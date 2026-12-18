@@ -63,7 +63,8 @@ A release is one pull request and one tag:
    them in one go, oldest first: skipped ones without becoming the latest,
    and the builds and npm tag only from the newest, which has the older ones'
    code. The "Release check" workflow runs it every day
-   too. Locally, behind a proxy, give Node the proxy with
+   too. Locally it reads through the GitHub CLI when that is signed in, like
+   `release:publish`; otherwise, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with
    `"ok": true` when the database is reachable and every migration the

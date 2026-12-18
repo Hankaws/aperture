@@ -166,7 +166,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
   if (older.length > 0)
     out.push({
       level: "warn",
-      text: `Older Aperture versions in CHANGELOG.md were never published: ${[...older].sort(compareVersions).join(", ")}. Publish them with npm run -s release-url -- <version>, or leave them.`,
+      text: `Older Aperture versions in CHANGELOG.md were never published: ${[...older].sort(compareVersions).join(", ")}. Publish them, none becoming the latest, with npm run -s release:publish -- <version>, or leave them.`,
     });
 
   // Merged, and newer than every published release: waiting to go out. Two or more must go out

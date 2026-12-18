@@ -7,12 +7,15 @@
  *
  *   npm run -s release:verify
  *
- * Reads public GitHub data; GITHUB_TOKEN, when set, only raises the rate limit.
+ * Reads public GitHub data, through the GitHub CLI when it is signed in (the person's own
+ * sign-in, as release:publish uses; GITHUB_TOKEN is left out of that), else straight from the
+ * API, where GITHUB_TOKEN, when set, only raises the rate limit.
  * Runs daily in CI (.github/workflows/release-verify.yml), so a half-done
  * release is reported within a day, not found by a user. It also runs when a
  * release is published, before the actions can have been rebuilt from it, so
  * an action behind a release under six hours old only warns.
  */
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseChangelog, parseHeading } from "../src/lib/changelog.ts";
 import {
@@ -25,9 +28,38 @@ import {
   type ActionFacts,
   type Finding,
 } from "../src/lib/release-verify.ts";
+import { GH_MAX_BUFFER, GhRefused, ghRead, type GhRun } from "../src/lib/release-publish.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 
+/** The GitHub CLI with the person's own sign-in, when it is installed and can read the repository. */
+function signedInGh(): GhRun | null {
+  const env = { ...process.env };
+  delete env.GITHUB_TOKEN;
+  const run: GhRun = (args, options) =>
+    execFileSync("gh", args, {
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      ...options,
+    });
+  try {
+    run(["api", `repos/${APERTURE}`, "--jq", ".full_name"], { maxBuffer: GH_MAX_BUFFER });
+    return run;
+  } catch {
+    return null;
+  }
+}
+const viaGh = signedInGh();
+
 async function gh<T>(path: string): Promise<T | null> {
+  if (viaGh) {
+    try {
+      return ghRead<T>(viaGh, path);
+    } catch (error) {
+      if (error instanceof GhRefused && /HTTP 422/.test(error.message)) return null;
+      throw error;
+    }
+  }
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     "user-agent": "aperture-release-verify",

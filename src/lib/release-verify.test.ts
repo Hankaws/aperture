@@ -196,7 +196,7 @@ test("Aperture: old versions that never went out are said once, as a warning, no
   assert.equal(findings[0]!.text, "Aperture: v0.28.0 is the newest release.");
   assert.equal(
     findings[1]!.text,
-    "Older Aperture versions in CHANGELOG.md were never published: 0.23.0, 0.21.0, 0.3.0. Publish them with npm run -s release-url -- <version>, or leave them.",
+    "Older Aperture versions in CHANGELOG.md were never published: 0.23.0, 0.21.0, 0.3.0. Publish them, none becoming the latest, with npm run -s release:publish -- <version>, or leave them.",
   );
   assert.equal(report(findings).failed, false);
 });

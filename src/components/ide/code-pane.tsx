@@ -10,7 +10,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { languageFromPath } from "@/lib/parser/language";
 import { useWorkspace } from "@/lib/workspace/store";
-import { pendingEditFor } from "@/lib/workspace/edits";
+import { hasCodeRange, pendingEditFor } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { useAccount } from "@/lib/billing/use-account";
 import { ghostText } from "@/lib/editor/ghost-text";
@@ -247,6 +247,7 @@ export function CodePane() {
   const diffKeyRef = useRef("");
 
   const activePath = useWorkspace((s) => s.activePath);
+  const ranged = useWorkspace((s) => hasCodeRange(s.selection));
   const chunks = useWorkspace((s) => s.chunks);
   const value = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
   const pendingEdit = useWorkspace((s) => {
@@ -670,8 +671,9 @@ export function CodePane() {
         </div>
       )}
       <div ref={parentRef} className={activePath ? "h-full min-h-0 min-w-0 flex-1" : "hidden"} />
-      {activePath && (
-        // No F2 on a touch screen: its keyboard-only actions as a button, by the code.
+      {activePath && !ranged && (
+        // No F2 on a touch screen: its keyboard-only actions as a button, by the code. With code
+        // selected, the selection bar under it has the same menu (selection-actions.tsx).
         <CodeActions
           view={() => viewRef.current}
           className="absolute right-3 bottom-3 z-20 hidden max-md:grid pointer-coarse:grid"

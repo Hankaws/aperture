@@ -205,6 +205,9 @@ export type CodeAction = "rename" | "refactor" | "definition" | "references";
 
 /** Each editor's way to run a code action at its cursor, for a button to call (`runCodeAction`). */
 const actors = new WeakMap<EditorView, (action: CodeAction) => void>();
+/** The editor open now, for a button outside it (the selection bar's Code actions). */
+let openEditor: EditorView | null = null;
+export const currentEditor = (): EditorView | null => openEditor;
 
 /**
  * Run a code action at `view`'s cursor, as its key would: for a touch screen, which has no F2.
@@ -433,7 +436,13 @@ export function tsIntel(
   return [
     ViewPlugin.define((view) => {
       actors.set(view, (action) => act(view, action));
-      return { destroy: () => actors.delete(view) };
+      openEditor = view;
+      return {
+        destroy: () => {
+          actors.delete(view);
+          if (openEditor === view) openEditor = null;
+        },
+      };
     }),
     tipTheme,
     EditorView.updateListener.of((update) => {

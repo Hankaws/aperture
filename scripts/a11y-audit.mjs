@@ -234,6 +234,9 @@ async function auditOverlay(page, overlay) {
       await line.click();
       await page.keyboard.press(overlay.at.end ? "End" : "Home");
       for (let i = 0; i < (overlay.at.column ?? 0); i++) await page.keyboard.press("ArrowRight");
+      // Some characters selected from there, for what shows only with a selection.
+      for (let i = 0; i < (overlay.at.select ?? 0); i++)
+        await page.keyboard.press("Shift+ArrowRight");
     }
     if (overlay.keys) await page.keyboard.press(overlay.keys);
     else

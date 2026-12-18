@@ -1,8 +1,9 @@
 /**
  * Checks that what is published is what was meant to ship: Aperture's
- * releases in order and on the right commits, and Aperture Agent Check and
- * Aperture Bot each released on a real build, with `v1` on it, built from
- * Aperture code as new as Aperture's live release. Rules and wording:
+ * releases in order and on the right commits, the live site healthy and on the
+ * newest release (its /api/health; APERTURE_SITE_URL for another deployment),
+ * and Aperture Agent Check and Aperture Bot each released on a real build, with
+ * `v1` on it, built from Aperture code as new as Aperture's live release. Rules and wording:
  * src/lib/release-verify.ts. Exits 1 when something is wrong.
  *
  *   npm run -s release:verify
@@ -21,15 +22,20 @@ import { parseChangelog, parseHeading } from "../src/lib/changelog.ts";
 import {
   judgeAction,
   judgeApp,
+  judgeSite,
   report,
   builtFrom,
   releaseBuiltFrom,
   compareVersions,
   type ActionFacts,
   type Finding,
+  type SiteFacts,
 } from "../src/lib/release-verify.ts";
 import { GH_MAX_BUFFER, GhRefused, ghRead, type GhRun } from "../src/lib/release-publish.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
+
+/** The live site; APERTURE_SITE_URL checks another deployment instead. */
+const SITE_URL = "https://aperturesais.grok.me";
 
 /** The GitHub CLI with the person's own sign-in, when it is installed and can read the repository. */
 function signedInGh(): GhRun | null {
@@ -168,9 +174,29 @@ async function actionFindings(
   return judgeAction(facts);
 }
 
+/** The live site's /api/health, read the way a visitor's browser would; null when unreachable. */
+async function siteHealth(url: string): Promise<SiteFacts["health"]> {
+  try {
+    const res = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(15_000) });
+    return { status: res.status, body: (await res.json().catch(() => null)) as never };
+  } catch {
+    return null;
+  }
+}
+
 async function main(): Promise<number> {
   const app = await appFindings();
   const findings = [...app.findings];
+  const site = (process.env.APERTURE_SITE_URL ?? SITE_URL).replace(/\/$/, "");
+  findings.push(
+    ...judgeSite({
+      url: site,
+      health: await siteHealth(site),
+      released: app.live
+        ? { version: app.live.tag.replace(/^v/, ""), ageHours: app.live.ageHours }
+        : null,
+    }),
+  );
   for (const spec of ACTIONS) findings.push(...(await actionFindings(spec, app.live)));
   const { text, failed } = report(findings);
   console.log(text);

@@ -1,5 +1,6 @@
 # Checks that what is published is what was meant to ship: Aperture's
-# releases in order and on the right commits, and Aperture Agent Check and
+# releases in order and on the right commits, the live site healthy and on
+# the newest release (its /api/health), and Aperture Agent Check and
 # Aperture Bot released on real builds, with v1 on them, built from Aperture
 # code as new as Aperture's live release. A red run here means people on
 # `@v1` are running an old build: the log says what to do. On the run a

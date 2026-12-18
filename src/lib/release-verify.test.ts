@@ -7,6 +7,7 @@ import {
   compareVersions,
   judgeAction,
   judgeApp,
+  judgeSite,
   newerPublished,
   report,
   REBUILD_GRACE_HOURS,
@@ -327,4 +328,59 @@ test("newer published: the newest release out when it is newer than the one aske
   assert.equal(newerPublished("0.54.2", out), null);
   assert.equal(newerPublished("0.54.1", out), null);
   assert.equal(newerPublished("0.1.0", []), null);
+});
+
+test("live site: healthy on the newest release, or ahead of it, is fine", () => {
+  const url = "https://aperturesais.grok.me";
+  const ok = (version: string) =>
+    judgeSite({
+      url,
+      health: { status: 200, body: { ok: true, version, problems: [] } },
+      released: { version: "0.54.2", ageHours: 30 },
+    });
+  assert.deepEqual(ok("0.54.2"), [
+    { level: "ok", text: `The live site (${url}) runs 0.54.2, with every migration run.` },
+  ]);
+  assert.equal(ok("0.54.3")[0]!.level, "ok");
+  assert.match(ok("0.54.3")[0]!.text, /\(0\.54\.2 is the newest release\)/);
+});
+
+test("live site: older than the newest release fails, but only warns in its first hour", () => {
+  const facts = (ageHours: number | null) => ({
+    url: "https://aperturesais.grok.me",
+    health: { status: 200, body: { ok: true, version: "0.54.1", problems: [] } },
+    released: { version: "0.54.2", ageHours },
+  });
+  const late = judgeSite(facts(5));
+  assert.equal(late[0]!.level, "fail");
+  assert.match(
+    late[0]!.text,
+    /runs 0\.54\.1, older than 0\.54\.2, the newest release\. Its deploy did not land/,
+  );
+  assert.equal(judgeSite(facts(0.5))[0]!.level, "warn");
+  assert.equal(report(judgeSite(facts(0.5))).failed, false);
+});
+
+test("live site: unhealthy fails with its problems; unreachable only warns", () => {
+  const sick = judgeSite({
+    url: "https://x.example",
+    health: {
+      status: 503,
+      body: { ok: false, version: "0.54.2", problems: ["A migration has not run: 0025_x.sql."] },
+    },
+    released: { version: "0.54.2", ageHours: 2 },
+  });
+  assert.deepEqual(
+    sick.map((f) => f.level),
+    ["fail"],
+  );
+  assert.match(sick[0]!.text, /is not healthy: A migration has not run: 0025_x\.sql\./);
+  const gone = judgeSite({ url: "https://x.example", health: null, released: null });
+  assert.equal(gone[0]!.level, "warn");
+  const odd = judgeSite({
+    url: "https://x.example",
+    health: { status: 404, body: null },
+    released: null,
+  });
+  assert.equal(odd[0]!.level, "fail");
 });

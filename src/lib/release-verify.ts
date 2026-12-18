@@ -101,6 +101,45 @@ export function compareVersions(a: string, b: string): number {
 
 const short = (sha: string) => sha.slice(0, 7);
 
+/**
+ * The versions merged and newer than every published release, oldest first: the order they must
+ * go out in, or the older counts as never published once a newer one is out.
+ */
+export function waitingVersions(
+  versions: readonly string[],
+  published: readonly string[],
+): string[] {
+  const out = new Set(published.map((t) => t.replace(/^v/, "")));
+  const newest = [...out].sort(compareVersions)[0];
+  return [...new Set(versions)]
+    .filter((v) => !out.has(v) && (newest === undefined || compareVersions(v, newest) < 0))
+    .sort(compareVersions)
+    .reverse();
+}
+
+/**
+ * The versions merged but skipped since the release before last: older than the newest published
+ * release and newer than the one before it, oldest first. These are the slip release:verify fails
+ * on (0.28.0 out before 0.27.0); gaps further back are history, left to the owner.
+ */
+export function skippedVersions(
+  versions: readonly string[],
+  published: readonly string[],
+): string[] {
+  const out = new Set(published.map((t) => t.replace(/^v/, "")));
+  const [newest, previous] = [...out].sort(compareVersions);
+  if (newest === undefined) return [];
+  return [...new Set(versions)]
+    .filter(
+      (v) =>
+        !out.has(v) &&
+        compareVersions(v, newest) > 0 &&
+        (previous === undefined || compareVersions(v, previous) < 0),
+    )
+    .sort(compareVersions)
+    .reverse();
+}
+
 export function judgeApp(facts: AppFacts): Finding[] {
   const out: Finding[] = [];
   const published = new Set(facts.published.map((t) => t.replace(/^v/, "")));
@@ -108,17 +147,15 @@ export function judgeApp(facts: AppFacts): Finding[] {
 
   // A version that never went out. Skipped since the release before last is the slip this exists
   // for (0.28.0 out before 0.27.0); older gaps are history, said once, for the owner to fill or leave.
-  const sorted = [...published].sort(compareVersions);
-  const previous = sorted[1];
   const skipped = facts.changelog.filter(
     (v) => !published.has(v) && newest !== undefined && compareVersions(v, newest) > 0,
   );
-  const recent = skipped.filter((v) => previous === undefined || compareVersions(v, previous) < 0);
+  const recent = skippedVersions(facts.changelog, facts.published);
   const older = skipped.filter((v) => !recent.includes(v));
   for (const v of recent)
     out.push({
       level: "fail",
-      text: `Aperture ${v} was never published, though ${newest} was. Publish it: npm run -s release-url -- ${v}`,
+      text: `Aperture ${v} was never published, though ${newest} was. Publish it, without making it the latest: npm run -s release:publish -- --all`,
     });
   if (older.length > 0)
     out.push({
@@ -128,10 +165,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
 
   // Merged, and newer than every published release: waiting to go out. Two or more must go out
   // oldest first, or the older becomes "never published" the moment the newer is out.
-  const waiting = [...new Set([...facts.changelog, facts.version])]
-    .filter((v) => !published.has(v) && (newest === undefined || compareVersions(v, newest) < 0))
-    .sort(compareVersions)
-    .reverse();
+  const waiting = waitingVersions([...facts.changelog, facts.version], facts.published);
   if (waiting.length === 1)
     out.push({
       level: "warn",
@@ -140,7 +174,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
   else if (waiting.length > 1)
     out.push({
       level: "warn",
-      text: `Aperture ${waiting.slice(0, -1).join(", ")} and ${waiting.at(-1)} are merged but not published yet. Publish them oldest first, or ${waiting[0]} counts as never published once a newer one is out: ${waiting.map((v) => `npm run -s release:publish -- ${v}`).join(", then ")}`,
+      text: `Aperture ${waiting.slice(0, -1).join(", ")} and ${waiting.at(-1)} are merged but not published yet. Publish them oldest first, or ${waiting[0]} counts as never published once a newer one is out: npm run -s release:publish -- --all`,
     });
 
   for (const tag of facts.published) {

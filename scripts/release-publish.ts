@@ -6,10 +6,14 @@
  *    what it bundles, numbered after its newest release ("v1.26" → "v1.27");
  * 3. the tag `agent-check-vX.Y.Z` that publishes Agent Check's npm package, when it is new.
  *
- * Whatever is done already is skipped, so running it again finishes a half-done release.
+ * Whatever is done already is skipped, so running it again finishes a half-done release. With
+ * `--all`, releases skipped since the release before last go out first, without becoming the
+ * latest; then the waiting ones, oldest first, each only as its GitHub release but the newest,
+ * whose builds and npm tag cover the older ones' code.
  *
  *   npm run release:publish                  # the newest version on main; asks first
  *   npm run release:publish -- 0.49.1        # a given version
+ *   npm run release:publish -- --all         # every merged release not out yet, oldest first
  *   npm run release:publish -- --dry-run     # only say what it would do
  *   npm run release:publish -- --yes         # do not ask
  *
@@ -23,20 +27,23 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { latestVersion, parseChangelog } from "../src/lib/changelog.ts";
+import { latestVersion, parseChangelog, parseHeading } from "../src/lib/changelog.ts";
 import {
   COMPARE_JQ,
   GhRefused,
   ghRead,
   planText,
+  publishAllPlan,
   publishPlan,
   staleFilesSince,
   type CompareSummary,
+  type OlderRelease,
+  type Plan,
   type PublishAction,
   type Step,
 } from "../src/lib/release-publish.ts";
 import { releaseCommit } from "../src/lib/release-url.ts";
-import { releaseBuiltFrom } from "../src/lib/release-verify.ts";
+import { releaseBuiltFrom, skippedVersions, waitingVersions } from "../src/lib/release-verify.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 
 class Stop extends Error {}
@@ -160,6 +167,7 @@ function run(step: Step) {
       step.title,
       "--notes-file",
       step.notesFile,
+      ...(step.latest === false ? ["--latest=false"] : []),
     ]);
   else if (step.kind === "build")
     gh([
@@ -195,20 +203,11 @@ function done(step: Step): string {
   return `Tagged ${step.tag}: https://github.com/${APERTURE}/actions/workflows/publish-agent-check.yml`;
 }
 
-async function main(): Promise<number> {
-  const args = process.argv.slice(2);
-  const dryRun = args.includes("--dry-run");
-  const yes = args.includes("--yes");
-  const asked = args.find((a) => !a.startsWith("--"))?.replace(/^v/, "");
-
-  checkSignIn();
-  git(["fetch", "-q", "origin", "main"]);
-  const version = asked ?? latestVersion(parseChangelog(git(["show", "origin/main:CHANGELOG.md"])));
-  if (!version) throw new Stop("CHANGELOG.md on main names no version yet.");
+/** A merged release's commit on main, and its notes written out for `gh release create`. */
+function releaseFiles(version: string): { target: string; notesFile: string } {
   const target = releaseCommit(git, version, "origin/main");
   if (!target)
     throw new Stop(`${version} is not on main yet. Merge its release pull request first.`);
-
   let notes: string;
   try {
     notes = git(["show", `${target}:docs/releases/${version}.md`]);
@@ -219,34 +218,12 @@ async function main(): Promise<number> {
   }
   const notesFile = join(mkdtempSync(join(tmpdir(), "aperture-release-")), `${version}.md`);
   writeFileSync(notesFile, notes);
+  return { target, notesFile };
+}
 
-  const actions: PublishAction[] = [];
-  try {
-    for (const spec of ACTIONS) actions.push(await actionState(spec, target));
-  } finally {
-    if (releaseTree) {
-      git(["worktree", "remove", "--force", releaseTree]);
-      rmSync(releaseTree, { recursive: true, force: true });
-    }
-  }
-  const npmVersion = (
-    JSON.parse(git(["show", `${target}:packages/agent-check/package.json`])) as { version: string }
-  ).version;
-
-  const plan = publishPlan({
-    version,
-    target,
-    released: (await tagCommit(APERTURE, `v${version}`)) !== null,
-    notesFile,
-    actions,
-    npm: {
-      version: npmVersion,
-      tagged: (await tagCommit(APERTURE, `agent-check-v${npmVersion}`)) !== null,
-    },
-  });
-  console.log(`Aperture ${version}, merged as ${target.slice(0, 9)}.\n\n${planText(plan)}`);
-  if (plan.steps.length === 0 || dryRun) return 0;
-
+/** Asks (unless `yes`), then runs the steps in order, stopping at the first that fails. */
+async function carryOut(plan: Plan, yes: boolean): Promise<number> {
+  if (plan.steps.length === 0) return 0;
   if (!yes) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = (await rl.question("\nGo ahead? [y/N] ")).trim().toLowerCase();
@@ -274,6 +251,86 @@ async function main(): Promise<number> {
     "\nThe builds take a few minutes each. The Release check workflow runs when the release is published; once the builds are done, npm run -s release:verify should pass.",
   );
   return 0;
+}
+
+async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  const dryRun = args.includes("--dry-run");
+  const yes = args.includes("--yes");
+  const all = args.includes("--all");
+  const asked = args.find((a) => !a.startsWith("--"))?.replace(/^v/, "");
+  if (all && asked) throw new Stop("Give a version or --all, not both.");
+
+  checkSignIn();
+  git(["fetch", "-q", "origin", "main"]);
+  const log = parseChangelog(git(["show", "origin/main:CHANGELOG.md"]));
+  let skipped: OlderRelease[] = [];
+  let versions: string[];
+  if (all) {
+    const releases =
+      api<Array<{ tag_name: string; draft: boolean }>>(`repos/${APERTURE}/releases?per_page=100`) ??
+      [];
+    const published = releases.filter((r) => !r.draft).map((r) => r.tag_name);
+    const merged = log.sections
+      .map((s) => parseHeading(s.title).version)
+      .filter((v): v is string => v !== null);
+    skipped = skippedVersions(merged, published).map((v) => ({ version: v, ...releaseFiles(v) }));
+    versions = waitingVersions(merged, published);
+    if (skipped.length === 0 && versions.length === 0) {
+      console.log("Nothing is waiting: every release on main is published.");
+      return 0;
+    }
+    if (versions.length === 0) {
+      const plan = publishAllPlan({ skipped, older: [], newest: null });
+      console.log(
+        `Aperture ${skipped.map((r) => r.version).join(", ")}: merged, never published. Oldest first.\n\n${planText(plan)}`,
+      );
+      return dryRun ? 0 : await carryOut(plan, yes);
+    }
+  } else {
+    const one = asked ?? latestVersion(log);
+    if (!one) throw new Stop("CHANGELOG.md on main names no version yet.");
+    versions = [one];
+  }
+  const version = versions.at(-1)!;
+  const older: OlderRelease[] = versions
+    .slice(0, -1)
+    .map((v) => ({ version: v, ...releaseFiles(v) }));
+  const { target, notesFile } = releaseFiles(version);
+
+  const actions: PublishAction[] = [];
+  try {
+    for (const spec of ACTIONS) actions.push(await actionState(spec, target));
+  } finally {
+    if (releaseTree) {
+      git(["worktree", "remove", "--force", releaseTree]);
+      rmSync(releaseTree, { recursive: true, force: true });
+    }
+  }
+  const npmVersion = (
+    JSON.parse(git(["show", `${target}:packages/agent-check/package.json`])) as { version: string }
+  ).version;
+
+  const newestPlan = publishPlan({
+    version,
+    target,
+    released: (await tagCommit(APERTURE, `v${version}`)) !== null,
+    notesFile,
+    actions,
+    npm: {
+      version: npmVersion,
+      tagged: (await tagCommit(APERTURE, `agent-check-v${npmVersion}`)) !== null,
+    },
+  });
+  const plan = publishAllPlan({ skipped, older, newest: { version, plan: newestPlan } });
+  const earlier = [...skipped, ...older].map((r) => r.version);
+  const heading =
+    earlier.length > 0
+      ? `Aperture ${[...earlier, version].join(", ")}: merged, not published yet. Oldest first.`
+      : `Aperture ${version}, merged as ${target.slice(0, 9)}.`;
+  console.log(`${heading}\n\n${planText(plan)}`);
+  if (dryRun) return 0;
+  return await carryOut(plan, yes);
 }
 
 main().then(

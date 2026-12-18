@@ -11,8 +11,10 @@
  * email sign-up closed (no form, and the API refuses it), sign-in with an
  * existing password account, Composer on the public demo host playing recordings, the server
  * refusing a paid plan, the project saved to the account and opened on a
- * second device, an agent token checking a change through the MCP server, and
- * Composer on any other host refusing to run without the visitor's own key.
+ * second device, an agent token checking a change through the MCP server,
+ * Composer on any other host refusing to run without the visitor's own key, and
+ * the anonymous counts (a server of its own only): "Check every new change"
+ * pressed after an example is counted, and nothing is with tracking declined.
  *
  * When it serves the build itself it sets BETTER_AUTH_URL to the URL it serves
  * (Better Auth only trusts origins it knows) and a decoy XAI_API_KEY, so the
@@ -285,6 +287,71 @@ try {
     );
     clean(errors, `${device} public pages`);
     await context.close();
+  }
+
+  // 1b. The anonymous counts (src/lib/event-counts.ts), only on a server on this computer, so a
+  // real site's counts never get the smoke's. A visitor opens the home page's example, checks a
+  // pull request (the test site's recorded one, as GitHub is not read here) and presses "Check
+  // every new change": the server takes `add-after-example`. A browser that asks not to be
+  // tracked (Global Privacy Control) sends no count at all.
+  if (/^(localhost|127\.|\[::1\]$)/.test(new URL(base).hostname)) {
+    for (const declines of [false, true]) {
+      const who = declines ? "a visitor who declines tracking" : "a visitor";
+      const context = await profile(browser, { demoHost: true });
+      if (declines)
+        await context.addInitScript(() =>
+          Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true }),
+        );
+      const page = await context.newPage();
+      const errors = watch(page);
+      const sent = [];
+      page.on("request", (req) => {
+        const body = req.method() === "POST" ? (req.postData() ?? "") : "";
+        const event = /example-home|example-check|check-after-example|add-after-example/.exec(body);
+        if (event) sent.push(event[0]);
+      });
+      await page.goto(`${base}/`, { waitUntil: "networkidle" });
+      await page.locator("[data-hero-example]").first().click();
+      await page.waitForURL(/\/check/, { timeout: 15_000 });
+      await page.goto(`${base}/check?pr=example/harbor-api/pull/12`, { waitUntil: "networkidle" });
+      const shown = await page
+        .locator("[data-pull-check] [data-add-agent-check]")
+        .first()
+        .waitFor({ timeout: 30_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!check(shown, `${who}: a checked pull request offers Check every new change`)) {
+        await context.close();
+        continue;
+      }
+      const took = declines
+        ? null
+        : page.waitForResponse(
+            (res) =>
+              res.request().method() === "POST" &&
+              (res.request().postData() ?? "").includes("add-after-example"),
+            { timeout: 20_000 },
+          );
+      await page
+        .locator("[data-add-agent-check]")
+        .getByRole("link", { name: "Check every new change" })
+        .click();
+      if (took) {
+        const res = await took.catch(() => null);
+        check(
+          res?.ok() === true,
+          `${who}: Check every new change after an example is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
+        );
+        check(sent.includes("example-home"), `${who}: opening the home page's example is counted`);
+      } else {
+        await page.waitForTimeout(3000);
+        check(sent.length === 0, `${who}: nothing is counted${sent.length ? `, but ${sent.join(", ")} was sent` : ""}`);
+      }
+      clean(errors, `${who}, counts`);
+      await context.close();
+    }
   }
 
   // The rest needs sign-in, which a build made with VITE_AUTH_ENABLED=false does not have.

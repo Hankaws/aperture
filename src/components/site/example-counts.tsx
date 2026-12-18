@@ -126,12 +126,12 @@ export function ExampleCounts() {
           Every day, as a table
         </summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[24rem] text-left text-sm tabular-nums">
+          <table className="w-full text-left text-sm tabular-nums">
             <thead className="text-xs text-subtle">
               <tr className="border-b border-border">
                 <th className="py-2 pr-3 font-normal">Day (UTC)</th>
-                <th className="py-2 pr-3 font-normal">Examples opened</th>
-                <th className="py-2 pr-3 font-normal">Real checks after</th>
+                <th className="py-2 pr-3 font-normal">Opened</th>
+                <th className="py-2 pr-3 font-normal">Checked after</th>
                 <th className="py-2 font-normal">Added after</th>
               </tr>
             </thead>

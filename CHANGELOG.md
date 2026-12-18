@@ -7,8 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-- The anonymous counts add one more: "Check every new change" (or "Send this to the person who can") pressed on a real result after an example in the same tab. /proof shows it beside the real checks that followed, and the privacy page lists it ([#508](https://github.com/Hankaws/aperture/pull/508)).
-- The accessibility audit opens both examples before judging /proof when the server is on this computer, so CI checks the chart and its table rather than the empty state ([#508](https://github.com/Hankaws/aperture/pull/508)).
+## 0.54.2 - 2026-12-18
+
+### Added
+
+- **One more anonymous count.** "Check every new change" (or "Send this to the person who can") pressed on a real result, in a tab where an example was opened first. /proof shows it beside the real checks that followed, each with its share of the examples opened, and the privacy page lists it ([#508](https://github.com/Hankaws/aperture/pull/508)).
+
+### Changed
+
+- **The accessibility audit checks /proof's chart.** On a server on the same computer, as in CI, it opens both examples first, so /proof is judged with its chart and table rather than empty. It never does that on a real site ([#508](https://github.com/Hankaws/aperture/pull/508)).
 
 ## 0.54.1 - 2026-12-18
 

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- `npm run typecheck` (and so CI) also checks the scripts in `scripts/*.ts`, which Node runs with their types stripped: a missing import in the publish script had got past it ([#513](https://github.com/Hankaws/aperture/pull/513)).
+
 ## 0.54.3 - 2026-12-18
 
 ### Added

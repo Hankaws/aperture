@@ -918,7 +918,9 @@ skipped.
 
 ## Verification that CI cannot do
 
-CI runs typecheck, lint and test. Some guarantees are not reachable that way and
+CI runs typecheck, lint and test. The typecheck covers `scripts/*.ts` too
+(`tsconfig.scripts.json`): Node runs them with types stripped, so a missing
+import there was once found only by a release dry run. Some guarantees are not reachable that way and
 were checked by hand; if you change the code beneath them, re-check the same way:
 
 - **Workspace sync** — that a stale-revision write touches zero rows was proven

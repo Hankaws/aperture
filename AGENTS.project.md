@@ -409,11 +409,13 @@ surfaces they sit on; check a new one before adding it.
 
 ## What the site counts
 
-Four anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
+Five anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
 `migrations/0024_event_counts.sql`): the home page's glance at a result opened,
 "What a result looks like" opened on /check, a real pull request checked after
-an example in the same tab, and "Check every new change" (or "Send this to the
-person who can") pressed on a real result after an example. The page sends each at most once per tab
+an example in the same tab, "Check every new change" (or "Send this to the
+person who can") pressed on a real result after an example, and a checked
+result passed on (its picture shared, saved or copied, its link copied, or
+Post it on X). The page sends each at most once per tab
 (`src/lib/count-once.ts`), and nothing when the browser sends Do Not Track or
 Global Privacy Control. The server adds one to the day's row and keeps no
 address, account or cookie; its rate limit is one key for everyone together

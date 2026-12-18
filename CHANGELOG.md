@@ -7,6 +7,7 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- One more anonymous count: a checked result passed on, as its picture shared, saved or copied, its link copied, or Post it on X. /proof shows it under the example counts, and the privacy page lists it ([#511](https://github.com/Hankaws/aperture/pull/511)).
 - `npm run release:verify` reads GitHub through the GitHub CLI when it is signed in, as `release:publish` does, so it runs wherever publishing does; without it, it reads the API directly as before. Its note on older unpublished versions now points to `release:publish` ([#511](https://github.com/Hankaws/aperture/pull/511)).
 - `npm run release:publish -- X.Y.Z` for a release older than one already out publishes it without making it GitHub's "Latest", and says which newer release stays the latest ([#511](https://github.com/Hankaws/aperture/pull/511)).
 - The launch smoke checks the anonymous counts end to end on a server of its own: a visitor who opened an example and presses "Check every new change" on a checked pull request is counted, and one whose browser declines tracking sends nothing ([#510](https://github.com/Hankaws/aperture/pull/510)).

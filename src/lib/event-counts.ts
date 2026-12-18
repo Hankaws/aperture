@@ -1,7 +1,8 @@
 /**
  * The few things the site counts, by the day, to see whether the example result helps people on
  * to a check of their own: how often it is opened, how often a real check follows in the same tab,
- * and how often that leads on to adding the check to the repository. A count and nothing else (migrations/0024_event_counts.sql); the privacy page says so.
+ * and how often that leads on to adding the check to the repository; and how often a result is
+ * passed on to someone else. A count and nothing else (migrations/0024_event_counts.sql); the privacy page says so.
  */
 export const EVENTS = {
   "example-home": "The home page's glance at a result was opened.",
@@ -10,6 +11,8 @@ export const EVENTS = {
     "A real pull request was checked in a tab where an example was opened first.",
   "add-after-example":
     '"Check every new change" (or "Send this to the person who can") was pressed on a real result, in a tab where an example was opened first.',
+  "result-shared":
+    "A checked pull request's result was passed on: its picture shared, saved or copied, its link copied, or Post it on X pressed.",
 } as const;
 
 export type CountEvent = keyof typeof EVENTS;

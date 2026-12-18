@@ -466,18 +466,23 @@ function Result({
               <p className="flex items-center gap-2 text-sm font-medium">
                 <Link2 className="size-4 text-subtle" /> Share this check
               </p>
-              <CopyBlock title="Link" className="mt-3">
+              {/* Passed on to someone else: counted once in this tab (event-counts.ts). */}
+              <CopyBlock title="Link" className="mt-3" onCopy={() => countOnce("result-shared")}>
                 {shareUrl}
               </CopyBlock>
               <a
                 href={`https://x.com/intent/post?text=${encodeURIComponent(post)}&url=${encodeURIComponent(shareUrl)}`}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => countOnce("result-shared")}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}
               >
                 Post it on X
               </a>
-              <ResultImage input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }} />
+              <ResultImage
+                input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }}
+                onShared={() => countOnce("result-shared")}
+              />
             </div>
           </div>
           <CopyBlock title="A comment for the pull request" className="mt-4">

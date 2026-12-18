@@ -12,12 +12,15 @@ export function CopyBlock({
   children,
   className,
   wrap = true,
+  onCopy,
 }: {
   title: string;
   children: string;
   className?: string;
   /** False keeps each line whole and scrolls sideways: for YAML, where a wrapped line reads as a new key. */
   wrap?: boolean;
+  /** Called once the text is on the clipboard. */
+  onCopy?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -25,6 +28,7 @@ export function CopyBlock({
     try {
       await navigator.clipboard.writeText(children);
       setCopied(true);
+      onCopy?.();
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // No clipboard (an insecure page, or permission refused): the text is still there to select.

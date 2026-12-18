@@ -141,10 +141,11 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What is counted</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Four numbers a day, to see whether the example result helps: how often the home page&apos;s glance at a
-          result is opened, how often &ldquo;What a result looks like&rdquo; is opened on Check a PR, how often a
-          real pull request is checked after an example in the same tab, and how often &ldquo;Check every new
-          change&rdquo; (or &ldquo;Send this to the person who can&rdquo;) is pressed after one. Each is a count and nothing else: no
+          Five numbers a day, to see whether the example result helps and whether results get passed on: how
+          often the home page&apos;s glance at a result is opened, how often &ldquo;What a result looks like&rdquo;
+          is opened on Check a PR, how often a real pull request is checked after an example in the same tab, how
+          often &ldquo;Check every new change&rdquo; (or &ldquo;Send this to the person who can&rdquo;) is pressed
+          after one, and how often a checked result is shared, saved, copied or posted. Each is a count and nothing else: no
           address, account, cookie or anything else that says who. Each counts once per tab, and nothing is sent when
           your browser asks not to be tracked (Do Not Track or Global Privacy Control). The counts for the last 30
           days are public, at <span className="text-fg">/api/counts</span> and on{" "}

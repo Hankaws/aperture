@@ -223,7 +223,14 @@ type Drawn = { blob: Blob; name: string; url: string; file: File; text: string }
  * phones can), Save, and Copy (where the browser can put a picture on the clipboard). The picture
  * is drawn once, when the result shows, so each of them is immediate.
  */
-export function ResultImage({ input }: { input: CardInput }) {
+export function ResultImage({
+  input,
+  onShared,
+}: {
+  input: CardInput;
+  /** Called when the picture is shared, saved or copied. */
+  onShared?: () => void;
+}) {
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [canCopy, setCanCopy] = useState(false);
   const [canShare, setCanShare] = useState(false);
@@ -273,6 +280,7 @@ export function ResultImage({ input }: { input: CardInput }) {
     try {
       await navigator.share({ files: [drawn.file], text: drawn.text });
       setSaid({ ok: true, text: "Shared." });
+      onShared?.();
     } catch (error) {
       // Closing the share sheet is not a failure.
       if (error instanceof DOMException && error.name === "AbortError") return;
@@ -290,6 +298,7 @@ export function ResultImage({ input }: { input: CardInput }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setSaid({ ok: true, text: "Saved." });
+      onShared?.();
     } catch (error) {
       setSaid({
         ok: false,
@@ -304,6 +313,7 @@ export function ResultImage({ input }: { input: CardInput }) {
       const png = picture().then(({ blob }) => blob);
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
       setSaid({ ok: true, text: "Copied. Paste it into a post or a chat." });
+      onShared?.();
     } catch {
       setSaid({ ok: false, text: "This browser would not copy a picture. Save it instead." });
     }

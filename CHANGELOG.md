@@ -7,8 +7,15 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-- /proof has a "Does the example help?" section: how often an example result was opened in the last 30 days, how many real checks followed one, and a day-by-day chart with a table view, read from the anonymous counts ([#506](https://github.com/Hankaws/aperture/pull/506)).
-- The anonymous daily counts are kept a year and then deleted ([#506](https://github.com/Hankaws/aperture/pull/506)).
+## 0.54.1 - 2026-12-18
+
+### Added
+
+- **"Does the example help?" on /proof.** The proof page now shows the anonymous counts: how often an example result was opened in the last 30 days, how many real checks followed one in the same tab, and the share that led on to one, with a bar chart of each day and the same days as a table ([#506](https://github.com/Hankaws/aperture/pull/506)).
+
+### Changed
+
+- **The counts are kept a year.** Each day's anonymous counts are deleted after a year, and the privacy page says so ([#506](https://github.com/Hankaws/aperture/pull/506)).
 
 ## 0.54.0 - 2026-12-18
 

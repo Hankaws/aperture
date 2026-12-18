@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import type { BrowserRuns } from "../agent/browser-handoff.ts";
+import { EVENTS, type CountEvent } from "../event-counts.ts";
 import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "../bot/mascot.ts";
 import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
 import { CHAT_ID } from "../bot/my-bot.ts";
@@ -337,3 +338,8 @@ export const agentInput = z
       .optional(),
   })
   .transform((input) => input as AgentInput);
+
+/** One of the site's anonymous counts (event-counts.ts), by name: anything else is turned away. */
+export const countEventInput = z.object({
+  event: z.enum(Object.keys(EVENTS) as [CountEvent, ...CountEvent[]]),
+});

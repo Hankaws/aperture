@@ -1,17 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
-import { dayOf, isCountEvent, type CountEvent } from "./event-counts";
+import { countEventInput } from "./security/inputs";
+import { dayOf } from "./event-counts";
 
 /**
  * Add one to today's count of `event`. Nothing about who sent it is read or kept, and nothing is
  * answered: a count that cannot be kept (no database, the shared limit reached) is dropped.
  */
 export const countEvent = createServerFn({ method: "POST" })
-  .validator((data: unknown): { event: CountEvent } | null => {
-    const event = (data as { event?: unknown } | null)?.event;
-    return isCountEvent(event) ? { event } : null;
-  })
+  .validator(countEventInput)
   .handler(async ({ data }): Promise<void> => {
-    if (!data) return;
     try {
       const { overLimit } = await import("./security/rate-limit");
       // One limit for everyone together, so no address is ever used as a key.

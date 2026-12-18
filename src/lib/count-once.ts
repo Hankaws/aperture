@@ -26,10 +26,14 @@ export function countOnce(event: CountEvent): void {
   );
 }
 
-/** A real check came back: counted when an example was opened in this tab first. */
-export function countCheckAfterExample(): void {
+/**
+ * Something done on a real result (`check-after-example`: the check came back;
+ * `add-after-example`: "Check every new change" pressed), counted when an example was opened in
+ * this tab first.
+ */
+export function countAfterExample(event: "check-after-example" | "add-after-example"): void {
   try {
-    if (sessionStorage.getItem(EXAMPLE)) countOnce("check-after-example");
+    if (sessionStorage.getItem(EXAMPLE)) countOnce(event);
   } catch {
     // No storage: nothing to go on.
   }

@@ -39,6 +39,7 @@ import {
   SMALL_TEXT_ALLOWED,
   THEMES,
   contrastRatio,
+  isLoopback,
   overlayFindings,
   pageFindings,
   parseArgs,
@@ -277,6 +278,45 @@ const browser = await chromium.launch(
   process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
 );
 const results = [];
+
+/**
+ * Opens the home page's example and /check's once in a fresh tab, so the site counts them and
+ * /proof's "Does the example help?" has a chart to judge. True when both were counted.
+ */
+async function openExamples() {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  // The count goes out in the background: wait for the server to take it, not a fixed time.
+  const taken = (event) =>
+    page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" && (res.request().postData() ?? "").includes(event),
+      { timeout: 30_000 },
+    );
+  try {
+    // Once the page has settled, so the click reaches the page's own handler (which counts it).
+    await page.goto(`${opts.base}/`, { waitUntil: "networkidle" });
+    const home = taken("example-home");
+    await page.locator("[data-hero-example]").first().click({ timeout: 10_000 });
+    await home;
+    await page.goto(`${opts.base}/check`, { waitUntil: "networkidle" });
+    const check = taken("example-check");
+    await page.locator("[data-check-sample-toggle] summary").first().click({ timeout: 10_000 });
+    await check;
+    // Read back once both are in, which also leaves /api/counts holding them for /proof.
+    const counts = await (await page.request.get(`${opts.base}/api/counts`)).json();
+    return counts.events["example-home"].total > 0 && counts.events["example-check"].total > 0;
+  } catch {
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+const wantsCounts = pages.some((spec) => spec.counts) && isLoopback(opts.base);
+const counted = wantsCounts && (await openExamples());
+if (wantsCounts && !counted)
+  console.warn("The examples could not be opened and counted: /proof is judged without its chart.");
+
 try {
   for (const theme of THEMES)
     for (const size of SIZES) {
@@ -317,12 +357,13 @@ try {
             .catch(() => {});
         // What has to be on screen before the page is judged, such as a check's result.
         let notReady = null;
-        if (spec.ready)
+        const ready = spec.ready ?? (spec.counts && counted ? "[data-example-counts]" : null);
+        if (ready)
           await page
-            .locator(spec.ready)
+            .locator(ready)
             .first()
             .waitFor({ timeout: 20_000 })
-            .catch(() => (notReady = `never showed ${spec.ready}`));
+            .catch(() => (notReady = `never showed ${ready}`));
         if (!spec.path.startsWith("/login") && new URL(page.url()).pathname.startsWith("/login")) {
           row.skipped = "needs sign-in";
           results.push(row);

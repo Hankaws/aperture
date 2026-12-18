@@ -406,10 +406,11 @@ surfaces they sit on; check a new one before adding it.
 
 ## What the site counts
 
-Three anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
+Four anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
 `migrations/0024_event_counts.sql`): the home page's glance at a result opened,
-"What a result looks like" opened on /check, and a real pull request checked
-after an example in the same tab. The page sends each at most once per tab
+"What a result looks like" opened on /check, a real pull request checked after
+an example in the same tab, and "Check every new change" (or "Send this to the
+person who can") pressed on a real result after an example. The page sends each at most once per tab
 (`src/lib/count-once.ts`), and nothing when the browser sends Do Not Track or
 Global Privacy Control. The server adds one to the day's row and keeps no
 address, account or cookie; its rate limit is one key for everyone together
@@ -417,7 +418,10 @@ address, account or cookie; its rate limit is one key for everyone together
 days and the follow-through (real checks after an example, per example opened);
 /proof's "Does the example help?" (`src/components/site/example-counts.tsx`)
 reads it in the browser. Rows are kept `KEEP_DAYS` (a year): `countEvent`
-deletes older days at most once a day per server copy.
+deletes older days at most once a day per server copy. The accessibility
+audit (`npm run audit:a11y`) opens both examples first when the server is on
+this computer, so CI judges /proof's chart and table; it never does that on a
+real site.
 A new event goes in `EVENTS` and on the privacy page's "What is counted", or not
 at all.
 

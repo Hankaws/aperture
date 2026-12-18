@@ -48,7 +48,9 @@ export const PAGES = [
   { name: "docs", path: "/docs" },
   { name: "pricing", path: "/pricing" },
   { name: "changelog", path: "/changelog" },
-  { name: "proof", path: "/proof" },
+  // "Does the example help?" draws its chart once an example has been opened: on a server on this
+  // computer the audit opens both examples first (`counts`), so the chart and its table are judged.
+  { name: "proof", path: "/proof", counts: true },
   { name: "scoreboard", path: "/scoreboard" },
   { name: "benchmark", path: "/benchmark" },
   { name: "security", path: "/security" },
@@ -319,6 +321,19 @@ export function report(results) {
  * `audit:a11y [url] [--sign-in email:password] [--only page,page] [--json file]`. The sign-in can
  * also come from APERTURE_A11Y_SIGN_IN; without one, pages that need it are skipped and said so.
  */
+/**
+ * Whether the audit runs against a server on this computer (CI's included). Only there does it
+ * open the examples to fill /proof's counts: a real site's counts are people's.
+ */
+export function isLoopback(base) {
+  try {
+    const host = new URL(base).hostname;
+    return host === "localhost" || host === "[::1]" || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
 export function parseArgs(argv, env = {}) {
   const opts = { base: "http://127.0.0.1:8080", signIn: null, only: null, json: null };
   const signIn = env.APERTURE_A11Y_SIGN_IN;

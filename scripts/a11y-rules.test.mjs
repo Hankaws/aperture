@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   contrastRatio,
+  isLoopback,
   MIN_GRAPHIC_CONTRAST,
   overlayFindings,
   OVERLAYS,
@@ -138,4 +139,12 @@ test("every menu is on a page the audit opens, and names its sizes rightly", () 
     assert.ok(Boolean(o.open) !== Boolean(o.keys), `${o.name}: a button or a shortcut, not both`);
     for (const size of o.sizes ?? []) assert.ok(sizes.has(size), `${o.name}: no size ${size}`);
   }
+});
+
+test("the examples are opened for /proof's counts only on a server on this computer", () => {
+  for (const base of ["http://127.0.0.1:8097", "http://localhost:8080", "http://[::1]:3000"])
+    assert.equal(isLoopback(base), true, base);
+  for (const base of ["https://aperturesais.grok.me", "http://10.0.0.2:8080", "not a url"])
+    assert.equal(isLoopback(base), false, base);
+  assert.ok(PAGES.find((page) => page.name === "proof")?.counts);
 });

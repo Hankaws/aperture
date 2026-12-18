@@ -286,15 +286,23 @@ const results = [];
 async function openExamples() {
   const context = await browser.newContext();
   const page = await context.newPage();
+  // The count goes out in the background: wait for the server to take it, not a fixed time.
+  const taken = (event) =>
+    page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" && (res.request().postData() ?? "").includes(event),
+      { timeout: 30_000 },
+    );
   try {
-    await page.goto(`${opts.base}/`, { waitUntil: "load" });
+    // Once the page has settled, so the click reaches the page's own handler (which counts it).
+    await page.goto(`${opts.base}/`, { waitUntil: "networkidle" });
+    const home = taken("example-home");
     await page.locator("[data-hero-example]").first().click({ timeout: 10_000 });
-    await page.waitForURL(/\/check/, { timeout: 10_000 });
-    await page.waitForTimeout(1500);
-    await page.goto(`${opts.base}/check`, { waitUntil: "load" });
-    await page.waitForTimeout(1500);
+    await home;
+    await page.goto(`${opts.base}/check`, { waitUntil: "networkidle" });
+    const check = taken("example-check");
     await page.locator("[data-check-sample-toggle] summary").first().click({ timeout: 10_000 });
-    await page.waitForTimeout(1500);
+    await check;
     // Read back once both are in, which also leaves /api/counts holding them for /proof.
     const counts = await (await page.request.get(`${opts.base}/api/counts`)).json();
     return counts.events["example-home"].total > 0 && counts.events["example-check"].total > 0;

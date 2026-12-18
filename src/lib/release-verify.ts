@@ -140,6 +140,12 @@ export function skippedVersions(
     .reverse();
 }
 
+/** The newest published release when it is newer than `version` ("0.54.1"), else null. */
+export function newerPublished(version: string, published: readonly string[]): string | null {
+  const newest = published.map((t) => t.replace(/^v/, "")).sort(compareVersions)[0];
+  return newest !== undefined && compareVersions(newest, version) < 0 ? newest : null;
+}
+
 export function judgeApp(facts: AppFacts): Finding[] {
   const out: Finding[] = [];
   const published = new Set(facts.published.map((t) => t.replace(/^v/, "")));

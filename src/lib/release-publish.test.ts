@@ -324,3 +324,15 @@ test("--all with one release waiting is that release's plan as it is", () => {
     newest,
   );
 });
+
+test("an older release published after a newer one does not become the latest", () => {
+  const plan = publishPlan({ ...fresh, version: "0.53.0", newerOut: "0.54.1" });
+  const release = plan.steps[0]!;
+  assert.equal(release.kind === "release" && release.latest, false);
+  assert.match(
+    planText(plan),
+    /1\. Publish the GitHub release Aperture 0\.53\.0 \(tag v0\.53\.0 on d5f4aac20\), not as the latest \(0\.54\.1 is newer and stays the latest\)\./,
+  );
+  const newest = publishPlan({ ...fresh, newerOut: null }).steps[0]!;
+  assert.ok(newest.kind === "release" && !("latest" in newest));
+});

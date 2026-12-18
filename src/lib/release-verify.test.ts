@@ -7,6 +7,7 @@ import {
   compareVersions,
   judgeAction,
   judgeApp,
+  newerPublished,
   report,
   REBUILD_GRACE_HOURS,
   type ActionFacts,
@@ -318,4 +319,12 @@ test("skipped: merged versions older than the newest release and newer than the 
   assert.deepEqual(skippedVersions(changelog, published), ["0.53.0", "0.53.1", "0.53.2", "0.54.0"]);
   assert.deepEqual(waitingVersions(changelog, published), ["0.54.2"]);
   assert.deepEqual(skippedVersions(changelog, []), []);
+});
+
+test("newer published: the newest release out when it is newer than the one asked for", () => {
+  const out = ["v0.52.0", "v0.54.1", "v0.51.0"];
+  assert.equal(newerPublished("0.53.0", out), "0.54.1");
+  assert.equal(newerPublished("0.54.2", out), null);
+  assert.equal(newerPublished("0.54.1", out), null);
+  assert.equal(newerPublished("0.1.0", []), null);
 });

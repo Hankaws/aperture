@@ -7,6 +7,7 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- `npm run release:publish -- X.Y.Z` for a release older than one already out publishes it without making it GitHub's "Latest", and says which newer release stays the latest ([#511](https://github.com/Hankaws/aperture/pull/511)).
 - The launch smoke checks the anonymous counts end to end on a server of its own: a visitor who opened an example and presses "Check every new change" on a checked pull request is counted, and one whose browser declines tracking sends nothing ([#510](https://github.com/Hankaws/aperture/pull/510)).
 - `npm run release:publish -- --all` publishes every merged release that is not out yet, oldest first, after one confirmation: releases skipped since the one before last go out without becoming the latest, and only the newest is built and tagged for npm. release:verify points to it ([#510](https://github.com/Hankaws/aperture/pull/510)).
 

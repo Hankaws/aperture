@@ -7,11 +7,18 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-- One more anonymous count: a checked result passed on, as its picture shared, saved or copied, its link copied, or Post it on X. /proof shows it under the example counts, and the privacy page lists it ([#511](https://github.com/Hankaws/aperture/pull/511)).
-- `npm run release:verify` reads GitHub through the GitHub CLI when it is signed in, as `release:publish` does, so it runs wherever publishing does; without it, it reads the API directly as before. Its note on older unpublished versions now points to `release:publish` ([#511](https://github.com/Hankaws/aperture/pull/511)).
-- `npm run release:publish -- X.Y.Z` for a release older than one already out publishes it without making it GitHub's "Latest", and says which newer release stays the latest ([#511](https://github.com/Hankaws/aperture/pull/511)).
-- The launch smoke checks the anonymous counts end to end on a server of its own: a visitor who opened an example and presses "Check every new change" on a checked pull request is counted, and one whose browser declines tracking sends nothing ([#510](https://github.com/Hankaws/aperture/pull/510)).
-- `npm run release:publish -- --all` publishes every merged release that is not out yet, oldest first, after one confirmation: releases skipped since the one before last go out without becoming the latest, and only the newest is built and tagged for npm. release:verify points to it ([#510](https://github.com/Hankaws/aperture/pull/510)).
+## 0.54.3 - 2026-12-18
+
+### Added
+
+- **One more anonymous count: a result passed on.** A checked result's picture shared, saved or copied, its link copied, or Post it on X, once per tab. /proof says how many in the last 30 days under the example counts, and the privacy page lists it ([#511](https://github.com/Hankaws/aperture/pull/511)).
+- **`npm run release:publish -- --all`.** Every merged release not out yet, in one go after one confirmation, oldest first: releases skipped since the one before last go out without becoming GitHub's "Latest", and only the newest is built and tagged for npm ([#510](https://github.com/Hankaws/aperture/pull/510)).
+
+### Changed
+
+- **An older release never takes "Latest".** `npm run release:publish -- X.Y.Z` for a release older than one already out publishes it without becoming the latest, and says which newer release stays it ([#511](https://github.com/Hankaws/aperture/pull/511)).
+- **`npm run release:verify` runs wherever publishing does.** It reads GitHub through the GitHub CLI when that is signed in, and straight from the API as before otherwise; its notes point to `release:publish` ([#511](https://github.com/Hankaws/aperture/pull/511)).
+- **The launch smoke checks the counts end to end.** On a server of its own, a visitor's example, saved result and "Check every new change" are counted, and nothing is sent when the browser declines tracking ([#510](https://github.com/Hankaws/aperture/pull/510), [#511](https://github.com/Hankaws/aperture/pull/511)).
 
 ## 0.54.2 - 2026-12-18
 

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.54.0 - 2026-12-18
+
 ### Added
 
 - **Anonymous counts of the example result.** To see whether the example result helps people on to a check of their own, the site now counts three things a day: the home page's glance at a result opened, "What a result looks like" opened on /check, and a real pull request checked after an example in the same tab. Each is a number and nothing else, with no address, account or cookie. Each counts once per tab, and nothing is sent when the browser asks not to be tracked. The last 30 days are public at /api/counts, with how often an example leads on to a real check. The privacy page says all this ([#504](https://github.com/Hankaws/aperture/pull/504)).

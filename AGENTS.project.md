@@ -414,7 +414,10 @@ after an example in the same tab. The page sends each at most once per tab
 Global Privacy Control. The server adds one to the day's row and keeps no
 address, account or cookie; its rate limit is one key for everyone together
 (`count`), so no address is used even there. `/api/counts` shows the last 30
-days and the follow-through (real checks after an example, per example opened).
+days and the follow-through (real checks after an example, per example opened);
+/proof's "Does the example help?" (`src/components/site/example-counts.tsx`)
+reads it in the browser. Rows are kept `KEEP_DAYS` (a year): `countEvent`
+deletes older days at most once a day per server copy.
 A new event goes in `EVENTS` and on the privacy page's "What is counted", or not
 at all.
 

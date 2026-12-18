@@ -146,7 +146,11 @@ function PrivacyPage() {
           real pull request is checked after an example in the same tab. Each is a count and nothing else: no
           address, account, cookie or anything else that says who. Each counts once per tab, and nothing is sent when
           your browser asks not to be tracked (Do Not Track or Global Privacy Control). The counts for the last 30
-          days are public, at <span className="text-fg">/api/counts</span>.
+          days are public, at <span className="text-fg">/api/counts</span> and on{" "}
+          <Link to="/proof" className="text-fg underline underline-offset-2">
+            Proof
+          </Link>
+          . Each day&apos;s counts are deleted after a year.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">The public demo</h2>

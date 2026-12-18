@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COUNT_DAYS, EVENTS, dayOf, isCountEvent, summarize } from "./event-counts.ts";
+import {
+  COUNT_DAYS,
+  EVENTS,
+  KEEP_DAYS,
+  dayOf,
+  isCountEvent,
+  pruneBefore,
+  summarize,
+} from "./event-counts.ts";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 
@@ -39,4 +47,10 @@ test("the summary totals the last 30 days by event, and how often an example lea
 
 test("before any example is opened there is no follow-through to speak of", () => {
   assert.equal(summarize([], NOW).followThrough, null);
+});
+
+test("counts are kept a year: days before the same date last year are deleted", () => {
+  assert.equal(KEEP_DAYS, 365);
+  assert.equal(pruneBefore(NOW), "2025-12-18");
+  assert.ok(pruneBefore(NOW) < summarize([], NOW).since, "never deletes a day the page shows");
 });

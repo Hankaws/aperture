@@ -7,6 +7,7 @@ import { readRecent, type Recent } from "@/lib/github/recent-checks";
 import { AlertTriangle, X } from "lucide-react";
 import { sampleCheckResult } from "@/lib/github/public-check-sample";
 import { verdictSentence } from "@/lib/github/check-summary";
+import { countOnce } from "@/lib/count-once";
 
 /** The red example on Check a PR: one tap, no link to paste. */
 const SEE_ONE = "Julieisbaka/Tagline/43";
@@ -25,6 +26,7 @@ function ExamplePeek() {
     <Link
       to="/check"
       search={{ example: true }}
+      onClick={() => countOnce("example-home")}
       className="mt-3 block rounded-lg border border-border bg-bg p-3 text-left hover:bg-elevated"
       data-hero-example
     >

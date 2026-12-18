@@ -160,16 +160,6 @@ export const OVERLAYS = [
     shows: "[data-code-actions-menu]",
     sizes: ["phone"],
   },
-  // With code selected, the selection bar under it has the same menu, as a labelled chip.
-  {
-    page: "editor",
-    name: "Code actions in the selection bar",
-    pane: CODE_TAB,
-    at: { line: "const tasks", column: 6, select: 5 },
-    open: "[data-code-actions-chip]",
-    shows: "[data-code-actions-menu]",
-    sizes: ["phone"],
-  },
   {
     page: "editor",
     name: "find from Code actions",
@@ -210,6 +200,17 @@ export const OVERLAYS = [
     open: ["[data-code-actions]", '[data-code-actions-menu] [role=menuitem]:has-text("Refactor")'],
     retryFor: 20000,
     shows: "[data-refactor-menu]",
+    sizes: ["phone"],
+  },
+  // With code selected, the selection bar under it has the same menu, as a labelled chip. Last of
+  // these: the selection it leaves hides the round button the ones above open.
+  {
+    page: "editor",
+    name: "Code actions in the selection bar",
+    pane: CODE_TAB,
+    at: { line: "const tasks", column: 6, select: 5 },
+    open: "[data-code-actions-chip]",
+    shows: "[data-code-actions-menu]",
     sizes: ["phone"],
   },
   {

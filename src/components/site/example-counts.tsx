@@ -54,9 +54,13 @@ export function ExampleCounts() {
     (summary.events["example-home"].byDay[day] ?? 0) +
     (summary.events["example-check"].byDay[day] ?? 0);
   const after = (day: string) => summary.events["check-after-example"].byDay[day] ?? 0;
+  const added = (day: string) => summary.events["add-after-example"].byDay[day] ?? 0;
   const days = lastDays(summary.days, Date.now());
   const totalOpened = summary.events["example-home"].total + summary.events["example-check"].total;
   const totalAfter = summary.events["check-after-example"].total;
+  const totalAdded = summary.events["add-after-example"].total;
+  const share = (rate: number | null) =>
+    rate === null ? "" : `: ${Math.round(rate * 100)}% of the examples opened`;
   const most = Math.max(1, ...days.map(opened));
 
   if (totalOpened === 0)
@@ -74,12 +78,13 @@ export function ExampleCounts() {
           value={String(totalOpened)}
           label={`examples opened in the last ${summary.days} days`}
         />
-        <Stat value={String(totalAfter)} label="real checks that followed one, in the same tab" />
         <Stat
-          value={
-            summary.followThrough === null ? "–" : `${Math.round(summary.followThrough * 100)}%`
-          }
-          label="of opened examples led on to a real check"
+          value={String(totalAfter)}
+          label={`real checks that followed one in the same tab${share(summary.followThrough)}`}
+        />
+        <Stat
+          value={String(totalAdded)}
+          label={`times "Check every new change" was pressed after one${share(summary.addThrough)}`}
         />
       </div>
 
@@ -99,7 +104,7 @@ export function ExampleCounts() {
               <div
                 key={day}
                 className="group relative flex h-full min-w-0 flex-1 items-end"
-                title={`${shortDay(day)}: ${n} opened, ${after(day)} checked after`}
+                title={`${shortDay(day)}: ${n} opened, ${after(day)} checked after, ${added(day)} added after`}
               >
                 <div
                   className="w-full rounded-t-[4px] bg-accent group-hover:opacity-80"
@@ -121,12 +126,13 @@ export function ExampleCounts() {
           Every day, as a table
         </summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[20rem] text-left text-sm tabular-nums">
+          <table className="w-full min-w-[24rem] text-left text-sm tabular-nums">
             <thead className="text-xs text-subtle">
               <tr className="border-b border-border">
                 <th className="py-2 pr-3 font-normal">Day (UTC)</th>
                 <th className="py-2 pr-3 font-normal">Examples opened</th>
-                <th className="py-2 font-normal">Real checks after</th>
+                <th className="py-2 pr-3 font-normal">Real checks after</th>
+                <th className="py-2 font-normal">Added after</th>
               </tr>
             </thead>
             <tbody>
@@ -134,7 +140,8 @@ export function ExampleCounts() {
                 <tr key={day} className="border-b border-border/60">
                   <td className="py-1.5 pr-3 text-muted">{day}</td>
                   <td className="py-1.5 pr-3">{opened(day)}</td>
-                  <td className="py-1.5">{after(day)}</td>
+                  <td className="py-1.5 pr-3">{after(day)}</td>
+                  <td className="py-1.5">{added(day)}</td>
                 </tr>
               ))}
             </tbody>

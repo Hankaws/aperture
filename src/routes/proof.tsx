@@ -405,8 +405,8 @@ function ProofPage() {
           <Link to="/check" className="text-fg underline underline-offset-2">
             /check
           </Link>{" "}
-          leads people on to a check of their own. These are the site&apos;s own anonymous daily
-          counts, with nothing kept about who (
+          leads people on to a check of their own, and on to adding the check to their repository.
+          These are the site&apos;s own anonymous daily counts, with nothing kept about who (
           <Link to="/privacy" className="text-fg underline underline-offset-2">
             what is counted
           </Link>

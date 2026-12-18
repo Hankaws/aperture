@@ -1,13 +1,15 @@
 /**
  * The few things the site counts, by the day, to see whether the example result helps people on
- * to a check of their own: how often it is opened, and how often a real check follows in the same
- * tab. A count and nothing else (migrations/0024_event_counts.sql); the privacy page says so.
+ * to a check of their own: how often it is opened, how often a real check follows in the same tab,
+ * and how often that leads on to adding the check to the repository. A count and nothing else (migrations/0024_event_counts.sql); the privacy page says so.
  */
 export const EVENTS = {
   "example-home": "The home page's glance at a result was opened.",
   "example-check": '"What a result looks like" was opened on /check.',
   "check-after-example":
     "A real pull request was checked in a tab where an example was opened first.",
+  "add-after-example":
+    '"Check every new change" (or "Send this to the person who can") was pressed on a real result, in a tab where an example was opened first.',
 } as const;
 
 export type CountEvent = keyof typeof EVENTS;
@@ -35,6 +37,8 @@ export type CountSummary = {
   events: Record<CountEvent, { total: number; byDay: Record<string, number> }>;
   /** Real checks after an example, per example opened: how often an example leads on. Null before any is opened. */
   followThrough: number | null;
+  /** Presses of "Check every new change" after an example, per example opened. Null before any is opened. */
+  addThrough: number | null;
 };
 
 /** The rows of the last `days` days up to `now`, by event, with totals. Unknown events are left out. */
@@ -50,7 +54,12 @@ export function summarize(rows: readonly CountRow[], now: number, days = COUNT_D
     entry.total += row.n;
   }
   const opened = events["example-home"].total + events["example-check"].total;
-  const followThrough =
-    opened === 0 ? null : Math.round((events["check-after-example"].total / opened) * 1000) / 1000;
-  return { since, days, events, followThrough };
+  const per = (n: number) => (opened === 0 ? null : Math.round((n / opened) * 1000) / 1000);
+  return {
+    since,
+    days,
+    events,
+    followThrough: per(events["check-after-example"].total),
+    addThrough: per(events["add-after-example"].total),
+  };
 }

@@ -21,7 +21,7 @@ import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
 import { isSampleCheckPull, sampleCheckResult } from "@/lib/github/public-check-sample";
-import { countCheckAfterExample, countOnce } from "@/lib/count-once";
+import { countAfterExample, countOnce } from "@/lib/count-once";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
   agentCheckWorkflow,
@@ -101,7 +101,7 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           const previous = readRecent().find((item) => item.pr === key);
           setResult(out);
           // A real check, after an example in this tab: what the example is for (event-counts.ts).
-          if (!isSampleCheckPull(out.pull)) countCheckAfterExample();
+          if (!isSampleCheckPull(out.pull)) countAfterExample("check-after-example");
           setSince(sinceLast(previous, { ...now, rows: out.rows }, Date.now()));
           setRecent(
             keepRecent({ pr: key, ...now, checks: keptChecks(out.rows), at: new Date().toISOString() }),
@@ -542,6 +542,7 @@ function AddAgentCheck({
   const [error, setError] = useState<string | null>(null);
 
   async function copyComment() {
+    countAfterExample("add-after-example");
     try {
       await navigator.clipboard.writeText(comment);
       setCopied(true);
@@ -553,6 +554,8 @@ function AddAgentCheck({
 
   async function open() {
     if (!branch || busy) return;
+    // Pressed after an example in this tab: counted once (event-counts.ts).
+    countAfterExample("add-after-example");
     setBusy(true);
     setError(null);
     try {
@@ -595,7 +598,10 @@ function AddAgentCheck({
             to="/login"
             search={{ next: "/check" }}
             className={cn(buttonVariants({ size: "sm" }))}
-            onClick={() => rememberCheckReturn(prPath)}
+            onClick={() => {
+              countAfterExample("add-after-example");
+              rememberCheckReturn(prPath);
+            }}
           >
             Check every new change
           </Link>

@@ -139,6 +139,16 @@ function PrivacyPage() {
           of it, with its name and when it was last used. Revoking the token, or deleting the account, removes it.
         </p>
 
+        <h2 className="mt-10 text-lg font-medium tracking-tight">What is counted</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Three numbers a day, to see whether the example result helps: how often the home page&apos;s glance at a
+          result is opened, how often &ldquo;What a result looks like&rdquo; is opened on Check a PR, and how often a
+          real pull request is checked after an example in the same tab. Each is a count and nothing else: no
+          address, account, cookie or anything else that says who. Each counts once per tab, and nothing is sent when
+          your browser asks not to be tracked (Do Not Track or Global Privacy Control). The counts for the last 30
+          days are public, at <span className="text-fg">/api/counts</span>.
+        </p>
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">The public demo</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           On aperturesais.grok.me, and wherever the server is started with{" "}

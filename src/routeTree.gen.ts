@@ -29,6 +29,7 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiCountsRouteImport } from './routes/api/counts'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
@@ -141,6 +142,11 @@ const ApiAgentRoute = ApiAgentRouteImport.update({
   path: '/api/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCountsRoute = ApiCountsRouteImport.update({
+  id: '/api/counts',
+  path: '/api/counts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
@@ -251,6 +258,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
@@ -386,6 +397,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
@@ -420,6 +432,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiCountsRoute: typeof ApiCountsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
@@ -575,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/counts': {
+      id: '/api/counts'
+      path: '/api/counts'
+      fullPath: '/api/counts'
+      preLoaderRoute: typeof ApiCountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -676,6 +696,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiCountsRoute: ApiCountsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,

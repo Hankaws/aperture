@@ -33,6 +33,8 @@ export const LIMITS = {
   publicCheck: 6,
   /** The same from everyone signed out, together: they share one GitHub allowance. */
   publicCheckAll: 40,
+  /** Counts of what visitors do (event-counts.ts), from everyone together: no address is kept. */
+  count: 300,
 } as const;
 
 export type LimitName = keyof typeof LIMITS;
@@ -56,6 +58,7 @@ const WHAT: Record<LimitName, string> = {
   demo: "demo runs from signed-out visitors",
   publicCheck: "pull request checks",
   publicCheckAll: "pull request checks from signed-out visitors",
+  count: "counts",
 };
 
 const WINDOW_MS = 60_000;

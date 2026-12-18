@@ -20,7 +20,8 @@ import { RecentChecks } from "@/components/site/recent-checks";
 import { ConnectWithGithub } from "@/components/site/github-connect";
 import { authEnabled } from "@/lib/auth/client";
 import { checkPublicPull, type PublicCheckResult } from "@/lib/github/public-pull";
-import { sampleCheckResult } from "@/lib/github/public-check-sample";
+import { isSampleCheckPull, sampleCheckResult } from "@/lib/github/public-check-sample";
+import { countCheckAfterExample, countOnce } from "@/lib/count-once";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
   agentCheckWorkflow,
@@ -99,6 +100,8 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           // Read before this check is kept, so the comparison is with the one before it.
           const previous = readRecent().find((item) => item.pr === key);
           setResult(out);
+          // A real check, after an example in this tab: what the example is for (event-counts.ts).
+          if (!isSampleCheckPull(out.pull)) countCheckAfterExample();
           setSince(sinceLast(previous, { ...now, rows: out.rows }, Date.now()));
           setRecent(
             keepRecent({ pr: key, ...now, checks: keptChecks(out.rows), at: new Date().toISOString() }),
@@ -211,7 +214,13 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
             }
           }}
         >
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+          <summary
+            className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden"
+            // Opened by hand (not by ?example=1): counted once in this tab (event-counts.ts).
+            onClick={(event) => {
+              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open) countOnce("example-check");
+            }}
+          >
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
             What a result looks like
           </summary>

@@ -404,6 +404,20 @@ in `styles.css` does. Use `ED`/`SYN`, not `EDITOR`/`SYNTAX`, in editor styles,
 or that colour stays dark in the light theme. Text colours clear 4.5:1 on the
 surfaces they sit on; check a new one before adding it.
 
+## What the site counts
+
+Three anonymous counts a day, and nothing else (`src/lib/event-counts.ts`,
+`migrations/0024_event_counts.sql`): the home page's glance at a result opened,
+"What a result looks like" opened on /check, and a real pull request checked
+after an example in the same tab. The page sends each at most once per tab
+(`src/lib/count-once.ts`), and nothing when the browser sends Do Not Track or
+Global Privacy Control. The server adds one to the day's row and keeps no
+address, account or cookie; its rate limit is one key for everyone together
+(`count`), so no address is used even there. `/api/counts` shows the last 30
+days and the follow-through (real checks after an example, per example opened).
+A new event goes in `EVENTS` and on the privacy page's "What is counted", or not
+at all.
+
 ## The accessibility audit
 
 `npm run audit:a11y` (`scripts/a11y-audit.mjs`, rules in `scripts/a11y-rules.mjs`)

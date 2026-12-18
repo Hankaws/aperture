@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- `npm run release:publish -- --all` publishes every merged release that is not out yet, oldest first, after one confirmation: releases skipped since the one before last go out without becoming the latest, and only the newest is built and tagged for npm. release:verify points to it ([#510](https://github.com/Hankaws/aperture/pull/510)).
+
 ## 0.54.2 - 2026-12-18
 
 ### Added

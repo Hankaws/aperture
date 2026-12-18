@@ -8,6 +8,7 @@ import {
   ghRead,
   nextRelease,
   planText,
+  publishAllPlan,
   publishPlan,
   staleFilesSince,
   type GhRun,
@@ -276,5 +277,50 @@ test("a capped compare with none of its files listed is built to be safe, and sa
       ? (named.steps.find((step) => step.kind === "build") as { why: string }).why
       : "",
     /1 file it bundles changed since v1\.26/,
+  );
+});
+
+test("--all: skipped releases first, not as the latest, then the waiting ones; only the newest builds", () => {
+  const newest = publishPlan({ ...fresh, version: "0.54.2", notesFile: "/tmp/0.54.2.md" });
+  const plan = publishAllPlan({
+    skipped: [{ version: "0.53.0", target: "a".repeat(40), notesFile: "/tmp/0.53.0.md" }],
+    older: [{ version: "0.54.1", target: "b".repeat(40), notesFile: "/tmp/0.54.1.md" }],
+    newest: { version: "0.54.2", plan: newest },
+  });
+  assert.deepEqual(
+    plan.steps.map((s) =>
+      s.kind === "release" ? `${s.tag}${s.latest === false ? " (not latest)" : ""}` : s.kind,
+    ),
+    ["v0.53.0 (not latest)", "v0.54.1", "v0.54.2", "build", "build", "npm"],
+  );
+  const text = planText(plan);
+  assert.match(
+    text,
+    /^This will:\n1\. Publish the GitHub release Aperture 0\.53\.0 \(tag v0\.53\.0 on aaaaaaaaa\), not as the latest\.\n2\. Publish the GitHub release Aperture 0\.54\.1 \(tag v0\.54\.1 on bbbbbbbbb\)\.\n/,
+  );
+  assert.match(
+    text,
+    /- 0\.53\.0, 0\.54\.1: builds and npm come from 0\.54\.2, which has their code\./,
+  );
+});
+
+test("--all with only skipped releases left publishes them and builds nothing", () => {
+  const plan = publishAllPlan({
+    skipped: [{ version: "0.54.0", target: "c".repeat(40), notesFile: "/tmp/0.54.0.md" }],
+    older: [],
+    newest: null,
+  });
+  assert.deepEqual(
+    plan.steps.map((s) => s.kind),
+    ["release"],
+  );
+  assert.match(planText(plan), /Builds and npm: from the newest release, published already\./);
+});
+
+test("--all with one release waiting is that release's plan as it is", () => {
+  const newest = publishPlan(fresh);
+  assert.deepEqual(
+    publishAllPlan({ skipped: [], older: [], newest: { version: "0.49.1", plan: newest } }),
+    newest,
   );
 });

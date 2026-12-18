@@ -39,7 +39,15 @@ export type PublishFacts = {
 };
 
 export type Step =
-  | { kind: "release"; tag: string; target: string; title: string; notesFile: string }
+  | {
+      kind: "release";
+      tag: string;
+      target: string;
+      title: string;
+      notesFile: string;
+      /** False for a release older than one already out: published without becoming the latest. */
+      latest?: boolean;
+    }
   | { kind: "build"; name: string; repo: string; release: string; ref: string; why: string }
   | { kind: "npm"; tag: string; target: string };
 
@@ -106,6 +114,48 @@ export function publishPlan(facts: PublishFacts): Plan {
   return { steps, done };
 }
 
+/** A release that `--all` publishes before the newest: its GitHub release and nothing else. */
+export type OlderRelease = { version: string; target: string; notesFile: string };
+
+/**
+ * `release:publish --all`, oldest first:
+ *
+ * - `skipped`: merged releases older than one already out (release:verify's "never published"),
+ *   published without becoming the latest;
+ * - `older`: the waiting releases before the newest, each as its GitHub release;
+ * - `newest`: the newest waiting release's whole plan, or null when only skipped ones are left.
+ *
+ * The builds and the npm tag come from the newest alone, which has every older release's code.
+ */
+export function publishAllPlan(input: {
+  skipped: readonly OlderRelease[];
+  older: readonly OlderRelease[];
+  newest: { version: string; plan: Plan } | null;
+}): Plan {
+  const release = (r: OlderRelease, latest: boolean): Step => ({
+    kind: "release",
+    tag: `v${r.version}`,
+    target: r.target,
+    title: `Aperture ${r.version}`,
+    notesFile: r.notesFile,
+    ...(latest ? {} : { latest: false }),
+  });
+  const steps = [
+    ...input.skipped.map((r) => release(r, false)),
+    ...input.older.map((r) => release(r, true)),
+    ...(input.newest?.plan.steps ?? []),
+  ];
+  const done = [...(input.newest?.plan.done ?? [])];
+  const earlier = [...input.skipped, ...input.older].map((r) => r.version);
+  if (input.newest && earlier.length > 0)
+    done.push(
+      `${earlier.join(", ")}: builds and npm come from ${input.newest.version}, which has their code.`,
+    );
+  else if (earlier.length > 0)
+    done.push("Builds and npm: from the newest release, published already.");
+  return { steps, done };
+}
+
 /** The plan as it is shown before asking to go ahead. */
 export function planText(plan: Plan): string {
   const lines: string[] = [];
@@ -116,7 +166,7 @@ export function planText(plan: Plan): string {
       const n = `${i + 1}.`;
       if (step.kind === "release")
         lines.push(
-          `${n} Publish the GitHub release ${step.title} (tag ${step.tag} on ${step.target.slice(0, 9)}).`,
+          `${n} Publish the GitHub release ${step.title} (tag ${step.tag} on ${step.target.slice(0, 9)})${step.latest === false ? ", not as the latest" : ""}.`,
         );
       else if (step.kind === "build")
         lines.push(`${n} Build ${step.name} ${step.release} from ${step.ref}: ${step.why}.`);

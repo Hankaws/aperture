@@ -10,6 +10,8 @@ import {
   report,
   REBUILD_GRACE_HOURS,
   type ActionFacts,
+  skippedVersions,
+  waitingVersions,
 } from "./release-verify.ts";
 
 const BUILD = "Build dist from Hankaws/aperture@705962ccfe260fa9d9e416f49badd002a883ab46";
@@ -120,7 +122,7 @@ test("Aperture: a version skipped between published ones fails; merged and not y
   );
   assert.equal(
     skipped[0]!.text,
-    "Aperture 0.27.0 was never published, though 0.28.0 was. Publish it: npm run -s release-url -- 0.27.0",
+    "Aperture 0.27.0 was never published, though 0.28.0 was. Publish it, without making it the latest: npm run -s release:publish -- --all",
   );
 
   const waiting = judgeApp({
@@ -153,7 +155,7 @@ test("Aperture: two merged releases waiting are named, to publish oldest first",
   );
   assert.equal(
     findings[1]!.text,
-    "Aperture 0.51.0 and 0.52.0 are merged but not published yet. Publish them oldest first, or 0.51.0 counts as never published once a newer one is out: npm run -s release:publish -- 0.51.0, then npm run -s release:publish -- 0.52.0",
+    "Aperture 0.51.0 and 0.52.0 are merged but not published yet. Publish them oldest first, or 0.51.0 counts as never published once a newer one is out: npm run -s release:publish -- --all",
   );
   assert.equal(report(findings).failed, false);
 
@@ -286,4 +288,34 @@ test("the release-day window forgives only a rebuild not done yet, not a tag in 
   assert.equal(report(leftBehind).failed, true);
   const byHand = judgeAction(action({ ...fresh, message: "Merge pull request #12" }));
   assert.equal(byHand[0]!.level, "fail");
+});
+
+test("waiting: merged versions newer than every published one, oldest first", () => {
+  const changelog = ["0.54.2", "0.54.1", "0.54.0", "0.53.2", "0.52.0", "0.51.0", "0.50.9"];
+  assert.deepEqual(waitingVersions(changelog, ["v0.52.0", "v0.50.9"]), [
+    "0.53.2",
+    "0.54.0",
+    "0.54.1",
+    "0.54.2",
+  ]);
+  assert.deepEqual(waitingVersions(changelog, ["v0.54.2"]), []);
+  assert.deepEqual(waitingVersions(["0.2.0", "0.1.0", "0.2.0"], []), ["0.1.0", "0.2.0"]);
+});
+
+test("skipped: merged versions older than the newest release and newer than the one before, oldest first", () => {
+  // 0.54.1 went out with 0.53.0 to 0.54.0 never published; the gap before 0.51.0 is history.
+  const changelog = [
+    "0.54.2",
+    "0.54.1",
+    "0.54.0",
+    "0.53.2",
+    "0.53.1",
+    "0.53.0",
+    "0.52.0",
+    "0.50.3",
+  ];
+  const published = ["v0.54.1", "v0.52.0", "v0.51.0"];
+  assert.deepEqual(skippedVersions(changelog, published), ["0.53.0", "0.53.1", "0.53.2", "0.54.0"]);
+  assert.deepEqual(waitingVersions(changelog, published), ["0.54.2"]);
+  assert.deepEqual(skippedVersions(changelog, []), []);
 });

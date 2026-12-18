@@ -58,9 +58,11 @@ A release is one pull request and one tag:
    release. That last one only warns for the first six hours after the
    release, since the check also runs the moment it is published, before
    anyone can have rebuilt. It warns when merged releases are waiting to be
-   published, naming each one oldest first: publish them in that order with
-   `npm run release:publish -- X.Y.Z`, or the older one fails as skipped once
-   the newer is out. The "Release check" workflow runs it every day
+   published, naming each one oldest first, and fails on one skipped since the
+   release before last. `npm run release:publish -- --all` publishes all of
+   them in one go, oldest first: skipped ones without becoming the latest,
+   and the builds and npm tag only from the newest, which has the older ones'
+   code. The "Release check" workflow runs it every day
    too. Locally, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { PageFrame } from "@/components/app/app-shell";
+import { ExampleCounts } from "@/components/site/example-counts";
 import { cn } from "@/lib/utils";
 import data from "@/lib/proof/results.json";
 import recheckData from "@/lib/proof/recheck.json";
@@ -396,6 +397,22 @@ function ProofPage() {
             </tbody>
           </table>
         </div>
+
+        <h2 className="mt-12 text-lg font-medium tracking-tight">Does the example help?</h2>
+        <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
+          A separate question from the measurement above: whether the example result on the home
+          page and on{" "}
+          <Link to="/check" className="text-fg underline underline-offset-2">
+            /check
+          </Link>{" "}
+          leads people on to a check of their own. These are the site&apos;s own anonymous daily
+          counts, with nothing kept about who (
+          <Link to="/privacy" className="text-fg underline underline-offset-2">
+            what is counted
+          </Link>
+          ). Browsers that ask not to be tracked are not in them.
+        </p>
+        <ExampleCounts />
       </main>
     </PageFrame>
   );

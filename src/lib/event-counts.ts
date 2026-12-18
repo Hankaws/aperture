@@ -21,6 +21,12 @@ export const dayOf = (at: number): string => new Date(at).toISOString().slice(0,
 /** How many days /api/counts shows. */
 export const COUNT_DAYS = 30;
 
+/** How long a day's counts are kept: a year, then deleted (countEvent prunes them). */
+export const KEEP_DAYS = 365;
+
+/** Counts for days before this one (UTC) are older than KEEP_DAYS and get deleted. */
+export const pruneBefore = (now: number): string => dayOf(now - KEEP_DAYS * 86_400_000);
+
 export type CountRow = { day: string; event: string; n: number };
 
 export type CountSummary = {

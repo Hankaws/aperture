@@ -12,6 +12,10 @@ release notes are every line from there down to the previous version.
 - **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice ([#520](https://github.com/Hankaws/aperture/pull/520)).
 - /check's GitHub reader has tests: against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
 
+### Changed
+
+- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted ([#521](https://github.com/Hankaws/aperture/pull/521)).
+
 ### Fixed
 
 - `@lezer/common` is declared in `package.json`. The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).

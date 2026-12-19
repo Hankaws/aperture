@@ -7,6 +7,14 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Settings lists the free models on a custom endpoint.** OpenRouter shows the models that cost nothing, including ones whose id starts with `~`. Ollama and LM Studio show the models that server has. Pick one; the field still takes a model id. OpenRouter's starting model is `openrouter/free`.
+
+### Fixed
+
+- **A custom endpoint's refusal says what the provider said.** OpenRouter's "Provider returned error" hid the real reason in its metadata. That reason is shown now, including when a provider such as NVIDIA says its function is degraded. A 400 for a name like `llama3.1` also says that OpenRouter ids look like `google/gemma-4-31b-it:free`.
+
 ## 0.54.4 - 2026-12-19
 
 ### Added

@@ -5,6 +5,7 @@ import { replayCompletion, replayInline, streamPieces } from "./replay";
 import { iterateSseData, readOpenAiStream } from "./openai-stream";
 import { anthropicUsage, openAiUsage, type TokenUsage } from "./usage";
 import { NO_IMAGES_ERROR, anthropicContent, seesImages, toOpenAiMessages, type AgentImage } from "./images";
+import { providerSaid } from "./provider-error";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -57,12 +58,7 @@ async function refused(name: string, res: Response, apiKey: string): Promise<Err
     } catch {
       // Not JSON: the text itself is what it said.
     }
-    const first = Array.isArray(parsed) ? parsed[0] : parsed;
-    const error = (first as { error?: { message?: unknown } | string } | null)?.error;
-    const message = typeof error === "string" ? error : error?.message;
-    said = (typeof message === "string" ? message : parsed === null ? text : "")
-      .replace(/\s+/g, " ")
-      .trim();
+    said = (providerSaid(parsed) || (parsed === null ? text : "")).replace(/\s+/g, " ").trim();
     if (apiKey) said = said.split(apiKey).join("[key]");
   } catch {
     // An unreadable body: the status is all there is.
@@ -108,8 +104,8 @@ async function postChat(cfg: CompletionCfg, body: Record<string, unknown>, signa
     const error = await refused(cfg.provider === "custom" ? "Endpoint" : cfg.provider, res, cfg.apiKey);
     // A custom endpoint that turns the key away says what to do about it, in Settings.
     if (cfg.provider === "custom") {
-      const { endpointKeyHint } = await import("./custom-endpoint");
-      const hint = endpointKeyHint(res.status, Boolean(cfg.apiKey));
+      const { endpointKeyHint, endpointModelHint } = await import("./custom-endpoint");
+      const hint = `${endpointKeyHint(res.status, Boolean(cfg.apiKey))}${endpointModelHint(res.status, cfg.base, cfg.model)}`;
       // The endpoint's words, then ours: a full stop between them.
       if (hint) error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;
     }

@@ -26,7 +26,7 @@ export const CUSTOM_PRESETS: readonly CustomPreset[] = [
     id: "openrouter",
     label: "OpenRouter",
     base: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4o-mini",
+    model: "openrouter/free",
     needsKey: true,
   },
 ];
@@ -156,8 +156,8 @@ export const LOCAL_ENDPOINTS_OFF =
 /** Model ids, including OpenRouter's `vendor/name` form. */
 export function cleanCustomModel(raw: string): string | null {
   const model = raw.trim();
-  if (!model || model.length > 80) return null;
-  if (!/^[A-Za-z0-9_.:@+/-]+$/.test(model)) return null;
+  if (!model || model.length > 120) return null;
+  if (!/^[~A-Za-z0-9_.:@+/-]+$/.test(model)) return null;
   return model;
 }
 

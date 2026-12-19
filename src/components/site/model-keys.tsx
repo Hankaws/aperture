@@ -5,9 +5,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveProviderKey, saveCustomEndpoint, setModelSource, type AccountSnapshot } from "@/lib/billing/api";
+import { listCustomModels } from "@/lib/billing/list-models.api";
 import { testModel } from "@/lib/billing/model-test.api";
 import { testLine, type ModelTest } from "@/lib/billing/model-test";
 import { CUSTOM_PRESETS } from "@/lib/agent/custom-endpoint";
+import { modelListKind, type ListedModel, type ModelListKind } from "@/lib/agent/free-models";
 import {
   LOCAL_DEFAULT_BASE,
   cleanLocalModel,
@@ -340,7 +342,12 @@ function CustomPanel({
   const [model, setModel] = useState(saved?.model ?? CUSTOM_PRESETS[0].model);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState(false);
+  const [models, setModels] = useState<ListedModel[] | null>(null);
+  const [listKind, setListKind] = useState<ModelListKind | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const selected = account.modelSource === "custom";
+  const kind = modelListKind(base);
 
   function applyPreset(id: (typeof CUSTOM_PRESETS)[number]["id"]) {
     const preset = CUSTOM_PRESETS.find((item) => item.id === id);
@@ -348,6 +355,34 @@ function CustomPanel({
     setBase(preset.base);
     setModel(preset.model);
     setKey("");
+    setModels(null);
+    setListKind(null);
+    setListError(null);
+  }
+
+  async function showModels() {
+    setListing(true);
+    setListError(null);
+    try {
+      const out = await listCustomModels({ data: { base: base.trim(), key: key.trim() || undefined } });
+      if (!out.ok) {
+        setModels(null);
+        setListError(out.error);
+        return;
+      }
+      setListKind(out.kind);
+      setModels(out.models);
+      if (out.models.length === 0) {
+        setListError(out.kind === "free" ? "OpenRouter lists no free models right now." : "That server lists no models.");
+      } else if (!out.models.some((item) => item.id === model.trim())) {
+        setModel(out.models[0]!.id);
+      }
+    } catch (error) {
+      setModels(null);
+      setListError(error instanceof Error ? error.message : "Could not list models.");
+    } finally {
+      setListing(false);
+    }
   }
 
   async function save(clearKey = false) {
@@ -407,13 +442,34 @@ function CustomPanel({
           Base URL
           <Input
             value={base}
-            onChange={(event) => setBase(event.target.value)}
+            onChange={(event) => {
+              setBase(event.target.value);
+              setModels(null);
+              setListError(null);
+            }}
             spellCheck={false}
             autoComplete="off"
             placeholder="http://127.0.0.1:11434/v1"
             className="mt-1 font-mono"
           />
         </label>
+        {models && models.length > 0 && (
+          <label className="block text-xs text-subtle">
+            {listKind === "free" ? "Free models" : "Models"}
+            <select
+              value={models.some((item) => item.id === model) ? model : ""}
+              onChange={(event) => setModel(event.target.value)}
+              aria-label={listKind === "free" ? "Free models" : "Models"}
+              className="mt-1 h-11 w-full rounded-md border border-border bg-bg px-2 text-sm text-fg"
+            >
+              {models.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="block text-xs text-subtle">
           Model
           <Input
@@ -421,10 +477,20 @@ function CustomPanel({
             onChange={(event) => setModel(event.target.value)}
             spellCheck={false}
             autoComplete="off"
-            placeholder="llama3.1"
+            placeholder={kind === "free" ? "openrouter/free" : "llama3.1"}
             className="mt-1 font-mono"
           />
         </label>
+        {models && models.length > 0 && (
+          <p className="text-xs text-subtle">
+            {listKind === "free"
+              ? "Free on OpenRouter. The field still takes any model id."
+              : listKind === "local"
+                ? "What this server has installed."
+                : "What this endpoint lists. Only OpenRouter says which of them are free."}
+          </p>
+        )}
+        {listError && <p className="text-sm text-danger">{listError}</p>}
         <label className="block text-xs text-subtle">
           API key
           <Input
@@ -438,8 +504,11 @@ function CustomPanel({
           />
         </label>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" disabled={busy || !base.trim() || !model.trim()} className="sm:w-40">
+          <Button type="submit" disabled={busy || listing || !base.trim() || !model.trim()} className="sm:w-40">
             {busy ? "Saving…" : "Save endpoint"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={listing || busy || !kind} onClick={() => void showModels()}>
+            {listing ? "Listing…" : kind === "free" ? "Show free models" : "Show models"}
           </Button>
           {saved?.keySet && (
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void save(true)}>

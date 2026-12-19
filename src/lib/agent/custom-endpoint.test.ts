@@ -34,6 +34,7 @@ test("isPrivateAddress covers metadata and carrier-grade NAT", () => {
 test("cleanCustomModel allows vendor/name and rejects blanks", () => {
   assert.equal(cleanCustomModel("openai/gpt-4o-mini"), "openai/gpt-4o-mini");
   assert.equal(cleanCustomModel(" llama3.1 "), "llama3.1");
+  assert.equal(cleanCustomModel("~z-ai/glm-latest:free"), "~z-ai/glm-latest:free");
   assert.equal(cleanCustomModel(""), null);
   assert.equal(cleanCustomModel("has space"), null);
 });

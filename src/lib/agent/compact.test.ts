@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  compactHistory,
-  compactLoopMessages,
-  priorMessages,
-  summarizeTurn,
-} from "./compact.ts";
+import { compactHistory, compactLoopMessages, priorMessages, summarizeTurn } from "./compact.ts";
 
 test("summarizeTurn keeps applied paths", () => {
   const line = summarizeTurn({
@@ -81,5 +76,8 @@ test("a turn's images reach later turns as a note, not as images", () => {
     { role: "user", content: "Why is the total cut off?", images: [{ name: "cart.png" }] },
     { role: "assistant", content: "The column is too narrow." },
   ]);
-  assert.equal(history[0]!.content, "Why is the total cut off?\n[The user attached an image: cart.png]");
+  assert.equal(
+    history[0]!.content,
+    "Why is the total cut off?\n[The user attached an image: cart.png]",
+  );
 });

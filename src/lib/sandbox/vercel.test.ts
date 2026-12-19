@@ -12,7 +12,12 @@ import {
 type Call = { cmd: string; args?: string[]; env?: Record<string, string>; timeoutMs?: number };
 
 function fakeSandbox(results: { exitCode: number; output: string }[] | ((call: Call) => never)) {
-  const log = { created: 0, stopped: 0, written: [] as { path: string; content: string }[], calls: [] as Call[] };
+  const log = {
+    created: 0,
+    stopped: 0,
+    written: [] as { path: string; content: string }[],
+    calls: [] as Call[],
+  };
   const handle: SandboxHandle = {
     async writeFiles(files) {
       log.written.push(...files);
@@ -46,7 +51,10 @@ const request = {
 
 test("a secret in the environment does not start a sandbox", async () => {
   const { log, create } = fakeSandbox([{ exitCode: 0, output: "ok" }]);
-  const outcome = await new VercelSandboxRunner(create).run({ ...request, env: { NPM_TOKEN: "secret" } });
+  const outcome = await new VercelSandboxRunner(create).run({
+    ...request,
+    env: { NPM_TOKEN: "secret" },
+  });
   assert.equal(outcome.ok, false);
   if (outcome.ok) return;
   assert.match(outcome.error, /NPM_TOKEN/);
@@ -60,7 +68,10 @@ test("a host outside the registries starts a sandbox only after approval, and th
   assert.equal(blocked.ok, false);
   assert.equal(refused.log.created, 0);
   const seen: Array<readonly string[] | undefined> = [];
-  const allowed = fakeSandbox([{ exitCode: 0, output: "ok" }, { exitCode: 0, output: "ok" }]);
+  const allowed = fakeSandbox([
+    { exitCode: 0, output: "ok" },
+    { exitCode: 0, output: "ok" },
+  ]);
   const outcome = await new VercelSandboxRunner(async (params) => {
     seen.push(params.network);
     return allowed.create(params);
@@ -79,14 +90,35 @@ test("writes the workspace, runs each step with the run's env, and stops the san
     ok: true,
     passed: true,
     steps: [
-      { label: "install", exitCode: 0, output: "added 3 packages", durationMs: outcome.ok ? outcome.steps[0]!.durationMs : 0 },
-      { label: "test", exitCode: 0, output: "1 passing", durationMs: outcome.ok ? outcome.steps[1]!.durationMs : 0 },
+      {
+        label: "install",
+        exitCode: 0,
+        output: "added 3 packages",
+        durationMs: outcome.ok ? outcome.steps[0]!.durationMs : 0,
+      },
+      {
+        label: "test",
+        exitCode: 0,
+        output: "1 passing",
+        durationMs: outcome.ok ? outcome.steps[1]!.durationMs : 0,
+      },
     ],
   });
-  assert.deepEqual(log.written.map((f) => f.path), ["package.json", "src/a.ts"]);
-  assert.deepEqual(log.calls.map((c) => [c.cmd, ...(c.args ?? [])]), [["npm", "install"], ["npm", "run", "test"]]);
+  assert.deepEqual(
+    log.written.map((f) => f.path),
+    ["package.json", "src/a.ts"],
+  );
+  assert.deepEqual(
+    log.calls.map((c) => [c.cmd, ...(c.args ?? [])]),
+    [
+      ["npm", "install"],
+      ["npm", "run", "test"],
+    ],
+  );
   assert.ok(log.calls.every((c) => c.env?.CI === "1"));
-  assert.ok(log.calls.every((c) => (c.timeoutMs ?? 0) > 0 && (c.timeoutMs ?? 0) <= request.timeoutMs));
+  assert.ok(
+    log.calls.every((c) => (c.timeoutMs ?? 0) > 0 && (c.timeoutMs ?? 0) <= request.timeoutMs),
+  );
   assert.equal(log.stopped, 1);
 });
 
@@ -104,10 +136,15 @@ test("a failed install stops the run and is reported as not passed", async () =>
 
 test("a sandbox that cannot start is an error, with only the first line of the message", async () => {
   const create: CreateSandbox = async () => {
-    throw new Error("Could not get credentials from OIDC context.\nPlease make sure OIDC is set up");
+    throw new Error(
+      "Could not get credentials from OIDC context.\nPlease make sure OIDC is set up",
+    );
   };
   const outcome = await new VercelSandboxRunner(create).run(request);
-  assert.deepEqual(outcome, { ok: false, error: "The sandbox failed: Could not get credentials from OIDC context." });
+  assert.deepEqual(outcome, {
+    ok: false,
+    error: "The sandbox failed: Could not get credentials from OIDC context.",
+  });
 });
 
 test("a command that throws still stops the sandbox", async () => {
@@ -123,7 +160,10 @@ test("a run cancelled before it starts never creates a sandbox", async () => {
   const controller = new AbortController();
   controller.abort();
   const { log, create } = fakeSandbox([]);
-  const outcome = await new VercelSandboxRunner(create).run({ ...request, signal: controller.signal });
+  const outcome = await new VercelSandboxRunner(create).run({
+    ...request,
+    signal: controller.signal,
+  });
   assert.deepEqual(outcome, { ok: false, error: "Run cancelled." });
   assert.equal(log.created, 0);
 });
@@ -149,11 +189,26 @@ test("a run cancelled mid-way stops at the next step and stops the sandbox", asy
 });
 
 test("toSandboxFiles drops paths that would escape the project", () => {
-  const files = toSandboxFiles({ "ok.txt": "a", "/etc/passwd": "b", "../up.txt": "c", "a/../../x": "d", "a/b.txt": "e" });
-  assert.deepEqual(files.map((f) => f.path), ["ok.txt", "a/b.txt"]);
+  const files = toSandboxFiles({
+    "ok.txt": "a",
+    "/etc/passwd": "b",
+    "../up.txt": "c",
+    "a/../../x": "d",
+    "a/b.txt": "e",
+  });
+  assert.deepEqual(
+    files.map((f) => f.path),
+    ["ok.txt", "a/b.txt"],
+  );
 });
 
-const ENV_KEYS = ["VERCEL_SANDBOX_TOKEN", "VERCEL_TEAM_ID", "VERCEL_PROJECT_ID", "APERTURE_SANDBOX", "VERCEL"];
+const ENV_KEYS = [
+  "VERCEL_SANDBOX_TOKEN",
+  "VERCEL_TEAM_ID",
+  "VERCEL_PROJECT_ID",
+  "APERTURE_SANDBOX",
+  "VERCEL",
+];
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 afterEach(() => {
   for (const key of ENV_KEYS) {
@@ -184,5 +239,8 @@ test("sandboxMode uses a token only when all three parts are set", () => {
   setEnv({ VERCEL_SANDBOX_TOKEN: "t", VERCEL_TEAM_ID: "team_x" });
   assert.equal(sandboxMode(), null);
   setEnv({ VERCEL_SANDBOX_TOKEN: "t", VERCEL_TEAM_ID: "team_x", VERCEL_PROJECT_ID: "prj_y" });
-  assert.deepEqual(sandboxMode(), { kind: "token", credentials: { token: "t", teamId: "team_x", projectId: "prj_y" } });
+  assert.deepEqual(sandboxMode(), {
+    kind: "token",
+    credentials: { token: "t", teamId: "team_x", projectId: "prj_y" },
+  });
 });

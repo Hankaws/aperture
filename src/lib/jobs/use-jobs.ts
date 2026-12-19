@@ -38,5 +38,11 @@ export function useJobs(enabled: boolean) {
     return () => window.clearInterval(id);
   }, [enabled, live, refresh]);
 
-  return { jobs, setJobs, loading, refresh, liveCount: jobs.filter((j) => j.status === "queued" || j.status === "running").length };
+  return {
+    jobs,
+    setJobs,
+    loading,
+    refresh,
+    liveCount: jobs.filter((j) => j.status === "queued" || j.status === "running").length,
+  };
 }

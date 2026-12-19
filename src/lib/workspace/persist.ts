@@ -23,10 +23,17 @@ export function validFiles(value: unknown): Record<string, string> | null {
 function validNote(value: unknown): DiffNote | null {
   if (!value || typeof value !== "object") return null;
   const note = value as DiffNote;
-  if (typeof note.id !== "string" || typeof note.excerpt !== "string" || typeof note.text !== "string") return null;
+  if (
+    typeof note.id !== "string" ||
+    typeof note.excerpt !== "string" ||
+    typeof note.text !== "string"
+  )
+    return null;
   if (!NOTE_TYPE.has(note.type)) return null;
   const confidence =
-    typeof note.confidence === "number" && note.confidence >= 0 && note.confidence <= 1 ? note.confidence : undefined;
+    typeof note.confidence === "number" && note.confidence >= 0 && note.confidence <= 1
+      ? note.confidence
+      : undefined;
   return {
     id: note.id,
     excerpt: note.excerpt,
@@ -41,13 +48,19 @@ function validEdit(value: unknown): ProposedEdit | null {
   const edit = value as ProposedEdit;
   const path = safeRelPath(edit.path);
   if (typeof edit.id !== "string" || !path) return null;
-  if (typeof edit.oldText !== "string" || typeof edit.newText !== "string" || typeof edit.description !== "string") {
+  if (
+    typeof edit.oldText !== "string" ||
+    typeof edit.newText !== "string" ||
+    typeof edit.description !== "string"
+  ) {
     return null;
   }
   if (!EDIT_STATUS.has(edit.status)) return null;
   // A pending edit applies its newText: one saved without it could only empty the file.
   if (edit.trimmed === true && edit.status === "pending") return null;
-  const notes = Array.isArray(edit.notes) ? edit.notes.map(validNote).filter((note) => note !== null) : undefined;
+  const notes = Array.isArray(edit.notes)
+    ? edit.notes.map(validNote).filter((note) => note !== null)
+    : undefined;
   return {
     id: edit.id,
     path,
@@ -60,14 +73,21 @@ function validEdit(value: unknown): ProposedEdit | null {
     ...(typeof edit.copyId === "string" ? { copyId: edit.copyId } : {}),
     ...(edit.deleted === true ? { deleted: true } : {}),
     ...(edit.trimmed === true ? { trimmed: true as const } : {}),
-    ...(validStats(edit.stats) ? { stats: { added: edit.stats!.added, removed: edit.stats!.removed } } : {}),
+    ...(validStats(edit.stats)
+      ? { stats: { added: edit.stats!.added, removed: edit.stats!.removed } }
+      : {}),
   };
 }
 
 function validStats(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const { added, removed } = value as Record<string, unknown>;
-  return Number.isInteger(added) && Number.isInteger(removed) && (added as number) >= 0 && (removed as number) >= 0;
+  return (
+    Number.isInteger(added) &&
+    Number.isInteger(removed) &&
+    (added as number) >= 0 &&
+    (removed as number) >= 0
+  );
 }
 
 /** Counts per edit object: edits in the state are replaced, never changed, and a save runs at every pause. */
@@ -121,7 +141,8 @@ export function withoutOldImages(messages: ChatMessage[]): ChatMessage[] {
     if (has(message.images)) newest = index;
     if (has(message.retry?.images)) newestRetry = index;
   });
-  const names = (images: NonNullable<ChatMessage["images"]>) => images.map((image) => ({ ...image, data: "" }));
+  const names = (images: NonNullable<ChatMessage["images"]>) =>
+    images.map((image) => ({ ...image, data: "" }));
   return messages.map((message, index) => {
     let next = message;
     if (index !== newest && has(message.images)) next = { ...next, images: names(message.images!) };
@@ -166,7 +187,9 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
   const script = typeof value.script === "string" ? value.script.slice(0, 80) : "";
   const body = typeof value.body === "string" ? value.body.slice(0, 500) : "";
   const hosts = Array.isArray(value.hosts)
-    ? value.hosts.filter((host): host is string => typeof host === "string" && host.length > 0).slice(0, 8)
+    ? value.hosts
+        .filter((host): host is string => typeof host === "string" && host.length > 0)
+        .slice(0, 8)
     : [];
   if (!script || !body || hosts.length === 0) return undefined;
   return { script, body, hosts };
@@ -179,7 +202,8 @@ export function validCheckpoints(value: unknown): Checkpoint[] {
     if (!row || typeof row !== "object") continue;
     const checkpoint = row as Checkpoint;
     if (typeof checkpoint.id !== "string" || typeof checkpoint.label !== "string") continue;
-    if (typeof checkpoint.createdAt !== "number" || !Number.isFinite(checkpoint.createdAt)) continue;
+    if (typeof checkpoint.createdAt !== "number" || !Number.isFinite(checkpoint.createdAt))
+      continue;
     if (!checkpoint.before || typeof checkpoint.before !== "object") continue;
     const before: Record<string, string | null> = {};
     for (const [rawPath, content] of Object.entries(checkpoint.before)) {

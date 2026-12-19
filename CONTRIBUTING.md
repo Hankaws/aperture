@@ -22,6 +22,7 @@ npm run qa -- --fast   # typecheck, lint and unit tests, a minute or two
 npm run qa             # everything CI runs, browsers included, about 25 minutes
 ```
 
+`npm run format` formats the code; `npm run qa` checks it too.
 `npm run qa` needs ports 8095 to 8097 free and a browser for Playwright. Each
 step's log is kept in a temporary folder it names, and a failed step prints the
 end of its log.

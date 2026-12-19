@@ -27,7 +27,9 @@ export function paintMinimap(
   // A tick per marked line, at the line's place in the whole file, so problems below the fold show.
   const total = Math.max(lines.length, 1);
   const ticks = [...new Map(marks.map((mark) => [mark.line, mark])).values()].map((mark) => {
-    const worst = marks.some((m) => m.line === mark.line && m.severity === "error") ? "error" : "warning";
+    const worst = marks.some((m) => m.line === mark.line && m.severity === "error")
+      ? "error"
+      : "warning";
     const top = Math.min(h - 3, ((mark.line - 1) / total) * h);
     return `<b class="aperture-minimap-mark" style="top:${top.toFixed(1)}px;background:${worst === "error" ? ED.squiggleError : ED.squiggleWarn}"></b>`;
   });

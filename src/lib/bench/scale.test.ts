@@ -34,7 +34,9 @@ test("a project one file past the editor cap is refused there and still inside A
 });
 
 test("nestjs/nest is past the editor and still inside Agent Check", () => {
-  const repo = JSON.parse(readFileSync(new URL("./large-repo.json", import.meta.url), "utf8")) as LargeRepo;
+  const repo = JSON.parse(
+    readFileSync(new URL("./large-repo.json", import.meta.url), "utf8"),
+  ) as LargeRepo;
   const verdict = largeRepoVerdict(repo);
   assert.equal(repo.name, "nestjs/nest");
   assert.match(repo.commit, /^[0-9a-f]{40}$/);

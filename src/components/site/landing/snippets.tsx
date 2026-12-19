@@ -69,7 +69,9 @@ const SNIPPETS: Snippet[] = [
 ];
 
 function tint(text: string) {
-  const parts = text.split(/(\bexport\b|\bfunction\b|\breturn\b|\bconst\b|\bif\b|\bthrow\b|\bnew\b|\bawait\b|"[^"]*"|'[^']*')/g);
+  const parts = text.split(
+    /(\bexport\b|\bfunction\b|\breturn\b|\bconst\b|\bif\b|\bthrow\b|\bnew\b|\bawait\b|"[^"]*"|'[^']*')/g,
+  );
   return parts.map((part, i) => {
     if (!part) return null;
     if (/^(export|function|return|const|if|throw|new|await)$/.test(part)) {
@@ -109,7 +111,15 @@ function LineRow({ line, n, on }: { line: SnipLine; n: number; on: boolean }) {
   );
 }
 
-function TypedBlock({ source, active, reduced }: { source: string; active: boolean; reduced: boolean }) {
+function TypedBlock({
+  source,
+  active,
+  reduced,
+}: {
+  source: string;
+  active: boolean;
+  reduced: boolean;
+}) {
   const typed = useTyped(source, active, reduced, 12);
   return (
     <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-6 text-muted whitespace-pre">
@@ -150,7 +160,9 @@ export function SnippetShowcase() {
             className={cn(
               // Three to a row on a phone: each takes a third and cuts a long file name, so none sticks out.
               "min-w-0 flex-1 rounded-lg border px-3 py-2 text-left text-sm transition-colors duration-200 lg:flex-none",
-              i === active ? "border-accent/40 bg-elevated text-fg" : "border-border text-muted hover:text-fg",
+              i === active
+                ? "border-accent/40 bg-elevated text-fg"
+                : "border-border text-muted hover:text-fg",
             )}
           >
             <span className="font-mono text-xs text-subtle">{item.tab}</span>
@@ -173,7 +185,9 @@ export function SnippetShowcase() {
             {snippet.mode === "type" ? (
               <TypedBlock key={snippet.id} source={source} active reduced={reduced} />
             ) : (
-              snippet.lines.map((line, i) => <LineRow key={`${snippet.id}-${i}`} line={line} n={i} on />)
+              snippet.lines.map((line, i) => (
+                <LineRow key={`${snippet.id}-${i}`} line={line} n={i} on />
+              ))
             )}
           </div>
         </div>

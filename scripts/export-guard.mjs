@@ -72,16 +72,22 @@ function git(args, cwd) {
 /** Commits pushed between two SHAs, oldest first, with the files each one deleted. */
 export function commitsInRange(before, after, cwd = process.cwd()) {
   // A new branch reports an all-zero `before`; then only the pushed tip is new.
-  const shas = !before || ZERO.test(before)
-    ? [after]
-    : git(["rev-list", "--reverse", `${before}..${after}`], cwd).split("\n").filter(Boolean);
+  const shas =
+    !before || ZERO.test(before)
+      ? [after]
+      : git(["rev-list", "--reverse", `${before}..${after}`], cwd)
+          .split("\n")
+          .filter(Boolean);
   return shas.map((sha) => {
     const author = git(["log", "-1", "--format=%ae", sha], cwd);
     const parents = git(["log", "-1", "--format=%P", sha], cwd).split(" ").filter(Boolean);
     // Against the first parent, so a merge is judged by what it brought in.
-    const deleted = parents.length === 0
-      ? []
-      : git(["diff", "--name-only", "--diff-filter=D", parents[0], sha], cwd).split("\n").filter(Boolean);
+    const deleted =
+      parents.length === 0
+        ? []
+        : git(["diff", "--name-only", "--diff-filter=D", parents[0], sha], cwd)
+            .split("\n")
+            .filter(Boolean);
     return { sha, author, deleted };
   });
 }

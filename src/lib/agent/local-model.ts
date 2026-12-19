@@ -61,7 +61,9 @@ export function parseLocalModel(raw: string | null): LocalModel | null {
 
 export function readLocalModel(): LocalModel | null {
   try {
-    return parseLocalModel(typeof localStorage === "undefined" ? null : localStorage.getItem(LOCAL_MODEL_KEY));
+    return parseLocalModel(
+      typeof localStorage === "undefined" ? null : localStorage.getItem(LOCAL_MODEL_KEY),
+    );
   } catch {
     return null;
   }
@@ -93,7 +95,11 @@ export function localFailure(base: string, origin: string, error: unknown): stri
 
 export class LocalModelError extends Error {}
 
-async function post(model: LocalModel, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+async function post(
+  model: LocalModel,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Response> {
   const res = await fetch(`${model.base}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,7 +121,12 @@ async function post(model: LocalModel, body: Record<string, unknown>, signal?: A
   return res;
 }
 
-function bodyFor(messages: ChatMessage[], useTools: boolean, tools: AgentToolDef[] | undefined, stream: boolean) {
+function bodyFor(
+  messages: ChatMessage[],
+  useTools: boolean,
+  tools: AgentToolDef[] | undefined,
+  stream: boolean,
+) {
   const body: Record<string, unknown> = {
     // The prompt-cache marker is for hosted providers; a local server would reject the field.
     messages: toOpenAiMessages(messages, false),
@@ -139,7 +150,14 @@ export function localHost(model: LocalModel): LoopHost {
       const message = data.choices?.[0]?.message;
       return { content: message?.content ?? "", tool_calls: message?.tool_calls };
     },
-    async completeStreaming(_cfg: CompletionCfg, messages, useTools, onText, signal, tools): Promise<Completion> {
+    async completeStreaming(
+      _cfg: CompletionCfg,
+      messages,
+      useTools,
+      onText,
+      signal,
+      tools,
+    ): Promise<Completion> {
       const res = await post(model, bodyFor(messages, useTools, tools, true), signal);
       return readOpenAiStream(res, onText);
     },
@@ -148,8 +166,13 @@ export function localHost(model: LocalModel): LoopHost {
 
 /** The models the server offers, from its OpenAI-compatible `/models` list. */
 export async function listLocalModels(base: string, signal?: AbortSignal): Promise<string[]> {
-  const res = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-  if (!res.ok) throw new LocalModelError(`Your model server answered ${res.status} for its model list.`);
+  const res = await fetch(`${base}/models`, {
+    signal,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+  });
+  if (!res.ok)
+    throw new LocalModelError(`Your model server answered ${res.status} for its model list.`);
   const data = (await res.json()) as { data?: Array<{ id?: unknown }> };
   return (data.data ?? [])
     .map((row) => (typeof row.id === "string" ? row.id : ""))

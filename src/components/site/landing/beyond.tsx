@@ -23,19 +23,49 @@ function Row({ mark, text }: { mark: string; text: string }) {
 
 function AgentMark() {
   return (
-    <div className="agent-mark pointer-events-none absolute -top-4 -right-1 size-32 sm:-top-6 sm:-right-6 sm:size-64" aria-hidden>
-      <svg viewBox="0 0 32 32" className="size-full text-fg drop-shadow-[0_18px_30px_rgba(0,0,0,0.35)]">
+    <div
+      className="agent-mark pointer-events-none absolute -top-4 -right-1 size-32 sm:-top-6 sm:-right-6 sm:size-64"
+      aria-hidden
+    >
+      <svg
+        viewBox="0 0 32 32"
+        className="size-full text-fg drop-shadow-[0_18px_30px_rgba(0,0,0,0.35)]"
+      >
         <defs>
           <mask id="agent-aperture">
             <rect width="32" height="32" fill="white" />
             <g className="agent-eyes">
-              <rect className="agent-eye" x="11.2" y="8" width="2.5" height="5.4" rx="1.25" fill="black" />
-              <rect className="agent-eye agent-eye-r" x="18.3" y="8" width="2.5" height="5.4" rx="1.25" fill="black" />
+              <rect
+                className="agent-eye"
+                x="11.2"
+                y="8"
+                width="2.5"
+                height="5.4"
+                rx="1.25"
+                fill="black"
+              />
+              <rect
+                className="agent-eye agent-eye-r"
+                x="18.3"
+                y="8"
+                width="2.5"
+                height="5.4"
+                rx="1.25"
+                fill="black"
+              />
             </g>
-            <polygon className="agent-iris" fill="black" points="16,15.6 19.4,17.5 19.4,21.2 16,23.1 12.6,21.2 12.6,17.5" />
+            <polygon
+              className="agent-iris"
+              fill="black"
+              points="16,15.6 19.4,17.5 19.4,21.2 16,23.1 12.6,21.2 12.6,17.5"
+            />
           </mask>
         </defs>
-        <polygon fill="currentColor" mask="url(#agent-aperture)" points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10" />
+        <polygon
+          fill="currentColor"
+          mask="url(#agent-aperture)"
+          points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10"
+        />
       </svg>
     </div>
   );
@@ -54,7 +84,11 @@ export function AgentsStory() {
             <p className="mt-4 max-w-[13rem] text-sm leading-relaxed text-muted sm:max-w-[15rem] sm:text-base">
               Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
             </p>
-            <Link to="/bot" search={{ tab: "agents" }} className="mt-6 inline-flex min-h-6 items-center text-sm text-fg sm:text-base">
+            <Link
+              to="/bot"
+              search={{ tab: "agents" }}
+              className="mt-6 inline-flex min-h-6 items-center text-sm text-fg sm:text-base"
+            >
               Connect an agent →
             </Link>
           </div>

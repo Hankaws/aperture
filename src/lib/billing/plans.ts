@@ -121,9 +121,27 @@ export const PROVIDERS: Array<{
 }> = [
   { id: "grok", label: "xAI Grok", short: "Grok", hint: "api.x.ai", placeholder: "xai-…" },
   { id: "openai", label: "OpenAI GPT", short: "GPT", hint: "api.openai.com", placeholder: "sk-…" },
-  { id: "anthropic", label: "Anthropic Claude", short: "Claude", hint: "api.anthropic.com", placeholder: "sk-ant-…" },
-  { id: "gemini", label: "Google Gemini", short: "Gemini", hint: "aistudio.google.com", placeholder: "AIza…" },
-  { id: "deepseek", label: "DeepSeek", short: "DeepSeek", hint: "api.deepseek.com", placeholder: "sk-…" },
+  {
+    id: "anthropic",
+    label: "Anthropic Claude",
+    short: "Claude",
+    hint: "api.anthropic.com",
+    placeholder: "sk-ant-…",
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    short: "Gemini",
+    hint: "aistudio.google.com",
+    placeholder: "AIza…",
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    short: "DeepSeek",
+    hint: "api.deepseek.com",
+    placeholder: "sk-…",
+  },
 ];
 
 export function planById(id: string): Plan {
@@ -149,7 +167,9 @@ export function planPriceUnit(plan: Pick<Plan, "perSeat">): string {
  * The founding-price sentence on a paid card, or null when the plan has none.
  * Wording matches the published pricing copy.
  */
-export function foundingPriceNote(plan: Pick<Plan, "foundingMonthly" | "foundingLimit" | "foundingLockMonths" | "perSeat">): string | null {
+export function foundingPriceNote(
+  plan: Pick<Plan, "foundingMonthly" | "foundingLimit" | "foundingLockMonths" | "perSeat">,
+): string | null {
   if (!plan.foundingMonthly || !plan.foundingLimit || !plan.foundingLockMonths) return null;
   return `Founding price $${plan.foundingMonthly}${planPriceUnit(plan)} for the first ${plan.foundingLimit} customers, locked for ${plan.foundingLockMonths} months.`;
 }
@@ -180,7 +200,10 @@ export function planAvailable(plan: Pick<Plan, "monthly">, checkoutOpen = false)
  * Paddle confirms, so a request made without the UI cannot pick one. With
  * sign-in off every visitor shares one plan, which must never be a paid one.
  */
-export function planChangeRefusal(plan: Pick<Plan, "name" | "monthly">, signInOff: boolean): string | null {
+export function planChangeRefusal(
+  plan: Pick<Plan, "name" | "monthly">,
+  signInOff: boolean,
+): string | null {
   if (plan.monthly === 0) return null;
   if (signInOff) return `${plan.name} can't be chosen while sign-in is off.`;
   return `${plan.name} is bought through checkout, not switched to here.`;

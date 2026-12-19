@@ -13,7 +13,13 @@
 import ts from "typescript";
 import { answerCode, type AnswerTo, type CodeQuestion } from "../agent/code-intel";
 import { tsParseCheck } from "./ts-parse";
-import { checkProject, compilerOptions, loadLibFiles, type TscCache, type TscResult } from "./tsc-core";
+import {
+  checkProject,
+  compilerOptions,
+  loadLibFiles,
+  type TscCache,
+  type TscResult,
+} from "./tsc-core";
 import {
   createTsService,
   serviceUnavailable,
@@ -153,12 +159,15 @@ async function answer(ask: TsAsk): Promise<TsAnswer> {
   service ??= createTsService(ts);
   service.update(files, await loadLibs(options), options);
   if (ask.type === "hover") return { id: ask.id, hover: service.hover(ask.path, ask.offset) };
-  if (ask.type === "completions") return { id: ask.id, completions: service.completions(ask.path, ask.offset) };
+  if (ask.type === "completions")
+    return { id: ask.id, completions: service.completions(ask.path, ask.offset) };
   if (ask.type === "rename") return { id: ask.id, rename: service.rename(ask.path, ask.offset) };
   if (ask.type === "problems") return { id: ask.id, problems: service.problems(ask.path) };
-  if (ask.type === "references") return { id: ask.id, references: service.references(ask.path, ask.offset) };
+  if (ask.type === "references")
+    return { id: ask.id, references: service.references(ask.path, ask.offset) };
   if (ask.type === "project") return { id: ask.id, project: service.projectProblems() };
-  if (ask.type === "signature") return { id: ask.id, signature: service.signatureHelp(ask.path, ask.offset) };
+  if (ask.type === "signature")
+    return { id: ask.id, signature: service.signatureHelp(ask.path, ask.offset) };
   if (ask.type === "organize") return { id: ask.id, organize: service.organizeImports(ask.path) };
   if (ask.type === "symbols") return { id: ask.id, symbols: service.symbols(ask.query ?? "") };
   if (ask.type === "fixAll")
@@ -172,7 +181,9 @@ async function answer(ask: TsAsk): Promise<TsAnswer> {
     const which = ask.refactor;
     return {
       id: ask.id,
-      refactor: which ? service.refactorEdits(ask.path, ask.offset, end, which.name, which.action) : null,
+      refactor: which
+        ? service.refactorEdits(ask.path, ask.offset, end, which.name, which.action)
+        : null,
     };
   }
   return { id: ask.id, definition: service.definition(ask.path, ask.offset) };
@@ -192,7 +203,9 @@ async function answerAgent(ask: TsCodeAsk): Promise<TsAnswer> {
   return { id: ask.id, code: answerCode(service, ask.files, ask.question) };
 }
 
-self.onmessage = async (event: MessageEvent<TscRequest | TscWarm | TsFiles | TsAsk | TsCodeAsk>) => {
+self.onmessage = async (
+  event: MessageEvent<TscRequest | TscWarm | TsFiles | TsAsk | TsCodeAsk>,
+) => {
   if (event.data.type === "files") {
     projectFiles = event.data.files;
     return;
@@ -200,9 +213,12 @@ self.onmessage = async (event: MessageEvent<TscRequest | TscWarm | TsFiles | TsA
   if (event.data.type === "code") {
     const ask = event.data;
     try {
-      self.postMessage(await answerAgent(ask) satisfies TsAnswer);
+      self.postMessage((await answerAgent(ask)) satisfies TsAnswer);
     } catch {
-      self.postMessage({ id: ask.id, unavailable: "TypeScript could not read this project." } satisfies TsAnswer);
+      self.postMessage({
+        id: ask.id,
+        unavailable: "TypeScript could not read this project.",
+      } satisfies TsAnswer);
     }
     return;
   }
@@ -225,9 +241,12 @@ self.onmessage = async (event: MessageEvent<TscRequest | TscWarm | TsFiles | TsA
   ) {
     const ask = event.data;
     try {
-      self.postMessage(await answer(ask) satisfies TsAnswer);
+      self.postMessage((await answer(ask)) satisfies TsAnswer);
     } catch (error) {
-      self.postMessage({ id: ask.id, unavailable: error instanceof Error ? error.message : "The compiler failed." } satisfies TsAnswer);
+      self.postMessage({
+        id: ask.id,
+        unavailable: error instanceof Error ? error.message : "The compiler failed.",
+      } satisfies TsAnswer);
     }
     return;
   }
@@ -251,16 +270,30 @@ self.onmessage = async (event: MessageEvent<TscRequest | TscWarm | TsFiles | TsA
     const afterResult = checkProject(ts, after, paths, libs, afterOptions, cache);
     const checked = performance.now();
     const known = paths.filter((path) => before[path] !== undefined);
-    const beforeResult = checkProject(ts, before, known, await loadLibs(beforeOptions), beforeOptions, cache);
+    const beforeResult = checkProject(
+      ts,
+      before,
+      known,
+      await loadLibs(beforeOptions),
+      beforeOptions,
+      cache,
+    );
     const done = performance.now();
     self.postMessage({
       id,
       after: afterResult,
       before: beforeResult,
       ms: Math.round(done - started),
-      timing: { libs: Math.round(loaded - started), after: Math.round(checked - loaded), before: Math.round(done - checked) },
+      timing: {
+        libs: Math.round(loaded - started),
+        after: Math.round(checked - loaded),
+        before: Math.round(done - checked),
+      },
     } satisfies TscReply);
   } catch (error) {
-    self.postMessage({ id, error: error instanceof Error ? error.message : "The compiler failed." } satisfies TscReply);
+    self.postMessage({
+      id,
+      error: error instanceof Error ? error.message : "The compiler failed.",
+    } satisfies TscReply);
   }
 };

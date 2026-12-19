@@ -6,7 +6,14 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
-import { importGithubRepo, listGithubRepos, saveGithubToken, clearGithubAccount, githubStatus, type GithubRepoSummary } from "@/lib/github/api";
+import {
+  importGithubRepo,
+  listGithubRepos,
+  saveGithubToken,
+  clearGithubAccount,
+  githubStatus,
+  type GithubRepoSummary,
+} from "@/lib/github/api";
 import { readGithubToken, clearGithubToken, type GithubSource } from "@/lib/github/roundtrip";
 import { parseGithubUrl } from "@/lib/github/parse";
 import { abortAgent } from "@/lib/agent/run";
@@ -27,7 +34,13 @@ import { useModal } from "@/components/ui/use-modal";
 let openingRepo: string | null = null;
 
 type Pending =
-  | { kind: "files"; result: ImportResult; source: GithubSource | null; current: string; next: string }
+  | {
+      kind: "files";
+      result: ImportResult;
+      source: GithubSource | null;
+      current: string;
+      next: string;
+    }
   | { kind: "repo"; slug: string; current: string; next: string }
   | { kind: "link"; slug: string };
 
@@ -69,7 +82,13 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
       return;
     }
     if (decision.kind === "ask") {
-      setPending({ kind: "files", result, source: source ?? null, current: decision.current, next: decision.next });
+      setPending({
+        kind: "files",
+        result,
+        source: source ?? null,
+        current: decision.current,
+        next: decision.next,
+      });
       return;
     }
     finishImport(result, source);
@@ -80,7 +99,9 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
     openingRepo = slug;
     setBusy(true);
     try {
-      const result = await importGithubRepo({ data: { url: slug, token: readGithubToken() ?? undefined } });
+      const result = await importGithubRepo({
+        data: { url: slug, token: readGithubToken() ?? undefined },
+      });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -154,7 +175,8 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
     function onDragOver(e: DragEvent) {
       if (!e.dataTransfer?.types.includes("Files")) return;
       e.preventDefault();
-      const overComposer = e.target instanceof Element && Boolean(e.target.closest("[data-drop='composer']"));
+      const overComposer =
+        e.target instanceof Element && Boolean(e.target.closest("[data-drop='composer']"));
       setDragging(!overComposer);
     }
     function onDragLeave(e: DragEvent) {
@@ -239,7 +261,9 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
             ) : (
               <FolderOpen className="mx-auto size-5 text-accent" />
             )}
-            <p className="mt-3 text-sm font-medium">{busy ? "Indexing…" : "Drop a folder, files, or .zip"}</p>
+            <p className="mt-3 text-sm font-medium">
+              {busy ? "Indexing…" : "Drop a folder, files, or .zip"}
+            </p>
             <p className="mt-1 text-[12px] text-muted">node_modules and binaries are skipped</p>
           </div>
         </div>
@@ -269,7 +293,13 @@ function ReplaceDialog({
   const same = current === next;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onKeep} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={onKeep}
+      />
       <div
         ref={modal.ref}
         {...modal.dialogProps}
@@ -361,7 +391,13 @@ function GithubDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={onClose}
+      />
       <form
         ref={modal.ref}
         {...modal.dialogProps}
@@ -374,7 +410,9 @@ function GithubDialog({
       >
         <div className="flex items-center gap-2">
           <Github className="size-4" aria-hidden />
-          <h2 id={title} className="text-base font-medium">Open a GitHub repo</h2>
+          <h2 id={title} className="text-base font-medium">
+            Open a GitHub repo
+          </h2>
         </div>
         <p className="mt-1 text-sm text-muted">
           {login
@@ -383,8 +421,14 @@ function GithubDialog({
         </p>
         {!isPending && !user ? (
           <div className="mt-4">
-            <p className="text-sm text-muted">Sign in so imports count against your account, not a shared quota.</p>
-            <Link to="/login" search={{ next: "/app" }} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
+            <p className="text-sm text-muted">
+              Sign in so imports count against your account, not a shared quota.
+            </p>
+            <Link
+              to="/login"
+              search={{ next: "/app" }}
+              className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+            >
               Sign in
             </Link>
           </div>

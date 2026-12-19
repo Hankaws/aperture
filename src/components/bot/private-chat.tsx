@@ -784,99 +784,99 @@ export function PrivateChat({
               </div>
             ) : (
               <div key={entry.id} className="min-w-0">
-                  {entry.error ? (
-                    <ChatError
+                {entry.error ? (
+                  <ChatError
+                    text={entry.text}
+                    busy={busy}
+                    onNavigate={onNavigate}
+                    onRetry={
+                      askedBefore(entries, at)
+                        ? () => {
+                            const again = askedBefore(entries, at);
+                            if (again) void send(again);
+                          }
+                        : undefined
+                    }
+                  >
+                    {entry.versions && (
+                      <VersionSwitch
+                        versions={entry.versions}
+                        disabled={busy}
+                        what="answer"
+                        onShow={(index) => showOther(at, index)}
+                      />
+                    )}
+                  </ChatError>
+                ) : (
+                  <div className="space-y-2.5">
+                    {entry.looked && entry.looked.length > 0 && (
+                      <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
+                        Read {entry.looked.join(" · ")}
+                      </p>
+                    )}
+                    <Reply
                       text={entry.text}
-                      busy={busy}
                       onNavigate={onNavigate}
-                      onRetry={
-                        askedBefore(entries, at)
-                          ? () => {
-                              const again = askedBefore(entries, at);
-                              if (again) void send(again);
+                      onComposer={
+                        editor ? (instruction) => handOff(entry.id, instruction) : undefined
+                      }
+                      openRef={editor?.open}
+                      handoff={
+                        editor && handoffs[entry.id]
+                          ? {
+                              live: entry.id === liveHandoff,
+                              view: handoffView(
+                                following,
+                                handoffs[entry.id]!.since,
+                                handoffs[entry.id]!.ended,
+                              ),
+                              onApply: () => {
+                                if (editor.apply())
+                                  setHandoffs((now) => ({
+                                    ...now,
+                                    [entry.id]: { ...now[entry.id]!, ended: "applied" },
+                                  }));
+                                else editor.showComposer();
+                              },
+                              onDiscard: () => {
+                                editor.discard();
+                                setHandoffs((now) => ({
+                                  ...now,
+                                  [entry.id]: { ...now[entry.id]!, ended: "discarded" },
+                                }));
+                              },
+                              onShow: editor.showComposer,
                             }
                           : undefined
                       }
-                    >
-                      {entry.versions && (
-                        <VersionSwitch
-                          versions={entry.versions}
-                          disabled={busy}
-                          what="answer"
-                          onShow={(index) => showOther(at, index)}
-                        />
-                      )}
-                    </ChatError>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {entry.looked && entry.looked.length > 0 && (
-                        <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
-                          Read {entry.looked.join(" · ")}
-                        </p>
-                      )}
-                      <Reply
-                        text={entry.text}
-                        onNavigate={onNavigate}
-                        onComposer={
-                          editor ? (instruction) => handOff(entry.id, instruction) : undefined
-                        }
-                        openRef={editor?.open}
-                        handoff={
-                          editor && handoffs[entry.id]
-                            ? {
-                                live: entry.id === liveHandoff,
-                                view: handoffView(
-                                  following,
-                                  handoffs[entry.id]!.since,
-                                  handoffs[entry.id]!.ended,
-                                ),
-                                onApply: () => {
-                                  if (editor.apply())
-                                    setHandoffs((now) => ({
-                                      ...now,
-                                      [entry.id]: { ...now[entry.id]!, ended: "applied" },
-                                    }));
-                                  else editor.showComposer();
-                                },
-                                onDiscard: () => {
-                                  editor.discard();
-                                  setHandoffs((now) => ({
-                                    ...now,
-                                    [entry.id]: { ...now[entry.id]!, ended: "discarded" },
-                                  }));
-                                },
-                                onShow: editor.showComposer,
-                              }
-                            : undefined
-                        }
+                    />
+                    {offers[entry.id]?.map((offerId) => (
+                      <MemoryOffer key={offerId} id={offerId} store={memory} />
+                    ))}
+                    <ReplyTools
+                      text={entry.text}
+                      onRegenerate={
+                        at === entries.length - 1 && !busy ? () => void regenerate() : undefined
+                      }
+                      versions={
+                        entry.versions && (
+                          <VersionSwitch
+                            versions={entry.versions}
+                            disabled={busy}
+                            what="answer"
+                            onShow={(index) => showOther(at, index)}
+                          />
+                        )
+                      }
+                    />
+                    {at === entries.length - 1 && !busy && (
+                      <FollowUps
+                        asks={replyFollowUps(entry.text).asks}
+                        onAsk={(ask) => void send(ask)}
                       />
-                      {offers[entry.id]?.map((offerId) => (
-                        <MemoryOffer key={offerId} id={offerId} store={memory} />
-                      ))}
-                      <ReplyTools
-                        text={entry.text}
-                        onRegenerate={
-                          at === entries.length - 1 && !busy ? () => void regenerate() : undefined
-                        }
-                        versions={
-                          entry.versions && (
-                            <VersionSwitch
-                              versions={entry.versions}
-                              disabled={busy}
-                              what="answer"
-                              onShow={(index) => showOther(at, index)}
-                            />
-                          )
-                        }
-                      />
-                      {at === entries.length - 1 && !busy && (
-                        <FollowUps
-                          asks={replyFollowUps(entry.text).asks}
-                          onAsk={(ask) => void send(ask)}
-                        />
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
+                )}
               </div>
             ),
           )}
@@ -884,7 +884,7 @@ export function PrivateChat({
           {busy &&
             (live && !reading ? (
               <div className="min-w-0">
-                  <Reply text={live} onNavigate={onNavigate} writing />
+                <Reply text={live} onNavigate={onNavigate} writing />
               </div>
             ) : (
               <Typing

@@ -144,11 +144,10 @@ const DECISION_ACTIONS = new Set([
 ]);
 const DECISION_WHO = new Set(["person", "tick", "schedule", "always-allow"]);
 
-function boundDecision(
-  decision: BotSummary["decision"],
-): BotSummary["decision"] | undefined {
+function boundDecision(decision: BotSummary["decision"]): BotSummary["decision"] | undefined {
   if (!decision) return undefined;
-  if (!DECISION_ACTIONS.has(decision.action) || !DECISION_WHO.has(decision.initiator)) return undefined;
+  if (!DECISION_ACTIONS.has(decision.action) || !DECISION_WHO.has(decision.initiator))
+    return undefined;
   if (typeof decision.ok !== "boolean") return undefined;
   const sha = decision.sha.trim().slice(0, 40);
   if (!/^[0-9a-f]{7,40}$|^unknown$/i.test(sha)) return undefined;
@@ -275,7 +274,11 @@ export function readSummary(body: string): BotSummary | null {
 function readDecision(value: unknown): BotSummary["decision"] | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const row = value as Record<string, unknown>;
-  if (typeof row.action !== "string" || typeof row.initiator !== "string" || typeof row.sha !== "string")
+  if (
+    typeof row.action !== "string" ||
+    typeof row.initiator !== "string" ||
+    typeof row.sha !== "string"
+  )
     return undefined;
   if (typeof row.ok !== "boolean") return undefined;
   return { action: row.action, initiator: row.initiator, sha: row.sha, ok: row.ok };

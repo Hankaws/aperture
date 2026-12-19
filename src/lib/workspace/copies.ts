@@ -29,7 +29,9 @@ export function shouldForkRun(pendingCount: number, followUp: boolean): boolean 
   return !followUp && pendingCount > 0;
 }
 
-export function openCopyIds(edits: Array<Pick<ProposedEdit, "status" | "copyId">>): Array<string | null> {
+export function openCopyIds(
+  edits: Array<Pick<ProposedEdit, "status" | "copyId">>,
+): Array<string | null> {
   const ids: Array<string | null> = [];
   for (const edit of edits) {
     if (edit.status !== "pending") continue;

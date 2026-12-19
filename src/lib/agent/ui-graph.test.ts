@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectClassNames, collectCssTokens, formatUiGraph, isUiTask, nearestUiFiles } from "./ui-graph.ts";
+import {
+  collectClassNames,
+  collectCssTokens,
+  formatUiGraph,
+  isUiTask,
+  nearestUiFiles,
+} from "./ui-graph.ts";
 
 const files = {
   "preview.html": `<button class="cta">Go</button>`,

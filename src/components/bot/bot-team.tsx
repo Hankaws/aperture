@@ -22,7 +22,13 @@ import { Input } from "@/components/ui/input";
 import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { listGithubRepos, type GithubRepoSummary } from "@/lib/github/api";
 import { chatKey, clearSavedChat, lastLineOf, loadChat, type Entry } from "@/lib/bot/chat-saved";
-import { MASCOT_COLORS, mascotFor, suggestName, type Mascot, type MascotMood } from "@/lib/bot/mascot";
+import {
+  MASCOT_COLORS,
+  mascotFor,
+  suggestName,
+  type Mascot,
+  type MascotMood,
+} from "@/lib/bot/mascot";
 import { activityFrom, statusOf, type BotStatus } from "@/lib/bot/activity";
 import { listBots, saveBotChat } from "@/lib/bot/team.api";
 import { needRows, pulseOf } from "@/lib/bot/board";
@@ -129,10 +135,9 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
   // What they are up to feeds the dot on the sidebar's Bots, on every page.
   useEffect(() => {
     if (team.loaded)
-      usePulse.getState().set(
-        pulseOf(team.items, team.pulls, team.now),
-        needRows(team.items, team.pulls, team.now),
-      );
+      usePulse
+        .getState()
+        .set(pulseOf(team.items, team.pulls, team.now), needRows(team.items, team.pulls, team.now));
   }, [team.loaded, team.items, team.pulls, team.now]);
   const [dismissed, setDismissed] = useDismissedIdeas();
   const waiting = useMemo(() => {
@@ -237,7 +242,12 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
   const copying =
     view.kind === "new" && view.from ? bots?.find((b) => b.id === view.from) : undefined;
   const start = useMemo(() => {
-    if (copying) return copyDraft(copying, bots ?? [], (repos ?? []).map((r) => r.fullName));
+    if (copying)
+      return copyDraft(
+        copying,
+        bots ?? [],
+        (repos ?? []).map((r) => r.fullName),
+      );
     const taken = (bots ?? []).map((b) => b.name);
     const name = suggestName(taken, taken.length);
     const used = new Set((bots ?? []).map((b) => b.repo));
@@ -253,12 +263,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
       </p>
     );
   if (!repos || !bots)
-    return (
-      <Skeleton
-        className="h-[36rem] rounded-2xl"
-        aria-label="Loading your bots"
-      />
-    );
+    return <Skeleton className="h-[36rem] rounded-2xl" aria-label="Loading your bots" />;
   if (repos.length === 0)
     return (
       <p className="text-sm text-muted">
@@ -283,361 +288,365 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
 
   return (
     <div className="space-y-4">
-    <BotDashboard
-      bots={bots}
-      items={team.items}
-      pulls={team.pulls}
-      now={team.now}
-      loaded={team.loaded}
-      onOpen={(id) => {
-        open({ kind: "bot", id });
-        document.getElementById("bot-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }}
-    />
-    <div
-      id="bot-workspace"
-      className="relative flex h-[calc(100dvh-9rem)] min-h-[32rem] sm:h-[calc(100dvh-12rem)] sm:min-h-[36rem] overflow-hidden rounded-2xl border border-border bg-surface"
-    >
-      <aside
-        className={cn(
-          "w-full flex-col border-border lg:flex lg:w-72 lg:shrink-0 lg:border-r",
-          showMain ? "hidden" : "flex",
-        )}
-        aria-label="Your bots"
+      <BotDashboard
+        bots={bots}
+        items={team.items}
+        pulls={team.pulls}
+        now={team.now}
+        loaded={team.loaded}
+        onOpen={(id) => {
+          open({ kind: "bot", id });
+          document
+            .getElementById("bot-workspace")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+      <div
+        id="bot-workspace"
+        className="relative flex h-[calc(100dvh-9rem)] min-h-[32rem] sm:h-[calc(100dvh-12rem)] sm:min-h-[36rem] overflow-hidden rounded-2xl border border-border bg-surface"
       >
-        <div className="flex items-center justify-between gap-2 px-4 pt-3">
-          <h2 className="text-sm font-medium">Your bots</h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => open({ kind: "new" })}
-            aria-label="New bot"
-            title="New bot"
-            className="rounded-full"
-          >
-            <Plus className="size-5" />
-          </Button>
-        </div>
-        <div className="relative px-3 pt-1">
-          <Search className="pointer-events-none absolute top-1/2 left-6 mt-0.5 size-4 -translate-y-1/2 text-subtle" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search"
-            aria-label="Search your bots"
-            className="h-9 pl-9"
-          />
-        </div>
-        <ul className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
-          {!query.trim() && (
-            <li>
-              {/* The person's own bot lives on the Chat page: its one home, with all its chats. */}
-              <Link
-                to="/chat"
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-elevated"
-              >
-                <span className="grid size-11 shrink-0 place-items-center">
-                  {myBot ? (
-                    <MascotAvatar mascot={myBot.mascot} size={40} label="" />
-                  ) : (
-                    <BotAvatar size="md" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 text-sm font-medium">
-                    {myBot?.name ?? "Your own bot"}
-                    <Lock className="size-3.5 shrink-0 text-subtle" aria-hidden />
-                  </span>
-                  <span className="block truncate text-sm text-muted">
-                    Ask anything, on the Chat page
-                  </span>
-                </span>
-                <ArrowUpRight className="size-4 shrink-0 text-subtle" aria-hidden />
-              </Link>
-            </li>
+        <aside
+          className={cn(
+            "w-full flex-col border-border lg:flex lg:w-72 lg:shrink-0 lg:border-r",
+            showMain ? "hidden" : "flex",
           )}
-          {shown.map((bot) => {
-            const selected = view.kind === "bot" && view.id === bot.id;
-            const status = statusOf(team.items, bot.repo, team.now);
-            // News that is still news comes before the last thing said.
-            const news = status && status.mood !== "idle" ? status : null;
-            return (
-              <li key={bot.id}>
-                <button
-                  type="button"
-                  onClick={() => open({ kind: "bot", id: bot.id })}
-                  aria-current={selected || undefined}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-elevated",
-                    selected && "bg-elevated",
-                  )}
+          aria-label="Your bots"
+        >
+          <div className="flex items-center justify-between gap-2 px-4 pt-3">
+            <h2 className="text-sm font-medium">Your bots</h2>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => open({ kind: "new" })}
+              aria-label="New bot"
+              title="New bot"
+              className="rounded-full"
+            >
+              <Plus className="size-5" />
+            </Button>
+          </div>
+          <div className="relative px-3 pt-1">
+            <Search className="pointer-events-none absolute top-1/2 left-6 mt-0.5 size-4 -translate-y-1/2 text-subtle" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search"
+              aria-label="Search your bots"
+              className="h-9 pl-9"
+            />
+          </div>
+          <ul className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
+            {!query.trim() && (
+              <li>
+                {/* The person's own bot lives on the Chat page: its one home, with all its chats. */}
+                <Link
+                  to="/chat"
+                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-elevated"
                 >
-                  <MascotAvatar mascot={bot.mascot} mood={status?.mood ?? "idle"} size={44} />
+                  <span className="grid size-11 shrink-0 place-items-center">
+                    {myBot ? (
+                      <MascotAvatar mascot={myBot.mascot} size={40} label="" />
+                    ) : (
+                      <BotAvatar size="md" />
+                    )}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1 text-sm font-medium">
-                        <span className="truncate">{bot.name}</span>
-                        {bot.main && (
-                          <Star
-                            className="size-3.5 shrink-0 fill-current text-warn"
-                            aria-label="Main bot"
-                          />
-                        )}
-                      </span>
-                      <span className="max-w-[45%] shrink-0 truncate font-mono text-xs text-subtle">
-                        {bot.repo.split("/")[1]}
-                      </span>
+                    <span className="flex items-center gap-1 text-sm font-medium">
+                      {myBot?.name ?? "Your own bot"}
+                      <Lock className="size-3.5 shrink-0 text-subtle" aria-hidden />
                     </span>
-                    <span
-                      className={cn(
-                        "block truncate text-sm",
-                        news ? TONE[news.tone] : "text-muted",
-                      )}
-                    >
-                      {news?.line || previews[bot.id] || status?.line || "Say hello"}
+                    <span className="block truncate text-sm text-muted">
+                      Ask anything, on the Chat page
                     </span>
                   </span>
-                </button>
+                  <ArrowUpRight className="size-4 shrink-0 text-subtle" aria-hidden />
+                </Link>
               </li>
-            );
-          })}
-          {bots.length > 0 && shown.length === 0 && (
-            <li className="px-3 py-4 text-sm text-muted">No bot matches.</li>
-          )}
-        </ul>
-        <div className="space-y-0.5 border-t border-border p-2">
-          {bots.length > 0 && (
-            <button
-              type="button"
-              onClick={() => open({ kind: "next" })}
-              aria-current={view.kind === "next" || undefined}
-              className={cn(
-                "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
-                view.kind === "next" && "bg-elevated text-fg",
-              )}
-            >
-              <Star className="size-4" />
-              Next up
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => open({ kind: "activity" })}
-            aria-current={view.kind === "activity" || undefined}
-            className={cn(
-              "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
-              view.kind === "activity" && "bg-elevated text-fg",
             )}
-          >
-            <Activity className="size-4" />
-            Activity
-          </button>
-          <button
-            type="button"
-            onClick={() => open({ kind: "ideas" })}
-            aria-current={view.kind === "ideas" || undefined}
-            className={cn(
-              "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
-              view.kind === "ideas" && "bg-elevated text-fg",
+            {shown.map((bot) => {
+              const selected = view.kind === "bot" && view.id === bot.id;
+              const status = statusOf(team.items, bot.repo, team.now);
+              // News that is still news comes before the last thing said.
+              const news = status && status.mood !== "idle" ? status : null;
+              return (
+                <li key={bot.id}>
+                  <button
+                    type="button"
+                    onClick={() => open({ kind: "bot", id: bot.id })}
+                    aria-current={selected || undefined}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-elevated",
+                      selected && "bg-elevated",
+                    )}
+                  >
+                    <MascotAvatar mascot={bot.mascot} mood={status?.mood ?? "idle"} size={44} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1 text-sm font-medium">
+                          <span className="truncate">{bot.name}</span>
+                          {bot.main && (
+                            <Star
+                              className="size-3.5 shrink-0 fill-current text-warn"
+                              aria-label="Main bot"
+                            />
+                          )}
+                        </span>
+                        <span className="max-w-[45%] shrink-0 truncate font-mono text-xs text-subtle">
+                          {bot.repo.split("/")[1]}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "block truncate text-sm",
+                          news ? TONE[news.tone] : "text-muted",
+                        )}
+                      >
+                        {news?.line || previews[bot.id] || status?.line || "Say hello"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {bots.length > 0 && shown.length === 0 && (
+              <li className="px-3 py-4 text-sm text-muted">No bot matches.</li>
             )}
-          >
-            <Lightbulb className="size-4" />
-            Ideas
-            {waiting > 0 && (
-              <span
-                className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-fg"
-                aria-label={`${waiting} waiting`}
+          </ul>
+          <div className="space-y-0.5 border-t border-border p-2">
+            {bots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => open({ kind: "next" })}
+                aria-current={view.kind === "next" || undefined}
+                className={cn(
+                  "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
+                  view.kind === "next" && "bg-elevated text-fg",
+                )}
               >
-                {waiting}
-              </span>
+                <Star className="size-4" />
+                Next up
+              </button>
             )}
-          </button>
-          {bots.length > 0 && (
             <button
               type="button"
-              onClick={() => open({ kind: "automation" })}
-              aria-current={view.kind === "automation" || undefined}
+              onClick={() => open({ kind: "activity" })}
+              aria-current={view.kind === "activity" || undefined}
               className={cn(
                 "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
-                view.kind === "automation" && "bg-elevated text-fg",
+                view.kind === "activity" && "bg-elevated text-fg",
               )}
             >
-              <Zap className="size-4" />
-              Automation
+              <Activity className="size-4" />
+              Activity
             </button>
-          )}
-          <Link
-            to="/settings"
-            search={{ tab: "models" }}
-            className="flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg"
-          >
-            <KeyRound className="size-4" />
-            Model keys
-          </Link>
-        </div>
-      </aside>
+            <button
+              type="button"
+              onClick={() => open({ kind: "ideas" })}
+              aria-current={view.kind === "ideas" || undefined}
+              className={cn(
+                "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
+                view.kind === "ideas" && "bg-elevated text-fg",
+              )}
+            >
+              <Lightbulb className="size-4" />
+              Ideas
+              {waiting > 0 && (
+                <span
+                  className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-fg"
+                  aria-label={`${waiting} waiting`}
+                >
+                  {waiting}
+                </span>
+              )}
+            </button>
+            {bots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => open({ kind: "automation" })}
+                aria-current={view.kind === "automation" || undefined}
+                className={cn(
+                  "flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg",
+                  view.kind === "automation" && "bg-elevated text-fg",
+                )}
+              >
+                <Zap className="size-4" />
+                Automation
+              </button>
+            )}
+            <Link
+              to="/settings"
+              search={{ tab: "models" }}
+              className="flex h-10 w-full items-center gap-3 rounded-full px-3 text-sm text-muted hover:bg-elevated hover:text-fg"
+            >
+              <KeyRound className="size-4" />
+              Model keys
+            </Link>
+          </div>
+        </aside>
 
-      <main
-        className={cn("min-w-0 flex-1 flex-col", showMain ? "flex" : "hidden lg:flex")}
-        aria-label={
-          current
-            ? current.name
-            : view.kind === "activity"
-              ? "Activity"
-              : view.kind === "ideas"
-                ? "Ideas"
-                : view.kind === "automation"
-                  ? "Automation"
-                  : view.kind === "next"
-                    ? "Next up"
-                    : "New bot"
-        }
-      >
-        {view.kind === "next" ? (
-          <>
-            <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
-              {back}
-              <span className="text-sm font-medium">Next up</span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              <PanelBoundary name="Next up" className={PANEL_CARD}>
-                <NextUpPanel
-                  bots={bots}
-                  ideas={team.ideas}
-                  pulls={team.pulls}
-                  taste={team.taste}
-                  loaded={team.loaded}
-                  now={team.now}
-                  busy={team.busy}
-                  error={team.error}
-                  dismissed={dismissed}
-                  onDismissed={setDismissed}
-                  onRefresh={() => void team.reload()}
-                  onSent={() => void team.reload()}
-                  onPickMain={(id) => {
-                    open({ kind: "bot", id });
-                    setPanel("profile");
+        <main
+          className={cn("min-w-0 flex-1 flex-col", showMain ? "flex" : "hidden lg:flex")}
+          aria-label={
+            current
+              ? current.name
+              : view.kind === "activity"
+                ? "Activity"
+                : view.kind === "ideas"
+                  ? "Ideas"
+                  : view.kind === "automation"
+                    ? "Automation"
+                    : view.kind === "next"
+                      ? "Next up"
+                      : "New bot"
+          }
+        >
+          {view.kind === "next" ? (
+            <>
+              <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
+                {back}
+                <span className="text-sm font-medium">Next up</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                <PanelBoundary name="Next up" className={PANEL_CARD}>
+                  <NextUpPanel
+                    bots={bots}
+                    ideas={team.ideas}
+                    pulls={team.pulls}
+                    taste={team.taste}
+                    loaded={team.loaded}
+                    now={team.now}
+                    busy={team.busy}
+                    error={team.error}
+                    dismissed={dismissed}
+                    onDismissed={setDismissed}
+                    onRefresh={() => void team.reload()}
+                    onSent={() => void team.reload()}
+                    onPickMain={(id) => {
+                      open({ kind: "bot", id });
+                      setPanel("profile");
+                    }}
+                  />
+                </PanelBoundary>
+              </div>
+            </>
+          ) : view.kind === "automation" ? (
+            <>
+              <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
+                {back}
+                <span className="text-sm font-medium">Automation</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                <PanelBoundary name="Automation" className={PANEL_CARD}>
+                  <AutomationPanel bots={bots} />
+                </PanelBoundary>
+                <PanelBoundary name="What your bots learned" className={cn(PANEL_CARD, "mt-4")}>
+                  <LearnedPanel
+                    taste={team.taste}
+                    learned={team.learned}
+                    loaded={team.loaded}
+                    now={team.now}
+                    busy={team.busy}
+                    error={team.error}
+                    dismissed={dismissed}
+                    onDismissed={setDismissed}
+                    onRefresh={() => void team.reload()}
+                    repos={bots.map((b) => b.repo)}
+                  />
+                </PanelBoundary>
+                <PanelBoundary name="Skills" className={cn(PANEL_CARD, "mt-4")}>
+                  <SkillsPanel repos={bots.map((b) => b.repo)} now={team.now} />
+                </PanelBoundary>
+              </div>
+            </>
+          ) : view.kind === "ideas" ? (
+            <>
+              <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
+                {back}
+                <span className="text-sm font-medium">Ideas</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                <PanelBoundary name="The ideas inbox" className={PANEL_CARD}>
+                  <IdeasPanel
+                    ideas={team.loaded ? team.ideas : null}
+                    now={team.now}
+                    busy={team.busy}
+                    error={team.error}
+                    dismissed={dismissed}
+                    onDismissed={setDismissed}
+                    onRefresh={() => void team.reload()}
+                    onSent={() => void team.reload()}
+                  />
+                </PanelBoundary>
+              </div>
+            </>
+          ) : view.kind === "activity" ? (
+            <>
+              <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
+                {back}
+                <span className="text-sm font-medium">Activity</span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                <PanelBoundary name="The activity feed" className={PANEL_CARD}>
+                  <ActivityPanel
+                    feed={team.loaded ? team.items : null}
+                    week={team.week}
+                    now={team.now}
+                    busy={team.busy}
+                    error={team.error}
+                    onRefresh={() => void team.reload()}
+                    note="What your bots did on their repositories."
+                  />
+                </PanelBoundary>
+              </div>
+            </>
+          ) : current ? (
+            <BotRoom
+              key={current.id}
+              bot={current}
+              repos={repos}
+              choices={choices}
+              back={back}
+              panel={panel}
+              setPanel={setPanel}
+              onSaved={saved}
+              onDeleted={(next) => {
+                setBots(next);
+                setPanel(null);
+                setMobileMain(false);
+                setView(next[0] ? { kind: "bot", id: next[0].id } : { kind: "new" });
+              }}
+              onCopy={() => open({ kind: "new", from: current.id })}
+              onChat={(entries) =>
+                setPreviews((p) => ({ ...p, [current.id]: lastLineOf(entries) }))
+              }
+            />
+          ) : (
+            <>
+              <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
+                {back}
+                <span className="text-sm font-medium">
+                  {copying ? `A copy of ${copying.name}` : "New bot"}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <NewBot
+                  key={`${copying?.id ?? ""}:${start.name}:${start.repo}`}
+                  repos={repos}
+                  first={bots.length === 0}
+                  start={start}
+                  copyOf={copying?.name}
+                  onCreated={(bot, next) => {
+                    setBots(next);
+                    // Its chat bubble pops up in the corner, to talk to it from any page.
+                    announceBubble(bot);
+                    open({ kind: "bot", id: bot.id });
                   }}
                 />
-              </PanelBoundary>
-            </div>
-          </>
-        ) : view.kind === "automation" ? (
-          <>
-            <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
-              {back}
-              <span className="text-sm font-medium">Automation</span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              <PanelBoundary name="Automation" className={PANEL_CARD}>
-                <AutomationPanel bots={bots} />
-              </PanelBoundary>
-              <PanelBoundary name="What your bots learned" className={cn(PANEL_CARD, "mt-4")}>
-                <LearnedPanel
-                  taste={team.taste}
-                  learned={team.learned}
-                  loaded={team.loaded}
-                  now={team.now}
-                  busy={team.busy}
-                  error={team.error}
-                  dismissed={dismissed}
-                  onDismissed={setDismissed}
-                  onRefresh={() => void team.reload()}
-                  repos={bots.map((b) => b.repo)}
-                />
-              </PanelBoundary>
-              <PanelBoundary name="Skills" className={cn(PANEL_CARD, "mt-4")}>
-                <SkillsPanel repos={bots.map((b) => b.repo)} now={team.now} />
-              </PanelBoundary>
-            </div>
-          </>
-        ) : view.kind === "ideas" ? (
-          <>
-            <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
-              {back}
-              <span className="text-sm font-medium">Ideas</span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              <PanelBoundary name="The ideas inbox" className={PANEL_CARD}>
-                <IdeasPanel
-                  ideas={team.loaded ? team.ideas : null}
-                  now={team.now}
-                  busy={team.busy}
-                  error={team.error}
-                  dismissed={dismissed}
-                  onDismissed={setDismissed}
-                  onRefresh={() => void team.reload()}
-                  onSent={() => void team.reload()}
-                />
-              </PanelBoundary>
-            </div>
-          </>
-        ) : view.kind === "activity" ? (
-          <>
-            <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
-              {back}
-              <span className="text-sm font-medium">Activity</span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              <PanelBoundary name="The activity feed" className={PANEL_CARD}>
-                <ActivityPanel
-                  feed={team.loaded ? team.items : null}
-                  week={team.week}
-                  now={team.now}
-                  busy={team.busy}
-                  error={team.error}
-                  onRefresh={() => void team.reload()}
-                  note="What your bots did on their repositories."
-                />
-              </PanelBoundary>
-            </div>
-          </>
-        ) : current ? (
-          <BotRoom
-            key={current.id}
-            bot={current}
-            repos={repos}
-            choices={choices}
-            back={back}
-            panel={panel}
-            setPanel={setPanel}
-            onSaved={saved}
-            onDeleted={(next) => {
-              setBots(next);
-              setPanel(null);
-              setMobileMain(false);
-              setView(next[0] ? { kind: "bot", id: next[0].id } : { kind: "new" });
-            }}
-            onCopy={() => open({ kind: "new", from: current.id })}
-            onChat={(entries) => setPreviews((p) => ({ ...p, [current.id]: lastLineOf(entries) }))}
-          />
-        ) : (
-          <>
-            <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 lg:hidden">
-              {back}
-              <span className="text-sm font-medium">
-                {copying ? `A copy of ${copying.name}` : "New bot"}
-              </span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <NewBot
-                key={`${copying?.id ?? ""}:${start.name}:${start.repo}`}
-                repos={repos}
-                first={bots.length === 0}
-                start={start}
-                copyOf={copying?.name}
-                onCreated={(bot, next) => {
-                  setBots(next);
-                  // Its chat bubble pops up in the corner, to talk to it from any page.
-                  announceBubble(bot);
-                  open({ kind: "bot", id: bot.id });
-                }}
-              />
-            </div>
-          </>
-        )}
-      </main>
-    </div>
+              </div>
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
@@ -731,9 +740,7 @@ function BotRoom({
         <ListTodo className="size-4" />
         <span className="hidden sm:inline">Tasks</span>
         {working.length > 0 && (
-          <span className="rounded-full bg-elevated px-1.5 text-xs text-fg">
-            {working.length}
-          </span>
+          <span className="rounded-full bg-elevated px-1.5 text-xs text-fg">{working.length}</span>
         )}
       </Button>
       <Button

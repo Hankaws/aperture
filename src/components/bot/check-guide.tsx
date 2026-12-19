@@ -31,20 +31,60 @@ const CHECKS = [
 ] as const;
 
 const INPUTS: Array<[name: string, fallback: string, what: string]> = [
-  ["run-tests", "true", "Run npm run <test-script>. Install dependencies in an earlier step: declared packages that are not installed, or an install that did not finish, make Tests amber, and red when the change edits what gets installed."],
+  [
+    "run-tests",
+    "true",
+    "Run npm run <test-script>. Install dependencies in an earlier step: declared packages that are not installed, or an install that did not finish, make Tests amber, and red when the change edits what gets installed.",
+  ],
   ["test-script", "test", "The package.json script that runs the tests."],
-  ["test-command", "detected", "A shell command that runs the tests, such as pnpm -r test. Also tests.command in .aperture/checks.json. Unset: the root test script with the project's package manager, then turbo, nx or workspaces, then uv, tox or pytest, then cargo test --workspace, then go test ./...."],
-  ["test-directory", "the project's folder", "The folder the tests run in, inside the project. Also tests.directory in .aperture/checks.json."],
-  ["timeout-minutes", "10", "How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time."],
+  [
+    "test-command",
+    "detected",
+    "A shell command that runs the tests, such as pnpm -r test. Also tests.command in .aperture/checks.json. Unset: the root test script with the project's package manager, then turbo, nx or workspaces, then uv, tox or pytest, then cargo test --workspace, then go test ./....",
+  ],
+  [
+    "test-directory",
+    "the project's folder",
+    "The folder the tests run in, inside the project. Also tests.directory in .aperture/checks.json.",
+  ],
+  [
+    "timeout-minutes",
+    "10",
+    "How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time.",
+  ],
   ["fail-on", "red", "red fails the step when a check is red; never only reports."],
   ["base", "the pull request's base", "Branch, tag or commit to compare against."],
   ["working-directory", "the repository root", "The project's folder in a monorepo."],
-  ["baseline", "recompute", "cache stores the base test result by commit and reuses it while that commit stays the base. A GitHub-hosted runner starts empty each time: keep baseline-dir with actions/cache, keyed on the base commit."],
-  ["baseline-dir", ".aperture/check-baseline", "Where the cache is written, when baseline is cache."],
-  ["comment", "false", "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write."],
-  ["github-token", "the workflow's token", "What the comment is posted with, and what maintainer mode uses to list other open pull requests."],
-  ["check-registry", "true", "Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. false turns it off."],
-  ["mode", "off", "maintainer turns on opt-in reviews for possible duplicates, missing AI disclosure, code with no test, and oversized diffs. Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json."],
+  [
+    "baseline",
+    "recompute",
+    "cache stores the base test result by commit and reuses it while that commit stays the base. A GitHub-hosted runner starts empty each time: keep baseline-dir with actions/cache, keyed on the base commit.",
+  ],
+  [
+    "baseline-dir",
+    ".aperture/check-baseline",
+    "Where the cache is written, when baseline is cache.",
+  ],
+  [
+    "comment",
+    "false",
+    "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write.",
+  ],
+  [
+    "github-token",
+    "the workflow's token",
+    "What the comment is posted with, and what maintainer mode uses to list other open pull requests.",
+  ],
+  [
+    "check-registry",
+    "true",
+    "Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. false turns it off.",
+  ],
+  [
+    "mode",
+    "off",
+    "maintainer turns on opt-in reviews for possible duplicates, missing AI disclosure, code with no test, and oversized diffs. Findings are amber and never fail the step. Each one can be turned off or set in .aperture/checks.json.",
+  ],
 ];
 
 const MARK: Record<string, string> = { pass: "✓", fail: "✗", warn: "!", skip: "–" };
@@ -205,12 +245,12 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
 
       <h3 className="mt-14 text-xl font-medium tracking-tight">What leaves the runner</h3>
       <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">
-        With <span className="font-mono text-xs">check-registry</span> on (the default), the
-        action looks up each newly added package name on the public npm registry. It sends only
-        the package name, never the project&apos;s code. Turn it off with{" "}
+        With <span className="font-mono text-xs">check-registry</span> on (the default), the action
+        looks up each newly added package name on the public npm registry. It sends only the package
+        name, never the project&apos;s code. Turn it off with{" "}
         <span className="font-mono text-xs">check-registry: false</span>. With{" "}
-        <span className="font-mono text-xs">comment</span> on, one comment goes to GitHub&apos;s
-        own API with the workflow&apos;s token, and nowhere else. With tests on, it runs the pull
+        <span className="font-mono text-xs">comment</span> on, one comment goes to GitHub&apos;s own
+        API with the workflow&apos;s token, and nowhere else. With tests on, it runs the pull
         request&apos;s code, as any test step does, so use it on{" "}
         <span className="font-mono text-xs">pull_request</span>, never{" "}
         <span className="font-mono text-xs">pull_request_target</span>, where that code would run
@@ -237,11 +277,7 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
 
       <p className="mt-14 text-sm leading-relaxed text-muted">
         Want an agent to check its work before it even opens the pull request?{" "}
-        <Link
-          to="/bot"
-          search={{ tab: "agents" }}
-          className="text-fg underline underline-offset-2"
-        >
+        <Link to="/bot" search={{ tab: "agents" }} className="text-fg underline underline-offset-2">
           Connect it to Aperture
         </Link>
         . The source is in{" "}

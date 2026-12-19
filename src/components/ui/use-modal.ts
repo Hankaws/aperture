@@ -11,7 +11,8 @@ if (typeof document !== "undefined") {
   document.addEventListener(
     "focusin",
     (event) => {
-      if (event.target instanceof HTMLElement && !event.target.closest('[aria-modal="true"]')) lastOutside = event.target;
+      if (event.target instanceof HTMLElement && !event.target.closest('[aria-modal="true"]'))
+        lastOutside = event.target;
     },
     true,
   );
@@ -19,7 +20,10 @@ if (typeof document !== "undefined") {
 
 function reachable(panel: HTMLElement): HTMLElement[] {
   return [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => el.getClientRects().length > 0 && !el.closest("[inert]") && getComputedStyle(el).visibility !== "hidden",
+    (el) =>
+      el.getClientRects().length > 0 &&
+      !el.closest("[inert]") &&
+      getComputedStyle(el).visibility !== "hidden",
   );
 }
 
@@ -44,7 +48,9 @@ export function useModal<T extends HTMLElement>(onClose: () => void) {
     // An autoFocus field is already in. Otherwise what asks for it with data-autofocus (the panel itself, for a
     // dialog that is mostly reading, so the arrow keys scroll it), else the first control, else the panel.
     if (!panel.contains(document.activeElement)) {
-      const asked = panel.hasAttribute("data-autofocus") ? panel : panel.querySelector<HTMLElement>("[data-autofocus]");
+      const asked = panel.hasAttribute("data-autofocus")
+        ? panel
+        : panel.querySelector<HTMLElement>("[data-autofocus]");
       (asked ?? reachable(panel)[0] ?? panel).focus({ preventScroll: true });
     }
 
@@ -69,7 +75,12 @@ export function useModal<T extends HTMLElement>(onClose: () => void) {
     return () => {
       document.removeEventListener("keydown", onKey);
       // Back where the keyboard was, unless that is gone or focus has already moved on to something else.
-      if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body || panel.contains(document.activeElement)))
+      if (
+        opener?.isConnected &&
+        (!document.activeElement ||
+          document.activeElement === document.body ||
+          panel.contains(document.activeElement))
+      )
         opener.focus({ preventScroll: true });
     };
   }, [panel]);

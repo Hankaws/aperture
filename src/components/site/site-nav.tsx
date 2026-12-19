@@ -46,7 +46,9 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
       onClick={flip}
     >
       Dark
-      <span className={`relative h-5 w-9 rounded-full border border-border ${light ? "bg-elevated" : "bg-fg"}`}>
+      <span
+        className={`relative h-5 w-9 rounded-full border border-border ${light ? "bg-elevated" : "bg-fg"}`}
+      >
         <span
           className={`absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform duration-200 ${light ? "translate-x-0 bg-fg" : "translate-x-3.5 bg-bg"}`}
         />
@@ -59,7 +61,10 @@ export function SiteNav({ overlay = false }: { overlay?: boolean }) {
   return (
     <header className={`${overlay ? "absolute inset-x-0 top-0" : "sticky top-0"} z-30 bg-bg`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5">
-        <Link to="/" className="inline-flex min-h-6 items-center shrink-0 text-sm font-medium tracking-tight text-fg">
+        <Link
+          to="/"
+          className="inline-flex min-h-6 items-center shrink-0 text-sm font-medium tracking-tight text-fg"
+        >
           Aperture
         </Link>
         <SiteTabs />

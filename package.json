@@ -37,7 +37,8 @@
     "release:verify": "node --experimental-strip-types scripts/release-verify.ts",
     "scoreboard": "node --experimental-strip-types scripts/agent-scoreboard.ts",
     "lint": "eslint . --max-warnings 0",
-    "format": "prettier --write ."
+    "format": "prettier --write \"**/*.{ts,tsx,mjs,js,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,js,css}\""
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

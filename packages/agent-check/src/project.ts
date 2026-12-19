@@ -18,7 +18,11 @@ import { changedFiles, filesAt, git, readAt, repoPrefix, type Change } from "./g
  * (RUNNER_TSC_LIMITS): /proof's biggest repository, grafana at 11,740 files and 117 MB, read in
  * about 50 seconds and 500 MB on a runner, so these leave room above it.
  */
-export const LOAD_LIMITS = { files: 20_000, fileBytes: 1_000_000, totalBytes: 200_000_000 } as const;
+export const LOAD_LIMITS = {
+  files: 20_000,
+  fileBytes: 1_000_000,
+  totalBytes: 200_000_000,
+} as const;
 
 /** The limits a check reads within: LOAD_LIMITS, or smaller ones a test sets. */
 export type LoadLimits = { files: number; totalBytes: number };

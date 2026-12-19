@@ -3,18 +3,26 @@ import { LearnMore } from "@/components/ui/learn-more";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clearGithubAccount, githubStatus, saveGithubToken, type GithubAccount } from "@/lib/github/api";
+import {
+  clearGithubAccount,
+  githubStatus,
+  saveGithubToken,
+  type GithubAccount,
+} from "@/lib/github/api";
 import { clearGithubToken } from "@/lib/github/roundtrip";
 import { ConnectWithGithub } from "./github-connect";
 import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 
 /** GitHub's new-token form with the scopes this card asks for already ticked. */
-const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Aperture";
+const NEW_TOKEN_URL =
+  "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Aperture";
 /** GitHub's fine-grained token form: limited to the repositories the person picks. */
 const NEW_FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens/new";
 
 /** GitHub on the signed-in account. The token stays on the server. `onAccount` hears every change. */
-export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubAccount) => void } = {}) {
+export function GithubAccountCard({
+  onAccount,
+}: { onAccount?: (account: GithubAccount) => void } = {}) {
   const [account, setAccount] = useState<GithubAccount | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,7 +97,8 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
         <div>
           <p className="text-sm font-medium">GitHub</p>
           <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
-            Your bots and the editor work on GitHub as you, with this token. It is encrypted and never shown again.
+            Your bots and the editor work on GitHub as you, with this token. It is encrypted and
+            never shown again.
           </p>
         </div>
         {!account ? (
@@ -102,7 +111,9 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
             {account.last4 ? ` ···${account.last4}` : ""}
           </span>
         ) : (
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">Not connected</span>
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">
+            Not connected
+          </span>
         )}
       </div>
       {!account ? (
@@ -124,8 +135,8 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
         <div className="mt-4">
           <ConnectWithGithub next={here} />
           <p className="mt-2 max-w-xl text-xs text-pretty text-subtle">
-            GitHub asks you to approve access to your repositories and workflows, then sends you back here. The token
-            it gives is saved on this account, encrypted.
+            GitHub asks you to approve access to your repositories and workflows, then sends you
+            back here. The token it gives is saved on this account, encrypted.
           </p>
           <button
             type="button"
@@ -161,7 +172,12 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
         <div className="mt-2">
           <p className="text-xs text-subtle">
             No token yet?{" "}
-            <a href={NEW_TOKEN_URL} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">
+            <a
+              href={NEW_TOKEN_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-accent underline underline-offset-2"
+            >
               Make one on GitHub
             </a>{" "}
             with the scopes ticked, then paste it here.
@@ -177,12 +193,13 @@ export function GithubAccountCard({ onAccount }: { onAccount?: (account: GithubA
               >
                 make a fine-grained one
               </a>{" "}
-              for those repositories: Contents, Pull requests, Issues and Workflows on Read and write; Actions, Checks
-              and Commit statuses on Read.
+              for those repositories: Contents, Pull requests, Issues and Workflows on Read and
+              write; Actions, Checks and Commit statuses on Read.
             </p>
             <p>
-              The Bot&apos;s setup checks also read Secrets, Variables and Administration, and say so when they
-              cannot. Private repos, push, pull requests and merge all use this token, so it needs repo access.
+              The Bot&apos;s setup checks also read Secrets, Variables and Administration, and say
+              so when they cannot. Private repos, push, pull requests and merge all use this token,
+              so it needs repo access.
             </p>
           </LearnMore>
         </div>

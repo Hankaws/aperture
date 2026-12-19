@@ -51,7 +51,13 @@ export function parseMarkdown(src: string): MdBlock[] {
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i]!.trim() && !HEADING.test(lines[i]!) && !lines[i]!.startsWith("```") && !/^\s*[-*]\s+/.test(lines[i]!)) {
+    while (
+      i < lines.length &&
+      lines[i]!.trim() &&
+      !HEADING.test(lines[i]!) &&
+      !lines[i]!.startsWith("```") &&
+      !/^\s*[-*]\s+/.test(lines[i]!)
+    ) {
       para.push(lines[i]!);
       i += 1;
     }

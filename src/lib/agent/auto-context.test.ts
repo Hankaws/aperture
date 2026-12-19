@@ -10,7 +10,13 @@ test("autoContextPaths prefers active, recent, then tabs, and skips @ mentions",
     mentioned: ["README.md"],
     extra: ["preview.css"],
   });
-  assert.deepEqual(paths, ["src/store.ts", "src/index.ts", "preview.html", "src/types.ts", "preview.css"]);
+  assert.deepEqual(paths, [
+    "src/store.ts",
+    "src/index.ts",
+    "preview.html",
+    "src/types.ts",
+    "preview.css",
+  ]);
 });
 
 test("formatAutoContext clips attached files", () => {

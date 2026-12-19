@@ -16,40 +16,185 @@ const MAX_ISSUES = 4;
 const TS_EXT = /\.(m|c)?tsx?$/i;
 
 const GLOBALS = new Set([
-  "Array", "ArrayBuffer", "Atomics", "BigInt", "Blob", "Boolean", "DataView", "Date", "Error",
-  "EvalError", "Float32Array", "Float64Array", "FormData", "Function", "Headers", "Infinity",
-  "Int8Array", "Int16Array", "Int32Array", "Intl", "JSON", "Map", "Math", "NaN", "Number",
-  "Object", "Promise", "Proxy", "RangeError", "ReferenceError", "Reflect", "RegExp", "Request",
-  "Response", "Set", "String", "Symbol", "SyntaxError", "TextDecoder", "TextEncoder", "TypeError",
-  "URIError", "URL", "URLSearchParams", "Uint8Array", "Uint8ClampedArray", "Uint16Array", "Uint32Array",
-  "WeakMap", "WeakSet", "AbortController", "AbortSignal", "Buffer", "CustomEvent", "Event",
-  "HTMLElement", "Node", "atob", "btoa", "clearInterval", "clearTimeout", "console", "crypto",
-  "decodeURI", "decodeURIComponent", "document", "encodeURI", "encodeURIComponent", "escape",
-  "fetch", "global", "globalThis", "history", "isFinite", "isNaN", "localStorage", "location",
-  "navigator", "parseFloat", "parseInt", "performance", "process", "queueMicrotask",
-  "requestAnimationFrame", "self", "sessionStorage", "setInterval", "setTimeout", "structuredClone",
-  "undefined", "unescape", "window", "ResizeObserver", "IntersectionObserver",
-  "MutationObserver", "Element", "Document", "DocumentFragment", "SVGElement", "EventTarget",
-  "MessageEvent", "Worker", "WebSocket", "Notification", "DOMParser", "XMLHttpRequest", "Image",
-  "FileReader", "ReadableStream", "WritableStream", "TransformStream", "MessageChannel", "MessagePort",
-  "cancelAnimationFrame", "DOMException", "RTCPeerConnection", "RTCSessionDescription", "RTCIceCandidate",
+  "Array",
+  "ArrayBuffer",
+  "Atomics",
+  "BigInt",
+  "Blob",
+  "Boolean",
+  "DataView",
+  "Date",
+  "Error",
+  "EvalError",
+  "Float32Array",
+  "Float64Array",
+  "FormData",
+  "Function",
+  "Headers",
+  "Infinity",
+  "Int8Array",
+  "Int16Array",
+  "Int32Array",
+  "Intl",
+  "JSON",
+  "Map",
+  "Math",
+  "NaN",
+  "Number",
+  "Object",
+  "Promise",
+  "Proxy",
+  "RangeError",
+  "ReferenceError",
+  "Reflect",
+  "RegExp",
+  "Request",
+  "Response",
+  "Set",
+  "String",
+  "Symbol",
+  "SyntaxError",
+  "TextDecoder",
+  "TextEncoder",
+  "TypeError",
+  "URIError",
+  "URL",
+  "URLSearchParams",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "Uint16Array",
+  "Uint32Array",
+  "WeakMap",
+  "WeakSet",
+  "AbortController",
+  "AbortSignal",
+  "Buffer",
+  "CustomEvent",
+  "Event",
+  "HTMLElement",
+  "Node",
+  "atob",
+  "btoa",
+  "clearInterval",
+  "clearTimeout",
+  "console",
+  "crypto",
+  "decodeURI",
+  "decodeURIComponent",
+  "document",
+  "encodeURI",
+  "encodeURIComponent",
+  "escape",
+  "fetch",
+  "global",
+  "globalThis",
+  "history",
+  "isFinite",
+  "isNaN",
+  "localStorage",
+  "location",
+  "navigator",
+  "parseFloat",
+  "parseInt",
+  "performance",
+  "process",
+  "queueMicrotask",
+  "requestAnimationFrame",
+  "self",
+  "sessionStorage",
+  "setInterval",
+  "setTimeout",
+  "structuredClone",
+  "undefined",
+  "unescape",
+  "window",
+  "ResizeObserver",
+  "IntersectionObserver",
+  "MutationObserver",
+  "Element",
+  "Document",
+  "DocumentFragment",
+  "SVGElement",
+  "EventTarget",
+  "MessageEvent",
+  "Worker",
+  "WebSocket",
+  "Notification",
+  "DOMParser",
+  "XMLHttpRequest",
+  "Image",
+  "FileReader",
+  "ReadableStream",
+  "WritableStream",
+  "TransformStream",
+  "MessageChannel",
+  "MessagePort",
+  "cancelAnimationFrame",
+  "DOMException",
+  "RTCPeerConnection",
+  "RTCSessionDescription",
+  "RTCIceCandidate",
   "PopStateEvent",
   // Test runners (Vitest and Jest globals; the editor's own test runner provides them).
-  "describe", "it", "test", "expect", "vi", "jest", "beforeEach", "afterEach", "beforeAll", "afterAll",
-  "suite", "bench", "expectTypeOf", "assertType",
+  "describe",
+  "it",
+  "test",
+  "expect",
+  "vi",
+  "jest",
+  "beforeEach",
+  "afterEach",
+  "beforeAll",
+  "afterAll",
+  "suite",
+  "bench",
+  "expectTypeOf",
+  "assertType",
   // Node and CommonJS.
-  "require", "module", "exports", "__dirname", "__filename", "setImmediate", "clearImmediate",
+  "require",
+  "module",
+  "exports",
+  "__dirname",
+  "__filename",
+  "setImmediate",
+  "clearImmediate",
   // Other runtimes, and the function-scoped `arguments`.
-  "Deno", "Bun", "arguments",
+  "Deno",
+  "Bun",
+  "arguments",
   // Window members code calls bare.
-  "addEventListener", "removeEventListener", "dispatchEvent", "scrollTo", "scrollBy", "getComputedStyle",
-  "matchMedia", "alert", "confirm", "prompt", "requestIdleCallback", "cancelIdleCallback", "caches",
-  "indexedDB", "screen", "innerWidth", "innerHeight", "devicePixelRatio", "File", "FileList",
-  "BroadcastChannel", "AudioContext", "OffscreenCanvas", "ImageData", "CSS", "Range", "Selection",
+  "addEventListener",
+  "removeEventListener",
+  "dispatchEvent",
+  "scrollTo",
+  "scrollBy",
+  "getComputedStyle",
+  "matchMedia",
+  "alert",
+  "confirm",
+  "prompt",
+  "requestIdleCallback",
+  "cancelIdleCallback",
+  "caches",
+  "indexedDB",
+  "screen",
+  "innerWidth",
+  "innerHeight",
+  "devicePixelRatio",
+  "File",
+  "FileList",
+  "BroadcastChannel",
+  "AudioContext",
+  "OffscreenCanvas",
+  "ImageData",
+  "CSS",
+  "Range",
+  "Selection",
 ]);
 
 /** DOM classes come in families too large to list: `KeyboardEvent`, `HTMLInputElement`, `PerformanceObserver`. */
-const GLOBAL_FAMILY = /^(?:[A-Z]\w*(?:Event|Observer|Element|Stream|Error)|HTML\w+|SVG\w+|CSS\w+|DOM\w+|WebGL\w+|RTC\w+)$/;
+const GLOBAL_FAMILY =
+  /^(?:[A-Z]\w*(?:Event|Observer|Element|Stream|Error)|HTML\w+|SVG\w+|CSS\w+|DOM\w+|WebGL\w+|RTC\w+)$/;
 
 /** A lone capital is a type parameter the parser read as a value (`async <T>(…) =>`). */
 const TYPE_PARAM = /^[A-Z]$/;
@@ -63,8 +208,20 @@ const KEYWORDS = new Set(["async", "await", "yield", "of", "as", "satisfies", "f
  * None is ever a value, so none is ever "not found".
  */
 const TYPE_WORDS = new Set([
-  "string", "number", "boolean", "bigint", "symbol", "object", "any", "unknown", "never", "void",
-  "keyof", "typeof", "readonly", "infer",
+  "string",
+  "number",
+  "boolean",
+  "bigint",
+  "symbol",
+  "object",
+  "any",
+  "unknown",
+  "never",
+  "void",
+  "keyof",
+  "typeof",
+  "readonly",
+  "infer",
 ]);
 
 function isGlobal(name: string): boolean {
@@ -104,7 +261,9 @@ function kids(node: SyntaxNode): SyntaxNode[] {
   return out;
 }
 
-function treeHasError(tree: { iterate: (spec: { enter: (node: { type: { isError: boolean } }) => void }) => void }): boolean {
+function treeHasError(tree: {
+  iterate: (spec: { enter: (node: { type: { isError: boolean } }) => void }) => void;
+}): boolean {
   let bad = false;
   tree.iterate({
     enter(node) {
@@ -124,7 +283,8 @@ function checkableType(annotation: string): string | null {
 /** `string`, `number[]`, `Array<string>`. Unions and object types are not simple. */
 function simpleType(annotation: string): string | null {
   const text = annotation.trim().replace(/^readonly\s+/, "");
-  if (!text || /[|&{}()]/.test(text) || text === "any" || text === "unknown" || text === "object") return null;
+  if (!text || /[|&{}()]/.test(text) || text === "any" || text === "unknown" || text === "object")
+    return null;
   const array = text.match(/^([A-Za-z_$][\w$]*)\[\]$/) ?? text.match(/^Array<([A-Za-z_$][\w$]*)>$/);
   if (array) return `${array[1]}[]`;
   if (/^[A-Za-z_$][\w$]*$/.test(text)) return text;
@@ -150,13 +310,17 @@ function literalKind(node: SyntaxNode, text: string): string | null {
     const inner = op?.nextSibling ?? null;
     if (!op || !inner) return null;
     const opText = text.slice(op.from, op.to);
-    if (op.name === "ArithOp" && (opText === "-" || opText === "+") && inner.name === "Number") return "number";
+    if (op.name === "ArithOp" && (opText === "-" || opText === "+") && inner.name === "Number")
+      return "number";
     if (op.name === "LogicOp" && opText === "!" && literalKind(inner, text)) return "boolean";
     return null;
   }
-  if (node.name === "VariableName" && text.slice(node.from, node.to) === "undefined") return "undefined";
+  if (node.name === "VariableName" && text.slice(node.from, node.to) === "undefined")
+    return "undefined";
   if (node.name === "ArrayExpression") {
-    const items = kids(node).filter((child) => child.name !== "[" && child.name !== "]" && child.name !== ",");
+    const items = kids(node).filter(
+      (child) => child.name !== "[" && child.name !== "]" && child.name !== ",",
+    );
     if (items.length === 0) return null;
     const kinds = items.map((item) => literalKind(item, text));
     if (kinds.every((kind) => kind === "number")) return "number[]";
@@ -176,7 +340,10 @@ function annotationText(node: SyntaxNode, text: string): string | null {
  * Each name a declaration binds, with its own annotation and initializer:
  * `let a = 0, b = 0, c: string[] = []` is three, and `c`'s type is not `a`'s.
  */
-function declarators(node: SyntaxNode, text: string): Array<{ ann: string | null; init: SyntaxNode | null }> {
+function declarators(
+  node: SyntaxNode,
+  text: string,
+): Array<{ ann: string | null; init: SyntaxNode | null }> {
   const out: Array<{ ann: string | null; init: SyntaxNode | null }> = [];
   let part: SyntaxNode[] = [];
   const close = () => {
@@ -217,7 +384,12 @@ function paramsOf(list: SyntaxNode | null): Sig {
       continue;
     }
     // A destructured parameter (`{ a, b }` or `[a, b]`) is one argument like any other.
-    if (child.name !== "VariableDefinition" && child.name !== "ObjectPattern" && child.name !== "ArrayPattern") continue;
+    if (
+      child.name !== "VariableDefinition" &&
+      child.name !== "ObjectPattern" &&
+      child.name !== "ArrayPattern"
+    )
+      continue;
     if (restNext) {
       sig.rest = true;
       restNext = false;
@@ -248,7 +420,12 @@ function paramsOf(list: SyntaxNode | null): Sig {
 function addSig(map: Map<string, Sig | "many">, name: string, sig: Sig) {
   const prev = map.get(name);
   if (!prev) map.set(name, sig);
-  else if (prev === "many" || prev.required !== sig.required || prev.total !== sig.total || prev.rest !== sig.rest) {
+  else if (
+    prev === "many" ||
+    prev.required !== sig.required ||
+    prev.total !== sig.total ||
+    prev.rest !== sig.rest
+  ) {
     map.set(name, "many");
   }
 }
@@ -289,11 +466,14 @@ function collectSignatures(files: Record<string, string>): Map<string, Sig | "ma
         if (node.name === "VariableDeclaration") {
           const name = kids(node.node).find((child) => child.name === "VariableDefinition");
           const init = initializer(node.node);
-          const fn = init && (init.name === "ArrowFunction" || init.name === "FunctionExpression") ? init : null;
+          const fn =
+            init && (init.name === "ArrowFunction" || init.name === "FunctionExpression")
+              ? init
+              : null;
           const list = fn ? kids(fn).find((child) => child.name === "ParamList") : null;
-        if (name && fn && !annotationText(node.node, text)) {
-          addSig(map, text.slice(name.from, name.to), paramsOf(list ?? null));
-        }
+          if (name && fn && !annotationText(node.node, text)) {
+            addSig(map, text.slice(name.from, name.to), paramsOf(list ?? null));
+          }
         }
       },
     });
@@ -332,7 +512,9 @@ function insideReexport(node: SyntaxNode): boolean {
   const parent = node.parent;
   // `export * as ns from "./x"`: the name sits right in the declaration.
   const decl = parent?.name === "ExportGroup" ? parent.parent : parent;
-  return Boolean(decl && decl.name === "ExportDeclaration" && kids(decl).some((child) => child.name === "from"));
+  return Boolean(
+    decl && decl.name === "ExportDeclaration" && kids(decl).some((child) => child.name === "from"),
+  );
 }
 
 function insideImport(node: SyntaxNode): boolean {
@@ -411,9 +593,15 @@ export function typeIssues(path: string, input: string, files: Record<string, st
         }
         return;
       }
-      if (node.name === "FunctionDeclaration" || node.name === "ArrowFunction" || node.name === "MethodDeclaration") {
+      if (
+        node.name === "FunctionDeclaration" ||
+        node.name === "ArrowFunction" ||
+        node.name === "MethodDeclaration"
+      ) {
         const ann = kids(node.node).find((child) => child.name === "TypeAnnotation");
-        const expected = ann ? checkableType(text.slice(ann.from, ann.to).replace(/^:\s*/, "")) : null;
+        const expected = ann
+          ? checkableType(text.slice(ann.from, ann.to).replace(/^:\s*/, ""))
+          : null;
         if (!expected) return;
         const parts = kids(node.node);
         const arrowAt = parts.findIndex((child) => child.name === "Arrow");
@@ -421,7 +609,12 @@ export function typeIssues(path: string, input: string, files: Record<string, st
         if (expr && expr.name !== "Block") {
           const got = literalKind(expr, text);
           if (got && got !== expected) {
-            pushIssue(issues, starts, expr.from, `returned ${got} is not assignable to ${expected}`);
+            pushIssue(
+              issues,
+              starts,
+              expr.from,
+              `returned ${got} is not assignable to ${expected}`,
+            );
           }
           return;
         }
@@ -429,7 +622,11 @@ export function typeIssues(path: string, input: string, files: Record<string, st
         const returns: SyntaxNode[] = [];
         const walk = (current: SyntaxNode) => {
           for (const child of kids(current)) {
-            if (child.name === "FunctionDeclaration" || child.name === "ArrowFunction" || child.name === "MethodDeclaration") {
+            if (
+              child.name === "FunctionDeclaration" ||
+              child.name === "ArrowFunction" ||
+              child.name === "MethodDeclaration"
+            ) {
               continue;
             }
             if (child.name === "ReturnStatement") returns.push(child);
@@ -438,11 +635,18 @@ export function typeIssues(path: string, input: string, files: Record<string, st
         };
         if (body) walk(body);
         for (const statement of returns) {
-          const value = kids(statement).find((child) => child.name !== "return" && child.name !== ";");
+          const value = kids(statement).find(
+            (child) => child.name !== "return" && child.name !== ";",
+          );
           if (!value) continue;
           const got = literalKind(value, text);
           if (got && got !== expected) {
-            pushIssue(issues, starts, statement.from, `returned ${got} is not assignable to ${expected}`);
+            pushIssue(
+              issues,
+              starts,
+              statement.from,
+              `returned ${got} is not assignable to ${expected}`,
+            );
           }
         }
         return;
@@ -458,8 +662,17 @@ export function typeIssues(path: string, input: string, files: Record<string, st
         const count = argCount(list);
         if (count === null) return;
         if (count < sig.required || (!sig.rest && count > sig.total)) {
-          const expect = sig.rest ? `at least ${sig.required}` : sig.required === sig.total ? String(sig.required) : `${sig.required} to ${sig.total}`;
-          pushIssue(issues, starts, callee.from, `${name} expects ${expect} argument${sig.required === 1 && !sig.rest && sig.total === 1 ? "" : "s"}, got ${count}`);
+          const expect = sig.rest
+            ? `at least ${sig.required}`
+            : sig.required === sig.total
+              ? String(sig.required)
+              : `${sig.required} to ${sig.total}`;
+          pushIssue(
+            issues,
+            starts,
+            callee.from,
+            `${name} expects ${expect} argument${sig.required === 1 && !sig.rest && sig.total === 1 ? "" : "s"}, got ${count}`,
+          );
         }
         return;
       }

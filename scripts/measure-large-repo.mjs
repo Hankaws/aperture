@@ -22,15 +22,22 @@ const url = "https://github.com/nestjs/nest";
 function clone() {
   const dest = "/tmp/nestjs-nest";
   mkdirSync("/tmp", { recursive: true });
-  execFileSync("git", ["clone", "--depth", "1", "--quiet", `${url}.git`, dest], { stdio: "inherit" });
+  execFileSync("git", ["clone", "--depth", "1", "--quiet", `${url}.git`, dest], {
+    stdio: "inherit",
+  });
   return dest;
 }
 
 const cwd = process.argv[2] ?? clone();
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
-const commitDate = execFileSync("git", ["log", "-1", "--format=%cs"], { cwd, encoding: "utf8" }).trim();
+const commitDate = execFileSync("git", ["log", "-1", "--format=%cs"], {
+  cwd,
+  encoding: "utf8",
+}).trim();
 const files = filesAt("HEAD", cwd);
-const relevant = files.filter((file) => isRelevant(file.path) && file.bytes <= LOAD_LIMITS.fileBytes);
+const relevant = files.filter(
+  (file) => isRelevant(file.path) && file.bytes <= LOAD_LIMITS.fileBytes,
+);
 const ts = files.filter((file) => isTsPath(file.path));
 const sum = (list) => list.reduce((n, file) => n + file.bytes, 0);
 const measured = new Date().toISOString().slice(0, 10);

@@ -6,7 +6,15 @@
  * Browser only: this module starts a Worker.
  */
 import { isTsPath, parseErrorsOf, tscIssue, type TscResult } from "./tsc-core";
-import type { TsAnswer, TsAsk, TscReply, TscRequest, TscWarm, TsCodeAsk, TsFiles } from "./tsc.worker";
+import type {
+  TsAnswer,
+  TsAsk,
+  TscReply,
+  TscRequest,
+  TscWarm,
+  TsCodeAsk,
+  TsFiles,
+} from "./tsc.worker";
 import type { CodeAnswer, CodeQuestion } from "@/lib/agent/code-intel";
 import type {
   CompletionList,
@@ -109,7 +117,10 @@ export function typecheckChange(
     try {
       running = startWorker();
     } catch (error) {
-      resolve({ state: "unavailable", reason: error instanceof Error ? error.message : "The compiler could not start." });
+      resolve({
+        state: "unavailable",
+        reason: error instanceof Error ? error.message : "The compiler could not start.",
+      });
       return;
     }
     const id = ++nextId;
@@ -170,9 +181,9 @@ function askTs(
 ): Promise<TsAnswer | null> {
   return new Promise((resolve) => {
     // A folder's move is asked by the folder's path.
-    const anyPath = type === "project" || type === "symbols" || type === "parse" || type === "fileRename";
-    if (signal?.aborted || (!anyPath && !isTsPath(path)))
-      return resolve(null);
+    const anyPath =
+      type === "project" || type === "symbols" || type === "parse" || type === "fileRename";
+    if (signal?.aborted || (!anyPath && !isTsPath(path))) return resolve(null);
     let running: Worker;
     try {
       running = startWorker();
@@ -246,7 +257,9 @@ export async function tsRename(
   const answer = await askTs("rename", files, path, text, offset);
   if (!answer) return { ok: false, reason: "TypeScript could not answer here." };
   if ("unavailable" in answer) return { ok: false, reason: answer.unavailable };
-  return "rename" in answer ? answer.rename : { ok: false, reason: "TypeScript could not answer here." };
+  return "rename" in answer
+    ? answer.rename
+    : { ok: false, reason: "TypeScript could not answer here." };
 }
 
 /** The open file's syntax and type errors; null when the compiler cannot say (too big, not loaded, superseded). */

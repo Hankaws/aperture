@@ -69,7 +69,11 @@ function feedback(result: Result): string {
  * Clear (or a second attempt) always exits 0 and prints nothing that would
  * send the agent back.
  */
-export function hookOutput(adapter: HookAdapter, result: Result, input: HookInput = {}): HookOutput {
+export function hookOutput(
+  adapter: HookAdapter,
+  result: Result,
+  input: HookInput = {},
+): HookOutput {
   const silent: HookOutput = { exitCode: 0, stdout: "", stderr: "" };
   if (alreadyTriedOnce(input)) return silent;
   if (adapter === "cursor" && !cursorAllowsFollowup(input)) return silent;

@@ -55,7 +55,15 @@ function OpenLink({ className, label }: { className?: string; label: string }) {
   );
 }
 
-const WORKS_WITH = ["Grok", "OpenAI", "Anthropic", "Gemini", "DeepSeek", "Ollama", "LM Studio"] as const;
+const WORKS_WITH = [
+  "Grok",
+  "OpenAI",
+  "Anthropic",
+  "Gemini",
+  "DeepSeek",
+  "Ollama",
+  "LM Studio",
+] as const;
 
 function WorksStrip() {
   return (
@@ -99,11 +107,12 @@ export function Landing() {
             </p>
             <HeroCheck />
             <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
-              Example: a test that was already failing before the edit is marked as such, not blamed on the change. A change that weakens the tests is called out.
+              Example: a test that was already failing before the edit is marked as such, not blamed
+              on the change. A change that weakens the tests is called out.
             </p>
             <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
-              It tells you what the agent got wrong, including a change that weakens the tests, and what it could not
-              check. You can also add one step so every pull request is checked.
+              It tells you what the agent got wrong, including a change that weakens the tests, and
+              what it could not check. You can also add one step so every pull request is checked.
             </p>
             <p className="mt-3 max-w-3xl text-sm text-pretty text-muted sm:text-base">
               {benchmarkCopy}{" "}
@@ -133,7 +142,10 @@ export function Landing() {
         <AgentCheckStory />
 
         {showPricing && (
-          <section className="mx-auto max-w-6xl px-4 py-16 sm:px-5 sm:py-28" aria-labelledby="plans-heading">
+          <section
+            className="mx-auto max-w-6xl px-4 py-16 sm:px-5 sm:py-28"
+            aria-labelledby="plans-heading"
+          >
             <h2
               id="plans-heading"
               className="text-center text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]"
@@ -150,7 +162,9 @@ export function Landing() {
         )}
 
         <section className="mx-auto max-w-3xl px-4 py-16 sm:px-5 sm:py-28">
-          <h2 className="text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]">Questions</h2>
+          <h2 className="text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]">
+            Questions
+          </h2>
           <div className="mt-12 border-t border-border">
             {FAQ.map((item) => (
               <details key={item.q} className="group border-b border-border py-5">

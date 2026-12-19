@@ -36,6 +36,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run lint
 
+      # The code as Prettier writes it (.prettierrc), platform files aside (.prettierignore).
+      - name: Formatting
+        if: ${{ !cancelled() }}
+        run: npm run format:check
+
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test

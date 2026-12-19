@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanMcpUrl, formatMcpTools, mcpArgsNeedConfirm, mcpReadOnly, mergeMcpServers, parseMcpPayload, projectMcpServers, projectServersNote, toolsFromList } from "./config.ts";
+import {
+  cleanMcpUrl,
+  formatMcpTools,
+  mcpArgsNeedConfirm,
+  mcpReadOnly,
+  mergeMcpServers,
+  parseMcpPayload,
+  projectMcpServers,
+  projectServersNote,
+  toolsFromList,
+} from "./config.ts";
 
 test("mcp urls are https and public", () => {
   assert.equal(cleanMcpUrl("https://mcp.example.com/rpc"), "https://mcp.example.com/rpc");
@@ -39,7 +49,9 @@ test("a project mcp.json adds https servers and skips local commands", () => {
 
 test("tool list and payloads parse", () => {
   const tools = toolsFromList("github", {
-    tools: [{ name: "search_issues", description: "Find issues", annotations: { readOnlyHint: true } }],
+    tools: [
+      { name: "search_issues", description: "Find issues", annotations: { readOnlyHint: true } },
+    ],
   });
   assert.equal(tools[0]?.readOnly, true);
   assert.match(formatMcpTools(tools), /github \/ search_issues/);

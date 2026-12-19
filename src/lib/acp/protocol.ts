@@ -16,7 +16,8 @@ export type AcpPlanEntry = {
   priority?: AcpPlanPriority;
 };
 
-export type AcpToolKind = "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "other";
+export type AcpToolKind =
+  "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "other";
 
 export type AcpToolCallUpdate = {
   sessionUpdate: "tool_call" | "tool_call_update";

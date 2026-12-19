@@ -13,7 +13,12 @@ import { MIN_STEP_MS, timeLeft, turnDeadline } from "./turn-budget";
  * `userId` lets a worker run the project's scripts, counted against that account.
  * `deadline`: when the whole turn must wrap up (turn-budget.ts), shared by every worker.
  */
-export type WorkerCfg = CompletionCfg & { hosted: boolean; cents: number; userId?: string; deadline?: number };
+export type WorkerCfg = CompletionCfg & {
+  hosted: boolean;
+  cents: number;
+  userId?: string;
+  deadline?: number;
+};
 
 function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[] {
   return edits.map((edit) => {
@@ -37,11 +42,17 @@ export async function runComposerStreaming(
   signal: AbortSignal | undefined,
   afford: (n: number) => boolean | Promise<boolean>,
   resolveWorker?: (source: ModelSource | undefined) => Promise<WorkerCfg>,
-): Promise<{ result: AgentResult; turns: number; bills: Array<{ hosted: boolean; cents: number }> }> {
+): Promise<{
+  result: AgentResult;
+  turns: number;
+  bills: Array<{ hosted: boolean; cents: number }>;
+}> {
   // One deadline for the turn: workers, then reviewers, all inside it.
   const deadline = given.deadline ?? turnDeadline();
   const cfg: WorkerCfg = { ...given, deadline };
-  const assignments: WorkerSpec[] = (input.workers ?? []).filter((w) => w.files.length > 0).slice(0, 3);
+  const assignments: WorkerSpec[] = (input.workers ?? [])
+    .filter((w) => w.files.length > 0)
+    .slice(0, 3);
   if (assignments.length === 0) {
     const result = await runAgentLoopStreaming(input, cfg, emit, signal);
     return { result, turns: 1, bills: [{ hosted: cfg.hosted, cents: cfg.cents }] };
@@ -75,7 +86,11 @@ export async function runComposerStreaming(
       if (event.type === "trace") {
         emit({
           type: "trace",
-          trace: { ...event.trace, id: `w${i}_${event.trace.id}`, name: `${tag} · ${event.trace.name}` },
+          trace: {
+            ...event.trace,
+            id: `w${i}_${event.trace.id}`,
+            name: `${tag} · ${event.trace.name}`,
+          },
         });
       }
     };
@@ -95,9 +110,17 @@ export async function runComposerStreaming(
         const tag = worker.label || worker.files[0] || `worker ${i + 1}`;
         try {
           const workerCfg = await cfgOf(worker);
-          return runAgentLoopStreaming(workerInput(input, worker), workerCfg, forward(tag, i), signal);
+          return runAgentLoopStreaming(
+            workerInput(input, worker),
+            workerCfg,
+            forward(tag, i),
+            signal,
+          );
         } catch (error) {
-          return { ok: false as const, error: error instanceof Error ? error.message : "Worker failed to start" };
+          return {
+            ok: false as const,
+            error: error instanceof Error ? error.message : "Worker failed to start",
+          };
         }
       }),
     );
@@ -107,9 +130,17 @@ export async function runComposerStreaming(
     const tag = worker.label || "Build";
     try {
       const workerCfg = await cfgOf(worker);
-      merged = await runAgentLoopStreaming(workerInput(input, worker), workerCfg, forward(tag, 0), signal);
+      merged = await runAgentLoopStreaming(
+        workerInput(input, worker),
+        workerCfg,
+        forward(tag, 0),
+        signal,
+      );
     } catch (error) {
-      merged = { ok: false, error: error instanceof Error ? error.message : "Worker failed to start" };
+      merged = {
+        ok: false,
+        error: error instanceof Error ? error.message : "Worker failed to start",
+      };
     }
   } else {
     merged = { ok: true, text: "", traces: [], edits: input.pendingEdits ?? [] };
@@ -126,14 +157,19 @@ export async function runComposerStreaming(
   let text = merged.text;
 
   if (reviewers.length) {
-    const staged = overlayEdits(Object.fromEntries(input.files.map((file) => [file.path, file.content])), edits);
+    const staged = overlayEdits(
+      Object.fromEntries(input.files.map((file) => [file.path, file.content])),
+      edits,
+    );
     const files = Object.entries(staged).map(([path, content]) => ({ path, content }));
     for (let i = 0; i < reviewers.length; i += 1) {
       if (signal?.aborted) break;
       // A review needs at least one model step; with less time left the change goes out unreviewed.
       const left = timeLeft(deadline);
       if (left !== null && left < MIN_STEP_MS) {
-        text = [text, "Review skipped: this turn reached its time limit."].filter(Boolean).join("\n\n");
+        text = [text, "Review skipped: this turn reached its time limit."]
+          .filter(Boolean)
+          .join("\n\n");
         break;
       }
       const worker = reviewers[i]!;
@@ -150,7 +186,8 @@ export async function runComposerStreaming(
         if (reviewed.ok) {
           edits = applyNotes(edits, reviewed.edits);
           traces = [...traces, ...reviewed.traces];
-          if (reviewed.text.trim()) text = [text, reviewed.text.trim()].filter(Boolean).join("\n\n");
+          if (reviewed.text.trim())
+            text = [text, reviewed.text.trim()].filter(Boolean).join("\n\n");
         }
       } catch (error) {
         traces = [
@@ -175,7 +212,9 @@ export async function runComposerStreaming(
     plan: "plan" in merged ? merged.plan : input.approvedPlan,
     awaitingBuild: false,
     // One builder checked every edit here; parallel builders each checked only their own.
-    ...("verify" in merged && merged.verify && builders.length === 1 ? { verify: merged.verify } : {}),
+    ...("verify" in merged && merged.verify && builders.length === 1
+      ? { verify: merged.verify }
+      : {}),
   };
   emit({
     type: "done",

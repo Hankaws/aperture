@@ -58,7 +58,11 @@ export function shouldAutoVerify(input: AutoVerifyInput): boolean {
 
 /** First sentence of a line, clipped, for a one-line report. */
 function oneLine(text: string, max = 160): string {
-  const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const line =
+    text
+      .split("\n")
+      .map((l) => l.trim())
+      .find(Boolean) ?? "";
   const sentence = line.split(/(?<=[.!?])\s/)[0] ?? line;
   return sentence.length > max ? `${sentence.slice(0, max - 1)}…` : sentence;
 }
@@ -68,11 +72,18 @@ function oneLine(text: string, max = 160): string {
  * output, else the run's own header ("Run failed at "test" with exit code 1.").
  */
 export function failureDetail(output: string): string {
-  const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = output
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const header = lines[0] ?? "The run failed.";
   const reason = lines
     .slice(1)
-    .find((l) => /(error|assert|expected|exception|cannot|not found)|\bfail/i.test(l) && !/^… \d+ earlier/.test(l));
+    .find(
+      (l) =>
+        /(error|assert|expected|exception|cannot|not found)|\bfail/i.test(l) &&
+        !/^… \d+ earlier/.test(l),
+    );
   return oneLine(reason ?? header);
 }
 
@@ -85,7 +96,11 @@ export function notRunReport(input: { script: string | null; hasRunner: boolean 
       detail: "No test, typecheck, check, lint or build script in package.json.",
     };
   }
-  return { script: input.script, status: "not_run", detail: "Running is not available for this request." };
+  return {
+    script: input.script,
+    status: "not_run",
+    detail: "Running is not available for this request.",
+  };
 }
 
 /**
@@ -100,7 +115,8 @@ export function reportFromRun(
 ): VerifyReport {
   const rechecked = runs > 1 ? { rechecked: true } : {};
   if (!run.ran) return { script, status: "not_run", detail: oneLine(run.text), ...rechecked };
-  if (run.passed) return { script, status: "passed", detail: `npm run ${script} passed.`, ...rechecked };
+  if (run.passed)
+    return { script, status: "passed", detail: `npm run ${script} passed.`, ...rechecked };
   return { script, status: "failed", detail: failureDetail(run.text), ...rechecked };
 }
 

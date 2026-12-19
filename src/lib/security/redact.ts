@@ -27,8 +27,7 @@ const SKIP_SECRET_EXT = new Set(["pem", "p12", "pfx", "key", "kdbx", "jks", "key
  * STRIPE_SECRET_KEY), then `:` or `=` (never `==`, `===` or `=>`). A quoted name
  * counts only where an object key can stand, so `cond ? "new-password" : "x"` does not.
  */
-const SECRET_NAME =
-  String.raw`[\w$-]*(?:api[_-]?key|auth[_-]?token|authorization|secret|passwd|password|private[_-]?key|access[_-]?token|npm[_-]?token)[\w$-]*`;
+const SECRET_NAME = String.raw`[\w$-]*(?:api[_-]?key|auth[_-]?token|authorization|secret|passwd|password|private[_-]?key|access[_-]?token|npm[_-]?token)[\w$-]*`;
 const SECRET_KEY = new RegExp(
   String.raw`((?<![\w$-])${SECRET_NAME}|(?<=(?:^|[{,])\s*)(["'])${SECRET_NAME}\2)(\s*[:=](?![=>])\s*)`,
   "gim",
@@ -44,8 +43,28 @@ const NOT_A_SECRET = /^(?:[^ ]* ){5,}|^[A-Z][A-Z0-9_]*$/;
 
 /** Files where a bare value after `password =` is an expression, not the password. */
 const CODE_EXT = new Set([
-  "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro",
-  "py", "go", "rb", "java", "kt", "rs", "php", "cs", "swift", "dart", "scala",
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "mts",
+  "cts",
+  "vue",
+  "svelte",
+  "astro",
+  "py",
+  "go",
+  "rb",
+  "java",
+  "kt",
+  "rs",
+  "php",
+  "cs",
+  "swift",
+  "dart",
+  "scala",
 ]);
 
 function isCodePath(path: string | undefined): boolean {
@@ -90,7 +109,8 @@ function redactValues(text: string, code: boolean): string {
 const KEY_LIKE =
   /\b(sk-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|sk-proj-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+(?!\$\{)[A-Za-z0-9\-._~+/]{20,}=*)\b/g;
 
-const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+const PEM_BLOCK =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 
 export function safeRelPath(path: string): string | null {
   const n = path.replace(/\\/g, "/").replace(/^\//, "").replace(/\0/g, "");

@@ -8,7 +8,7 @@
  *   npm run qa -- --only e2e,smoke     # just these steps
  *   npm run qa -- --skip a11y          # all but these
  *
- * Steps, in order: typecheck, lint, unit, bundles (Agent Check and Aperture Bot, as their CI jobs
+ * Steps, in order: typecheck, lint (and formatting), unit, bundles (Agent Check and Aperture Bot, as their CI jobs
  * build and smoke them), e2e (the demo with sign-in off), smoke (the launch smoke, sign-in on) and
  * a11y (the accessibility audit of a production build). Every step runs even after one fails, as
  * CI's jobs do; each one's output goes to a log in a temporary folder, and the end says which
@@ -124,7 +124,10 @@ async function build(log, kind) {
 
 const steps = {
   typecheck: (log) => run(log, "npm", ["run", "-s", "typecheck"]),
-  lint: (log) => run(log, "npm", ["run", "-s", "lint"]),
+  lint: async (log) => {
+    const code = await run(log, "npm", ["run", "-s", "lint"]);
+    return code !== 0 ? code : run(log, "npm", ["run", "-s", "format:check"]);
+  },
   unit: (log) => run(log, "npm", ["test"]),
   async bundles(log) {
     for (const [command, ...args] of [

@@ -32,7 +32,8 @@ export function stickyScroll() {
         this.schedule(view);
       }
       update(update: ViewUpdate) {
-        if (update.viewportChanged || update.docChanged || update.geometryChanged) this.schedule(update.view);
+        if (update.viewportChanged || update.docChanged || update.geometryChanged)
+          this.schedule(update.view);
       }
       schedule(view: EditorView) {
         if (this.raf) cancelAnimationFrame(this.raf);

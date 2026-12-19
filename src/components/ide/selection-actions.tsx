@@ -46,14 +46,27 @@ function useAssistActions() {
     useIdeUi.getState().setMobilePane("agent");
     const source = account?.modelSource ?? "hosted";
     if (kind === "explain" && selection) {
-      await submitAgent(explainPrompt(selection.path, selection.fromLine, selection.toLine), "chat", source);
+      await submitAgent(
+        explainPrompt(selection.path, selection.fromLine, selection.toLine),
+        "chat",
+        source,
+      );
     } else if (kind === "fix") {
-      await submitAgent("Fix the selected code. Keep the change as small as possible.", "composer", source, {
-        phase: "skip",
-      });
+      await submitAgent(
+        "Fix the selected code. Keep the change as small as possible.",
+        "composer",
+        source,
+        {
+          phase: "skip",
+        },
+      );
     } else {
       const target = activePath ? ` in @${activePath}` : "";
-      await submitAgent(`Find bugs${target}. Cite path:line. Do not edit unless I ask.`, "chat", source);
+      await submitAgent(
+        `Find bugs${target}. Cite path:line. Do not edit unless I ask.`,
+        "chat",
+        source,
+      );
     }
     void refresh();
   }
@@ -91,16 +104,31 @@ export function AssistChips({ className }: { className?: string }) {
   const { run, ranged, agentRunning } = useAssistActions();
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
-      <button type="button" className="assist-chip" disabled={agentRunning} onClick={() => void run("explain")}>
+      <button
+        type="button"
+        className="assist-chip"
+        disabled={agentRunning}
+        onClick={() => void run("explain")}
+      >
         <Sparkles className="size-3.5" />
         Explain this
         {!ranged && <span className="text-subtle"> · select</span>}
       </button>
-      <button type="button" className="assist-chip" disabled={agentRunning} onClick={() => void run("fix")}>
+      <button
+        type="button"
+        className="assist-chip"
+        disabled={agentRunning}
+        onClick={() => void run("fix")}
+      >
         <Wand2 className="size-3.5" />
         Fix this
       </button>
-      <button type="button" className="assist-chip" disabled={agentRunning} onClick={() => void run("bugs")}>
+      <button
+        type="button"
+        className="assist-chip"
+        disabled={agentRunning}
+        onClick={() => void run("bugs")}
+      >
         <Bug className="size-3.5" />
         Find bugs
       </button>

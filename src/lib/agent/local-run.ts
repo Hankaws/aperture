@@ -20,7 +20,10 @@ export async function runLocalResult(
   if (!model) return { ok: false, error: NOT_SET };
   if (input.workers?.length) {
     // A crew splits a build across server workers; a model on this machine builds it alone.
-    emit({ type: "status", text: "A crew runs on the server. Your local model builds this alone." });
+    emit({
+      type: "status",
+      text: "A crew runs on the server. Your local model builds this alone.",
+    });
   }
   try {
     return await runLoop(

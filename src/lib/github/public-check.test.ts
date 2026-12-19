@@ -424,8 +424,10 @@ test("the pull request's page gives its title, author, state and description", (
   );
   // Another number's page, or a page with no such title, says nothing.
   assert.equal(
-    pullPageFacts(html.replace("</script>", ',"headSha":"02b2d7bb88951aa75c830b52f1e83f6bb88befc7"</script>'), 42)
-      ?.headSha,
+    pullPageFacts(
+      html.replace("</script>", ',"headSha":"02b2d7bb88951aa75c830b52f1e83f6bb88befc7"</script>'),
+      42,
+    )?.headSha,
     "02b2d7bb88951aa75c830b52f1e83f6bb88befc7",
   );
   assert.equal(pullPageFacts(html, 43), null);
@@ -671,5 +673,8 @@ test("maintainer mode on a public pull request is amber and never red", () => {
 
 test("without a maintainer setting, /check does not add the row", () => {
   const rows = check([["src/cart.ts", CART_AFTER, `${CART_AFTER}// ok\n`]]);
-  assert.equal(rows.some((row) => row.id === "maintainer"), false);
+  assert.equal(
+    rows.some((row) => row.id === "maintainer"),
+    false,
+  );
 });

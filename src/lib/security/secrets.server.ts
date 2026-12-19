@@ -24,7 +24,10 @@ import {
 
 const MIN_KEY_LENGTH = 32;
 
-type GlobalKeys = typeof globalThis & { __apertureKeyMaterial?: Buffer; __apertureShortKeyWarned?: boolean };
+type GlobalKeys = typeof globalThis & {
+  __apertureKeyMaterial?: Buffer;
+  __apertureShortKeyWarned?: boolean;
+};
 
 function legacyMaterial(): Buffer {
   const raw = (process.env.BETTER_AUTH_SECRET || process.env.GROK_AUTH_CLIENT_SECRET || "").trim();
@@ -41,7 +44,9 @@ function configuredKey(name: string) {
     const g = globalThis as GlobalKeys;
     if (!g.__apertureShortKeyWarned) {
       g.__apertureShortKeyWarned = true;
-      console.warn(`[secrets] ${name} is shorter than ${MIN_KEY_LENGTH} characters and is ignored.`);
+      console.warn(
+        `[secrets] ${name} is shorter than ${MIN_KEY_LENGTH} characters and is ignored.`,
+      );
     }
     return null;
   }

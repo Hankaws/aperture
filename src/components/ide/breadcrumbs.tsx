@@ -14,8 +14,10 @@ export function Breadcrumbs() {
   }
 
   return (
-    <nav aria-label="Breadcrumb" // On a phone with a change under check, the row gives its height to the code: the tab already names the file.
-      className="flex h-6 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-bg px-2.5 text-xs pointer-coarse:h-11 max-md:group-has-[[data-review-strip]]/code:hidden">
+    <nav
+      aria-label="Breadcrumb" // On a phone with a change under check, the row gives its height to the code: the tab already names the file.
+      className="flex h-6 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-bg px-2.5 text-xs pointer-coarse:h-11 max-md:group-has-[[data-review-strip]]/code:hidden"
+    >
       {parts.map((part, i) => {
         const acc = parts.slice(0, i + 1).join("/");
         const last = i === parts.length - 1;
@@ -24,7 +26,11 @@ export function Breadcrumbs() {
             {i > 0 && <span className="text-subtle">/</span>}
             <button
               type="button"
-              className={last ? "min-h-6 min-w-6 truncate font-medium text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11" : "min-h-6 min-w-6 truncate text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"}
+              className={
+                last
+                  ? "min-h-6 min-w-6 truncate font-medium text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  : "min-h-6 min-w-6 truncate text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              }
               title={`Copy ${acc}`}
               onClick={() => copy(acc)}
             >

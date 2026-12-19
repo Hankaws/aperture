@@ -21,7 +21,12 @@ const SERVER_HOST: LoopHost = {
     // The run's usual timeout, shortened when the turn has less time left than that.
     const timeoutMs = maxMs === undefined ? undefined : Math.min(DEFAULT_RUN_MS, maxMs);
     const result = await runScript({ userId, runner, files, signal, approved }, script, timeoutMs);
-    return { text: result.text, passed: result.passed, ran: result.ran, ...(result.full ? { full: result.full } : {}) };
+    return {
+      text: result.text,
+      passed: result.passed,
+      ran: result.ran,
+      ...(result.full ? { full: result.full } : {}),
+    };
   },
   webFetch: async (url, hosts, signal) => {
     const { fetchPage } = await import("./web-fetch.server");
@@ -32,7 +37,10 @@ const SERVER_HOST: LoopHost = {
     const mcp = await mcpToolsFor(userId, files);
     return {
       note: mcp.note,
-      call: mcp.servers.length > 0 ? (server, tool, args) => invokeMcp(mcp.servers, mcp.tools, server, tool, args) : null,
+      call:
+        mcp.servers.length > 0
+          ? (server, tool, args) => invokeMcp(mcp.servers, mcp.tools, server, tool, args)
+          : null,
     };
   },
   // Loaded only once an edit looks like it does not parse: the compiler is large.
@@ -44,7 +52,11 @@ const SERVER_HOST: LoopHost = {
     const mod = await import("typescript");
     const ts = mod.default ?? mod;
     const { serverLibs } = await import("@/lib/workspace/ts-libs.server");
-    return { ts, libs: (options) => serverLibs(ts, options), limits: { ...TSC_LIMITS, where: "on the server" } };
+    return {
+      ts,
+      libs: (options) => serverLibs(ts, options),
+      limits: { ...TSC_LIMITS, where: "on the server" },
+    };
   },
 };
 
@@ -52,7 +64,13 @@ const SERVER_HOST: LoopHost = {
 type ServerLoopCfg = CompletionCfg & { userId?: string; deadline?: number };
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
-  return runLoop(input, { ...cfg, deadline: cfg.deadline ?? turnDeadline() }, () => undefined, undefined, SERVER_HOST);
+  return runLoop(
+    input,
+    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
+    () => undefined,
+    undefined,
+    SERVER_HOST,
+  );
 }
 
 export async function runAgentLoopStreaming(
@@ -61,5 +79,11 @@ export async function runAgentLoopStreaming(
   emit: (event: AgentStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<AgentResult> {
-  return runLoop(input, { ...cfg, deadline: cfg.deadline ?? turnDeadline() }, emit, signal, SERVER_HOST);
+  return runLoop(
+    input,
+    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
+    emit,
+    signal,
+    SERVER_HOST,
+  );
 }

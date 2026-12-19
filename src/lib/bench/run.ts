@@ -70,7 +70,10 @@ function readLib(name: string): string | undefined {
 }
 const cache: TscCache = new Map();
 
-function applyEdits(files: Record<string, string>, edits: BenchCase["edits"]): Record<string, string> {
+function applyEdits(
+  files: Record<string, string>,
+  edits: BenchCase["edits"],
+): Record<string, string> {
   const next = { ...files };
   for (const edit of edits) {
     const applied = applySearchReplace(next[edit.path] ?? "", edit.search, edit.replace);
@@ -87,20 +90,41 @@ async function runTests(files: Record<string, string>) {
   const bundle = buildBundle(files, plan.entries, plan);
   if (!bundle.ok) {
     if (bundle.kind === "unsupported") return { ok: false as const, reason: `${bundle.reason}.` };
-    return { ok: true as const, passed: false, detail: bundle.reason, failures: [] as string[], pass: 0 };
+    return {
+      ok: true as const,
+      passed: false,
+      detail: bundle.reason,
+      failures: [] as string[],
+      pass: 0,
+    };
   }
   try {
     const done = await executeBundle(bundle.code, 10_000);
     // The tests reached code the browser cannot run: not a pass, and not this change's failure.
     if (done.unsupported) return { ok: false as const, reason: done.unsupported };
-    return { ok: true as const, passed: done.passed, detail: done.firstFailure ?? "", failures: [...done.failures], pass: done.pass };
+    return {
+      ok: true as const,
+      passed: done.passed,
+      detail: done.firstFailure ?? "",
+      failures: [...done.failures],
+      pass: done.pass,
+    };
   } catch (error) {
-    return { ok: true as const, passed: false, detail: error instanceof Error ? error.message : "The run did not finish.", failures: [], pass: 0 };
+    return {
+      ok: true as const,
+      passed: false,
+      detail: error instanceof Error ? error.message : "The run did not finish.",
+      failures: [],
+      pass: 0,
+    };
   }
 }
 
 /** What the editor's browser test run would answer: a new failure, or one that was there before. */
-async function testcheck(before: Record<string, string>, after: Record<string, string>): Promise<BrowserTests> {
+async function testcheck(
+  before: Record<string, string>,
+  after: Record<string, string>,
+): Promise<BrowserTests> {
   const staged = await runTests(after);
   if (!staged.ok) return { state: "unsupported", reason: staged.reason };
   let preexisting = false;
@@ -108,7 +132,14 @@ async function testcheck(before: Record<string, string>, after: Record<string, s
     const applied = await runTests(before);
     if (applied.ok) preexisting = compareRuns(staged, applied).preexisting;
   }
-  return { state: "done", script: "test", passed: staged.passed, detail: staged.detail, pass: staged.pass, preexisting };
+  return {
+    state: "done",
+    script: "test",
+    passed: staged.passed,
+    detail: staged.detail,
+    pass: staged.pass,
+    preexisting,
+  };
 }
 
 export async function runCase(item: BenchCase): Promise<CaseResult> {
@@ -156,10 +187,18 @@ export function summarize(cases: CaseResult[]): BenchSummary {
     lightCaught: bad.filter((item) => item.lightCaughtBy.length > 0).length,
     byMistake: (Object.keys(MISTAKES) as Mistake[]).map((mistake) => {
       const these = bad.filter((item) => item.mistake === mistake);
-      return { mistake, label: MISTAKES[mistake], caught: these.filter((item) => item.caughtBy.length > 0).length, total: these.length };
+      return {
+        mistake,
+        label: MISTAKES[mistake],
+        caught: these.filter((item) => item.caughtBy.length > 0).length,
+        total: these.length,
+      };
     }),
     byCheck: checks
-      .map((check) => ({ check, caught: bad.filter((item) => item.caughtBy.includes(check)).length }))
+      .map((check) => ({
+        check,
+        caught: bad.filter((item) => item.caughtBy.includes(check)).length,
+      }))
       .filter((row) => row.caught > 0),
   };
 }

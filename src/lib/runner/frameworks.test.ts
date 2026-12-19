@@ -38,7 +38,8 @@ function browserLikeGlobals(host: unknown): Record<string, unknown> {
   const strict = <F extends (...args: never[]) => unknown>(f: F) =>
     function (this: unknown, ...args: Parameters<F>) {
       // Inside the vm, the global object is the context's proxy: it carries __host.
-      if (this !== undefined && (this as { __host?: unknown } | null)?.__host !== host) throw new TypeError("Illegal invocation");
+      if (this !== undefined && (this as { __host?: unknown } | null)?.__host !== host)
+        throw new TypeError("Illegal invocation");
       return f(...args);
     };
   context.setTimeout = strict(setTimeout);
@@ -72,18 +73,33 @@ async function run(files: Record<string, string>): Promise<Done> {
   return execute(bundle.code);
 }
 
-function vitest(tests: Record<string, string>, extra: Record<string, string> = {}, command = "vitest run"): Record<string, string> {
+function vitest(
+  tests: Record<string, string>,
+  extra: Record<string, string> = {},
+  command = "vitest run",
+): Record<string, string> {
   return {
-    "package.json": JSON.stringify({ type: "module", scripts: { test: command }, devDependencies: { vitest: "^3.2.0" } }),
+    "package.json": JSON.stringify({
+      type: "module",
+      scripts: { test: command },
+      devDependencies: { vitest: "^3.2.0" },
+    }),
     "src/math.ts": "export function add(a: number, b: number): number { return a + b; }\n",
     ...tests,
     ...extra,
   };
 }
 
-function jest(tests: Record<string, string>, extra: Record<string, string> = {}, command = "jest"): Record<string, string> {
+function jest(
+  tests: Record<string, string>,
+  extra: Record<string, string> = {},
+  command = "jest",
+): Record<string, string> {
   return {
-    "package.json": JSON.stringify({ scripts: { test: command }, devDependencies: { jest: "^29.7.0" } }),
+    "package.json": JSON.stringify({
+      scripts: { test: command },
+      devDependencies: { jest: "^29.7.0" },
+    }),
     "src/math.ts": "export function add(a: number, b: number): number { return a + b; }\n",
     ...tests,
     ...extra,
@@ -111,7 +127,11 @@ test("vitest: default test files, filters, and the options that matter", () => {
   assert.ok(plan.ok);
   assert.equal(plan.framework, "vitest");
   assert.deepEqual(plan.entries, ["src/a.test.ts", "src/b.spec.tsx", "src/c.test.mjs"]);
-  const withScript = (command: string) => planBrowserRun({ ...files, "package.json": files["package.json"]!.replace("vitest run", command) });
+  const withScript = (command: string) =>
+    planBrowserRun({
+      ...files,
+      "package.json": files["package.json"]!.replace("vitest run", command),
+    });
   const filtered = withScript("vitest run src/b -t 'renders the list'");
   assert.ok(filtered.ok);
   assert.deepEqual(filtered.entries, ["src/b.spec.tsx"]);
@@ -134,7 +154,11 @@ test("jest: default test files, a regex filter, and the ESM launcher", () => {
   assert.equal(plan.framework, "jest");
   assert.equal(plan.options.globals, true);
   assert.deepEqual(plan.entries, ["src/__tests__/b.js", "src/a.test.ts", "src/c.spec.jsx"]);
-  const withScript = (command: string) => planBrowserRun({ ...files, "package.json": files["package.json"]!.replace('"jest"', JSON.stringify(command)) });
+  const withScript = (command: string) =>
+    planBrowserRun({
+      ...files,
+      "package.json": files["package.json"]!.replace('"jest"', JSON.stringify(command)),
+    });
   const esm = withScript("node --experimental-vm-modules node_modules/.bin/jest --ci src/a");
   assert.ok(esm.ok, reason(esm));
   assert.deepEqual(esm.entries, ["src/a.test.ts"]);
@@ -145,13 +169,23 @@ test("jest: default test files, a regex filter, and the ESM launcher", () => {
 
 test("what a framework run cannot honour is refused, with the reason", () => {
   const files = vitest({ "src/a.test.ts": "" });
-  const withScript = (command: string) => planBrowserRun({ ...files, "package.json": files["package.json"]!.replace("vitest run", command) });
+  const withScript = (command: string) =>
+    planBrowserRun({
+      ...files,
+      "package.json": files["package.json"]!.replace("vitest run", command),
+    });
   assert.match(reason(withScript("vitest --browser")), /passes --browser to vitest/);
   assert.match(reason(withScript("vitest bench")), /runs vitest bench/);
-  assert.match(reason(withScript("vitest run --environment jsdom")), /runs tests in a jsdom environment/);
+  assert.match(
+    reason(withScript("vitest run --environment jsdom")),
+    /runs tests in a jsdom environment/,
+  );
   assert.match(reason(withScript("vitest run && jest")), /mixes vitest and jest/);
   assert.match(reason(withScript("vitest run nothing-matches")), /matches no test files/);
-  const noDep = planBrowserRun({ "package.json": JSON.stringify({ scripts: { test: "jest" } }), "a.test.js": "" });
+  const noDep = planBrowserRun({
+    "package.json": JSON.stringify({ scripts: { test: "jest" } }),
+    "a.test.js": "",
+  });
   assert.match(reason(noDep), /runs jest, which package\.json does not list as a dependency/);
   const jestFiles = jest({ "a.test.js": "" }, {}, "jest --config other.js");
   assert.match(reason(planBrowserRun(jestFiles)), /passes --config to jest/);
@@ -194,12 +228,26 @@ export default defineConfig({ plugins: [react(), tailwindcss()], server: { port:
     const r = readTestConfig({ "vitest.config.ts": source }, "vitest");
     return r.ok ? "" : r.reason;
   };
-  assert.match(refused(`export default { test: { setupFiles: ["./setup.ts"] } }`), /vitest\.config\.ts sets setupFiles/);
+  assert.match(
+    refused(`export default { test: { setupFiles: ["./setup.ts"] } }`),
+    /vitest\.config\.ts sets setupFiles/,
+  );
   assert.match(refused(`export default { test: { environment: "jsdom" } }`), /jsdom environment/);
   assert.match(refused(`export default { resolve: { alias: { "@": "/src" } } }`), /sets resolve/);
-  assert.match(refused(`import tsconfigPaths from "vite-tsconfig-paths";\nexport default { plugins: [tsconfigPaths()] }`), /imports vite-tsconfig-paths/);
-  assert.match(refused(`export default { test: { coverage: { thresholds: { lines: 90 } } } }`), /sets thresholds/);
-  assert.match(refused(`export default { plugins: [{ name: "inline", transform: (code) => code }] }`), /sets name/);
+  assert.match(
+    refused(
+      `import tsconfigPaths from "vite-tsconfig-paths";\nexport default { plugins: [tsconfigPaths()] }`,
+    ),
+    /imports vite-tsconfig-paths/,
+  );
+  assert.match(
+    refused(`export default { test: { coverage: { thresholds: { lines: 90 } } } }`),
+    /sets thresholds/,
+  );
+  assert.match(
+    refused(`export default { plugins: [{ name: "inline", transform: (code) => code }] }`),
+    /sets name/,
+  );
   const workspace = readTestConfig({ "vitest.workspace.ts": "export default []" }, "vitest");
   assert.equal(workspace.ok, false);
 });
@@ -228,10 +276,16 @@ module.exports = {
     return r.ok ? "" : r.reason;
   };
   assert.match(pkg({ testEnvironment: "jsdom" }), /jsdom environment/);
-  assert.match(pkg({ moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" } }), /sets moduleNameMapper/);
+  assert.match(
+    pkg({ moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" } }),
+    /sets moduleNameMapper/,
+  );
   assert.match(pkg({ transform: { "^.+\\.vue$": "vue-jest" } }), /transforms files with vue-jest/);
   assert.equal(pkg({ testRegex: "(/__tests__/.*|\\.test)\\.ts$", verbose: true }), "");
-  const refusedJs = readTestConfig({ "jest.config.ts": `export default { setupFilesAfterEach: ["./x"] }` }, "jest");
+  const refusedJs = readTestConfig(
+    { "jest.config.ts": `export default { setupFilesAfterEach: ["./x"] }` },
+    "jest",
+  );
   assert.equal(refusedJs.ok, false);
 });
 
@@ -268,7 +322,10 @@ describe("add", () => {
   assert.equal(done.exitCode, 1);
   assert.equal(done.pass, 1);
   assert.equal(done.fail, 1);
-  assert.equal(done.firstFailure, "add is wrong: AssertionError: expected 4 to be 5 // Object.is equality");
+  assert.equal(
+    done.firstFailure,
+    "add is wrong: AssertionError: expected 4 to be 5 // Object.is equality",
+  );
   assert.match(done.output, /▶ src\/math\.test\.ts\n {2}▶ add\n {4}✔ adds/);
   assert.match(done.output, /Expected: 5\n\s+Received: 4/);
   assert.match(done.output, /﹣ later # SKIP/);
@@ -281,7 +338,12 @@ test("vitest without globals has no describe, as in Vitest; with them it does", 
   const without = await run(vitest({ "src/math.test.ts": body }));
   assert.equal(without.passed, false);
   assert.match(without.output, /ReferenceError: describe is not defined/);
-  const withGlobals = await run(vitest({ "src/math.test.ts": body }, { "vitest.config.ts": "export default { test: { globals: true } }" }));
+  const withGlobals = await run(
+    vitest(
+      { "src/math.test.ts": body },
+      { "vitest.config.ts": "export default { test: { globals: true } }" },
+    ),
+  );
   assert.equal(withGlobals.passed, true, withGlobals.output);
 });
 
@@ -426,7 +488,10 @@ it("reads the title", async () => {
       "src/service.test.ts": `import { it, expect } from "vitest";\nimport { title } from "./service";\nit("calls the network", async () => { expect(await title()).toBe("x"); });`,
     }),
   );
-  assert.match(loaded.unsupported ?? "", /src\/service\.ts imports the package axios, which the browser runner cannot install/);
+  assert.match(
+    loaded.unsupported ?? "",
+    /src\/service\.ts imports the package axios, which the browser runner cannot install/,
+  );
 
   // One file mocks it, another loads the real one: that one would need it installed.
   const mixed = await run(
@@ -440,12 +505,17 @@ it("reads the title", async () => {
 });
 
 test("snapshots are refused before anything runs", () => {
-  const files = vitest({ "src/a.test.ts": `import { it, expect } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchSnapshot(); });` });
+  const files = vitest({
+    "src/a.test.ts": `import { it, expect } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchSnapshot(); });`,
+  });
   const plan = planBrowserRun(files);
   assert.ok(plan.ok);
   const bundle = buildBundle(files, plan.entries, plan);
   assert.equal(!bundle.ok && bundle.kind, "unsupported");
-  assert.match(!bundle.ok ? bundle.reason : "", /uses toMatchSnapshot, and the browser runner cannot store snapshots/);
+  assert.match(
+    !bundle.ok ? bundle.reason : "",
+    /uses toMatchSnapshot, and the browser runner cannot store snapshots/,
+  );
 });
 
 test("mock functions, spies and matchers behave as in Jest", async () => {
@@ -495,7 +565,10 @@ test("expect.assertions counts", async () => {
   );
   assert.equal(done.pass, 3, done.output);
   assert.equal(done.fail, 1);
-  assert.equal(done.firstFailure, "expect.assertions counts: AssertionError: expected number of assertions to be 2, but got 1");
+  assert.equal(
+    done.firstFailure,
+    "expect.assertions counts: AssertionError: expected number of assertions to be 2, but got 1",
+  );
 });
 
 test("fake timers: advance, run all, and the system clock", async () => {
@@ -558,7 +631,9 @@ test("still runs", () => { expect(1).toBe(1); });
 
   const named = await run(
     vitest(
-      { "src/a.test.ts": `import { describe, it } from "vitest";\ndescribe("cart", () => { it("adds items", () => {}); it("removes items", () => { throw new Error("x"); }); });` },
+      {
+        "src/a.test.ts": `import { describe, it } from "vitest";\ndescribe("cart", () => { it("adds items", () => {}); it("removes items", () => { throw new Error("x"); }); });`,
+      },
       {},
       "vitest run -t 'cart adds'",
     ),
@@ -571,7 +646,10 @@ test("still runs", () => { expect(1).toBe(1); });
 test("a file without tests fails, and each file gets fresh modules and mocks", async () => {
   const empty = await run(jest({ "src/a.test.ts": `import { add } from "./math";\nadd(1, 1);` }));
   assert.equal(empty.passed, false);
-  assert.equal(empty.firstFailure, "src/a.test.ts: Error: Your test suite must contain at least one test.");
+  assert.equal(
+    empty.firstFailure,
+    "src/a.test.ts: Error: Your test suite must contain at least one test.",
+  );
 
   const counter = `let n = 0;\nexport function next() { return ++n; }`;
   const isolated = await run(
@@ -618,9 +696,14 @@ test("vitest and jest: exiting early or skipping everything is not a pass", asyn
   );
   assert.equal(exited.passed, false, exited.output);
   assert.equal(exited.fail, 2);
-  assert.match(exited.firstFailure ?? "", /process\.exit\(0\) ended src\/a\.test\.ts before 2 tests ran/);
+  assert.match(
+    exited.firstFailure ?? "",
+    /process\.exit\(0\) ended src\/a\.test\.ts before 2 tests ran/,
+  );
   const skipped = await run(
-    jest({ "src/a.test.js": `test.skip("a", () => {});\ndescribe.skip("s", () => { it("b", () => {}); });` }),
+    jest({
+      "src/a.test.js": `test.skip("a", () => {});\ndescribe.skip("s", () => { it("b", () => {}); });`,
+    }),
   );
   assert.equal(skipped.passed, false, skipped.output);
   assert.equal(skipped.firstFailure, "Every test was skipped (2), so nothing was checked.");

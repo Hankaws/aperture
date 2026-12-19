@@ -33,7 +33,14 @@ export type SeatAccount = {
 
 export function availableSeats(account: SeatAccount | null | undefined): CrewSeat[] {
   const seats: CrewSeat[] = [
-    { id: "hosted", kind: "model", label: "Grok", source: "hosted", ready: true, hint: "Your Grok key" },
+    {
+      id: "hosted",
+      kind: "model",
+      label: "Grok",
+      source: "hosted",
+      ready: true,
+      hint: "Your Grok key",
+    },
   ];
   for (const provider of PROVIDERS) {
     if (provider.id === "grok") continue;
@@ -107,7 +114,12 @@ function workerKey(worker: WorkerSpec): string {
   return worker.source ?? worker.agentId ?? "";
 }
 
-function specFrom(seat: CrewSeat, group: FanoutWorker, plan: PlanEntry[], role: WorkerRole): WorkerSpec {
+function specFrom(
+  seat: CrewSeat,
+  group: FanoutWorker,
+  plan: PlanEntry[],
+  role: WorkerRole,
+): WorkerSpec {
   const steps = group.steps.length ? group.steps : plan;
   return {
     files: group.files,
@@ -127,15 +139,28 @@ function filesFromPlan(plan: PlanEntry[], knownFiles: string[]): string[] {
   return found.size ? [...found] : knownFiles.slice(0, 4);
 }
 
-export function proposeWorkers(plan: PlanEntry[], knownFiles: string[], seats: CrewSeat[]): WorkerSpec[] {
+export function proposeWorkers(
+  plan: PlanEntry[],
+  knownFiles: string[],
+  seats: CrewSeat[],
+): WorkerSpec[] {
   const pool = modelSeats(seats);
   if (pool.length === 0 || plan.length === 0) return [];
   const groups = fanoutWorkers(plan, knownFiles);
   const builders: WorkerSpec[] =
     groups.length >= 2
-      ? groups.slice(0, MAX_FANOUT).map((group, i) => specFrom(pool[i % pool.length]!, group, plan, "build"))
+      ? groups
+          .slice(0, MAX_FANOUT)
+          .map((group, i) => specFrom(pool[i % pool.length]!, group, plan, "build"))
       : pool.length >= 2
-        ? [specFrom(pool[0]!, { files: filesFromPlan(plan, knownFiles), steps: plan }, plan, "build")]
+        ? [
+            specFrom(
+              pool[0]!,
+              { files: filesFromPlan(plan, knownFiles), steps: plan },
+              plan,
+              "build",
+            ),
+          ]
         : [];
   if (builders.length === 0) return [];
   if (pool.length >= 2 && builders.length < MAX_FANOUT) {
@@ -146,7 +171,11 @@ export function proposeWorkers(plan: PlanEntry[], knownFiles: string[], seats: C
   return builders.slice(0, MAX_FANOUT);
 }
 
-export function proposeReviewer(paths: string[], seats: CrewSeat[], exclude?: ModelSource | null): WorkerSpec[] {
+export function proposeReviewer(
+  paths: string[],
+  seats: CrewSeat[],
+  exclude?: ModelSource | null,
+): WorkerSpec[] {
   if (paths.length === 0) return [];
   const pool = modelSeats(seats);
   const seat = pool.find((s) => s.source && s.source !== exclude) ?? pool[0];
@@ -163,7 +192,9 @@ export function addWorker(
   if (existing.length >= MAX_FANOUT) return existing;
   const pool = modelSeats(seats);
   if (pool.length === 0) return existing;
-  const owned = new Set(existing.filter((w) => (w.role ?? "build") === "build").flatMap((w) => w.files));
+  const owned = new Set(
+    existing.filter((w) => (w.role ?? "build") === "build").flatMap((w) => w.files),
+  );
   let files = knownFiles.filter((f) => !owned.has(f)).slice(0, 3);
   let next = existing;
   if (files.length === 0) {
@@ -175,7 +206,9 @@ export function addWorker(
     files = big.files.slice(split);
     const keep = big.files.slice(0, split);
     const keepSeat = pool.find((s) => (s.source ?? "") === (big.source ?? "")) ?? pool[0]!;
-    next = existing.map((w) => (w === big ? { ...w, files: keep, label: workerLabel(keepSeat, keep, "build") } : w));
+    next = existing.map((w) =>
+      w === big ? { ...w, files: keep, label: workerLabel(keepSeat, keep, "build") } : w,
+    );
   }
   const used = new Set(next.map(workerKey));
   const seat = pool.find((s) => !used.has(seatKey(s))) ?? pool[next.length % pool.length]!;
@@ -186,13 +219,24 @@ export function dropWorker(existing: WorkerSpec[], index: number): WorkerSpec[] 
   return existing.filter((_, i) => i !== index);
 }
 
-export function toggleWorkerRole(existing: WorkerSpec[], index: number, seats: CrewSeat[]): WorkerSpec[] {
+export function toggleWorkerRole(
+  existing: WorkerSpec[],
+  index: number,
+  seats: CrewSeat[],
+): WorkerSpec[] {
   return existing.map((worker, i) => {
     if (i !== index) return worker;
     const role: WorkerRole = worker.role === "review" ? "build" : "review";
     const seat =
       seats.find((s) => s.source === worker.source) ??
-      ({ id: worker.source ?? "hosted", kind: "model", label: worker.label.split(" · ")[0] ?? "Grok", ready: true, hint: "", source: worker.source } as CrewSeat);
+      ({
+        id: worker.source ?? "hosted",
+        kind: "model",
+        label: worker.label.split(" · ")[0] ?? "Grok",
+        ready: true,
+        hint: "",
+        source: worker.source,
+      } as CrewSeat);
     return { ...worker, role, label: workerLabel(seat, worker.files, role) };
   });
 }

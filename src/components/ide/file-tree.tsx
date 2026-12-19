@@ -1,5 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronRight, CircleAlert, Download, FileArchive, FileCode, FileJson, FileText, Folder, FolderOpen, Github, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  CircleAlert,
+  Download,
+  FileArchive,
+  FileCode,
+  FileJson,
+  FileText,
+  Folder,
+  FolderOpen,
+  Github,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn, extOf } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -67,7 +82,15 @@ function buildTree(paths: string[]): TreeNode[] {
   return toArr(root);
 }
 
-function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pending: Set<string> }) {
+function TreeItem({
+  node,
+  depth,
+  pending,
+}: {
+  node: TreeNode;
+  depth: number;
+  pending: Set<string>;
+}) {
   const activePath = useWorkspace((s) => s.activePath);
   const dirtyPaths = useWorkspace((s) => s.dirtyPaths);
   const openPreview = useWorkspace((s) => s.openPreview);
@@ -99,7 +122,8 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
               setOpen((v) => !v);
               return;
             }
-            const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+            const mobile =
+              typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
             if (mobile) {
               openFile(node.path);
               useIdeUi.getState().setMobilePane("editor");
@@ -126,7 +150,10 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
         >
           {isFolder ? (
             <ChevronRight
-              className={cn("size-3.5 shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")}
+              className={cn(
+                "size-3.5 shrink-0 text-subtle transition-transform duration-150",
+                open && "rotate-90",
+              )}
             />
           ) : (
             <span className="w-3.5" />
@@ -177,9 +204,11 @@ function TreeItem({ node, depth, pending }: { node: TreeNode; depth: number; pen
           </button>
         )}
       </div>
-      {isFolder && open && node.children?.map((child) => (
-        <TreeItem key={child.path} node={child} depth={depth + 1} pending={pending} />
-      ))}
+      {isFolder &&
+        open &&
+        node.children?.map((child) => (
+          <TreeItem key={child.path} node={child} depth={depth + 1} pending={pending} />
+        ))}
     </div>
   );
 }
@@ -340,7 +369,13 @@ export function FileTree() {
   if (view === "search" || view === "references" || view === "problems")
     return (
       <div className="file-tree h-full min-h-0">
-        {view === "search" ? <SearchPanel /> : view === "references" ? <ReferencesPanel /> : <ProblemsPanel />}
+        {view === "search" ? (
+          <SearchPanel />
+        ) : view === "references" ? (
+          <ReferencesPanel />
+        ) : (
+          <ProblemsPanel />
+        )}
       </div>
     );
 
@@ -361,16 +396,37 @@ export function FileTree() {
       <div className="ide-chrome-row flex min-w-0 items-center gap-0.5 overflow-hidden border-b border-border px-1.5">
         <p className="min-w-0 flex-1 truncate px-1 text-xs font-medium text-subtle">Workspace</p>
         <div className="flex shrink-0 items-center">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0" aria-label="Search in files" title="Search in files (Ctrl/⌘+Shift+F)" onClick={openSearch}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0"
+            aria-label="Search in files"
+            title="Search in files (Ctrl/⌘+Shift+F)"
+            onClick={openSearch}
+          >
             <Search className="size-3.5" />
             <span className="md:hidden">Search</span>
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0" aria-label="Problems" title="Problems: every type error in the project (Ctrl/⌘+Shift+M)" onClick={() => useIdeUi.getState().openProblems()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0"
+            aria-label="Problems"
+            title="Problems: every type error in the project (Ctrl/⌘+Shift+M)"
+            onClick={() => useIdeUi.getState().openProblems()}
+          >
             <CircleAlert className="size-3.5" />
             <span className="md:hidden">Problems</span>
           </Button>
           <OpenMenu />
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0" aria-label="New file" title="New file" onClick={() => setNewFileOpen(true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2 md:size-7 md:gap-0 md:px-0"
+            aria-label="New file"
+            title="New file"
+            onClick={() => setNewFileOpen(true)}
+          >
             <Plus className="size-3.5" />
             <span className="md:hidden">New</span>
           </Button>

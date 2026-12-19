@@ -20,14 +20,22 @@ export function formatDiffNotes(edits: ProposedEdit[]): string | null {
 }
 
 export function notesOn(edits: ProposedEdit[]): number {
-  return edits.reduce((n, edit) => n + (edit.status === "pending" ? edit.notes?.length ?? 0 : 0), 0);
+  return edits.reduce(
+    (n, edit) => n + (edit.status === "pending" ? (edit.notes?.length ?? 0) : 0),
+    0,
+  );
 }
 
 /** A note lands only when the reviewer says it is a bug and is at least this sure. */
 export const REVIEW_CONFIDENCE = 0.8;
 
 export function parseConfidence(value: unknown): number | null {
-  const raw = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  const raw =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim()
+        ? Number(value)
+        : NaN;
   if (!Number.isFinite(raw)) return null;
   if (raw >= 0 && raw <= 1) return raw;
   if (Number.isInteger(raw) && raw >= 2 && raw <= 100) return raw / 100;

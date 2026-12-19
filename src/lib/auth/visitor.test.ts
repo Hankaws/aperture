@@ -12,7 +12,16 @@ import {
 
 test("only a random v4 uuid is accepted as a visitor cookie", () => {
   assert.equal(isVisitorCookie(crypto.randomUUID()), true);
-  for (const bad of [undefined, null, "", "dev-user", "visitor:abc", "../etc", "00000000-0000-0000-0000-000000000000", `${crypto.randomUUID()} `]) {
+  for (const bad of [
+    undefined,
+    null,
+    "",
+    "dev-user",
+    "visitor:abc",
+    "../etc",
+    "00000000-0000-0000-0000-000000000000",
+    `${crypto.randomUUID()} `,
+  ]) {
     assert.equal(isVisitorCookie(bad as string | undefined), false, String(bad));
   }
 });

@@ -46,10 +46,12 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   const settled = running === 0;
   if (state === "held" && !settled)
     headline = `Checking: ${total - running} of ${total} done, ${failed} failing so far`;
-  else if (state === "held") headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
+  else if (state === "held")
+    headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
   else if (total === 0) headline = "Nothing to check here";
-  else if (alreadyFailing > 0) headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
+  else if (alreadyFailing > 0)
+    headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
   else if (total === 1) headline = "Safe to apply: the 1 check passed";
   else headline = `Safe to apply: all ${total} checks passed`;
 
@@ -57,10 +59,22 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   if (state === "held") notes.push("Apply is held until it is fixed.");
   if (state === "checking") notes.push("Apply unlocks when every check is in.");
   if (state === "held" && !settled) notes.push(`${running} still checking`);
-  if (alreadyFailing > 0) notes.push(`${alreadyFailing} already failing before this change, not caused by it`);
+  if (alreadyFailing > 0)
+    notes.push(`${alreadyFailing} already failing before this change, not caused by it`);
   if (skipped > 0) notes.push(`${skipped} could not run`);
 
-  return { state, total, passed, failed, alreadyFailing, running, skipped, settled, headline, detail: notes.join(" · ") };
+  return {
+    state,
+    total,
+    passed,
+    failed,
+    alreadyFailing,
+    running,
+    skipped,
+    settled,
+    headline,
+    detail: notes.join(" · "),
+  };
 }
 
 /** The one Apply button's words: how many files it writes, or which copy it keeps. */

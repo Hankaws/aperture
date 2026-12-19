@@ -26,7 +26,12 @@ export function JobsTray({
 }) {
   const [patchOpen, setPatchOpen] = useState(false);
   const [patch, setPatch] = useState("");
-  const pending = jobs.filter((j) => j.status === "queued" || j.status === "running" || (j.status === "done" && (j.edits?.length ?? 0) > 0));
+  const pending = jobs.filter(
+    (j) =>
+      j.status === "queued" ||
+      j.status === "running" ||
+      (j.status === "done" && (j.edits?.length ?? 0) > 0),
+  );
   const visible = pending.slice(0, 4);
 
   function importJob(job: JobRecord) {
@@ -92,7 +97,12 @@ export function JobsTray({
                 {job.instruction}
               </span>
               {job.status === "done" && job.edits && job.edits.length > 0 && (
-                <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => importJob(job)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => importJob(job)}
+                >
                   Open
                 </Button>
               )}

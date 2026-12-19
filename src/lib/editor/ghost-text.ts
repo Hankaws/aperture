@@ -1,5 +1,12 @@
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type ViewUpdate } from "@codemirror/view";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  keymap,
+  type ViewUpdate,
+} from "@codemirror/view";
 import { requestTabCompletion } from "@/lib/agent/tab";
 import { ED } from "@/lib/editor/theme";
 import { useIdeUi } from "@/lib/ui-store";
@@ -110,7 +117,10 @@ export function ghostText(path: () => string | null): Extension[] {
         const abort = new AbortController();
         inflight = abort;
         try {
-          const result = await requestTabCompletion({ path: filePath, prefix, suffix }, abort.signal);
+          const result = await requestTabCompletion(
+            { path: filePath, prefix, suffix },
+            abort.signal,
+          );
           if (abort.signal.aborted) return;
           if (this.view.state.selection.main.head !== pos) return;
           lastKey = key;

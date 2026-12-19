@@ -105,7 +105,10 @@ export function htmlFiles(files: Record<string, string>): string[] {
     .sort();
 }
 
-export function pickHtmlEntry(files: Record<string, string>, activePath: string | null): string | null {
+export function pickHtmlEntry(
+  files: Record<string, string>,
+  activePath: string | null,
+): string | null {
   const list = htmlFiles(files);
   if (list.length === 0) return null;
   if (activePath && list.includes(activePath)) return activePath;
@@ -158,10 +161,7 @@ function resolveRel(from: string, href: string): string | null {
  * *without* `allow-same-origin`, so anything running here sits in an opaque
  * origin with no reach into Aperture's storage, cookies or DOM.
  */
-export function sanitizePreviewHtml(
-  html: string,
-  options: { keepScripts?: boolean } = {},
-): string {
+export function sanitizePreviewHtml(html: string, options: { keepScripts?: boolean } = {}): string {
   const base = options.keepScripts
     ? html
     : html
@@ -176,7 +176,9 @@ export function sanitizePreviewHtml(
     .replace(/<meta\b[^>]*http-equiv\s*=\s*['"]?refresh[^>]*>/gi, "");
 }
 
-export function isDesignPayload(value: unknown): value is Omit<DesignCapture, "id" | "path" | "source" | "note"> {
+export function isDesignPayload(
+  value: unknown,
+): value is Omit<DesignCapture, "id" | "path" | "source" | "note"> {
   if (!value || typeof value !== "object") return false;
   const o = value as Record<string, unknown>;
   const bounds = o.bounds as Record<string, unknown> | undefined;
@@ -199,15 +201,28 @@ export function isDesignPayload(value: unknown): value is Omit<DesignCapture, "i
     typeof bounds!.w === "number" &&
     typeof bounds!.h === "number" &&
     (o.screenshot === null || typeof o.screenshot === "string") &&
-    (o.classes === undefined || (Array.isArray(o.classes) && o.classes.length <= 40 && o.classes.every((c) => typeof c === "string" && c.length <= 120))) &&
-    (o.elementId === undefined || o.elementId === null || (typeof o.elementId === "string" && o.elementId.length <= 120)) &&
-    (o.scope === undefined || o.scope === null || (typeof o.scope === "string" && o.scope.length <= 200)) &&
+    (o.classes === undefined ||
+      (Array.isArray(o.classes) &&
+        o.classes.length <= 40 &&
+        o.classes.every((c) => typeof c === "string" && c.length <= 120))) &&
+    (o.elementId === undefined ||
+      o.elementId === null ||
+      (typeof o.elementId === "string" && o.elementId.length <= 120)) &&
+    (o.scope === undefined ||
+      o.scope === null ||
+      (typeof o.scope === "string" && o.scope.length <= 200)) &&
     (o.rules === undefined ||
       (Array.isArray(o.rules) &&
         o.rules.length <= 40 &&
         o.rules.every((r) => {
           const rule = r as Record<string, unknown> | null;
-          return Boolean(rule) && typeof rule!.from === "string" && rule!.from.length <= 300 && typeof rule!.selector === "string" && rule!.selector.length <= 400;
+          return (
+            Boolean(rule) &&
+            typeof rule!.from === "string" &&
+            rule!.from.length <= 300 &&
+            typeof rule!.selector === "string" &&
+            rule!.selector.length <= 400
+          );
         })))
   );
 }
@@ -290,7 +305,9 @@ export function assembleHtmlPreview(
     html = `<!doctype html><html><body>${html}</body></html>`;
   }
   const script = ownScript(PICKER_SCRIPT);
-  html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${script}</body>`) : `${html}${script}`;
+  html = /<\/body>/i.test(html)
+    ? html.replace(/<\/body>/i, `${script}</body>`)
+    : `${html}${script}`;
   // The error reporter goes first: the page's own scripts run before the
   // picker at the end, and an error they throw while loading would be missed.
   html = injectFirst(html, ownScript(ERROR_REPORTER_SCRIPT));
@@ -299,8 +316,10 @@ export function assembleHtmlPreview(
 
 /** Puts `script` before anything the page runs: first in <head>, else first in <body>. */
 function injectFirst(html: string, script: string): string {
-  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}${script}`);
-  if (/<body(\s[^>]*)?>/i.test(html)) return html.replace(/<body(\s[^>]*)?>/i, (tag) => `${tag}${script}`);
+  if (/<head(\s[^>]*)?>/i.test(html))
+    return html.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}${script}`);
+  if (/<body(\s[^>]*)?>/i.test(html))
+    return html.replace(/<body(\s[^>]*)?>/i, (tag) => `${tag}${script}`);
   return `${script}${html}`;
 }
 
@@ -432,7 +451,14 @@ export function cssFromPreview(html: string): Record<string, string> {
   return out;
 }
 
-export function hotReloadStyles(doc: { querySelectorAll: (sel: string) => Iterable<{ getAttribute: (n: string) => string | null; textContent: string | null }> }, html: string): boolean {
+export function hotReloadStyles(
+  doc: {
+    querySelectorAll: (
+      sel: string,
+    ) => Iterable<{ getAttribute: (n: string) => string | null; textContent: string | null }>;
+  },
+  html: string,
+): boolean {
   const next = cssFromPreview(html);
   let changed = false;
   for (const el of doc.querySelectorAll("style[data-from]")) {
@@ -463,7 +489,10 @@ function pageTokens(captures: DesignCapture[], files: Record<string, string>): s
   return formatTokens(tokens);
 }
 
-export function formatDesignCaptures(captures: DesignCapture[], files?: Record<string, string>): string {
+export function formatDesignCaptures(
+  captures: DesignCapture[],
+  files?: Record<string, string>,
+): string {
   if (captures.length === 0) return "";
   const tokens = files ? pageTokens(captures, files) : "";
   const text = captures
@@ -482,7 +511,9 @@ export function formatDesignCaptures(captures: DesignCapture[], files?: Record<s
         `bounds: ${c.bounds.w}×${c.bounds.h} at (${c.bounds.x}, ${c.bounds.y})`,
         `html:\n${c.html}`,
         c.neighborhood ? `neighborhood:\n${c.neighborhood}` : null,
-        c.rules?.length ? `styled by: ${c.rules.map((r) => `${r.selector} (${r.from})`).join(", ")}` : null,
+        c.rules?.length
+          ? `styled by: ${c.rules.map((r) => `${r.selector} (${r.from})`).join(", ")}`
+          : null,
         `css:\n${c.css}`,
         shot,
       ]

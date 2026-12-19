@@ -49,7 +49,14 @@ test("mapAcpUpdates turns plan + diff into Composer events", () => {
         title: "Edit",
         kind: "edit",
         locations: [{ path: "src/store.ts" }],
-        content: [{ type: "diff", path: "src/store.ts", oldText: "return tasks", newText: "return tasks.slice(0)" }],
+        content: [
+          {
+            type: "diff",
+            path: "src/store.ts",
+            oldText: "return tasks",
+            newText: "return tasks.slice(0)",
+          },
+        ],
       },
     ],
     { "src/store.ts": "return tasks" },

@@ -28,9 +28,19 @@ export function DiffBar({ edit }: { edit: ProposedEdit }) {
           <span>File changed since this was staged. Apply overwrites it.</span>
         )}
       </p>
-      <span className="hidden font-mono text-xs tabular-nums text-ok sm:inline">+{stats.added}</span>
-      <span className="hidden font-mono text-xs tabular-nums text-danger sm:inline">−{stats.removed}</span>
-      <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => rejectEdit(edit.id)} aria-label="Reject edit">
+      <span className="hidden font-mono text-xs tabular-nums text-ok sm:inline">
+        +{stats.added}
+      </span>
+      <span className="hidden font-mono text-xs tabular-nums text-danger sm:inline">
+        −{stats.removed}
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2"
+        onClick={() => rejectEdit(edit.id)}
+        aria-label="Reject edit"
+      >
         <X className="size-3.5" />
         Reject
       </Button>
@@ -39,7 +49,13 @@ export function DiffBar({ edit }: { edit: ProposedEdit }) {
         className="h-7 px-2.5"
         onClick={() => applyEdit(edit)}
         disabled={running || !checksOpen}
-        title={running ? "Wait until this turn finishes" : checksOpen ? `${mod}+Enter` : "Waiting for the checks"}
+        title={
+          running
+            ? "Wait until this turn finishes"
+            : checksOpen
+              ? `${mod}+Enter`
+              : "Waiting for the checks"
+        }
       >
         <Check className="size-3.5" />
         Apply

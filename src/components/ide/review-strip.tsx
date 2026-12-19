@@ -12,7 +12,12 @@ import { notesOn } from "@/lib/workspace/diff-notes";
 import { downloadDiffReport, filesFromEdits } from "@/lib/workspace/diff-report";
 import { lineOfIssue } from "@/lib/editor/marks";
 import { useWorkspace } from "@/lib/workspace/store";
-import { applyAnywayQuestion, applyBlockReason, applyLabel, type Verdict } from "@/lib/workspace/verdict";
+import {
+  applyAnywayQuestion,
+  applyBlockReason,
+  applyLabel,
+  type Verdict,
+} from "@/lib/workspace/verdict";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 
@@ -48,7 +53,11 @@ function ApplyDock({
   const look = verdictLook(verdict);
   const Icon = look === "safe" ? Check : look === "held" ? X : LoaderCircle;
   return (
-    <div className="flex items-center gap-2 border-t border-border bg-elevated px-3 py-2" aria-label="Verdict and Apply" role="group">
+    <div
+      className="flex items-center gap-2 border-t border-border bg-elevated px-3 py-2"
+      aria-label="Verdict and Apply"
+      role="group"
+    >
       <div className="min-w-0 flex-1">
         <p
           className={cn(
@@ -58,7 +67,10 @@ function ApplyDock({
             look === "checking" && "text-fg",
           )}
         >
-          <Icon className={cn("mt-px size-3.5 shrink-0", look === "checking" && "animate-spin")} aria-hidden />
+          <Icon
+            className={cn("mt-px size-3.5 shrink-0", look === "checking" && "animate-spin")}
+            aria-hidden
+          />
           <span className="line-clamp-2">{verdict.headline}</span>
         </p>
         {blocked && !onSendBack && <p className="truncate text-xs text-muted">{blocked}</p>}
@@ -69,7 +81,13 @@ function ApplyDock({
           Send back
         </Button>
       ) : (
-        <Button size="sm" className="h-11 shrink-0 px-4" disabled={blocked !== null} data-apply="dock" onClick={onApply}>
+        <Button
+          size="sm"
+          className="h-11 shrink-0 px-4"
+          disabled={blocked !== null}
+          data-apply="dock"
+          onClick={onApply}
+        >
           <Check className="size-3.5" />
           {label}
         </Button>
@@ -128,7 +146,10 @@ function VerdictBar({
   return (
     // The verdict is the answer to "can I keep this?", so it is the largest thing in the strip, and the strip
     // sits above the code (it does not scroll with it), so the verdict stays in view while the diff scrolls.
-    <div className="z-10 mb-1.5 flex md:sticky md:top-0 flex-wrap items-center gap-x-2 gap-y-1.5 bg-elevated" data-verdict-bar>
+    <div
+      className="z-10 mb-1.5 flex md:sticky md:top-0 flex-wrap items-center gap-x-2 gap-y-1.5 bg-elevated"
+      data-verdict-bar
+    >
       {/* Held, the actions take a row of their own under the sentence, so the sentence keeps one line. */}
       <div className={cn("min-w-0 basis-full", !held && "sm:flex-1 sm:basis-0")}>
         <p
@@ -142,7 +163,10 @@ function VerdictBar({
             look === "checking" && "text-fg",
           )}
         >
-          <Icon className={cn("size-5 shrink-0", look === "checking" && "animate-spin")} aria-hidden />
+          <Icon
+            className={cn("size-5 shrink-0", look === "checking" && "animate-spin")}
+            aria-hidden
+          />
           {verdict.headline}
         </p>
         <p className="mt-0.5 text-[13px] leading-snug text-muted">{sub.join(" · ")}</p>
@@ -229,8 +253,15 @@ function VerdictBar({
           {label}
         </Button>
       )}
-      {dock && createPortal(
-          <ApplyDock verdict={verdict} label={label} blocked={blocked} onApply={onApply} onSendBack={held ? next.sendBack : undefined} />,
+      {dock &&
+        createPortal(
+          <ApplyDock
+            verdict={verdict}
+            label={label}
+            blocked={blocked}
+            onApply={onApply}
+            onSendBack={held ? next.sendBack : undefined}
+          />,
           dock,
         )}
     </div>
@@ -252,10 +283,7 @@ export function ReviewStrip() {
   const copies = useWorkspace((s) => s.copies);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const setActiveCopy = useWorkspace((s) => s.setActiveCopy);
-  const rows = useMemo(
-    () => editsUnderCheck(messages, activeCopyId),
-    [messages, activeCopyId],
-  );
+  const rows = useMemo(() => editsUnderCheck(messages, activeCopyId), [messages, activeCopyId]);
   // Rows that only work with the rest of the change: their own Apply waits for the whole.
   const together = useMemo(
     () => new Map(rows.map((edit) => [edit.id, needsTheRest(files, edit, rows)])),
@@ -309,7 +337,9 @@ export function ReviewStrip() {
                 onClick={() => setActiveCopy(id)}
                 className={cn(
                   "h-6 shrink-0 rounded-md border px-2 text-xs",
-                  on ? "border-border bg-bg text-fg" : "border-transparent text-subtle hover:text-fg",
+                  on
+                    ? "border-border bg-bg text-fg"
+                    : "border-transparent text-subtle hover:text-fg",
                 )}
                 aria-pressed={on}
               >
@@ -359,7 +389,10 @@ export function ReviewStrip() {
             <li
               key={edit.id}
               data-strip-file
-              className={cn("flex items-center gap-1 px-1.5", active && "bg-bg shadow-[inset_2px_0_0_var(--color-accent)]")}
+              className={cn(
+                "flex items-center gap-1 px-1.5",
+                active && "bg-bg shadow-[inset_2px_0_0_var(--color-accent)]",
+              )}
               aria-current={active ? "true" : undefined}
             >
               <button
@@ -367,24 +400,37 @@ export function ReviewStrip() {
                 className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1.5 text-left"
                 onClick={() => jump(edit.path)}
               >
-                <span className={cn("truncate font-mono text-[12px]", active ? "text-fg" : "text-muted")}>
+                <span
+                  className={cn(
+                    "truncate font-mono text-[12px]",
+                    active ? "text-fg" : "text-muted",
+                  )}
+                >
                   {basename(edit.path)}
                 </span>
                 {/* A move is two rows with one name: say which one goes and which one comes. */}
                 {edit.deleted ? (
                   <span className="shrink-0 text-xs text-subtle">removed</span>
                 ) : (
-                  files[edit.path] === undefined && <span className="shrink-0 text-xs text-subtle">new file</span>
+                  files[edit.path] === undefined && (
+                    <span className="shrink-0 text-xs text-subtle">new file</span>
+                  )
                 )}
-                <span className="hidden truncate text-xs text-subtle sm:inline">{edit.description}</span>
+                <span className="hidden truncate text-xs text-subtle sm:inline">
+                  {edit.description}
+                </span>
                 {blocked && (
                   <span className="flex shrink-0 items-center gap-0.5 text-xs text-accent">
                     <MessageSquare className="size-3" />
                     {edit.notes?.length}
                   </span>
                 )}
-                <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-ok">+{stats.added}</span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-danger">−{stats.removed}</span>
+                <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-ok">
+                  +{stats.added}
+                </span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-danger">
+                  −{stats.removed}
+                </span>
               </button>
               <Button
                 variant="ghost"
@@ -396,7 +442,12 @@ export function ReviewStrip() {
                 <X className="size-3.5" />
               </Button>
               {blocked ? (
-                <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => clearPendingNotes(edit.id)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2"
+                  onClick={() => clearPendingNotes(edit.id)}
+                >
                   Dismiss
                 </Button>
               ) : (

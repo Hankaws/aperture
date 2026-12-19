@@ -19,7 +19,13 @@ export function NewFileDialog() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={() => setOpen(false)}
+      />
       <form
         ref={modal.ref}
         {...modal.dialogProps}
@@ -34,7 +40,9 @@ export function NewFileDialog() {
           setPath("src/");
         }}
       >
-        <h2 id={title} className="text-base font-medium">New file</h2>
+        <h2 id={title} className="text-base font-medium">
+          New file
+        </h2>
         <p className="mt-1 text-sm text-muted">Path is relative to the workspace root.</p>
         <Input
           autoFocus
@@ -77,7 +85,13 @@ function RenameForm({ from }: { from: string }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setFrom(null)} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={() => setFrom(null)}
+      />
       <form
         ref={modal.ref}
         {...modal.dialogProps}
@@ -93,7 +107,9 @@ function RenameForm({ from }: { from: string }) {
           setFrom(null);
         }}
       >
-        <h2 className="text-base font-medium">{folder ? "Rename or move folder" : "Rename or move"}</h2>
+        <h2 className="text-base font-medium">
+          {folder ? "Rename or move folder" : "Rename or move"}
+        </h2>
         <p className="mt-1 text-sm text-muted">
           {folder
             ? "Every file in it moves. TypeScript updates the imports into and out of it."
@@ -145,9 +161,21 @@ export function HelpDialog() {
   if (!open) return null;
 
   const steps = [
-    { n: "1", title: "Open a file", body: "Single-click previews it (italic tab). Double-click keeps it. Pin from the tab. Open a folder, zip, or GitHub from Open." },
-    { n: "2", title: "Ask Composer", body: "Manual mode: Composer plans and waits — edit the steps if you like, click Build it, then Apply. Toggle Crew so Claude and GPT can split a confirmed build. Design Mode strips page scripts; click an element, add a note, send it here." },
-    { n: "3", title: "Apply the diffs", body: "Green and red draw in the file. A failing check puts a dot in the margin: hover it for the message. Apply, reject, or undo the run." },
+    {
+      n: "1",
+      title: "Open a file",
+      body: "Single-click previews it (italic tab). Double-click keeps it. Pin from the tab. Open a folder, zip, or GitHub from Open.",
+    },
+    {
+      n: "2",
+      title: "Ask Composer",
+      body: "Manual mode: Composer plans and waits — edit the steps if you like, click Build it, then Apply. Toggle Crew so Claude and GPT can split a confirmed build. Design Mode strips page scripts; click an element, add a note, send it here.",
+    },
+    {
+      n: "3",
+      title: "Apply the diffs",
+      body: "Green and red draw in the file. A failing check puts a dot in the margin: hover it for the message. Apply, reject, or undo the run.",
+    },
   ];
 
   const rows = [
@@ -156,15 +184,24 @@ export function HelpDialog() {
     [`${mod}⇧F`, "Search and replace in every file"],
     [`F12 · ${mod}click`, "Go to definition (TypeScript) · hover a name for its type"],
     ["F2", "Rename a TypeScript name everywhere it is used"],
-    ["F2 · Delete in Files", "Rename or move the file you are on in the tree, or delete it (Undo brings it back)"],
+    [
+      "F2 · Delete in Files",
+      "Rename or move the file you are on in the tree, or delete it (Undo brings it back)",
+    ],
     ["Shift+F12", "Find every reference to a TypeScript name"],
     [`${mod}.`, "Problems in this file, with TypeScript's quick fixes"],
     [`${mod}⇧M`, "Problems: every type error in the project"],
     [`${mod}⇧Space`, "Parameter hints for the call you are in (they also open on ( and ,)"],
     ["Shift+Alt+O", "Organize imports: drop unused ones and sort the rest"],
-    [`${mod}⇧R`, "Refactor the selection: extract a function or constant, move to a new file, and more"],
+    [
+      `${mod}⇧R`,
+      "Refactor the selection: extract a function or constant, move to a new file, and more",
+    ],
     [`${mod}I`, "Focus Composer"],
-    [`${mod}J`, "Your bot, over the editor: ask about the open file, and it hands changes to Composer"],
+    [
+      `${mod}J`,
+      "Your bot, over the editor: ask about the open file, and it hands changes to Composer",
+    ],
     [`${mod}⇧B`, "Agent board: every run, and compare two"],
     [`${mod}K`, "Inline edit on the selection"],
     [`${mod}Enter`, "Apply the change in this file"],
@@ -179,7 +216,13 @@ export function HelpDialog() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={() => setOpen(false)}
+      />
       <div
         ref={modal.ref}
         {...modal.dialogProps}
@@ -211,13 +254,16 @@ export function HelpDialog() {
           ))}
         </ol>
         <p className="mt-4 text-sm leading-relaxed text-muted">
-          Highlight code, then Explain or Fix. Ask never writes. Composer plans first, then waits for Build it.
+          Highlight code, then Explain or Fix. Ask never writes. Composer plans first, then waits
+          for Build it.
         </p>
         <ul className="mt-5 space-y-2 border-t border-border pt-4">
           {rows.map(([key, label]) => (
             <li key={key} className="flex items-center justify-between gap-4 text-sm">
               <span className="text-muted">{label}</span>
-              <kbd className="rounded-md border border-border bg-bg px-2 py-1 font-mono text-xs text-fg">{key}</kbd>
+              <kbd className="rounded-md border border-border bg-bg px-2 py-1 font-mono text-xs text-fg">
+                {key}
+              </kbd>
             </li>
           ))}
         </ul>

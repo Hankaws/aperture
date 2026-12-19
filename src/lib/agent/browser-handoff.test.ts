@@ -15,11 +15,22 @@ const fresh = { used: 0, unsupported: [] };
 
 test("canHandOff: only what the browser can run, only while runs are left", () => {
   assert.equal(canHandOff(DEMO_FILES, "test", fresh), true);
-  assert.equal(canHandOff(DEMO_FILES, "test", undefined), false, "a tab that did not offer cannot take it");
+  assert.equal(
+    canHandOff(DEMO_FILES, "test", undefined),
+    false,
+    "a tab that did not offer cannot take it",
+  );
   assert.equal(canHandOff(DEMO_FILES, "test", { used: MAX_BROWSER_RUNS, unsupported: [] }), false);
-  assert.equal(canHandOff(DEMO_FILES, "test", { used: 0, unsupported: ["test"] }), false, "the tab already said no");
+  assert.equal(
+    canHandOff(DEMO_FILES, "test", { used: 0, unsupported: ["test"] }),
+    false,
+    "the tab already said no",
+  );
   assert.equal(canHandOff(DEMO_FILES, "no-such-script", fresh), false);
-  const build = { ...DEMO_FILES, "package.json": JSON.stringify({ scripts: { build: "tsc -p ." } }) };
+  const build = {
+    ...DEMO_FILES,
+    "package.json": JSON.stringify({ scripts: { build: "tsc -p ." } }),
+  };
   assert.equal(canHandOff(build, "build", fresh), false, "tsc needs a real Node");
 });
 
@@ -29,7 +40,14 @@ test("the tool's answer schedules the run and forbids claiming a result", () => 
   assert.match(text, /Do not say whether it passes/);
 });
 
-const passed: HandoffOutcome = { kind: "done", passed: true, output: "✔ lists (1ms)\nℹ tests 3 · pass 3 · fail 0", detail: "", pass: 3, fail: 0 };
+const passed: HandoffOutcome = {
+  kind: "done",
+  passed: true,
+  output: "✔ lists (1ms)\nℹ tests 3 · pass 3 · fail 0",
+  detail: "",
+  pass: 3,
+  fail: 0,
+};
 const failed: HandoffOutcome = {
   kind: "done",
   passed: false,
@@ -38,7 +56,10 @@ const failed: HandoffOutcome = {
   pass: 0,
   fail: 1,
 };
-const unsupported: HandoffOutcome = { kind: "unsupported", reason: "src/api.ts imports the package zod, which the browser runner cannot install." };
+const unsupported: HandoffOutcome = {
+  kind: "unsupported",
+  reason: "src/api.ts imports the package zod, which the browser runner cannot install.",
+};
 
 test("the follow-up turn carries the result, the output and what to do next", () => {
   const ok = continuationInstruction("test", passed);
@@ -55,7 +76,10 @@ test("the follow-up turn carries the result, the output and what to do next", ()
 
 test("the visible message says what happened in one line", () => {
   assert.equal(continuationLabel("test", passed), "npm run test passed in the browser (3 passed)");
-  assert.equal(continuationLabel("test", failed), "npm run test failed in the browser (1 failed): Error: first item should be tsk_100");
+  assert.equal(
+    continuationLabel("test", failed),
+    "npm run test failed in the browser (1 failed): Error: first item should be tsk_100",
+  );
   assert.match(continuationLabel("test", unsupported), /could not run in the browser: .*zod/);
   const timedOut: HandoffOutcome = { ...failed, timedOut: true };
   assert.match(continuationLabel("test", timedOut), /timed out in the browser/);

@@ -82,7 +82,9 @@ export function readDensity(): Density {
   } catch {
     // Storage blocked: fall through to the device's default.
   }
-  return defaultDensity(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+  return defaultDensity(
+    typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+  );
 }
 
 export function defaultDensity(touch: boolean): Density {

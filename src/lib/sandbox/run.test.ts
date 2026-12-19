@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkAllowance } from "./quota.ts";
 import { planRun, sandboxEnv, clampTimeout } from "./policy.ts";
-import { formatOutcome, outcomePassed, type RunOutcome, type RunRequest, type SandboxRunner } from "./runner.ts";
+import {
+  formatOutcome,
+  outcomePassed,
+  type RunOutcome,
+  type RunRequest,
+  type SandboxRunner,
+} from "./runner.ts";
 
 test("a plan without runs is told where tests can run, not given a smaller number", () => {
   const gate = checkAllowance("hobby", 0, "2026-09", "2026-09");
@@ -62,7 +68,12 @@ test("a failing run reaches the agent as the failure, not as a pass", async () =
     passed: false,
     steps: [
       { label: "install", exitCode: 0, output: "added 12 packages", durationMs: 900 },
-      { label: "test", exitCode: 1, output: "1 failing\nAssertionError: expected 3 to equal 4", durationMs: 400 },
+      {
+        label: "test",
+        exitCode: 1,
+        output: "1 failing\nAssertionError: expected 3 to equal 4",
+        durationMs: 400,
+      },
     ],
   });
   const files = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
@@ -82,7 +93,10 @@ test("a failing run reaches the agent as the failure, not as a pass", async () =
   assert.match(text, /expected 3 to equal 4/);
   // The install step ran first, and the sandbox was handed no secrets.
   assert.equal(runner.seen?.steps[0]!.label, "install");
-  assert.equal(Object.keys(runner.seen?.env ?? {}).some((k) => /key|token|secret/i.test(k)), false);
+  assert.equal(
+    Object.keys(runner.seen?.env ?? {}).some((k) => /key|token|secret/i.test(k)),
+    false,
+  );
 });
 
 test("a passing run reports every step", async () => {

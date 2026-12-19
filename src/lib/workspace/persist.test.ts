@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { trimHistory, validCheckpoints, validFiles, validMessages, withoutOldImages } from "./persist.ts";
+import {
+  trimHistory,
+  validCheckpoints,
+  validFiles,
+  validMessages,
+  withoutOldImages,
+} from "./persist.ts";
 import { editsAfterRevert } from "./commits.ts";
 import type { ChatMessage, ProposedEdit } from "./types.ts";
 
 test("a saved message with a missing field is dropped instead of crashing the chat", () => {
   const messages = validMessages([
-    { id: "ok", role: "assistant", content: "hello", createdAt: 1, traces: "nope", edits: [{ id: "e", path: "../x", oldText: "", newText: "", description: "", status: "pending" }] },
+    {
+      id: "ok",
+      role: "assistant",
+      content: "hello",
+      createdAt: 1,
+      traces: "nope",
+      edits: [
+        { id: "e", path: "../x", oldText: "", newText: "", description: "", status: "pending" },
+      ],
+    },
     { id: "bad", role: "assistant", content: null, createdAt: 2 },
     { role: "user", content: "hi", createdAt: 3 },
     null,
@@ -31,7 +46,13 @@ test("saved files reject traversal, non-strings and an empty blob", () => {
 
 test("a checkpoint with a broken before-map keeps the paths that are real", () => {
   const checkpoints = validCheckpoints([
-    { id: "ck", label: "Before", createdAt: 1, messageId: "m", before: { "src/a.ts": "old", "src/gone.ts": 1, "../x": "no" } },
+    {
+      id: "ck",
+      label: "Before",
+      createdAt: 1,
+      messageId: "m",
+      before: { "src/a.ts": "old", "src/gone.ts": 1, "../x": "no" },
+    },
     { id: "nope" },
   ]);
   assert.equal(checkpoints.length, 1);
@@ -47,10 +68,19 @@ const edit = (id: string, status: ProposedEdit["status"], path = "src/big.ts"): 
   description: id,
   status,
 });
-const msg = (id: string, edits: ProposedEdit[]): ChatMessage => ({ id, role: "assistant", content: "", createdAt: 1, edits });
+const msg = (id: string, edits: ProposedEdit[]): ChatMessage => ({
+  id,
+  role: "assistant",
+  content: "",
+  createdAt: 1,
+  edits,
+});
 
 test("the saved copy keeps finished edits' counts, not their two copies of the file", () => {
-  const messages = [msg("m1", [edit("old", "applied"), edit("no", "rejected")]), msg("m2", [edit("staged", "pending")])];
+  const messages = [
+    msg("m1", [edit("old", "applied"), edit("no", "rejected")]),
+    msg("m2", [edit("staged", "pending")]),
+  ];
   const out = trimHistory(messages, []);
   const [old, no] = out[0]!.edits!;
   assert.equal(old!.oldText, "");
@@ -64,8 +94,13 @@ test("the saved copy keeps finished edits' counts, not their two copies of the f
 });
 
 test("the latest commit's edits stay whole, so reverting it after a reload stages them again", () => {
-  const messages = [msg("m1", [edit("a", "applied"), edit("c", "rejected", "src/c.ts")]), msg("m2", [edit("x", "applied", "src/x.ts")])];
-  const commits = [{ paths: ["src/big.ts", "src/c.ts"], messageId: "m1", editIds: ["a"], rejectedIds: ["c"] }];
+  const messages = [
+    msg("m1", [edit("a", "applied"), edit("c", "rejected", "src/c.ts")]),
+    msg("m2", [edit("x", "applied", "src/x.ts")]),
+  ];
+  const commits = [
+    { paths: ["src/big.ts", "src/c.ts"], messageId: "m1", editIds: ["a"], rejectedIds: ["c"] },
+  ];
   const out = trimHistory(messages, commits);
   assert.equal(out[0]!.edits![0]!.trimmed, undefined);
   assert.equal(out[0]!.edits![1]!.trimmed, undefined);
@@ -73,7 +108,13 @@ test("the latest commit's edits stay whole, so reverting it after a reload stage
   // Reload, then revert: the edits come back with their texts.
   const loaded = validMessages(JSON.parse(JSON.stringify(out)));
   const back = editsAfterRevert(loaded[0]!.edits, commits[0]!, "m1")!;
-  assert.deepEqual(back.map((e) => [e.id, e.status, e.newText.length > 0]), [["a", "pending", true], ["c", "pending", true]]);
+  assert.deepEqual(
+    back.map((e) => [e.id, e.status, e.newText.length > 0]),
+    [
+      ["a", "pending", true],
+      ["c", "pending", true],
+    ],
+  );
   // A legacy commit (no ids) keeps its message's applied edits on its paths.
   const legacy = trimHistory(messages, [{ paths: ["src/x.ts"], messageId: "m2" }]);
   assert.equal(legacy[1]!.edits![0]!.trimmed, undefined);
@@ -84,10 +125,16 @@ test("a trimmed edit loads with its counts and is never staged again", () => {
   const loaded = validMessages(JSON.parse(JSON.stringify(out)));
   assert.equal(loaded[0]!.edits![0]!.trimmed, true);
   assert.deepEqual(loaded[0]!.edits![0]!.stats, { added: 2, removed: 0 });
-  const back = editsAfterRevert(loaded[0]!.edits, { paths: ["src/big.ts"], messageId: "m1", editIds: ["a"] }, "m1")!;
+  const back = editsAfterRevert(
+    loaded[0]!.edits,
+    { paths: ["src/big.ts"], messageId: "m1", editIds: ["a"] },
+    "m1",
+  )!;
   assert.equal(back[0]!.status, "applied", "no texts to stage: it stays as it was");
   // A pending edit saved without its texts could only empty the file: it is dropped on load.
-  const bad = validMessages([msg("m9", [{ ...edit("p", "pending"), oldText: "", newText: "", trimmed: true }])]);
+  const bad = validMessages([
+    msg("m9", [{ ...edit("p", "pending"), oldText: "", newText: "", trimmed: true }]),
+  ]);
   assert.deepEqual(bad[0]?.edits ?? [], []);
 });
 
@@ -107,7 +154,12 @@ test("only the newest images are saved whole; older ones keep their names", () =
     createdAt: 1,
     retry: { instruction: "Look", mode: "composer", images: [shot("retry.png")] },
   };
-  const saved = withoutOldImages([user("u1", [shot("old.png")]), failed, user("u3", [shot("new.png")]), user("u4")]);
+  const saved = withoutOldImages([
+    user("u1", [shot("old.png")]),
+    failed,
+    user("u3", [shot("new.png")]),
+    user("u4"),
+  ]);
   assert.deepEqual(saved[0]!.images, [{ name: "old.png", mediaType: "image/jpeg", data: "" }]);
   assert.deepEqual(saved[2]!.images, [shot("new.png")]);
   // The one Retry with images keeps them; its message is otherwise untouched.
@@ -116,5 +168,9 @@ test("only the newest images are saved whole; older ones keep their names", () =
   // Saving again changes nothing more.
   assert.deepEqual(withoutOldImages(saved), saved);
   // trimHistory does it on the way to storage.
-  assert.equal(trimHistory([user("u1", [shot("a.png")]), user("u2", [shot("b.png")])], [])[0]!.images![0]!.data, "");
+  assert.equal(
+    trimHistory([user("u1", [shot("a.png")]), user("u2", [shot("b.png")])], [])[0]!.images![0]!
+      .data,
+    "",
+  );
 });

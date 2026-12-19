@@ -4,21 +4,46 @@ import { getBearerToken } from "@/lib/auth/client";
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
 import type { ModelSource } from "@/lib/billing/plans";
-import type { AgentMode, ChatMessage, PlanEntry, ProposedEdit, RetrySend, ToolTrace } from "@/lib/workspace/types";
+import type {
+  AgentMode,
+  ChatMessage,
+  PlanEntry,
+  ProposedEdit,
+  RetrySend,
+  ToolTrace,
+} from "@/lib/workspace/types";
 import type { AgentResult } from "./types";
 import type { AgentStreamEvent } from "./events";
 import type { AgentPhase } from "./phase";
 import { formatDesignCaptures } from "@/lib/workspace/design-mode";
 import { parseMentions } from "@/lib/workspace/mentions";
-import { attachNotesToPending, listPendingEdits, markReviewed, withoutUnchanged } from "@/lib/workspace/edits";
-import { LESSONS_PATH, formatObservations, formatUserMove, lessonEditForFailure, readStanding, refusalLine, rememberRefusal } from "@/lib/workspace/lessons";
+import {
+  attachNotesToPending,
+  listPendingEdits,
+  markReviewed,
+  withoutUnchanged,
+} from "@/lib/workspace/edits";
+import {
+  LESSONS_PATH,
+  formatObservations,
+  formatUserMove,
+  lessonEditForFailure,
+  readStanding,
+  refusalLine,
+  rememberRefusal,
+} from "@/lib/workspace/lessons";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, priorMessages } from "./compact";
 import { isUiTask, nearestUiFiles } from "./ui-graph";
 import type { WorkerRole, WorkerSpec } from "./crew";
-import { continuationInstruction, continuationLabel, type BrowserRuns, type HandoffOutcome } from "./browser-handoff";
+import {
+  continuationInstruction,
+  continuationLabel,
+  type BrowserRuns,
+  type HandoffOutcome,
+} from "./browser-handoff";
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { restoreRedacted } from "./unredact";
 import { skillsForEdits, skillsOfPlan } from "./skill-checks";
@@ -45,7 +70,10 @@ function spotFrom(
 function runtimeFrom(errors: string[]): string | undefined {
   if (errors.length === 0) return undefined;
   const lines = errors.slice(0, 10).map((error) => `- ${error}`);
-  return `The live preview (the applied files) reports these script errors:\n${lines.join("\n")}`.slice(0, 4000);
+  return `The live preview (the applied files) reports these script errors:\n${lines.join("\n")}`.slice(
+    0,
+    4000,
+  );
 }
 
 /** A failed turn keeps whatever already arrived, then says why it stopped, and offers Retry when it can. */
@@ -68,7 +96,10 @@ export function retrySend(messageId: string) {
   const { instruction, mode, source, images, ...opts } = retry;
   // An image not kept on this device (`withoutOldImages`) cannot go again.
   const kept = images?.filter((image) => image.data);
-  return submitAgent(instruction, mode, source, { ...opts, ...(kept?.length ? { images: kept } : {}) });
+  return submitAgent(instruction, mode, source, {
+    ...opts,
+    ...(kept?.length ? { images: kept } : {}),
+  });
 }
 
 let currentAbort: AbortController | null = null;
@@ -79,7 +110,11 @@ export function abortAgent() {
   useWorkspace.getState().setAgentRunning(false);
 }
 
-async function readSse(res: Response, onEvent: (event: AgentStreamEvent) => void, signal: AbortSignal) {
+async function readSse(
+  res: Response,
+  onEvent: (event: AgentStreamEvent) => void,
+  signal: AbortSignal,
+) {
   const reader = res.body?.getReader();
   if (!reader) throw new Error("No stream from Composer");
   const decoder = new TextDecoder();
@@ -106,7 +141,10 @@ async function readSse(res: Response, onEvent: (event: AgentStreamEvent) => void
         try {
           onEvent({
             type: "error",
-            error: error instanceof Error ? error.message : "Composer hit a problem applying that update.",
+            error:
+              error instanceof Error
+                ? error.message
+                : "Composer hit a problem applying that update.",
           });
         } catch {
           // The reply already on screen stays. One bad event must not end the turn.
@@ -121,7 +159,10 @@ async function readSse(res: Response, onEvent: (event: AgentStreamEvent) => void
  * saved copy when this tab knows it (`compact`), else every file. The server
  * answers RESEND_FILES when it cannot use the saved copy; then send it whole.
  */
-export function wirePayload<T extends { files: Array<{ path: string; content: string }> }>(input: T, compact: boolean): T {
+export function wirePayload<T extends { files: Array<{ path: string; content: string }> }>(
+  input: T,
+  compact: boolean,
+): T {
   return { ...input, ...compactFiles(input.files, compact ? savedBaseline() : null) };
 }
 
@@ -140,7 +181,10 @@ export async function openAgentStream(
   input: ReturnType<typeof agentPayload>,
   source: ModelSource | null | undefined,
   signal: AbortSignal,
-): Promise<{ ok: true; run: (onEvent: (event: AgentStreamEvent) => void) => Promise<void> } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; run: (onEvent: (event: AgentStreamEvent) => void) => Promise<void> }
+  | { ok: false; error: string }
+> {
   if (source === "local") {
     return {
       ok: true,
@@ -164,10 +208,14 @@ export async function openAgentStream(
     });
   let res = await send(true);
   if (res.status === 409) {
-    const body = (await res.clone().json().catch(() => null)) as { resend?: boolean } | null;
+    const body = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { resend?: boolean } | null;
     if (body?.resend) res = await send(false);
   }
-  if (res.status === 401) return { ok: false, error: "Sign in to run Composer. Plans and API keys live on the account." };
+  if (res.status === 401)
+    return { ok: false, error: "Sign in to run Composer. Plans and API keys live on the account." };
   const contentType = res.headers.get("content-type") ?? "";
   if (!res.ok || !contentType.includes("text/event-stream")) {
     let message = `Composer failed (${res.status})`;
@@ -246,16 +294,14 @@ export function agentPayload(
     mentioned,
     extra: [
       ...listPendingEdits(latest.messages).map((e) => e.path),
-      ...(isUiTask(instruction) ? nearestUiFiles(latest.files, instruction, latest.activePath, 3) : []),
+      ...(isUiTask(instruction)
+        ? nearestUiFiles(latest.files, instruction, latest.activePath, 3)
+        : []),
     ],
   });
   const pendingEdits =
     extra?.pendingEdits ??
-    pendingForRun(
-      listPendingEdits(latest.messages),
-      extra?.copyId,
-      latest.activeCopyId,
-    );
+    pendingForRun(listPendingEdits(latest.messages), extra?.copyId, latest.activeCopyId);
   const skillsInRun =
     extra?.skillsInRun ??
     [
@@ -296,13 +342,14 @@ export function agentPayload(
     ...(useIdeUi.getState().approvedScripts.length
       ? { approvedScripts: useIdeUi.getState().approvedScripts }
       : {}),
-    userMove: formatUserMove({
-      path: latest.selection?.path ?? latest.activePath,
-      line: latest.selection?.fromLine ?? null,
-      lineText: latest.selection?.text,
-      typed: handEdited.map((edit) => edit.path),
-      dismissed: refusals.slice(-2),
-    }) || undefined,
+    userMove:
+      formatUserMove({
+        path: latest.selection?.path ?? latest.activePath,
+        line: latest.selection?.fromLine ?? null,
+        lineText: latest.selection?.text,
+        typed: handEdited.map((edit) => edit.path),
+        dismissed: refusals.slice(-2),
+      }) || undefined,
   };
 }
 
@@ -342,7 +389,13 @@ export async function submitAgent(
   // Only a send the person made is offered again; a chained follow-up carries state
   // (pending edits, a crew, a test run) that a second send would not have.
   const chained = Boolean(
-    opts?.workers || opts?.role || opts?.pendingEdits || opts?.messageExtra || opts?.browserRuns || opts?.copyId || opts?.automatic,
+    opts?.workers ||
+    opts?.role ||
+    opts?.pendingEdits ||
+    opts?.messageExtra ||
+    opts?.browserRuns ||
+    opts?.copyId ||
+    opts?.automatic,
   );
   const retry: RetrySend | undefined = chained
     ? undefined
@@ -358,11 +411,22 @@ export async function submitAgent(
       };
 
   const followUp = Boolean(
-    opts?.automatic || opts?.phase === "skip" || opts?.pendingEdits || opts?.role === "review" || opts?.copyId,
+    opts?.automatic ||
+    opts?.phase === "skip" ||
+    opts?.pendingEdits ||
+    opts?.role === "review" ||
+    opts?.copyId,
   );
   const pendingNow = listPendingEdits(state.messages);
   let copyId = opts?.copyId;
-  if (!copyId && state.agentRunning === false && mode === "composer" && !opts?.agentId && !followUp && pendingNow.length > 0) {
+  if (
+    !copyId &&
+    state.agentRunning === false &&
+    mode === "composer" &&
+    !opts?.agentId &&
+    !followUp &&
+    pendingNow.length > 0
+  ) {
     copyId = state.forkCopy(trimmed);
   }
   const stamp = Date.now();
@@ -428,7 +492,9 @@ export async function submitAgent(
 
   // Composer's own agent can hand a run to this tab; external agents run their own way.
   const browserRuns: BrowserRuns | undefined =
-    mode === "composer" && !opts?.agentId ? (opts?.browserRuns ?? { used: 0, unsupported: [] }) : undefined;
+    mode === "composer" && !opts?.agentId
+      ? (opts?.browserRuns ?? { used: 0, unsupported: [] })
+      : undefined;
   const input = agentPayload(apiInstruction, mode, source, opts?.agentId, {
     phase,
     approvedPlan: opts?.approvedPlan,
@@ -443,7 +509,8 @@ export async function submitAgent(
   // The server hides secret-looking lines from the agent, so its edits come back on that
   // copy: carry them onto the real text that was sent, or accepting one writes [redacted].
   const sentFiles = Object.fromEntries(input.files.map((file) => [file.path, file.content]));
-  const unredact = (next: ProposedEdit[]) => restoreRedacted(next, sentFiles, input.pendingEdits ?? []);
+  const unredact = (next: ProposedEdit[]) =>
+    restoreRedacted(next, sentFiles, input.pendingEdits ?? []);
 
   if (mode === "inline") {
     try {
@@ -495,7 +562,8 @@ export async function submitAgent(
     let traces: ToolTrace[] = [];
     let edits: ProposedEdit[] = [];
     let plan: PlanEntry[] = [];
-    const tagCopy = (next: ProposedEdit[]) => (copyId ? next.map((edit) => (edit.copyId ? edit : { ...edit, copyId })) : next);
+    const tagCopy = (next: ProposedEdit[]) =>
+      copyId ? next.map((edit) => (edit.copyId ? edit : { ...edit, copyId })) : next;
 
     const onEvent = (event: AgentStreamEvent) => {
       const ws = useWorkspace.getState();
@@ -515,7 +583,13 @@ export async function submitAgent(
       }
       if (event.type === "trace") {
         traces = [...traces, event.trace];
-        ws.patchMessage(asstId, { content: text, traces, edits, plan, status: `${event.trace.name}…` });
+        ws.patchMessage(asstId, {
+          content: text,
+          traces,
+          edits,
+          plan,
+          status: `${event.trace.name}…`,
+        });
         return;
       }
       if (event.type === "edits") {
@@ -531,7 +605,9 @@ export async function submitAgent(
         traces = event.traces;
         edits = tagCopy(unredact(event.edits));
         plan = event.plan ?? plan;
-        const reviewOnly = Boolean(opts?.workers?.length && opts.workers.every((w) => w.role === "review"));
+        const reviewOnly = Boolean(
+          opts?.workers?.length && opts.workers.every((w) => w.role === "review"),
+        );
         const reviewing = opts?.role === "review" || reviewOnly;
         if (reviewing) {
           if (edits.length) {
@@ -547,12 +623,35 @@ export async function submitAgent(
         }
         // A follow-up turn (a browser run's result, a test fix) is sent the staged edits and
         // returns them; one it left as they were is already on an earlier reply.
-        edits = withoutUnchanged(edits, ws.messages.filter((m) => m.id !== asstId));
+        edits = withoutUnchanged(
+          edits,
+          ws.messages.filter((m) => m.id !== asstId),
+        );
         // A browser run's report turn is sent the plan it reports on; showing it again says nothing new.
-        if (opts?.browserRuns?.used && JSON.stringify(plan) === JSON.stringify(opts.approvedPlan ?? [])) plan = [];
-        if (mode === "composer" && !opts?.automatic && !reviewOnly && event.verify?.status === "failed" && !edits.some((edit) => edit.path === LESSONS_PATH)) {
-          const grown = lessonEditForFailure(ws.files[LESSONS_PATH] ?? "", event.verify.detail, `lesson_${asstId}`);
-          if (grown) edits = [...edits, ...(copyId ? [{ ...grown, status: "pending" as const, copyId }] : [{ ...grown, status: "pending" as const }])];
+        if (
+          opts?.browserRuns?.used &&
+          JSON.stringify(plan) === JSON.stringify(opts.approvedPlan ?? [])
+        )
+          plan = [];
+        if (
+          mode === "composer" &&
+          !opts?.automatic &&
+          !reviewOnly &&
+          event.verify?.status === "failed" &&
+          !edits.some((edit) => edit.path === LESSONS_PATH)
+        ) {
+          const grown = lessonEditForFailure(
+            ws.files[LESSONS_PATH] ?? "",
+            event.verify.detail,
+            `lesson_${asstId}`,
+          );
+          if (grown)
+            edits = [
+              ...edits,
+              ...(copyId
+                ? [{ ...grown, status: "pending" as const, copyId }]
+                : [{ ...grown, status: "pending" as const }]),
+            ];
         }
         ws.patchMessage(asstId, {
           content: text,
@@ -579,7 +678,11 @@ export async function submitAgent(
         const current = ws.messages.find((m) => m.id === asstId)?.content ?? text;
         const why = event.error || "Agent failed";
         // A crew, then the request itself, may report the same failure: say it once.
-        const content = !current.trim() ? why : current.trim().endsWith(why) ? current : `${current}\n\n${why}`;
+        const content = !current.trim()
+          ? why
+          : current.trim().endsWith(why)
+            ? current
+            : `${current}\n\n${why}`;
         ws.patchMessage(asstId, { content, traces, edits, plan, status: undefined });
       }
     };
@@ -589,7 +692,12 @@ export async function submitAgent(
     if (!ended && !abort.signal.aborted) {
       // The server stopped mid-turn (a time limit, a crash): say so, not a silent half answer.
       keepReply(asstId, cutOffLine(Boolean(retry)), retry);
-    } else if (latest && !latest.content && traces.length === 0 && (latest.plan?.length ?? 0) === 0) {
+    } else if (
+      latest &&
+      !latest.content &&
+      traces.length === 0 &&
+      (latest.plan?.length ?? 0) === 0
+    ) {
       useWorkspace.getState().patchMessage(asstId, { content: "Stopped.", status: undefined });
     }
   } catch (error) {
@@ -657,7 +765,10 @@ async function continueWithBrowserRun(args: {
     outcome = await runTestsInBrowser(files, { script: args.script, signal: abort.signal });
     // A failure the edits did not cause is not theirs to fix: check the files without them.
     if (outcome.kind === "done" && !outcome.passed && !outcome.timedOut) {
-      const before = await runTestsInBrowser(latest.files, { script: args.script, signal: abort.signal });
+      const before = await runTestsInBrowser(latest.files, {
+        script: args.script,
+        signal: abort.signal,
+      });
       if (before.kind === "done") {
         const { preexisting, fixed } = compareRuns(outcome, before);
         outcome = { ...outcome, preexisting, fixed };
@@ -670,7 +781,9 @@ async function continueWithBrowserRun(args: {
     ws.patchMessage(args.messageId, {
       status: undefined,
       // Stopped by the person: nothing to add. Otherwise say the check did not happen.
-      ...(abort.signal.aborted ? {} : { content: `${content}\n\nCould not run npm run ${args.script} in the browser: ${why}` }),
+      ...(abort.signal.aborted
+        ? {}
+        : { content: `${content}\n\nCould not run npm run ${args.script} in the browser: ${why}` }),
     });
     return;
   } finally {
@@ -684,7 +797,10 @@ async function continueWithBrowserRun(args: {
     apiInstruction: continuationInstruction(args.script, outcome),
     browserRuns: {
       used,
-      unsupported: outcome.kind === "unsupported" ? [...args.runs.unsupported, args.script] : args.runs.unsupported,
+      unsupported:
+        outcome.kind === "unsupported"
+          ? [...args.runs.unsupported, args.script]
+          : args.runs.unsupported,
     },
     // The chain of runs is this change's automatic check; no separate auto-fix on top of it.
     messageExtra: { autoFixed: true, browserRunsUsed: used },

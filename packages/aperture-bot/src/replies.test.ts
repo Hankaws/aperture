@@ -256,7 +256,11 @@ test("the hidden summary says which skills a run followed and how their checks w
 test("the decision stays in the hidden summary after the visible line is edited away", () => {
   const decision = { action: "push", initiator: "tick", sha: "abcdef1234567890", ok: false };
   const rule = "A tick does not push.";
-  const body = refusedReply({ asked: 1, run: "https://github.com/acme/shop/actions/runs/1" }, rule, decision);
+  const body = refusedReply(
+    { asked: 1, run: "https://github.com/acme/shop/actions/runs/1" },
+    rule,
+    decision,
+  );
   assert.deepEqual(readSummary(body)?.decision, decision);
   const line = decisionLine(decision.action, decision.initiator, rule, decision.sha);
   const kept = withDecision(body.replace(line, "Edited away."), line, decision);

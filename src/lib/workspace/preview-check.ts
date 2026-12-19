@@ -97,7 +97,10 @@ export function issuesForText(path: string, text: string, parse?: ParseCheck): s
   return [];
 }
 
-export function mergeEdits(files: Record<string, string>, edits: ProposedEdit[]): Record<string, string> {
+export function mergeEdits(
+  files: Record<string, string>,
+  edits: ProposedEdit[],
+): Record<string, string> {
   const next = { ...files };
   for (const edit of edits) {
     if (edit.deleted) delete next[edit.path];
@@ -133,7 +136,9 @@ export function previewIssues(
 ): Array<{ path: string; issues: string[] }> {
   const snapshot = mergeEdits(files, edits);
   const out: Array<{ path: string; issues: string[] }> = [];
-  const paths = new Set(edits.filter((e) => !e.deleted && isCheckablePath(e.path)).map((e) => e.path));
+  const paths = new Set(
+    edits.filter((e) => !e.deleted && isCheckablePath(e.path)).map((e) => e.path),
+  );
   for (const path of paths) {
     const issues = issuesForText(path, snapshot[path] ?? "", parse);
     // Only worth resolving imports once the file itself parses: a broken parse
@@ -150,12 +155,19 @@ export function previewIssues(
  * A move's halves, a rename across files, a removal with its importers fixed
  * are one change; breakage the rest does not fix is left to the checks.
  */
-export function needsTheRest(files: Record<string, string>, edit: ProposedEdit, pending: ProposedEdit[]): string | null {
+export function needsTheRest(
+  files: Record<string, string>,
+  edit: ProposedEdit,
+  pending: ProposedEdit[],
+): string | null {
   const others = pending.filter((e) => e.id !== edit.id && e.status === "pending");
   if (!others.length) return null;
   const name = edit.path.slice(edit.path.lastIndexOf("/") + 1);
   // Its own imports need a file the rest of the change writes.
-  if (previewNotesForEdit(edit, files).length && !previewNotesForEdit(edit, mergeEdits(files, others)).length) {
+  if (
+    previewNotesForEdit(edit, files).length &&
+    !previewNotesForEdit(edit, mergeEdits(files, others)).length
+  ) {
     return `${name} needs the rest of this change: apply it all together.`;
   }
   // It breaks a file that imports it, and the rest of the change fixes that file.

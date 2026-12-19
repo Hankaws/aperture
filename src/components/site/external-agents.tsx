@@ -30,8 +30,8 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
       <div className="rounded-2xl border border-border bg-surface p-5">
         <h2 className="text-xl font-medium tracking-tight">External agents</h2>
         <p className="mt-2 max-w-xl text-sm text-pretty text-muted">
-          Running {acpAgentNames("and")} as ACP sessions in Composer is not on this plan. Composer, Chat, and
-          Inline still run on your key.
+          Running {acpAgentNames("and")} as ACP sessions in Composer is not on this plan. Composer,
+          Chat, and Inline still run on your key.
         </p>
         {showPricing && (
           <Link to="/pricing" className={cn(buttonVariants(), "mt-4")}>
@@ -63,8 +63,9 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
       <div>
         <h2 className="text-xl font-medium tracking-tight">External agents</h2>
         <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
-          Pick {acpAgentNames("or")} in the Composer model menu. They speak ACP in this panel — checklist, tool
-          calls, staged diffs. A remote JSON-RPC bridge is optional if you already pay for a CLI.
+          Pick {acpAgentNames("or")} in the Composer model menu. They speak ACP in this panel —
+          checklist, tool calls, staged diffs. A remote JSON-RPC bridge is optional if you already
+          pay for a CLI.
         </p>
       </div>
 
@@ -72,7 +73,9 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
         {BUILTIN_ACP.map((agent) => (
           <li key={agent.id} className="rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm font-medium">{agent.name}</p>
-            <p className="mt-1 text-xs text-subtle">Built-in ACP · same diff UI · uses the model you pick</p>
+            <p className="mt-1 text-xs text-subtle">
+              Built-in ACP · same diff UI · uses the model you pick
+            </p>
           </li>
         ))}
       </ul>
@@ -80,8 +83,8 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
       <div className="rounded-2xl border border-border bg-surface p-5">
         <p className="text-sm font-medium">Remote ACP bridge</p>
         <p className="mt-1 text-xs text-subtle">
-          JSON-RPC: initialize → session/new → session/prompt. session/update plan and diff blocks land here. Falls
-          back to POST aperture.acp.v1 {"{ text, edits }"}.
+          JSON-RPC: initialize → session/new → session/prompt. session/update plan and diff blocks
+          land here. Falls back to POST aperture.acp.v1 {"{ text, edits }"}.
         </p>
         <form
           className="mt-4 grid gap-3"
@@ -119,7 +122,11 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
             placeholder="Bearer token (optional)"
             className="font-mono"
           />
-          <Button type="submit" disabled={busy || name.trim().length < 2 || endpoint.trim().length < 8} className="sm:w-40">
+          <Button
+            type="submit"
+            disabled={busy || name.trim().length < 2 || endpoint.trim().length < 8}
+            className="sm:w-40"
+          >
             {busy ? "Saving…" : "Add bridge"}
           </Button>
         </form>
@@ -127,10 +134,15 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
 
       <ul className="space-y-3">
         {agents.length === 0 ? (
-          <li className="text-sm text-muted">No remote bridges. Built-in ACP is already in the Composer picker.</li>
+          <li className="text-sm text-muted">
+            No remote bridges. Built-in ACP is already in the Composer picker.
+          </li>
         ) : (
           agents.map((agent) => (
-            <li key={agent.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
+            <li
+              key={agent.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4"
+            >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{agent.name}</p>
                 <p className="truncate text-xs text-subtle">

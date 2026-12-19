@@ -15,7 +15,10 @@ import { ACTION_USES, RUN_EXAMPLE } from "./run-example.ts";
  * the failing test's name, not the reporter's decoration around it.
  */
 function sameFailureLine(detail: string): string {
-  return detail.replace(/(: )(?:not ok \d+ - |[✖✗×] )(.*?)(?: \(\d+(?:\.\d+)?ms\))?$/u, "$1<failing test> $2");
+  return detail.replace(
+    /(: )(?:not ok \d+ - |[✖✗×] )(.*?)(?: \(\d+(?:\.\d+)?ms\))?$/u,
+    "$1<failing test> $2",
+  );
 }
 
 test("the run on /agent-check is what the tool prints today, tests and all", () => {
@@ -51,7 +54,11 @@ test("the run on /agent-check is what the tool prints today, tests and all", () 
     "the tool prints something else now: update RUN_EXAMPLE in packages/agent-check/src/run-example.ts";
   assert.equal(result.text.split("\n")[0], RUN_EXAMPLE.headline, update);
   assert.deepEqual(
-    result.rows.map((row) => ({ status: row.status, label: row.label, detail: sameFailureLine(row.detail) })),
+    result.rows.map((row) => ({
+      status: row.status,
+      label: row.label,
+      detail: sameFailureLine(row.detail),
+    })),
     RUN_EXAMPLE.rows.map((row) => ({ ...row, detail: sameFailureLine(row.detail) })),
     update,
   );

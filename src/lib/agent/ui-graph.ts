@@ -34,7 +34,9 @@ export function collectClassNames(files: Record<string, string>): string[] {
   return [...out].slice(0, 40);
 }
 
-export function collectComponents(files: Record<string, string>): Array<{ path: string; name: string }> {
+export function collectComponents(
+  files: Record<string, string>,
+): Array<{ path: string; name: string }> {
   const out: Array<{ path: string; name: string }> = [];
   for (const [path, content] of Object.entries(files)) {
     if (/\.html?$/i.test(path)) {

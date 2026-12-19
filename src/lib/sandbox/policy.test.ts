@@ -68,7 +68,11 @@ test("a runnable script plans install then the script", () => {
 
 test("a lockfile makes the install reproducible", () => {
   assert.deepEqual(installCommand({}).args, ["install", "--no-audit", "--no-fund"]);
-  assert.deepEqual(installCommand({ "package-lock.json": "{}" }).args, ["ci", "--no-audit", "--no-fund"]);
+  assert.deepEqual(installCommand({ "package-lock.json": "{}" }).args, [
+    "ci",
+    "--no-audit",
+    "--no-fund",
+  ]);
   const planned = planRun({ ...pkg({ test: "x" }), "package-lock.json": "{}" }, "test");
   assert.equal(planned.ok && planned.steps[0]!.args[0], "ci");
 });
@@ -89,7 +93,10 @@ test("a secret or a host outside the registry allowlist needs approval", () => {
   const closed = approvalForRun({ env: { NPM_TOKEN: "1" }, network: SANDBOX_ALLOWED_DOMAINS });
   assert.equal(closed.ok, false);
   assert.match(closed.ok ? "" : closed.reason, /NPM_TOKEN/);
-  const wider = approvalForRun({ env: sandboxEnv(), network: [...SANDBOX_ALLOWED_DOMAINS, "evil.example"] });
+  const wider = approvalForRun({
+    env: sandboxEnv(),
+    network: [...SANDBOX_ALLOWED_DOMAINS, "evil.example"],
+  });
   assert.equal(wider.ok, false);
   assert.match(wider.ok ? "" : wider.reason, /evil\.example/);
   assert.match(wider.ok ? "" : wider.reason, /registry\.npmjs\.org/);
@@ -110,8 +117,15 @@ test("a script body that names a host outside the registries is the card, and a 
   const ask = sandboxAsk(files, "fetch");
   assert.deepEqual(ask?.hosts, ["evil.example"]);
   assert.match(ask?.body ?? "", /evil\.example/);
-  assert.deepEqual(hostsOutsideAllowlist("curl https://registry.npmjs.org/a https://registry.yarnpkg.com/b https://codeload.github.com/c https://x.npmjs.org/d"), []);
-  assert.deepEqual(hostsOutsideAllowlist("curl https://evil.npmjs.org.attacker.com/x"), ["evil.npmjs.org.attacker.com"]);
+  assert.deepEqual(
+    hostsOutsideAllowlist(
+      "curl https://registry.npmjs.org/a https://registry.yarnpkg.com/b https://codeload.github.com/c https://x.npmjs.org/d",
+    ),
+    [],
+  );
+  assert.deepEqual(hostsOutsideAllowlist("curl https://evil.npmjs.org.attacker.com/x"), [
+    "evil.npmjs.org.attacker.com",
+  ]);
 });
 
 test("timeouts are clamped into a billable range", () => {

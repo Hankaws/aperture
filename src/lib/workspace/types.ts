@@ -3,14 +3,7 @@ import type { AgentImage } from "../agent/images.ts";
 import type { SkillCheckResult } from "../agent/skill-checks.ts";
 import type { ModelSource } from "../billing/plans.ts";
 export type LanguageId =
-  | "typescript"
-  | "javascript"
-  | "json"
-  | "markdown"
-  | "python"
-  | "html"
-  | "css"
-  | "text";
+  "typescript" | "javascript" | "json" | "markdown" | "python" | "html" | "css" | "text";
 
 export type ChunkKind = "function" | "class" | "method" | "block" | "module" | "heading";
 

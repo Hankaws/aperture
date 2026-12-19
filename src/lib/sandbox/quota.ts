@@ -31,7 +31,11 @@ export function checkAllowance(
 ): RunGate {
   const cap = sandboxAllowance(planById(plan), seats);
   if (cap <= 0) {
-    return { ok: false, reason: "The server sandbox is not on this plan. Tests run free in your browser, or in your own CI with Agent Check." };
+    return {
+      ok: false,
+      reason:
+        "The server sandbox is not on this plan. Tests run free in your browser, or in your own CI with Agent Check.",
+    };
   }
   const counted = period === thisPeriod ? used : 0;
   if (counted >= cap) {
@@ -53,7 +57,12 @@ export type SandboxAccountRow = {
 };
 
 function asInt(value: unknown, fallback: number): number {
-  const n = typeof value === "number" ? value : typeof value === "bigint" ? Number(value) : Number.parseInt(String(value ?? ""), 10);
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "bigint"
+        ? Number(value)
+        : Number.parseInt(String(value ?? ""), 10);
   return Number.isFinite(n) ? n : fallback;
 }
 
@@ -62,14 +71,19 @@ function asInt(value: unknown, fallback: number): number {
  * the account belongs to one, otherwise the account's own counter and a
  * single seat.
  */
-export function quotaFromRow(plan: PlanId, row: SandboxAccountRow | null | undefined, thisPeriod = runPeriod()): SandboxQuota {
+export function quotaFromRow(
+  plan: PlanId,
+  row: SandboxAccountRow | null | undefined,
+  thisPeriod = runPeriod(),
+): SandboxQuota {
   const orgId = row?.billing_org_id ?? null;
   const pooled = plan === "team" && Boolean(orgId);
   const seats = pooled ? Math.max(1, asInt(row?.billing_org_seats, 1)) : 1;
   const cap = sandboxAllowance(planById(plan), seats);
   if (pooled) {
     const period = row?.billing_org_sandbox_run_period ?? "";
-    const used = period === thisPeriod ? Math.max(0, asInt(row?.billing_org_sandbox_runs_used, 0)) : 0;
+    const used =
+      period === thisPeriod ? Math.max(0, asInt(row?.billing_org_sandbox_runs_used, 0)) : 0;
     return { cap, used, period: period === thisPeriod ? period : "", orgId, seats };
   }
   const period = row?.sandbox_run_period ?? "";
@@ -78,7 +92,12 @@ export function quotaFromRow(plan: PlanId, row: SandboxAccountRow | null | undef
 }
 
 /** Load the payer's sandbox quota, joining the billing org when one is set. */
-export async function loadSandboxQuota(query: Query, payer: string, plan: PlanId, thisPeriod = runPeriod()): Promise<SandboxQuota> {
+export async function loadSandboxQuota(
+  query: Query,
+  payer: string,
+  plan: PlanId,
+  thisPeriod = runPeriod(),
+): Promise<SandboxQuota> {
   const rows = await query(
     `select us.sandbox_runs_used, us.sandbox_run_period, us.billing_org_id,
             o.seats as billing_org_seats,

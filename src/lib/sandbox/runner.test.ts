@@ -23,7 +23,11 @@ test("clipping strips ANSI colour so the model reads plain text", () => {
 });
 
 test("a passing run is reported as passing", () => {
-  const outcome: RunOutcome = { ok: true, steps: [step({ label: "install" }), step()], passed: true };
+  const outcome: RunOutcome = {
+    ok: true,
+    steps: [step({ label: "install" }), step()],
+    passed: true,
+  };
   assert.equal(outcomePassed(outcome), true);
   assert.match(formatOutcome(outcome), /^Run passed \(install ok, test ok\)\./);
 });
@@ -47,7 +51,11 @@ test("a run that never started says so rather than reporting a pass", () => {
 });
 
 test("a failing step with no output still reports the failure", () => {
-  const outcome: RunOutcome = { ok: true, steps: [step({ exitCode: 137, output: "" })], passed: false };
+  const outcome: RunOutcome = {
+    ok: true,
+    steps: [step({ exitCode: 137, output: "" })],
+    passed: false,
+  };
   assert.match(formatOutcome(outcome), /exit code 137/);
   assert.match(formatOutcome(outcome), /\(no output\)/);
 });

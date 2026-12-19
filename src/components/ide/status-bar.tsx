@@ -23,7 +23,9 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
   const files = useWorkspace((s) => s.fileList);
   const selection = useWorkspace((s) => s.selection);
   const messages = useWorkspace((s) => s.messages);
-  const staged = useWorkspace((s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length);
+  const staged = useWorkspace(
+    (s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length,
+  );
   const snapshots = useWorkspace((s) => s.checkpoints.length);
   const dirty = useWorkspace((s) => s.dirtyPaths.length);
   const tabNote = useIdeUi((s) => s.tabNote);
@@ -81,7 +83,10 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           </span>
         )}
         {dirty > 0 && (
-          <span className="hidden shrink-0 text-fg sm:inline" title="Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way.">
+          <span
+            className="hidden shrink-0 text-fg sm:inline"
+            title="Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way."
+          >
             {dirty} unsaved
           </span>
         )}
@@ -97,11 +102,16 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
         {(backgroundLive > 0 || backgroundReady > 0) && (
           <button
             type="button"
-            className={cn("shrink-0 hover:text-fg", backgroundLive > 0 ? "shimmer-text" : "text-ok")}
+            className={cn(
+              "shrink-0 hover:text-fg",
+              backgroundLive > 0 ? "shimmer-text" : "text-ok",
+            )}
             onClick={() => useIdeUi.getState().setBoardOpen(true)}
             title="Background runs: open the agent board"
           >
-            {backgroundLive > 0 ? `${backgroundLive} in background` : `${backgroundReady} ready to review`}
+            {backgroundLive > 0
+              ? `${backgroundLive} in background`
+              : `${backgroundReady} ready to review`}
           </button>
         )}
         {captures > 0 && (
@@ -114,11 +124,17 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           </button>
         )}
         {snapshots > 0 && (
-          <button type="button" className="hidden hover:text-fg sm:inline" onClick={() => setHistoryOpen(true)}>
+          <button
+            type="button"
+            className="hidden hover:text-fg sm:inline"
+            onClick={() => setHistoryOpen(true)}
+          >
             History
           </button>
         )}
-        {tabNote && <span className="hidden min-w-0 truncate text-subtle sm:inline">{tabNote}</span>}
+        {tabNote && (
+          <span className="hidden min-w-0 truncate text-subtle sm:inline">{tabNote}</span>
+        )}
         {debug && <span className="text-warn">Debug</span>}
       </div>
       <div className="flex items-center gap-3">
@@ -126,32 +142,54 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
         <HooksBadge />
         <PrChecksBadge />
         {github && (
-          <button type="button" className="max-w-36 truncate hover:text-fg" onClick={() => setSendOpen(true)}>
+          <button
+            type="button"
+            className="max-w-36 truncate hover:text-fg"
+            onClick={() => setSendOpen(true)}
+          >
             {github.owner}/{github.repo}
           </button>
         )}
-        {line != null && !fresh && <span className="hidden tabular-nums md:inline">Line {line}</span>}
+        {line != null && !fresh && (
+          <span className="hidden tabular-nums md:inline">Line {line}</span>
+        )}
         {lang && !fresh && <span className="hidden md:inline">{lang}</span>}
         {typeErrors !== null && !fresh && (
           <button
             type="button"
             onClick={() => useIdeUi.getState().openProblems()}
-            className={cn("hidden hover:text-fg md:inline", typeErrors > 0 ? "text-danger" : "text-subtle")}
+            className={cn(
+              "hidden hover:text-fg md:inline",
+              typeErrors > 0 ? "text-danger" : "text-subtle",
+            )}
             title="TypeScript, in this file. Click for every problem in the project (Ctrl/⌘+Shift+M)."
           >
-            {typeErrors === 0 ? "No type errors" : `${typeErrors} type ${typeErrors === 1 ? "error" : "errors"}`}
+            {typeErrors === 0
+              ? "No type errors"
+              : `${typeErrors} type ${typeErrors === 1 ? "error" : "errors"}`}
           </button>
         )}
-        <span className="hidden shrink-0 text-subtle md:inline" title="Composer waits for Build it, and a background run for you to open it. Nothing is applied until you Apply.">
+        <span
+          className="hidden shrink-0 text-subtle md:inline"
+          title="Composer waits for Build it, and a background run for you to open it. Nothing is applied until you Apply."
+        >
           Manual
         </span>
         {/* Signed out, the header and Composer already say where to sign in; a third link says nothing new. */}
         {aiLabel !== "Sign in" && (
-          <Link to="/settings" search={{ tab: "models" }} className="max-w-36 truncate hover:text-fg">
+          <Link
+            to="/settings"
+            search={{ tab: "models" }}
+            className="max-w-36 truncate hover:text-fg"
+          >
             {aiLabel}
           </Link>
         )}
-        <button type="button" className="hidden hover:text-fg sm:inline" onClick={() => setHelpOpen(true)}>
+        <button
+          type="button"
+          className="hidden hover:text-fg sm:inline"
+          onClick={() => setHelpOpen(true)}
+        >
           How this works
         </button>
       </div>

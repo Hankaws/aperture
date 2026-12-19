@@ -65,19 +65,30 @@ export function McpServersCard() {
     <div className="rounded-2xl border border-border bg-surface p-5">
       <p className="text-sm font-medium">MCP</p>
       <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
-        Connect a remote MCP server over HTTPS. Servers listed in the open project&apos;s `.mcp.json` are not
-        connected on their own: add one here to use it. The agent can call the tools. Reads run immediately unless
-        they carry a URL. Anything that changes state waits for you to confirm, the same as a file edit.
+        Connect a remote MCP server over HTTPS. Servers listed in the open project&apos;s
+        `.mcp.json` are not connected on their own: add one here to use it. The agent can call the
+        tools. Reads run immediately unless they carry a URL. Anything that changes state waits for
+        you to confirm, the same as a file edit.
       </p>
       {servers.length > 0 && (
         <ul className="mt-4 divide-y divide-border rounded-md border border-border">
           {servers.map((server) => (
-            <li key={server.id} className="flex items-center justify-between gap-2 px-2 py-2 text-[13px]">
+            <li
+              key={server.id}
+              className="flex items-center justify-between gap-2 px-2 py-2 text-[13px]"
+            >
               <span className="min-w-0">
                 <span className="font-medium">{server.name}</span>
-                <span className="mt-0.5 block truncate font-mono text-xs text-muted">{server.url}</span>
+                <span className="mt-0.5 block truncate font-mono text-xs text-muted">
+                  {server.url}
+                </span>
               </span>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove(server.id)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void remove(server.id)}
+              >
                 Remove
               </Button>
             </li>
@@ -91,7 +102,11 @@ export function McpServersCard() {
           void add();
         }}
       >
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name, e.g. Linear" />
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Name, e.g. Linear"
+        />
         <Input
           value={url}
           onChange={(event) => setUrl(event.target.value)}

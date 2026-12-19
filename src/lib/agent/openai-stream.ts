@@ -33,11 +33,18 @@ export async function* iterateSseData(res: Response): AsyncGenerator<string> {
 
 type Delta = {
   content?: string | null;
-  tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }>;
+  tool_calls?: Array<{
+    index: number;
+    id?: string;
+    function?: { name?: string; arguments?: string };
+  }>;
 };
 
 /** The text (passed on as it arrives) and tool calls of one streamed completion. */
-export async function readOpenAiStream(res: Response, onText: (delta: string) => void): Promise<Completion> {
+export async function readOpenAiStream(
+  res: Response,
+  onText: (delta: string) => void,
+): Promise<Completion> {
   const acc: Completion = { content: "" };
   const calls: NonNullable<ChatMessage["tool_calls"]> = [];
   for await (const payload of iterateSseData(res)) {
@@ -56,7 +63,11 @@ export async function readOpenAiStream(res: Response, onText: (delta: string) =>
     for (const part of delta.tool_calls ?? []) {
       const index = part.index ?? 0;
       if (!calls[index]) {
-        calls[index] = { id: part.id ?? `call_${index}`, type: "function", function: { name: "", arguments: "" } };
+        calls[index] = {
+          id: part.id ?? `call_${index}`,
+          type: "function",
+          function: { name: "", arguments: "" },
+        };
       }
       const slot = calls[index]!;
       if (part.id) slot.id = part.id;

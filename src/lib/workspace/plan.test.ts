@@ -27,7 +27,10 @@ test("normalizePlan caps length and drops junk", () => {
 
 test("mergePlan keeps ids when content matches", () => {
   const prev = normalizePlan(["Read", "Edit"]);
-  const next = normalizePlan([{ content: "Read", status: "completed" }, { content: "Edit", status: "in_progress" }]);
+  const next = normalizePlan([
+    { content: "Read", status: "completed" },
+    { content: "Edit", status: "in_progress" },
+  ]);
   const merged = mergePlan(prev, next);
   assert.equal(merged[0]?.id, prev[0]?.id);
   assert.equal(merged[0]?.status, "completed");
@@ -41,13 +44,23 @@ test("a plan can be reworded, reordered, trimmed and added to before Build it", 
   assert.equal(renamed[1]?.id, plan[1]!.id, "a reworded step keeps its id");
 
   const moved = planEdits.move(plan, plan[2]!.id, -1);
-  assert.deepEqual(moved.map((e) => e.content), ["Read store", "Add a test", "Patch the off-by-one"]);
+  assert.deepEqual(
+    moved.map((e) => e.content),
+    ["Read store", "Add a test", "Patch the off-by-one"],
+  );
   assert.equal(planEdits.move(plan, plan[0]!.id, -1), plan, "the first step cannot move up");
   assert.equal(planEdits.move(plan, plan[2]!.id, 1), plan, "the last step cannot move down");
 
   const trimmed = planEdits.remove(plan, plan[0]!.id);
-  assert.deepEqual(trimmed.map((e) => e.content), ["Patch the off-by-one", "Add a test"]);
-  assert.equal(planEdits.rename(plan, plan[0]!.id, "   ").length, 2, "clearing a step's text removes it");
+  assert.deepEqual(
+    trimmed.map((e) => e.content),
+    ["Patch the off-by-one", "Add a test"],
+  );
+  assert.equal(
+    planEdits.rename(plan, plan[0]!.id, "   ").length,
+    2,
+    "clearing a step's text removes it",
+  );
 
   const added = planEdits.add(trimmed, "Run the tests");
   assert.equal(added.length, 3);
@@ -66,5 +79,8 @@ test("a plan keeps one step and stays inside the limits the server keeps", () =>
   const long = planEdits.rename(one, one[0]!.id, "x".repeat(500));
   assert.equal(long[0]?.content.length, PLAN_LIMIT.chars);
   // What the editor keeps, the server keeps too.
-  assert.deepEqual(normalizePlan(long).map((e) => e.content), long.map((e) => e.content));
+  assert.deepEqual(
+    normalizePlan(long).map((e) => e.content),
+    long.map((e) => e.content),
+  );
 });

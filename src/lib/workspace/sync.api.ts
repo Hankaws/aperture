@@ -4,7 +4,8 @@ import { checkSyncLimits, withoutSecrets, type RemoteSnapshot, type WorkspaceFil
 import { workspaceSaveInput } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
 
-export type LoadResult = { ok: true; workspace: RemoteSnapshot | null } | { ok: false; error: string };
+export type LoadResult =
+  { ok: true; workspace: RemoteSnapshot | null } | { ok: false; error: string };
 
 export type SaveResult =
   | { ok: true; revision: number }

@@ -26,43 +26,112 @@ const L = "src/lib/";
 const C = "src/components/ide/";
 
 export const DEV: Case[] = [
-  { q: "where does the editor save the workspace in the browser", expect: [`${L}workspace/store.ts`] },
-  { q: "decide whether to run the tests after the agent edits files", expect: [`${L}sandbox/auto-verify.ts`] },
+  {
+    q: "where does the editor save the workspace in the browser",
+    expect: [`${L}workspace/store.ts`],
+  },
+  {
+    q: "decide whether to run the tests after the agent edits files",
+    expect: [`${L}sandbox/auto-verify.ts`],
+  },
   { q: "which npm scripts may the agent execute", expect: [`${L}sandbox/policy.ts`] },
-  { q: "remove api keys and passwords before text reaches the model", expect: [`${L}security/redact.ts`] },
-  { q: "two devices changed the project at the same time", expect: [`${L}workspace/sync.ts`, `${L}workspace/sync.api.ts`] },
-  { q: "find imports that point at files which don't exist", expect: [`${L}workspace/module-graph.ts`] },
+  {
+    q: "remove api keys and passwords before text reaches the model",
+    expect: [`${L}security/redact.ts`],
+  },
+  {
+    q: "two devices changed the project at the same time",
+    expect: [`${L}workspace/sync.ts`, `${L}workspace/sync.api.ts`],
+  },
+  {
+    q: "find imports that point at files which don't exist",
+    expect: [`${L}workspace/module-graph.ts`],
+  },
   { q: "pricing plans and what each tier includes", expect: [`${L}billing/plans.ts`] },
   { q: "download a repository archive from github", expect: [`${L}github/api.ts`] },
   { q: "summarize older conversation turns to save context", expect: [`${L}agent/compact.ts`] },
-  { q: "restore the files from before the last applied change", expect: [`${L}workspace/checkpoint.ts`, `${L}workspace/store.ts`] },
-  { q: "inline autocomplete suggestion shown in grey while typing", expect: [`${L}editor/ghost-text.ts`, `${L}agent/tab.server.ts`] },
-  { q: "json-rpc protocol for external coding agents", expect: [`${L}acp/protocol.ts`, `${L}acp/http.ts`, `${L}acp/session.server.ts`] },
-  { q: "how many verified runs a user gets per day", expect: [`${L}sandbox/run.server.ts`, `${L}billing/plans.ts`] },
+  {
+    q: "restore the files from before the last applied change",
+    expect: [`${L}workspace/checkpoint.ts`, `${L}workspace/store.ts`],
+  },
+  {
+    q: "inline autocomplete suggestion shown in grey while typing",
+    expect: [`${L}editor/ghost-text.ts`, `${L}agent/tab.server.ts`],
+  },
+  {
+    q: "json-rpc protocol for external coding agents",
+    expect: [`${L}acp/protocol.ts`, `${L}acp/http.ts`, `${L}acp/session.server.ts`],
+  },
+  {
+    q: "how many verified runs a user gets per day",
+    expect: [`${L}sandbox/run.server.ts`, `${L}billing/plans.ts`],
+  },
   { q: "split camelCase words when tokenizing for search", expect: [`${L}indexer/embed.ts`] },
-  { q: "type @ to reference a file in the prompt", expect: [`${L}workspace/mentions.ts`, `${C}mention-popover.tsx`] },
+  {
+    q: "type @ to reference a file in the prompt",
+    expect: [`${L}workspace/mentions.ts`, `${C}mention-popover.tsx`],
+  },
   { q: "cost in cents of a model request", expect: [`${L}billing/cost.ts`] },
-  { q: "cancel a running agent request", expect: [`${L}agent/run.ts`, `${L}jobs/runner.server.ts`] },
-  { q: "tell the agent which libraries and colors the project already uses", expect: [`${L}agent/stack.ts`] },
+  {
+    q: "cancel a running agent request",
+    expect: [`${L}agent/run.ts`, `${L}jobs/runner.server.ts`],
+  },
+  {
+    q: "tell the agent which libraries and colors the project already uses",
+    expect: [`${L}agent/stack.ts`],
+  },
 ];
 
 export const HELD_OUT: Case[] = [
-  { q: "stop someone sending too many requests in a minute", expect: [`${L}security/agent-guard.server.ts`] },
-  { q: "check that html tags are balanced before applying", expect: [`${L}workspace/preview-check.ts`] },
-  { q: "report syntax errors in typescript before the user applies an edit", expect: [`${L}workspace/syntax-check.ts`] },
-  { q: "several agents working on different files of the same plan", expect: [`${L}agent/fanout.ts`, `${L}agent/fanout.server.ts`, `${L}agent/crew.ts`] },
+  {
+    q: "stop someone sending too many requests in a minute",
+    expect: [`${L}security/agent-guard.server.ts`],
+  },
+  {
+    q: "check that html tags are balanced before applying",
+    expect: [`${L}workspace/preview-check.ts`],
+  },
+  {
+    q: "report syntax errors in typescript before the user applies an edit",
+    expect: [`${L}workspace/syntax-check.ts`],
+  },
+  {
+    q: "several agents working on different files of the same plan",
+    expect: [`${L}agent/fanout.ts`, `${L}agent/fanout.server.ts`, `${L}agent/crew.ts`],
+  },
   { q: "apply a find and replace edit to a file's contents", expect: [`${L}agent/apply-edit.ts`] },
-  { q: "files automatically attached as context for the agent", expect: [`${L}agent/auto-context.ts`] },
+  {
+    q: "files automatically attached as context for the agent",
+    expect: [`${L}agent/auto-context.ts`],
+  },
   { q: "sign in with email and password", expect: [`${L}auth/email-password.ts`] },
-  { q: "long running agent tasks that finish in the background", expect: [`${L}jobs/runner.server.ts`, `${L}jobs/api.ts`, `${L}jobs/use-jobs.ts`] },
+  {
+    q: "long running agent tasks that finish in the background",
+    expect: [`${L}jobs/runner.server.ts`, `${L}jobs/api.ts`, `${L}jobs/use-jobs.ts`],
+  },
   { q: "call the vercel api to start a sandbox", expect: [`${L}sandbox/vercel.server.ts`] },
   { q: "open a postgres connection or fall back to an embedded database", expect: [`${L}db.ts`] },
-  { q: "commands that start with a slash in the chat box", expect: [`${L}agent/slash.ts`, `${C}slash-popover.tsx`] },
-  { q: "click on part of the rendered page to leave a note for the agent", expect: [`${L}workspace/design-mode.ts`, `${C}design-pane.tsx`] },
+  {
+    q: "commands that start with a slash in the chat box",
+    expect: [`${L}agent/slash.ts`, `${C}slash-popover.tsx`],
+  },
+  {
+    q: "click on part of the rendered page to leave a note for the agent",
+    expect: [`${L}workspace/design-mode.ts`, `${C}design-pane.tsx`],
+  },
   { q: "export the project as a zip file", expect: [`${L}workspace/download.ts`] },
-  { q: "load a folder from the user's computer", expect: [`${L}workspace/from-local.ts`, `${L}workspace/project-files.ts`] },
-  { q: "the system prompt that tells the agent how to behave", expect: [`${L}agent/loop.server.ts`] },
-  { q: "turn a failing test into a message the agent can act on", expect: [`${L}sandbox/runner.ts`, `${L}sandbox/auto-verify.ts`] },
+  {
+    q: "load a folder from the user's computer",
+    expect: [`${L}workspace/from-local.ts`, `${L}workspace/project-files.ts`],
+  },
+  {
+    q: "the system prompt that tells the agent how to behave",
+    expect: [`${L}agent/loop.server.ts`],
+  },
+  {
+    q: "turn a failing test into a message the agent can act on",
+    expect: [`${L}sandbox/runner.ts`, `${L}sandbox/auto-verify.ts`],
+  },
   { q: "keyboard shortcut to search commands", expect: [`${C}command-palette.tsx`] },
 ];
 
@@ -105,7 +174,12 @@ export function score(files: Record<string, string>, cases: Case[]) {
   const t0 = performance.now();
   const chunks = indexFiles(files);
   const indexMs = performance.now() - t0;
-  let r1 = 0, r3 = 0, r5 = 0, visible = 0, mrr = 0, queryMs = 0;
+  let r1 = 0,
+    r3 = 0,
+    r5 = 0,
+    visible = 0,
+    mrr = 0,
+    queryMs = 0;
   const misses: string[] = [];
   for (const c of cases) {
     const q0 = performance.now();
@@ -144,7 +218,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { misses, ...metrics } = result;
   console.log(`${heldOut ? "HELD-OUT" : "DEV"} set`);
   for (const [k, v] of Object.entries(metrics)) {
-    console.log(`  ${k.padEnd(13)} ${typeof v === "number" && v <= 1 && !Number.isInteger(v) ? v.toFixed(3) : v}`);
+    console.log(
+      `  ${k.padEnd(13)} ${typeof v === "number" && v <= 1 && !Number.isInteger(v) ? v.toFixed(3) : v}`,
+    );
   }
   if (misses.length) console.log(`  not shown to agent:\n    ${misses.join("\n    ")}`);
 }

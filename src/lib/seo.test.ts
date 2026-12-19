@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { CANONICAL_PATH, PAGES, type PageKey } from "./page-head.ts";
 import { SITE_ORIGIN, SITEMAP_PATHS, canonicalUrl } from "./seo.ts";
 
-const publicFile = (name: string) => readFileSync(new URL(`../../public/${name}`, import.meta.url), "utf8");
+const publicFile = (name: string) =>
+  readFileSync(new URL(`../../public/${name}`, import.meta.url), "utf8");
 
 test("sitemap.xml lists exactly the public pages, once each", () => {
   const locs = [...publicFile("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -14,9 +15,11 @@ test("sitemap.xml lists exactly the public pages, once each", () => {
 
 test("every canonical page is in the sitemap, and every sitemap page but the home page has a canonical", () => {
   const listed = new Set<string>(SITEMAP_PATHS);
-  for (const path of Object.values(CANONICAL_PATH)) assert.ok(listed.has(path!), `${path} missing from sitemap`);
+  for (const path of Object.values(CANONICAL_PATH))
+    assert.ok(listed.has(path!), `${path} missing from sitemap`);
   for (const path of SITEMAP_PATHS) {
-    if (path !== "/") assert.ok(Object.values(CANONICAL_PATH).includes(path), `${path} has no canonical`);
+    if (path !== "/")
+      assert.ok(Object.values(CANONICAL_PATH).includes(path), `${path} has no canonical`);
   }
 });
 
@@ -44,6 +47,9 @@ test("every page is either in the sitemap or kept out of it on purpose", () => {
   for (const key of Object.keys(PAGES) as PageKey[]) {
     const listed = CANONICAL_PATH[key] !== undefined;
     const kept = NOT_LISTED[key] !== undefined;
-    assert.ok(listed !== kept, `${key}: give it a canonical address, or say in NOT_LISTED why it is kept out`);
+    assert.ok(
+      listed !== kept,
+      `${key}: give it a canonical address, or say in NOT_LISTED why it is kept out`,
+    );
   }
 });

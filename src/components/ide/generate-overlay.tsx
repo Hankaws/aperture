@@ -36,10 +36,15 @@ function generatingPath(message: ChatMessage | undefined, fallback: string | nul
   return fallback;
 }
 
-function streamLines(message: ChatMessage | undefined, path: string | null, files: Record<string, string>) {
+function streamLines(
+  message: ChatMessage | undefined,
+  path: string | null,
+  files: Record<string, string>,
+) {
   const edits = message?.edits ?? [];
   const edit =
-    (path ? [...edits].reverse().find((e) => e.path === path) : undefined) ?? edits[edits.length - 1];
+    (path ? [...edits].reverse().find((e) => e.path === path) : undefined) ??
+    edits[edits.length - 1];
   const source = edit?.newText || (path ? files[path] : "") || "";
   const lines = source.split("\n");
   const max = 16;

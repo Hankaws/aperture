@@ -147,24 +147,44 @@ function tokenFrom(entry: Record<string, unknown>): string | null {
   if (typeof entry.token === "string") return cleanMcpToken(entry.token);
   const headers = entry.headers;
   if (!headers || typeof headers !== "object") return null;
-  const auth = (headers as Record<string, unknown>).Authorization ?? (headers as Record<string, unknown>).authorization;
+  const auth =
+    (headers as Record<string, unknown>).Authorization ??
+    (headers as Record<string, unknown>).authorization;
   if (typeof auth !== "string") return null;
   return cleanMcpToken(auth.replace(/^Bearer\s+/i, ""));
 }
 
-function oneServer(name: string, value: unknown): { server: ProjectMcpServer | null; skip: boolean } {
+function oneServer(
+  name: string,
+  value: unknown,
+): { server: ProjectMcpServer | null; skip: boolean } {
   if (!value || typeof value !== "object") return { server: null, skip: false };
   const entry = value as Record<string, unknown>;
   const cleanedName = cleanMcpName(name);
   if (!cleanedName) return { server: null, skip: false };
-  const rawUrl = typeof entry.url === "string" ? entry.url : typeof entry.serverUrl === "string" ? entry.serverUrl : "";
+  const rawUrl =
+    typeof entry.url === "string"
+      ? entry.url
+      : typeof entry.serverUrl === "string"
+        ? entry.serverUrl
+        : "";
   if (!rawUrl) return { server: null, skip: typeof entry.command === "string" };
   const url = cleanMcpUrl(rawUrl);
   if (!url) return { server: null, skip: true };
-  const tokenAsked = typeof entry.token === "string" || (entry.headers && typeof entry.headers === "object");
+  const tokenAsked =
+    typeof entry.token === "string" || (entry.headers && typeof entry.headers === "object");
   const token = tokenFrom(entry);
-  if (tokenAsked && typeof entry.token === "string" && entry.token.trim() && !token) return { server: null, skip: true };
-  return { server: { id: `proj_${cleanedName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, name: cleanedName, url, token }, skip: false };
+  if (tokenAsked && typeof entry.token === "string" && entry.token.trim() && !token)
+    return { server: null, skip: true };
+  return {
+    server: {
+      id: `proj_${cleanedName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      name: cleanedName,
+      url,
+      token,
+    },
+    skip: false,
+  };
 }
 
 /**
@@ -172,7 +192,10 @@ function oneServer(name: string, value: unknown): { server: ProjectMcpServer | n
  * skipped: this editor does not start processes from a repo file. They are
  * only named to the agent (projectServersNote), never connected.
  */
-export function projectMcpServers(files: Record<string, string>): { servers: ProjectMcpServer[]; skipped: string[] } {
+export function projectMcpServers(files: Record<string, string>): {
+  servers: ProjectMcpServer[];
+  skipped: string[];
+} {
   const path = PROJECT_MCP_PATHS.find((candidate) => typeof files[candidate] === "string");
   if (!path) return { servers: [], skipped: [] };
   let parsed: unknown;
@@ -204,7 +227,11 @@ export function projectMcpServers(files: Record<string, string>): { servers: Pro
 }
 
 /** Account servers keep their name. Project servers fill the remaining slots. */
-export function mergeMcpServers<T extends { name: string }>(account: T[], project: T[], max = 8): T[] {
+export function mergeMcpServers<T extends { name: string }>(
+  account: T[],
+  project: T[],
+  max = 8,
+): T[] {
   const out = account.slice(0, max);
   for (const server of project) {
     if (out.length >= max) break;

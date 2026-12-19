@@ -107,7 +107,10 @@ export type ObservationMessage = {
 function coveredByLessons(texts: string[], line: string): boolean {
   const needle = line.replace(/\s+/g, " ").trim().toLowerCase().slice(0, 48);
   if (needle.length < 8) return false;
-  const blob = texts.map((text) => lessonsForPrompt(text)).join("\n").toLowerCase();
+  const blob = texts
+    .map((text) => lessonsForPrompt(text))
+    .join("\n")
+    .toLowerCase();
   return blob.includes(needle);
 }
 
@@ -115,7 +118,11 @@ function coveredByLessons(texts: string[], line: string): boolean {
  * Recent misses and failed checks. Worked lessons stay in the lessons file.
  * A failure already written, or already staged on .aperture/lessons.md, is left out.
  */
-export function formatObservations(messages: ObservationMessage[], lessonsText: string, pendingLessons: string[] = []): string {
+export function formatObservations(
+  messages: ObservationMessage[],
+  lessonsText: string,
+  pendingLessons: string[] = [],
+): string {
   const byId = new Map(parseLessons(lessonsText).map((lesson) => [lesson.id, lesson]));
   const known = [lessonsText, ...pendingLessons];
   const lines: string[] = [];
@@ -123,7 +130,8 @@ export function formatObservations(messages: ObservationMessage[], lessonsText: 
     if (message.role !== "assistant") continue;
     const lesson = message.lesson ? byId.get(message.id) : undefined;
     if (lesson?.score === "down") lines.push(`- missed: ${lesson.line}`);
-    const detail = message.verify?.status === "failed" ? message.verify.detail.replace(/\s+/g, " ").trim() : "";
+    const detail =
+      message.verify?.status === "failed" ? message.verify.detail.replace(/\s+/g, " ").trim() : "";
     const rule = detail ? ruleFromFailure(detail) : null;
     if (detail && !coveredByLessons(known, detail) && !(rule && coveredByLessons(known, rule))) {
       lines.push(`- checks failed: ${detail.slice(0, 180)}`);
@@ -150,9 +158,11 @@ export function normalizeStanding(raw: unknown): StandingRule[] {
     if (!row || typeof row !== "object") continue;
     const rec = row as Record<string, unknown>;
     const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 80) : "";
-    const line = typeof rec.line === "string" ? rec.line.replace(/\s+/g, " ").trim().slice(0, 240) : "";
+    const line =
+      typeof rec.line === "string" ? rec.line.replace(/\s+/g, " ").trim().slice(0, 240) : "";
     if (!id || line.length < 8) continue;
-    if (out.some((rule) => rule.id === id || rule.line.toLowerCase() === line.toLowerCase())) continue;
+    if (out.some((rule) => rule.id === id || rule.line.toLowerCase() === line.toLowerCase()))
+      continue;
     out.push({ id, line });
   }
   return out.slice(-MAX_STANDING);
@@ -161,7 +171,9 @@ export function normalizeStanding(raw: unknown): StandingRule[] {
 export function upsertStanding(rules: StandingRule[], id: string, line: string): StandingRule[] {
   const clean = line.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!id.trim() || clean.length < 8) return rules;
-  const next = rules.filter((rule) => rule.id !== id && rule.line.toLowerCase() !== clean.toLowerCase());
+  const next = rules.filter(
+    (rule) => rule.id !== id && rule.line.toLowerCase() !== clean.toLowerCase(),
+  );
   next.push({ id, line: clean });
   return next.slice(-MAX_STANDING);
 }
@@ -235,11 +247,14 @@ export function formatUserMove(move: {
   const path = move.path?.replace(/\s+/g, " ").trim().slice(0, 180);
   const line = move.line && move.line > 0 ? Math.floor(move.line) : 0;
   const text = move.lineText?.replace(/\s+/g, " ").trim().slice(0, 120);
-  if (path && line) lines.push(text ? `- cursor at ${path}:${line} — ${text}` : `- cursor at ${path}:${line}`);
+  if (path && line)
+    lines.push(text ? `- cursor at ${path}:${line} — ${text}` : `- cursor at ${path}:${line}`);
   for (const file of (move.typed ?? []).slice(0, 4)) {
     const clean = file.replace(/\s+/g, " ").trim().slice(0, 180);
     if (!clean) continue;
-    lines.push(`- typed over the staged diff in ${clean}. The file content is theirs; do not restore the staged text.`);
+    lines.push(
+      `- typed over the staged diff in ${clean}. The file content is theirs; do not restore the staged text.`,
+    );
   }
   for (const note of (move.dismissed ?? []).slice(-2)) {
     const clean = note.replace(/\s+/g, " ").trim().slice(0, 180);

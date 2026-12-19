@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { githubReview } from "./review.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 
-function edit(notes: ProposedEdit["notes"], status: ProposedEdit["status"] = "pending"): ProposedEdit {
+function edit(
+  notes: ProposedEdit["notes"],
+  status: ProposedEdit["status"] = "pending",
+): ProposedEdit {
   return {
     id: "e1",
     path: "src/list.ts",
@@ -17,7 +20,14 @@ function edit(notes: ProposedEdit["notes"], status: ProposedEdit["status"] = "pe
 
 test("githubReview turns a note on a new line into a pull request comment", () => {
   const review = githubReview([
-    edit([{ id: "n1", excerpt: "return n;", type: "add", text: "n can be undefined when items is empty." }]),
+    edit([
+      {
+        id: "n1",
+        excerpt: "return n;",
+        type: "add",
+        text: "n can be undefined when items is empty.",
+      },
+    ]),
   ]);
   assert.ok(review);
   assert.equal(review.comments.length, 1);
@@ -31,7 +41,11 @@ test("githubReview skips an applied edit and a note with no line", () => {
     githubReview([edit([{ id: "n", excerpt: "return n;", type: "add", text: "nope" }], "applied")]),
     null,
   );
-  const review = githubReview([edit([{ id: "n", excerpt: "not in the file", type: "add", text: "Still say it in the summary." }])]);
+  const review = githubReview([
+    edit([
+      { id: "n", excerpt: "not in the file", type: "add", text: "Still say it in the summary." },
+    ]),
+  ]);
   assert.ok(review);
   assert.equal(review.comments.length, 0);
   assert.match(review.body, /Still say it/);

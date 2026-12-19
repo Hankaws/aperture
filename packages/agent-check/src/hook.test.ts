@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  alreadyTriedOnce,
-  cursorAllowsFollowup,
-  hookOutput,
-  parseHookInput,
-} from "./hook.ts";
+import { alreadyTriedOnce, cursorAllowsFollowup, hookOutput, parseHookInput } from "./hook.ts";
 import type { Result } from "./main.ts";
 
 const red: Result = {

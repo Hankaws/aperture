@@ -83,13 +83,19 @@ export function compactHistory(
   const tail = messages.slice(-keep);
   if (head.length === 0) return { history: clipped, compacted: 0 };
   const memory = clipText(
-    [`Thread memory (${head.length} earlier turns; continue from here):`, ...head.map(summarizeTurn)].join("\n"),
+    [
+      `Thread memory (${head.length} earlier turns; continue from here):`,
+      ...head.map(summarizeTurn),
+    ].join("\n"),
     MEMORY_CLIP,
   );
   return {
     history: [
       { role: "user", content: memory },
-      { role: "assistant", content: "Noted. I'll use the thread memory and continue from the latest turns." },
+      {
+        role: "assistant",
+        content: "Noted. I'll use the thread memory and continue from the latest turns.",
+      },
       ...tail.map((m) => ({ role: m.role, content: clipText(m.content, TURN_CLIP) })),
     ],
     compacted: head.length,
@@ -112,7 +118,8 @@ export function compactLoopMessages<T extends LoopMsg>(messages: T[], budget = L
   for (const i of toolIdx) {
     if (preserve.has(i)) continue;
     const content = next[i]!.content ?? "";
-    if (content.length > TOOL_CLIP) next[i] = { ...next[i]!, content: `${content.slice(0, TOOL_CLIP)}\n…` };
+    if (content.length > TOOL_CLIP)
+      next[i] = { ...next[i]!, content: `${content.slice(0, TOOL_CLIP)}\n…` };
   }
   if (totalChars(next) <= budget) return next;
   const lastKeep = Math.max(2, next.length - 4);

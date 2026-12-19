@@ -21,9 +21,12 @@ export const Route = createFileRoute("/api/agent")({
         if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const { userId, signedOut } = caller;
 
-        const { MAX_AGENT_BODY, sanitizeAgentInput } = await import("@/lib/security/agent-guard.server");
+        const { MAX_AGENT_BODY, sanitizeAgentInput } =
+          await import("@/lib/security/agent-guard.server");
         const { overLimit } = await import("@/lib/security/rate-limit");
-        const busy = (await overLimit("composer", userId)) ?? (signedOut ? await overLimit("demo", "signed-out") : null);
+        const busy =
+          (await overLimit("composer", userId)) ??
+          (signedOut ? await overLimit("demo", "signed-out") : null);
         if (busy) return Response.json({ error: busy }, { status: 429 });
 
         const raw = await request.text();
@@ -47,7 +50,8 @@ export const Route = createFileRoute("/api/agent")({
             parsed as Record<string, unknown>,
             signedOut ? null : userId,
           );
-          if (!whole.ok) return Response.json({ error: RESEND_FILES, resend: true }, { status: 409 });
+          if (!whole.ok)
+            return Response.json({ error: RESEND_FILES, resend: true }, { status: 409 });
           parsed = whole.raw;
         }
         const input = sanitizeAgentInput(parsed);
@@ -86,11 +90,18 @@ export const Route = createFileRoute("/api/agent")({
             try {
               if (input.agentId) {
                 const { runAcpSession } = await import("@/lib/acp/session.server");
-                const result = await runAcpSession(input, { userId, emit, signal: request.signal, deadline });
+                const result = await runAcpSession(input, {
+                  userId,
+                  emit,
+                  signal: request.signal,
+                  deadline,
+                });
                 // A refusal before the session started (no key, no agent) has emitted nothing yet.
-                if (!result.ok && !request.signal.aborted) emit({ type: "error", error: result.error });
+                if (!result.ok && !request.signal.aborted)
+                  emit({ type: "error", error: result.error });
               } else {
-                const { resolveModel, recordAgentRun, canAffordRuns } = await import("@/lib/billing/api");
+                const { resolveModel, recordAgentRun, canAffordRuns } =
+                  await import("@/lib/billing/api");
                 const resolved = await resolveModel(userId, input.source);
                 if (!resolved.ok) {
                   emit({ type: "error", error: resolved.error });
@@ -135,7 +146,8 @@ export const Route = createFileRoute("/api/agent")({
             } catch (error) {
               const aborted =
                 request.signal.aborted ||
-                (error instanceof Error && (error.name === "AbortError" || error.message === "This operation was aborted"));
+                (error instanceof Error &&
+                  (error.name === "AbortError" || error.message === "This operation was aborted"));
               if (aborted) return;
               const message = error instanceof Error ? error.message : "Agent failed";
               emit({ type: "error", error: message });

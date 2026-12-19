@@ -59,7 +59,8 @@ export function parseMentions(text: string, files: Record<string, string>): stri
   while ((match = re.exec(text))) {
     const raw = match[1]!;
     const exact = catalog.find((item) => item.path === raw);
-    const hit = exact ?? catalog.find((item) => item.path.startsWith(`${raw}/`) || item.path === raw);
+    const hit =
+      exact ?? catalog.find((item) => item.path.startsWith(`${raw}/`) || item.path === raw);
     if (hit) found.push(hit.path);
   }
   return [...new Set(found)];
@@ -94,7 +95,10 @@ export function expandMentions(
   return out;
 }
 
-export function activeMention(text: string, caret: number): { start: number; query: string } | null {
+export function activeMention(
+  text: string,
+  caret: number,
+): { start: number; query: string } | null {
   const left = text.slice(0, caret);
   const at = left.lastIndexOf("@");
   if (at < 0) return null;
@@ -119,5 +123,8 @@ export function filterMentions(items: MentionItem[], query: string, limit = 10):
 }
 
 export function mentionQuery(instruction: string): string {
-  return instruction.replace(/@[A-Za-z0-9_./-]+/g, " ").replace(/\s+/g, " ").trim();
+  return instruction
+    .replace(/@[A-Za-z0-9_./-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

@@ -33,24 +33,74 @@ export type Bundle =
 const MAX_SOURCE_BYTES = 3_000_000;
 
 const NODE_BUILTINS = new Set([
-  "assert", "assert/strict", "async_hooks", "buffer", "child_process", "cluster", "console", "crypto", "dgram",
-  "diagnostics_channel", "dns", "events", "fs", "fs/promises", "http", "http2", "https", "inspector", "module", "net",
-  "os", "path", "path/posix", "perf_hooks", "process", "querystring", "readline", "stream", "stream/promises",
-  "string_decoder", "test", "timers", "timers/promises", "tls", "tty", "url", "util", "v8", "vm", "worker_threads", "zlib",
+  "assert",
+  "assert/strict",
+  "async_hooks",
+  "buffer",
+  "child_process",
+  "cluster",
+  "console",
+  "crypto",
+  "dgram",
+  "diagnostics_channel",
+  "dns",
+  "events",
+  "fs",
+  "fs/promises",
+  "http",
+  "http2",
+  "https",
+  "inspector",
+  "module",
+  "net",
+  "os",
+  "path",
+  "path/posix",
+  "perf_hooks",
+  "process",
+  "querystring",
+  "readline",
+  "stream",
+  "stream/promises",
+  "string_decoder",
+  "test",
+  "timers",
+  "timers/promises",
+  "tls",
+  "tty",
+  "url",
+  "util",
+  "v8",
+  "vm",
+  "worker_threads",
+  "zlib",
 ]);
 
 const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
 
-type Resolved = { kind: "file"; path: string } | { kind: "builtin"; name: string } | { kind: "missing"; reason: string };
+type Resolved =
+  | { kind: "file"; path: string }
+  | { kind: "builtin"; name: string }
+  | { kind: "missing"; reason: string };
 
 /** The module each framework's tests import their API from. */
-const FRAMEWORK_MODULE: Partial<Record<TestFramework, string>> = { vitest: "vitest", jest: "@jest/globals" };
+const FRAMEWORK_MODULE: Partial<Record<TestFramework, string>> = {
+  vitest: "vitest",
+  jest: "@jest/globals",
+};
 
 export type RunShape = { framework: TestFramework; options: RunOptions };
 
 const NODE_RUN: RunShape = {
   framework: "node",
-  options: { globals: false, namePattern: null, testTimeout: null, clearMocks: false, resetMocks: false, restoreMocks: false },
+  options: {
+    globals: false,
+    namePattern: null,
+    testTimeout: null,
+    clearMocks: false,
+    resetMocks: false,
+    restoreMocks: false,
+  },
 };
 
 function joinPath(from: string, spec: string): string {
@@ -73,7 +123,12 @@ function mockFileFor(target: string, files: Record<string, string>): string | un
   return EXTENSIONS.map((ext) => stem + ext).find((p) => files[p] !== undefined);
 }
 
-export function resolveImport(from: string, spec: string, files: Record<string, string>, framework: TestFramework = "node"): Resolved {
+export function resolveImport(
+  from: string,
+  spec: string,
+  files: Record<string, string>,
+  framework: TestFramework = "node",
+): Resolved {
   if (FRAMEWORK_MODULE[framework] === spec) return { kind: "builtin", name: spec };
   const bare = spec.startsWith("node:") ? spec.slice(5) : spec;
   if (spec.startsWith("node:") || NODE_BUILTINS.has(bare)) {
@@ -81,17 +136,27 @@ export function resolveImport(from: string, spec: string, files: Record<string, 
     if (BROWSER_BUILTINS.includes(name) && !(name === "test" && !spec.startsWith("node:"))) {
       return { kind: "builtin", name };
     }
-    return { kind: "missing", reason: `imports ${spec.startsWith("node:") ? spec : `node:${spec}`}, which needs a real Node` };
+    return {
+      kind: "missing",
+      reason: `imports ${spec.startsWith("node:") ? spec : `node:${spec}`}, which needs a real Node`,
+    };
   }
   if (!spec.startsWith(".") && !spec.startsWith("/")) {
     // Jest uses a root __mocks__ file for a package without being asked.
     const rootMock = framework === "jest" ? mockFileFor(`virtual:${spec}`, files) : undefined;
     if (rootMock) return { kind: "file", path: rootMock };
     const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
-    return { kind: "missing", reason: `imports the package ${name}, which the browser runner cannot install` };
+    return {
+      kind: "missing",
+      reason: `imports the package ${name}, which the browser runner cannot install`,
+    };
   }
   const base = joinPath(from, spec);
-  const swapped = base.replace(/\.js$/, ".ts").replace(/\.mjs$/, ".mts").replace(/\.cjs$/, ".cts").replace(/\.jsx$/, ".tsx");
+  const swapped = base
+    .replace(/\.js$/, ".ts")
+    .replace(/\.mjs$/, ".mts")
+    .replace(/\.cjs$/, ".cts")
+    .replace(/\.jsx$/, ".tsx");
   const candidates = [
     base,
     swapped,
@@ -118,7 +183,8 @@ const REQUIRE_CALL = /\brequire\(\s*(['"])([^'"]+)\1\s*\)/g;
 const MOCK_CALL =
   /\b(?:jest|vi)\.(?:mock|doMock|unmock|doUnmock|dontMock|requireActual|requireMock|importActual|importMock|setMock|createMockFromModule)\(\s*(['"])([^'"]+)\1/g;
 
-const SNAPSHOT_CALL = /\.(toMatchSnapshot|toMatchInlineSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot|toMatchFileSnapshot)\(/;
+const SNAPSHOT_CALL =
+  /\.(toMatchSnapshot|toMatchInlineSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot|toMatchFileSnapshot)\(/;
 
 /**
  * Lets sucrase's jest transform hoist the mock calls: Vitest's `vi.mock` at the
@@ -127,13 +193,20 @@ const SNAPSHOT_CALL = /\.(toMatchSnapshot|toMatchInlineSnapshot|toThrowErrorMatc
  */
 function prepareForHoisting(source: string, framework: TestFramework): string {
   if (framework === "vitest") return source.replace(/^vi\.(mock|unmock)\(/gm, "jest.$1(");
-  return source.replace(/(import\s*\{)([^}]*)(\}\s*from\s*["']@jest\/globals["'])/g, (all, open: string, names: string, close: string) => {
-    const kept = names.split(",").filter((n) => n.trim() !== "jest");
-    return open + kept.join(",") + close;
-  });
+  return source.replace(
+    /(import\s*\{)([^}]*)(\}\s*from\s*["']@jest\/globals["'])/g,
+    (all, open: string, names: string, close: string) => {
+      const kept = names.split(",").filter((n) => n.trim() !== "jest");
+      return open + kept.join(",") + close;
+    },
+  );
 }
 
-export function buildBundle(files: Record<string, string>, entries: string[], run: RunShape = NODE_RUN): Bundle {
+export function buildBundle(
+  files: Record<string, string>,
+  entries: string[],
+  run: RunShape = NODE_RUN,
+): Bundle {
   const { framework } = run;
   const frameworkRun = framework !== "node";
   const compiled = new Map<string, string>();
@@ -153,10 +226,15 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
     const path = queue.shift()!;
     if (compiled.has(path)) continue;
     const source = files[path];
-    if (source === undefined) return { ok: false, kind: "unsupported", reason: `${path} is not in the project` };
+    if (source === undefined)
+      return { ok: false, kind: "unsupported", reason: `${path} is not in the project` };
     bytes += source.length;
     if (bytes > MAX_SOURCE_BYTES) {
-      return { ok: false, kind: "unsupported", reason: "the tests reach more code than the browser runner takes (3 MB)" };
+      return {
+        ok: false,
+        kind: "unsupported",
+        reason: "the tests reach more code than the browser runner takes (3 MB)",
+      };
     }
     const how = transformsFor(path);
     if (!how) {
@@ -164,7 +242,12 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
         stub(path, `${path} is not JavaScript or TypeScript`);
         continue;
       }
-      return { ok: false, kind: "unsupported", reason: `${path} is not JavaScript or TypeScript`, path };
+      return {
+        ok: false,
+        kind: "unsupported",
+        reason: `${path} is not JavaScript or TypeScript`,
+        path,
+      };
     }
     let code: string;
     if (how === "json") {
@@ -178,7 +261,12 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
       try {
         const transforms = frameworkRun ? [...how, "jest" as const] : how;
         const input = frameworkRun ? prepareForHoisting(source, framework) : source;
-        code = transform(input, { transforms, filePath: path, production: true, disableESTransforms: true }).code;
+        code = transform(input, {
+          transforms,
+          filePath: path,
+          production: true,
+          disableESTransforms: true,
+        }).code;
       } catch (error) {
         const message = (error as Error).message.split("\n")[0] ?? "could not be parsed";
         return { ok: false, kind: "broken", reason: `${path}: ${message}`, path };
@@ -186,7 +274,12 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
       code = code.replace(/\bimport\.meta\b/g, "__importMeta");
       const snapshot = frameworkRun ? SNAPSHOT_CALL.exec(code) : null;
       if (snapshot) {
-        return { ok: false, kind: "unsupported", reason: `${path} uses ${snapshot[1]}, and the browser runner cannot store snapshots`, path };
+        return {
+          ok: false,
+          kind: "unsupported",
+          reason: `${path} uses ${snapshot[1]}, and the browser runner cannot store snapshots`,
+          path,
+        };
       }
     }
     compiled.set(path, code);
@@ -198,7 +291,11 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
         const spec = match[2]!;
         const resolved = resolveImport(path, spec, files, framework);
         const target =
-          resolved.kind === "file" ? resolved.path : resolved.kind === "builtin" ? `builtin:${resolved.name}` : `virtual:${spec}`;
+          resolved.kind === "file"
+            ? resolved.path
+            : resolved.kind === "builtin"
+              ? `builtin:${resolved.name}`
+              : `virtual:${spec}`;
         map[spec] = target;
         if (target.startsWith("virtual:")) mockedPackages.add(spec);
         if (resolved.kind === "file" && !compiled.has(resolved.path)) queue.push(resolved.path);
@@ -242,7 +339,13 @@ export function buildBundle(files: Record<string, string>, entries: string[], ru
   }
 
   const modules = [...compiled.keys()];
-  const head = [RUNTIME_SOURCE, `const __framework = ${JSON.stringify(framework)};`, `const __options = ${JSON.stringify(run.options)};`, frameworkRun ? FRAMEWORK_RUNTIME_SOURCE : "", "const __modules = {"].join("\n");
+  const head = [
+    RUNTIME_SOURCE,
+    `const __framework = ${JSON.stringify(framework)};`,
+    `const __options = ${JSON.stringify(run.options)};`,
+    frameworkRun ? FRAMEWORK_RUNTIME_SOURCE : "",
+    "const __modules = {",
+  ].join("\n");
   // Where each module's code starts in the bundle, so a stack line can be read back as a file and line.
   const lines: ModuleLines = [];
   let at = countLines(head) + 1;

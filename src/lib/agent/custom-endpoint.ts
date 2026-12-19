@@ -33,7 +33,11 @@ export const CUSTOM_PRESETS: readonly CustomPreset[] = [
 
 /** IPv4 embedded in an IPv4-mapped IPv6 address, including the hex form `::ffff:a9fe:a9fe`. */
 function mappedV4(host: string): string | null {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
+  const name =
+    host
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .split("%")[0] ?? "";
   if (!name.startsWith("::ffff:")) return null;
   const rest = name.slice("::ffff:".length);
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(rest)) return rest;
@@ -41,7 +45,15 @@ function mappedV4(host: string): string | null {
   if (parts.length !== 2) return null;
   const hi = Number.parseInt(parts[0]!, 16);
   const lo = Number.parseInt(parts[1]!, 16);
-  if (!Number.isFinite(hi) || !Number.isFinite(lo) || hi < 0 || lo < 0 || hi > 0xffff || lo > 0xffff) return null;
+  if (
+    !Number.isFinite(hi) ||
+    !Number.isFinite(lo) ||
+    hi < 0 ||
+    lo < 0 ||
+    hi > 0xffff ||
+    lo > 0xffff
+  )
+    return null;
   return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
 }
 
@@ -56,7 +68,11 @@ function ipv4Parts(host: string): number[] | null {
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 function isLoopbackAddress(address: string): boolean {
-  const name = address.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
+  const name =
+    address
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .split("%")[0] ?? "";
   const v4 = mappedV4(name) ?? name;
   return v4 === "::1" || ipv4Parts(v4)?.[0] === 127;
 }
@@ -74,8 +90,13 @@ export function customAddressAllowed(host: string, address: string): boolean {
 
 /** Cloud metadata and link-local. Never a place an agent or a model may call. */
 export function isMetadataAddress(host: string): boolean {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
-  if (name === "metadata.google.internal" || name === "metadata.goog" || name.endsWith(".internal")) return true;
+  const name =
+    host
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .split("%")[0] ?? "";
+  if (name === "metadata.google.internal" || name === "metadata.goog" || name.endsWith(".internal"))
+    return true;
   if (name.startsWith("fe80:")) return true;
   const mapped = mappedV4(name);
   if (mapped) return isMetadataAddress(mapped);
@@ -85,8 +106,17 @@ export function isMetadataAddress(host: string): boolean {
 
 /** True for addresses a server must not call on a user's behalf. */
 export function isPrivateAddress(host: string): boolean {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
-  if (name === "localhost" || name.endsWith(".localhost") || name.endsWith(".local") || name.endsWith(".internal")) {
+  const name =
+    host
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .split("%")[0] ?? "";
+  if (
+    name === "localhost" ||
+    name.endsWith(".localhost") ||
+    name.endsWith(".local") ||
+    name.endsWith(".internal")
+  ) {
     return true;
   }
   const mapped = mappedV4(name);

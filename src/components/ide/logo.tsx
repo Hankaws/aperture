@@ -2,12 +2,7 @@ import { cn } from "@/lib/utils";
 
 export function ApertureMark({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className={cn("text-fg", className)}
-    >
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("text-fg", className)}>
       <path
         d="M7.2 3.4 16.8 3.4 21.6 12 16.8 20.6 7.2 20.6 2.4 12Z"
         stroke="currentColor"

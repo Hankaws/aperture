@@ -17,7 +17,8 @@ export async function assertFetchableBase(
   env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
   const base = normalizeCustomBase(raw);
-  if (!base) throw new Error("Use http://127.0.0.1 for Ollama or LM Studio, or https for OpenRouter.");
+  if (!base)
+    throw new Error("Use http://127.0.0.1 for Ollama or LM Studio, or https for OpenRouter.");
   const host = new URL(base).hostname.toLowerCase();
   if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
     if (!localEndpointsAllowed(env)) throw new Error(LOCAL_ENDPOINTS_OFF);
@@ -50,5 +51,10 @@ export async function customEndpointFetch(
 ): Promise<PinnedResponse> {
   const checked = await assertFetchableBase(base, env);
   const host = new URL(checked).hostname;
-  return pinnedFetch(`${checked}${path}`, init, (address) => customAddressAllowed(host, address), resolve);
+  return pinnedFetch(
+    `${checked}${path}`,
+    init,
+    (address) => customAddressAllowed(host, address),
+    resolve,
+  );
 }

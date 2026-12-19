@@ -39,7 +39,9 @@ test("resolveAgentTask shows the live step while running", () => {
     running: true,
     indexing: false,
     preview: false,
-    messages: [planMsg({ traces: [{ id: "t", name: "grep", args: {}, resultPreview: "", ms: 4 }] })],
+    messages: [
+      planMsg({ traces: [{ id: "t", name: "grep", args: {}, resultPreview: "", ms: 4 }] }),
+    ],
   });
   assert.equal(task.kind, "running");
   assert.equal(task.label, "Planning");

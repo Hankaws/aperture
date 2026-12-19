@@ -37,7 +37,9 @@ function providerErrorMessage(code: string): string {
 }
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s: Record<string, unknown>): { next: NextRoute; pr?: string; error?: string } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { next: NextRoute; pr?: string; error?: string } => ({
     next: parseNext(s.next),
     // /check comes back to the pull request it was checking (`signInPath` in lib/github/oauth.ts).
     ...(parseNext(s.next) === "/check" && typeof s.pr === "string" && s.pr.trim()
@@ -104,7 +106,8 @@ function Login() {
             <Link to="/privacy" className="text-fg underline-offset-2 underline">
               what code leaves the browser
             </Link>{" "}
-            (after sign-in the project is saved and each send goes through Aperture&apos;s server) and the{" "}
+            (after sign-in the project is saved and each send goes through Aperture&apos;s server)
+            and the{" "}
             <Link to="/security" className="text-fg underline-offset-2 underline">
               security page
             </Link>{" "}
@@ -116,7 +119,10 @@ function Login() {
           </p>
 
           {providerError && (
-            <p role="alert" className="mt-4 rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg">
+            <p
+              role="alert"
+              className="mt-4 rounded-lg border border-border bg-elevated p-3 text-sm leading-relaxed text-fg"
+            >
               {providerErrorMessage(providerError)}
               {providerError === "account_not_linked" && (
                 <>
@@ -143,7 +149,12 @@ function Login() {
                   key={provider.providerId}
                   variant="outline"
                   className="h-11 w-full"
-                  onClick={() => void signIn(provider.providerId, { callbackURL: landing(next, pr), errorCallbackURL: "/login" })}
+                  onClick={() =>
+                    void signIn(provider.providerId, {
+                      callbackURL: landing(next, pr),
+                      errorCallbackURL: "/login",
+                    })
+                  }
                 >
                   Continue with {provider.label}
                 </Button>

@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { checkAllowance, consumeSandboxRun, loadSandboxQuota, quotaFromRow, type Query } from "./quota.ts";
+import {
+  checkAllowance,
+  consumeSandboxRun,
+  loadSandboxQuota,
+  quotaFromRow,
+  type Query,
+} from "./quota.ts";
 
 const dir = new URL("../../../migrations/", import.meta.url);
 const migrations = readdirSync(dir)
@@ -14,12 +20,17 @@ async function open() {
   for (const file of migrations) {
     await pg.exec(readFileSync(new URL(file, dir), "utf8"));
   }
-  const query: Query = async (text, params) => (await pg.query<Record<string, unknown>>(text, params)).rows;
+  const query: Query = async (text, params) =>
+    (await pg.query<Record<string, unknown>>(text, params)).rows;
   return { pg, query };
 }
 
 test("quotaFromRow uses a single seat until a Team account belongs to an org", () => {
-  const solo = quotaFromRow("team", { sandbox_runs_used: 10, sandbox_run_period: "2026-11" }, "2026-11");
+  const solo = quotaFromRow(
+    "team",
+    { sandbox_runs_used: 10, sandbox_run_period: "2026-11" },
+    "2026-11",
+  );
   assert.deepEqual(solo, { cap: 200, used: 10, period: "2026-11", orgId: null, seats: 1 });
   const pooled = quotaFromRow(
     "team",
@@ -36,7 +47,12 @@ test("quotaFromRow uses a single seat until a Team account belongs to an org", (
   assert.deepEqual(pooled, { cap: 600, used: 40, period: "2026-11", orgId: "org_1", seats: 3 });
   const pro = quotaFromRow(
     "pro",
-    { sandbox_runs_used: 5, sandbox_run_period: "2026-11", billing_org_id: "org_1", billing_org_seats: 3 },
+    {
+      sandbox_runs_used: 5,
+      sandbox_run_period: "2026-11",
+      billing_org_id: "org_1",
+      billing_org_seats: 3,
+    },
     "2026-11",
   );
   assert.equal(pro.cap, 70);
@@ -58,7 +74,10 @@ test("two Team members share one org counter of 200 times seats", async () => {
     const quota = await loadSandboxQuota(query, i % 2 === 0 ? "alice" : "bob", "team", period);
     const gate = checkAllowance("team", quota.used, quota.period, period, quota.seats);
     assert.equal(gate.ok, true, `run ${i + 1} should be allowed`);
-    assert.equal(await consumeSandboxRun(query, i % 2 === 0 ? "alice" : "bob", quota, period), true);
+    assert.equal(
+      await consumeSandboxRun(query, i % 2 === 0 ? "alice" : "bob", quota, period),
+      true,
+    );
   }
   const spent = await loadSandboxQuota(query, "bob", "team", period);
   assert.equal(spent.used, 600);
@@ -69,8 +88,14 @@ test("two Team members share one org counter of 200 times seats", async () => {
 
 test("a new month resets the org pool, not each member separately", async () => {
   const { query } = await open();
-  await query(`insert into billing_orgs (id, seats, sandbox_runs_used, sandbox_run_period) values ('org_m', 2, 400, '2026-10')`, []);
-  await query(`insert into user_settings (user_id, plan, billing_org_id) values ('cara', 'team', 'org_m')`, []);
+  await query(
+    `insert into billing_orgs (id, seats, sandbox_runs_used, sandbox_run_period) values ('org_m', 2, 400, '2026-10')`,
+    [],
+  );
+  await query(
+    `insert into user_settings (user_id, plan, billing_org_id) values ('cara', 'team', 'org_m')`,
+    [],
+  );
   const fresh = await loadSandboxQuota(query, "cara", "team", "2026-11");
   assert.equal(fresh.used, 0);
   assert.equal(fresh.cap, 400);
@@ -82,7 +107,10 @@ test("a new month resets the org pool, not each member separately", async () => 
 test("concurrent org increments never pass the cap", async () => {
   const { query } = await open();
   await query(`insert into billing_orgs (id, seats) values ('org_c', 1)`, []);
-  await query(`insert into user_settings (user_id, plan, billing_org_id) values ('dan', 'team', 'org_c')`, []);
+  await query(
+    `insert into user_settings (user_id, plan, billing_org_id) values ('dan', 'team', 'org_c')`,
+    [],
+  );
   const period = "2026-11";
   const quota = await loadSandboxQuota(query, "dan", "team", period);
   assert.equal(quota.cap, 200);

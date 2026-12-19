@@ -50,7 +50,11 @@ export type HandoffOutcome =
     };
 
 /** Whether this turn may hand `script` to the tab. */
-export function canHandOff(files: Record<string, string>, script: string, runs: BrowserRuns | undefined): boolean {
+export function canHandOff(
+  files: Record<string, string>,
+  script: string,
+  runs: BrowserRuns | undefined,
+): boolean {
   if (!runs || runs.used >= MAX_BROWSER_RUNS) return false;
   if (runs.unsupported.includes(script)) return false;
   return planBrowserRun(files, script).ok;
@@ -82,7 +86,8 @@ function counts(outcome: Extract<HandoffOutcome, { kind: "done" }>): string {
 
 /** One line: what happened, for the visible message and the first line of the instruction. */
 export function outcomeLine(script: string, outcome: HandoffOutcome): string {
-  if (outcome.kind === "unsupported") return `\`npm run ${script}\` could not run in the browser: ${outcome.reason}`;
+  if (outcome.kind === "unsupported")
+    return `\`npm run ${script}\` could not run in the browser: ${outcome.reason}`;
   if (outcome.timedOut) return `\`npm run ${script}\` timed out in the browser`;
   const before = outcome.preexisting ? ", as it did before these edits" : "";
   return `\`npm run ${script}\` ${outcome.passed ? "passed" : "failed"} in the browser${counts(outcome)}${before}`;
@@ -100,7 +105,9 @@ export function continuationLabel(script: string, outcome: HandoffOutcome): stri
     const still = outcome.fail ? `; ${outcome.fail} still failing, as before these edits` : "";
     return `npm run ${script} in the browser: now passing ${fixed.join(", ")}${still}`;
   }
-  return outcome.kind === "done" && !outcome.passed && outcome.detail ? `${line}: ${outcome.detail}` : line;
+  return outcome.kind === "done" && !outcome.passed && outcome.detail
+    ? `${line}: ${outcome.detail}`
+    : line;
 }
 
 /** What the agent reads next: the result, the output, and what to do with it. */
@@ -116,7 +123,9 @@ export function continuationInstruction(script: string, outcome: HandoffOutcome)
   return [
     head,
     `Result: ${outcomeLine(script, outcome)}, against your staged edits (the editor's browser test runner).`,
-    ...(fixedOf(outcome).length ? [`Now passing (these failed before your edits): ${fixedOf(outcome).join("; ")}`] : []),
+    ...(fixedOf(outcome).length
+      ? [`Now passing (these failed before your edits): ${fixedOf(outcome).join("; ")}`]
+      : []),
     "",
     "Output:",
     "```",
@@ -165,8 +174,23 @@ export function parseContinuation(text: string): ParsedContinuation | null {
     trimmed.find((l) => l.startsWith("✖"))?.replace(/^✖\s*/, "") ??
     "";
   const preexisting = text.includes("fails the same way without your staged edits");
-  const fixedLine = lines.find((l) => l.startsWith("Now passing (these failed before your edits): "));
-  const fixed = fixedLine ? fixedLine.slice(fixedLine.indexOf(": ") + 2).split("; ").filter(Boolean) : [];
+  const fixedLine = lines.find((l) =>
+    l.startsWith("Now passing (these failed before your edits): "),
+  );
+  const fixed = fixedLine
+    ? fixedLine
+        .slice(fixedLine.indexOf(": ") + 2)
+        .split("; ")
+        .filter(Boolean)
+    : [];
   const failing = Number(/\((?:\d+ passed, )?(\d+) failed\)/.exec(line)?.[1] ?? 0);
-  return { script: m[1]!, status: m[2] as ParsedContinuation["status"], line, detail, preexisting, fixed, failing };
+  return {
+    script: m[1]!,
+    status: m[2] as ParsedContinuation["status"],
+    line,
+    detail,
+    preexisting,
+    fixed,
+    failing,
+  };
 }

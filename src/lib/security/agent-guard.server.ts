@@ -26,7 +26,8 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   if (mode !== "chat" && mode !== "composer" && mode !== "inline") {
     return { error: "Unknown agent mode" };
   }
-  const instruction = typeof input.instruction === "string" ? input.instruction.slice(0, MAX_INSTRUCTION) : "";
+  const instruction =
+    typeof input.instruction === "string" ? input.instruction.slice(0, MAX_INSTRUCTION) : "";
   if (!instruction.trim()) return { error: "Empty instruction" };
 
   const historyIn = Array.isArray(input.history) ? input.history.slice(-MAX_HISTORY) : [];
@@ -61,7 +62,11 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   }
 
   const activePath =
-    typeof input.activePath === "string" ? safeRelPath(input.activePath) : input.activePath === null ? null : undefined;
+    typeof input.activePath === "string"
+      ? safeRelPath(input.activePath)
+      : input.activePath === null
+        ? null
+        : undefined;
 
   const focusPaths = cleanPaths(input.focusPaths);
   const openTabs = cleanPaths(input.openTabs);
@@ -69,7 +74,9 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   // What the person is working on goes first, so a large project never loses it.
   const { files, left } = pickAgentFileSet(
     input.files,
-    [activePath ?? "", selection?.path ?? "", ...focusPaths, ...openTabs, ...recentPaths].filter(Boolean),
+    [activePath ?? "", selection?.path ?? "", ...focusPaths, ...openTabs, ...recentPaths].filter(
+      Boolean,
+    ),
   );
 
   let source: AgentInput["source"] = undefined;
@@ -130,7 +137,10 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
       // A file the run created (a move's new path) is not in the project yet.
       if (!known.has(path) && rec.oldText !== "") continue;
       pendingEdits.push({
-        id: typeof rec.id === "string" ? rec.id.slice(0, 80) : `pending_${pendingEdits.length}_${path}`,
+        id:
+          typeof rec.id === "string"
+            ? rec.id.slice(0, 80)
+            : `pending_${pendingEdits.length}_${path}`,
         path,
         oldText: rec.oldText.slice(0, 20_000),
         newText: rec.newText.slice(0, 20_000),
@@ -190,7 +200,10 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     spot: parseSpot(input.spot),
     userMove: parseUserMove(input.userMove),
     // The live preview's script errors (`runtimeFrom` in run.ts): what the running app reported.
-    runtime: typeof input.runtime === "string" && input.runtime.trim() ? redactSecrets(input.runtime.slice(0, 4000)) : undefined,
+    runtime:
+      typeof input.runtime === "string" && input.runtime.trim()
+        ? redactSecrets(input.runtime.slice(0, 4000))
+        : undefined,
     images: attached.images.length ? attached.images : undefined,
     unattended: input.unattended === true ? true : undefined,
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
@@ -223,10 +236,16 @@ function parseUserMove(raw: unknown): string | undefined {
 function parseSpot(raw: unknown): AgentInput["spot"] {
   if (!raw || typeof raw !== "object") return undefined;
   const rec = raw as Record<string, unknown>;
-  const file = typeof rec.file === "string" ? rec.file.replace(/\s+/g, " ").trim().slice(0, 180) : "";
-  const line = typeof rec.line === "number" && Number.isFinite(rec.line) ? Math.max(0, Math.floor(rec.line)) : 0;
-  const check = typeof rec.check === "string" ? rec.check.replace(/\s+/g, " ").trim().slice(0, 180) : "";
-  const element = typeof rec.element === "string" ? rec.element.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+  const file =
+    typeof rec.file === "string" ? rec.file.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+  const line =
+    typeof rec.line === "number" && Number.isFinite(rec.line)
+      ? Math.max(0, Math.floor(rec.line))
+      : 0;
+  const check =
+    typeof rec.check === "string" ? rec.check.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+  const element =
+    typeof rec.element === "string" ? rec.element.replace(/\s+/g, " ").trim().slice(0, 180) : "";
   if (!file && !line && !check && !element) return undefined;
   return { file: file || null, line: line || null, check: check || null, element: element || null };
 }
@@ -258,9 +277,15 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
 function parseBrowserRuns(raw: unknown): AgentInput["browserRuns"] {
   if (!raw || typeof raw !== "object") return undefined;
   const rec = raw as Record<string, unknown>;
-  const used = typeof rec.used === "number" && Number.isFinite(rec.used) ? Math.max(0, Math.floor(rec.used)) : 0;
+  const used =
+    typeof rec.used === "number" && Number.isFinite(rec.used)
+      ? Math.max(0, Math.floor(rec.used))
+      : 0;
   const unsupported = Array.isArray(rec.unsupported)
-    ? rec.unsupported.filter((s): s is string => typeof s === "string").map((s) => s.slice(0, 80)).slice(0, 8)
+    ? rec.unsupported
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.slice(0, 80))
+        .slice(0, 8)
     : [];
   return { used: Math.min(used, 100), unsupported };
 }

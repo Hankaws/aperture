@@ -14,7 +14,10 @@ export type ParsedCall = {
   args: Record<string, unknown>;
 };
 
-export function parseCall(call: { id: string; function: { name: string; arguments: string } }): ParsedCall {
+export function parseCall(call: {
+  id: string;
+  function: { name: string; arguments: string };
+}): ParsedCall {
   let args: Record<string, unknown> = {};
   try {
     args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;

@@ -75,7 +75,11 @@ type DoneMessage = {
 };
 type WorkerMessage = { type: "out"; text: string } | DoneMessage | { type: "fatal"; error: string };
 
-function execute(code: string, timeoutMs: number, signal?: AbortSignal): Promise<{ done?: DoneMessage; fatal?: string; timedOut?: boolean; out: string[] }> {
+function execute(
+  code: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ done?: DoneMessage; fatal?: string; timedOut?: boolean; out: string[] }> {
   return new Promise((resolve, reject) => {
     // An abort that came before the run never fires its event again: a superseded run must not start.
     if (signal?.aborted) {
@@ -88,7 +92,8 @@ function execute(code: string, timeoutMs: number, signal?: AbortSignal): Promise
     frame.setAttribute("aria-hidden", "true");
     frame.tabIndex = -1;
     frame.title = "Test run";
-    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden";
+    frame.style.cssText =
+      "position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden";
     let finished = false;
     const finish = () => {
       finished = true;
@@ -109,7 +114,10 @@ function execute(code: string, timeoutMs: number, signal?: AbortSignal): Promise
       if (finished || event.source !== frame.contentWindow) return;
       const data = event.data as { type?: string; msg?: WorkerMessage };
       if (data?.type === "aperture-run-ready") {
-        frame.contentWindow?.postMessage({ type: "aperture-run", code: WORKER_PRELUDE + code }, "*");
+        frame.contentWindow?.postMessage(
+          { type: "aperture-run", code: WORKER_PRELUDE + code },
+          "*",
+        );
         return;
       }
       if (data?.type !== "aperture-run-msg" || !data.msg) return;
@@ -131,7 +139,11 @@ function execute(code: string, timeoutMs: number, signal?: AbortSignal): Promise
   });
 }
 
-function failed(output: string, exitCode: number, extra: Partial<Extract<BrowserTestResult, { kind: "done" }>> = {}): BrowserTestResult {
+function failed(
+  output: string,
+  exitCode: number,
+  extra: Partial<Extract<BrowserTestResult, { kind: "done" }>> = {},
+): BrowserTestResult {
   const clipped = clipOutput(output);
   return {
     kind: "done",
@@ -176,16 +188,23 @@ export async function runTestsInBrowser(
   if (run.timedOut) {
     const seconds = Math.round(timeoutMs / 1000);
     return {
-      ...(failed([...run.out, `Timed out after ${seconds}s.`].join("\n"), 124) as Extract<BrowserTestResult, { kind: "done" }>),
+      ...(failed([...run.out, `Timed out after ${seconds}s.`].join("\n"), 124) as Extract<
+        BrowserTestResult,
+        { kind: "done" }
+      >),
       detail: `Timed out after ${seconds}s: a test that never finishes, or an endless loop.`,
       timedOut: true,
     };
   }
   if (run.fatal || !run.done) {
-    return remember(bundle.code, failed([...run.out, run.fatal ?? "The test run crashed."].join("\n"), 1));
+    return remember(
+      bundle.code,
+      failed([...run.out, run.fatal ?? "The test run crashed."].join("\n"), 1),
+    );
   }
   const done = run.done;
-  if (done.unsupported) return remember(bundle.code, { kind: "unsupported", reason: done.unsupported });
+  if (done.unsupported)
+    return remember(bundle.code, { kind: "unsupported", reason: done.unsupported });
   if (done.passed) {
     return remember(bundle.code, {
       kind: "done",

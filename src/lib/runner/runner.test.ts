@@ -16,7 +16,11 @@ async function run(files: Record<string, string>, script = "test"): Promise<Done
   return execute(bundle.code);
 }
 
-function project(test: string, extra: Record<string, string> = {}, command = "node --test"): Record<string, string> {
+function project(
+  test: string,
+  extra: Record<string, string> = {},
+  command = "node --test",
+): Record<string, string> {
   return {
     "package.json": JSON.stringify({ type: "module", scripts: { test: command } }),
     "src/math.ts": "export function add(a: number, b: number): number { return a + b; }\n",
@@ -47,7 +51,10 @@ test("the demo's Vitest suite fails exactly on its three known bugs", async () =
   assert.equal(done.pass, 3, done.output);
   assert.equal(done.fail, 3);
   assert.deepEqual([...done.failures].sort(), [...DEMO_BUGS].sort());
-  assert.match(done.output, /expected \[ "tsk_101", "tsk_102" \] to deeply equal \[ "tsk_100", "tsk_101" \]/);
+  assert.match(
+    done.output,
+    /expected \[ "tsk_101", "tsk_102" \] to deeply equal \[ "tsk_100", "tsk_101" \]/,
+  );
 });
 
 test("each recorded fix makes its own test pass and leaves the others failing as before", async () => {
@@ -61,10 +68,20 @@ test("each recorded fix makes its own test pass and leaves the others failing as
     const after = await run(withTape(DEMO_FILES, id));
     assert.equal(after.fail, 2, `${id}\n${after.output}`);
     // Copied out of the vm's realm, so deepEqual compares values rather than Array prototypes.
-    const detail = (d: Done) => ({ passed: d.passed, detail: d.firstFailure ?? "", failures: [...d.failures] });
-    assert.deepEqual(compareRuns(detail(after), detail(before)), { preexisting: true, fixed: [name] }, id);
+    const detail = (d: Done) => ({
+      passed: d.passed,
+      detail: d.firstFailure ?? "",
+      failures: [...d.failures],
+    });
+    assert.deepEqual(
+      compareRuns(detail(after), detail(before)),
+      { preexisting: true, fixed: [name] },
+      id,
+    );
   }
-  const all = await run(withTape(withTape(withTape(DEMO_FILES, "list-off-by-one"), "get-task-404"), "title-length"));
+  const all = await run(
+    withTape(withTape(withTape(DEMO_FILES, "list-off-by-one"), "get-task-404"), "title-length"),
+  );
   assert.equal(all.passed, true, all.output);
   assert.equal(all.pass, 6);
 });
@@ -92,7 +109,10 @@ test("skipped", { skip: true }, () => { throw new Error("never"); });
   assert.match(done.output, /Expected values to be strictly equal:\s+4 !== 5/);
   assert.match(done.output, /﹣ skipped # SKIP/);
   // The first failing test, named: a log line that mentions an error must not win.
-  assert.equal(done.firstFailure, "is wrong: AssertionError: Expected values to be strictly equal:");
+  assert.equal(
+    done.firstFailure,
+    "is wrong: AssertionError: Expected values to be strictly equal:",
+  );
 });
 
 test("a fully passing suite passes", async () => {
@@ -126,7 +146,13 @@ test("a throw at the top level of a test file fails the run", async () => {
 });
 
 test("process.exit and process.exitCode decide the result, as in Node", async () => {
-  const exit1 = await run(project(`console.log("before"); process.exit(1); console.log("after");`, {}, "node src/math.test.ts"));
+  const exit1 = await run(
+    project(
+      `console.log("before"); process.exit(1); console.log("after");`,
+      {},
+      "node src/math.test.ts",
+    ),
+  );
   assert.equal(exit1.passed, false);
   assert.equal(exit1.exitCode, 1);
   assert.equal(exit1.firstFailure, "Exited with code 1.");
@@ -141,12 +167,19 @@ test("process.exit and process.exitCode decide the result, as in Node", async ()
 test("process.exit(0) cannot turn a run green by cutting tests off", async () => {
   const header = `import test from "node:test";\nimport assert from "node:assert/strict";\n`;
   // A top-level exit after the tests are queued: whatever it cut off counts against the run.
-  const topLevel = await run(project(`${header}test("a", () => {});\ntest("b", () => {});\nprocess.exit(0);`));
+  const topLevel = await run(
+    project(`${header}test("a", () => {});\ntest("b", () => {});\nprocess.exit(0);`),
+  );
   assert.equal(topLevel.passed, false, topLevel.output);
   assert.ok(topLevel.failures.includes("src/math.test.ts › process.exit(0)"), topLevel.output);
-  assert.match(topLevel.firstFailure ?? "", /^process\.exit\(0\) ended src\/math\.test\.ts before \d tests? ran\.$/);
+  assert.match(
+    topLevel.firstFailure ?? "",
+    /^process\.exit\(0\) ended src\/math\.test\.ts before \d tests? ran\.$/,
+  );
   // Exiting from inside a test is not passing it.
-  const inside = await run(project(`${header}test("a", () => { process.exit(0); });\ntest("b", () => {});`));
+  const inside = await run(
+    project(`${header}test("a", () => { process.exit(0); });\ntest("b", () => {});`),
+  );
   assert.equal(inside.passed, false, inside.output);
   assert.equal(inside.fail, 2);
   // One file's exit ends that file, as its own process would; the next file still runs and fails.
@@ -164,18 +197,24 @@ test("process.exit(0) cannot turn a run green by cutting tests off", async () =>
 test("a run where every test was skipped is not a pass; one with some skipped still is", async () => {
   const header = `import test, { describe } from "node:test";\n`;
   const allSkipped = await run(
-    project(`${header}test("a", { skip: true }, () => {});\ndescribe.skip("s", () => { test("b", () => {}); test("c", () => {}); });`),
+    project(
+      `${header}test("a", { skip: true }, () => {});\ndescribe.skip("s", () => { test("b", () => {}); test("c", () => {}); });`,
+    ),
   );
   assert.equal(allSkipped.passed, false, allSkipped.output);
   assert.equal(allSkipped.firstFailure, "Every test was skipped (3), so nothing was checked.");
   assert.deepEqual([...allSkipped.failures], ["src/math.test.ts › every test skipped"]);
-  const some = await run(project(`${header}test("a", { skip: true }, () => {});\ntest("b", () => {});`));
+  const some = await run(
+    project(`${header}test("a", { skip: true }, () => {});\ntest("b", () => {});`),
+  );
   assert.equal(some.passed, true, some.output);
 });
 
 test("an unhandled failure in a later tick still fails the run", async () => {
   const done = await run(
-    project(`import test from "node:test";\ntest("late", async () => { await Promise.resolve(); throw new Error("late failure"); });`),
+    project(
+      `import test from "node:test";\ntest("late", async () => { await Promise.resolve(); throw new Error("late failure"); });`,
+    ),
   );
   assert.equal(done.passed, false);
   assert.match(done.output, /late failure/);
@@ -218,7 +257,9 @@ test("each test file gets a fresh module state, as separate Node processes would
 });
 
 test("what the browser cannot run is unsupported, not failed", () => {
-  const http = buildBundle({ "t.ts": `import { createServer } from "node:http";\ncreateServer;` }, ["t.ts"]);
+  const http = buildBundle({ "t.ts": `import { createServer } from "node:http";\ncreateServer;` }, [
+    "t.ts",
+  ]);
   assert.deepEqual([http.ok, !http.ok && http.kind], [false, "unsupported"]);
   assert.match(!http.ok ? http.reason : "", /node:http, which needs a real Node/);
   const pkg = buildBundle({ "t.ts": `import { z } from "zod";\nz;` }, ["t.ts"]);
@@ -243,13 +284,23 @@ test("the demo's server entry needs a real Node; its tests do not", () => {
   assert.deepEqual(plan.entries, ["tests/store.test.ts", "tests/tasks.test.ts"]);
   const tests = buildBundle(DEMO_FILES, plan.entries, plan);
   assert.ok(tests.ok);
-  assert.ok(tests.ok && !tests.modules.includes("src/index.ts"), "the tests never load the server entry");
+  assert.ok(
+    tests.ok && !tests.modules.includes("src/index.ts"),
+    "the tests never load the server entry",
+  );
 });
 
 test("resolveImport: built-ins the runner has, and the ones it does not", () => {
-  assert.deepEqual(resolveImport("a.ts", "node:assert/strict", {}), { kind: "builtin", name: "assert/strict" });
+  assert.deepEqual(resolveImport("a.ts", "node:assert/strict", {}), {
+    kind: "builtin",
+    name: "assert/strict",
+  });
   assert.deepEqual(resolveImport("a.ts", "assert", {}), { kind: "builtin", name: "assert" });
-  assert.equal(resolveImport("a.ts", "test", {}).kind, "missing", "bare 'test' is a package, not node:test");
+  assert.equal(
+    resolveImport("a.ts", "test", {}).kind,
+    "missing",
+    "bare 'test' is a package, not node:test",
+  );
   assert.equal(resolveImport("a.ts", "fs", {}).kind, "missing");
 });
 
@@ -261,26 +312,49 @@ test("planBrowserRun reads the script the way npm and Node would", () => {
     "tests/d.ts": "",
     "node_modules/x/x.test.js": "",
   };
-  const plan = (command: string) => planBrowserRun({ ...files, "package.json": JSON.stringify({ scripts: { test: command } }) });
+  const plan = (command: string) =>
+    planBrowserRun({ ...files, "package.json": JSON.stringify({ scripts: { test: command } }) });
   assert.deepEqual(plan("node --test"), {
     ok: true,
     script: "test",
     command: "node --test",
     entries: ["src/a.test.ts", "test/c.js"],
     framework: "node",
-    options: { globals: false, namePattern: null, testTimeout: null, clearMocks: false, resetMocks: false, restoreMocks: false },
+    options: {
+      globals: false,
+      namePattern: null,
+      testTimeout: null,
+      clearMocks: false,
+      resetMocks: false,
+      restoreMocks: false,
+    },
   });
-  assert.deepEqual((plan("node --experimental-strip-types --test 'src/**/*.spec.ts'") as { entries: string[] }).entries, ["src/b.spec.ts"]);
-  assert.deepEqual((plan("NODE_ENV=test tsx tests/d.ts && node --test") as { entries: string[] }).entries, [
-    "tests/d.ts",
-    "src/a.test.ts",
-    "test/c.js",
-  ]);
-  assert.match((plan("vitest run") as { reason: string }).reason, /runs vitest, which package\.json does not list as a dependency/);
-  assert.match((plan("tsc --noEmit && node --test") as { reason: string }).reason, /runs tsc, which needs a real Node/);
+  assert.deepEqual(
+    (plan("node --experimental-strip-types --test 'src/**/*.spec.ts'") as { entries: string[] })
+      .entries,
+    ["src/b.spec.ts"],
+  );
+  assert.deepEqual(
+    (plan("NODE_ENV=test tsx tests/d.ts && node --test") as { entries: string[] }).entries,
+    ["tests/d.ts", "src/a.test.ts", "test/c.js"],
+  );
+  assert.match(
+    (plan("vitest run") as { reason: string }).reason,
+    /runs vitest, which package\.json does not list as a dependency/,
+  );
+  assert.match(
+    (plan("tsc --noEmit && node --test") as { reason: string }).reason,
+    /runs tsc, which needs a real Node/,
+  );
   assert.match((plan("node --inspect t.js") as { reason: string }).reason, /--inspect/);
-  assert.match((plan("node missing.ts") as { reason: string }).reason, /missing\.ts, which is not in the project/);
-  assert.match((planBrowserRun({ "package.json": "{}" }) as { reason: string }).reason, /no "test" script/);
+  assert.match(
+    (plan("node missing.ts") as { reason: string }).reason,
+    /missing\.ts, which is not in the project/,
+  );
+  assert.match(
+    (planBrowserRun({ "package.json": "{}" }) as { reason: string }).reason,
+    /no "test" script/,
+  );
 });
 
 test("globToRegExp", () => {

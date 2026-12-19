@@ -33,14 +33,18 @@ export function MentionPopover({
               }}
               className={cn(
                 "flex w-full items-start gap-2 px-2.5 py-1.5 text-left",
-                index === active ? "bg-list-focus text-fg" : "text-muted hover:bg-list-hover hover:text-fg",
+                index === active
+                  ? "bg-list-focus text-fg"
+                  : "text-muted hover:bg-list-hover hover:text-fg",
               )}
             >
               <Icon className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.7} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-[13px] text-fg">{item.path}</span>
                 {item.description && (
-                  <span className="block truncate text-xs leading-snug text-subtle">{item.description}</span>
+                  <span className="block truncate text-xs leading-snug text-subtle">
+                    {item.description}
+                  </span>
                 )}
               </span>
               <span className="mt-0.5 shrink-0 text-xs tracking-wide text-subtle uppercase">

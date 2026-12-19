@@ -59,9 +59,12 @@ export function collectMarks(
 ): LineMark[] {
   const { parse, messages } = issuesIn(path, text, files, tsc?.after, tsc?.parse);
   const before =
-    !parse && applied?.[path] !== undefined ? issuesIn(path, applied[path], applied, tsc?.before).messages : null;
+    !parse && applied?.[path] !== undefined
+      ? issuesIn(path, applied[path], applied, tsc?.before).messages
+      : null;
   const fresh = new Map<string, number>();
-  for (const message of before ? newIssues(messages, before) : messages) fresh.set(message, (fresh.get(message) ?? 0) + 1);
+  for (const message of before ? newIssues(messages, before) : messages)
+    fresh.set(message, (fresh.get(message) ?? 0) + 1);
   const marks: LineMark[] = [];
   for (const message of messages) {
     const left = fresh.get(message) ?? 0;
@@ -116,7 +119,10 @@ export function nextMarkedLine(marks: LineMark[], from: number, dir: 1 | -1): nu
 }
 
 /** The marks on one line, errors first, and the severity the line shows. */
-export function marksOnLine(marks: LineMark[], line: number): { severity: LineMark["severity"]; messages: string[] } | null {
+export function marksOnLine(
+  marks: LineMark[],
+  line: number,
+): { severity: LineMark["severity"]; messages: string[] } | null {
   const here = marks.filter((mark) => mark.line === line);
   if (here.length === 0) return null;
   const errors = here.filter((mark) => mark.severity === "error");
@@ -158,7 +164,9 @@ const markField = StateField.define<Marked>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(setMarks)) {
-        const marks = effect.value.filter((mark) => mark.line >= 1 && mark.line <= tr.state.doc.lines);
+        const marks = effect.value.filter(
+          (mark) => mark.line >= 1 && mark.line <= tr.state.doc.lines,
+        );
         return { marks, deco: decorate(tr.state.doc, marks) };
       }
     }
@@ -183,7 +191,9 @@ class DotMarker extends GutterMarker {
     this.messages = messages;
   }
   eq(other: DotMarker) {
-    return other.severity === this.severity && other.messages.join("\n") === this.messages.join("\n");
+    return (
+      other.severity === this.severity && other.messages.join("\n") === this.messages.join("\n")
+    );
   }
   toDOM() {
     const el = document.createElement("span");
@@ -199,7 +209,8 @@ const dotGutter = gutter({
     const here = marksOnLine(shownMarks(view.state), view.state.doc.lineAt(line.from).number);
     return here ? new DotMarker(here.severity, here.messages) : null;
   },
-  lineMarkerChange: (update) => update.transactions.some((tr) => tr.effects.some((e) => e.is(setMarks))) || update.docChanged,
+  lineMarkerChange: (update) =>
+    update.transactions.some((tr) => tr.effects.some((e) => e.is(setMarks))) || update.docChanged,
   domEventHandlers: {
     mousedown(view, line) {
       const number = view.state.doc.lineAt(line.from).number;
@@ -238,7 +249,10 @@ function jump(dir: 1 | -1) {
     const target = nextMarkedLine(shownMarks(view.state), current, dir);
     if (target === null) return false;
     const pos = view.state.doc.line(target).from;
-    view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+    });
     return true;
   };
 }
@@ -252,7 +266,12 @@ export function lineMarkExtension(): Extension {
     markField,
     dotGutter,
     markTooltip,
-    Prec.high(keymap.of([{ key: "F7", run: jump(1) }, { key: "Shift-F7", run: jump(-1) }])),
+    Prec.high(
+      keymap.of([
+        { key: "F7", run: jump(1) },
+        { key: "Shift-F7", run: jump(-1) },
+      ]),
+    ),
   ];
 }
 

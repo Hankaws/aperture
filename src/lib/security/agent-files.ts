@@ -34,7 +34,10 @@ export function pickAgentFiles(raw: unknown, first: string[]): AgentFile[] {
  * As `pickAgentFiles`, with the project files that did not fit. A file goes
  * whole or not at all: accepting an edit made on a cut copy would drop the rest.
  */
-export function pickAgentFileSet(raw: unknown, first: string[]): { files: AgentFile[]; left: string[] } {
+export function pickAgentFileSet(
+  raw: unknown,
+  first: string[],
+): { files: AgentFile[]; left: string[] } {
   if (!Array.isArray(raw)) return { files: [], left: [] };
   const rows: AgentFile[] = [];
   const seen = new Set<string>();
@@ -75,7 +78,10 @@ export function pickAgentFileSet(raw: unknown, first: string[]): { files: AgentF
 }
 
 /** Why an edit to these paths is refused: a file the agent was not sent, or a folder holding one. */
-export function leftOutRefusal(leftOut: Set<string> | undefined, ...paths: string[]): string | null {
+export function leftOutRefusal(
+  leftOut: Set<string> | undefined,
+  ...paths: string[]
+): string | null {
   if (!leftOut?.size) return null;
   for (const path of paths) {
     if (!path) continue;

@@ -72,7 +72,10 @@ test("relative specifiers resolve through extensions and index files", () => {
     kind: "file",
     path: "src/c.json",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), { kind: "missing", path: "src/nope" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "./nope", files), {
+    kind: "missing",
+    path: "src/nope",
+  });
 });
 
 test("tsconfig path aliases resolve into the workspace", () => {
@@ -85,7 +88,10 @@ test("tsconfig path aliases resolve into the workspace", () => {
     kind: "file",
     path: "src/lib/t.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), { kind: "missing", path: "src/lib/gone" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "@/lib/gone", files), {
+    kind: "missing",
+    path: "src/lib/gone",
+  });
 });
 
 test("builtins and bare packages are classified, not resolved", () => {
@@ -122,14 +128,18 @@ test("a named import the target does not export is reported", () => {
 
 test("a re-export reads its target like an import: a missing file or name is reported", () => {
   const files = {
-    "src/index.ts": 'export * from "./gone";\nexport { present, missing as renamed } from "./a";\nexport { local };\nconst local = 1;',
+    "src/index.ts":
+      'export * from "./gone";\nexport { present, missing as renamed } from "./a";\nexport { local };\nconst local = 1;',
     "src/a.ts": "export const present = 1;",
   };
   const issues = importIssues("src/index.ts", files);
   assert.equal(issues.length, 2, issues.join("\n"));
   assert.match(issues[0]!, /"\.\/gone" at line 1, which does not exist/);
   assert.match(issues[1]!, /\{ missing \}.*does not export it/);
-  assert.deepEqual(importIssues("src/index.ts", { ...files, "src/index.ts": 'export { present } from "./a";' }), []);
+  assert.deepEqual(
+    importIssues("src/index.ts", { ...files, "src/index.ts": 'export { present } from "./a";' }),
+    [],
+  );
 });
 
 test("a package that is not in package.json is reported", () => {
@@ -137,7 +147,10 @@ test("a package that is not in package.json is reported", () => {
     "package.json": '{"dependencies":{"react":"^19.0.0"}}',
     "src/x.ts": 'import { z } from "zod";',
   };
-  assert.match(importIssues("src/x.ts", files)[0]!, /"zod" at line \d+, which is not in package.json/);
+  assert.match(
+    importIssues("src/x.ts", files)[0]!,
+    /"zod" at line \d+, which is not in package.json/,
+  );
 });
 
 test("valid imports produce nothing", () => {
@@ -189,7 +202,8 @@ test("a tsconfig with comments still yields its aliases", () => {
   // Found against the real workspace: a strict parse dropped every alias and
   // reported `@/lib/x` as a missing npm package, on 87 of 238 source files.
   const files = {
-    "tsconfig.json": '{\n  // the paths\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}',
+    "tsconfig.json":
+      '{\n  // the paths\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}',
     "src/lib/t.ts": "export const t = 1;",
   };
   assert.deepEqual(readAliases(files), [["@/", "src/"]]);
@@ -290,7 +304,7 @@ test("a require() stays silent where a missing module may be the point, or its n
   assert.deepEqual(importIssues("b.js", files), []);
 });
 
-test("an exported function whose body says from \"…\" in a string is not a re-export", () => {
+test('an exported function whose body says from "…" in a string is not a re-export', () => {
   const src = [
     'export * from "./all";',
     'export { a, b as c } from "./named";',
@@ -317,7 +331,10 @@ test("collectImports reads a file once while its text is the same, and again whe
   assert.equal(collectImports("src/memo-x.ts", text), first);
   const changed = collectImports("src/memo-x.ts", 'import { b } from "./b";\n');
   assert.notEqual(changed, first);
-  assert.deepEqual(changed.map((r) => r.spec), ["./b"]);
+  assert.deepEqual(
+    changed.map((r) => r.spec),
+    ["./b"],
+  );
   // The same text at another path is read for that path.
   assert.notEqual(collectImports("src/memo-y.ts", text), first);
 });
@@ -345,19 +362,24 @@ test("an ESM import of the compiled name finds the TypeScript source", () => {
     ].join("\n"),
   };
   assert.deepEqual(importIssues("src/x.ts", files), []);
-  assert.deepEqual(resolveSpecifier("src/x.ts", "./a.js", files), { kind: "file", path: "src/a.ts" });
+  assert.deepEqual(resolveSpecifier("src/x.ts", "./a.js", files), {
+    kind: "file",
+    path: "src/a.ts",
+  });
   // A real `.js` file wins over a guess, and a name that is nowhere is still missing.
   assert.deepEqual(resolveSpecifier("src/x.ts", "./a.js", { ...files, "src/a.js": "" }), {
     kind: "file",
     path: "src/a.js",
   });
-  assert.deepEqual(importIssues("src/y.ts", { ...files, "src/y.ts": 'import { z } from "./z.js";' }), [
-    'imports "./z.js" at line 1, which does not exist in the project',
-  ]);
+  assert.deepEqual(
+    importIssues("src/y.ts", { ...files, "src/y.ts": 'import { z } from "./z.js";' }),
+    ['imports "./z.js" at line 1, which does not exist in the project'],
+  );
   // The name check still reads the source it found.
-  assert.deepEqual(importIssues("src/y.ts", { ...files, "src/y.ts": 'import { nope } from "./a.js";' }), [
-    'imports { nope } from "./a.js" at line 1, which does not export it',
-  ]);
+  assert.deepEqual(
+    importIssues("src/y.ts", { ...files, "src/y.ts": 'import { nope } from "./a.js";' }),
+    ['imports { nope } from "./a.js" at line 1, which does not export it'],
+  );
 });
 
 test("a built-in's own entry points and a package's # imports are not packages", () => {
@@ -375,7 +397,9 @@ test("a built-in's own entry points and a package's # imports are not packages",
 test("a package that comes with its types counts as declared: vscode, a scoped one", () => {
   const src = 'import * as vscode from "vscode";\nimport { a } from "@scope/lib";\n';
   const declared = {
-    "package.json": JSON.stringify({ devDependencies: { "@types/vscode": "^1", "@types/scope__lib": "^1" } }),
+    "package.json": JSON.stringify({
+      devDependencies: { "@types/vscode": "^1", "@types/scope__lib": "^1" },
+    }),
     "src/x.ts": src,
   };
   assert.deepEqual(importIssues("src/x.ts", declared), []);
@@ -419,7 +443,10 @@ test("a package checked on its own: packages declared above it and imports that 
   assert.deepEqual(importIssues("src/x.ts", files, ["vitest"]), []);
   assert.deepEqual(resolveSpecifier("src/x.ts", "../../locations", files), { kind: "unknown" });
   // Climbing inside the project is still resolved.
-  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), { kind: "missing", path: "locations" });
+  assert.deepEqual(resolveSpecifier("src/a/x.ts", "../../locations", files), {
+    kind: "missing",
+    path: "locations",
+  });
 });
 
 test("an export list with inline type names still lists every name", () => {
@@ -434,7 +461,14 @@ test("an export list with inline type names still lists every name", () => {
     'export { type RouterInput, RouterRunnable as Router } from "./router.js";',
   ].join("\n");
   const exported = collectExports("src/runnables/index.ts", index);
-  for (const name of ["RunnableFunc", "Runnable", "RunnableLambda", "RunnableToolLikeArgs", "RouterInput", "Router"])
+  for (const name of [
+    "RunnableFunc",
+    "Runnable",
+    "RunnableLambda",
+    "RunnableToolLikeArgs",
+    "RouterInput",
+    "Router",
+  ])
     assert.ok(exported.names.has(name), name);
   const files = {
     "package.json": "{}",
@@ -455,7 +489,10 @@ test("tsconfig `paths` are relative to its `baseUrl`, and `x.js` is the source `
     kind: "file",
     path: "src/utils/header-value.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), { kind: "missing", path: "src/utils/gone.js" });
+  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), {
+    kind: "missing",
+    path: "src/utils/gone.js",
+  });
 });
 
 test("a package's own tsconfig resolves its imports, `baseUrl` folders before packages", () => {
@@ -464,41 +501,63 @@ test("a package's own tsconfig resolves its imports, `baseUrl` folders before pa
   const files = {
     "package.json": "{}",
     "ui/package.json": '{"name":"moondao-app","dependencies":{"react":"18"}}',
-    "ui/tsconfig.json": '{\n  // comments\n  "compilerOptions": { "baseUrl": "./", "paths": { "@/lib/*": ["lib/*"] } },\n}',
+    "ui/tsconfig.json":
+      '{\n  // comments\n  "compilerOptions": { "baseUrl": "./", "paths": { "@/lib/*": ["lib/*"] } },\n}',
     "ui/const/abis/ConditionalTokens.json": "[]",
-    "ui/lib/picks.ts": 'import ABI from "const/abis/ConditionalTokens.json";\nimport { useState } from "react";\nimport { x } from "@/lib/x";\nexport const a = [ABI, useState, x];\n',
+    "ui/lib/picks.ts":
+      'import ABI from "const/abis/ConditionalTokens.json";\nimport { useState } from "react";\nimport { x } from "@/lib/x";\nexport const a = [ABI, useState, x];\n',
     "ui/lib/x.ts": "export const x = 1;",
   };
   assert.deepEqual(readAliases(files, "ui/lib/picks.ts"), [["@/lib/", "ui/lib/"]]);
-  assert.deepEqual(resolveSpecifier("ui/lib/picks.ts", "const/abis/ConditionalTokens.json", files), {
-    kind: "file",
-    path: "ui/const/abis/ConditionalTokens.json",
+  assert.deepEqual(
+    resolveSpecifier("ui/lib/picks.ts", "const/abis/ConditionalTokens.json", files),
+    {
+      kind: "file",
+      path: "ui/const/abis/ConditionalTokens.json",
+    },
+  );
+  assert.deepEqual(resolveSpecifier("ui/lib/picks.ts", "react", files), {
+    kind: "external",
+    pkg: "react",
   });
-  assert.deepEqual(resolveSpecifier("ui/lib/picks.ts", "react", files), { kind: "external", pkg: "react" });
   assert.deepEqual(importIssues("ui/lib/picks.ts", files), []);
   // Without the folder, it is a package the project does not declare, as before.
-  const gone = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith("ui/const/")));
+  const gone = Object.fromEntries(
+    Object.entries(files).filter(([path]) => !path.startsWith("ui/const/")),
+  );
   assert.match(importIssues("ui/lib/picks.ts", gone).join("\n"), /"const" .* not in package\.json/);
 });
 
 test("a name declared in the `.d.ts` beside a JavaScript module is exported", () => {
   // From a real pull request (jefersonreinert/bklit-ui#132): Convex's `_generated/server.js` and `server.d.ts`.
   const files = {
-    "convex/_generated/server.js": "export const mutation = mutationGeneric;\nexport const query = queryGeneric;\n",
-    "convex/_generated/server.d.ts": "export declare const mutation: MutationBuilder;\nexport type MutationCtx = GenericMutationCtx<DataModel>;\n",
-    "convex/media.ts": 'import { mutation, type MutationCtx } from "./_generated/server";\nexport const m = (ctx: MutationCtx) => mutation;\n',
+    "convex/_generated/server.js":
+      "export const mutation = mutationGeneric;\nexport const query = queryGeneric;\n",
+    "convex/_generated/server.d.ts":
+      "export declare const mutation: MutationBuilder;\nexport type MutationCtx = GenericMutationCtx<DataModel>;\n",
+    "convex/media.ts":
+      'import { mutation, type MutationCtx } from "./_generated/server";\nexport const m = (ctx: MutationCtx) => mutation;\n',
   };
   assert.deepEqual(importIssues("convex/media.ts", files), []);
-  const bare = Object.fromEntries(Object.entries(files).filter(([path]) => !path.endsWith(".d.ts")));
+  const bare = Object.fromEntries(
+    Object.entries(files).filter(([path]) => !path.endsWith(".d.ts")),
+  );
   assert.match(importIssues("convex/media.ts", bare).join("\n"), /does not export it/);
 });
 
 test("a missing file in a build's output folder is not called missing", () => {
   // From a real pull request (kerbaras/deckpress#192): `../dist/*.js` is built in CI and gitignored.
-  const files = { "src/print.ts": 'import init from "../dist/deckpress_core_wasm.js";\nexport const go = init;\n' };
-  assert.deepEqual(resolveSpecifier("src/print.ts", "../dist/deckpress_core_wasm.js", files), { kind: "unknown" });
+  const files = {
+    "src/print.ts": 'import init from "../dist/deckpress_core_wasm.js";\nexport const go = init;\n',
+  };
+  assert.deepEqual(resolveSpecifier("src/print.ts", "../dist/deckpress_core_wasm.js", files), {
+    kind: "unknown",
+  });
   assert.deepEqual(importIssues("src/print.ts", files), []);
-  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), { kind: "missing", path: "src/nowhere.js" });
+  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), {
+    kind: "missing",
+    path: "src/nowhere.js",
+  });
   // JesusFilm/core#10664: Prisma writes `__generated__/client/` at build time.
   assert.deepEqual(
     resolveSpecifier("libs/media/src/__generated__/pothos-types.ts", "./client/client.js", {}),
@@ -522,7 +581,10 @@ test("an Nx app's aliases come from the tsconfig it extends, exact ones too, lon
         }
       }
     }`,
-    "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", compilerOptions: { strict: false } }),
+    "apps/videos-admin/tsconfig.json": JSON.stringify({
+      extends: "../../tsconfig.base.json",
+      compilerOptions: { strict: false },
+    }),
     "libs/shared/gql/src/index.ts": "export const graphql = (text: string) => text;\n",
     "libs/shared/ui/src/Button.tsx": "export const Button = () => null;\n",
     "apps/videos-admin/src/page.tsx": [
@@ -546,6 +608,11 @@ test("an Nx app's aliases come from the tsconfig it extends, exact ones too, lon
     'imports "@core/shared/gone" at line 3, which does not exist in the project',
   ]);
   // A config the project's tsconfig extends from a package is not in the project, and is skipped.
-  const fromPackage = { ...files, "apps/videos-admin/tsconfig.json": JSON.stringify({ extends: "@tsconfig/node20/tsconfig.json" }) };
+  const fromPackage = {
+    ...files,
+    "apps/videos-admin/tsconfig.json": JSON.stringify({
+      extends: "@tsconfig/node20/tsconfig.json",
+    }),
+  };
   assert.deepEqual(readAliases(fromPackage, "apps/videos-admin/src/page.tsx"), []);
 });

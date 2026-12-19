@@ -5,7 +5,15 @@ import { isSecretPath, safeRelPath } from "@/lib/security/redact";
 import { DEMO_FILES, DEMO_WORKSPACE_NAME } from "./demo-repo";
 import { checkpointLabel, pushCheckpoint, restoreFiles, snapshotPaths } from "./checkpoint";
 import { commitMessage, editsAfterRevert, revertConflicts, stampsAfter } from "./commits";
-import { LESSONS_PATH, lessonAfterKeep, lessonsForPrompt, rememberRefusal, refusalLine, removeLesson, upsertLesson } from "./lessons";
+import {
+  LESSONS_PATH,
+  lessonAfterKeep,
+  lessonsForPrompt,
+  rememberRefusal,
+  refusalLine,
+  removeLesson,
+  upsertLesson,
+} from "./lessons";
 import { useIdeUi } from "@/lib/ui-store";
 import { markProjectStarted } from "./project";
 import { trimHistory, validCheckpoints, validFiles, validMessages } from "./persist";
@@ -21,7 +29,14 @@ import { editsUnderCheck } from "./edits";
 import { keepSecrets, withoutSecrets, workspaceHash, type SyncState } from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
-import type { AgentMode, ChatMessage, Checkpoint, IndexedChunk, LocalCommit, ProposedEdit } from "./types";
+import type {
+  AgentMode,
+  ChatMessage,
+  Checkpoint,
+  IndexedChunk,
+  LocalCommit,
+  ProposedEdit,
+} from "./types";
 
 const STORAGE_KEY = "aperture-workspace-v2";
 
@@ -132,7 +147,10 @@ type PersistShape = {
 
 function validRefusals(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  return raw.reduce<string[]>((lines, row) => (typeof row === "string" ? rememberRefusal(lines, row) : lines), []);
+  return raw.reduce<string[]>(
+    (lines, row) => (typeof row === "string" ? rememberRefusal(lines, row) : lines),
+    [],
+  );
 }
 
 function persist(state: WorkspaceState) {
@@ -243,7 +261,8 @@ function buildIndex(files: Record<string, string>): IndexedChunk[] {
 
 function syncTabs(files: Record<string, string>, openTabs: string[], activePath: string | null) {
   const tabs = openTabs.filter((p) => files[p] !== undefined);
-  const active = activePath && files[activePath] !== undefined ? activePath : (tabs[tabs.length - 1] ?? null);
+  const active =
+    activePath && files[activePath] !== undefined ? activePath : (tabs[tabs.length - 1] ?? null);
   return { openTabs: tabs, activePath: active };
 }
 
@@ -283,7 +302,11 @@ function validCommits(value: unknown): LocalCommit[] {
     .filter((row): row is LocalCommit => {
       if (!row || typeof row !== "object") return false;
       const commit = row as LocalCommit;
-      return typeof commit.id === "string" && typeof commit.message === "string" && Boolean(commit.before);
+      return (
+        typeof commit.id === "string" &&
+        typeof commit.message === "string" &&
+        Boolean(commit.before)
+      );
     })
     .slice(-20);
 }
@@ -324,7 +347,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const existing = state.checkpoints.find((c) => c.id === message.checkpointId);
       if (existing) return existing.id;
     }
-    const pendingOrApplied = message.edits.filter((e) => e.status === "pending" || e.status === "applied");
+    const pendingOrApplied = message.edits.filter(
+      (e) => e.status === "pending" || e.status === "applied",
+    );
     const paths = [...new Set(pendingOrApplied.map((e) => e.path))];
     if (paths.length === 0) return null;
     const idx = state.messages.findIndex((m) => m.id === messageId);
@@ -393,7 +418,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     let files = { ...get().files, [edit.path]: edit.newText };
     const rules = findRules(files);
     if (!rules || rules.path !== edit.path) files = applyStackMemory(files, get().name);
-    const openTabs = get().openTabs.includes(edit.path) ? get().openTabs : [...get().openTabs, edit.path];
+    const openTabs = get().openTabs.includes(edit.path)
+      ? get().openTabs
+      : [...get().openTabs, edit.path];
     const messages = get().messages.map((m) => ({
       ...m,
       edits: m.edits?.map((e) => (e.id === edit.id ? { ...e, status: "applied" as const } : e)),
@@ -424,7 +451,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       return {
         ...m,
         // A trimmed edit (from this browser's saved copy) has no texts to stage again: the files still restore.
-        edits: m.edits?.map((e) => (e.status === "applied" && !e.trimmed ? { ...e, status: "pending" as const } : e)),
+        edits: m.edits?.map((e) =>
+          e.status === "applied" && !e.trimmed ? { ...e, status: "pending" as const } : e,
+        ),
       };
     });
     set({
@@ -444,10 +473,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     const hint = useIdeUi.getState().checkHint;
     const detail = hint?.detail ?? null;
     const edits = get().messages.flatMap((m) => m.edits ?? []);
-    const grown = lessonAfterKeep(get().files[LESSONS_PATH] ?? "", detail, `lesson_keep_${messageId ?? "local"}`, {
-      keepingLessons: false,
-      alreadyPending: edits.some((edit) => edit.status === "pending" && edit.path === LESSONS_PATH),
-    });
+    const grown = lessonAfterKeep(
+      get().files[LESSONS_PATH] ?? "",
+      detail,
+      `lesson_keep_${messageId ?? "local"}`,
+      {
+        keepingLessons: false,
+        alreadyPending: edits.some(
+          (edit) => edit.status === "pending" && edit.path === LESSONS_PATH,
+        ),
+      },
+    );
     if (!grown) return;
     if (edits.some((edit) => edit.id === grown.id)) return;
     const target =
@@ -457,7 +493,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     if (!target) return;
     set({
       messages: get().messages.map((m) =>
-        m.id === target ? { ...m, edits: [...(m.edits ?? []), { ...grown, status: "pending" as const, ...(copyId ? { copyId } : {}) }] } : m,
+        m.id === target
+          ? {
+              ...m,
+              edits: [
+                ...(m.edits ?? []),
+                { ...grown, status: "pending" as const, ...(copyId ? { copyId } : {}) },
+              ],
+            }
+          : m,
       ),
     });
   }
@@ -496,7 +540,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistShape;
           const storedFiles = validFiles(parsed.files);
-          const nextFiles = seedFiles(storedFiles ?? get().files, parsed.name || DEMO_WORKSPACE_NAME);
+          const nextFiles = seedFiles(
+            storedFiles ?? get().files,
+            parsed.name || DEMO_WORKSPACE_NAME,
+          );
           if (nextFiles && Object.keys(nextFiles).length > 0) {
             const nextTabs = Array.isArray(parsed.openTabs)
               ? parsed.openTabs.filter((p) => typeof p === "string" && nextFiles[p] !== undefined)
@@ -516,13 +563,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             const nextDirty = (Array.isArray(parsed.dirtyPaths) ? parsed.dirtyPaths : []).filter(
               (p) => typeof p === "string" && nextFiles[p] !== undefined,
             );
-            const nextRecent = (Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs).filter(
-              (p) => typeof p === "string" && nextFiles[p] !== undefined,
-            );
+            const nextRecent = (
+              Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
+            ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
             set({
               revision: typeof parsed.revision === "number" ? parsed.revision : null,
               syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
-              name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : DEMO_WORKSPACE_NAME,
+              name:
+                typeof parsed.name === "string" && parsed.name.trim()
+                  ? parsed.name
+                  : DEMO_WORKSPACE_NAME,
               files: nextFiles,
               fileList: fileListOf(nextFiles),
               openTabs: tabs,
@@ -667,7 +717,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         return;
       }
       const withoutOld = openTabs.filter((p) => p !== previewPath);
-      const tabs = orderTabs(withoutOld.includes(path) ? withoutOld : [...withoutOld, path], pinned);
+      const tabs = orderTabs(
+        withoutOld.includes(path) ? withoutOld : [...withoutOld, path],
+        pinned,
+      );
       set({ openTabs: tabs, activePath: path, previewPath: path, recentPaths: recent });
       schedulePersist();
     },
@@ -740,18 +793,29 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const files = { ...get().files };
       delete files[path];
       const openTabs = get().openTabs.filter((p) => p !== path);
-      const active = get().activePath === path ? (openTabs[openTabs.length - 1] ?? null) : get().activePath;
+      const active =
+        get().activePath === path ? (openTabs[openTabs.length - 1] ?? null) : get().activePath;
       const pinned = get().pinned.filter((p) => p !== path);
       const previewPath = get().previewPath === path ? null : get().previewPath;
       const dirtyPaths = get().dirtyPaths.filter((p) => p !== path);
-      set({ files, fileList: keepFileList(get().fileList, files), openTabs, activePath: active, pinned, previewPath, dirtyPaths, chunks: buildIndex(files) });
+      set({
+        files,
+        fileList: keepFileList(get().fileList, files),
+        openTabs,
+        activePath: active,
+        pinned,
+        previewPath,
+        dirtyPaths,
+        chunks: buildIndex(files),
+      });
       schedulePersist();
     },
 
     moveFile: (from, to) => {
       const clean = safeRelPath(to);
       const text = get().files[from];
-      if (!clean || isSecretPath(clean) || text === undefined || get().files[clean] !== undefined) return false;
+      if (!clean || isSecretPath(clean) || text === undefined || get().files[clean] !== undefined)
+        return false;
       const files = { ...get().files, [clean]: text };
       delete files[from];
       const swap = (path: string) => (path === from ? clean : path);
@@ -765,7 +829,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         recentPaths: get().recentPaths.map(swap),
         activePath,
         previewPath,
-        dirtyPaths: withPath(get().dirtyPaths.filter((p) => p !== from), clean),
+        dirtyPaths: withPath(
+          get().dirtyPaths.filter((p) => p !== from),
+          clean,
+        ),
         chunks: buildIndex(files),
       });
       schedulePersist();
@@ -799,7 +866,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         messages: get().messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
       });
       const keys = Object.keys(patch);
-      const chatter = keys.length > 0 && keys.every((key) => key === "status" || key === "content" || key === "traces");
+      const chatter =
+        keys.length > 0 &&
+        keys.every((key) => key === "status" || key === "content" || key === "traces");
       schedulePersist(chatter ? 1500 : 180);
     },
 
@@ -810,7 +879,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (!canApply(useIdeUi.getState().checkHint?.state)) return;
       const judged = editsUnderCheck(get().messages, get().activeCopyId);
       if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged)) return;
-      const live = get().messages.flatMap((m) => m.edits ?? []).find((row) => row.id === edit.id);
+      const live = get()
+        .messages.flatMap((m) => m.edits ?? [])
+        .find((row) => row.id === edit.id);
       if (live && live.status !== "pending") return;
       if (edit.notes?.length) return;
       // Part of a change that only works whole (a move, a rename across files): never on its own.
@@ -837,7 +908,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const rejectedIds = edit.copyId
         ? get()
             .messages.flatMap((m) => m.edits ?? [])
-            .filter((row) => row.status === "pending" && row.path === edit.path && row.id !== edit.id && row.copyId !== edit.copyId)
+            .filter(
+              (row) =>
+                row.status === "pending" &&
+                row.path === edit.path &&
+                row.id !== edit.id &&
+                row.copyId !== edit.copyId,
+            )
             .map((row) => row.id)
         : [];
       applyOne(edit);
@@ -846,18 +923,29 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         set({
           messages: get().messages.map((m) => ({
             ...m,
-            edits: m.edits?.map((row) => (drop.has(row.id) ? { ...row, status: "rejected" as const } : row)),
+            edits: m.edits?.map((row) =>
+              drop.has(row.id) ? { ...row, status: "rejected" as const } : row,
+            ),
           })),
         });
       }
-      recordCommit([edit.description], [edit.path], before, message?.id ?? null, [edit.id], rejectedIds);
+      recordCommit(
+        [edit.description],
+        [edit.path],
+        before,
+        message?.id ?? null,
+        [edit.id],
+        rejectedIds,
+      );
       previewForce.delete(edit.id);
       if (edit.path !== LESSONS_PATH) rememberFailedCheck(message?.id ?? null, edit.copyId);
       schedulePersist();
     },
 
     rejectEdit: (editId) => {
-      const live = get().messages.flatMap((m) => m.edits ?? []).find((row) => row.id === editId);
+      const live = get()
+        .messages.flatMap((m) => m.edits ?? [])
+        .find((row) => row.id === editId);
       if (live && live.status !== "pending") return;
       if (live) noteRefusal(live.path, live.description);
       set({
@@ -898,7 +986,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         return;
       }
       const owned = new Set(pending.map((edit) => edit.id));
-      const pendingByMessage = get().messages.filter((m) => m.edits?.some((e) => e.status === "pending" && owned.has(e.id)));
+      const pendingByMessage = get().messages.filter((m) =>
+        m.edits?.some((e) => e.status === "pending" && owned.has(e.id)),
+      );
       for (const message of pendingByMessage) ensureCheckpointForMessage(message.id);
       const paths = [...new Set(pending.map((edit) => edit.path))];
       const before = snapshotPaths(get().files, paths);
@@ -910,7 +1000,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         pending.map((edit) => edit.description),
         paths,
         before,
-        [...get().messages].reverse().find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)))?.id ?? null,
+        [...get().messages]
+          .reverse()
+          .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)))?.id ?? null,
         pending.map((edit) => edit.id),
         rejectIds,
       );
@@ -919,12 +1011,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         set({
           messages: get().messages.map((m) => ({
             ...m,
-            edits: m.edits?.map((e) => (drop.has(e.id) && e.status === "pending" ? { ...e, status: "rejected" as const } : e)),
+            edits: m.edits?.map((e) =>
+              drop.has(e.id) && e.status === "pending" ? { ...e, status: "rejected" as const } : e,
+            ),
           })),
         });
       }
       if (!paths.every((path) => path === LESSONS_PATH)) {
-        const owner = [...get().messages].reverse().find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)));
+        const owner = [...get().messages]
+          .reverse()
+          .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)));
         rememberFailedCheck(owner?.id ?? null, pending.find((edit) => edit.copyId)?.copyId);
       }
       schedulePersist();
@@ -940,7 +1036,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       set({
         messages: get().messages.map((m) => ({
           ...m,
-          edits: m.edits?.map((e) => (e.status === "pending" && ids.has(e.id) ? { ...e, status: "rejected" as const } : e)),
+          edits: m.edits?.map((e) =>
+            e.status === "pending" && ids.has(e.id) ? { ...e, status: "rejected" as const } : e,
+          ),
         })),
       });
       schedulePersist();
@@ -1007,7 +1105,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         messages: get().messages.map((m) => ({
           ...m,
           edits: m.edits?.map((e) =>
-            e.id === editId ? { ...e, notes: (e.notes ?? []).filter((row) => row.id !== noteId) } : e,
+            e.id === editId
+              ? { ...e, notes: (e.notes ?? []).filter((row) => row.id !== noteId) }
+              : e,
           ),
         })),
       });
@@ -1039,7 +1139,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     revertCommit: (id) => {
       const list = get().commits;
       const last = list[list.length - 1];
-      if (!last || last.id !== id) return { ok: false, error: "Only the latest commit can be reverted." };
+      if (!last || last.id !== id)
+        return { ok: false, error: "Only the latest commit can be reverted." };
       const changed = revertConflicts(last, get().files);
       if (changed.length > 0) {
         const more = changed.length > 1 ? ` and ${changed.length - 1} more` : "";
@@ -1107,7 +1208,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const id = `cp_${crypto.randomUUID()}`;
       const copies = [...get().copies];
       let messages = get().messages;
-      const pending = messages.flatMap((m) => m.edits ?? []).some((e) => e.status === "pending" && !e.copyId);
+      const pending = messages
+        .flatMap((m) => m.edits ?? [])
+        .some((e) => e.status === "pending" && !e.copyId);
       if (pending) {
         const legacy = `cp_${crypto.randomUUID()}`;
         copies.push({ id: legacy, label: "Earlier run", createdAt: Date.now() });
@@ -1116,7 +1219,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           return {
             ...m,
             copyId: m.copyId ?? legacy,
-            edits: m.edits?.map((e) => (e.status === "pending" && !e.copyId ? { ...e, copyId: legacy } : e)),
+            edits: m.edits?.map((e) =>
+              e.status === "pending" && !e.copyId ? { ...e, copyId: legacy } : e,
+            ),
           };
         });
       }

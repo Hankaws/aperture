@@ -30,10 +30,18 @@ export const Route = createFileRoute("/bot")({
   validateSearch: (s: Record<string, unknown>): { tab?: "check" | "agents"; repo?: string } => {
     const out: { tab?: "check" | "agents"; repo?: string } = {};
     if (s.tab === "check" || s.tab === "agents") out.tab = s.tab;
-    if (typeof s.repo === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s.repo)) out.repo = s.repo;
+    if (typeof s.repo === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s.repo))
+      out.repo = s.repo;
     return out;
   },
-  head: ({ match }) => pageHead(match.search.tab === "check" ? "botCheck" : match.search.tab === "agents" ? "botAgents" : "bot"),
+  head: ({ match }) =>
+    pageHead(
+      match.search.tab === "check"
+        ? "botCheck"
+        : match.search.tab === "agents"
+          ? "botAgents"
+          : "bot",
+    ),
   component: BotPage,
 });
 
@@ -217,7 +225,10 @@ function BotPage() {
 function SetUpSteps({ children }: { children: React.ReactNode }) {
   const step = "grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium";
   return (
-    <section aria-label="Set up your bots" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+    <section
+      aria-label="Set up your bots"
+      className="rounded-2xl border border-border bg-surface p-4 sm:p-5"
+    >
       <p className="text-sm font-medium">
         Set up your bots <span className="font-normal text-subtle">· 2 steps</span>
       </p>
@@ -285,10 +296,10 @@ function SignedOut() {
   return (
     <div className="rounded-2xl border border-border bg-surface p-6">
       <p className="text-sm text-pretty text-muted">
-        Sign in to talk to the bot privately about anything, with no repository. Connect GitHub
-        too, to ask it for changes, follow each run as it goes, and see every task&apos;s plan,
-        checks and pull request in one place. The same bot checks pull requests
-        with Aperture Agent Check, and the Agents tab lets any agent check its own changes.
+        Sign in to talk to the bot privately about anything, with no repository. Connect GitHub too,
+        to ask it for changes, follow each run as it goes, and see every task&apos;s plan, checks
+        and pull request in one place. The same bot checks pull requests with Aperture Agent Check,
+        and the Agents tab lets any agent check its own changes.
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Link to="/login" search={{ next: "/bot" }} className={cn(buttonVariants({ size: "md" }))}>
@@ -369,7 +380,11 @@ function HowItWorks({ className }: { className: string }) {
           The action on GitHub
         </a>{" "}
         ·{" "}
-        <Link to="/bot" search={{ tab: "check" }} className="text-accent underline underline-offset-2">
+        <Link
+          to="/bot"
+          search={{ tab: "check" }}
+          className="text-accent underline underline-offset-2"
+        >
           Aperture Agent Check
         </Link>
       </p>

@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import type { DesignCapture } from "@/lib/workspace/design-mode";
 import type { JobRecord } from "@/lib/jobs/types";
-import { applyAppearance, readDensity, readTheme, type Density, type EditorTheme } from "@/lib/appearance";
+import {
+  applyAppearance,
+  readDensity,
+  readTheme,
+  type Density,
+  type EditorTheme,
+} from "@/lib/appearance";
 import type { AttemptSnap } from "@/lib/workspace/attempt";
 import {
   DEFAULT_LAYOUT_PREFS,
@@ -38,7 +44,10 @@ const CREW_KEY = "aperture-crew";
 function elementLabel(capture: DesignCapture): string {
   const id = capture.elementId ? `#${capture.elementId}` : "";
   const text = capture.text.replace(/\s+/g, " ").trim().slice(0, 60);
-  return `${capture.tag}${id} ${capture.selector}${text ? ` "${text}"` : ""}`.replace(/\s+/g, " ").trim().slice(0, 180);
+  return `${capture.tag}${id} ${capture.selector}${text ? ` "${text}"` : ""}`
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 180);
 }
 
 function readCrew(): string[] {
@@ -75,7 +84,13 @@ function persistCrew(ids: string[]) {
 }
 
 /** `endLine`: select whole lines, from `line`'s start to this one's end. */
-export type Reveal = { path: string; line: number; col?: number; length?: number; endLine?: number };
+export type Reveal = {
+  path: string;
+  line: number;
+  col?: number;
+  length?: number;
+  endLine?: number;
+};
 export type MobilePane = "files" | "editor" | "agent";
 
 type IdeUiState = {
@@ -248,7 +263,8 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   crewIds: ["hosted"],
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
-  setChatOpen: (open) => set((s) => ({ chatOpen: open, composerUnread: open ? false : s.composerUnread })),
+  setChatOpen: (open) =>
+    set((s) => ({ chatOpen: open, composerUnread: open ? false : s.composerUnread })),
   setCommandOpen: (open) => set({ commandOpen: open }),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setNewFileOpen: (open) => set({ newFileOpen: open }),
@@ -261,7 +277,10 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setApplyRunId: (id) => set({ applyRunId: id }),
   allowScript: (script, hosts) =>
     set((s) => ({
-      approvedScripts: [...s.approvedScripts.filter((row) => row.script !== script), { script, hosts }].slice(-8),
+      approvedScripts: [
+        ...s.approvedScripts.filter((row) => row.script !== script),
+        { script, hosts },
+      ].slice(-8),
     })),
   setTscFindings: (tscFindings) => set({ tscFindings }),
   setBoardJobs: (jobs) => set({ boardJobs: jobs }),
@@ -321,7 +340,11 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setPreviewErrors: (errors) =>
     set((s) => {
       const next = [...new Set(errors.map((row) => row.trim()).filter(Boolean))].slice(0, 6);
-      if (s.previewErrors.length === next.length && s.previewErrors.every((row, i) => row === next[i])) return s;
+      if (
+        s.previewErrors.length === next.length &&
+        s.previewErrors.every((row, i) => row === next[i])
+      )
+        return s;
       return { previewErrors: next };
     }),
   updateCapture: (id, patch) =>
@@ -363,15 +386,21 @@ export const useIdeUi = create<IdeUiState>((set) => ({
         return s;
       return { checkHint: hint };
     }),
-  setFailedAttempt: (attempt) => set((s) => (s.failedAttempt === attempt ? s : { failedAttempt: attempt })),
-  setTabNote: (note) =>
-    set((s) => (s.tabNote === note ? s : { tabNote: note })),
+  setFailedAttempt: (attempt) =>
+    set((s) => (s.failedAttempt === attempt ? s : { failedAttempt: attempt })),
+  setTabNote: (note) => set((s) => (s.tabNote === note ? s : { tabNote: note })),
   setLastCheck: (check) => set({ lastCheck: check }),
   setReveal: (reveal) => set({ reveal }),
   setSidebarView: (view) => set({ sidebarView: view }),
   openSearch: () =>
-    set((s) => ({ sidebarOpen: true, sidebarView: "search", mobilePane: "files", searchFocusTick: s.searchFocusTick + 1 })),
-  openReferences: (found) => set({ sidebarOpen: true, sidebarView: "references", mobilePane: "files", references: found }),
+    set((s) => ({
+      sidebarOpen: true,
+      sidebarView: "search",
+      mobilePane: "files",
+      searchFocusTick: s.searchFocusTick + 1,
+    })),
+  openReferences: (found) =>
+    set({ sidebarOpen: true, sidebarView: "references", mobilePane: "files", references: found }),
   openProblems: () => set({ sidebarOpen: true, sidebarView: "problems", mobilePane: "files" }),
   requestFind: () => set((s) => ({ findTick: s.findTick + 1 })),
   enqueueSteer: (text) =>
@@ -391,7 +420,11 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   dropSteer: (index) => set((s) => ({ steerQueue: s.steerQueue.filter((_, i) => i !== index) })),
   clearSteer: () => set({ steerQueue: [] }),
   handToComposer: (text) =>
-    set(text?.trim() ? { composerHandoff: text.trim(), handoffBlocked: null, chatOpen: true } : { composerHandoff: null }),
+    set(
+      text?.trim()
+        ? { composerHandoff: text.trim(), handoffBlocked: null, chatOpen: true }
+        : { composerHandoff: null },
+    ),
   setComposerSeed: (text) => set({ composerSeed: text }),
   toggleCrew: (id) =>
     set((s) => {

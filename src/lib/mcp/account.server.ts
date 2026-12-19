@@ -1,5 +1,20 @@
-import { cleanMcpName, cleanMcpToken, formatMcpTools, mcpArgsNeedConfirm, mcpReadOnly, projectMcpServers, projectServersNote, type McpServerView, type McpToolInfo } from "./config";
-import { assertMcpUrl, callServerTool, listServerTools, type StoredMcpServer } from "./client.server";
+import {
+  cleanMcpName,
+  cleanMcpToken,
+  formatMcpTools,
+  mcpArgsNeedConfirm,
+  mcpReadOnly,
+  projectMcpServers,
+  projectServersNote,
+  type McpServerView,
+  type McpToolInfo,
+} from "./config";
+import {
+  assertMcpUrl,
+  callServerTool,
+  listServerTools,
+  type StoredMcpServer,
+} from "./client.server";
 
 const MAX_SERVERS = 8;
 
@@ -15,7 +30,9 @@ async function readServers(userId: string): Promise<StoredMcpServer[]> {
   try {
     const parsed = JSON.parse(raw) as StoredMcpServer[];
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((row) => row && typeof row.id === "string" && typeof row.url === "string").slice(0, MAX_SERVERS);
+    return parsed
+      .filter((row) => row && typeof row.id === "string" && typeof row.url === "string")
+      .slice(0, MAX_SERVERS);
   } catch {
     return [];
   }
@@ -56,10 +73,14 @@ export async function addMcpServer(
   try {
     url = await assertMcpUrl(input.url);
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "That URL is not allowed." };
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "That URL is not allowed.",
+    };
   }
   const token = input.token?.trim() ? cleanMcpToken(input.token) : null;
-  if (input.token?.trim() && !token) return { ok: false, error: "That token is not a single header value." };
+  if (input.token?.trim() && !token)
+    return { ok: false, error: "That token is not a single header value." };
   const servers = await readServers(userId);
   if (servers.some((server) => server.name.toLowerCase() === name.toLowerCase())) {
     return { ok: false, error: "A server with that name is already connected." };
@@ -70,7 +91,10 @@ export async function addMcpServer(
   return { ok: true, servers: servers.map(view) };
 }
 
-export async function deleteMcpServer(userId: string, id: string): Promise<{ servers: McpServerView[] }> {
+export async function deleteMcpServer(
+  userId: string,
+  id: string,
+): Promise<{ servers: McpServerView[] }> {
   const servers = (await readServers(userId)).filter((server) => server.id !== id);
   await writeServers(userId, servers);
   return { servers: servers.map(view) };
@@ -83,7 +107,8 @@ export async function runConfirmedMcp(
   const servers = await readServers(userId);
   const server = servers.find((row) => row.name.toLowerCase() === input.server.toLowerCase());
   if (!server) return { ok: false, error: "That MCP server is not connected." };
-  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(input.tool)) return { ok: false, error: "That tool name is not valid." };
+  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(input.tool))
+    return { ok: false, error: "That tool name is not valid." };
   let args: unknown = {};
   try {
     args = input.args ? JSON.parse(input.args) : {};
@@ -93,7 +118,10 @@ export async function runConfirmedMcp(
   try {
     return { ok: true, text: await callServerTool(server, input.tool, args) };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "The MCP server did not answer." };
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "The MCP server did not answer.",
+    };
   }
 }
 
@@ -107,9 +135,16 @@ export async function mcpToolsFor(
   // repo content, so its servers are named to the agent and never called.
   const project = projectMcpServers(files ?? {});
   const servers = account.slice(0, MAX_SERVERS);
-  const skipNote = project.skipped.length > 0 ? `Skipped local MCP (${project.skipped.join(", ")}): only HTTPS servers load.` : "";
-  const projectNote = projectServersNote(project.servers, account.map((server) => server.url));
-  if (servers.length === 0) return { servers, tools: [], note: [projectNote, skipNote].filter(Boolean).join("\n") };
+  const skipNote =
+    project.skipped.length > 0
+      ? `Skipped local MCP (${project.skipped.join(", ")}): only HTTPS servers load.`
+      : "";
+  const projectNote = projectServersNote(
+    project.servers,
+    account.map((server) => server.url),
+  );
+  if (servers.length === 0)
+    return { servers, tools: [], note: [projectNote, skipNote].filter(Boolean).join("\n") };
   const lists = await Promise.all(
     servers.map(async (server) => {
       try {
@@ -121,7 +156,10 @@ export async function mcpToolsFor(
   );
   const tools = lists.flat().slice(0, 40);
   const named = servers.map((server) => server.name).join(", ");
-  const listed = tools.length > 0 ? formatMcpTools(tools) : `MCP servers connected: ${named}. Their tool lists did not load.`;
+  const listed =
+    tools.length > 0
+      ? formatMcpTools(tools)
+      : `MCP servers connected: ${named}. Their tool lists did not load.`;
   const note = [listed, projectNote, skipNote].filter(Boolean).join("\n");
   return { servers, tools, note };
 }
@@ -135,9 +173,11 @@ export async function invokeMcp(
 ): Promise<{ text: string; pending: boolean }> {
   const server = servers.find((row) => row.name.toLowerCase() === serverName.toLowerCase());
   if (!server) return { text: `No MCP server named ${serverName}.`, pending: false };
-  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(toolName)) return { text: "That tool name is not valid.", pending: false };
+  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(toolName))
+    return { text: "That tool name is not valid.", pending: false };
   const known = tools.find((tool) => tool.server === server.name && tool.name === toolName);
-  const readOnly = (known ? known.readOnly : mcpReadOnly(toolName)) && !mcpArgsNeedConfirm(argsText);
+  const readOnly =
+    (known ? known.readOnly : mcpReadOnly(toolName)) && !mcpArgsNeedConfirm(argsText);
   if (!readOnly) {
     return {
       text: `Staged ${server.name} / ${toolName}. The user confirms it before it runs, the same as a file edit.`,
@@ -153,6 +193,9 @@ export async function invokeMcp(
   try {
     return { text: await callServerTool(server, toolName, args), pending: false };
   } catch (error) {
-    return { text: error instanceof Error ? error.message : "The MCP server did not answer.", pending: false };
+    return {
+      text: error instanceof Error ? error.message : "The MCP server did not answer.",
+      pending: false,
+    };
   }
 }

@@ -10,7 +10,9 @@ export function zipName(name: string): string {
   return `${slug || "project"}.zip`;
 }
 
-export async function zipWorkspace(files: Record<string, string>): Promise<{ blob: Blob; count: number }> {
+export async function zipWorkspace(
+  files: Record<string, string>,
+): Promise<{ blob: Blob; count: number }> {
   // JSZip is only needed when someone downloads: it loads then, not with the editor.
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
@@ -28,7 +30,10 @@ export async function zipWorkspace(files: Record<string, string>): Promise<{ blo
   return { blob, count };
 }
 
-export async function downloadWorkspace(name: string, files: Record<string, string>): Promise<number> {
+export async function downloadWorkspace(
+  name: string,
+  files: Record<string, string>,
+): Promise<number> {
   const { blob, count } = await zipWorkspace(files);
   const href = URL.createObjectURL(blob);
   const a = document.createElement("a");

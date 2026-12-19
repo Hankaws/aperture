@@ -4,7 +4,13 @@ import type { ProviderId } from "@/lib/billing/plans";
 import { replayCompletion, replayInline, streamPieces } from "./replay";
 import { iterateSseData, readOpenAiStream } from "./openai-stream";
 import { anthropicUsage, openAiUsage, type TokenUsage } from "./usage";
-import { NO_IMAGES_ERROR, anthropicContent, seesImages, toOpenAiMessages, type AgentImage } from "./images";
+import {
+  NO_IMAGES_ERROR,
+  anthropicContent,
+  seesImages,
+  toOpenAiMessages,
+  type AgentImage,
+} from "./images";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -91,27 +97,44 @@ async function replyJson(name: string, res: Response): Promise<unknown> {
   }
 }
 
-async function postChat(cfg: CompletionCfg, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+async function postChat(
+  cfg: CompletionCfg,
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Response> {
   const { base, model } = endpointOf(cfg);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
-  const init: RequestInit = { method: "POST", headers, body: JSON.stringify({ ...body, model }), signal };
+  const init: RequestInit = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ ...body, model }),
+    signal,
+  };
   // A custom endpoint is a URL the user typed: connect only to the addresses it
   // was checked against. Its body streams on, so the connection closes when it ends.
   const pinned =
     cfg.provider === "custom"
-      ? await (await import("./custom-endpoint.server")).customEndpointFetch(base, "/chat/completions", init)
+      ? await (
+          await import("./custom-endpoint.server")
+        ).customEndpointFetch(base, "/chat/completions", init)
       : null;
   // A redirect could send the request (and the key) to an address the check refused.
-  const res = pinned?.response ?? (await fetch(`${base}/chat/completions`, { ...init, redirect: "manual" }));
+  const res =
+    pinned?.response ?? (await fetch(`${base}/chat/completions`, { ...init, redirect: "manual" }));
   if (!res.ok) {
-    const error = await refused(cfg.provider === "custom" ? "Endpoint" : cfg.provider, res, cfg.apiKey);
+    const error = await refused(
+      cfg.provider === "custom" ? "Endpoint" : cfg.provider,
+      res,
+      cfg.apiKey,
+    );
     // A custom endpoint that turns the key away says what to do about it, in Settings.
     if (cfg.provider === "custom") {
       const { endpointKeyHint } = await import("./custom-endpoint");
       const hint = endpointKeyHint(res.status, Boolean(cfg.apiKey));
       // The endpoint's words, then ours: a full stop between them.
-      if (hint) error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;
+      if (hint)
+        error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;
     }
     await pinned?.close();
     throw error;
@@ -170,7 +193,8 @@ function asAnthropicTools(tools: AgentToolDef[]) {
 
 /** A model that reads text only is not sent a turn with images: it would refuse it, or answer blind. */
 function refuseImages(cfg: CompletionCfg, messages: ChatMessage[]) {
-  if (!seesImages(cfg.provider) && messages.some((m) => m.images?.length)) throw new Error(NO_IMAGES_ERROR);
+  if (!seesImages(cfg.provider) && messages.some((m) => m.images?.length))
+    throw new Error(NO_IMAGES_ERROR);
 }
 
 export async function complete(
@@ -182,7 +206,10 @@ export async function complete(
 ): Promise<Completion> {
   if (cfg.provider === "replay") {
     if (!useTools) return { content: replayInline(messages) };
-    return replayCompletion(messages, tools.map((t) => t.function.name));
+    return replayCompletion(
+      messages,
+      tools.map((t) => t.function.name),
+    );
   }
   if (cfg.provider === "anthropic") {
     return completeAnthropic(cfg.apiKey, messages, useTools, signal, tools);
@@ -198,12 +225,19 @@ export async function complete(
     body.tool_choice = "auto";
   }
   const res = await postChat(cfg, body, signal);
-  const data = (await replyJson(cfg.provider === "custom" ? "The endpoint" : cfg.provider, res)) as {
+  const data = (await replyJson(
+    cfg.provider === "custom" ? "The endpoint" : cfg.provider,
+    res,
+  )) as {
     choices: Array<{ message: ChatMessage }>;
     usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
   };
   const message = data.choices[0]?.message;
-  return { content: message?.content ?? "", tool_calls: message?.tool_calls, usage: openAiUsage(data) };
+  return {
+    content: message?.content ?? "",
+    tool_calls: message?.tool_calls,
+    usage: openAiUsage(data),
+  };
 }
 
 export async function completeStreaming(
@@ -215,7 +249,10 @@ export async function completeStreaming(
   tools: AgentToolDef[] = AGENT_TOOLS,
 ): Promise<Completion> {
   if (cfg.provider === "replay") {
-    const completion = replayCompletion(messages, useTools ? tools.map((t) => t.function.name) : []);
+    const completion = replayCompletion(
+      messages,
+      useTools ? tools.map((t) => t.function.name) : [],
+    );
     const delay = replayDelayMs();
     for (const piece of streamPieces(completion.content)) {
       if (signal?.aborted) throw new Error("This operation was aborted");
@@ -277,7 +314,10 @@ async function completeAnthropic(
     stop_details?: { category?: string | null } | null;
   };
   if (data.stop_reason === "refusal") throw anthropicRefusal(data.stop_details);
-  const text = data.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  const text = data.content
+    .filter((b) => b.type === "text")
+    .map((b) => b.text ?? "")
+    .join("");
   const tool_calls = data.content
     .filter((b) => b.type === "tool_use")
     .map((b) => ({
@@ -285,7 +325,11 @@ async function completeAnthropic(
       type: "function" as const,
       function: { name: b.name ?? "", arguments: JSON.stringify(b.input ?? {}) },
     }));
-  return { content: text, tool_calls: tool_calls.length ? tool_calls : undefined, usage: anthropicUsage(data) };
+  return {
+    content: text,
+    tool_calls: tool_calls.length ? tool_calls : undefined,
+    usage: anthropicUsage(data),
+  };
 }
 
 async function streamAnthropic(
@@ -372,7 +416,10 @@ async function streamAnthropic(
 }
 
 function toAnthropic(messages: ChatMessage[]) {
-  const systemText = messages.filter((m) => m.role === "system").map((m) => m.content ?? "").join("\n");
+  const systemText = messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content ?? "")
+    .join("\n");
   const cacheSystem = messages.some((m) => m.role === "system" && m.cache);
   const system = cacheSystem ? cachedText(systemText) : systemText;
   let lastCache = -1;
@@ -408,12 +455,18 @@ function toAnthropic(messages: ChatMessage[]) {
     if (m.images?.length) {
       const content = anthropicContent(m.content ?? "", m.images) as Array<Record<string, unknown>>;
       // The prefix ends at this message: its last block carries the marker.
-      if (cache) content[content.length - 1] = { ...content[content.length - 1], cache_control: { type: "ephemeral" } };
+      if (cache)
+        content[content.length - 1] = {
+          ...content[content.length - 1],
+          cache_control: { type: "ephemeral" },
+        };
       converted.push({ role: m.role, content });
       return;
     }
-    converted.push({ role: m.role, content: cache ? cachedText(m.content ?? "") : (m.content ?? "") });
+    converted.push({
+      role: m.role,
+      content: cache ? cachedText(m.content ?? "") : (m.content ?? ""),
+    });
   });
   return { system, converted };
 }
-

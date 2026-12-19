@@ -104,7 +104,12 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           if (!isSampleCheckPull(out.pull)) countAfterExample("check-after-example");
           setSince(sinceLast(previous, { ...now, rows: out.rows }, Date.now()));
           setRecent(
-            keepRecent({ pr: key, ...now, checks: keptChecks(out.rows), at: new Date().toISOString() }),
+            keepRecent({
+              pr: key,
+              ...now,
+              checks: keptChecks(out.rows),
+              at: new Date().toISOString(),
+            }),
           );
         } else {
           setError(out.error);
@@ -158,7 +163,10 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
         </Button>
       </form>
       {!pr && (
-        <div className="mt-3 grid gap-2 text-xs text-subtle sm:flex sm:flex-wrap sm:items-center" data-examples>
+        <div
+          className="mt-3 grid gap-2 text-xs text-subtle sm:flex sm:flex-wrap sm:items-center"
+          data-examples
+        >
           <span>Or see one:</span>
           {EXAMPLES.map((example) => (
             <button
@@ -182,7 +190,12 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
                       : "text-ok",
                 )}
               >
-                {example.agent} {example.verdict === "red" ? "got something wrong" : example.verdict === "look" ? "left one thing to look at" : "got nothing wrong"}
+                {example.agent}{" "}
+                {example.verdict === "red"
+                  ? "got something wrong"
+                  : example.verdict === "look"
+                    ? "left one thing to look at"
+                    : "got nothing wrong"}
               </span>
             </button>
           ))}
@@ -218,10 +231,14 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
             className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden"
             // Opened by hand (not by ?example=1): counted once in this tab (event-counts.ts).
             onClick={(event) => {
-              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open) countOnce("example-check");
+              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open)
+                countOnce("example-check");
             }}
           >
-            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            <ChevronRight
+              className="size-4 transition-transform group-open:rotate-90"
+              aria-hidden
+            />
             What a result looks like
           </summary>
           <p className="mt-1 text-xs text-pretty text-subtle">
@@ -378,7 +395,11 @@ function Result({
             <p
               className={cn(
                 "mt-2 flex items-start gap-1.5 text-sm",
-                since.tone === "better" ? "text-ok" : since.tone === "worse" ? "text-danger" : "text-muted",
+                since.tone === "better"
+                  ? "text-ok"
+                  : since.tone === "worse"
+                    ? "text-danger"
+                    : "text-muted",
               )}
               data-since-last={since.tone}
             >
@@ -458,13 +479,18 @@ function Result({
       {!sample && (
         <>
           <p className="mt-3 text-xs text-pretty text-subtle">
-            Read from GitHub {new Date(result.checkedAt).toLocaleString()}. Nothing was installed and
-            none of the pull request&apos;s code ran: Types and the tests need the project installed, so
-            Agent Check runs them in the repository&apos;s own CI.
+            Read from GitHub {new Date(result.checkedAt).toLocaleString()}. Nothing was installed
+            and none of the pull request&apos;s code ran: Types and the tests need the project
+            installed, so Agent Check runs them in the repository&apos;s own CI.
           </p>
 
           <div className="mt-8 grid items-start gap-4 sm:grid-cols-2">
-            <AddAgentCheck pull={pull} setup={result.setup} comment={comment} prPath={pullLinkPath(link)} />
+            <AddAgentCheck
+              pull={pull}
+              setup={result.setup}
+              comment={comment}
+              prPath={pullLinkPath(link)}
+            />
             <div className="rounded-2xl border border-border bg-surface p-4">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <Link2 className="size-4 text-subtle" /> Share this check
@@ -504,7 +530,12 @@ function OpenInEditor({ owner, repo }: { owner: string; repo: string }) {
   const className = "inline-flex min-h-6 items-center text-sm text-fg underline underline-offset-2";
   if (!isPending && !user) {
     return (
-      <Link to="/login" search={{ next: "/app" }} className={className} onClick={() => rememberOpenRepo(slug)}>
+      <Link
+        to="/login"
+        search={{ next: "/app" }}
+        className={className}
+        onClick={() => rememberOpenRepo(slug)}
+      >
         Open this repository in the editor
       </Link>
     );
@@ -567,7 +598,9 @@ function AddAgentCheck({
     setBusy(true);
     setError(null);
     try {
-      const result = await openAgentCheck({ data: { owner: pull.owner, repo: pull.repo, branch, install } });
+      const result = await openAgentCheck({
+        data: { owner: pull.owner, repo: pull.repo, branch, install },
+      });
       if (result.ok) {
         setOpened({ url: result.url, already: result.already });
         return;
@@ -584,7 +617,10 @@ function AddAgentCheck({
   const asking = !opened && mode === "open" && Boolean(branch) && !isPending && Boolean(user);
 
   return (
-    <div className="min-w-0 rounded-2xl border border-accent/40 bg-surface p-4" data-add-agent-check>
+    <div
+      className="min-w-0 rounded-2xl border border-accent/40 bg-surface p-4"
+      data-add-agent-check
+    >
       <p className="text-sm font-medium text-pretty">
         Check every new change in {pull.owner}/{pull.repo}
       </p>
@@ -593,7 +629,12 @@ function AddAgentCheck({
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {opened ? (
-          <a href={opened.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ size: "sm" }))}>
+          <a
+            href={opened.url}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
             {opened.already ? "Already on this repository" : "The pull request is open"}
             <ExternalLink className="size-3.5" />
           </a>
@@ -614,7 +655,11 @@ function AddAgentCheck({
             Check every new change
           </Link>
         ) : mode === "connect" ? (
-          <Link to="/settings" search={{ tab: "plan" }} className={cn(buttonVariants({ size: "sm" }))}>
+          <Link
+            to="/settings"
+            search={{ tab: "plan" }}
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
             Connect GitHub
           </Link>
         ) : (

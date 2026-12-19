@@ -88,9 +88,14 @@ function shimGlobalsDeclaredElsewhere(ts: Ts, program: ts.Program, libDir: strin
     for (const statement of statements) {
       if (ts.isVariableStatement(statement)) {
         for (const declaration of statement.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name) && wanted.has(declaration.name.text)) taken.add(declaration.name.text);
+          if (ts.isIdentifier(declaration.name) && wanted.has(declaration.name.text))
+            taken.add(declaration.name.text);
         }
-      } else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name && wanted.has(statement.name.text)) {
+      } else if (
+        (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) &&
+        statement.name &&
+        wanted.has(statement.name.text)
+      ) {
         taken.add(statement.name.text);
       } else if (
         ts.isModuleDeclaration(statement) &&
@@ -107,7 +112,12 @@ function shimGlobalsDeclaredElsewhere(ts: Ts, program: ts.Program, libDir: strin
     if (file.fileName === SHIM_PATH || file.fileName.startsWith(libDir)) continue;
     if (ts.isExternalModule(file)) {
       for (const statement of file.statements) {
-        if (ts.isModuleDeclaration(statement) && ts.isIdentifier(statement.name) && statement.name.text === "global") collect([statement]);
+        if (
+          ts.isModuleDeclaration(statement) &&
+          ts.isIdentifier(statement.name) &&
+          statement.name.text === "global"
+        )
+          collect([statement]);
       }
     } else collect(file.statements);
   }
@@ -145,7 +155,10 @@ interface ImportMeta {
 `;
 
 /** Whether a package.json's text declares any of these packages, as a dependency of any kind. */
-export function declaresPackage(packageJson: string | undefined, names: readonly string[]): boolean {
+export function declaresPackage(
+  packageJson: string | undefined,
+  names: readonly string[],
+): boolean {
   if (!packageJson) return false;
   try {
     const manifest = JSON.parse(packageJson) as Partial<
@@ -169,7 +182,11 @@ export function declaresReactNative(packageJson: string | undefined): boolean {
  * runner's, a `NodeJS.` namespace. They would fail every Node project here,
  * and installing the package would make them go away.
  */
-export function missingPackageTypes(diagnostic: ts.Diagnostic, text: string, from?: string): boolean {
+export function missingPackageTypes(
+  diagnostic: ts.Diagnostic,
+  text: string,
+  from?: string,
+): boolean {
   // An import tsc cannot resolve is typed `any`. For a package that is all it can be
   // here; a missing relative file is a real error (and the Imports check says so too),
   // unless it is above the project's root, where nothing is in view to check it against.
@@ -238,7 +255,10 @@ export type InstalledFiles = {
  * (`/apps/web/node_modules/…`): read from disk, not from the project's files.
  */
 const isInstalledPath = (name: string) =>
-  name === "/node_modules" || name.startsWith("/node_modules/") || name.endsWith("/node_modules") || name.includes("/node_modules/");
+  name === "/node_modules" ||
+  name.startsWith("/node_modules/") ||
+  name.endsWith("/node_modules") ||
+  name.includes("/node_modules/");
 
 /**
  * A tsconfig's options, or sensible defaults: `tsconfig.json` unless another is named (a
@@ -254,17 +274,26 @@ export function compilerOptions(
   opts: { installed?: boolean | InstalledFiles; config?: string } = {},
 ): ts.CompilerOptions {
   const configPath = opts.config ?? "tsconfig.json";
-  const dir = configPath.includes("/") ? `/${configPath.slice(0, configPath.lastIndexOf("/"))}` : "/";
+  const dir = configPath.includes("/")
+    ? `/${configPath.slice(0, configPath.lastIndexOf("/"))}`
+    : "/";
   const raw = files[configPath];
   let json: Record<string, unknown> = DEFAULTS;
   let extended: ts.CompilerOptions | null = null;
   if (raw !== undefined) {
     const parsed = ts.parseConfigFileTextToJson(`/${configPath}`, raw);
-    const config = parsed.config as { compilerOptions?: Record<string, unknown>; extends?: unknown } | undefined;
+    const config = parsed.config as
+      { compilerOptions?: Record<string, unknown>; extends?: unknown } | undefined;
     const options = config?.compilerOptions;
     if (options && typeof options === "object") json = { ...DEFAULTS, ...options };
     if (config?.extends !== undefined) {
-      extended = followExtends(ts, files, raw, typeof opts.installed === "object" ? opts.installed : undefined, configPath);
+      extended = followExtends(
+        ts,
+        files,
+        raw,
+        typeof opts.installed === "object" ? opts.installed : undefined,
+        configPath,
+      );
     }
   }
   const options = extended
@@ -323,7 +352,11 @@ function followExtends(
 }
 
 /** The standard library files a set of options needs, following `/// <reference lib>` between them. */
-export function libFilesFor(ts: Ts, options: ts.CompilerOptions, read: (name: string) => string | undefined): Map<string, string> {
+export function libFilesFor(
+  ts: Ts,
+  options: ts.CompilerOptions,
+  read: (name: string) => string | undefined,
+): Map<string, string> {
   const roots = options.lib?.length ? options.lib : [ts.getDefaultLibFileName(options)];
   const out = new Map<string, string>();
   const queue = roots.map((name) => name.toLowerCase());
@@ -388,7 +421,9 @@ export function checkProject(
   extraShim = "",
 ): TscResult {
   // A monorepo package's program starts from its own files; every file stays readable for imports.
-  const roots = Object.keys(files).filter((path) => isTsPath(path) && (!rootDir || path.startsWith(`${rootDir}/`)));
+  const roots = Object.keys(files).filter(
+    (path) => isTsPath(path) && (!rootDir || path.startsWith(`${rootDir}/`)),
+  );
   const bytes = roots.reduce((n, path) => n + (files[path]?.length ?? 0), 0);
   if (roots.length > limits.files || bytes > limits.bytes) {
     return {
@@ -403,7 +438,8 @@ export function checkProject(
   for (const [name, text] of libs) byPath.set(`${libDir}${name}`, text);
 
   const outside = (name: string) => installed !== undefined && isInstalledPath(name);
-  const read = (name: string) => byPath.get(name) ?? (outside(name) ? installed!.read(name) : undefined);
+  const read = (name: string) =>
+    byPath.get(name) ?? (outside(name) ? installed!.read(name) : undefined);
   const host: ts.CompilerHost = {
     getSourceFile(fileName, languageVersion) {
       const text = read(fileName);
@@ -440,10 +476,17 @@ export function checkProject(
   const diagnostics: Record<string, TscDiagnostic[]> = {};
   // Read once for the project: a value from one can reach a file through another (`prisma` from db.ts).
   const ungenerated = installed
-    ? ungeneratedPackages(ts, program, roots.map((path) => `/${path}`), options, host)
+    ? ungeneratedPackages(
+        ts,
+        program,
+        roots.map((path) => `/${path}`),
+        options,
+        host,
+      )
     : new Set<string>();
   const unbuiltByFile = unbuiltImports(ts, program, roots, options, host, files);
-  const isUnbuilt = (fileName: string, spec: string) => unbuiltByFile.get(fileName)?.has(spec) ?? false;
+  const isUnbuilt = (fileName: string, spec: string) =>
+    unbuiltByFile.get(fileName)?.has(spec) ?? false;
   const unbuiltWhy = (spec: string) => {
     for (const imports of unbuiltByFile.values()) if (imports.has(spec)) return imports.get(spec)!;
     return null;
@@ -460,8 +503,13 @@ export function checkProject(
     for (const diagnostic of found) {
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, " ");
       if (missingPackageTypes(diagnostic, message, path)) continue;
-      const line = diagnostic.start === undefined ? 1 : file.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
-      const syntax = syntactic.includes(diagnostic as ts.DiagnosticWithLocation) ? { syntax: true as const } : {};
+      const line =
+        diagnostic.start === undefined
+          ? 1
+          : file.getLineAndCharacterOfPosition(diagnostic.start).line + 1;
+      const syntax = syntactic.includes(diagnostic as ts.DiagnosticWithLocation)
+        ? { syntax: true as const }
+        : {};
       const named = noExportOf(message);
       const unfound = cannotFind(diagnostic.code, message);
       const through =
@@ -472,9 +520,17 @@ export function checkProject(
             : (untyped.size > 0 || unbuiltByFile.size > 0) &&
                 isAboutUntyped(diagnostic.code, message) &&
                 diagnostic.start !== undefined
-              ? untypedSource(ts, program.getTypeChecker(), file, diagnostic.start, untyped, isUnbuilt)
+              ? untypedSource(
+                  ts,
+                  program.getTypeChecker(),
+                  file,
+                  diagnostic.start,
+                  untyped,
+                  isUnbuilt,
+                )
               : null;
-      const why = through && !untyped.has(through) ? (unbuilt.get(through) ?? unbuiltWhy(through)) : null;
+      const why =
+        through && !untyped.has(through) ? (unbuilt.get(through) ?? unbuiltWhy(through)) : null;
       const note = !through
         ? ""
         : why
@@ -499,7 +555,9 @@ function missingPackages(ts: Ts, found: readonly ts.Diagnostic[]): Set<string> {
   const names = new Set<string>();
   for (const diagnostic of found) {
     if (![2307, 2792, 7016].includes(diagnostic.code)) continue;
-    const name = /module '([^']+)'/.exec(ts.flattenDiagnosticMessageText(diagnostic.messageText, " "))?.[1];
+    const name = /module '([^']+)'/.exec(
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
+    )?.[1];
     if (name && !name.startsWith(".") && !name.startsWith("/")) names.add(name);
   }
   return names;
@@ -524,14 +582,22 @@ function ungeneratedPackages(
     for (const statement of file?.statements ?? []) {
       if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
       const spec = statement.moduleSpecifier;
-      if (!spec || !ts.isStringLiteral(spec) || spec.text.startsWith(".") || spec.text.startsWith("/")) continue;
+      if (
+        !spec ||
+        !ts.isStringLiteral(spec) ||
+        spec.text.startsWith(".") ||
+        spec.text.startsWith("/")
+      )
+        continue;
       if (!firstImporter.has(spec.text)) firstImporter.set(spec.text, fileName);
     }
   }
   const names = new Set<string>();
   for (const [spec, from] of firstImporter) {
     const resolved = ts.resolveModuleName(spec, from, options, host).resolvedModule;
-    const types = resolved?.isExternalLibraryImport ? program.getSourceFile(resolved.resolvedFileName) : undefined;
+    const types = resolved?.isExternalLibraryImport
+      ? program.getSourceFile(resolved.resolvedFileName)
+      : undefined;
     if (!types) continue;
     const reexportsNothing = types.statements.some(
       (inner) =>
@@ -539,7 +605,8 @@ function ungeneratedPackages(
         !inner.exportClause &&
         inner.moduleSpecifier !== undefined &&
         ts.isStringLiteral(inner.moduleSpecifier) &&
-        !ts.resolveModuleName(inner.moduleSpecifier.text, types.fileName, options, host).resolvedModule,
+        !ts.resolveModuleName(inner.moduleSpecifier.text, types.fileName, options, host)
+          .resolvedModule,
     );
     if (reexportsNothing) names.add(spec);
   }
@@ -574,7 +641,13 @@ function unbuiltImports(
     for (const statement of file.statements) {
       if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
       const spec = statement.moduleSpecifier;
-      if (!spec || !ts.isStringLiteral(spec) || !spec.text.startsWith(".") || climbsOut(path, spec.text)) continue;
+      if (
+        !spec ||
+        !ts.isStringLiteral(spec) ||
+        !spec.text.startsWith(".") ||
+        climbsOut(path, spec.text)
+      )
+        continue;
       if (ts.resolveModuleName(spec.text, file.fileName, options, host).resolvedModule) continue;
       const parts: string[] = [];
       for (const part of `${dir}/${spec.text}`.split("/")) {
@@ -613,7 +686,13 @@ function noExportOf(message: string): string | null {
  * function it is handed to is untyped.
  */
 function isAboutUntyped(code: number, message: string): boolean {
-  return code === 18046 || code === 2571 || code === 7006 || code === 7031 || /\btype 'unknown'/i.test(message);
+  return (
+    code === 18046 ||
+    code === 2571 ||
+    code === 7006 ||
+    code === 7031 ||
+    /\btype 'unknown'/i.test(message)
+  );
 }
 
 /** Added to such an error's message; `isUntypedIssue` (checks.ts) reads it. */
@@ -630,7 +709,13 @@ function aliasNote(name: string): string {
 export function isPathAlias(spec: string, paths: ts.MapLike<string[]> | undefined): boolean {
   for (const key of Object.keys(paths ?? {})) {
     const star = key.indexOf("*");
-    if (star < 0 ? spec === key : spec.length >= key.length - 1 && spec.startsWith(key.slice(0, star)) && spec.endsWith(key.slice(star + 1)))
+    if (
+      star < 0
+        ? spec === key
+        : spec.length >= key.length - 1 &&
+          spec.startsWith(key.slice(0, star)) &&
+          spec.endsWith(key.slice(star + 1))
+    )
       return true;
   }
   return false;
@@ -638,7 +723,10 @@ export function isPathAlias(spec: string, paths: ts.MapLike<string[]> | undefine
 
 /** Added to an error from a package whose generated types are not there; `isUntypedIssue` reads it too. */
 function ungeneratedNote(name: string): string {
-  const step = name === "@prisma/client" || name.startsWith("@prisma/client/") ? 'run "prisma generate"' : "run its generate step";
+  const step =
+    name === "@prisma/client" || name.startsWith("@prisma/client/")
+      ? 'run "prisma generate"'
+      : "run its generate step";
   return ` (through "${name}", whose generated types are not there: ${step} before the check)`;
 }
 
@@ -691,7 +779,12 @@ function untypedSource(
       if (ts.isParameter(declaration) && depth < 3) {
         const fn = declaration.parent;
         const call = fn.parent;
-        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && call && ts.isCallExpression(call) && !seen.has(call)) {
+        if (
+          (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
+          call &&
+          ts.isCallExpression(call) &&
+          !seen.has(call)
+        ) {
           seen.add(call);
           const found = visit(call.expression, depth + 1);
           if (found) return found;
@@ -699,7 +792,13 @@ function untypedSource(
         continue;
       }
       let at: ts.Node | undefined = declaration;
-      while (at && !ts.isImportDeclaration(at) && !ts.isVariableDeclaration(at) && !ts.isStatement(at)) at = at.parent;
+      while (
+        at &&
+        !ts.isImportDeclaration(at) &&
+        !ts.isVariableDeclaration(at) &&
+        !ts.isStatement(at)
+      )
+        at = at.parent;
       if (at && ts.isImportDeclaration(at) && ts.isStringLiteral(at.moduleSpecifier)) {
         const name = at.moduleSpecifier.text;
         if (missing.has(name) || unbuilt(at.getSourceFile().fileName, name)) return name;
@@ -732,7 +831,10 @@ function untypedSource(
 export function parseErrorsOf(result: TscResult): Record<string, string[]> {
   if (!result.ok) return {};
   return Object.fromEntries(
-    Object.entries(result.diagnostics).map(([path, rows]) => [path, parseErrorLines(rows.filter((row) => row.syntax))]),
+    Object.entries(result.diagnostics).map(([path, rows]) => [
+      path,
+      parseErrorLines(rows.filter((row) => row.syntax)),
+    ]),
   );
 }
 

@@ -15,7 +15,11 @@ export function importSpecAt(line: string, column: number): string | null {
 }
 
 /** A relative import resolved to a file in this project, or null. */
-export function localImportPath(from: string, spec: string, files: Record<string, string>): string | null {
+export function localImportPath(
+  from: string,
+  spec: string,
+  files: Record<string, string>,
+): string | null {
   if (!spec.startsWith(".")) return null;
   const parts = from.split("/").slice(0, -1);
   for (const part of spec.split("/")) {
@@ -25,7 +29,18 @@ export function localImportPath(from: string, spec: string, files: Record<string
   }
   const base = parts.join("/");
   const swapped = base.replace(/\.jsx$/, ".tsx").replace(/\.js$/, ".ts");
-  const exts = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".json", "/index.ts", "/index.tsx", "/index.js"];
+  const exts = [
+    "",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".json",
+    "/index.ts",
+    "/index.tsx",
+    "/index.js",
+  ];
   const candidates = [base, swapped, ...exts.flatMap((ext) => [base + ext, swapped + ext])];
   return candidates.find((path) => files[path] !== undefined) ?? null;
 }

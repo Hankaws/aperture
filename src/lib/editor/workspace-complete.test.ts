@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { collectSymbols, filterSymbols, identifiersIn } from "./workspace-complete.ts";
 import type { IndexedChunk } from "../workspace/types.ts";
 
-const chunk = (name: string, path: string, kind: IndexedChunk["kind"] = "function"): IndexedChunk => ({
+const chunk = (
+  name: string,
+  path: string,
+  kind: IndexedChunk["kind"] = "function",
+): IndexedChunk => ({
   id: `${path}:${name}`,
   path,
   name,
@@ -16,12 +20,19 @@ const chunk = (name: string, path: string, kind: IndexedChunk["kind"] = "functio
 });
 
 test("identifiersIn skips keywords", () => {
-  assert.deepEqual(identifiersIn("const listTasks = function add() { return true }"), ["listTasks", "add"]);
+  assert.deepEqual(identifiersIn("const listTasks = function add() { return true }"), [
+    "listTasks",
+    "add",
+  ]);
 });
 
 test("filterSymbols prefers current file prefix matches", () => {
   const hits = collectSymbols(
-    [chunk("listTasks", "src/store.ts"), chunk("listen", "src/index.ts"), chunk("Task", "src/store.ts", "class")],
+    [
+      chunk("listTasks", "src/store.ts"),
+      chunk("listen", "src/index.ts"),
+      chunk("Task", "src/store.ts", "class"),
+    ],
     "src/store.ts",
     "function listTasks() {}",
   );

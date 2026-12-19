@@ -70,7 +70,15 @@ const SPLIT_SIZES = { code: 50, preview: 50 } as const;
  * remembered separately for side-by-side and stacked, since a good width is
  * rarely a good height.
  */
-function CodePreviewSplit({ code, preview, dock }: { code: ReactNode; preview: ReactNode; dock: "right" | "bottom" | "full" }) {
+function CodePreviewSplit({
+  code,
+  preview,
+  dock,
+}: {
+  code: ReactNode;
+  preview: ReactNode;
+  dock: "right" | "bottom" | "full";
+}) {
   const vertical = dock === "bottom";
   const split = usePanelLayout(vertical ? "code-preview-v" : "code-preview-h", SPLIT_SIZES);
 
@@ -84,7 +92,12 @@ function CodePreviewSplit({ code, preview, dock }: { code: ReactNode; preview: R
         onLayoutChanged={split.onLayoutChanged}
         resizeTargetMinimumSize={RESIZE_TARGET}
       >
-        <Panel id="code" defaultSize={split.size("code")} minSize="20%" className="min-h-0 overflow-hidden">
+        <Panel
+          id="code"
+          defaultSize={split.size("code")}
+          minSize="20%"
+          className="min-h-0 overflow-hidden"
+        >
           {code}
         </Panel>
         <Separator
@@ -94,7 +107,12 @@ function CodePreviewSplit({ code, preview, dock }: { code: ReactNode; preview: R
         >
           <span className="ide-sep-grip" />
         </Separator>
-        <Panel id="preview" defaultSize={split.size("preview")} minSize="20%" className="min-h-0 overflow-hidden">
+        <Panel
+          id="preview"
+          defaultSize={split.size("preview")}
+          minSize="20%"
+          className="min-h-0 overflow-hidden"
+        >
           {preview}
         </Panel>
       </Group>

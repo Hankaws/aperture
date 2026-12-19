@@ -36,7 +36,10 @@ export function normalizePlan(raw: unknown): PlanEntry[] {
     const row = item as Record<string, unknown>;
     const content = typeof row.content === "string" ? row.content.trim().slice(0, 160) : "";
     if (!content) continue;
-    const id = typeof row.id === "string" && row.id.trim() ? row.id.trim().slice(0, 40) : `p${out.length + 1}`;
+    const id =
+      typeof row.id === "string" && row.id.trim()
+        ? row.id.trim().slice(0, 40)
+        : `p${out.length + 1}`;
     out.push({
       id,
       content,

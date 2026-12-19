@@ -82,7 +82,15 @@ export async function completeTab(
     );
   }
 
-  return openaiTab(openaiCompatBase(cfg.provider), tabModels(cfg.provider), cfg.apiKey, prefix, suffix, prompt, signal);
+  return openaiTab(
+    openaiCompatBase(cfg.provider),
+    tabModels(cfg.provider),
+    cfg.apiKey,
+    prefix,
+    suffix,
+    prompt,
+    signal,
+  );
 }
 
 async function openaiTab(
@@ -114,7 +122,9 @@ async function openaiTab(
       signal,
       redirect: "manual",
     };
-    const sent = post ? await post(init) : { response: await fetch(`${base}/chat/completions`, init), close: async () => {} };
+    const sent = post
+      ? await post(init)
+      : { response: await fetch(`${base}/chat/completions`, init), close: async () => {} };
     const res = sent.response;
     try {
       if (res.ok) {

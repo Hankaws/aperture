@@ -1,4 +1,14 @@
-export type NextKind = "wait" | "build" | "workers" | "notes" | "reviewer" | "review" | "apply" | "fix" | "crew" | "compose";
+export type NextKind =
+  | "wait"
+  | "build"
+  | "workers"
+  | "notes"
+  | "reviewer"
+  | "review"
+  | "apply"
+  | "fix"
+  | "crew"
+  | "compose";
 
 export type NextAction = {
   kind: NextKind;
@@ -36,7 +46,12 @@ export function nextAction(input: {
 }): NextAction {
   const verdict = input.verdict?.trim() || undefined;
   if (input.running) {
-    return { kind: "wait", title: "Composer is working", detail: "Steer in the box if you want to add a follow-up.", cta: "Wait" };
+    return {
+      kind: "wait",
+      title: "Composer is working",
+      detail: "Steer in the box if you want to add a follow-up.",
+      cta: "Wait",
+    };
   }
   if (input.awaiting && input.workerCount >= 2) {
     return {
@@ -47,7 +62,12 @@ export function nextAction(input: {
     };
   }
   if (input.awaiting) {
-    return { kind: "build", title: "Build this plan", detail: "One builder. Diffs still wait for Apply.", cta: "Build it" };
+    return {
+      kind: "build",
+      title: "Build this plan",
+      detail: "One builder. Diffs still wait for Apply.",
+      cta: "Build it",
+    };
   }
   if (input.pending > 0 && (input.noteCount ?? 0) > 0) {
     const n = input.noteCount ?? 0;
@@ -74,7 +94,8 @@ export function nextAction(input: {
       kind: "reviewer",
       title: verdict ? `${verdict}. Review the diff?` : "Checks done. Review the diff?",
       ...(verdict ? { tone: "ok" as const } : {}),
-      detail: "One pass. A comment only where something is wrong. Dismiss it and it will not come back.",
+      detail:
+        "One pass. A comment only where something is wrong. Dismiss it and it will not come back.",
       cta: "Review",
       // The checks are in, so skipping the review is not a risk: "anyway" is kept for a red check.
       altKind: "apply",
@@ -123,9 +144,19 @@ export function nextAction(input: {
     };
   }
   if (input.messages === 0) {
-    return { kind: "compose", title: "Describe the change", detail: "Composer plans first. Use @ or Auto-context.", cta: "Focus" };
+    return {
+      kind: "compose",
+      title: "Describe the change",
+      detail: "Composer plans first. Use @ or Auto-context.",
+      cta: "Focus",
+    };
   }
-  return { kind: "compose", title: "Iterate or ask", detail: "/review staged work, or describe the next change.", cta: "Focus" };
+  return {
+    kind: "compose",
+    title: "Iterate or ask",
+    detail: "/review staged work, or describe the next change.",
+    cta: "Focus",
+  };
 }
 
 /**
@@ -134,7 +165,11 @@ export function nextAction(input: {
  * review is still offered beside it. A typed message still sends as itself.
  * Notes and confirming workers stay their own controls.
  */
-export function composerVerb(kind: NextKind, boxEmpty: boolean, altKind?: NextKind): "build" | "fix" | "apply" | null {
+export function composerVerb(
+  kind: NextKind,
+  boxEmpty: boolean,
+  altKind?: NextKind,
+): "build" | "fix" | "apply" | null {
   if (!boxEmpty) return null;
   if (kind === "build" || kind === "fix" || kind === "apply") return kind;
   if (kind === "reviewer" && altKind === "apply") return "apply";

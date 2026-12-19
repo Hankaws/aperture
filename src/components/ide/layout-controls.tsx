@@ -70,7 +70,12 @@ export function PanelToggles({ mod }: { mod: string }) {
         icon={swap ? PanelRight : PanelLeft}
         onClick={toggleSidebar}
       />
-      <Toggle on={designOpen} label="Preview" icon={Eye} onClick={() => setDesignOpen(!designOpen)} />
+      <Toggle
+        on={designOpen}
+        label="Preview"
+        icon={Eye}
+        onClick={() => setDesignOpen(!designOpen)}
+      />
       <Toggle
         on={chatOpen}
         label="Composer"
@@ -136,7 +141,10 @@ export function LayoutMenu() {
           <Menu.Label className="px-2 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-subtle">
             Sidebars
           </Menu.Label>
-          <Menu.RadioGroup value={swap ? "swap" : "default"} onValueChange={(value) => setSwap(value === "swap")}>
+          <Menu.RadioGroup
+            value={swap ? "swap" : "default"}
+            onValueChange={(value) => setSwap(value === "swap")}
+          >
             <Menu.RadioItem value="default" className={itemClass}>
               <PanelLeft className="size-4 text-subtle" strokeWidth={1.6} />
               <span className="flex-1">Files left, Composer right</span>

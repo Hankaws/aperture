@@ -176,11 +176,23 @@ test("allowing a pair removes only that exact deny, and leaves a deny of everyth
     }),
   );
   const next = allowAction(blocked, "push", "tick");
-  assert.equal(next.deny.some((entry) => entry.action === "push" && entry.initiator === "tick"), false);
-  assert.equal(next.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(
+    next.deny.some((entry) => entry.action === "push" && entry.initiator === "tick"),
+    false,
+  );
+  assert.equal(
+    next.deny.some((entry) => entry.action === "*" && entry.initiator === "*"),
+    true,
+  );
   assert.equal(decide(next, "push", "tick").ok, false);
-  assert.equal(decide(allowAction(defaultPolicy(), "sandbox", "person"), "sandbox", "person").ok, true);
-  assert.equal(policyFile(allowAction(defaultPolicy(), "sandbox", "person")), policyFile(defaultPolicy()));
+  assert.equal(
+    decide(allowAction(defaultPolicy(), "sandbox", "person"), "sandbox", "person").ok,
+    true,
+  );
+  assert.equal(
+    policyFile(allowAction(defaultPolicy(), "sandbox", "person")),
+    policyFile(defaultPolicy()),
+  );
 });
 
 test("allowing one pair drops that deny and leaves the others, and the file round-trips", () => {
@@ -200,7 +212,10 @@ test("allowing one pair drops that deny and leaves the others, and the file roun
     }),
   );
   const kept = allowAction(starred, "reply", "person");
-  assert.equal(kept.deny.some((entry) => entry.action === "*" && entry.initiator === "*"), true);
+  assert.equal(
+    kept.deny.some((entry) => entry.action === "*" && entry.initiator === "*"),
+    true,
+  );
   assert.equal(decide(kept, "reply", "person").ok, false);
   assert.equal(decide(kept, "push", "person").ok, false);
   assert.equal(policyFile(defaultPolicy()).endsWith("\n"), true);

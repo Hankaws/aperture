@@ -15,7 +15,10 @@ export function applySearchReplace(
       error: "search string matched more than once; include surrounding lines to make it unique",
     };
   }
-  return { ok: true, next: content.slice(0, first) + replace + content.slice(first + search.length) };
+  return {
+    ok: true,
+    next: content.slice(0, first) + replace + content.slice(first + search.length),
+  };
 }
 
 export type DiffLine = { type: "eq" | "add" | "del"; text: string };
@@ -31,7 +34,12 @@ export function lineDiff(oldText: string, newText: string): DiffLine[] {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head += 1;
   let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail += 1;
+  while (
+    tail < a.length - head &&
+    tail < b.length - head &&
+    a[a.length - 1 - tail] === b[b.length - 1 - tail]
+  )
+    tail += 1;
   const out: DiffLine[] = a.slice(0, head).map((text) => ({ type: "eq" as const, text }));
   const midA = a.slice(head, a.length - tail);
   const midB = b.slice(head, b.length - tail);
@@ -51,7 +59,10 @@ function middleDiff(a: string[], b: string[]): DiffLine[] {
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      dp[i]![j] = a[i] === b[j] ? (dp[i + 1]![j + 1] ?? 0) + 1 : Math.max(dp[i + 1]![j] ?? 0, dp[i]![j + 1] ?? 0);
+      dp[i]![j] =
+        a[i] === b[j]
+          ? (dp[i + 1]![j + 1] ?? 0) + 1
+          : Math.max(dp[i + 1]![j] ?? 0, dp[i]![j + 1] ?? 0);
     }
   }
   const out: DiffLine[] = [];

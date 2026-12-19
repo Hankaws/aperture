@@ -39,7 +39,8 @@ class AddBlockWidget extends WidgetType {
       body.textContent = text.length ? text : " ";
       const note = this.marks[i];
       if (note) {
-        body.className = note.severity === "warning" ? "cm-lintRange-warning" : "cm-lintRange-error";
+        body.className =
+          note.severity === "warning" ? "cm-lintRange-warning" : "cm-lintRange-error";
         body.title = note.message;
       }
       row.append(sign, body);
@@ -78,11 +79,20 @@ class SignMarker extends GutterMarker {
 
 const delMarker = new SignMarker("−", "cm-aperture-diff-sign cm-aperture-diff-sign-del");
 
-function addedNotes(edit: ProposedEdit, hunk: { insertAfter: number; added: string[] }, marks: LineMark[]): Array<LineMark | null> {
+function addedNotes(
+  edit: ProposedEdit,
+  hunk: { insertAfter: number; added: string[] },
+  marks: LineMark[],
+): Array<LineMark | null> {
   return hunk.added.map((_, index) => {
     const hit = marks.find((mark) => {
       const place = placeMark(edit.oldText, edit.newText, mark.line);
-      return place !== null && "addedIndex" in place && place.insertAfter === hunk.insertAfter && place.addedIndex === index;
+      return (
+        place !== null &&
+        "addedIndex" in place &&
+        place.insertAfter === hunk.insertAfter &&
+        place.addedIndex === index
+      );
     });
     return hit ?? null;
   });
@@ -115,7 +125,11 @@ function buildDecorations(state: EditorState, edit: ProposedEdit, marks: LineMar
   return Decoration.set(ranges, true);
 }
 
-export function firstHunkPos(edit: ProposedEdit, lineCount: number, lineFrom: (n: number) => number): number | null {
+export function firstHunkPos(
+  edit: ProposedEdit,
+  lineCount: number,
+  lineFrom: (n: number) => number,
+): number | null {
   const hunks = hunksFromDiff(edit.oldText, edit.newText);
   const hunk = hunks[0];
   if (!hunk) return null;
@@ -136,7 +150,9 @@ export function pendingDiff(
 ): Extension {
   if (!edit) return [];
 
-  const deleted = new Set(hunksFromDiff(edit.oldText, edit.newText).flatMap((hunk) => hunk.deleted));
+  const deleted = new Set(
+    hunksFromDiff(edit.oldText, edit.newText).flatMap((hunk) => hunk.deleted),
+  );
 
   const decoField = StateField.define({
     create: (state) => buildDecorations(state, edit, notes),

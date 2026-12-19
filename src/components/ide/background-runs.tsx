@@ -130,7 +130,8 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
       </p>
       {run.attempt && (run.checks ?? []).some((row) => row.status === "fail") && (
         <p className="mt-2 text-xs leading-snug text-muted">
-          Attempt 1 is still here ({run.attempt.rows.map((row) => row.label).join(", ") || "red"}), and this fix did not clear it.
+          Attempt 1 is still here ({run.attempt.rows.map((row) => row.label).join(", ") || "red"}),
+          and this fix did not clear it.
         </p>
       )}
       {run.checks && run.checks.length > 0 && !isLive(run) && (
@@ -181,7 +182,10 @@ export function BackgroundTray() {
               data-best-of-tray
             >
               <span
-                className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse bg-accent" : "bg-ok")}
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full",
+                  live ? "animate-pulse bg-accent" : "bg-ok",
+                )}
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs text-fg">

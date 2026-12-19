@@ -52,19 +52,24 @@ export const Route = createFileRoute("/api/sandbox-check")({
     handlers: {
       GET: async () => {
         const { env } = await import("@/lib/env.server");
-        if (env("APERTURE_SANDBOX_CHECK") !== "1") return new Response("Not found", { status: 404 });
+        if (env("APERTURE_SANDBOX_CHECK") !== "1")
+          return new Response("Not found", { status: 404 });
 
         const { sandboxMode, VercelSandboxRunner } = await import("@/lib/sandbox/vercel.server");
         const mode = sandboxMode();
         const headers = { "cache-control": "no-store" };
         if (!mode) {
-          return Response.json({ ok: false, mode: null, error: "No sandbox is configured." }, { status: 503, headers });
+          return Response.json(
+            { ok: false, mode: null, error: "No sandbox is configured." },
+            { status: 503, headers },
+          );
         }
 
         const { status, body, cached } = await throttled(async () => {
           const { planRun, sandboxEnv, clampTimeout } = await import("@/lib/sandbox/policy");
           const plan = planRun(CHECK_FILES, "test");
-          if (!plan.ok) return { status: 500, body: { ok: false, mode: mode.kind, error: plan.error } };
+          if (!plan.ok)
+            return { status: 500, body: { ok: false, mode: mode.kind, error: plan.error } };
 
           const outcome = await new VercelSandboxRunner().run({
             files: CHECK_FILES,

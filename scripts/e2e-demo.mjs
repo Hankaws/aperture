@@ -15,7 +15,10 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 
 /** axe-core, injected into each page for the contrast step (9). */
-const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const AXE_SOURCE = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
 
 const base = (process.argv[2] ?? "http://127.0.0.1:8080").replace(/\/$/, "");
 /** The landing page must not download the editor: about 540 KB today, the editor alone is over 800. */
@@ -79,7 +82,9 @@ async function eventually(page, ready, ms = 3_000) {
   }
 }
 
-const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+const browser = await chromium.launch(
+  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
+);
 try {
   // 1. The landing page: renders, stays small, and is clean.
   {
@@ -87,13 +92,25 @@ try {
     const errors = watch(page);
     let jsBytes = 0;
     page.on("response", async (res) => {
-      if (res.url().endsWith(".js")) jsBytes += (await res.body().catch(() => Buffer.alloc(0))).length;
+      if (res.url().endsWith(".js"))
+        jsBytes += (await res.body().catch(() => Buffer.alloc(0))).length;
     });
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
-    check(/Open-source, deterministic checks\s+for AI agents' pull requests\./.test(await bodyText(page)), "landing page renders");
+    check(
+      /Open-source, deterministic checks\s+for AI agents' pull requests\./.test(
+        await bodyText(page),
+      ),
+      "landing page renders",
+    );
     const kb = Math.round(jsBytes / 1024);
-    check(kb < LANDING_JS_BUDGET_KB, `landing page JavaScript is ${kb} KB (budget ${LANDING_JS_BUDGET_KB} KB)`);
-    check(errors.length === 0, `landing page console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    check(
+      kb < LANDING_JS_BUDGET_KB,
+      `landing page JavaScript is ${kb} KB (budget ${LANDING_JS_BUDGET_KB} KB)`,
+    );
+    check(
+      errors.length === 0,
+      `landing page console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await page.close();
   }
 
@@ -118,31 +135,55 @@ try {
     await page.getByRole("textbox", { name: "New step" }).press("Enter");
     const edited = await steps.allInnerTexts();
     check(
-      edited.length === before + 1 && /Read src\/store\.ts first/.test(edited[0] ?? "") && /Say what changed/.test(edited.at(-1) ?? ""),
+      edited.length === before + 1 &&
+        /Read src\/store\.ts first/.test(edited[0] ?? "") &&
+        /Say what changed/.test(edited.at(-1) ?? ""),
       "the plan can be reworded and added to before Build it",
     );
     await build.click();
-    check(await waitForText(page, /\nChanged: src\/store\.ts/, 60_000), "Build it stages the fix and recaps it");
+    check(
+      await waitForText(page, /\nChanged: src\/store\.ts/, 60_000),
+      "Build it stages the fix and recaps it",
+    );
     const recap = await bodyText(page);
-    check(/Left: nothing on the plan\./.test(recap), "the recap does not list finished steps as left");
-    check(!/Elsewhere: [^\n]*\.md/.test(recap), "the recap does not count docs as code that still references the change");
+    check(
+      /Left: nothing on the plan\./.test(recap),
+      "the recap does not list finished steps as left",
+    );
+    check(
+      !/Elsewhere: [^\n]*\.md/.test(recap),
+      "the recap does not count docs as code that still references the change",
+    );
     // The agent's steps are sentences, with no tool names and no millisecond counts. Found by
     // their label, not a spacing class, so restyling the list does not lose them.
-    const stepLines = await page.evaluate(() => [...document.querySelectorAll('ul[aria-label="Agent steps"] li')].map((li) => li.textContent ?? ""));
+    const stepLines = await page.evaluate(() =>
+      [...document.querySelectorAll('ul[aria-label="Agent steps"] li')].map(
+        (li) => li.textContent ?? "",
+      ),
+    );
     check(
-      stepLines.some((line) => /^Read src\/store\.ts$/.test(line)) && !stepLines.some((line) => /\d+ms|read_file|propose_edit|set_plan/.test(line)),
+      stepLines.some((line) => /^Read src\/store\.ts$/.test(line)) &&
+        !stepLines.some((line) => /\d+ms|read_file|propose_edit|set_plan/.test(line)),
       `the agent's steps read as sentences (${stepLines.slice(0, 3).join(" | ")})`,
     );
     // The agent board shows the run, staged for review.
     await page.keyboard.press("Control+Shift+B");
-    const review = await page.locator('[role="dialog"] section[aria-label="Review"] li').allInnerTexts();
-    check(review.length === 1 && /Fix the off-by-one in listTasks/.test(review[0] ?? ""), "the agent board shows the run in Review");
+    const review = await page
+      .locator('[role="dialog"] section[aria-label="Review"] li')
+      .allInnerTexts();
+    check(
+      review.length === 1 && /Fix the off-by-one in listTasks/.test(review[0] ?? ""),
+      "the agent board shows the run in Review",
+    );
     await page.keyboard.press("Escape");
     // Your bot over the editor (Ctrl+J): it sees the open file, and Escape puts it away.
     await page.keyboard.press("Control+j");
     const summoned = page.getByRole("dialog", { name: /over this page/ });
     await summoned.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
-    check(/Sees \S+\.ts/.test(await summoned.innerText().catch(() => "")), "Ctrl+J brings your bot over the editor, seeing the open file");
+    check(
+      /Sees \S+\.ts/.test(await summoned.innerText().catch(() => "")),
+      "Ctrl+J brings your bot over the editor, seeing the open file",
+    );
     await page.keyboard.press("Escape");
     check(!(await summoned.isVisible()), "Escape puts your bot away");
     // Pressed at once, before its box has focus, Escape still reaches the bot and not the code.
@@ -160,44 +201,85 @@ try {
     // Types is real tsc, run in a worker on the staged change.
     const types = page.locator('[data-check="types"]');
     await page
-      .waitForFunction(() => document.querySelector('[data-check="types"]')?.getAttribute("data-status") !== "running", null, {
-        timeout: 90_000,
-      })
+      .waitForFunction(
+        () =>
+          document.querySelector('[data-check="types"]')?.getAttribute("data-status") !== "running",
+        null,
+        {
+          timeout: 90_000,
+        },
+      )
       .catch(() => {});
     // The row is named by its own words, with the status said after the label: what a screen reader reads.
-    const typesLabel = (await types.evaluate((el) => el.textContent ?? "")).replace(/\s+/g, " ").trim();
-    check(/Types: passed\. tsc found no errors in \d+ files? this change touches/.test(typesLabel), `Types runs real tsc on the change (${typesLabel.slice(0, 90)})`);
+    const typesLabel = (await types.evaluate((el) => el.textContent ?? ""))
+      .replace(/\s+/g, " ")
+      .trim();
+    check(
+      /Types: passed\. tsc found no errors in \d+ files? this change touches/.test(typesLabel),
+      `Types runs real tsc on the change (${typesLabel.slice(0, 90)})`,
+    );
     // The demo's stage hook (.aperture/hooks.json) is one more check, and its rule for src/store.ts was followed.
     await page
-      .waitForFunction(() => document.querySelector('[data-check="hook:0:check:store"]')?.getAttribute("data-status") !== "running", null, {
-        timeout: 30_000,
-      })
+      .waitForFunction(
+        () =>
+          document
+            .querySelector('[data-check="hook:0:check:store"]')
+            ?.getAttribute("data-status") !== "running",
+        null,
+        {
+          timeout: 30_000,
+        },
+      )
       .catch(() => {});
-    const hookStatus = await page.locator('[data-check="hook:0:check:store"]').getAttribute("data-status").catch(() => null);
+    const hookStatus = await page
+      .locator('[data-check="hook:0:check:store"]')
+      .getAttribute("data-status")
+      .catch(() => null);
     check(hookStatus === "pass", `the stage hook runs as a check on the change (${hookStatus})`);
     check(
-      (await page.getByRole("button", { name: "store.md" }).count()) > 0 && /Followed rule/.test(await bodyText(page)),
+      (await page.getByRole("button", { name: "store.md" }).count()) > 0 &&
+        /Followed rule/.test(await bodyText(page)),
       "the rule for src/store.ts is given to the agent and listed on the message",
     );
     // The verdict first, and one Apply. The empty Composer's button is that Apply;
     // the copy beside the diff steps aside while it is showing.
-    check(/Safe to apply: (all \d+ checks passed|the 1 check passed|nothing new fails \(\d+ passed, \d+ already failing\))/.test(await bodyText(page)), "the result opens with a verdict: Safe to apply, without counting an already-failing check against the change");
-    const applyButtons = await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply now|Apply all|Apply)$/ }).all();
+    check(
+      /Safe to apply: (all \d+ checks passed|the 1 check passed|nothing new fails \(\d+ passed, \d+ already failing\))/.test(
+        await bodyText(page),
+      ),
+      "the result opens with a verdict: Safe to apply, without counting an already-failing check against the change",
+    );
+    const applyButtons = await page
+      .getByRole("button", {
+        name: /^(Apply \d+ files?|Keep this copy|Apply now|Apply all|Apply)$/,
+      })
+      .all();
     let visibleApply = 0;
     for (const button of applyButtons) if (await button.isVisible()) visibleApply += 1;
     check(visibleApply === 1, `one Apply on screen, not three (${visibleApply})`);
     check(
-      /Already failing before this change: [^\n]{80,}/.test(await page.locator('[data-check="tests"]').innerText()),
+      /Already failing before this change: [^\n]{80,}/.test(
+        await page.locator('[data-check="tests"]').innerText(),
+      ),
       "the amber explanation is shown in full on its row, not cut to one line",
     );
-    await page.getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway|Apply)$/ }).first().click();
+    await page
+      .getByRole("button", { name: /^(Apply \d+ files?|Keep this copy|Apply anyway|Apply)$/ })
+      .first()
+      .click();
     const revert = page.getByRole("button", { name: "Revert" }).first();
     await revert.waitFor({ timeout: 15_000 });
     await revert.click();
-    check(await waitForText(page, /Reverted “/, 10_000), "Apply, then Revert, puts the change back");
+    check(
+      await waitForText(page, /Reverted “/, 10_000),
+      "Apply, then Revert, puts the change back",
+    );
     // Save hooks: Ctrl+S on src/store.ts runs the demo's hook, and the status bar says how it went.
     await page.keyboard.press("Control+s");
-    check(await waitForText(page, /hooks passed/, 20_000), "Ctrl+S runs the save hook and the status bar shows it passed");
+    check(
+      await waitForText(page, /hooks passed/, 20_000),
+      "Ctrl+S runs the save hook and the status bar shows it passed",
+    );
     check(errors.length === 0, `editor console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
   }
@@ -211,14 +293,32 @@ try {
     await page.locator(".cm-content").first().click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\nconst broken: string = 1;\n");
-    await page.locator(".cm-aperture-check-dot").first().waitFor({ timeout: 10_000 }).catch(() => {});
-    const title = await page.locator(".cm-aperture-check-dot").first().getAttribute("title").catch(() => null);
-    check(/not assignable to string/.test(title ?? ""), "a type error gets a dot in the margin that names it");
+    await page
+      .locator(".cm-aperture-check-dot")
+      .first()
+      .waitFor({ timeout: 10_000 })
+      .catch(() => {});
+    const title = await page
+      .locator(".cm-aperture-check-dot")
+      .first()
+      .getAttribute("title")
+      .catch(() => null);
+    check(
+      /not assignable to string/.test(title ?? ""),
+      "a type error gets a dot in the margin that names it",
+    );
     await page.keyboard.press("Control+Home");
     await page.keyboard.press("F7");
-    const active = await page.locator(".cm-activeLine").first().innerText().catch(() => "");
+    const active = await page
+      .locator(".cm-activeLine")
+      .first()
+      .innerText()
+      .catch(() => "");
     check(/const broken/.test(active), "F7 jumps to the marked line");
-    check(errors.length === 0, `margin check console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    check(
+      errors.length === 0,
+      `margin check console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await page.close();
   }
 
@@ -231,44 +331,73 @@ try {
     await page.locator("textarea").last().fill("Fix the off-by-one in listTasks");
     await page.locator("textarea").last().press("Control+Shift+Enter");
     const tray = page.locator('[aria-label="Background runs"]');
-    check(await tray.getByText(/working in the background/).isVisible().catch(() => false), "a background run starts without taking over Composer");
+    check(
+      await tray
+        .getByText(/working in the background/)
+        .isVisible()
+        .catch(() => false),
+      "a background run starts without taking over Composer",
+    );
     await page.locator(".cm-content").first().click();
     await page.keyboard.press("Control+Home");
     await page.keyboard.type("// a hand edit while the run works\n");
     const ready = await page
-      .waitForFunction(() => /ready to review/.test(document.querySelector('[aria-label="Background runs"]')?.textContent ?? ""), null, {
-        timeout: 90_000,
-      })
+      .waitForFunction(
+        () =>
+          /ready to review/.test(
+            document.querySelector('[aria-label="Background runs"]')?.textContent ?? "",
+          ),
+        null,
+        {
+          timeout: 90_000,
+        },
+      )
       .then(
         () => true,
         () => false,
       );
-    check(ready && /Checks clear/.test(await tray.innerText()), "the run is checked in the background and waits for review");
+    check(
+      ready && /Checks clear/.test(await tray.innerText()),
+      "the run is checked in the background and waits for review",
+    );
     await page.keyboard.press("Control+Shift+B");
     check(
       (await page.locator('section[aria-label="Review"] [data-background-run]').count()) === 1,
       "the agent board shows the background run in Review",
     );
-    await page.locator('section[aria-label="Review"] [data-background-run]').getByRole("button", { name: "Open" }).click();
+    await page
+      .locator('section[aria-label="Review"] [data-background-run]')
+      .getByRole("button", { name: "Open" })
+      .click();
     check(
       await waitForText(page, /Carried onto your newer src\/store\.ts/, 10_000),
       "opening carries the change onto the file you edited meanwhile",
     );
     const staged = await page.locator(".cm-content").first().innerText();
     check(
-      /a hand edit while the run works/.test(staged) && /tasks\.slice\(start, start \+ pageSize\)/.test(staged),
+      /a hand edit while the run works/.test(staged) &&
+        /tasks\.slice\(start, start \+ pageSize\)/.test(staged),
       "the staged file keeps both your edit and the run's fix",
     );
-    check(errors.length === 0, `background run console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    check(
+      errors.length === 0,
+      `background run console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await page.close();
   }
 
   // 5. A phone: the editor fits the screen.
   {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
     check(overflow <= 0, `phone layout has no sideways scroll (${overflow}px)`);
     // A first visit is Composer, not the sample project. The demo button is what they can tap.
     const seen = await page.getByRole("button", { name: "Try the demo" }).evaluate((el) => {
@@ -279,11 +408,14 @@ try {
     check(seen, "on a phone's first visit Composer is on screen");
     await openDemo(page);
     // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
-    const suggestions = await page.getByText("Make listTasks return a number", { exact: true }).first().evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
-    });
+    const suggestions = await page
+      .getByText("Make listTasks return a number", { exact: true })
+      .first()
+      .evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+      });
     check(suggestions, "after Try the demo, the suggestions are on screen, not under the guide");
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
@@ -292,21 +424,34 @@ try {
     await build.last().click();
     const settled = Date.now() + 90_000;
     while (Date.now() < settled) {
-      const statuses = await page.locator("[data-check]").evaluateAll((rows) => rows.map((row) => row.dataset.status));
+      const statuses = await page
+        .locator("[data-check]")
+        .evaluateAll((rows) => rows.map((row) => row.dataset.status));
       if (statuses.length && !statuses.includes("running") && statuses.includes("fail")) break;
       await page.waitForTimeout(200);
     }
     const hint = page.locator("[data-more-below] button");
     const said = (await hint.isVisible()) ? await hint.innerText() : "";
-    check(/more checks? below|files? below|More below/.test(said), `on a phone the capped check strip says what is below its edge (${said || "no hint"})`);
-    const stripTop = () => page.evaluate(() => document.querySelector("[data-strip-file]")?.closest("ul")?.parentElement?.scrollTop ?? -1);
+    check(
+      /more checks? below|files? below|More below/.test(said),
+      `on a phone the capped check strip says what is below its edge (${said || "no hint"})`,
+    );
+    const stripTop = () =>
+      page.evaluate(
+        () =>
+          document.querySelector("[data-strip-file]")?.closest("ul")?.parentElement?.scrollTop ??
+          -1,
+      );
     if (said) {
       const before = await stripTop();
       for (let tap = 0; tap < 5 && (await hint.isVisible()); tap += 1) {
         const from = await stripTop();
         await hint.click();
         // The strip scrolls smoothly: wait for it to move and come to rest, or for the hint to go.
-        await eventually(page, async () => (await stripTop()) !== from || !(await hint.isVisible()));
+        await eventually(
+          page,
+          async () => (await stripTop()) !== from || !(await hint.isVisible()),
+        );
         let last = -2;
         await eventually(page, async () => {
           const now = await stripTop();
@@ -316,7 +461,10 @@ try {
         });
       }
       const after = await stripTop();
-      check(after > before && !(await hint.isVisible()), `tapping it scrolls the strip to its end, and the hint goes (${before} → ${after})`);
+      check(
+        after > before && !(await hint.isVisible()),
+        `tapping it scrolls the strip to its end, and the hint goes (${before} → ${after})`,
+      );
     }
     check(errors.length === 0, `phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
@@ -324,16 +472,25 @@ try {
 
   // 5b. A short phone: Composer's controls fit, and a red result still leaves room for the code.
   {
-    const page = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({
+      viewport: { width: 360, height: 640 },
+      isMobile: true,
+      hasTouch: true,
+    });
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await openDemo(page);
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();
-      return select && send ? send.getBoundingClientRect().left - select.getBoundingClientRect().right : null;
+      return select && send
+        ? send.getBoundingClientRect().left - select.getBoundingClientRect().right
+        : null;
     });
-    check(gap !== null && gap >= 0, `on a 360px phone the model picker stops before the send button (${gap}px apart)`);
+    check(
+      gap !== null && gap >= 0,
+      `on a 360px phone the model picker stops before the send button (${gap}px apart)`,
+    );
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });
     await build.first().waitFor({ timeout: 60_000 });
@@ -341,7 +498,9 @@ try {
     await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
     const codeHeight = () =>
       page.evaluate(() => {
-        const scroller = [...document.querySelectorAll(".cm-scroller")].find((el) => el.getBoundingClientRect().height > 0);
+        const scroller = [...document.querySelectorAll(".cm-scroller")].find(
+          (el) => el.getBoundingClientRect().height > 0,
+        );
         return scroller ? Math.round(scroller.getBoundingClientRect().height) : 0;
       });
     // The layout settles after the red result renders: read the height once it stops changing.
@@ -352,8 +511,14 @@ try {
       code = now;
       return still;
     });
-    check(code >= 120, `with a red result on a 640px-tall phone the code keeps at least 120px (${code}px)`);
-    check(errors.length === 0, `short phone console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    check(
+      code >= 120,
+      `with a red result on a 640px-tall phone the code keeps at least 120px (${code}px)`,
+    );
+    check(
+      errors.length === 0,
+      `short phone console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await page.close();
   }
 
@@ -362,8 +527,13 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = watch(page);
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
-    const hrefs = await page.getByRole("link", { name: /Open the editor/ }).evaluateAll((links) => links.map((a) => a.getAttribute("href")));
-    check(hrefs.length > 0 && hrefs.every((href) => href === "/app"), `"Open the editor" goes straight to /app (${hrefs.join(", ")})`);
+    const hrefs = await page
+      .getByRole("link", { name: /Open the editor/ })
+      .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    check(
+      hrefs.length > 0 && hrefs.every((href) => href === "/app"),
+      `"Open the editor" goes straight to /app (${hrefs.join(", ")})`,
+    );
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],
@@ -380,14 +550,26 @@ try {
     await page.getByLabel("Link someone sent you").fill("https://github.com/acme/shop/issues/4");
     await page.getByRole("button", { name: "Check it" }).click();
     check(
-      await page.getByRole("alert").filter({ hasText: "That link is not a change on GitHub" }).isVisible(),
+      await page
+        .getByRole("alert")
+        .filter({ hasText: "That link is not a change on GitHub" })
+        .isVisible(),
       "the check page says when a link is not a change",
     );
     const missing = await page.goto(`${base}/no-such-page`, { waitUntil: "networkidle" });
     check(missing?.status() === 404, `an unknown address answers 404 (${missing?.status()})`);
-    check((await page.title()) === "Page not found · Aperture", `the 404 page is titled (${await page.title()})`);
-    check(await page.getByRole("heading", { level: 1, name: "There is no page here." }).isVisible(), "the 404 page has a heading and the site's own bar");
-    check(await page.getByRole("link", { name: "Open the editor" }).first().isVisible(), "the 404 page links back to the editor");
+    check(
+      (await page.title()) === "Page not found · Aperture",
+      `the 404 page is titled (${await page.title()})`,
+    );
+    check(
+      await page.getByRole("heading", { level: 1, name: "There is no page here." }).isVisible(),
+      "the 404 page has a heading and the site's own bar",
+    );
+    check(
+      await page.getByRole("link", { name: "Open the editor" }).first().isVisible(),
+      "the 404 page links back to the editor",
+    );
     check(errors.length === 0, `404 console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
   }
@@ -402,10 +584,13 @@ try {
       await page.goto(`${base}/bot`, { waitUntil: "networkidle" });
       const headings = await page.locator("main h2").allInnerTexts();
       check(
-        headings[1]?.trim() === "How it works" && headings.at(-1)?.trim() === "Add it to a repo by hand",
+        headings[1]?.trim() === "How it works" &&
+          headings.at(-1)?.trim() === "Add it to a repo by hand",
         `/bot ${where} opens with How it works after the hero and ends with the by-hand steps (${headings.map((h) => h.trim()).join(" > ")})`,
       );
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
       check(wide <= 0, `/bot ${where} does not scroll sideways (${wide}px over)`);
       await page.close();
     }
@@ -426,9 +611,15 @@ try {
       const backgrounds = items.map((item) => getComputedStyle(item).backgroundColor);
       return backgrounds.filter((bg) => bg !== backgrounds[backgrounds.length - 1]).length;
     });
-    check(marked === 1 && painted === 1, `the palette highlights the one selected row, not all of them (${marked} selected, ${painted} stand out)`);
+    check(
+      marked === 1 && painted === 1,
+      `the palette highlights the one selected row, not all of them (${marked} selected, ${painted} stand out)`,
+    );
     await page.keyboard.type(">");
-    check((await page.locator("[cmdk-group-heading]", { hasText: /^Files$/ }).count()) === 0, "no empty Files heading when no file matches");
+    check(
+      (await page.locator("[cmdk-group-heading]", { hasText: /^Files$/ }).count()) === 0,
+      "no empty Files heading when no file matches",
+    );
     await page.keyboard.press("Escape");
 
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
@@ -445,29 +636,46 @@ try {
         held: document.querySelectorAll('[data-staged-verdict="held"]').length > 0,
         bar: document.querySelector("[data-verdict-bar] [role=status]")?.textContent ?? "",
       }));
-      if (seen.statuses.length && !seen.statuses.includes("running") && seen.statuses.includes("fail")) break;
+      if (
+        seen.statuses.length &&
+        !seen.statuses.includes("running") &&
+        seen.statuses.includes("fail")
+      )
+        break;
       if (seen.statuses.includes("fail") && seen.statuses.includes("running")) {
         early.push(`${seen.bar}${seen.held ? " (Composer already says held)" : ""}`);
       }
       await page.waitForTimeout(200);
     }
     const counted = early.find((text) => /Held back|fails \d+ of|already says held/.test(text));
-    check(!counted, `while a check still runs, neither the strip nor Composer counts failures yet (${counted ?? early[0] ?? "no early red seen"})`);
+    check(
+      !counted,
+      `while a check still runs, neither the strip nor Composer counts failures yet (${counted ?? early[0] ?? "no early red seen"})`,
+    );
     check(
       await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 30_000),
       "once every check is in, the red change is held back with its count",
     );
     // Sign-in is off here, so this is the signed-in editor: it keeps its one-confirm override.
-    check(await page.locator('[data-apply="anyway"]').isVisible(), "signed in, a red check still offers Apply anyway beside Send back");
+    check(
+      await page.locator('[data-apply="anyway"]').isVisible(),
+      "signed in, a red check still offers Apply anyway beside Send back",
+    );
     // The cursor lands on the first changed line, so in this demo the deleted line is the active one.
     const tint = await page.evaluate(() => {
       const active = document.querySelector(".cm-activeLine.cm-aperture-del");
-      if (active) return getComputedStyle(active).backgroundImage.includes("gradient") ? "tinted" : "plain (active line paints over it)";
+      if (active)
+        return getComputedStyle(active).backgroundImage.includes("gradient")
+          ? "tinted"
+          : "plain (active line paints over it)";
       const line = document.querySelector(".cm-aperture-del");
       if (!line) return "none";
       return getComputedStyle(line).backgroundColor !== "rgba(0, 0, 0, 0)" ? "tinted" : "plain";
     });
-    check(tint === "tinted", `a deleted line keeps its red tint, also as the cursor line (${tint})`);
+    check(
+      tint === "tinted",
+      `a deleted line keeps its red tint, also as the cursor line (${tint})`,
+    );
     check(errors.length === 0, `red demo console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await page.close();
   }
@@ -478,15 +686,24 @@ try {
     await page.goto(`${base}/check`, { waitUntil: "networkidle" });
     const first = page.locator("[data-example]").first();
     check(
-      (await first.getAttribute("data-example")) === "red" && /Copilot got something wrong/.test(await first.innerText()),
+      (await first.getAttribute("data-example")) === "red" &&
+        /Copilot got something wrong/.test(await first.innerText()),
       `the first example on /check is a labelled red catch (${(await first.innerText()).replace(/\s+/g, " ")})`,
     );
-    check((await page.locator("[data-check-announce]").count()) === 1, "the check page has one live region for its verdict, there before any result");
+    check(
+      (await page.locator("[data-check-announce]").count()) === 1,
+      "the check page has one live region for its verdict, there before any result",
+    );
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
-    await page.getByLabel("Link someone sent you").fill("https://github.com/acme/shop/pull/42/files");
+    await page
+      .getByLabel("Link someone sent you")
+      .fill("https://github.com/acme/shop/pull/42/files");
     await page.locator("[data-hero-check]").getByRole("button", { name: "Check it" }).click();
     await page.waitForURL(/\/check\?pr=/, { timeout: 10_000 }).catch(() => {});
-    check(new URL(page.url()).searchParams.get("pr") === "acme/shop/42", `the landing paste box opens the check for that link (${page.url()})`);
+    check(
+      new URL(page.url()).searchParams.get("pr") === "acme/shop/42",
+      `the landing paste box opens the check for that link (${page.url()})`,
+    );
     await page.close();
   }
 
@@ -503,7 +720,11 @@ try {
         Math.max(
           document.documentElement.scrollHeight,
           ...[...document.querySelectorAll("body *")]
-            .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 4)
+            .filter(
+              (el) =>
+                /auto|scroll/.test(getComputedStyle(el).overflowY) &&
+                el.scrollHeight > el.clientHeight + 4,
+            )
             .map((el) => el.scrollHeight - el.clientHeight + window.innerHeight),
         ),
       );
@@ -522,10 +743,16 @@ try {
         // it: one with a measured ratio under the one it needs counts as failing too.
         const measuredLow = (node) => {
           const data = node.any[0]?.data;
-          return Boolean(data?.contrastRatio) && data.contrastRatio < Number.parseFloat(data.expectedContrastRatio ?? "4.5");
+          return (
+            Boolean(data?.contrastRatio) &&
+            data.contrastRatio < Number.parseFloat(data.expectedContrastRatio ?? "4.5")
+          );
         };
         const describe = (node) =>
-          `${node.target.join(" ")} ${node.any[0]?.data?.contrastRatio ?? "?"}:1 ("${node.html.replace(/<[^>]+>/g, "").trim().slice(0, 40)}")`;
+          `${node.target.join(" ")} ${node.any[0]?.data?.contrastRatio ?? "?"}:1 ("${node.html
+            .replace(/<[^>]+>/g, "")
+            .trim()
+            .slice(0, 40)}")`;
         return [
           ...result.violations.flatMap((rule) => rule.nodes.map(describe)),
           ...result.incomplete.flatMap((rule) => rule.nodes.filter(measuredLow).map(describe)),
@@ -538,19 +765,36 @@ try {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       await context.addInitScript((value) => {
         try {
-          if (value === "light" || value === "clay") window.localStorage.setItem("aperture-theme", value);
+          if (value === "light" || value === "clay")
+            window.localStorage.setItem("aperture-theme", value);
           else window.localStorage.removeItem("aperture-theme");
         } catch {
           // Storage blocked: the page keeps its default theme, and the check below says which one it got.
         }
       }, theme);
       const page = await context.newPage();
-      for (const path of ["/", "/app", "/bot", "/check", "/pricing", "/settings", "/scoreboard", "/proof", "/agent-check"]) {
+      for (const path of [
+        "/",
+        "/app",
+        "/bot",
+        "/check",
+        "/pricing",
+        "/settings",
+        "/scoreboard",
+        "/proof",
+        "/agent-check",
+      ]) {
         await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
-        const got = await page.evaluate(() => document.documentElement.getAttribute("data-theme") ?? "dark");
-        if (theme === "clay") check(got === "clay", `${path} opens in the warm theme (theme was ${got})`);
+        const got = await page.evaluate(
+          () => document.documentElement.getAttribute("data-theme") ?? "dark",
+        );
+        if (theme === "clay")
+          check(got === "clay", `${path} opens in the warm theme (theme was ${got})`);
         const failing = await contrastFailures(page);
-        check(failing.length === 0, `${path} in the ${theme} theme has no text under 4.5:1${got === theme || path === "/app" ? "" : ` (theme was ${got})`}${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+        check(
+          failing.length === 0,
+          `${path} in the ${theme} theme has no text under 4.5:1${got === theme || path === "/app" ? "" : ` (theme was ${got})`}${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+        );
       }
       await page.goto(`${base}/app`, { waitUntil: "networkidle" });
       await openDemo(page);
@@ -562,7 +806,10 @@ try {
       const all = page.getByRole("button", { name: /^Show all \d+ checks$/ });
       if (await all.first().isVisible()) await all.first().click();
       const failing = await contrastFailures(page);
-      check(failing.length === 0, `the editor's red result in the ${theme} theme has no text under 4.5:1${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      check(
+        failing.length === 0,
+        `the editor's red result in the ${theme} theme has no text under 4.5:1${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+      );
       await context.close();
     }
     {
@@ -586,38 +833,71 @@ try {
       await page.addScriptTag({ content: AXE_SOURCE });
       return page.evaluate(async () => {
         const result = await window.axe.run(document, {
-          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+          runOnly: {
+            type: "tag",
+            values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+          },
           rules: { "color-contrast": { enabled: false } },
           resultTypes: ["violations"],
         });
-        return result.violations.flatMap((rule) => rule.nodes.map((node) => `${rule.id} on ${node.target.join(" ")}`));
+        return result.violations.flatMap((rule) =>
+          rule.nodes.map((node) => `${rule.id} on ${node.target.join(" ")}`),
+        );
       });
     }
     for (const phone of [false, true]) {
       const where = phone ? "on a phone" : "on a computer";
       const context = await browser.newContext(
-        phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } },
+        phone
+          ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+          : { viewport: { width: 1280, height: 900 } },
       );
       const page = await context.newPage();
-      for (const path of ["/", "/app", "/bot", "/check", "/pricing", "/settings", "/settings?tab=agents", "/scoreboard", "/proof", "/agent-check", "/login"]) {
+      for (const path of [
+        "/",
+        "/app",
+        "/bot",
+        "/check",
+        "/pricing",
+        "/settings",
+        "/settings?tab=agents",
+        "/scoreboard",
+        "/proof",
+        "/agent-check",
+        "/login",
+      ]) {
         await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
         const failing = await wcagFailures(page);
-        check(failing.length === 0, `${path} ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+        check(
+          failing.length === 0,
+          `${path} ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+        );
       }
       await page.goto(`${base}/app`, { waitUntil: "networkidle" });
       await openDemo(page);
-      if (phone) await page.locator("button").filter({ hasText: /^Composer$/ }).last().click();
+      if (phone)
+        await page
+          .locator("button")
+          .filter({ hasText: /^Composer$/ })
+          .last()
+          .click();
       await page.getByText("Make listTasks return a number", { exact: true }).first().click();
       const build = page.locator("button:visible", { hasText: /^Build it$/ });
       await build.first().waitFor({ timeout: 60_000 });
       let failing = await wcagFailures(page);
-      check(failing.length === 0, `the editor's plan ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      check(
+        failing.length === 0,
+        `the editor's plan ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+      );
       await build.last().click();
       await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
       const all = page.getByRole("button", { name: /^Show all \d+ checks$/ });
       if (await all.first().isVisible()) await all.first().click();
       failing = await wcagFailures(page);
-      check(failing.length === 0, `the editor's red result ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`);
+      check(
+        failing.length === 0,
+        `the editor's red result ${where} passes axe's WCAG A/AA rules${failing.length ? `: ${failing.slice(0, 3).join("; ")}` : ""}`,
+      );
       await context.close();
     }
   }
@@ -629,7 +909,11 @@ try {
     const page = await context.newPage();
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await openDemo(page);
-    const named = (el) => (el?.getAttribute("aria-label") || el?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    const named = (el) =>
+      (el?.getAttribute("aria-label") || el?.textContent || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 40);
     for (const [label, opener, key] of [
       ["the file palette", 'button:has-text("Search harbor-api")', "Control+p"],
       ["File history", 'button[aria-label="File history"]', "Enter"],
@@ -643,19 +927,33 @@ try {
       else {
         // The Open project menu, then its GitHub item, by keyboard.
         await page.keyboard.press("Enter");
-        await page.getByRole("menuitem", { name: /GitHub/ }).first().focus();
+        await page
+          .getByRole("menuitem", { name: /GitHub/ })
+          .first()
+          .focus();
         await page.keyboard.press("Enter");
       }
       const modal = page.locator('[role="dialog"][aria-modal="true"]');
       if (!(await eventually(page, async () => (await modal.count()) > 0))) {
-        check(false, `${label} by keyboard opens as a modal dialog a screen reader knows about (no role="dialog" with aria-modal)`);
+        check(
+          false,
+          `${label} by keyboard opens as a modal dialog a screen reader knows about (no role="dialog" with aria-modal)`,
+        );
         await page.keyboard.press("Escape");
-        await eventually(page, async () => (await page.locator('[role="dialog"]:visible').count()) === 0);
+        await eventually(
+          page,
+          async () => (await page.locator('[role="dialog"]:visible').count()) === 0,
+        );
         continue;
       }
       const dialog = page.locator('[role="dialog"][aria-modal="true"]').last();
-      const named_ = (await dialog.getAttribute("aria-label")) || (await dialog.getAttribute("aria-labelledby")) || "";
-      let inside = await dialog.evaluate((el) => el.contains(document.activeElement)).catch(() => false);
+      const named_ =
+        (await dialog.getAttribute("aria-label")) ||
+        (await dialog.getAttribute("aria-labelledby")) ||
+        "";
+      let inside = await dialog
+        .evaluate((el) => el.contains(document.activeElement))
+        .catch(() => false);
       for (let tab = 0; tab < 12 && inside; tab += 1) {
         await page.keyboard.press(tab % 3 === 2 ? "Shift+Tab" : "Tab");
         inside = await dialog.evaluate((el) => el.contains(document.activeElement));
@@ -675,18 +973,38 @@ try {
     const pick = page.getByRole("button", { name: /Make listTasks return a number/ }).first();
     await pick.focus();
     await page.keyboard.press("Enter");
-    check(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "choosing a suggestion by keyboard leaves focus in Composer's box, not at the top of the page");
-    await page.locator("button:visible", { hasText: /^Build it$/ }).first().waitFor({ timeout: 60_000 });
-    await page.locator("button:visible", { hasText: /^Build it$/ }).last().focus();
+    check(
+      await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"),
+      "choosing a suggestion by keyboard leaves focus in Composer's box, not at the top of the page",
+    );
+    await page
+      .locator("button:visible", { hasText: /^Build it$/ })
+      .first()
+      .waitFor({ timeout: 60_000 });
+    await page
+      .locator("button:visible", { hasText: /^Build it$/ })
+      .last()
+      .focus();
     await page.keyboard.press("Enter");
-    check(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "Build it by keyboard leaves focus in Composer's box");
+    check(
+      await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"),
+      "Build it by keyboard leaves focus in Composer's box",
+    );
 
     const row = page.getByRole("button", { name: "types.ts", exact: true });
-    check((await page.getByRole("button", { name: "Rename types.ts" }).getAttribute("tabindex", { timeout: 5_000 })) === "-1", "a file's Rename button is not a Tab stop of its own");
+    check(
+      (await page
+        .getByRole("button", { name: "Rename types.ts" })
+        .getAttribute("tabindex", { timeout: 5_000 })) === "-1",
+      "a file's Rename button is not a Tab stop of its own",
+    );
     await row.focus();
     await page.keyboard.press("F2");
     check(
-      await eventually(page, async () => (await page.locator('[role="dialog"][aria-label="Rename file"]').count()) === 1),
+      await eventually(
+        page,
+        async () => (await page.locator('[role="dialog"][aria-label="Rename file"]').count()) === 1,
+      ),
       "F2 on a file in the tree opens Rename",
     );
     await page.keyboard.press("Escape");

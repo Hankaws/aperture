@@ -15,7 +15,8 @@
  * passed, with the end of the log of any that failed. Exits 1 when a step failed.
  *
  * It needs ports 8095 (e2e), 8096 (smoke) and 8097 (a11y) free, and a browser for Playwright
- * (PW_CHROMIUM names one already installed). It does not run Agent Check on the pull request, the
+ * (PW_CHROMIUM names one already installed). Without Docker, Aperture Bot's smoke cannot open its
+ * pull request: that check alone failing there is reported (!), not counted as a failure. It does not run Agent Check on the pull request, the
  * changelog-line check or the Grok export check, which need GitHub.
  */
 import { spawn } from "node:child_process";
@@ -43,6 +44,37 @@ export function chooseSteps(argv) {
 }
 
 const root = new URL("..", import.meta.url);
+
+/** A step that could not run in full here, for want of something CI has: not a failure. */
+const NEEDS_DOCKER = "needs-docker";
+
+/**
+ * Whether a smoke's only failed checks are the ones that need Docker: Aperture Bot's smoke opens
+ * a pull request from its sandbox container, and a machine without Docker cannot run that one.
+ */
+export function onlyNeedsDocker(output) {
+  const failed = output.split("\n").filter((line) => line.startsWith("✗"));
+  return failed.length > 0 && failed.every((line) => /opens a pull request/.test(line));
+}
+
+/** Whether Docker answers here. */
+function dockerRunning() {
+  return new Promise((resolve) => {
+    const child = spawn("docker", ["info"], { stdio: "ignore" });
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(false);
+    }, 10_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+}
 
 /** Runs a command into `log` (appending), resolving to its exit code. */
 function run(log, command, args, env = {}) {
@@ -135,12 +167,19 @@ const steps = {
       ["node", "packages/agent-check/smoke.mjs", "packages/agent-check/dist/index.cjs"],
       ["node", "packages/agent-check/pack-smoke.mjs"],
       ["npm", "run", "-s", "build:aperture-bot"],
-      ["node", "packages/aperture-bot/smoke.mjs", "packages/aperture-bot/dist/index.cjs"],
     ]) {
       const code = await run(log, command, args);
       if (code !== 0) return code;
     }
-    return 0;
+    // Its last check opens a pull request from a Docker container: without Docker it cannot run.
+    const before = readFileSync(log, "utf8").length;
+    const code = await run(log, "node", [
+      "packages/aperture-bot/smoke.mjs",
+      "packages/aperture-bot/dist/index.cjs",
+    ]);
+    if (code === 0) return 0;
+    const output = readFileSync(log, "utf8").slice(before);
+    return onlyNeedsDocker(output) && !(await dockerRunning()) ? NEEDS_DOCKER : code;
   },
   // The demo's settings: no sign-in, recorded runs instead of a model.
   async e2e(log) {
@@ -195,10 +234,16 @@ async function main() {
     process.stdout.write(`… ${name}`);
     const code = await steps[name](log);
     const seconds = Math.round((Date.now() - started) / 1000);
-    results.push({ name, ok: code === 0, log });
-    process.stdout.write(`\r${code === 0 ? "✓" : "✗"} ${name} (${seconds}s)\n`);
+    const partial = code === NEEDS_DOCKER;
+    results.push({ name, ok: code === 0 || partial, partial, log });
+    const mark = code === 0 ? "✓" : partial ? "!" : "✗";
+    const note = partial
+      ? ": Aperture Bot's pull-request check needs Docker, which is not running here; CI runs it"
+      : "";
+    process.stdout.write(`\r${mark} ${name} (${seconds}s)${note}\n`);
   }
   const failed = results.filter((result) => !result.ok);
+  const partial = results.filter((result) => result.partial);
   for (const result of failed) {
     const tail = readFileSync(result.log, "utf8").trimEnd().split("\n").slice(-30).join("\n");
     console.log(`\n--- ${result.name}: the end of ${result.log}\n${tail}`);
@@ -206,7 +251,9 @@ async function main() {
   console.log(
     failed.length
       ? `\n${failed.length} of ${results.length} steps failed: ${failed.map((r) => r.name).join(", ")}.`
-      : `\nAll ${results.length} steps passed.`,
+      : partial.length
+        ? `\nAll ${results.length} steps passed, but ${partial.map((r) => r.name).join(", ")} could not run in full here (no Docker).`
+        : `\nAll ${results.length} steps passed.`,
   );
   return failed.length ? 1 : 0;
 }

@@ -18,10 +18,13 @@ plan, Build it, staged diffs, checks and apply. Open
 CI runs these, so run them locally first:
 
 ```sh
-npm run typecheck
-npm run lint
-npm test
+npm run qa -- --fast   # typecheck, lint and unit tests, a minute or two
+npm run qa             # everything CI runs, browsers included, about 25 minutes
 ```
+
+`npm run qa` needs ports 8095 to 8097 free and a browser for Playwright. Each
+step's log is kept in a temporary folder it names, and a failed step prints the
+end of its log.
 
 Then:
 

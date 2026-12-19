@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- `npm run qa` runs everything CI runs on a pull request, in one command: typecheck, lint, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps. Every step runs even after one fails, and the end says which passed, with the end of the log of any that failed ([#517](https://github.com/Hankaws/aperture/pull/517)).
+
 ## 0.54.4 - 2026-12-19
 
 ### Added

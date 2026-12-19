@@ -26,7 +26,7 @@ export const CUSTOM_PRESETS: readonly CustomPreset[] = [
     id: "openrouter",
     label: "OpenRouter",
     base: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4o-mini",
+    model: "openrouter/free",
     needsKey: true,
   },
 ];
@@ -186,8 +186,8 @@ export const LOCAL_ENDPOINTS_OFF =
 /** Model ids, including OpenRouter's `vendor/name` form. */
 export function cleanCustomModel(raw: string): string | null {
   const model = raw.trim();
-  if (!model || model.length > 80) return null;
-  if (!/^[A-Za-z0-9_.:@+/-]+$/.test(model)) return null;
+  if (!model || model.length > 120) return null;
+  if (!/^[~A-Za-z0-9_.:@+/-]+$/.test(model)) return null;
   return model;
 }
 
@@ -202,4 +202,24 @@ export function endpointKeyHint(status: number, keySent: boolean): string {
   return keySent
     ? " Check the endpoint's key in Settings, on the Models tab."
     : " It needs an API key: add the endpoint's key in Settings, on the Models tab.";
+}
+
+/**
+ * A 400 from OpenRouter whose model id has no vendor. `llama3.1` is an Ollama
+ * name; OpenRouter's ids look like `google/gemma-4-31b-it:free`.
+ */
+export function endpointModelHint(
+  status: number,
+  base: string | undefined,
+  model: string | undefined,
+): string {
+  if (status !== 400 || !base || !model || model.includes("/")) return "";
+  let host = "";
+  try {
+    host = new URL(base).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+  if (host !== "openrouter.ai") return "";
+  return ` "${model}" is an Ollama name. OpenRouter ids look like google/gemma-4-31b-it:free.`;
 }

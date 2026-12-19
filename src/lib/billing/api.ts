@@ -672,7 +672,7 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
     const { assertFetchableBase } = await import("@/lib/agent/custom-endpoint.server");
     const base = await assertFetchableBase(data.base);
     const model = cleanCustomModel(data.model);
-    if (!model) throw new Error("Model id looks wrong. Use llama3.1 or openai/gpt-4o-mini.");
+    if (!model) throw new Error("Model id looks wrong. Use llama3.1 or openrouter/free.");
     const typed = (data.key ?? "").trim();
     if (typed && (typed.length > 300 || /\s/.test(typed)))
       throw new Error("That key does not look right.");

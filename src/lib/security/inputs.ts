@@ -58,6 +58,11 @@ export const customEndpointInput = z.object({
   key: text(1000).optional(),
   clearKey: z.boolean().optional(),
 });
+/** A custom endpoint's base, to list the models it offers (`billing/list-models.api.ts`). */
+export const listModelsInput = z.object({
+  base: text(500),
+  key: text(1000).optional(),
+});
 export const sessionCapInput = z.object({
   on: z.boolean(),
   turns: z.number().finite(),

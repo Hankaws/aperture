@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   cleanCustomModel,
   endpointKeyHint,
+  endpointModelHint,
   isMetadataAddress,
   isPrivateAddress,
   localEndpointsAllowed,
@@ -41,6 +42,7 @@ test("isPrivateAddress covers metadata and carrier-grade NAT", () => {
 test("cleanCustomModel allows vendor/name and rejects blanks", () => {
   assert.equal(cleanCustomModel("openai/gpt-4o-mini"), "openai/gpt-4o-mini");
   assert.equal(cleanCustomModel(" llama3.1 "), "llama3.1");
+  assert.equal(cleanCustomModel("~z-ai/glm-latest:free"), "~z-ai/glm-latest:free");
   assert.equal(cleanCustomModel(""), null);
   assert.equal(cleanCustomModel("has space"), null);
 });
@@ -78,4 +80,10 @@ test("an endpoint that turns the key away says what to do: add one, or check the
   );
   assert.equal(endpointKeyHint(404, false), "");
   assert.equal(endpointKeyHint(500, true), "");
+  assert.match(endpointModelHint(400, "https://openrouter.ai/api/v1", "llama3.1"), /Ollama name/);
+  assert.equal(
+    endpointModelHint(400, "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free"),
+    "",
+  );
+  assert.equal(endpointModelHint(400, "http://127.0.0.1:11434/v1", "llama3.1"), "");
 });

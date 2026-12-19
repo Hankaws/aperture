@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

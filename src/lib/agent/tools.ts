@@ -1,4 +1,4 @@
-import { grepFiles, semanticSearch, type SearchHit } from "@/lib/indexer/search";
+import { grepSearch, semanticSearch, type SearchHit } from "@/lib/indexer/search";
 import { applySearchReplace } from "./apply-edit";
 import { keptNote, readOutput, spillLong, type OutputStore } from "./guards";
 import { ASKED, ASKED_ALREADY, NO_ONE_TO_ASK, parseQuestion, type AgentQuestion } from "./ask";
@@ -64,7 +64,8 @@ export const AGENT_TOOLS = [
     type: "function" as const,
     function: {
       name: "grep",
-      description: "Exact or regex search across every file. Returns matching lines.",
+      description:
+        "Exact or regex search across every file, case-insensitive. Returns matching lines. Keep regexes simple: nested or many repeats, lookarounds and back-references are searched as plain text.",
       parameters: {
         type: "object",
         properties: {
@@ -496,9 +497,19 @@ export async function executeTool(
 
   if (name === "grep") {
     const pattern = String(args.pattern ?? "");
-    const hits = grepFiles(ctx.files, pattern, 40, typeof args.path === "string" ? args.path : undefined);
-    if (hits.length === 0) return "No matches.";
-    return hits.map((h) => `${h.path}:${h.line}: ${h.text}`).join("\n");
+    const { hits, plainText, stopped } = grepSearch(
+      ctx.files,
+      pattern,
+      40,
+      typeof args.path === "string" ? args.path : undefined,
+    );
+    // Said first, so the model knows what the lines (or the lack of them) mean.
+    const notes = [
+      ...(plainText ? [`Searched as plain text, not as a regular expression: ${plainText}.`] : []),
+      ...(stopped ? ["The search stopped early, before every file was read: narrow it with path."] : []),
+    ];
+    const lines = hits.length === 0 ? ["No matches."] : hits.map((h) => `${h.path}:${h.line}: ${h.text}`);
+    return [...notes, ...lines].join("\n");
   }
 
   if (name === "read_file") {

@@ -89,6 +89,13 @@ function PrivacyPage() {
           job&apos;s instruction and reply are kept for 30 days, and only your 30 newest. Chats with
           your bots are kept until you remove the bot.
         </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
+          the provider sends a profile image, that is kept too. If you set a password, a hash of it
+          is stored. A session records the IP address and the browser, and is removed when you sign
+          out or delete the account. A memory line you keep for a bot is saved until you forget it,
+          remove the bot, or delete the account.
+        </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">

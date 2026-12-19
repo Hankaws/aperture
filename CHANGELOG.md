@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

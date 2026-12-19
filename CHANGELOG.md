@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice.
+
 - **Settings lists the free models on a custom endpoint.** OpenRouter shows the models that cost nothing, including ones whose id starts with `~`. Ollama and LM Studio show the models that server has. Pick one; the field still takes a model id. OpenRouter's starting model is `openrouter/free`.
 
 ### Changed

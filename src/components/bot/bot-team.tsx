@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { listGithubRepos, type GithubRepoSummary } from "@/lib/github/api";
+import { GithubAccountCard } from "@/components/site/github-account";
 import { chatKey, clearSavedChat, lastLineOf, loadChat, type Entry } from "@/lib/bot/chat-saved";
 import {
   MASCOT_COLORS,
@@ -119,6 +120,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
   const [repos, setRepos] = useState<GithubRepoSummary[] | null>(null);
   const [bots, setBots] = useState<BotProfile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [load, setLoad] = useState(0);
   const [view, setView] = useState<View>({ kind: "new" });
   const [mobileMain, setMobileMain] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -147,6 +149,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
 
   useEffect(() => {
     let cancel = false;
+    setError(null);
     void Promise.all([
       listGithubRepos({ data: {} }),
       listBots(),
@@ -193,7 +196,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
     return () => {
       cancel = true;
     };
-  }, []);
+  }, [load]);
 
   useEffect(() => {
     if (!bots || !askedRepo) return;
@@ -256,19 +259,37 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
     return { name, repo, mascot: mascotFor(`${name}:${repo}`) as Mascot, personality: "" };
   }, [bots, repos, copying]);
 
-  if (error)
+  if (error) {
+    const rejected = error === "GitHub rejected that token.";
     return (
-      <p className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
-        {error}
-      </p>
+      <div className="space-y-4">
+        <p
+          role="alert"
+          className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
+        >
+          {rejected ? "GitHub rejected the token on this account. Connect another way." : error}
+        </p>
+        {rejected ? (
+          <GithubAccountCard reconnect onConnected={() => setLoad((n) => n + 1)} />
+        ) : (
+          <Button type="button" variant="outline" size="sm" onClick={() => setLoad((n) => n + 1)}>
+            Try again
+          </Button>
+        )}
+      </div>
     );
+  }
   if (!repos || !bots)
     return <Skeleton className="h-[36rem] rounded-2xl" aria-label="Loading your bots" />;
   if (repos.length === 0)
     return (
-      <p className="text-sm text-muted">
-        The token on your account cannot see any repo. Give it repo access in Settings.
-      </p>
+      <div className="space-y-4">
+        <p className="text-sm text-muted">
+          This token cannot see any repository. Connect with GitHub, or paste one that has repo
+          access.
+        </p>
+        <GithubAccountCard reconnect onConnected={() => setLoad((n) => n + 1)} />
+      </div>
     );
 
   const current = view.kind === "bot" ? bots.find((b) => b.id === view.id) : undefined;

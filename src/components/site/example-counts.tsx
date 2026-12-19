@@ -55,11 +55,13 @@ export function ExampleCounts() {
     (summary.events["example-check"].byDay[day] ?? 0);
   const after = (day: string) => summary.events["check-after-example"].byDay[day] ?? 0;
   const added = (day: string) => summary.events["add-after-example"].byDay[day] ?? 0;
+  const shared = (day: string) => summary.events["result-shared"].byDay[day] ?? 0;
   const days = lastDays(summary.days, Date.now());
   const totalOpened = summary.events["example-home"].total + summary.events["example-check"].total;
   const totalAfter = summary.events["check-after-example"].total;
   const totalAdded = summary.events["add-after-example"].total;
   const totalShared = summary.events["result-shared"].total;
+  const totalOpenedShared = summary.events["shared-opened"].total;
   const share = (rate: number | null) =>
     rate === null ? "" : `: ${Math.round(rate * 100)}% of the examples opened`;
   const most = Math.max(1, ...days.map(opened));
@@ -91,7 +93,10 @@ export function ExampleCounts() {
       <p className="mt-3 text-sm text-pretty text-muted" data-results-shared>
         Apart from the example: <span className="text-fg tabular-nums">{totalShared}</span> checked{" "}
         {totalShared === 1 ? "result was" : "results were"} passed on in the same {summary.days}{" "}
-        days, as a picture, a link or a post.
+        days, as a picture, a link or a post, and{" "}
+        <span className="text-fg tabular-nums">{totalOpenedShared}</span>{" "}
+        {totalOpenedShared === 1 ? "link someone passed on was" : "links someone passed on were"}{" "}
+        opened.
       </p>
 
       <figure className="mt-6">
@@ -110,7 +115,7 @@ export function ExampleCounts() {
               <div
                 key={day}
                 className="group relative flex h-full min-w-0 flex-1 items-end"
-                title={`${shortDay(day)}: ${n} opened, ${after(day)} checked after, ${added(day)} added after`}
+                title={`${shortDay(day)}: ${n} opened, ${after(day)} checked after, ${added(day)} added after, ${shared(day)} passed on`}
               >
                 <div
                   className="w-full rounded-t-[4px] bg-accent group-hover:opacity-80"
@@ -138,16 +143,20 @@ export function ExampleCounts() {
                 <th className="py-2 pr-3 font-normal">Day (UTC)</th>
                 <th className="py-2 pr-3 font-normal">Opened</th>
                 <th className="py-2 pr-3 font-normal">Checked after</th>
-                <th className="py-2 font-normal">Added after</th>
+                <th className="py-2 pr-3 font-normal">Added after</th>
+                <th className="py-2 font-normal">Passed on</th>
               </tr>
             </thead>
             <tbody>
               {[...days].reverse().map((day) => (
                 <tr key={day} className="border-b border-border/60">
-                  <td className="py-1.5 pr-3 text-muted">{day}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-muted">
+                    <time dateTime={day}>{shortDay(day)}</time>
+                  </td>
                   <td className="py-1.5 pr-3">{opened(day)}</td>
                   <td className="py-1.5 pr-3">{after(day)}</td>
-                  <td className="py-1.5">{added(day)}</td>
+                  <td className="py-1.5 pr-3">{added(day)}</td>
+                  <td className="py-1.5">{shared(day)}</td>
                 </tr>
               ))}
             </tbody>

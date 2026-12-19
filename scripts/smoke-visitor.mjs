@@ -308,13 +308,31 @@ try {
       const sent = [];
       page.on("request", (req) => {
         const body = req.method() === "POST" ? (req.postData() ?? "") : "";
-        const event = /example-home|example-check|check-after-example|add-after-example|result-shared/.exec(body);
+        const event = /example-home|example-check|check-after-example|add-after-example|result-shared|shared-opened/.exec(body);
         if (event) sent.push(event[0]);
       });
       await page.goto(`${base}/`, { waitUntil: "networkidle" });
       await page.locator("[data-hero-example]").first().click();
       await page.waitForURL(/\/check/, { timeout: 15_000 });
-      await page.goto(`${base}/check?pr=example/harbor-api/pull/12`, { waitUntil: "networkidle" });
+      // Opened from a link someone passed on: `shared-opened`, and the address drops the marker.
+      const opened = declines
+        ? null
+        : page.waitForResponse(
+            (res) =>
+              res.request().method() === "POST" &&
+              (res.request().postData() ?? "").includes("shared-opened"),
+            { timeout: 20_000 },
+          );
+      await page.goto(`${base}/check?pr=example/harbor-api/pull/12&from=share`, { waitUntil: "networkidle" });
+      if (opened) {
+        const res = await opened.catch(() => null);
+        check(
+          res?.ok() === true,
+          `${who}: opening a passed-on link is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
+        );
+      }
+      await page.waitForURL((url) => !url.search.includes("from="), { timeout: 10_000 }).catch(() => {});
+      check(!page.url().includes("from="), `${who}: the passed-on marker leaves the address`);
       const shown = await page
         .locator("[data-pull-check] [data-add-agent-check]")
         .first()

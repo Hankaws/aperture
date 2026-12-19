@@ -6,6 +6,7 @@ import { pageHead } from "@/lib/page-head";
 import { PageFrame } from "@/components/app/app-shell";
 import { PullCheck } from "@/components/site/pull-check";
 import { takeCheckReturn } from "@/lib/workspace/project";
+import { countOnce } from "@/lib/count-once";
 
 const OUTCOMES: readonly ConnectOutcome[] = ["connected", "denied", "failed", "unavailable"];
 
@@ -13,7 +14,7 @@ const OUTCOMES: readonly ConnectOutcome[] = ["connected", "denied", "failed", "u
 export const Route = createFileRoute("/check")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { pr?: string; github?: ConnectOutcome; example?: true } => ({
+  ): { pr?: string; github?: ConnectOutcome; example?: true; from?: "share" } => ({
     ...(typeof search.pr === "string" && search.pr.trim()
       ? { pr: search.pr.trim().slice(0, 300) }
       : {}),
@@ -25,14 +26,23 @@ export const Route = createFileRoute("/check")({
     ...(search.example === 1 || search.example === "1" || search.example === true
       ? { example: true as const }
       : {}),
+    // A result's link someone passed on (copied, posted, or in a pull request comment).
+    ...(search.from === "share" ? { from: "share" as const } : {}),
   }),
   head: () => pageHead("check"),
   component: CheckPage,
 });
 
 function CheckPage() {
-  const { pr, github, example } = Route.useSearch();
+  const { pr, github, example, from } = Route.useSearch();
   const navigate = useNavigate();
+  // Opened from a link passed on: counted once in this tab, and the address goes back to the
+  // result's own link, so copying it on is not a second count.
+  useEffect(() => {
+    if (from !== "share") return;
+    countOnce("shared-opened");
+    void navigate({ to: "/check", search: pr ? { pr } : {}, replace: true });
+  }, [from, pr, navigate]);
   // Said once; the address goes back to the result's own link, the one to share.
   const [outcome] = useState(() => outcomeMessage(github));
   useEffect(() => {

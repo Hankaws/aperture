@@ -28,3 +28,21 @@ test("a moderation flag names the reasons", () => {
     "Mistral: violence",
   );
 });
+
+test("a degraded NVIDIA function says the provider is down, not the raw JSON", () => {
+  const said = providerSaid({
+    error: {
+      message: "Provider returned error",
+      code: 400,
+      metadata: {
+        provider_name: "Nvidia",
+        raw: JSON.stringify({
+          status: 400,
+          title: "Bad Request",
+          detail: "Function id '948fe171-ce7a-4332-8bc0-5e14e90259f9': DEGRADED function cannot be invoked",
+        }),
+      },
+    },
+  });
+  assert.equal(said, "Nvidia: DEGRADED function cannot be invoked. That provider is down for this model. Pick another.");
+});

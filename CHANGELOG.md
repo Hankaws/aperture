@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- `@lezer/common` is declared in `package.json`. The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#520](https://github.com/Hankaws/aperture/pull/520)).
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

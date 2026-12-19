@@ -7,9 +7,17 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- /check's GitHub reader has tests: against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+
 ### Changed
 
-- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted.
+- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted ([#521](https://github.com/Hankaws/aperture/pull/521)).
+
+### Fixed
+
+- `@lezer/common` is declared in `package.json`. The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).
 
 ## 0.54.5 - 2026-12-19
 

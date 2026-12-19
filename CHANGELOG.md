@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A debugger, as a choice.** When a new bot asks what to help with, Find the bug is one of the answers: it names the cause as path:line, then the smallest fix and the test that would have caught it. Composer has the same choice in its mode menu, next to Ask, Plan and Edit. The chat still shows what you typed. The model is told to work as a debugger, and nothing lands before Apply.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

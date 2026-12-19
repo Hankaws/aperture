@@ -123,6 +123,29 @@ function dateLabel(day: string): string {
   return `${Number(date[3])} ${months[Number(date[2]) - 1]} ${date[1]}`;
 }
 
+/** What /changelog shows: the newest releases, and how many there are in all. */
+export type ChangelogView = { sections: ChangeSection[]; shown: number; releases: number };
+
+/**
+ * The sections with something under them (Unreleased is empty right after a release), down to
+ * the `limit` newest releases; Unreleased, when it has lines, comes first and does not count.
+ */
+export function recentSections(log: Changelog, limit: number): ChangelogView {
+  const filled = log.sections.filter((section) => section.groups.length > 0);
+  const sections: ChangeSection[] = [];
+  let shown = 0;
+  let releases = 0;
+  for (const section of filled) {
+    // Dated: a release, or one of the early days before versions. Only Unreleased has no date.
+    const released = parseHeading(section.title).date !== null;
+    if (released) releases++;
+    if (released && shown >= limit) continue;
+    if (released) shown++;
+    sections.push(section);
+  }
+  return { sections, shown, releases };
+}
+
 /** The newest released version, or null before the first release. */
 export function latestVersion(log: Changelog): string | null {
   for (const section of log.sections) {

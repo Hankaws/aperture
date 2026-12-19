@@ -3,14 +3,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
-import { inlineParts, parseChangelog, sectionLabel } from "@/lib/changelog";
-import source from "../../CHANGELOG.md?raw";
+import { inlineParts, sectionLabel } from "@/lib/changelog";
+import { readChangelog } from "@/lib/changelog.api";
 
-export const Route = createFileRoute("/changelog")({ head: () => pageHead("changelog"), component: ChangelogPage });
+export const Route = createFileRoute("/changelog")({
+  // `?all=1` shows every release; by default the newest (readChangelog).
+  validateSearch: (search: Record<string, unknown>): { all?: true } =>
+    search.all === 1 || search.all === "1" || search.all === true ? { all: true } : {},
+  loaderDeps: ({ search }) => ({ all: search.all === true }),
+  loader: ({ deps }) => readChangelog({ data: { all: deps.all } }),
+  head: () => pageHead("changelog"),
+  component: ChangelogPage,
+});
 
-const log = parseChangelog(source);
-// Unreleased is empty right after a release; a heading with nothing under it says nothing.
-const sections = log.sections.filter((section) => section.groups.length > 0);
 const anchor = (title: string) => `changes-${title.replace(/[^\w.-]+/g, "-")}`;
 const FILE_URL = "https://github.com/Hankaws/aperture/blob/main/CHANGELOG.md";
 
@@ -49,6 +54,7 @@ const GROUP_TONE: Record<string, string> = {
 };
 
 function ChangelogPage() {
+  const { sections, shown, releases } = Route.useLoaderData();
   return (
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav />
@@ -71,9 +77,10 @@ function ChangelogPage() {
               <h2 id={anchor(section.title)} className="text-lg font-medium tracking-tight">
                 {sectionLabel(section.title)}
               </h2>
-              {section.groups.map((group) => (
+              {/* A release can list a group twice (0.50.8 has two Fixed), so the place keys it too. */}
+              {section.groups.map((group, g) => (
                 <section
-                  key={group.title}
+                  key={`${g}-${group.title}`}
                   className="mt-4"
                   aria-label={`${sectionLabel(section.title)}: ${group.title}`}
                 >
@@ -94,6 +101,20 @@ function ChangelogPage() {
             </li>
           ))}
         </ol>
+
+        {shown < releases && (
+          <p className="mt-12 text-sm text-muted">
+            The {shown} newest of {releases} releases.{" "}
+            <Link
+              to="/changelog"
+              search={{ all: true }}
+              className="inline-flex min-h-6 items-center text-fg underline underline-offset-2"
+              data-changelog-all
+            >
+              Show all {releases}
+            </Link>
+          </p>
+        )}
 
         <p className="mt-12 text-sm text-muted">
           <Link to="/app" className="text-fg underline underline-offset-2">

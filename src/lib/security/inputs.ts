@@ -343,3 +343,6 @@ export const agentInput = z
 export const countEventInput = z.object({
   event: z.enum(Object.keys(EVENTS) as [CountEvent, ...CountEvent[]]),
 });
+
+/** /changelog: the newest releases, or all of them. */
+export const changelogInput = z.object({ all: z.boolean().optional() });

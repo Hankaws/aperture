@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A reply ends on the check, not on the model saying done.** When Composer stages a change, the last line is Aperture's: checked, not done because a check is red, or not checked at all. A trailing "Done" from the model is dropped. The empty chat and the front page say the same thing.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

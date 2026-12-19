@@ -1309,10 +1309,11 @@ function EmptyComposer({
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
       <FirstRunGuide replay={replay} />
       <div>
-        {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
+        {/* The promise first: the last word is the check, not the model. */}
         <p className="text-sm font-medium text-fg">
-          Every change is checked before it touches your files. You&apos;ll see what passed, what
-          failed, and what could not be checked.
+          It does not call a change done until a check agrees. A failure that was already there is
+          not blamed on the change. What it learns stays in this browser, or in the repository if
+          you ask.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst
@@ -1321,8 +1322,7 @@ function EmptyComposer({
           Type @ to add a file, or click part of the Preview.
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          A test that was already failing before the edit is marked as such, not blamed on the
-          change.
+          The last line of a reply is the check, not the model saying it is done.
         </p>
       </div>
       <ul className="space-y-1.5">

@@ -36,6 +36,7 @@ import { pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, priorMessages } from "./compact";
+import { replyClose } from "./close";
 import { isUiTask, nearestUiFiles } from "./ui-graph";
 import type { WorkerRole, WorkerSpec } from "./crew";
 import {
@@ -653,8 +654,14 @@ export async function submitAgent(
                 : [{ ...grown, status: "pending" as const }]),
             ];
         }
+        const claimed =
+          mode === "composer" &&
+          !event.awaitingBuild &&
+          (edits.length > 0 || Boolean(event.verify));
         ws.patchMessage(asstId, {
-          content: text,
+          content: claimed
+            ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
+            : text,
           traces,
           edits,
           plan,

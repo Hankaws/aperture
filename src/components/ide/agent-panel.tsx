@@ -1864,7 +1864,7 @@ function LessonBar({
           <button
             type="button"
             disabled={disabled || !note.trim()}
-            title="Stays on this account, in every project. It is not written into the repository or the bot's rules."
+            title="Stays in this browser, for every project. It is not saved on the account or written into the repository."
             className="rounded-md border border-border px-2 text-xs text-fg disabled:opacity-40"
             onClick={() => {
               saveStanding(messageId, note);

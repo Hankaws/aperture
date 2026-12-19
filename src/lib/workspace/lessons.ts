@@ -72,21 +72,35 @@ export function ruleFromFailure(detail: string): string | null {
   return "Fix the failing check before you stage, and do not call it done while it is red.";
 }
 
+/**
+ * What the next run should remember from a piece of work: the rule, and the
+ * failure itself. The same failure is one lesson. A different one is kept.
+ */
+export function lessonLine(detail: string): string | null {
+  const specific = detail.replace(/\s+/g, " ").trim();
+  const rule = ruleFromFailure(specific);
+  if (!rule) return null;
+  const bit = specific.slice(0, 160);
+  if (bit.toLowerCase() === rule.toLowerCase()) return rule;
+  return `${rule} Last time: ${bit}`.slice(0, 240);
+}
+
 export function lessonEditForFailure(
   lessonsText: string,
   detail: string,
   id: string,
 ): { id: string; path: string; oldText: string; newText: string; description: string } | null {
-  const line = ruleFromFailure(detail);
+  const line = lessonLine(detail);
   if (!line) return null;
   const covered = lessonsForPrompt(lessonsText).toLowerCase();
-  if (covered.includes(line.toLowerCase().slice(0, 48))) return null;
+  const specific = detail.replace(/\s+/g, " ").trim().toLowerCase().slice(0, 48);
+  if (specific.length >= 8 && covered.includes(specific)) return null;
   return {
     id,
     path: LESSONS_PATH,
     oldText: lessonsText,
     newText: upsertLesson(lessonsText, id, "down", line),
-    description: "Remember this rule",
+    description: "Remember this from the check",
   };
 }
 

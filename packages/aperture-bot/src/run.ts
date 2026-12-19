@@ -17,6 +17,7 @@ import type { SkillCheckResult } from "../../../src/lib/agent/skill-checks.ts";
 import type { CompletionCfg } from "../../../src/lib/agent/complete.server.ts";
 import { runLoop } from "../../../src/lib/agent/loop.ts";
 import { planReadyText } from "../../../src/lib/agent/phase.ts";
+import { lessonLine } from "../../../src/lib/workspace/lessons.ts";
 import type { AgentInput } from "../../../src/lib/agent/types.ts";
 import type { BotPhase } from "../../../src/lib/bot/summary.ts";
 import type { PlanEntry } from "../../../src/lib/workspace/types.ts";
@@ -87,7 +88,9 @@ export function instructionFor(task: string, context?: string): string {
 
 /** What goes back to the agent after a red check. */
 export function fixInstruction(report: string): string {
-  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.\n\n${report}`;
+  const learned = lessonLine(report);
+  const keep = learned ? `\n\nFrom this run, keep: ${learned}` : "";
+  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.${keep}\n\n${report}`;
 }
 
 /** Only files whose text the run actually changed. */

@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A failed check teaches the next run.** The lesson keeps the failure itself ("Last time: Types failed in src/a.ts"), not only a general rule. The same failure is not added twice. A different one is. When the bot's check is red, the next attempt on that task is told the same line.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

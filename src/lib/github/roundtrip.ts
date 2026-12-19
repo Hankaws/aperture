@@ -64,7 +64,10 @@ export function sendable(
  * what was sent updated. A held-back file still differs from the repository,
  * and a file edited while the send was in flight is still unsent.
  */
-export function stampsAfterSend(stamps: Record<string, string>, sent: GithubChange[]): Record<string, string> {
+export function stampsAfterSend(
+  stamps: Record<string, string>,
+  sent: GithubChange[],
+): Record<string, string> {
   const next = { ...stamps };
   for (const change of sent) {
     if ("deleted" in change) delete next[change.path];
@@ -74,7 +77,10 @@ export function stampsAfterSend(stamps: Record<string, string>, sent: GithubChan
 }
 
 /** Files that differ from the commit that was opened. Unchanged files are left out. */
-export function changesSince(stamps: Record<string, string>, files: Record<string, string>): GithubChange[] {
+export function changesSince(
+  stamps: Record<string, string>,
+  files: Record<string, string>,
+): GithubChange[] {
   const changes: GithubChange[] = [];
   for (const [path, text] of Object.entries(files)) {
     if (stamps[path] !== fileStamp(text)) changes.push({ path, content: text });

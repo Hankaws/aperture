@@ -32,8 +32,7 @@ export const POLICY_PATHS = [
 
 const LOCKFILE =
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|uv\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/i;
-const SOURCE =
-  /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|rs|java|kt|rb|php|cs|swift|c|cc|cpp|h|hpp)$/i;
+const SOURCE = /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|rs|java|kt|rb|php|cs|swift|c|cc|cpp|h|hpp)$/i;
 const STOP = new Set([
   "a",
   "an",
@@ -160,7 +159,9 @@ export function parseMaintainerConfig(
   const fromFile = specified === true || (specified !== null && typeof specified === "object");
   if (mode !== "maintainer" && !fromFile) return off();
   const item: Record<string, unknown> =
-    specified !== null && typeof specified === "object" ? (specified as Record<string, unknown>) : {};
+    specified !== null && typeof specified === "object"
+      ? (specified as Record<string, unknown>)
+      : {};
   let oversized = flag(item.oversized, true);
   let maxFiles = DEFAULT_MAX_FILES;
   let maxLines = DEFAULT_MAX_LINES;
@@ -208,7 +209,10 @@ export function isTestPath(path: string): boolean {
 }
 
 /** Added and removed lines in a unified-diff hunk list (GitHub's `.diff`). */
-export function linesOfHunks(hunks: Array<{ lines: string[] }>): { added: number; removed: number } {
+export function linesOfHunks(hunks: Array<{ lines: string[] }>): {
+  added: number;
+  removed: number;
+} {
   let added = 0;
   let removed = 0;
   for (const hunk of hunks) {
@@ -258,10 +262,7 @@ export function titlesAlike(a: string, b: string): boolean {
   return false;
 }
 
-export function filesOverlap(
-  a: string[],
-  b: string[],
-): { shared: string[]; ratio: number } {
+export function filesOverlap(a: string[], b: string[]): { shared: string[]; ratio: number } {
   const left = new Set(a.filter((path) => !isLockfile(path)));
   const right = new Set(b.filter((path) => !isLockfile(path)));
   const shared = [...left].filter((path) => right.has(path)).sort();
@@ -274,7 +275,10 @@ export function sameFiles(a: string[], b: string[]): boolean {
   if (a.length === 0 || b.length === 0) return false;
   const { shared, ratio } = filesOverlap(a, b);
   if (shared.length === 0) return false;
-  if (shared.length === 1 && Math.min(a.filter((p) => !isLockfile(p)).length, b.filter((p) => !isLockfile(p)).length) === 1)
+  if (
+    shared.length === 1 &&
+    Math.min(a.filter((p) => !isLockfile(p)).length, b.filter((p) => !isLockfile(p)).length) === 1
+  )
     return true;
   return shared.length >= 2 && ratio >= 0.5;
 }
@@ -349,7 +353,10 @@ export function duplicateHits(
 }
 
 function listed(paths: string[], max: number): string {
-  const shown = paths.slice(0, max).map((path) => `\`${path}\``).join(", ");
+  const shown = paths
+    .slice(0, max)
+    .map((path) => `\`${path}\``)
+    .join(", ");
   return `${shown}${paths.length > max ? `, and ${paths.length - max} more` : ""}`;
 }
 
@@ -392,8 +399,7 @@ export function maintainerRow(input: MaintainerInput): CheckRow | null {
         );
         evidence.push("Possible duplicates:");
         for (const hit of hits.slice(0, 10)) {
-          const files =
-            hit.shared.length > 0 ? `; shared ${listed(hit.shared, 6)}` : "";
+          const files = hit.shared.length > 0 ? `; shared ${listed(hit.shared, 6)}` : "";
           evidence.push(`#${hit.number}: ${hit.why}${files}`);
         }
       }
@@ -413,14 +419,15 @@ export function maintainerRow(input: MaintainerInput): CheckRow | null {
         // A known agent with no disclosure, or a disclosure checkbox left
         // unchecked. A person with no checkbox and no agent label is not
         // flagged: they may not have used AI.
-        const unchecked = /-\s\[\s\][^\n]{0,200}\b(AI|LLM|Copilot|Claude|ChatGPT|Cursor|disclos)/i.test(
-          text,
-        );
+        const unchecked =
+          /-\s\[\s\][^\n]{0,200}\b(AI|LLM|Copilot|Claude|ChatGPT|Cursor|disclos)/i.test(text);
         if (agent || unchecked) {
           const who = agent ? `${agent} left no AI disclosure` : "AI disclosure is unchecked";
           const where = policies[0]![0];
           notes.push(`${who}, which ${where} asks for`);
-          evidence.push(`Missing AI disclosure, required by ${policies.map(([path]) => path).join(", ")}.`);
+          evidence.push(
+            `Missing AI disclosure, required by ${policies.map(([path]) => path).join(", ")}.`,
+          );
         }
       }
     }
@@ -453,8 +460,7 @@ export function maintainerRow(input: MaintainerInput): CheckRow | null {
   if (notes.length === 0) {
     const ok: string[] = [];
     if (config.duplicate) {
-      if (input.neighborsUnavailable)
-        ok.push("other open pull requests could not be listed");
+      if (input.neighborsUnavailable) ok.push("other open pull requests could not be listed");
       else if (!input.pull) ok.push("possible duplicates were not compared");
       else {
         const n = (input.neighbors ?? []).filter((p) => p.number !== input.pull!.number).length;
@@ -492,8 +498,7 @@ export function maintainerRow(input: MaintainerInput): CheckRow | null {
     };
   }
 
-  const detail =
-    notes.map((note) => note.charAt(0).toUpperCase() + note.slice(1)).join(". ") + ".";
+  const detail = notes.map((note) => note.charAt(0).toUpperCase() + note.slice(1)).join(". ") + ".";
   return {
     id: "maintainer",
     label: "Maintainer",
@@ -513,4 +518,3 @@ export function isMaintainerOnlyConfig(data: unknown): boolean {
     (data as { checks?: unknown }).checks === undefined
   );
 }
-

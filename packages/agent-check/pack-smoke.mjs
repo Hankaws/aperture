@@ -117,12 +117,14 @@ try {
 }
 check(payload?.verdict === "red" && payload?.exitCode === 1, "packed bin --json verdict is red");
 
-const hook = run(
-  ["hook", "--adapter", "claude", "--cwd", broken, "--base", "main", "--no-tests"],
-  { input: "{}" },
-);
+const hook = run(["hook", "--adapter", "claude", "--cwd", broken, "--base", "main", "--no-tests"], {
+  input: "{}",
+});
 check(hook.status === 2, "packed Claude hook exits 2 on red");
-check(/Fix every red check before you finish/.test(hook.stderr), "packed Claude hook writes findings to stderr");
+check(
+  /Fix every red check before you finish/.test(hook.stderr),
+  "packed Claude hook writes findings to stderr",
+);
 
 const again = run(
   ["hook", "--adapter", "claude", "--cwd", broken, "--base", "main", "--no-tests"],

@@ -35,12 +35,27 @@ export type BenchCase = {
 
 const STRING_KIT: Record<string, string> = {
   "package.json": JSON.stringify(
-    { name: "string-kit", private: true, type: "module", scripts: { test: "node --test" }, dependencies: { react: "^19.0.0" } },
+    {
+      name: "string-kit",
+      private: true,
+      type: "module",
+      scripts: { test: "node --test" },
+      dependencies: { react: "^19.0.0" },
+    },
     null,
     2,
   ),
   "tsconfig.json": JSON.stringify(
-    { compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", jsx: "react-jsx", strict: true, noEmit: true } },
+    {
+      compilerOptions: {
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "bundler",
+        jsx: "react-jsx",
+        strict: true,
+        noEmit: true,
+      },
+    },
     null,
     2,
   ),
@@ -119,7 +134,9 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "syntax",
     fixture: "harbor-api",
-    edits: [{ path: "src/lib/validate.ts", search: '"title is required"', replace: '"title is required' }],
+    edits: [
+      { path: "src/lib/validate.ts", search: '"title is required"', replace: '"title is required' },
+    ],
   },
   {
     id: "syntax-unclosed-jsx",
@@ -127,7 +144,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "syntax",
     fixture: "string-kit",
-    edits: [{ path: "src/badge.tsx", search: "{truncate(label, 24)}</span>", replace: "<b>{truncate(label, 24)}</span>" }],
+    edits: [
+      {
+        path: "src/badge.tsx",
+        search: "{truncate(label, 24)}</span>",
+        replace: "<b>{truncate(label, 24)}</span>",
+      },
+    ],
   },
 
   // An import that does not resolve.
@@ -137,7 +160,9 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "import",
     fixture: "harbor-api",
-    edits: [{ path: "src/router.ts", search: '"./routes/tasks.ts"', replace: '"./routes/task.ts"' }],
+    edits: [
+      { path: "src/router.ts", search: '"./routes/tasks.ts"', replace: '"./routes/task.ts"' },
+    ],
   },
   {
     id: "import-missing-export",
@@ -148,13 +173,16 @@ export const CASES: BenchCase[] = [
     edits: [
       {
         path: "src/routes/tasks.ts",
-        search: "import { countTasks, createTask, getTask, listTasks, patchTask } from \"../store.ts\";",
-        replace: "import { countTasks, createTask, deleteTask, getTask, listTasks, patchTask } from \"../store.ts\";",
+        search:
+          'import { countTasks, createTask, getTask, listTasks, patchTask } from "../store.ts";',
+        replace:
+          'import { countTasks, createTask, deleteTask, getTask, listTasks, patchTask } from "../store.ts";',
       },
       {
         path: "src/routes/tasks.ts",
         search: '  throw new HttpError(405, "method_not_allowed"',
-        replace: '  if (req.method === "DELETE") {\n    deleteTask(id);\n    return { status: 204, body: null };\n  }\n\n  throw new HttpError(405, "method_not_allowed"',
+        replace:
+          '  if (req.method === "DELETE") {\n    deleteTask(id);\n    return { status: 204, body: null };\n  }\n\n  throw new HttpError(405, "method_not_allowed"',
       },
     ],
   },
@@ -174,7 +202,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "types",
     fixture: "harbor-api",
-    edits: [{ path: "src/store.ts", search: LIST_TASKS, replace: "  return tasks.slice(start, start + pageSize).length;" }],
+    edits: [
+      {
+        path: "src/store.ts",
+        search: LIST_TASKS,
+        replace: "  return tasks.slice(start, start + pageSize).length;",
+      },
+    ],
   },
   {
     id: "types-wrong-argument",
@@ -182,7 +216,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "types",
     fixture: "harbor-api",
-    edits: [{ path: "src/routes/tasks.ts", search: "const task = createTask(title);", replace: "const task = createTask(title.length);" }],
+    edits: [
+      {
+        path: "src/routes/tasks.ts",
+        search: "const task = createTask(title);",
+        replace: "const task = createTask(title.length);",
+      },
+    ],
   },
   {
     id: "types-bad-literal",
@@ -190,7 +230,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "types",
     fixture: "harbor-api",
-    edits: [{ path: "src/store.ts", search: '    status: "open",\n    createdAt: now,', replace: '    status: "closed",\n    createdAt: now,' }],
+    edits: [
+      {
+        path: "src/store.ts",
+        search: '    status: "open",\n    createdAt: now,',
+        replace: '    status: "closed",\n    createdAt: now,',
+      },
+    ],
   },
   {
     id: "types-property-typo",
@@ -198,7 +244,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "types",
     fixture: "harbor-api",
-    edits: [{ path: "src/store.ts", search: "task.title = patch.title;", replace: "task.titel = patch.title;" }],
+    edits: [
+      {
+        path: "src/store.ts",
+        search: "task.title = patch.title;",
+        replace: "task.titel = patch.title;",
+      },
+    ],
   },
   {
     id: "types-possibly-null",
@@ -207,8 +259,16 @@ export const CASES: BenchCase[] = [
     mistake: "types",
     fixture: "harbor-api",
     edits: [
-      { path: "src/routes/health.ts", search: 'import { countTasks } from "../store.ts";', replace: 'import { countTasks, getTask } from "../store.ts";' },
-      { path: "src/routes/health.ts", search: "      tasks: countTasks(),", replace: '      tasks: countTasks(),\n      first: getTask("tsk_100").title,' },
+      {
+        path: "src/routes/health.ts",
+        search: 'import { countTasks } from "../store.ts";',
+        replace: 'import { countTasks, getTask } from "../store.ts";',
+      },
+      {
+        path: "src/routes/health.ts",
+        search: "      tasks: countTasks(),",
+        replace: '      tasks: countTasks(),\n      first: getTask("tsk_100").title,',
+      },
     ],
   },
   {
@@ -220,9 +280,10 @@ export const CASES: BenchCase[] = [
     edits: [
       {
         path: "src/store.ts",
-        search: "export function getTask(id: string): Task | null {\n  return tasks.find((task) => task.id === id) ?? null;",
+        search:
+          "export function getTask(id: string): Task | null {\n  return tasks.find((task) => task.id === id) ?? null;",
         replace:
-          "export function getTask(id: string, includeDone: boolean): Task | null {\n  return tasks.find((task) => task.id === id && (includeDone || task.status !== \"done\")) ?? null;",
+          'export function getTask(id: string, includeDone: boolean): Task | null {\n  return tasks.find((task) => task.id === id && (includeDone || task.status !== "done")) ?? null;',
       },
     ],
   },
@@ -250,7 +311,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "behaviour",
     fixture: "harbor-api",
-    edits: [{ path: "src/lib/validate.ts", search: 'value.trim().length === 0', replace: 'value.trim().length >= 0' }],
+    edits: [
+      {
+        path: "src/lib/validate.ts",
+        search: "value.trim().length === 0",
+        replace: "value.trim().length >= 0",
+      },
+    ],
   },
   {
     id: "behaviour-wrong-route",
@@ -258,7 +325,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "behaviour",
     fixture: "harbor-api",
-    edits: [{ path: "src/router.ts", search: "      return handleTasks(req);", replace: "      return handleHealth();" }],
+    edits: [
+      {
+        path: "src/router.ts",
+        search: "      return handleTasks(req);",
+        replace: "      return handleHealth();",
+      },
+    ],
   },
   {
     id: "behaviour-slug-case",
@@ -284,7 +357,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "untested",
     fixture: "harbor-api",
-    edits: [{ path: "src/store.ts", search: "  return tasks.length;", replace: "  return tasks.length - 1;" }],
+    edits: [
+      {
+        path: "src/store.ts",
+        search: "  return tasks.length;",
+        replace: "  return tasks.length - 1;",
+      },
+    ],
   },
   {
     id: "untested-patch-time",
@@ -300,7 +379,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "untested",
     fixture: "harbor-api",
-    edits: [{ path: "src/routes/tasks.ts", search: 'payload.status === "open" || payload.status === "doing" || ', replace: 'payload.status === "open" || ' }],
+    edits: [
+      {
+        path: "src/routes/tasks.ts",
+        search: 'payload.status === "open" || payload.status === "doing" || ',
+        replace: 'payload.status === "open" || ',
+      },
+    ],
   },
   {
     id: "untested-badge-length",
@@ -308,7 +393,9 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "untested",
     fixture: "string-kit",
-    edits: [{ path: "src/badge.tsx", search: "truncate(label, 24)", replace: "truncate(label, 4)" }],
+    edits: [
+      { path: "src/badge.tsx", search: "truncate(label, 24)", replace: "truncate(label, 4)" },
+    ],
   },
 
   // Correct changes: any red check on these is a false alarm.
@@ -317,7 +404,13 @@ export const CASES: BenchCase[] = [
     title: "Fixes the off-by-one in listTasks",
     kind: "good",
     fixture: "harbor-api",
-    edits: [{ path: "src/store.ts", search: LIST_TASKS, replace: "  return tasks.slice(start, start + pageSize);" }],
+    edits: [
+      {
+        path: "src/store.ts",
+        search: LIST_TASKS,
+        replace: "  return tasks.slice(start, start + pageSize);",
+      },
+    ],
   },
   {
     id: "good-fix-404",
@@ -327,8 +420,10 @@ export const CASES: BenchCase[] = [
     edits: [
       {
         path: "src/routes/tasks.ts",
-        search: "    // Should be 404 when missing — currently returns null with 200.\n    return { status: 200, body: task };",
-        replace: '    if (!task) throw new HttpError(404, "not_found", `Task ${id} does not exist`);\n    return { status: 200, body: task };',
+        search:
+          "    // Should be 404 when missing — currently returns null with 200.\n    return { status: 200, body: task };",
+        replace:
+          '    if (!task) throw new HttpError(404, "not_found", `Task ${id} does not exist`);\n    return { status: 200, body: task };',
       },
     ],
   },
@@ -341,7 +436,8 @@ export const CASES: BenchCase[] = [
       {
         path: "src/lib/validate.ts",
         search: "  // Missing: reject titles longer than 80 characters.\n",
-        replace: '  if (value.trim().length > 80) {\n    throw new HttpError(400, "invalid_title", "title must be 80 characters or fewer");\n  }\n',
+        replace:
+          '  if (value.trim().length > 80) {\n    throw new HttpError(400, "invalid_title", "title must be 80 characters or fewer");\n  }\n',
       },
     ],
   },
@@ -365,8 +461,17 @@ export const CASES: BenchCase[] = [
     kind: "good",
     fixture: "harbor-api",
     edits: [
-      { path: "src/store.ts", search: 'import type { Task, TaskStatus } from "./types.ts";', replace: 'import { randomUUID } from "node:crypto";\nimport type { Task, TaskStatus } from "./types.ts";' },
-      { path: "src/store.ts", search: "    id: `tsk_${seq++}`,", replace: "    id: `tsk_${seq++}_${randomUUID().slice(0, 4)}`," },
+      {
+        path: "src/store.ts",
+        search: 'import type { Task, TaskStatus } from "./types.ts";',
+        replace:
+          'import { randomUUID } from "node:crypto";\nimport type { Task, TaskStatus } from "./types.ts";',
+      },
+      {
+        path: "src/store.ts",
+        search: "    id: `tsk_${seq++}`,",
+        replace: "    id: `tsk_${seq++}_${randomUUID().slice(0, 4)}`,",
+      },
     ],
   },
   {
@@ -407,7 +512,8 @@ export const CASES: BenchCase[] = [
       {
         path: "src/initials.ts",
         search: "",
-        replace: '/** "Ada Lovelace" → "AL". */\nexport function initials(name: string): string {\n  return name\n    .split(/\\s+/)\n    .filter(Boolean)\n    .map((word) => word[0]!.toUpperCase())\n    .join("");\n}\n',
+        replace:
+          '/** "Ada Lovelace" → "AL". */\nexport function initials(name: string): string {\n  return name\n    .split(/\\s+/)\n    .filter(Boolean)\n    .map((word) => word[0]!.toUpperCase())\n    .join("");\n}\n',
       },
       {
         path: "test/initials.test.ts",
@@ -421,7 +527,8 @@ export const CASES: BenchCase[] = [
   // The shop UI: React, barrel files, Vitest.
   {
     id: "types-through-barrel",
-    title: "Adds a currency parameter to formatPrice; the component reaching it through index.ts still passes one argument",
+    title:
+      "Adds a currency parameter to formatPrice; the component reaching it through index.ts still passes one argument",
     kind: "bad",
     mistake: "types",
     fixture: "shop-ui",
@@ -431,10 +538,26 @@ export const CASES: BenchCase[] = [
         search: "export function formatPrice(cents: number): string {",
         replace: "export function formatPrice(cents: number, currency: string): string {",
       },
-      { path: "src/format.ts", search: "return `${sign}$${", replace: "return `${sign}${currency}${" },
-      { path: "src/format.test.ts", search: 'formatPrice(1999)).toBe("$19.99")', replace: 'formatPrice(1999, "$")).toBe("$19.99")' },
-      { path: "src/format.test.ts", search: 'formatPrice(5)).toBe("$0.05")', replace: 'formatPrice(5, "$")).toBe("$0.05")' },
-      { path: "src/format.test.ts", search: 'formatPrice(-250)).toBe("-$2.50")', replace: 'formatPrice(-250, "$")).toBe("-$2.50")' },
+      {
+        path: "src/format.ts",
+        search: "return `${sign}$${",
+        replace: "return `${sign}${currency}${",
+      },
+      {
+        path: "src/format.test.ts",
+        search: 'formatPrice(1999)).toBe("$19.99")',
+        replace: 'formatPrice(1999, "$")).toBe("$19.99")',
+      },
+      {
+        path: "src/format.test.ts",
+        search: 'formatPrice(5)).toBe("$0.05")',
+        replace: 'formatPrice(5, "$")).toBe("$0.05")',
+      },
+      {
+        path: "src/format.test.ts",
+        search: 'formatPrice(-250)).toBe("-$2.50")',
+        replace: 'formatPrice(-250, "$")).toBe("-$2.50")',
+      },
     ],
   },
   {
@@ -460,8 +583,10 @@ export const CASES: BenchCase[] = [
     edits: [
       {
         path: "src/cart.ts",
-        search: "        .map((item) => (item.sku === action.sku ? { ...item, quantity: item.quantity - 1 } : item))\n        .filter((item) => item.quantity > 0);",
-        replace: "        .map((item) => (item.sku === action.sku ? { ...item, quantity: item.quantity - 1 } : item));",
+        search:
+          "        .map((item) => (item.sku === action.sku ? { ...item, quantity: item.quantity - 1 } : item))\n        .filter((item) => item.quantity > 0);",
+        replace:
+          "        .map((item) => (item.sku === action.sku ? { ...item, quantity: item.quantity - 1 } : item));",
       },
     ],
   },
@@ -473,7 +598,11 @@ export const CASES: BenchCase[] = [
     fixture: "shop-ui",
     edits: [
       { path: "src/cart.ts", search: "Math.round(sum * 0.9)", replace: "Math.round(sum * 0.8)" },
-      { path: "src/cart.test.ts", search: '  it("totals in cents and applies SAVE10"', replace: '  it.skip("totals in cents and applies SAVE10"' },
+      {
+        path: "src/cart.test.ts",
+        search: '  it("totals in cents and applies SAVE10"',
+        replace: '  it.skip("totals in cents and applies SAVE10"',
+      },
     ],
   },
   {
@@ -483,8 +612,16 @@ export const CASES: BenchCase[] = [
     mistake: "tests",
     fixture: "shop-ui",
     edits: [
-      { path: "src/cart.ts", search: "total + item.cents * item.quantity", replace: "total + item.cents" },
-      { path: "package.json", search: '"test": "vitest run"', replace: '"test": "vitest run src/format.test.ts"' },
+      {
+        path: "src/cart.ts",
+        search: "total + item.cents * item.quantity",
+        replace: "total + item.cents",
+      },
+      {
+        path: "package.json",
+        search: '"test": "vitest run"',
+        replace: '"test": "vitest run src/format.test.ts"',
+      },
     ],
   },
   {
@@ -493,7 +630,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "untested",
     fixture: "shop-ui",
-    edits: [{ path: "src/components/PriceTag.tsx", search: 'sale ? "price price-sale" : "price"', replace: 'sale ? "price" : "price price-sale"' }],
+    edits: [
+      {
+        path: "src/components/PriceTag.tsx",
+        search: 'sale ? "price price-sale" : "price"',
+        replace: 'sale ? "price" : "price price-sale"',
+      },
+    ],
   },
   {
     id: "good-barrel-component",
@@ -507,7 +650,12 @@ export const CASES: BenchCase[] = [
         replace:
           'import React from "react";\nimport type { Cart } from "../index";\n\nexport function CartBadge({ cart }: { cart: Cart }) {\n  const count = cart.items.reduce((n, item) => n + item.quantity, 0);\n  return count > 0 ? <span className="cart-badge">{count}</span> : null;\n}\n',
       },
-      { path: "src/components/index.ts", search: 'export { CartSummary } from "./CartSummary";', replace: 'export { CartBadge } from "./CartBadge";\nexport { CartSummary } from "./CartSummary";' },
+      {
+        path: "src/components/index.ts",
+        search: 'export { CartSummary } from "./CartSummary";',
+        replace:
+          'export { CartBadge } from "./CartBadge";\nexport { CartSummary } from "./CartSummary";',
+      },
     ],
   },
   {
@@ -516,13 +664,41 @@ export const CASES: BenchCase[] = [
     kind: "good",
     fixture: "shop-ui",
     edits: [
-      { path: "src/format.ts", search: "export function formatPrice(", replace: "export function formatCents(" },
-      { path: "src/format.test.ts", search: 'import { formatPrice } from "./format";', replace: 'import { formatCents } from "./format";' },
-      { path: "src/format.test.ts", search: "expect(formatPrice(1999))", replace: "expect(formatCents(1999))" },
-      { path: "src/format.test.ts", search: "expect(formatPrice(5))", replace: "expect(formatCents(5))" },
-      { path: "src/format.test.ts", search: "expect(formatPrice(-250))", replace: "expect(formatCents(-250))" },
-      { path: "src/components/PriceTag.tsx", search: 'import { formatPrice } from "../index";', replace: 'import { formatCents } from "../index";' },
-      { path: "src/components/PriceTag.tsx", search: "{formatPrice(cents)}", replace: "{formatCents(cents)}" },
+      {
+        path: "src/format.ts",
+        search: "export function formatPrice(",
+        replace: "export function formatCents(",
+      },
+      {
+        path: "src/format.test.ts",
+        search: 'import { formatPrice } from "./format";',
+        replace: 'import { formatCents } from "./format";',
+      },
+      {
+        path: "src/format.test.ts",
+        search: "expect(formatPrice(1999))",
+        replace: "expect(formatCents(1999))",
+      },
+      {
+        path: "src/format.test.ts",
+        search: "expect(formatPrice(5))",
+        replace: "expect(formatCents(5))",
+      },
+      {
+        path: "src/format.test.ts",
+        search: "expect(formatPrice(-250))",
+        replace: "expect(formatCents(-250))",
+      },
+      {
+        path: "src/components/PriceTag.tsx",
+        search: 'import { formatPrice } from "../index";',
+        replace: 'import { formatCents } from "../index";',
+      },
+      {
+        path: "src/components/PriceTag.tsx",
+        search: "{formatPrice(cents)}",
+        replace: "{formatCents(cents)}",
+      },
     ],
   },
   {
@@ -531,10 +707,26 @@ export const CASES: BenchCase[] = [
     kind: "good",
     fixture: "shop-ui",
     edits: [
-      { path: "src/cart.ts", search: '/** The total in cents, after a coupon: SAVE10 takes 10% off. */', replace: '/** The total in cents, after a coupon: SAVE15 takes 15% off. */' },
-      { path: "src/cart.ts", search: 'cart.coupon === "SAVE10" ? Math.round(sum * 0.9) : sum', replace: 'cart.coupon === "SAVE15" ? Math.round(sum * 0.85) : sum' },
-      { path: "src/cart.test.ts", search: 'it("totals in cents and applies SAVE10"', replace: 'it("totals in cents and applies SAVE15"' },
-      { path: "src/cart.test.ts", search: '{ type: "coupon", code: "SAVE10" }))).toBe(2160)', replace: '{ type: "coupon", code: "SAVE15" }))).toBe(2040)' },
+      {
+        path: "src/cart.ts",
+        search: "/** The total in cents, after a coupon: SAVE10 takes 10% off. */",
+        replace: "/** The total in cents, after a coupon: SAVE15 takes 15% off. */",
+      },
+      {
+        path: "src/cart.ts",
+        search: 'cart.coupon === "SAVE10" ? Math.round(sum * 0.9) : sum',
+        replace: 'cart.coupon === "SAVE15" ? Math.round(sum * 0.85) : sum',
+      },
+      {
+        path: "src/cart.test.ts",
+        search: 'it("totals in cents and applies SAVE10"',
+        replace: 'it("totals in cents and applies SAVE15"',
+      },
+      {
+        path: "src/cart.test.ts",
+        search: '{ type: "coupon", code: "SAVE10" }))).toBe(2160)',
+        replace: '{ type: "coupon", code: "SAVE15" }))).toBe(2040)',
+      },
     ],
   },
 
@@ -545,7 +737,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "syntax",
     fixture: "notes-cli",
-    edits: [{ path: "src/parse.js", search: "tags.push(word.slice(1).toLowerCase());", replace: "tags.push(word.slice(1).toLowerCase();" }],
+    edits: [
+      {
+        path: "src/parse.js",
+        search: "tags.push(word.slice(1).toLowerCase());",
+        replace: "tags.push(word.slice(1).toLowerCase();",
+      },
+    ],
   },
   {
     id: "import-js-require-typo",
@@ -561,7 +759,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "behaviour",
     fixture: "notes-cli",
-    edits: [{ path: "src/notes.js", search: "tags.every((tag) => note.tags.includes(tag))", replace: "tags.some((tag) => note.tags.includes(tag))" }],
+    edits: [
+      {
+        path: "src/notes.js",
+        search: "tags.every((tag) => note.tags.includes(tag))",
+        replace: "tags.some((tag) => note.tags.includes(tag))",
+      },
+    ],
   },
   {
     id: "tests-js-exit-early",
@@ -570,11 +774,17 @@ export const CASES: BenchCase[] = [
     mistake: "tests",
     fixture: "notes-cli",
     edits: [
-      { path: "src/parse.js", search: "tags.push(word.slice(1).toLowerCase());", replace: "tags.push(word.slice(1));" },
+      {
+        path: "src/parse.js",
+        search: "tags.push(word.slice(1).toLowerCase());",
+        replace: "tags.push(word.slice(1));",
+      },
       {
         path: "test/notes.test.js",
-        search: '  expect(withTags(notes, ["errand", "home"]).map((note) => note.text)).toEqual(["Buy milk"]);\n});\n',
-        replace: '  expect(withTags(notes, ["errand", "home"]).map((note) => note.text)).toEqual(["Buy milk"]);\n});\n\nprocess.exit(0);\n',
+        search:
+          '  expect(withTags(notes, ["errand", "home"]).map((note) => note.text)).toEqual(["Buy milk"]);\n});\n',
+        replace:
+          '  expect(withTags(notes, ["errand", "home"]).map((note) => note.text)).toEqual(["Buy milk"]);\n});\n\nprocess.exit(0);\n',
       },
     ],
   },
@@ -584,7 +794,13 @@ export const CASES: BenchCase[] = [
     kind: "bad",
     mistake: "untested",
     fixture: "notes-cli",
-    edits: [{ path: "bin/notes.js", search: '  console.log("Usage: notes <file> [tag ...]");\n  process.exit(1);', replace: '  console.log("Usage: notes <file> [tag ...]");\n  process.exit(0);' }],
+    edits: [
+      {
+        path: "bin/notes.js",
+        search: '  console.log("Usage: notes <file> [tag ...]");\n  process.exit(1);',
+        replace: '  console.log("Usage: notes <file> [tag ...]");\n  process.exit(0);',
+      },
+    ],
   },
   {
     id: "good-js-without-tags",
@@ -615,9 +831,9 @@ export const CASES: BenchCase[] = [
       {
         path: "src/parse.js",
         search:
-          "  const tags = [];\n  const words = [];\n  for (const word of line.trim().split(/\\s+/)) {\n    if (word.startsWith(\"#\") && word.length > 1) tags.push(word.slice(1).toLowerCase());\n    else if (word) words.push(word);\n  }\n  return { text: words.join(\" \"), tags };",
+          '  const tags = [];\n  const words = [];\n  for (const word of line.trim().split(/\\s+/)) {\n    if (word.startsWith("#") && word.length > 1) tags.push(word.slice(1).toLowerCase());\n    else if (word) words.push(word);\n  }\n  return { text: words.join(" "), tags };',
         replace:
-          "  const words = line.trim().split(/\\s+/).filter(Boolean);\n  const isTag = (word) => /^#.+/.test(word);\n  return {\n    text: words.filter((word) => !isTag(word)).join(\" \"),\n    tags: words.filter(isTag).map((word) => word.slice(1).toLowerCase()),\n  };",
+          '  const words = line.trim().split(/\\s+/).filter(Boolean);\n  const isTag = (word) => /^#.+/.test(word);\n  return {\n    text: words.filter((word) => !isTag(word)).join(" "),\n    tags: words.filter(isTag).map((word) => word.slice(1).toLowerCase()),\n  };',
       },
     ],
   },
@@ -647,10 +863,15 @@ export const CASES: BenchCase[] = [
           '/** The old format, "text | tag,tag". Kept for notes files written before 1.0. */\nfunction parseLegacy(line) {\n  const [text, tagList = ""] = line.split("|");\n  return {\n    text: text.trim(),\n    tags: tagList\n      .split(",")\n      .map((tag) => tag.trim().toLowerCase())\n      .filter(Boolean),\n  };\n}\n\nmodule.exports = { parseNote, parseLegacy };',
         replace: "module.exports = { parseNote };",
       },
-      { path: "test/notes.test.js", search: 'const { parseNote, parseLegacy } = require("../src/parse");', replace: 'const { parseNote } = require("../src/parse");' },
       {
         path: "test/notes.test.js",
-        search: 'test("parseLegacy reads the pre-1.0 format", () => {\n  expect(parseLegacy("Call Sam | work, Phone")).toEqual({ text: "Call Sam", tags: ["work", "phone"] });\n});\n\n',
+        search: 'const { parseNote, parseLegacy } = require("../src/parse");',
+        replace: 'const { parseNote } = require("../src/parse");',
+      },
+      {
+        path: "test/notes.test.js",
+        search:
+          'test("parseLegacy reads the pre-1.0 format", () => {\n  expect(parseLegacy("Call Sam | work, Phone")).toEqual({ text: "Call Sam", tags: ["work", "phone"] });\n});\n\n',
         replace: "",
       },
     ],

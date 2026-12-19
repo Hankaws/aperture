@@ -17,7 +17,10 @@ test("an already-failing check is not a pass and not a block, and the headline d
   assert.equal(v.state, "safe");
   assert.equal(v.headline, "Safe to apply: nothing new fails (4 passed, 1 already failing)");
   assert.doesNotMatch(v.headline, /\d+ of \d+/);
-  assert.equal(v.detail, "1 already failing before this change, not caused by it · 1 could not run");
+  assert.equal(
+    v.detail,
+    "1 already failing before this change, not caused by it · 1 could not run",
+  );
 });
 
 test("a red check holds the change back and says how many failed", () => {
@@ -25,7 +28,10 @@ test("a red check holds the change back and says how many failed", () => {
   assert.equal(v.state, "held");
   assert.equal(v.headline, "Held back: this change fails 1 of 5 checks");
   assert.match(v.detail, /Apply is held/);
-  assert.equal(checkVerdict(rows("fail", "fail", "pass")).headline, "Held back: this change fails 2 of 3 checks");
+  assert.equal(
+    checkVerdict(rows("fail", "fail", "pass")).headline,
+    "Held back: this change fails 2 of 3 checks",
+  );
 });
 
 test("red wins over running for Apply, but the headline waits for the last check before counting", () => {
@@ -67,7 +73,11 @@ test("the verdict agrees with the strip state that gates Apply", () => {
   ];
   const map = { safe: "clear", held: "failed", checking: "running" } as const;
   for (const statuses of cases) {
-    assert.equal(map[checkVerdict(rows(...statuses)).state], checkStripState(rows(...statuses)), statuses.join(","));
+    assert.equal(
+      map[checkVerdict(rows(...statuses)).state],
+      checkStripState(rows(...statuses)),
+      statuses.join(","),
+    );
   }
 });
 
@@ -94,7 +104,13 @@ test("the Apply button is blocked for the same reasons the store refuses", () =>
 });
 
 test("Apply anyway asks once, naming how many checks fail", () => {
-  assert.equal(applyAnywayQuestion(2), "Apply with 2 failing checks? The change goes into your files as it is.");
-  assert.equal(applyAnywayQuestion(1), "Apply with 1 failing check? The change goes into your files as it is.");
+  assert.equal(
+    applyAnywayQuestion(2),
+    "Apply with 2 failing checks? The change goes into your files as it is.",
+  );
+  assert.equal(
+    applyAnywayQuestion(1),
+    "Apply with 1 failing check? The change goes into your files as it is.",
+  );
   assert.match(applyAnywayQuestion(0), /1 failing check\?/);
 });

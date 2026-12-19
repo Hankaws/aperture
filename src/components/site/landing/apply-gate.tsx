@@ -61,7 +61,9 @@ export function ApplyGate() {
             onClick={() => setId(row.id)}
             className={cn(
               "h-9 rounded-full border px-3 text-sm",
-              row.id === item.id ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg",
+              row.id === item.id
+                ? "border-fg bg-fg text-bg"
+                : "border-border text-muted hover:text-fg",
             )}
           >
             {row.label}
@@ -96,8 +98,13 @@ export function ApplyGate() {
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-pretty text-muted">{item.note}</p>
       </div>
       <p className="mt-4 max-w-xl text-sm text-subtle">
-        On the {bench.catchable} mistakes a check can see, {bench.caughtCatchable} were stopped, with {bench.falseAlarms} false {bench.falseAlarms === 1 ? "alarm" : "alarms"} on {bench.good} correct edits. {missed} got through.{" "}
-        <Link to="/benchmark" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
+        On the {bench.catchable} mistakes a check can see, {bench.caughtCatchable} were stopped,
+        with {bench.falseAlarms} false {bench.falseAlarms === 1 ? "alarm" : "alarms"} on{" "}
+        {bench.good} correct edits. {missed} got through.{" "}
+        <Link
+          to="/benchmark"
+          className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg"
+        >
           Every case, misses included
         </Link>
       </p>

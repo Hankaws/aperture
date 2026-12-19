@@ -22,7 +22,8 @@ export function readBaseline(dir: string, rev: string, script: string): TestRun 
       script?: string;
       run?: TestRun;
     };
-    if (raw.rev !== rev || raw.script !== script || !raw.run || typeof raw.run.ran !== "boolean") return null;
+    if (raw.rev !== rev || raw.script !== script || !raw.run || typeof raw.run.ran !== "boolean")
+      return null;
     return raw.run;
   } catch {
     return null;

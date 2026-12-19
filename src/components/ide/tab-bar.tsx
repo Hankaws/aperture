@@ -5,7 +5,8 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { useIdeUi } from "@/lib/ui-store";
 
-const UNSAVED_TIP = "Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way.";
+const UNSAVED_TIP =
+  "Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way.";
 
 function tabIcon(path: string) {
   const ext = extOf(path);
@@ -45,7 +46,9 @@ export function PreviewToggle({ className }: { className?: string }) {
         aria-label={open ? "Close preview" : "Open preview"}
         className={cn(
           "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium pointer-coarse:h-10 md:h-7 md:px-2.5 md:text-[12px]",
-          open ? "bg-accent text-bg" : "border border-border bg-elevated text-fg hover:bg-list-hover",
+          open
+            ? "bg-accent text-bg"
+            : "border border-border bg-elevated text-fg hover:bg-list-hover",
           className,
         )}
       >
@@ -97,7 +100,9 @@ export function TabBar() {
     <div className="ide-chrome-row flex items-stretch border-b border-border bg-surface">
       <div className="tab-strip flex min-w-0 flex-1 items-stretch">
         {openTabs.length === 0 ? (
-          <span className="flex items-center px-3 text-xs text-subtle">Open a file from Workspace to start</span>
+          <span className="flex items-center px-3 text-xs text-subtle">
+            Open a file from Workspace to start
+          </span>
         ) : (
           openTabs.map((path) => {
             const active = path === activePath;
@@ -125,15 +130,28 @@ export function TabBar() {
                 <button
                   type="button"
                   className="flex max-w-52 items-center gap-1.5 truncate py-1.5 text-[13px] pointer-coarse:py-3"
-                  title={preview ? "Preview tab — double-click to keep" : isPinned ? "Pinned" : basename(path)}
+                  title={
+                    preview
+                      ? "Preview tab — double-click to keep"
+                      : isPinned
+                        ? "Pinned"
+                        : basename(path)
+                  }
                   onClick={() => setActive(path)}
                 >
                   {isPinned && <Pin className="size-3.5 shrink-0 text-subtle" strokeWidth={1.8} />}
                   <Icon className="size-3.5 shrink-0 text-subtle" strokeWidth={1.6} />
-                  <span className={cn("truncate", active && "font-medium", preview && "tab-preview")}>
+                  <span
+                    className={cn("truncate", active && "font-medium", preview && "tab-preview")}
+                  >
                     {basename(path)}
                   </span>
-                  {staged && <span className="size-1.5 shrink-0 rounded-full bg-ok" aria-label="Staged change" />}
+                  {staged && (
+                    <span
+                      className="size-1.5 shrink-0 rounded-full bg-ok"
+                      aria-label="Staged change"
+                    />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -148,16 +166,24 @@ export function TabBar() {
                 </button>
                 <button
                   type="button"
-                  aria-label={dirty ? `Unsaved · Close ${basename(path)}` : `Close ${basename(path)}`}
+                  aria-label={
+                    dirty ? `Unsaved · Close ${basename(path)}` : `Close ${basename(path)}`
+                  }
                   title={dirty ? `Close · ${UNSAVED_TIP}` : undefined}
                   className={cn(
                     "relative items-center justify-center rounded-md hover:bg-elevated",
-                    active || dirty ? "flex size-6 opacity-100 pointer-coarse:size-9" : "hidden size-6 group-hover:flex",
+                    active || dirty
+                      ? "flex size-6 opacity-100 pointer-coarse:size-9"
+                      : "hidden size-6 group-hover:flex",
                   )}
                   onClick={() => closeTab(path)}
                 >
-                  {dirty && <span className="size-1.5 rounded-full bg-tab-modified group-hover:opacity-0" />}
-                  <X className={cn("size-3", dirty && "absolute opacity-0 group-hover:opacity-100")} />
+                  {dirty && (
+                    <span className="size-1.5 rounded-full bg-tab-modified group-hover:opacity-0" />
+                  )}
+                  <X
+                    className={cn("size-3", dirty && "absolute opacity-0 group-hover:opacity-100")}
+                  />
                 </button>
               </div>
             );

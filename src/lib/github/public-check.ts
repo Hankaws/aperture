@@ -65,7 +65,11 @@ export function firstReads(diff: DiffFile[]): string[] {
   for (const file of inScope(diff)) {
     if (!file.binary && (file.status === "modified" || file.status === "renamed"))
       reads.add(file.path);
-    for (let dir = dirname(file.path); dir && dirs.size < PUBLIC_LIMITS.packageDirs; dir = dirname(dir))
+    for (
+      let dir = dirname(file.path);
+      dir && dirs.size < PUBLIC_LIMITS.packageDirs;
+      dir = dirname(dir)
+    )
       dirs.add(dir);
   }
   // The nearest tsconfig.json says how a package's imports resolve (`paths`, `baseUrl`).

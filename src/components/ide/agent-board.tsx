@@ -181,7 +181,8 @@ function JobCard({ job }: { job: JobRecord }) {
 
 function DiffBlock({ file }: { file: RunFile | null }) {
   if (!file) return <p className="px-3 py-2 text-xs text-subtle">Not changed in this run.</p>;
-  if (file.edit.trimmed) return <p className="px-3 py-2 text-xs text-subtle">Diff not kept after reload.</p>;
+  if (file.edit.trimmed)
+    return <p className="px-3 py-2 text-xs text-subtle">Diff not kept after reload.</p>;
   const rows = diffRows(file.edit.oldText, file.edit.newText);
   return (
     <pre className="aperture-scroll max-h-72 overflow-auto px-0 py-1 font-mono text-xs leading-relaxed">
@@ -358,11 +359,15 @@ function AttemptCompare({
             </p>
             <div className="grid divide-border md:grid-cols-2 md:divide-x max-md:divide-y">
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{name(left.run.group?.index)}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">
+                  {name(left.run.group?.index)}
+                </p>
                 <DiffBlock file={row.left} />
               </div>
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{name(right.run.group?.index)}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">
+                  {name(right.run.group?.index)}
+                </p>
                 <DiffBlock file={row.right} />
               </div>
             </div>
@@ -405,7 +410,9 @@ export function AgentBoard() {
   const modal = useModal<HTMLDivElement>(() => setOpen(false));
   useEffect(() => {
     if (!open || !focusId) return;
-    document.querySelector(`[data-run-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "nearest" });
+    document
+      .querySelector(`[data-run-id="${CSS.escape(focusId)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
     useIdeUi.getState().setBoardFocusId(null);
   }, [open, focusId, runs]);
   if (!open) return null;
@@ -523,7 +530,11 @@ export function AgentBoard() {
                         <RunCard key={run.id} run={run} checks={checksFor(run)} />
                       ))}
                       {heregroups.map((group) => (
-                        <BestOfCard key={group[0]!.group!.id} group={group} onCompare={setAttemptPair} />
+                        <BestOfCard
+                          key={group[0]!.group!.id}
+                          group={group}
+                          onCompare={setAttemptPair}
+                        />
                       ))}
                       {herebg.map((run) => (
                         <BackgroundCard key={run.id} run={run} />

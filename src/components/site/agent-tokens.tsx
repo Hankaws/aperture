@@ -76,8 +76,7 @@ export function AgentTokens({ guide = true }: { guide?: boolean }) {
           Let Grok Bot, Claude Code, Cursor or any MCP client check its own changes with Aperture
           before it applies them: Parses, Imports resolve and Types, the same checks as the editor,
           plus tests skipped or cut short, and Safety: keys written into the code, checks switched
-          off. Nothing the agent sends is run or kept. Free on every
-          plan.{" "}
+          off. Nothing the agent sends is run or kept. Free on every plan.{" "}
           {guide && (
             <Link
               to="/bot"

@@ -27,7 +27,11 @@ export function toolKindFor(
 }
 
 /** After a plan exists, stop if this step did not keep researching. */
-export function shouldAwaitBuild(phase: AgentPhase, hasPlan: boolean, toolNames: string[]): boolean {
+export function shouldAwaitBuild(
+  phase: AgentPhase,
+  hasPlan: boolean,
+  toolNames: string[],
+): boolean {
   if (phase !== "plan" || !hasPlan) return false;
   return toolNames.every((name) => name === "set_plan" || name === "propose_edit");
 }
@@ -58,7 +62,9 @@ export function nextComposerPhase(
   explicit?: AgentPhase,
 ): { phase: AgentPhase; approvedPlan?: PlanEntry[] } {
   if (explicit) {
-    const last = [...messages].reverse().find((m) => m.role === "assistant" && m.plan && m.plan.length > 0);
+    const last = [...messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.plan && m.plan.length > 0);
     if (explicit === "build") {
       if (last?.plan?.length) return { phase: "build", approvedPlan: last.plan };
       return { phase: "skip" };

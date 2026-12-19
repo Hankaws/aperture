@@ -33,14 +33,18 @@ export function SlashPopover({
               }}
               className={cn(
                 "flex w-full items-start gap-2 px-2.5 py-1.5 text-left",
-                index === active ? "bg-list-focus text-fg" : "text-muted hover:bg-list-hover hover:text-fg",
+                index === active
+                  ? "bg-list-focus text-fg"
+                  : "text-muted hover:bg-list-hover hover:text-fg",
               )}
             >
               <Icon className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.7} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-1.5">
                   <span className="font-mono text-[13px] text-fg">/{item.name}</span>
-                  {item.skill && <span className="text-xs tracking-wide text-subtle uppercase">skill</span>}
+                  {item.skill && (
+                    <span className="text-xs tracking-wide text-subtle uppercase">skill</span>
+                  )}
                 </span>
                 <span className="block text-xs leading-snug text-subtle">{item.description}</span>
               </span>

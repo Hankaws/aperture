@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDiffNotes, keepEdit, keepReviewNote, notesOn, parseConfidence, reviewContext, reviewInstruction, reviewResultLine, withReviewLine } from "./diff-notes.ts";
+import {
+  formatDiffNotes,
+  keepEdit,
+  keepReviewNote,
+  notesOn,
+  parseConfidence,
+  reviewContext,
+  reviewInstruction,
+  reviewResultLine,
+  withReviewLine,
+} from "./diff-notes.ts";
 import type { ProposedEdit } from "./types.ts";
 
-const edit = (notes: ProposedEdit["notes"], status: ProposedEdit["status"] = "pending"): ProposedEdit => ({
+const edit = (
+  notes: ProposedEdit["notes"],
+  status: ProposedEdit["status"] = "pending",
+): ProposedEdit => ({
   id: "e1",
   path: "src/store.ts",
   oldText: "a",
@@ -15,7 +28,10 @@ const edit = (notes: ProposedEdit["notes"], status: ProposedEdit["status"] = "pe
 
 test("formatDiffNotes skips empty and applied", () => {
   assert.equal(formatDiffNotes([]), null);
-  assert.equal(formatDiffNotes([edit([{ id: "n", excerpt: "x", type: "add", text: "nope" }], "applied")]), null);
+  assert.equal(
+    formatDiffNotes([edit([{ id: "n", excerpt: "x", type: "add", text: "nope" }], "applied")]),
+    null,
+  );
 });
 
 test("formatDiffNotes names the file and the line", () => {
@@ -55,7 +71,10 @@ test("keepReviewNote drops a nit and a low score", () => {
 test("reviewResultLine says what was kept and dropped", () => {
   assert.equal(reviewResultLine(0, 0), "Review kept nothing.");
   assert.equal(reviewResultLine(1, 2), "Review kept 1 note. 2 were dropped under 0.8.");
-  assert.equal(withReviewLine("Looks fine.", 0, 1), "Looks fine.\n\nReview kept nothing. 1 was dropped under 0.8.");
+  assert.equal(
+    withReviewLine("Looks fine.", 0, 1),
+    "Looks fine.\n\nReview kept nothing. 1 was dropped under 0.8.",
+  );
 });
 
 test("reviewContext is the diff and not the rest of the repo", () => {

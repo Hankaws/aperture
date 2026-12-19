@@ -139,7 +139,12 @@ function stripCommonRoot(paths: string[]): { cut: (path: string) => string; root
   };
 }
 
-type Assembly = { files: Record<string, string>; skipped: number; truncated: boolean; total: number };
+type Assembly = {
+  files: Record<string, string>;
+  skipped: number;
+  truncated: boolean;
+  total: number;
+};
 
 /**
  * The import's rules for one entry whose bytes are not read yet: false when it
@@ -265,7 +270,10 @@ function readEntry(file: import("jszip").JSZipObject, cap: number): Promise<Uint
  * name and recorded size first, and only one the import could keep is
  * unpacked, with a cap: an 8 MB archive can hold gigabytes of what is thrown away.
  */
-export async function filesFromZipBuffer(buf: ArrayBuffer, fallbackName = "workspace"): Promise<ImportResult> {
+export async function filesFromZipBuffer(
+  buf: ArrayBuffer,
+  fallbackName = "workspace",
+): Promise<ImportResult> {
   if (buf.byteLength > MAX_ZIP_BYTES) {
     return { name: fallbackName, files: {}, skipped: 0, truncated: true };
   }

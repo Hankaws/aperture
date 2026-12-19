@@ -108,11 +108,15 @@ export function SummonBot() {
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement;
-    const opener = before instanceof HTMLElement && before !== document.body && !panel.current?.contains(before) ? before : null;
+    const opener =
+      before instanceof HTMLElement && before !== document.body && !panel.current?.contains(before)
+        ? before
+        : null;
     const box = panel.current;
     return () => {
       const active = document.activeElement;
-      if (opener?.isConnected && (!active || active === document.body || box?.contains(active))) opener.focus({ preventScroll: true });
+      if (opener?.isConnected && (!active || active === document.body || box?.contains(active)))
+        opener.focus({ preventScroll: true });
     };
   }, [open]);
 

@@ -23,7 +23,14 @@ export type RunOptions = {
 };
 
 export type BrowserRunPlan =
-  | { ok: true; script: string; command: string; entries: string[]; framework: TestFramework; options: RunOptions }
+  | {
+      ok: true;
+      script: string;
+      command: string;
+      entries: string[];
+      framework: TestFramework;
+      options: RunOptions;
+    }
   | { ok: false; reason: string };
 
 const NODE_OPTIONS: RunOptions = {
@@ -36,7 +43,8 @@ const NODE_OPTIONS: RunOptions = {
 };
 
 /** Flags that change nothing about what runs, or that this runner provides anyway. */
-const HARMLESS_FLAGS = /^--(experimental-strip-types|experimental-transform-types|no-warnings|enable-source-maps|test|test-reporter(=.*)?|test-concurrency(=.*)?|test-timeout(=.*)?|no-experimental-fetch|trace-warnings|disable-warning(=.*)?)$/;
+const HARMLESS_FLAGS =
+  /^--(experimental-strip-types|experimental-transform-types|no-warnings|enable-source-maps|test|test-reporter(=.*)?|test-concurrency(=.*)?|test-timeout(=.*)?|no-experimental-fetch|trace-warnings|disable-warning(=.*)?)$/;
 
 const CODE_EXT = "(c|m)?(j|t)s";
 
@@ -77,7 +85,9 @@ export function globToRegExp(glob: string): RegExp {
 }
 
 function words(command: string): string[] {
-  return (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2"));
+  return (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) =>
+    w.replace(/^(["'])(.*)\1$/, "$2"),
+  );
 }
 
 function cleanPath(path: string): string {
@@ -91,12 +101,17 @@ function projectFiles(files: Record<string, string>): string[] {
 }
 
 const VITEST_DEFAULT = [testGlobToRegExp("**/*.{test,spec}.?(c|m)[jt]s?(x)")];
-const VITEST_EXCLUDE = /(^|\/)(dist|cypress|\.(idea|git|cache|output|temp))\/|(^|\/)(karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\./;
-const JEST_DEFAULT = [testGlobToRegExp("**/__tests__/**/*.[jt]s?(x)"), testGlobToRegExp("**/?(*.)+(spec|test).[jt]s?(x)")];
+const VITEST_EXCLUDE =
+  /(^|\/)(dist|cypress|\.(idea|git|cache|output|temp))\/|(^|\/)(karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\./;
+const JEST_DEFAULT = [
+  testGlobToRegExp("**/__tests__/**/*.[jt]s?(x)"),
+  testGlobToRegExp("**/?(*.)+(spec|test).[jt]s?(x)"),
+];
 
 type FlagSpec = { takesValue: boolean; check?: (value: string) => string | null };
 
-const envNode = (value: string) => (value === "node" ? null : `runs tests in a ${value} environment`);
+const envNode = (value: string) =>
+  value === "node" ? null : `runs tests in a ${value} environment`;
 
 const VITEST_FLAGS: Record<string, FlagSpec | "refuse"> = {
   "--run": { takesValue: false },
@@ -199,27 +214,42 @@ const JEST_FLAGS: Record<string, FlagSpec | "refuse"> = {
 };
 
 /** `node node_modules/.bin/jest …`, the usual way to run Jest with ES modules. */
-const FRAMEWORK_BIN = /^(?:\.\/)?node_modules\/(?:\.bin\/(jest|vitest)|(jest)\/bin\/jest\.js|(vitest)\/vitest\.mjs)$/;
+const FRAMEWORK_BIN =
+  /^(?:\.\/)?node_modules\/(?:\.bin\/(jest|vitest)|(jest)\/bin\/jest\.js|(vitest)\/vitest\.mjs)$/;
 
 function hasDependency(files: Record<string, string>, name: string): boolean {
   try {
-    const pkg = JSON.parse(files["package.json"] ?? "{}") as Record<string, Record<string, string> | undefined>;
+    const pkg = JSON.parse(files["package.json"] ?? "{}") as Record<
+      string,
+      Record<string, string> | undefined
+    >;
     return Boolean(pkg.devDependencies?.[name] ?? pkg.dependencies?.[name]);
   } catch {
     return false;
   }
 }
 
-type FrameworkArgs = { filters: string[]; ignore: string[]; namePattern: string | null; globals: boolean };
+type FrameworkArgs = {
+  filters: string[];
+  ignore: string[];
+  namePattern: string | null;
+  globals: boolean;
+};
 
-function parseFrameworkArgs(framework: Framework, args: string[], script: string): FrameworkArgs | { reason: string } {
+function parseFrameworkArgs(
+  framework: Framework,
+  args: string[],
+  script: string,
+): FrameworkArgs | { reason: string } {
   const flags = framework === "vitest" ? VITEST_FLAGS : JEST_FLAGS;
   const out: FrameworkArgs = { filters: [], ignore: [], namePattern: null, globals: false };
   let rest = args;
   if (framework === "vitest" && rest[0] && !rest[0].startsWith("-")) {
     if (["run", "watch", "dev"].includes(rest[0])) rest = rest.slice(1);
     else if (["bench", "typecheck", "related", "init", "list"].includes(rest[0])) {
-      return { reason: `\`npm run ${script}\` runs vitest ${rest[0]}, which the browser runner does not support.` };
+      return {
+        reason: `\`npm run ${script}\` runs vitest ${rest[0]}, which the browser runner does not support.`,
+      };
     }
   }
   for (let i = 0; i < rest.length; i++) {
@@ -233,21 +263,28 @@ function parseFrameworkArgs(framework: Framework, args: string[], script: string
     const base = name.replace(/\..*$/, "");
     const spec = flags[name] ?? (base === "--coverage" ? flags["--coverage"] : undefined);
     if (spec === undefined || spec === "refuse") {
-      return { reason: `\`npm run ${script}\` passes ${name} to ${framework}, which the browser runner does not support.` };
+      return {
+        reason: `\`npm run ${script}\` passes ${name} to ${framework}, which the browser runner does not support.`,
+      };
     }
     let value: string | null = null;
     if (eq > 0) value = word.slice(eq + 1);
     else if (spec.takesValue) {
       value = rest[i + 1] ?? null;
       i++;
-      if (value === null) return { reason: `\`npm run ${script}\` passes ${name} without a value.` };
+      if (value === null)
+        return { reason: `\`npm run ${script}\` passes ${name} without a value.` };
     }
     if (value !== null && spec.check) {
       const problem = spec.check(value);
-      if (problem) return { reason: `\`npm run ${script}\` ${problem}, which the browser runner does not support.` };
+      if (problem)
+        return {
+          reason: `\`npm run ${script}\` ${problem}, which the browser runner does not support.`,
+        };
     }
     if ((name === "-t" || name === "--testNamePattern") && value !== null) out.namePattern = value;
-    if ((name === "--testPathPattern" || name === "--testPathPatterns") && value !== null) out.filters.push(value);
+    if ((name === "--testPathPattern" || name === "--testPathPatterns") && value !== null)
+      out.filters.push(value);
     if (name === "--testPathIgnorePatterns" && value !== null) out.ignore.push(value);
     if (name === "--globals") out.globals = true;
   }
@@ -261,7 +298,9 @@ function planFramework(
   script: string,
 ): { entries: string[]; options: RunOptions } | { reason: string } {
   if (!hasDependency(files, framework)) {
-    return { reason: `\`npm run ${script}\` runs ${framework}, which package.json does not list as a dependency.` };
+    return {
+      reason: `\`npm run ${script}\` runs ${framework}, which package.json does not list as a dependency.`,
+    };
   }
   const parsed = parseFrameworkArgs(framework, args, script);
   if ("reason" in parsed) return parsed;
@@ -271,18 +310,23 @@ function planFramework(
     try {
       new RegExp(parsed.namePattern);
     } catch {
-      return { reason: `\`npm run ${script}\` passes a test name pattern that is not a valid regular expression.` };
+      return {
+        reason: `\`npm run ${script}\` passes a test name pattern that is not a valid regular expression.`,
+      };
     }
   }
 
   const include = config.include ?? (framework === "vitest" ? VITEST_DEFAULT : JEST_DEFAULT);
   // Jest matches testRegex and ignore patterns against the absolute path.
-  const matchPath = (re: RegExp, path: string) => re.test(path) || (framework === "jest" && re.test(`/${path}`));
+  const matchPath = (re: RegExp, path: string) =>
+    re.test(path) || (framework === "jest" && re.test(`/${path}`));
   let ignore: RegExp[];
   try {
     ignore = [...config.exclude, ...parsed.ignore.map((p) => new RegExp(p))];
   } catch {
-    return { reason: `\`npm run ${script}\` passes an ignore pattern that is not a valid regular expression.` };
+    return {
+      reason: `\`npm run ${script}\` passes an ignore pattern that is not a valid regular expression.`,
+    };
   }
   let entries = projectFiles(files).filter(
     (p) =>
@@ -310,7 +354,8 @@ function planFramework(
       namePattern: parsed.namePattern,
       testTimeout: config.testTimeout,
       clearMocks: config.clearMocks || args.includes("--clearMocks"),
-      resetMocks: config.resetMocks || args.includes("--resetMocks") || args.includes("--mockReset"),
+      resetMocks:
+        config.resetMocks || args.includes("--resetMocks") || args.includes("--mockReset"),
       restoreMocks: config.restoreMocks || args.includes("--restoreMocks"),
     },
   };
@@ -339,7 +384,8 @@ export function planBrowserRun(files: Record<string, string>, script = "test"): 
     if (argv[0] === "cross-env") argv = argv.slice(1);
     while (argv[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0])) argv = argv.slice(1);
     if (argv[0] === "npx") argv = argv.slice(1);
-    while (argv[0] === "--no-install" || argv[0] === "--yes" || argv[0] === "-y") argv = argv.slice(1);
+    while (argv[0] === "--no-install" || argv[0] === "--yes" || argv[0] === "-y")
+      argv = argv.slice(1);
     let bin = argv[0];
     let rest = argv.slice(1);
     if (bin === "node") {
@@ -349,7 +395,10 @@ export function planBrowserRun(files: Record<string, string>, script = "test"): 
         const nodeFlags = rest.slice(0, at).filter((f) => f !== "--experimental-vm-modules");
         const unknown = nodeFlags.find((f) => !HARMLESS_FLAGS.test(f));
         if (unknown) {
-          return { ok: false, reason: `\`npm run ${script}\` passes ${unknown} to Node, which the browser runner does not support.` };
+          return {
+            ok: false,
+            reason: `\`npm run ${script}\` passes ${unknown} to Node, which the browser runner does not support.`,
+          };
         }
         bin = target[1] ?? target[2] ?? target[3]!;
         rest = rest.slice(at + 1);
@@ -357,27 +406,40 @@ export function planBrowserRun(files: Record<string, string>, script = "test"): 
     }
     if (bin === "vitest" || bin === "jest") {
       if (framework !== null && framework !== bin) {
-        return { ok: false, reason: `\`npm run ${script}\` mixes ${framework} and ${bin}, which the browser runner does not support.` };
+        return {
+          ok: false,
+          reason: `\`npm run ${script}\` mixes ${framework} and ${bin}, which the browser runner does not support.`,
+        };
       }
       framework = bin;
       const planned = planFramework(files, bin, rest, script);
       if ("reason" in planned) return { ok: false, reason: planned.reason };
-      if (planned.entries.length === 0) return { ok: false, reason: `\`npm run ${script}\` matches no test files.` };
+      if (planned.entries.length === 0)
+        return { ok: false, reason: `\`npm run ${script}\` matches no test files.` };
       options = planned.options;
       for (const path of planned.entries) if (!entries.includes(path)) entries.push(path);
       continue;
     }
     if (bin !== "node" && bin !== "tsx") {
-      return { ok: false, reason: `\`npm run ${script}\` runs ${bin ?? "nothing"}, which needs a real Node.` };
+      return {
+        ok: false,
+        reason: `\`npm run ${script}\` runs ${bin ?? "nothing"}, which needs a real Node.`,
+      };
     }
     if (framework !== null && framework !== "node") {
-      return { ok: false, reason: `\`npm run ${script}\` mixes ${framework} and ${bin}, which the browser runner does not support.` };
+      return {
+        ok: false,
+        reason: `\`npm run ${script}\` mixes ${framework} and ${bin}, which the browser runner does not support.`,
+      };
     }
     framework = "node";
     const flags = rest.filter((w) => w.startsWith("-"));
     const unknown = flags.find((f) => !HARMLESS_FLAGS.test(f));
     if (unknown) {
-      return { ok: false, reason: `\`npm run ${script}\` passes ${unknown} to Node, which the browser runner does not support.` };
+      return {
+        ok: false,
+        reason: `\`npm run ${script}\` passes ${unknown} to Node, which the browser runner does not support.`,
+      };
     }
     const args = rest.filter((w) => !w.startsWith("-"));
     const testMode = flags.includes("--test");
@@ -398,10 +460,14 @@ export function planBrowserRun(files: Record<string, string>, script = "test"): 
       } else if (testMode && all.some((p) => p.startsWith(`${path}/`))) {
         found.push(...all.filter((p) => p.startsWith(`${path}/`) && DEFAULT_TEST_FILES.test(p)));
       } else {
-        return { ok: false, reason: `\`npm run ${script}\` runs ${path}, which is not in the project.` };
+        return {
+          ok: false,
+          reason: `\`npm run ${script}\` runs ${path}, which is not in the project.`,
+        };
       }
     }
-    if (found.length === 0) return { ok: false, reason: `\`npm run ${script}\` matches no test files.` };
+    if (found.length === 0)
+      return { ok: false, reason: `\`npm run ${script}\` matches no test files.` };
     for (const path of found) if (!entries.includes(path)) entries.push(path);
   }
   return { ok: true, script, command, entries, framework: framework ?? "node", options };

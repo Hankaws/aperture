@@ -3,7 +3,15 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { lessonsContext, lessonsFrom, loadProjectLessons, MAX_LESSONS, projectLessonsContext, projectLessonsFrom, type ReviewNote } from "./lessons.ts";
+import {
+  lessonsContext,
+  lessonsFrom,
+  loadProjectLessons,
+  MAX_LESSONS,
+  projectLessonsContext,
+  projectLessonsFrom,
+  type ReviewNote,
+} from "./lessons.ts";
 import { LESSONS_PATH, upsertLesson } from "../../../src/lib/workspace/lessons.ts";
 
 const note = (body: string, over: Partial<ReviewNote> = {}): ReviewNote => ({
@@ -108,6 +116,9 @@ test("the bot reads .aperture/lessons.md from the checkout it was given, and a m
   mkdirSync(join(dir, ".aperture"));
   writeFileSync(join(dir, ".aperture", "bot.json"), "{}\n");
   assert.deepEqual(loadProjectLessons(dir), []);
-  writeFileSync(join(dir, LESSONS_PATH), upsertLesson("", "a", "down", "Keep money in integer cents."));
+  writeFileSync(
+    join(dir, LESSONS_PATH),
+    upsertLesson("", "a", "down", "Keep money in integer cents."),
+  );
   assert.deepEqual(loadProjectLessons(dir), ["Keep money in integer cents."]);
 });

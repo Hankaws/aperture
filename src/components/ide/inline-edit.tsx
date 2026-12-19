@@ -82,7 +82,8 @@ export function InlineEdit() {
             />
             {replay && (
               <p className="mt-1.5 px-1 text-xs text-subtle">
-                Recorded fixes only: select a line one of the demo&apos;s bugs is on, such as the return in listTasks, and ask to fix it.
+                Recorded fixes only: select a line one of the demo&apos;s bugs is on, such as the
+                return in listTasks, and ask to fix it.
               </p>
             )}
             <div className="mt-2 flex items-center justify-end gap-2">
@@ -90,7 +91,11 @@ export function InlineEdit() {
               <Button variant="ghost" size="sm" onClick={() => setInlineOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={!draft.trim() || agentRunning || !canSend || quote.blocked}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!draft.trim() || agentRunning || !canSend || quote.blocked}
+              >
                 Generate
               </Button>
             </div>

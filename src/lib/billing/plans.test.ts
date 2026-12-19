@@ -1,10 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLANS, foundingPriceNote, paidPlansForSale, planAvailable, planById, planChangeRefusal, planPriceUnit, PRICING_INTRO, pricingVisible, publicPlanCard, sandboxAllowance } from "./plans.ts";
+import {
+  PLANS,
+  foundingPriceNote,
+  paidPlansForSale,
+  planAvailable,
+  planById,
+  planChangeRefusal,
+  planPriceUnit,
+  PRICING_INTRO,
+  pricingVisible,
+  publicPlanCard,
+  sandboxAllowance,
+} from "./plans.ts";
 
 test("only the free plan can be had while checkout is closed; every plan once it opens", () => {
-  assert.deepEqual(PLANS.filter((p) => planAvailable(p)).map((p) => p.id), ["hobby"]);
-  assert.deepEqual(PLANS.filter((p) => planAvailable(p, true)).map((p) => p.id), ["hobby", "pro", "team"]);
+  assert.deepEqual(
+    PLANS.filter((p) => planAvailable(p)).map((p) => p.id),
+    ["hobby"],
+  );
+  assert.deepEqual(
+    PLANS.filter((p) => planAvailable(p, true)).map((p) => p.id),
+    ["hobby", "pro", "team"],
+  );
 });
 
 test("pricing is hidden when sign-in is off", () => {
@@ -29,7 +47,8 @@ test("the server never switches to a paid plan without a payment", () => {
 /** 6 minutes on 2 vCPUs and 4 GB at Vercel iad1 rates: about 3.4 cents. */
 const worstRunUsd = 2 * 0.1 * 0.128 + 4 * 0.1 * 0.0212;
 const polarStarterFee = (price: number) => price * 0.05 + 0.5;
-const worstCaseMargin = (price: number, runs: number) => (price - polarStarterFee(price) - runs * worstRunUsd) / price;
+const worstCaseMargin = (price: number, runs: number) =>
+  (price - polarStarterFee(price) - runs * worstRunUsd) / price;
 
 test("Team's sandbox cap is 200 per seat and pools across the org", () => {
   const team = planById("team");
@@ -46,13 +65,19 @@ test("worst-case sandbox cost at the published caps keeps about 70% of list pric
   const team = planById("team");
   assert.equal(pro.sandboxRuns, 70);
   assert.equal(team.sandboxRuns, 200);
-  assert.ok(worstCaseMargin(pro.monthly, 70) >= 0.69, `pro list ${worstCaseMargin(pro.monthly, 70)}`);
-  assert.ok(worstCaseMargin(team.monthly, 200) >= 0.69, `team list ${worstCaseMargin(team.monthly, 200)}`);
+  assert.ok(
+    worstCaseMargin(pro.monthly, 70) >= 0.69,
+    `pro list ${worstCaseMargin(pro.monthly, 70)}`,
+  );
+  assert.ok(
+    worstCaseMargin(team.monthly, 200) >= 0.69,
+    `team list ${worstCaseMargin(team.monthly, 200)}`,
+  );
   // Founding prices keep the same caps, so the worst-case margin is lower.
   assert.equal(pro.foundingMonthly, 9);
   assert.equal(team.foundingMonthly, 19);
-  assert.ok(worstCaseMargin(9, 70) < 0.70);
-  assert.ok(worstCaseMargin(19, 200) < 0.70);
+  assert.ok(worstCaseMargin(9, 70) < 0.7);
+  assert.ok(worstCaseMargin(19, 200) < 0.7);
 });
 
 test("the published list prices, founding offers and feature lists match the pricing copy", () => {
@@ -73,7 +98,10 @@ test("the published list prices, founding offers and feature lists match the pri
     "Download a zip of the project",
   ]);
   assert.equal(pro.monthly, 12);
-  assert.equal(foundingPriceNote(pro), "Founding price $9 / mo for the first 50 customers, locked for 12 months.");
+  assert.equal(
+    foundingPriceNote(pro),
+    "Founding price $9 / mo for the first 50 customers, locked for 12 months.",
+  );
   assert.deepEqual(pro.features, [
     "Hosted Agent Check / Aperture Bot on your pull requests",
     "A red check blocks the merge; a skipped check never shows as a pass",
@@ -81,7 +109,10 @@ test("the published list prices, founding offers and feature lists match the pri
   ]);
   assert.equal(team.monthly, 29);
   assert.equal(planPriceUnit(team), " / seat / mo");
-  assert.equal(foundingPriceNote(team), "Founding price $19 / seat / mo for the first 50 customers, locked for 12 months.");
+  assert.equal(
+    foundingPriceNote(team),
+    "Founding price $19 / seat / mo for the first 50 customers, locked for 12 months.",
+  );
   assert.deepEqual(team.features, [
     "Sandbox tests (200 per seat a month, shared across your team)",
     "Three concurrent background jobs",

@@ -12,8 +12,7 @@ const TEST_ROOTS = ["src", "packages", "scripts"];
 const SKIP = new Set(["node_modules", "dist", ".git", ".output", ".vercel"]);
 
 // Static `import … from "x"`, `export … from "x"` and `import "x"`.
-const STATIC_IMPORT =
-  /^[ \t]*(import|export)(\s+type\b)?(?:[^'";]*?\bfrom)?\s*["']([^"']+)["']/gm;
+const STATIC_IMPORT = /^[ \t]*(import|export)(\s+type\b)?(?:[^'";]*?\bfrom)?\s*["']([^"']+)["']/gm;
 
 export function staticImports(source) {
   const found = [];
@@ -35,8 +34,9 @@ function walk(dir, out = []) {
 
 /** Every `@/` runtime import in a module a test reaches, with the test that reaches it. */
 export function findAliasImports(root = ROOT) {
-  const tests = TEST_ROOTS.flatMap((d) => (existsSync(join(root, d)) ? walk(join(root, d)) : []))
-    .filter((f) => /\.test\.(ts|mjs)$/.test(f));
+  const tests = TEST_ROOTS.flatMap((d) =>
+    existsSync(join(root, d)) ? walk(join(root, d)) : [],
+  ).filter((f) => /\.test\.(ts|mjs)$/.test(f));
   const reachedBy = new Map();
   const queue = tests.map((t) => [t, t]);
   while (queue.length) {

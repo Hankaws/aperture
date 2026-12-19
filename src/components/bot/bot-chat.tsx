@@ -569,81 +569,79 @@ export function BotChat({
               </div>
             ) : (
               <div key={entry.id} className="min-w-0 space-y-3">
-                  {entry.error ? (
-                    <ChatError
-                      text={entry.text}
-                      busy={busy}
-                      onRetry={
-                        askedBefore(entries, at)
-                          ? () => {
-                              const again = askedBefore(entries, at);
-                              if (again) void send(again);
-                            }
-                          : undefined
-                      }
+                {entry.error ? (
+                  <ChatError
+                    text={entry.text}
+                    busy={busy}
+                    onRetry={
+                      askedBefore(entries, at)
+                        ? () => {
+                            const again = askedBefore(entries, at);
+                            if (again) void send(again);
+                          }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <Reply
+                    text={entry.text}
+                    open={setup.open}
+                    repo={repo}
+                    branch={setup.defaultBranch}
+                  />
+                )}
+                {offers[entry.id]?.map((offerId) => (
+                  <MemoryOffer key={offerId} id={offerId} store={memory} />
+                ))}
+                {entry.looked && entry.looked.length > 0 && (
+                  <p className="text-xs text-subtle">
+                    Looked at {[...new Set(entry.looked)].join(" · ")}
+                  </p>
+                )}
+                {entry.cards?.map((card, i) =>
+                  card.dismissed ? null : (
+                    <ProposalCard
+                      key={i}
+                      card={card}
+                      bot={bot.name}
+                      allow={bot.allow}
+                      asked={entry.report ? null : askedBefore(entries, at)}
+                      onEditRule={onEditRule}
+                      owner={owner}
+                      name={name}
+                      setup={setup}
+                      task={taskFor(card, tasks)}
+                      now={now}
+                      onSent={(sent) => {
+                        setCard(entry.id, i, { sent });
+                        onSent();
+                      }}
+                      onDismiss={() => setCard(entry.id, i, { dismissed: true })}
                     />
-                  ) : (
-                    <Reply
-                      text={entry.text}
-                      open={setup.open}
-                      repo={repo}
-                      branch={setup.defaultBranch}
-                    />
-                  )}
-                  {offers[entry.id]?.map((offerId) => (
-                    <MemoryOffer key={offerId} id={offerId} store={memory} />
-                  ))}
-                  {entry.looked && entry.looked.length > 0 && (
-                    <p className="text-xs text-subtle">
-                      Looked at {[...new Set(entry.looked)].join(" · ")}
-                    </p>
-                  )}
-                  {entry.cards?.map((card, i) =>
-                    card.dismissed ? null : (
-                      <ProposalCard
-                        key={i}
-                        card={card}
-                        bot={bot.name}
-                        allow={bot.allow}
-                        asked={entry.report ? null : askedBefore(entries, at)}
-                        onEditRule={onEditRule}
-                        owner={owner}
-                        name={name}
-                        setup={setup}
-                        task={taskFor(card, tasks)}
-                        now={now}
-                        onSent={(sent) => {
-                          setCard(entry.id, i, { sent });
-                          onSent();
-                        }}
-                        onDismiss={() => setCard(entry.id, i, { dismissed: true })}
-                      />
-                    ),
-                  )}
-                  {at === entries.length - 1 && !busy && !entry.error && (
-                    <FollowUps
-                      asks={replyFollowUps(entry.text).asks}
-                      onAsk={(ask) => void send(ask)}
-                    />
-                  )}
-                </div>
+                  ),
+                )}
+                {at === entries.length - 1 && !busy && !entry.error && (
+                  <FollowUps
+                    asks={replyFollowUps(entry.text).asks}
+                    onAsk={(ask) => void send(ask)}
+                  />
+                )}
+              </div>
             ),
           )}
 
           {busy &&
             (live ? (
               <div className="min-w-0 space-y-2">
-                  {looking.length > 0 && (
-                    <p className="text-xs text-subtle">{looking.join(" · ")}</p>
-                  )}
-                  <Reply
-                    text={live}
-                    open={setup.open}
-                    repo={repo}
-                    branch={setup.defaultBranch}
-                    writing
-                  />
-                </div>
+                {looking.length > 0 && <p className="text-xs text-subtle">{looking.join(" · ")}</p>}
+                <Reply
+                  text={live}
+                  open={setup.open}
+                  repo={repo}
+                  branch={setup.defaultBranch}
+                  writing
+                />
+              </div>
             ) : (
               <Thinking bot={bot} looking={looking.at(-1)} />
             ))}

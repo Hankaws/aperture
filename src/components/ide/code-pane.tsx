@@ -1,11 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
+import {
+  EditorView,
+  keymap,
+  lineNumbers,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  drawSelection,
+} from "@codemirror/view";
 import { EditorState, Compartment, Annotation, type Extension } from "@codemirror/state";
-import { defaultKeymap, history, historyKeymap, indentWithTab, temporarilySetTabFocusMode } from "@codemirror/commands";
-import { HighlightStyle, syntaxHighlighting, bracketMatching, foldGutter, indentOnInput, defaultHighlightStyle } from "@codemirror/language";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  temporarilySetTabFocusMode,
+} from "@codemirror/commands";
+import {
+  HighlightStyle,
+  syntaxHighlighting,
+  bracketMatching,
+  foldGutter,
+  indentOnInput,
+  defaultHighlightStyle,
+} from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { searchKeymap, highlightSelectionMatches, openSearchPanel } from "@codemirror/search";
-import { closeBrackets, autocompletion, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import {
+  closeBrackets,
+  autocompletion,
+  closeBracketsKeymap,
+  completionKeymap,
+} from "@codemirror/autocomplete";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { languageFromPath } from "@/lib/parser/language";
@@ -19,7 +44,13 @@ import { toast } from "sonner";
 import { applyHeldBecause } from "@/lib/workspace/checks";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { collectMarks, lineMarkEffect, lineMarkExtension, placeMark, shownMarks } from "@/lib/editor/marks";
+import {
+  collectMarks,
+  lineMarkEffect,
+  lineMarkExtension,
+  placeMark,
+  shownMarks,
+} from "@/lib/editor/marks";
 import { firstHunkPos, pendingDiff } from "@/lib/editor/pending-diff";
 import { gotoImport } from "@/lib/editor/goto-import";
 import { tsCompletesHere, tsIntel, type RefactorAsk, type RenameAsk } from "@/lib/editor/ts-intel";
@@ -110,12 +141,28 @@ const theme = EditorView.theme(
     },
     ".cm-lintRange-error": { textDecoration: `underline wavy ${ED.squiggleError}` },
     ".cm-lintRange-warning": { textDecoration: `underline wavy ${ED.squiggleWarn}` },
-    ".cm-aperture-checkGutter .cm-gutterElement": { width: "10px", display: "flex", alignItems: "center", justifyContent: "center" },
-    ".cm-aperture-check-dot": { display: "block", width: "7px", height: "7px", borderRadius: "50%", cursor: "pointer" },
+    ".cm-aperture-checkGutter .cm-gutterElement": {
+      width: "10px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    ".cm-aperture-check-dot": {
+      display: "block",
+      width: "7px",
+      height: "7px",
+      borderRadius: "50%",
+      cursor: "pointer",
+    },
     ".cm-aperture-check-error": { background: ED.squiggleError },
     ".cm-aperture-check-warning": { background: ED.squiggleWarn },
     ".cm-tooltip.cm-tooltip-hover": { maxWidth: "min(480px, 90vw)" },
-    ".cm-aperture-check-tip": { padding: "4px 8px", fontSize: "12px", lineHeight: 1.5, whiteSpace: "pre-wrap" },
+    ".cm-aperture-check-tip": {
+      padding: "4px 8px",
+      fontSize: "12px",
+      lineHeight: 1.5,
+      whiteSpace: "pre-wrap",
+    },
     ".cm-textfield": {
       background: ED.bg,
       border: `1px solid ${ED.border}`,
@@ -192,7 +239,12 @@ function languageExtension(path: string): Extension {
  * Loads the path's language if it is a lazy one not loaded yet, and applies it
  * to `view` if `stillShown()` says the editor still shows a file of that language.
  */
-function applyLanguageWhenLoaded(view: EditorView, conf: Compartment, path: string, stillShown: () => boolean) {
+function applyLanguageWhenLoaded(
+  view: EditorView,
+  conf: Compartment,
+  path: string,
+  stillShown: () => boolean,
+) {
   const lang = languageFromPath(path);
   const load = lazyLanguages[lang];
   if (!load || loadedLanguages.has(lang)) return;
@@ -211,7 +263,9 @@ function languageKey(path: string) {
   return `${lang}:${path.endsWith("x") ? "x" : ""}`;
 }
 
-function pendingKeyOf(edit: { id: string; newText: string; oldText: string; notes?: unknown[] } | null) {
+function pendingKeyOf(
+  edit: { id: string; newText: string; oldText: string; notes?: unknown[] } | null,
+) {
   if (!edit) return "";
   return `${edit.id}:${edit.oldText.length}:${edit.newText.length}:${edit.notes?.length ?? 0}`;
 }
@@ -296,7 +350,13 @@ export function CodePane() {
             parse: tscFindings.parse?.[activePath],
           }
         : undefined;
-    return collectMarks(activePath, staged, { ...files, [activePath]: staged }, staging ? files : undefined, types);
+    return collectMarks(
+      activePath,
+      staged,
+      { ...files, [activePath]: staged },
+      staging ? files : undefined,
+      types,
+    );
   }, [activePath, pendingEdit, value, files, tscFindings, tsLive]);
 
   useEffect(() => {
@@ -402,7 +462,8 @@ export function CodePane() {
           ghostConf.of([]),
           diffConf.of([]),
           wrapConf.of(
-            (parentRef.current?.clientWidth ?? 9999) < 480 || languageFromPath(activePath ?? "") === "markdown"
+            (parentRef.current?.clientWidth ?? 9999) < 480 ||
+              languageFromPath(activePath ?? "") === "markdown"
               ? EditorView.lineWrapping
               : [],
           ),
@@ -415,7 +476,12 @@ export function CodePane() {
     langKeyRef.current = languageKey(activePath ?? "");
     narrowRef.current = (parentRef.current?.clientWidth ?? 9999) < 480;
     const mountedKey = langKeyRef.current;
-    applyLanguageWhenLoaded(view, langConf, activePath ?? "", () => viewRef.current === view && langKeyRef.current === mountedKey);
+    applyLanguageWhenLoaded(
+      view,
+      langConf,
+      activePath ?? "",
+      () => viewRef.current === view && langKeyRef.current === mountedKey,
+    );
     return () => {
       view.destroy();
       viewRef.current = null;
@@ -464,17 +530,28 @@ export function CodePane() {
     const pathChanged = Boolean(prev && prev !== activePath);
     if (pathChanged && prev) {
       const sel = view.state.selection.main;
-      saveSession(prev, { anchor: sel.anchor, head: sel.head, scrollTop: view.scrollDOM.scrollTop });
+      saveSession(prev, {
+        anchor: sel.anchor,
+        head: sel.head,
+        scrollTop: view.scrollDOM.scrollTop,
+      });
     }
     pathRef.current = activePath;
     const nextLang = languageKey(activePath);
     const langChanged = langKeyRef.current !== nextLang;
     if (langChanged) {
       langKeyRef.current = nextLang;
-      applyLanguageWhenLoaded(view, langConf, activePath, () => viewRef.current === view && langKeyRef.current === nextLang);
+      applyLanguageWhenLoaded(
+        view,
+        langConf,
+        activePath,
+        () => viewRef.current === view && langKeyRef.current === nextLang,
+      );
     }
     const wrap =
-      narrowRef.current || languageFromPath(activePath) === "markdown" ? EditorView.lineWrapping : [];
+      narrowRef.current || languageFromPath(activePath) === "markdown"
+        ? EditorView.lineWrapping
+        : [];
     const effects = langChanged
       ? [langConf.reconfigure(languageExtension(activePath)), wrapConf.reconfigure(wrap)]
       : [];
@@ -536,28 +613,32 @@ export function CodePane() {
     diffKeyRef.current = key;
     view.dispatch({
       effects: diffConf.reconfigure(
-        pendingDiff(pendingEdit, {
-          apply: (edit) => {
-            const held = applyHeldBecause(
-              useIdeUi.getState().checkHint?.state,
-              useWorkspace.getState().agentRunning,
-              overrideRef.current,
-            );
-            if (held) {
-              toast(held);
-              return;
-            }
-            applyRef.current(edit);
+        pendingDiff(
+          pendingEdit,
+          {
+            apply: (edit) => {
+              const held = applyHeldBecause(
+                useIdeUi.getState().checkHint?.state,
+                useWorkspace.getState().agentRunning,
+                overrideRef.current,
+              );
+              if (held) {
+                toast(held);
+                return;
+              }
+              applyRef.current(edit);
+            },
+            reject: (id) => rejectRef.current(id),
+            keep: () => jumpReview(1),
+            drop: (line) => {
+              const edit = pendingRef.current;
+              if (!edit) return;
+              useWorkspace.getState().dropHunkAt(edit.id, line);
+              jumpReview(1);
+            },
           },
-          reject: (id) => rejectRef.current(id),
-          keep: () => jumpReview(1),
-          drop: (line) => {
-            const edit = pendingRef.current;
-            if (!edit) return;
-            useWorkspace.getState().dropHunkAt(edit.id, line);
-            jumpReview(1);
-          },
-        }, lintMarks),
+          lintMarks,
+        ),
       ),
       annotations: syncAnn.of(true),
     });
@@ -639,7 +720,8 @@ export function CodePane() {
     // A search hit selects its match; a line alone puts the cursor at its start.
     const from = Math.min(line.from + (reveal.col ?? 0), line.to);
     const to = reveal.endLine
-      ? view.state.doc.line(Math.min(Math.max(reveal.line, reveal.endLine), view.state.doc.lines)).to
+      ? view.state.doc.line(Math.min(Math.max(reveal.line, reveal.endLine), view.state.doc.lines))
+          .to
       : Math.min(from + (reveal.length ?? 0), line.to);
     view.dispatch({
       selection: { anchor: from, head: to },
@@ -706,7 +788,11 @@ export function CodePane() {
             const view = viewRef.current;
             const host = miniRef.current;
             if (!view || !host) return;
-            view.scrollDOM.scrollTop = minimapScrollTo(host, e.clientY, view.scrollDOM.scrollHeight);
+            view.scrollDOM.scrollTop = minimapScrollTo(
+              host,
+              e.clientY,
+              view.scrollDOM.scrollHeight,
+            );
           }}
         />
       ) : null}

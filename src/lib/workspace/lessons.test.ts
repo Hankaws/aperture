@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatObservations, formatSpot, formatUserMove, lessonAfterKeep, lessonEditForFailure, lessonsForPrompt, rememberRefusal, refusalLine, removeLesson, ruleFromFailure, standingForPrompt, upsertLesson, upsertStanding } from "./lessons.ts";
+import {
+  formatObservations,
+  formatSpot,
+  formatUserMove,
+  lessonAfterKeep,
+  lessonEditForFailure,
+  lessonsForPrompt,
+  rememberRefusal,
+  refusalLine,
+  removeLesson,
+  ruleFromFailure,
+  standingForPrompt,
+  upsertLesson,
+  upsertStanding,
+} from "./lessons.ts";
 
 test("formatUserMove names the cursor, a hand edit, and a dismissed note", () => {
   const text = formatUserMove({
@@ -45,8 +59,20 @@ test("keeping an edit while a check is red stages one lesson, and not a second",
     }),
     null,
   );
-  assert.equal(lessonAfterKeep("", "src/a.ts: cannot find name missing", "lesson_keep_m", { keepingLessons: true, alreadyPending: false }), null);
-  assert.equal(lessonAfterKeep("", "src/a.ts: cannot find name missing", "lesson_keep_m", { keepingLessons: false, alreadyPending: true }), null);
+  assert.equal(
+    lessonAfterKeep("", "src/a.ts: cannot find name missing", "lesson_keep_m", {
+      keepingLessons: true,
+      alreadyPending: false,
+    }),
+    null,
+  );
+  assert.equal(
+    lessonAfterKeep("", "src/a.ts: cannot find name missing", "lesson_keep_m", {
+      keepingLessons: false,
+      alreadyPending: true,
+    }),
+    null,
+  );
 });
 
 test("a failed check becomes one staged lesson, and the same failure is not added twice", () => {
@@ -54,7 +80,10 @@ test("a failed check becomes one staged lesson, and the same failure is not adde
   assert.ok(edit);
   assert.equal(edit?.path, ".aperture/lessons.md");
   assert.match(edit?.newText ?? "", /Match the declared type before you stage/);
-  assert.equal(lessonEditForFailure(edit?.newText ?? "", "Types failed in src/a.ts", "lesson_2"), null);
+  assert.equal(
+    lessonEditForFailure(edit?.newText ?? "", "Types failed in src/a.ts", "lesson_2"),
+    null,
+  );
   assert.equal(lessonEditForFailure("", "   ", "lesson_3"), null);
 });
 
@@ -63,7 +92,12 @@ test("a miss and a failed check are observations, a worked lesson is not", () =>
   const text = formatObservations(
     [
       { id: "m1", role: "assistant", lesson: "down" },
-      { id: "m2", role: "assistant", lesson: "up", verify: { status: "failed", detail: "Types failed in src/a.ts" } },
+      {
+        id: "m2",
+        role: "assistant",
+        lesson: "up",
+        verify: { status: "failed", detail: "Types failed in src/a.ts" },
+      },
       { id: "m3", role: "user", lesson: "down" },
     ],
     lessons,
@@ -77,13 +111,25 @@ test("a miss and a failed check are observations, a worked lesson is not", () =>
 test("a failure already staged as a lesson is not sent again", () => {
   const staged = lessonEditForFailure("", "Types failed in src/a.ts", "lesson_1");
   const text = formatObservations(
-    [{ id: "m2", role: "assistant", verify: { status: "failed", detail: "Types failed in src/a.ts" } }],
+    [
+      {
+        id: "m2",
+        role: "assistant",
+        verify: { status: "failed", detail: "Types failed in src/a.ts" },
+      },
+    ],
     "",
     [staged?.newText ?? ""],
   );
   assert.equal(text, "");
   const fresh = formatObservations(
-    [{ id: "m2", role: "assistant", verify: { status: "failed", detail: "Imports failed in src/b.ts" } }],
+    [
+      {
+        id: "m2",
+        role: "assistant",
+        verify: { status: "failed", detail: "Imports failed in src/b.ts" },
+      },
+    ],
     "",
     [staged?.newText ?? ""],
   );
@@ -91,8 +137,14 @@ test("a failure already staged as a lesson is not sent again", () => {
 });
 
 test("a failure becomes a rule, and a rule for every project stays out of the repo file", () => {
-  assert.equal(ruleFromFailure("npm run test fails in the browser: expected 1"), "Run the tests and fix a new failure before you call it done.");
-  assert.equal(ruleFromFailure("The staged page renders blank."), "Do not stage a page that renders blank or fails to load.");
+  assert.equal(
+    ruleFromFailure("npm run test fails in the browser: expected 1"),
+    "Run the tests and fix a new failure before you call it done.",
+  );
+  assert.equal(
+    ruleFromFailure("The staged page renders blank."),
+    "Do not stage a page that renders blank or fails to load.",
+  );
   const rules = upsertStanding([], "m1", "Do not invent a palette.");
   assert.equal(standingForPrompt(rules), "- Do not invent a palette.");
   assert.equal(upsertStanding(rules, "m2", "Do not invent a palette.").length, 1);
@@ -105,7 +157,12 @@ test("a skipped diff is remembered once, and the next run is told where the user
   const once = rememberRefusal([], line);
   assert.equal(rememberRefusal(once, line).length, 1);
   assert.equal(refusalLine("src/list.ts", "no"), "");
-  const spot = formatSpot({ file: "src/list.ts", line: 12, check: "Tests: expected 2", element: "button.primary" });
+  const spot = formatSpot({
+    file: "src/list.ts",
+    line: 12,
+    check: "Tests: expected 2",
+    element: "button.primary",
+  });
   assert.match(spot, /file: src\/list.ts/);
   assert.match(spot, /line: 12/);
   assert.match(spot, /last check: Tests: expected 2/);

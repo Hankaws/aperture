@@ -1,0 +1,12 @@
+# Platform files: kept exactly as the platform ships them (AGENTS.md, "What is already here").
+.grok/
+AGENTS.md
+public/__grok/
+server/
+scripts/grok-pwa-*
+scripts/install-page.html
+
+# Generated.
+src/routeTree.gen.ts
+packages/*/dist/
+packages/*/action/dist/

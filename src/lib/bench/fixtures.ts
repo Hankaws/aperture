@@ -6,7 +6,16 @@
  */
 
 const TSCONFIG = JSON.stringify(
-  { compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", jsx: "react-jsx", strict: true, noEmit: true } },
+  {
+    compilerOptions: {
+      target: "ES2022",
+      module: "ESNext",
+      moduleResolution: "bundler",
+      jsx: "react-jsx",
+      strict: true,
+      noEmit: true,
+    },
+  },
   null,
   2,
 );
@@ -137,7 +146,13 @@ it("formats cents as dollars", () => {
 
 export const NOTES_CLI: Record<string, string> = {
   "package.json": JSON.stringify(
-    { name: "notes-cli", private: true, bin: { notes: "bin/notes.js" }, scripts: { test: "jest" }, devDependencies: { jest: "^29.7.0" } },
+    {
+      name: "notes-cli",
+      private: true,
+      bin: { notes: "bin/notes.js" },
+      scripts: { test: "jest" },
+      devDependencies: { jest: "^29.7.0" },
+    },
     null,
     2,
   ),

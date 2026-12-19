@@ -33,7 +33,13 @@ export function HistoryDialog() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={() => setOpen(false)}
+      />
       <div
         ref={modal.ref}
         {...modal.dialogProps}
@@ -43,15 +49,19 @@ export function HistoryDialog() {
         <div className="flex items-start gap-3">
           <History className="mt-0.5 size-4 text-subtle" />
           <div>
-            <h2 id={title} className="text-base font-medium">File history</h2>
+            <h2 id={title} className="text-base font-medium">
+              File history
+            </h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Apply snapshots the files first. Restore any of the last 8 runs, or download an HTML diff.
+              Apply snapshots the files first. Restore any of the last 8 runs, or download an HTML
+              diff.
             </p>
           </div>
         </div>
         {rows.length === 0 ? (
           <p className="mt-6 rounded-xl border border-border bg-bg px-3 py-4 text-sm text-muted">
-            No snapshots yet. Stage a diff and Apply — the previous text is kept here, not overwritten in place.
+            No snapshots yet. Stage a diff and Apply — the previous text is kept here, not
+            overwritten in place.
           </p>
         ) : (
           <ul className="aperture-scroll mt-5 min-h-0 space-y-2 overflow-y-auto">

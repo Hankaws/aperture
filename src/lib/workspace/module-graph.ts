@@ -43,7 +43,19 @@ const exportsMemo = new Map<string, { text: string; value: ExportSet }>();
 const MAX_ISSUES = 4;
 
 /** Tried in order against a relative specifier, longest-lived conventions first. */
-const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".json", ".d.ts"];
+const EXTENSIONS = [
+  "",
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".mts",
+  ".cts",
+  ".json",
+  ".d.ts",
+];
 
 /**
  * TypeScript written as ES modules imports `./x.js` for the source file
@@ -70,12 +82,47 @@ const OPAQUE = new Set([
 ]);
 
 const NODE_BUILTINS = new Set([
-  "assert", "async_hooks", "buffer", "child_process", "cluster", "console",
-  "constants", "crypto", "dgram", "diagnostics_channel", "dns", "domain",
-  "events", "fs", "http", "http2", "https", "inspector", "module", "net",
-  "os", "path", "perf_hooks", "process", "punycode", "querystring",
-  "readline", "repl", "stream", "string_decoder", "sys", "timers", "tls",
-  "trace_events", "tty", "url", "util", "v8", "vm", "wasi", "worker_threads",
+  "assert",
+  "async_hooks",
+  "buffer",
+  "child_process",
+  "cluster",
+  "console",
+  "constants",
+  "crypto",
+  "dgram",
+  "diagnostics_channel",
+  "dns",
+  "domain",
+  "events",
+  "fs",
+  "http",
+  "http2",
+  "https",
+  "inspector",
+  "module",
+  "net",
+  "os",
+  "path",
+  "perf_hooks",
+  "process",
+  "punycode",
+  "querystring",
+  "readline",
+  "repl",
+  "stream",
+  "string_decoder",
+  "sys",
+  "timers",
+  "tls",
+  "trace_events",
+  "tty",
+  "url",
+  "util",
+  "v8",
+  "vm",
+  "wasi",
+  "worker_threads",
   "zlib",
 ]);
 
@@ -151,12 +198,20 @@ function readImports(path: string, text: string): ImportRef[] {
         return;
       }
       // `export … from "./x"` reads ./x as surely as an import does.
-      if (node.name !== "ImportDeclaration" && node.name !== "DynamicImport" && node.name !== "ExportDeclaration") return;
+      if (
+        node.name !== "ImportDeclaration" &&
+        node.name !== "DynamicImport" &&
+        node.name !== "ExportDeclaration"
+      )
+        return;
       const decl = text.slice(node.from, node.to);
       if (node.name === "ExportDeclaration") {
         // Only a re-export reads another module. `export function f() { … from "x" … }`
         // spans the whole function, and its body can say `from "…"` in a string.
-        const reexport = /^export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"]+)\1/.exec(decl);
+        const reexport =
+          /^export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"]+)\1/.exec(
+            decl,
+          );
         if (!reexport?.[2]) return;
         const group = /^export\s+(?:type\s+)?(\{[^}]*\})/.exec(decl);
         refs.push({
@@ -202,8 +257,7 @@ function readExports(path: string, text: string): ExportSet {
   if (text.length > MAX_PARSE_CHARS) return { names, unknown: true };
   // `export * from …` forwards names this file never spells, and an object
   // destructuring export binds names the grammar does not surface here.
-  const unknownShape =
-    /export\s+\*/.test(text) || /export\s+(?:const|let|var)\s*\{/.test(text);
+  const unknownShape = /export\s+\*/.test(text) || /export\s+(?:const|let|var)\s*\{/.test(text);
   let tree;
   try {
     tree = jsParserFor(path).parse(text);
@@ -305,7 +359,10 @@ function parseTsconfig(raw: string): TsconfigJson | null {
  * `tsconfig.json` extends `../../tsconfig.base.json`, where its `paths` are. A shared config
  * from a package (`@tsconfig/node20`) is not in the project and is skipped.
  */
-function tsconfigChain(files: Record<string, string>, path: string): Array<{ path: string; json: TsconfigJson }> {
+function tsconfigChain(
+  files: Record<string, string>,
+  path: string,
+): Array<{ path: string; json: TsconfigJson }> {
   const chain: Array<{ path: string; json: TsconfigJson }> = [];
   const visit = (at: string, depth: number) => {
     if (depth > 5 || chain.some((entry) => entry.path === at)) return;
@@ -313,7 +370,12 @@ function tsconfigChain(files: Record<string, string>, path: string): Array<{ pat
     const json = raw === undefined ? null : parseTsconfig(raw);
     if (!json) return;
     chain.push({ path: at, json });
-    const parents = typeof json.extends === "string" ? [json.extends] : Array.isArray(json.extends) ? json.extends : [];
+    const parents =
+      typeof json.extends === "string"
+        ? [json.extends]
+        : Array.isArray(json.extends)
+          ? json.extends
+          : [];
     // Later entries of an `extends` list win over earlier ones, so they are nearer.
     for (const parent of [...parents].reverse()) {
       if (typeof parent !== "string" || !parent.startsWith(".")) continue;
@@ -331,7 +393,9 @@ function readTsconfig(files: Record<string, string>, path: string): TsResolve {
   // As TypeScript reads them: `paths` from the nearest config that sets them, `baseUrl` likewise.
   const withPaths = chain.find((entry) => entry.json.compilerOptions?.paths !== undefined);
   const withBase = chain.find((entry) => typeof entry.json.compilerOptions?.baseUrl === "string");
-  const baseDir = withBase ? joinPath(dirname(withBase.path), withBase.json.compilerOptions!.baseUrl!) : null;
+  const baseDir = withBase
+    ? joinPath(dirname(withBase.path), withBase.json.compilerOptions!.baseUrl!)
+    : null;
   // `paths` are relative to `baseUrl` when it is set, else to the tsconfig that sets them.
   const base = baseDir ?? (withPaths ? dirname(withPaths.path) : "");
   const aliases: Array<[string, string]> = [];
@@ -372,7 +436,11 @@ export function readAliases(files: Record<string, string>, fromPath = ""): Array
 }
 
 /** Where a bare specifier would be under the tsconfig's `baseUrl`, which TypeScript looks in before packages. */
-function underBaseUrl(fromPath: string, spec: string, files: Record<string, string>): string | null {
+function underBaseUrl(
+  fromPath: string,
+  spec: string,
+  files: Record<string, string>,
+): string | null {
   const { baseDir } = tsResolveFor(files, fromPath);
   return baseDir === null ? null : joinPath(baseDir, spec);
 }
@@ -452,18 +520,30 @@ export function resolveSpecifier(
     if (escapesRoot(dirname(fromPath), spec)) return { kind: "unknown" };
     const target = joinPath(dirname(fromPath), spec);
     const hit = resolveInWorkspace(target, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(target) ? { kind: "unknown" } : { kind: "missing", path: target };
+    return hit
+      ? { kind: "file", path: hit }
+      : builtOutput(target)
+        ? { kind: "unknown" }
+        : { kind: "missing", path: target };
   }
   const exact = tsResolveFor(files, fromPath).exact.find(([pattern]) => pattern === spec);
   if (exact) {
     const hit = resolveInWorkspace(exact[1], files);
-    return hit ? { kind: "file", path: hit } : builtOutput(exact[1]) ? { kind: "unknown" } : { kind: "missing", path: exact[1] };
+    return hit
+      ? { kind: "file", path: hit }
+      : builtOutput(exact[1])
+        ? { kind: "unknown" }
+        : { kind: "missing", path: exact[1] };
   }
   for (const [prefix, target] of readAliases(files, fromPath)) {
     if (!spec.startsWith(prefix)) continue;
     const where = `${target}${spec.slice(prefix.length)}`;
     const hit = resolveInWorkspace(where, files);
-    return hit ? { kind: "file", path: hit } : builtOutput(where) ? { kind: "unknown" } : { kind: "missing", path: where };
+    return hit
+      ? { kind: "file", path: hit }
+      : builtOutput(where)
+        ? { kind: "unknown" }
+        : { kind: "missing", path: where };
   }
   // `baseUrl`: `lib/x` or `const/abis/A.json` is a project file before it is a package.
   const based = isBare(spec) ? underBaseUrl(fromPath, spec, files) : null;
@@ -472,7 +552,8 @@ export function resolveSpecifier(
     if (hit) return { kind: "file", path: hit };
   }
   // `fs/promises`, `stream/web`: a built-in's own entry points.
-  if (spec.startsWith("node:") || NODE_BUILTINS.has(spec.split("/")[0]!)) return { kind: "unknown" };
+  if (spec.startsWith("node:") || NODE_BUILTINS.has(spec.split("/")[0]!))
+    return { kind: "unknown" };
   // `#utils`: the package's own `imports` map, not a package.
   if (spec.startsWith("#")) return { kind: "unknown" };
   if (spec.startsWith("/") || /^[a-z]+:/i.test(spec)) return { kind: "unknown" };
@@ -490,16 +571,27 @@ export function resolveSpecifier(
  * `package.json` files above a package checked on its own). Null when the
  * project has no `package.json`: then nothing is known, and nothing is judged.
  */
-const declaredMemo = new WeakMap<Record<string, string>, { texts: string[]; names: Set<string> | null }>();
-function declaredPackages(files: Record<string, string>, outside: readonly string[] = []): Set<string> | null {
+const declaredMemo = new WeakMap<
+  Record<string, string>,
+  { texts: string[]; names: Set<string> | null }
+>();
+function declaredPackages(
+  files: Record<string, string>,
+  outside: readonly string[] = [],
+): Set<string> | null {
   const texts: string[] = [];
   for (const [path, raw] of Object.entries(files)) {
-    if ((path === "package.json" || path.endsWith("/package.json")) && !path.includes("node_modules/")) texts.push(raw);
+    if (
+      (path === "package.json" || path.endsWith("/package.json")) &&
+      !path.includes("node_modules/")
+    )
+      texts.push(raw);
   }
   // Read again only when a package.json changed: the editor asks on every keystroke.
   const hit = declaredMemo.get(files);
   let names: Set<string> | null;
-  if (hit && hit.texts.length === texts.length && hit.texts.every((t, i) => t === texts[i])) names = hit.names;
+  if (hit && hit.texts.length === texts.length && hit.texts.every((t, i) => t === texts[i]))
+    names = hit.names;
   else {
     names = null;
     for (const raw of texts) {
@@ -507,9 +599,15 @@ function declaredPackages(files: Record<string, string>, outside: readonly strin
         const pkg = JSON.parse(raw) as Record<string, unknown>;
         names ??= new Set<string>();
         if (typeof pkg.name === "string") names.add(pkg.name);
-        for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+        for (const field of [
+          "dependencies",
+          "devDependencies",
+          "peerDependencies",
+          "optionalDependencies",
+        ]) {
           const deps = pkg[field];
-          if (deps && typeof deps === "object") for (const name of Object.keys(deps)) names.add(name);
+          if (deps && typeof deps === "object")
+            for (const name of Object.keys(deps)) names.add(name);
         }
       } catch {
         // An unreadable package.json lists nothing.
@@ -578,16 +676,26 @@ function installedThrough(
       return through ? { kind: "runs", through, manager: "npm" } : null;
     }
     const pnpm = at("pnpm-lock.yaml");
-    if (pnpm !== undefined) return pnpm ? pnpmReach(pnpm, pkg, declared, at(".npmrc") ?? "", at("pnpm-workspace.yaml") ?? "") : null;
+    if (pnpm !== undefined)
+      return pnpm
+        ? pnpmReach(pnpm, pkg, declared, at(".npmrc") ?? "", at("pnpm-workspace.yaml") ?? "")
+        : null;
     const yarn = at("yarn.lock");
-    if (yarn !== undefined) return yarn ? yarnReach(yarn, pkg, declared, at(".yarnrc.yml") ?? "") : null;
+    if (yarn !== undefined)
+      return yarn ? yarnReach(yarn, pkg, declared, at(".yarnrc.yml") ?? "") : null;
     if (!dir) return null;
     dir = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
   }
 }
 
 /** The declared package that installs `pkg` where `fromPath` imports it from, by an npm lockfile in `dir`. */
-function npmThrough(text: string, pkg: string, fromPath: string, dir: string, declared: Set<string>): string | null {
+function npmThrough(
+  text: string,
+  pkg: string,
+  fromPath: string,
+  dir: string,
+  declared: Set<string>,
+): string | null {
   const entries = readLock(text)?.packages;
   if (!entries) return null;
   // Where the import looks: node_modules in the file's folder and each one above, up to the lockfile's.
@@ -597,12 +705,18 @@ function npmThrough(text: string, pkg: string, fromPath: string, dir: string, de
     const last = folders.at(-1)!;
     folders.push(last ? `${last}/${part}` : part);
   }
-  const where = (name: string) => folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
+  const where = (name: string) =>
+    folders.map((f) => (f ? `${f}/node_modules/${name}` : `node_modules/${name}`));
   if (!where(pkg).some((key) => entries[key] !== undefined)) return null;
   for (const name of declared) {
     for (const key of where(name)) {
       const entry = entries[key];
-      if (entry?.dependencies?.[pkg] ?? entry?.optionalDependencies?.[pkg] ?? entry?.peerDependencies?.[pkg]) return name;
+      if (
+        entry?.dependencies?.[pkg] ??
+        entry?.optionalDependencies?.[pkg] ??
+        entry?.peerDependencies?.[pkg]
+      )
+        return name;
     }
   }
   return null;
@@ -611,7 +725,8 @@ function npmThrough(text: string, pkg: string, fromPath: string, dir: string, de
 /** What an undeclared import's finding adds about why it runs, or why it does not. */
 function reachNote(reach: Reach | null): string {
   if (!reach) return "";
-  if (reach.kind === "runs") return `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
+  if (reach.kind === "runs")
+    return `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
   return reach.manager === "pnpm"
     ? `. "${reach.through}" depends on it, but pnpm installs it only for "${reach.through}", so this import cannot find it: add it to package.json`
     : `. "${reach.through}" depends on it, but Yarn lets only "${reach.through}" reach it, so this import cannot find it: add it to package.json`;
@@ -675,7 +790,9 @@ export function importIssues(
     if (declared?.unknown) continue;
     for (const name of ref.names) {
       if (!exported.names.has(name) && !declared?.names.has(name)) {
-        issues.push(`imports { ${name} } from "${ref.spec}" at line ${ref.line}, which does not export it`);
+        issues.push(
+          `imports { ${name} } from "${ref.spec}" at line ${ref.line}, which does not export it`,
+        );
       }
     }
   }
@@ -687,7 +804,8 @@ export function declarationFor(path: string, files: Record<string, string>): str
   const ext = /\.(?:m|c)?jsx?$/.exec(path)?.[0];
   if (!ext) return null;
   const stem = path.slice(0, -ext.length);
-  const typings = ext === ".mjs" ? `${stem}.d.mts` : ext === ".cjs" ? `${stem}.d.cts` : `${stem}.d.ts`;
+  const typings =
+    ext === ".mjs" ? `${stem}.d.mts` : ext === ".cjs" ? `${stem}.d.cts` : `${stem}.d.ts`;
   return files[typings] !== undefined ? typings : null;
 }
 

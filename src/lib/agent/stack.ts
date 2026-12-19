@@ -102,7 +102,10 @@ function escapeRe(value: string): string {
 export function mergeStackSection(text: string, body: string): string {
   const block = `${STACK_START}\n${body.trim()}\n${STACK_END}`;
   if (text.includes(STACK_START) && text.includes(STACK_END)) {
-    return text.replace(new RegExp(`${escapeRe(STACK_START)}[\\s\\S]*?${escapeRe(STACK_END)}`), block);
+    return text.replace(
+      new RegExp(`${escapeRe(STACK_START)}[\\s\\S]*?${escapeRe(STACK_END)}`),
+      block,
+    );
   }
   if (/^##\s+Stack\s*$/m.test(text)) {
     return text.replace(/^##\s+Stack\s*\n[\s\S]*?(?=\n##\s|\s*$)/m, `## Stack\n${block}\n`);

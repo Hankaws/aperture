@@ -5,7 +5,8 @@ import { refLabel, splitRefs, type CodeRef } from "@/lib/bot/code-refs";
 /** Opens a place in the code an answer names; null when the project has no such file. */
 export type OpenRef = (ref: CodeRef) => (() => void) | null;
 
-const REF_LINK = "rounded-sm text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent";
+const REF_LINK =
+  "rounded-sm text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent";
 
 /** Plain text, with the places in the code it names as links, where `openRef` can open them. */
 function withRefs(text: string, key: number, openRef?: OpenRef): ReactNode {
@@ -16,7 +17,14 @@ function withRefs(text: string, key: number, openRef?: OpenRef): ReactNode {
         if (typeof part === "string") return part;
         const open = openRef(part);
         return open ? (
-          <button key={j} type="button" onClick={open} aria-label={refLabel(part)} title={refLabel(part)} className={REF_LINK}>
+          <button
+            key={j}
+            type="button"
+            onClick={open}
+            aria-label={refLabel(part)}
+            title={refLabel(part)}
+            className={REF_LINK}
+          >
             {part.raw}
           </button>
         ) : (
@@ -45,7 +53,14 @@ export function Inline({ text, openRef }: { text: string; openRef?: OpenRef }) {
           const open = ref ? openRef!(ref) : null;
           if (ref && open)
             return (
-              <button key={i} type="button" onClick={open} aria-label={refLabel(ref)} title={refLabel(ref)} className="rounded-sm bg-elevated px-1 font-mono text-[12px] text-accent hover:underline">
+              <button
+                key={i}
+                type="button"
+                onClick={open}
+                aria-label={refLabel(ref)}
+                title={refLabel(ref)}
+                className="rounded-sm bg-elevated px-1 font-mono text-[12px] text-accent hover:underline"
+              >
                 {part.slice(1, -1)}
               </button>
             );
@@ -58,7 +73,13 @@ export function Inline({ text, openRef }: { text: string; openRef?: OpenRef }) {
         const link = /^\[([^\]]+)\]\((https?:[^)]+)\)$/.exec(part);
         if (link) {
           return (
-            <a key={i} href={link[2]} className="text-accent underline-offset-2 hover:underline" target="_blank" rel="noreferrer">
+            <a
+              key={i}
+              href={link[2]}
+              className="text-accent underline-offset-2 hover:underline"
+              target="_blank"
+              rel="noreferrer"
+            >
               {link[1]}
             </a>
           );
@@ -107,7 +128,10 @@ export function MarkdownPreview({ text }: { text: string }) {
         }
         if (block.type === "code") {
           return (
-            <pre key={i} className="aperture-scroll mb-3 overflow-auto rounded-lg border border-border bg-elevated p-3 font-mono text-[12px] leading-5 text-fg">
+            <pre
+              key={i}
+              className="aperture-scroll mb-3 overflow-auto rounded-lg border border-border bg-elevated p-3 font-mono text-[12px] leading-5 text-fg"
+            >
               {block.text}
             </pre>
           );

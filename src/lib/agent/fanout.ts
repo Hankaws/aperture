@@ -10,7 +10,14 @@ export type FanoutWorker = {
 };
 
 export type FanoutResult =
-  | { ok: true; text: string; traces: ToolTrace[]; edits: ProposedEdit[]; plan?: PlanEntry[]; awaitingBuild?: boolean }
+  | {
+      ok: true;
+      text: string;
+      traces: ToolTrace[];
+      edits: ProposedEdit[];
+      plan?: PlanEntry[];
+      awaitingBuild?: boolean;
+    }
   | { ok: false; error: string };
 
 const PATH_LIKE =
@@ -97,10 +104,9 @@ export function billedWorkers(
   return canPay(groups.length) ? groups.length : 1;
 }
 
-export function scopedBuildInput<T extends { instruction?: string; phase?: string; approvedPlan?: PlanEntry[] }>(
-  base: T,
-  worker: FanoutWorker,
-): T {
+export function scopedBuildInput<
+  T extends { instruction?: string; phase?: string; approvedPlan?: PlanEntry[] },
+>(base: T, worker: FanoutWorker): T {
   const owned = worker.files.join(", ");
   const steps = worker.steps.map((entry, i) => `${i + 1}. ${entry.content}`).join("\n");
   return {
@@ -178,7 +184,9 @@ export function mergeFanoutResults(
       if (step.status === "completed") completed.add(step.id);
     }
   }
-  const plan = approved.map((step) => (completed.has(step.id) ? { ...step, status: "completed" as const } : step));
+  const plan = approved.map((step) =>
+    completed.has(step.id) ? { ...step, status: "completed" as const } : step,
+  );
 
   return {
     ok: true,

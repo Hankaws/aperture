@@ -225,7 +225,9 @@ export class LocalUserData {
         workspace.files = withoutSecrets(workspace.files);
       }
       if (Array.isArray(workspace.checkpoints)) {
-        workspace.checkpoints = workspace.checkpoints.map((row) => LocalUserData.stripSnapshot(row));
+        workspace.checkpoints = workspace.checkpoints.map((row) =>
+          LocalUserData.stripSnapshot(row),
+        );
       }
       if (Array.isArray(workspace.commits)) {
         workspace.commits = workspace.commits.map((row) => LocalUserData.stripSnapshot(row));
@@ -243,8 +245,10 @@ export class LocalUserData {
   static restore(stores: BrowserStores, owner: string): boolean {
     const vault = LocalUserData.readVault(stores.local);
     if (vault === null || vault.owner !== owner) return false;
-    for (const [key, value] of Object.entries(vault.local)) LocalUserData.trySet(stores.local, key, value);
-    for (const [key, value] of Object.entries(vault.session)) LocalUserData.trySet(stores.session, key, value);
+    for (const [key, value] of Object.entries(vault.local))
+      LocalUserData.trySet(stores.local, key, value);
+    for (const [key, value] of Object.entries(vault.session))
+      LocalUserData.trySet(stores.session, key, value);
     LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
     LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, owner);
     return true;

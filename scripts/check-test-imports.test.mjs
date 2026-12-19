@@ -18,13 +18,15 @@ test("an `@/` import is found in a module a test reaches through another module"
   const root = tree({
     "src/lib/a.test.ts": 'import { a } from "./a.ts";\n',
     "src/lib/a.ts": 'import { b } from "./deep/b.ts";\nexport const a = b;\n',
-    "src/lib/deep/b.ts": 'import { planById } from "@/lib/billing/plans";\nexport const b = planById;\n',
+    "src/lib/deep/b.ts":
+      'import { planById } from "@/lib/billing/plans";\nexport const b = planById;\n',
   });
   try {
     const found = findAliasImports(root);
-    assert.deepEqual(found.map((p) => [p.file, p.specifier]), [
-      ["src/lib/deep/b.ts", "@/lib/billing/plans"],
-    ]);
+    assert.deepEqual(
+      found.map((p) => [p.file, p.specifier]),
+      [["src/lib/deep/b.ts", "@/lib/billing/plans"]],
+    );
     assert.match(explain(found[0]), /relative path with the \.ts extension/);
   } finally {
     rmSync(root, { recursive: true });

@@ -28,7 +28,11 @@ export type ReplayMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content?: string | null;
   tool_call_id?: string;
-  tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
 };
 
 export type ReplayCompletion = {
@@ -72,7 +76,8 @@ export const TAPES: Tape[] = [
       "Drop the off-by-one comment that described the bug",
       "Check that tests/store.test.ts expects tsk_100 first on page 0",
     ],
-    planText: "`listTasks` slices from `start + 1`, so every page drops its first task. The fix is one line in src/store.ts.",
+    planText:
+      "`listTasks` slices from `start + 1`, so every page drops its first task. The fix is one line in src/store.ts.",
     edits: [
       {
         path: "src/store.ts",
@@ -93,22 +98,23 @@ export const TAPES: Tape[] = [
     match: /\b404\b|gettask|not[\s-]found|missing (task|id)/i,
     reads: [read("src/routes/tasks.ts"), read("src/lib/errors.ts"), read("tests/tasks.test.ts")],
     plan: [
-      "In GET /tasks/:id (src/routes/tasks.ts), throw HttpError(404, \"not_found\") when getTask returns null",
+      'In GET /tasks/:id (src/routes/tasks.ts), throw HttpError(404, "not_found") when getTask returns null',
       "Leave getTask returning null, since PATCH already handles that case",
     ],
-    planText: "GET /tasks/:id returns `200` with `null` for an unknown id. PATCH already throws `HttpError(404)`; GET should do the same.",
+    planText:
+      "GET /tasks/:id returns `200` with `null` for an unknown id. PATCH already throws `HttpError(404)`; GET should do the same.",
     edits: [
       {
         path: "src/routes/tasks.ts",
         search:
           "    const task = getTask(id);\n    // Should be 404 when missing — currently returns null with 200.\n    return { status: 200, body: task };",
         replace:
-          "    const task = getTask(id);\n    if (!task) throw new HttpError(404, \"not_found\", `Task ${id} does not exist`);\n    return { status: 200, body: task };",
+          '    const task = getTask(id);\n    if (!task) throw new HttpError(404, "not_found", `Task ${id} does not exist`);\n    return { status: 200, body: task };',
         description: "404 for an unknown task id",
       },
     ],
     doneText:
-      "Staged the change in src/routes/tasks.ts: GET /tasks/:id now throws `HttpError(404, \"not_found\")` for an unknown id, the same way PATCH does.",
+      'Staged the change in src/routes/tasks.ts: GET /tasks/:id now throws `HttpError(404, "not_found")` for an unknown id, the same way PATCH does.',
     answer:
       "GET /tasks/:id in src/routes/tasks.ts returns `{ status: 200, body: null }` when the id is unknown. It should throw `HttpError(404)`, as PATCH already does.",
   },
@@ -121,13 +127,14 @@ export const TAPES: Tape[] = [
       "Reject titles over 80 characters in `requireTitle` (src/lib/validate.ts) with a 400 invalid_title",
       "Measure the trimmed title, so surrounding spaces don't count",
     ],
-    planText: "`requireTitle` checks that a title exists but not its length. The check belongs there, next to the empty-title check.",
+    planText:
+      "`requireTitle` checks that a title exists but not its length. The check belongs there, next to the empty-title check.",
     edits: [
       {
         path: "src/lib/validate.ts",
         search: "  // Missing: reject titles longer than 80 characters.\n  return value.trim();",
         replace:
-          "  const title = value.trim();\n  if (title.length > 80) {\n    throw new HttpError(400, \"invalid_title\", \"title must be 80 characters or fewer\");\n  }\n  return title;",
+          '  const title = value.trim();\n  if (title.length > 80) {\n    throw new HttpError(400, "invalid_title", "title must be 80 characters or fewer");\n  }\n  return title;',
         description: "Cap titles at 80 characters",
       },
     ],
@@ -165,7 +172,8 @@ export const TAPES: Tape[] = [
     ],
     doneText:
       "Staged a return of `1` from `listTasks` (src/store.ts). The function is still declared to return `Task[]`.",
-    answer: "`listTasks` in src/store.ts returns a page of tasks. Returning a number there does not typecheck.",
+    answer:
+      "`listTasks` in src/store.ts returns a page of tasks. Returning a number there does not typecheck.",
   },
 ];
 
@@ -209,7 +217,7 @@ export function replayEnabled(env: Record<string, string | undefined> = process.
  * with a recorded fix and otherwise says why, rather than insert prose.
  */
 export const REPLAY_INLINE_ERROR =
-  "The replay model only knows the demo's recorded fixes. Select a line one of them changes (the return in listTasks in src/store.ts, the \"Should be 404\" line in src/routes/tasks.ts, or the return in requireTitle in src/lib/validate.ts) and ask to fix it. Add a model key for anything else.";
+  'The replay model only knows the demo\'s recorded fixes. Select a line one of them changes (the return in listTasks in src/store.ts, the "Should be 404" line in src/routes/tasks.ts, or the return in requireTitle in src/lib/validate.ts) and ask to fix it. Add a model key for anything else.';
 
 /** A fix ask. The inline box's instruction must say so, or name the tape's task. */
 const FIX_ASK = /\b(fix|bug|wrong|correct|repair|broken)/i;
@@ -263,7 +271,9 @@ export function inlineFix(edit: Pick<Edit, "search" | "replace">, selected: stri
  * answers when the ask is a fix and the selection is code that fix changes.
  */
 export function replayInline(messages: ReplayMessage[]): string {
-  const ask = [...messages].reverse().find((m) => m.role === "user" && typeof m.content === "string")?.content ?? "";
+  const ask =
+    [...messages].reverse().find((m) => m.role === "user" && typeof m.content === "string")
+      ?.content ?? "";
   const instruction = /^Instruction: (.*)$/m.exec(ask)?.[1] ?? "";
   const selected = /\n\nSelected code:\n\n([\s\S]*?)\n\nSurrounding file \(/.exec(ask)?.[1];
   if (!selected) throw new Error(REPLAY_INLINE_ERROR);
@@ -340,7 +350,9 @@ const firstLine = (text: string) => text.split("\n")[0]!.trim();
 function buildSummary(tape: Tape, rounds: Round[]): string {
   const round = rounds.filter((r) => r.names.includes("propose_edit")).at(-1);
   // Only the edits' own results: the round also ticks off the plan.
-  const editResults = round ? round.results.filter((_, i) => round.names[i] === "propose_edit") : [];
+  const editResults = round
+    ? round.results.filter((_, i) => round.names[i] === "propose_edit")
+    : [];
   const staged = editResults.filter((r) => r.startsWith("Edit staged for"));
   const problems = editResults.filter((r) => !r.startsWith("Edit staged for")).map(firstLine);
   if (staged.length === 0) {
@@ -351,14 +363,21 @@ function buildSummary(tape: Tape, rounds: Round[]): string {
   }
   // A staged edit can still fail its syntax or import check; that text says so.
   const checks = staged.filter((r) => r.includes(" failed: ")).map(firstLine);
-  return [tape.doneText, ...checks.map((c) => `- ${c}`), ...problems.map((p) => `- Not applied: ${p}`)].join("\n");
+  return [
+    tape.doneText,
+    ...checks.map((c) => `- ${c}`),
+    ...problems.map((p) => `- Not applied: ${p}`),
+  ].join("\n");
 }
 
 /**
  * The next completion for this turn. `toolNames` are the tools the loop offered
  * (which says the phase). Deterministic for a given conversation.
  */
-export function replayCompletion(messages: ReplayMessage[], toolNames: readonly string[]): ReplayCompletion {
+export function replayCompletion(
+  messages: ReplayMessage[],
+  toolNames: readonly string[],
+): ReplayCompletion {
   const phase = phaseFromTools(toolNames);
   const tape = findTape(messages);
   const rounds = roundsOf(messages);
@@ -382,7 +401,10 @@ export function replayCompletion(messages: ReplayMessage[], toolNames: readonly 
   if (phase === "plan") {
     if (!did("set_plan")) {
       return callsAt(rounds.length, [
-        { name: "set_plan", args: { entries: tape.plan.map((content) => ({ content, status: "pending" })) } },
+        {
+          name: "set_plan",
+          args: { entries: tape.plan.map((content) => ({ content, status: "pending" })) },
+        },
       ]);
     }
     return { content: tape.planText };
@@ -397,10 +419,12 @@ export function replayCompletion(messages: ReplayMessage[], toolNames: readonly 
   if (isFailedFixAsk(ask)) {
     const turn = roundsOf(messages.slice(askIndex + 1));
     const edits = turn.filter((r) => r.names.includes("propose_edit"));
-    if (edits.length === 0 && tape.again?.length) return callsAt(rounds.length, tape.again.map(editCall));
+    if (edits.length === 0 && tape.again?.length)
+      return callsAt(rounds.length, tape.again.map(editCall));
     if (edits.length > 0) {
       return {
-        content: "Still red, so this stops. The second try is staged beside the first, and nothing is applied.",
+        content:
+          "Still red, so this stops. The second try is staged beside the first, and nothing is applied.",
       };
     }
     const detail = ask
@@ -420,18 +444,26 @@ export function replayCompletion(messages: ReplayMessage[], toolNames: readonly 
 
   const editRounds = rounds.filter((r) => r.names.includes("propose_edit"));
   const lastEdits = editRounds.at(-1);
-  const locked = lastEdits?.results.some((r) => r.includes("locked until you call set_plan")) ?? false;
+  const locked =
+    lastEdits?.results.some((r) => r.includes("locked until you call set_plan")) ?? false;
   const planAfterLock =
-    locked && rounds.slice(rounds.indexOf(lastEdits!) + 1).some((r) => r.names.includes("set_plan"));
+    locked &&
+    rounds.slice(rounds.indexOf(lastEdits!) + 1).some((r) => r.names.includes("set_plan"));
 
   // The loop ends a build turn as soon as a clean edit is staged, so the plan is
   // ticked off in the same round as the edits, as a model working through it must.
-  if (editRounds.length === 0) return callsAt(rounds.length, [...tape.edits.map(editCall), planDone(tape)]);
+  if (editRounds.length === 0)
+    return callsAt(rounds.length, [...tape.edits.map(editCall), planDone(tape)]);
   const staged = lastEdits?.results.some((r) => r.startsWith("Edit staged for")) ?? false;
-  const markedDone = rounds.slice(rounds.indexOf(lastEdits!)).some((r) => r.names.includes("set_plan"));
+  const markedDone = rounds
+    .slice(rounds.indexOf(lastEdits!))
+    .some((r) => r.names.includes("set_plan"));
   if (locked && !planAfterLock && editRounds.length < 2) {
     return callsAt(rounds.length, [
-      { name: "set_plan", args: { entries: tape.plan.map((content) => ({ content, status: "in_progress" })) } },
+      {
+        name: "set_plan",
+        args: { entries: tape.plan.map((content) => ({ content, status: "in_progress" })) },
+      },
     ]);
   }
   if (locked && planAfterLock && editRounds.length < 2) {
@@ -453,12 +485,18 @@ export function replayCompletion(messages: ReplayMessage[], toolNames: readonly 
 }
 
 function browserRunAnswer(ran: NonNullable<ReturnType<typeof parseContinuation>>): string {
-  if (ran.status === "passed") return `Checked: ${ran.line}. The fix is staged: review the diff, then apply it.`;
+  if (ran.status === "passed")
+    return `Checked: ${ran.line}. The fix is staged: review the diff, then apply it.`;
   if (ran.status === "not run") {
     return `${ran.line.replace(/^It could not run/, `\`npm run ${ran.script}\` could not run`)} The edits are staged but unchecked: review the diff before applying.`;
   }
   if (ran.preexisting && ran.fixed.length) {
-    const others = ran.failing === 1 ? "1 other test" : ran.failing > 1 ? `${ran.failing} other tests` : "other tests";
+    const others =
+      ran.failing === 1
+        ? "1 other test"
+        : ran.failing > 1
+          ? `${ran.failing} other tests`
+          : "other tests";
     return [
       `Checked in the browser: the fix makes ${ran.fixed.map((t) => `\`${t}\``).join(", ")} pass.`,
       `\`npm run ${ran.script}\` still fails ${others}, which failed the same way before these edits, so ${ran.failing === 1 ? "it is" : "they are"} not from this change.`,
@@ -474,7 +512,10 @@ function browserRunAnswer(ran: NonNullable<ReturnType<typeof parseContinuation>>
 }
 
 function planDone(tape: Tape): Call {
-  return { name: "set_plan", args: { entries: tape.plan.map((content) => ({ content, status: "completed" })) } };
+  return {
+    name: "set_plan",
+    args: { entries: tape.plan.map((content) => ({ content, status: "completed" })) },
+  };
 }
 
 function editCall(edit: Edit): Call {

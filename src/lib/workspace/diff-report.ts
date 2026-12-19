@@ -9,7 +9,10 @@ export type ReportFile = {
 
 function esc(value: string): string {
   const amp = "\u0026";
-  return value.replaceAll("&", `${amp}amp;`).replaceAll("<", `${amp}lt;`).replaceAll(">", `${amp}gt;`);
+  return value
+    .replaceAll("&", `${amp}amp;`)
+    .replaceAll("<", `${amp}lt;`)
+    .replaceAll(">", `${amp}gt;`);
 }
 
 function slug(value: string): string {
@@ -39,7 +42,9 @@ export function filesFromCheckpoint(
   messages: ChatMessage[],
   current: Record<string, string>,
 ): ReportFile[] {
-  const message = checkpoint.messageId ? messages.find((m) => m.id === checkpoint.messageId) : undefined;
+  const message = checkpoint.messageId
+    ? messages.find((m) => m.id === checkpoint.messageId)
+    : undefined;
   if (message?.edits?.length) return filesFromEdits(message.edits);
   return Object.entries(checkpoint.before).map(([path, oldText]) => ({
     path,
@@ -48,7 +53,11 @@ export function filesFromCheckpoint(
   }));
 }
 
-export function htmlDiffReport(opts: { title: string; workspace: string; files: ReportFile[] }): string {
+export function htmlDiffReport(opts: {
+  title: string;
+  workspace: string;
+  files: ReportFile[];
+}): string {
   const blocks = opts.files.map((file) => {
     const stats = diffStats(file.oldText, file.newText);
     const rows = lineDiff(file.oldText, file.newText)
@@ -98,7 +107,11 @@ export function htmlDiffReport(opts: { title: string; workspace: string; files: 
 </html>`;
 }
 
-export function downloadDiffReport(opts: { title: string; workspace: string; files: ReportFile[] }): void {
+export function downloadDiffReport(opts: {
+  title: string;
+  workspace: string;
+  files: ReportFile[];
+}): void {
   const html = htmlDiffReport(opts);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const href = URL.createObjectURL(blob);

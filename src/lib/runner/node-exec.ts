@@ -43,7 +43,8 @@ function browserLikeGlobals(host: unknown): Record<string, unknown> {
   const strict = <F extends (...args: never[]) => unknown>(f: F) =>
     function (this: unknown, ...args: Parameters<F>) {
       // Inside the vm, the global object is the context's proxy: it carries __host.
-      if (this !== undefined && (this as { __host?: unknown } | null)?.__host !== host) throw new TypeError("Illegal invocation");
+      if (this !== undefined && (this as { __host?: unknown } | null)?.__host !== host)
+        throw new TypeError("Illegal invocation");
       return f(...args);
     };
   context.setTimeout = strict(setTimeout);
@@ -68,4 +69,3 @@ export function executeBundle(code: string, timeoutMs = 3000): Promise<NodeRunDo
     vm.runInNewContext(code, browserLikeGlobals(host));
   });
 }
-

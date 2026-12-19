@@ -167,7 +167,6 @@ export class P2PRoom {
     return [...this.peers.values()].map((s) => ({ ...s.info }));
   }
 
-
   private schedulePoll(delay: number): void {
     if (this.closed) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
@@ -239,7 +238,6 @@ export class P2PRoom {
     }
     this.emitPeers();
   }
-
 
   private connectTo(peerId: string, name: string, initiator: boolean): PeerSlot | null {
     if (this.closed) return null;
@@ -471,7 +469,6 @@ export class P2PRoom {
       }
     }
   }
-
 
   private pingAll(): void {
     const wire = JSON.stringify({ t: "ping" });

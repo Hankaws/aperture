@@ -24,7 +24,10 @@ import type { PlanEntry, ProposedEdit } from "../workspace/types.ts";
 
 /** A list of objects the handler normalises itself. */
 function objects<T>() {
-  return z.custom<T[]>((value) => Array.isArray(value) && value.every(isRecord), "Expected a list of objects.");
+  return z.custom<T[]>(
+    (value) => Array.isArray(value) && value.every(isRecord),
+    "Expected a list of objects.",
+  );
 }
 
 /** An object the handler normalises itself. */
@@ -39,7 +42,10 @@ export const PROVIDERS = ["grok", "openai", "anthropic", "gemini", "deepseek"] a
 
 export const idInput = text(200).min(1);
 export const planInput = z.enum(["hobby", "pro", "team"]);
-export const checkoutInput = z.object({ plan: z.enum(["pro", "team"]), period: z.enum(["monthly", "yearly"]) });
+export const checkoutInput = z.object({
+  plan: z.enum(["pro", "team"]),
+  period: z.enum(["monthly", "yearly"]),
+});
 export const providerInput = z.enum(PROVIDERS);
 export const modelSourceInput = z.enum(["hosted", "custom", "local", ...PROVIDERS]);
 
@@ -121,7 +127,16 @@ export const botRulePullInput = z.object({
   owner: repoName,
   repo: repoName,
   intent: z.enum(["allow", "keep"]),
-  action: z.enum(["reply", "open-pr", "push", "fix-red", "do-brief", "comment", "slack", "sandbox"]),
+  action: z.enum([
+    "reply",
+    "open-pr",
+    "push",
+    "fix-red",
+    "do-brief",
+    "comment",
+    "slack",
+    "sandbox",
+  ]),
   initiator: z.enum(["person", "tick", "schedule", "always-allow", "*"]),
 });
 /** Strikes an idea out of the bot's reply on GitHub, or puts its box back (`struck.ts`). */
@@ -247,7 +262,10 @@ export const agentScorecardInput = z.object({ repo: repoFull });
 export const publicPullInput = z.object({ pr: z.string().trim().min(3).max(300) });
 /** The team's repositories, for the Automation view: each one's daily brief. */
 export const botTeamInput = z.object({ repos: z.array(repoFull).min(1).max(15) });
-export const botTeamBriefInput = z.object({ repos: z.array(repoFull).min(1).max(15), on: z.boolean() });
+export const botTeamBriefInput = z.object({
+  repos: z.array(repoFull).min(1).max(15),
+  on: z.boolean(),
+});
 export const botJobsInput = z.object({
   owner: repoName,
   repo: repoName,
@@ -279,9 +297,17 @@ export const githubMergeInput = z.object({
   message: text(2000),
 });
 
-export const mcpAddInput = z.object({ name: text(100), url: text(500), token: text(1000).optional() });
+export const mcpAddInput = z.object({
+  name: text(100),
+  url: text(500),
+  token: text(1000).optional(),
+});
 export const mcpRemoveInput = z.object({ id: idInput });
-export const mcpConfirmInput = z.object({ server: text(100), tool: text(200), args: text(100_000) });
+export const mcpConfirmInput = z.object({
+  server: text(100),
+  tool: text(200),
+  args: text(100_000),
+});
 
 export const agentTokenCreateInput = z.object({ name: text(100) });
 export const agentTokenRevokeInput = z.object({ id: idInput });
@@ -338,7 +364,9 @@ export const agentInput = z
       .optional(),
     unattended: z.boolean().optional(),
     images: z
-      .array(z.object({ name: z.string().max(200), mediaType: z.string().max(40), data: z.string() }))
+      .array(
+        z.object({ name: z.string().max(200), mediaType: z.string().max(40), data: z.string() }),
+      )
       .max(10)
       .optional(),
   })

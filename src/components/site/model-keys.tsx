@@ -4,7 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { saveProviderKey, saveCustomEndpoint, setModelSource, type AccountSnapshot } from "@/lib/billing/api";
+import {
+  saveProviderKey,
+  saveCustomEndpoint,
+  setModelSource,
+  type AccountSnapshot,
+} from "@/lib/billing/api";
 import { listCustomModels } from "@/lib/billing/list-models.api";
 import { testModel } from "@/lib/billing/model-test.api";
 import { testLine, type ModelTest } from "@/lib/billing/model-test";
@@ -23,7 +28,8 @@ import { PROVIDERS, planById, type ProviderId } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
 const SECRETS_NOTE: Record<AccountSnapshot["secrets"], string> = {
-  "secrets-key": "Protected by this deployment’s secrets key, so changing its sign-in secret will not erase them.",
+  "secrets-key":
+    "Protected by this deployment’s secrets key, so changing its sign-in secret will not erase them.",
   moving: "Moving to this deployment’s secrets key. This finishes on its own.",
   "sign-in-secret":
     "Protected by this deployment’s sign-in secret: if that changes, keys have to be added again. Its owner can set APERTURE_SECRETS_KEY to prevent that.",
@@ -37,7 +43,9 @@ export function ModelKeys({
   onAccount: (next: AccountSnapshot) => void;
 }) {
   const [tab, setTab] = useState<ProviderId | "custom" | "local">(
-    account.modelSource === "custom" || account.modelSource === "local" ? account.modelSource : account.preferredProvider,
+    account.modelSource === "custom" || account.modelSource === "local"
+      ? account.modelSource
+      : account.preferredProvider,
   );
   const plan = planById(account.plan);
   const slotsLeft = Math.max(0, account.byokSlots - account.keyCount);
@@ -49,13 +57,17 @@ export function ModelKeys({
           <h2 className="text-xl font-medium tracking-tight">API keys</h2>
           <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
             Attach the keys you already pay for: {plan.name} allows {plan.byokSlots}{" "}
-            {plan.byokSlots === 1 ? "provider" : "providers"}. They are encrypted and never shown again.
+            {plan.byokSlots === 1 ? "provider" : "providers"}. They are encrypted and never shown
+            again.
           </p>
           <LearnMore className="max-w-xl">
             <p>
-              A custom endpoint does not use a slot. Keys are encrypted at rest, and only their last four characters
-              are ever sent back to the browser.{" "}
-              <Link to="/privacy" className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg">
+              A custom endpoint does not use a slot. Keys are encrypted at rest, and only their last
+              four characters are ever sent back to the browser.{" "}
+              <Link
+                to="/privacy"
+                className="text-fg underline decoration-subtle underline-offset-2 hover:decoration-fg"
+              >
                 What that key’s provider can see.
               </Link>
             </p>
@@ -71,10 +83,14 @@ export function ModelKeys({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-sm font-medium">Your Grok key</p>
-            <p className="mt-1 text-sm text-subtle">Uses the Grok key on this account. xAI bills you. One send = one call.</p>
+            <p className="mt-1 text-sm text-subtle">
+              Uses the Grok key on this account. xAI bills you. One send = one call.
+            </p>
           </div>
           {account.modelSource === "hosted" ? (
-            <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">Selected</span>
+            <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
+              Selected
+            </span>
           ) : (
             <Button
               variant="outline"
@@ -226,14 +242,16 @@ function ProviderPanel({
             Linked · {status.last4}
           </span>
         ) : (
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">Not linked</span>
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">
+            Not linked
+          </span>
         )}
       </div>
 
       {locked ? (
         <p className="mt-4 text-sm text-muted">
-          {planById(account.plan).name} allows {account.byokSlots} {account.byokSlots === 1 ? "key" : "keys"}. Remove one
-          to add {label}.
+          {planById(account.plan).name} allows {account.byokSlots}{" "}
+          {account.byokSlots === 1 ? "key" : "keys"}. Remove one to add {label}.
         </p>
       ) : (
         <form
@@ -296,7 +314,10 @@ function TestModel({ source, label }: { source: ProviderId | "custom"; label: st
     try {
       setResult(await testModel({ data: { source } }));
     } catch (error) {
-      setResult({ ok: false, error: error instanceof Error ? error.message : "The test could not run." });
+      setResult({
+        ok: false,
+        error: error instanceof Error ? error.message : "The test could not run.",
+      });
     } finally {
       setBusy(false);
     }
@@ -364,7 +385,9 @@ function CustomPanel({
     setListing(true);
     setListError(null);
     try {
-      const out = await listCustomModels({ data: { base: base.trim(), key: key.trim() || undefined } });
+      const out = await listCustomModels({
+        data: { base: base.trim(), key: key.trim() || undefined },
+      });
       if (!out.ok) {
         setModels(null);
         setListError(out.error);
@@ -373,7 +396,11 @@ function CustomPanel({
       setListKind(out.kind);
       setModels(out.models);
       if (out.models.length === 0) {
-        setListError(out.kind === "free" ? "OpenRouter lists no free models right now." : "That server lists no models.");
+        setListError(
+          out.kind === "free"
+            ? "OpenRouter lists no free models right now."
+            : "That server lists no models.",
+        );
       } else if (!out.models.some((item) => item.id === model.trim())) {
         setModel(out.models[0]!.id);
       }
@@ -407,25 +434,35 @@ function CustomPanel({
         <div>
           <p className="text-sm font-medium">Custom endpoint</p>
           <p className="mt-1 max-w-xl text-sm text-pretty text-subtle">
-            Any OpenAI-compatible <span className="font-mono">/v1</span> base. Ollama and LM Studio are reached from this
-            server, so they have to be on the same machine. OpenRouter and other hosts need https. A custom endpoint
-            does not use a key slot.
+            Any OpenAI-compatible <span className="font-mono">/v1</span> base. Ollama and LM Studio
+            are reached from this server, so they have to be on the same machine. OpenRouter and
+            other hosts need https. A custom endpoint does not use a key slot.
           </p>
         </div>
         {selected && saved?.base ? (
-          <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">Selected</span>
+          <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
+            Selected
+          </span>
         ) : saved?.keySet ? (
           <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
             Key · {saved.last4}
           </span>
         ) : (
-          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">No key</span>
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">
+            No key
+          </span>
         )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {CUSTOM_PRESETS.map((preset) => (
-          <Button key={preset.id} type="button" variant="outline" size="sm" onClick={() => applyPreset(preset.id)}>
+          <Button
+            key={preset.id}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => applyPreset(preset.id)}
+          >
             {preset.label}
           </Button>
         ))}
@@ -499,19 +536,39 @@ function CustomPanel({
             onChange={(event) => setKey(event.target.value)}
             spellCheck={false}
             autoComplete="off"
-            placeholder={saved?.keySet ? `Leave blank to keep ····${saved.last4 ?? ""}` : "Optional — leave blank for Ollama"}
+            placeholder={
+              saved?.keySet
+                ? `Leave blank to keep ····${saved.last4 ?? ""}`
+                : "Optional — leave blank for Ollama"
+            }
             className="mt-1 font-mono"
           />
         </label>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" disabled={busy || listing || !base.trim() || !model.trim()} className="sm:w-40">
+          <Button
+            type="submit"
+            disabled={busy || listing || !base.trim() || !model.trim()}
+            className="sm:w-40"
+          >
             {busy ? "Saving…" : "Save endpoint"}
           </Button>
-          <Button type="button" variant="outline" size="sm" disabled={listing || busy || !kind} onClick={() => void showModels()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={listing || busy || !kind}
+            onClick={() => void showModels()}
+          >
             {listing ? "Listing…" : kind === "free" ? "Show free models" : "Show models"}
           </Button>
           {saved?.keySet && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void save(true)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void save(true)}
+            >
               Remove key
             </Button>
           )}
@@ -522,8 +579,8 @@ function CustomPanel({
         </div>
       </form>
       <p className="mt-3 text-xs leading-relaxed text-subtle">
-        Saving selects it in Composer. http is only allowed for 127.0.0.1, localhost, and ::1. The key, if you set one,
-        is encrypted and is not sent back here.
+        Saving selects it in Composer. http is only allowed for 127.0.0.1, localhost, and ::1. The
+        key, if you set one, is encrypted and is not sent back here.
       </p>
     </div>
   );
@@ -566,7 +623,10 @@ function LocalPanel({
       const found = await listLocalModels(cleanBase);
       setModels(found);
       if (found.length > 0 && !found.includes(model)) setModel(found[0]!);
-      if (found.length === 0) setError("Connected, but the server lists no models. Pull one first, for example: ollama pull qwen2.5-coder:7b");
+      if (found.length === 0)
+        setError(
+          "Connected, but the server lists no models. Pull one first, for example: ollama pull qwen2.5-coder:7b",
+        );
     } catch (failure) {
       setModels(null);
       setError(localFailure(cleanBase, origin, failure));
@@ -598,13 +658,15 @@ function LocalPanel({
         <div>
           <p className="text-sm font-medium">A model on this computer</p>
           <p className="mt-1 max-w-xl text-sm text-pretty text-subtle">
-            Ollama or LM Studio, called from this browser tab. A turn goes from this page straight to your machine, not
-            through Aperture&apos;s server, so it works on the hosted site and costs nothing. The address is kept in this
-            browser only.
+            Ollama or LM Studio, called from this browser tab. A turn goes from this page straight
+            to your machine, not through Aperture&apos;s server, so it works on the hosted site and
+            costs nothing. The address is kept in this browser only.
           </p>
         </div>
         {selected ? (
-          <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">Selected</span>
+          <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
+            Selected
+          </span>
         ) : null}
       </div>
 
@@ -649,13 +711,20 @@ function LocalPanel({
               className="font-mono"
               aria-invalid={!cleanBase}
             />
-            <Button type="button" variant="outline" disabled={!cleanBase || busy !== null} onClick={() => void connect()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!cleanBase || busy !== null}
+              onClick={() => void connect()}
+            >
               {busy === "connect" ? "Connecting…" : "Connect"}
             </Button>
           </div>
         </label>
         {!cleanBase && (
-          <p className="text-xs text-danger">Use an address on this computer: localhost, 127.0.0.1 or ::1.</p>
+          <p className="text-xs text-danger">
+            Use an address on this computer: localhost, 127.0.0.1 or ::1.
+          </p>
         )}
         <label className="block text-xs text-subtle">
           Model
@@ -684,26 +753,37 @@ function LocalPanel({
         </label>
         {error && <p className="text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" disabled={busy !== null || !cleanBase || !cleanLocalModel(model)} className="sm:w-40">
+          <Button
+            type="submit"
+            disabled={busy !== null || !cleanBase || !cleanLocalModel(model)}
+            className="sm:w-40"
+          >
             {busy === "save" ? "Saving…" : selected ? "Save" : "Save and use"}
           </Button>
-          {selected ? <span className="text-xs text-subtle">Composer is using this model.</span> : null}
+          {selected ? (
+            <span className="text-xs text-subtle">Composer is using this model.</span>
+          ) : null}
         </div>
       </form>
 
       <div className="mt-4 space-y-1.5 text-xs leading-relaxed text-subtle">
         <p className="text-muted">Let this page reach your model:</p>
         <p>
-          Ollama in a terminal: <code className="font-mono text-fg">OLLAMA_ORIGINS={origin} ollama serve</code>
+          Ollama in a terminal:{" "}
+          <code className="font-mono text-fg">OLLAMA_ORIGINS={origin} ollama serve</code>
         </p>
         <p>
-          Ollama app on a Mac: <code className="font-mono text-fg">launchctl setenv OLLAMA_ORIGINS &quot;{origin}&quot;</code>, then
-          quit and reopen Ollama.
+          Ollama app on a Mac:{" "}
+          <code className="font-mono text-fg">
+            launchctl setenv OLLAMA_ORIGINS &quot;{origin}&quot;
+          </code>
+          , then quit and reopen Ollama.
         </p>
         <p>LM Studio: turn on CORS in the Developer tab&apos;s server settings.</p>
         <p>
-          If the browser asks to let this site reach devices on your network, allow it. Pick a model that can call tools,
-          such as qwen2.5-coder or llama3.1: Composer reads and edits files through tools.
+          If the browser asks to let this site reach devices on your network, allow it. Pick a model
+          that can call tools, such as qwen2.5-coder or llama3.1: Composer reads and edits files
+          through tools.
         </p>
       </div>
     </div>

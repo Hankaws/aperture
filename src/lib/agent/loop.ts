@@ -14,7 +14,13 @@ import type { AgentInput, AgentResult } from "./types";
 import { findRules } from "@/lib/workspace/rules";
 import { RuleLoader } from "@/lib/workspace/scoped-rules";
 import { isSkillPath, projectSkills, skillsIndex } from "@/lib/workspace/skills";
-import { LESSONS_PATH, formatSpot, lessonsForPrompt, refusalsForPrompt, standingForPrompt } from "@/lib/workspace/lessons";
+import {
+  LESSONS_PATH,
+  formatSpot,
+  lessonsForPrompt,
+  refusalsForPrompt,
+  standingForPrompt,
+} from "@/lib/workspace/lessons";
 import { expandMentions, mentionQuery, parseMentions } from "@/lib/workspace/mentions";
 import { autoContextPaths, formatAutoContext } from "./auto-context";
 import { formatUiGraph, isUiTask, nearestUiFiles } from "./ui-graph";
@@ -25,7 +31,14 @@ import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
 import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
-import type { AgentDebug, McpCall, PlanEntry, ProposedEdit, ToolTrace, VerifyReport } from "@/lib/workspace/types";
+import type {
+  AgentDebug,
+  McpCall,
+  PlanEntry,
+  ProposedEdit,
+  ToolTrace,
+  VerifyReport,
+} from "@/lib/workspace/types";
 import { planReadyText, resolveAgentPhase, shouldAwaitBuild, toolKindFor } from "./phase";
 import { appendVerify, recapNames, type UsedIn } from "./verify";
 import { askInProcess, type CodeAsk, type LanguageHost } from "./code-intel";
@@ -109,7 +122,9 @@ function systemPrompt(
       : mode === "composer"
         ? composerLine
         : "Ask mode: answer questions. You may search and read. Do not call set_plan or propose_edit. Nothing is written.",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   if (!rules) return base;
   return `${base}\n\nProject rules (follow these):\n${rules.slice(0, 6000)}`;
 }
@@ -139,10 +154,17 @@ function packDebug(
   };
 }
 
-function toPlainArgs(args: Record<string, unknown>): Record<string, string | number | boolean | null> {
+function toPlainArgs(
+  args: Record<string, unknown>,
+): Record<string, string | number | boolean | null> {
   const out: Record<string, string | number | boolean | null> = {};
   for (const [key, value] of Object.entries(args)) {
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      value === null
+    ) {
       out[key] = value;
     } else if (value === undefined) {
       continue;
@@ -185,14 +207,15 @@ function buildContextMessage(
 ): string {
   const mentioned = parseMentions(input.instruction, files);
   const extra = expandMentions(mentioned, files);
-  const auto = (input.focusPaths?.length
-    ? input.focusPaths
-    : autoContextPaths({
-        activePath: input.activePath ?? null,
-        openTabs: input.openTabs ?? [],
-        recentPaths: input.recentPaths ?? [],
-        mentioned,
-      })
+  const auto = (
+    input.focusPaths?.length
+      ? input.focusPaths
+      : autoContextPaths({
+          activePath: input.activePath ?? null,
+          openTabs: input.openTabs ?? [],
+          recentPaths: input.recentPaths ?? [],
+          mentioned,
+        })
   ).filter((path) => files[path] !== undefined && !mentioned.includes(path));
   const parts = [
     `Workspace files:\n${fileTree(files)}`,
@@ -248,7 +271,9 @@ export type ScriptOutcome = { text: string; passed: boolean; ran: boolean; full?
 /** MCP tools for this account, and a way to call one. */
 export type McpTools = {
   note: string;
-  call: ((server: string, tool: string, args: string) => Promise<{ text: string; pending: boolean }>) | null;
+  call:
+    | ((server: string, tool: string, args: string) => Promise<{ text: string; pending: boolean }>)
+    | null;
 };
 
 /**
@@ -316,7 +341,9 @@ export async function runLoop(
       overlayEdits(
         Object.fromEntries(input.files.map((f) => [f.path, f.content])),
         // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-        (input.pendingEdits ?? []).filter((e) => e.status === "pending" && e.newText.length < 20_000),
+        (input.pendingEdits ?? []).filter(
+          (e) => e.status === "pending" && e.newText.length < 20_000,
+        ),
       ),
     ),
   );
@@ -338,7 +365,12 @@ export async function runLoop(
   // Too large to send, or to fit here: never written, since an edit on a missing file would replace it.
   const leftOut = reviewing
     ? []
-    : [...new Set([...(input.leftOut ?? []), ...entries.map((e) => e.path).filter((path) => files[path] === undefined)])];
+    : [
+        ...new Set([
+          ...(input.leftOut ?? []),
+          ...entries.map((e) => e.path).filter((path) => files[path] === undefined),
+        ]),
+      ];
   const chunks = reviewing ? [] : indexFiles(pickLoopFiles(entries, first, SEARCH_INDEX_CHARS));
   const phase = resolveAgentPhase(input.mode, input.phase);
   const requirePlan = (input.mode === "composer" || Boolean(flavor)) && phase !== "skip";
@@ -348,7 +380,9 @@ export async function runLoop(
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
   let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
-  let lastRun: { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } } | undefined;
+  let lastRun:
+    | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
+    | undefined;
   /** The hosts the person linked to, the only ones `web_fetch` reads (`web.ts`), and the pages read so far. */
   const linkedHosts = pastedHosts([
     input.instruction,
@@ -365,33 +399,43 @@ export async function runLoop(
   // Reaching the deadline cuts off the step in flight, and the turn ends with what it staged.
   const deadline = cfg.deadline ?? null;
   const timeUp = new AbortController();
-  const timer = deadline === null ? null : setTimeout(() => timeUp.abort(), Math.max(0, deadline - Date.now()));
-  const stepSignal = deadline === null ? signal : signal ? AbortSignal.any([signal, timeUp.signal]) : timeUp.signal;
-  const editsKeyOf = (edits: ProposedEdit[]) => JSON.stringify(mergeEdits(edits).map((e) => [e.path, e.newText]));
+  const timer =
+    deadline === null ? null : setTimeout(() => timeUp.abort(), Math.max(0, deadline - Date.now()));
+  const stepSignal =
+    deadline === null ? signal : signal ? AbortSignal.any([signal, timeUp.signal]) : timeUp.signal;
+  const editsKeyOf = (edits: ProposedEdit[]) =>
+    JSON.stringify(mergeEdits(edits).map((e) => [e.path, e.newText]));
   const reviewTally = { kept: 0, dropped: 0 };
   // The compiler sees the whole project, not just the files in the prompt (some
   // clipped to fit): the files as sent, with what this run has staged since.
   const sent = { ...files };
   const project = () => {
     const view = { ...fileMap };
-    for (const [path, text] of Object.entries(ctx.files)) if (text !== sent[path]) view[path] = text;
+    for (const [path, text] of Object.entries(ctx.files))
+      if (text !== sent[path]) view[path] = text;
     return view;
   };
   const ask = host.askCode ?? (host.language ? askInProcess(host.language) : undefined);
-  const intel: ToolContext["intel"] = ask && !reviewing
-    ? async (question) => {
-        const view = project();
-        const found = await ask(view, question);
-        return "unavailable" in found ? found.unavailable : { answer: found.answer, files: view };
-      }
-    : undefined;
+  const intel: ToolContext["intel"] =
+    ask && !reviewing
+      ? async (question) => {
+          const view = project();
+          const found = await ask(view, question);
+          return "unavailable" in found ? found.unavailable : { answer: found.answer, files: view };
+        }
+      : undefined;
   /** The compiler's answer to "where else is this used", for the recap, when an edit touched TypeScript. */
   const recapUses = async (edits: ProposedEdit[]): Promise<UsedIn | undefined> => {
     const names = recapNames(edits);
     if (!intel || !names.length || !edits.some((e) => isTsPath(e.path))) return undefined;
-    const found = await intel({ kind: "elsewhere", names, skip: [...new Set(edits.map((e) => e.path))] });
+    const found = await intel({
+      kind: "elsewhere",
+      names,
+      skip: [...new Set(edits.map((e) => e.path))],
+    });
     if (typeof found === "string") return undefined;
-    return (path, symbol) => found.answer[names.findIndex((n) => n.path === path && n.name === symbol)] ?? null;
+    return (path, symbol) =>
+      found.answer[names.findIndex((n) => n.path === path && n.name === symbol)] ?? null;
   };
   const ctx: ToolContext = {
     files,
@@ -414,7 +458,10 @@ export async function runLoop(
     // A follow-up on a change is held to the skills it was made under: their checks still run.
     loadedSkills: reviewing
       ? []
-      : (input.skillsInRun ?? []).filter((path, i, all) => all.indexOf(path) === i && isSkillPath(path) && fileMap[path] !== undefined),
+      : (input.skillsInRun ?? []).filter(
+          (path, i, all) =>
+            all.indexOf(path) === i && isSkillPath(path) && fileMap[path] !== undefined,
+        ),
     // Pages on the sites the person linked to in this thread, a few a turn.
     webFetch: host.webFetch
       ? async (url: string) => {
@@ -430,89 +477,97 @@ export async function runLoop(
       : undefined,
     // Only a request with a known owner may run code: the allowance is per
     // account, and an unattributed run cannot be counted or capped.
-    runScript: cfg.userId && host.runScript
-      ? async (script: string) => {
-          const ask = sandboxAsk(ctx.files, script);
-          const granted =
-            !!ask &&
-            (input.approvedScripts ?? []).some(
-              (row) => row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
+    runScript:
+      cfg.userId && host.runScript
+        ? async (script: string) => {
+            const ask = sandboxAsk(ctx.files, script);
+            const granted =
+              !!ask &&
+              (input.approvedScripts ?? []).some(
+                (row) =>
+                  row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
+              );
+            // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
+            if (ask && !granted) {
+              if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+              return {
+                text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
+                passed: false,
+                ran: false,
+              };
+            }
+            const allowed = runAllowance(deadline);
+            if (allowed === 0) {
+              emit({ type: "status", text: `Could not run ${script}` });
+              return { text: noTimeToRunText(script), passed: false, ran: false };
+            }
+            const result = await host.runScript!(
+              cfg.userId!,
+              ctx.files,
+              script,
+              stepSignal,
+              allowed ?? undefined,
+              granted,
             );
-          // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
-          if (ask && !granted) {
-            if (!input.unattended) sandboxHold = sandboxHold ?? ask;
-            return {
-              text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
-              passed: false,
-              ran: false,
+            emit({
+              type: "status",
+              text: !result.ran
+                ? `Could not run ${script}`
+                : result.passed
+                  ? `Ran ${script} · passed`
+                  : `Ran ${script} · failed`,
+            });
+            const outcome = {
+              text: result.text,
+              passed: result.passed,
+              ran: result.ran,
+              ...(result.full ? { full: result.full } : {}),
             };
+            lastRun = { script, editsKey: editsKeyOf(ctx.edits), result: outcome };
+            return outcome;
           }
-          const allowed = runAllowance(deadline);
-          if (allowed === 0) {
-            emit({ type: "status", text: `Could not run ${script}` });
-            return { text: noTimeToRunText(script), passed: false, ran: false };
-          }
-          const result = await host.runScript!(
-            cfg.userId!,
-            ctx.files,
-            script,
-            stepSignal,
-            allowed ?? undefined,
-            granted,
-          );
-          emit({
-            type: "status",
-            text: !result.ran ? `Could not run ${script}` : result.passed ? `Ran ${script} · passed` : `Ran ${script} · failed`,
-          });
-          const outcome = {
-            text: result.text,
-            passed: result.passed,
-            ran: result.ran,
-            ...(result.full ? { full: result.full } : {}),
-          };
-          lastRun = { script, editsKey: editsKeyOf(ctx.edits), result: outcome };
-          return outcome;
-        }
-      : undefined,
+        : undefined,
     // Free and instant when the tab can run it; the sandbox (if any) takes what it cannot.
     // Not while planning: a plan turn ends waiting for Build it, not for a run.
-    handOff: input.browserRuns && phase !== "plan"
-      ? (script: string) => {
-          if (browserRun) return browserRun.script === script ? alreadyScheduledText(script) : null;
-          if (!canHandOff({ ...fileMap, ...ctx.files }, script, input.browserRuns)) return null;
-          browserRun = { script };
-          emit({ type: "status", text: `npm run ${script} will run in your browser` });
-          return handoffToolText(script);
-        }
-      : undefined,
+    handOff:
+      input.browserRuns && phase !== "plan"
+        ? (script: string) => {
+            if (browserRun)
+              return browserRun.script === script ? alreadyScheduledText(script) : null;
+            if (!canHandOff({ ...fileMap, ...ctx.files }, script, input.browserRuns)) return null;
+            browserRun = { script };
+            emit({ type: "status", text: `npm run ${script} will run in your browser` });
+            return handoffToolText(script);
+          }
+        : undefined,
   };
   const mcpPending: McpCall[] = [];
   let mcpNote = "";
   if (!reviewing && host.mcp) {
-  try {
-    const mcp = await host.mcp(cfg.userId, fileMap);
-    const call = mcp.call;
-    if (call) {
-      mcpNote = mcp.note;
-      ctx.mcpCall = async (server, tool, args) => {
-        const outcome = await call(server, tool, args);
-        if (outcome.pending) {
-          mcpPending.push({
-            id: `mcp_${mcpPending.length + 1}_${tool}`,
-            server,
-            tool,
-            args: args.slice(0, 2000),
-            status: "pending",
-          });
-        }
-        return outcome.text;
-      };
-    } else if (mcp.note) {
-      mcpNote = mcp.note;
+    try {
+      const mcp = await host.mcp(cfg.userId, fileMap);
+      const call = mcp.call;
+      if (call) {
+        mcpNote = mcp.note;
+        ctx.mcpCall = async (server, tool, args) => {
+          const outcome = await call(server, tool, args);
+          if (outcome.pending) {
+            mcpPending.push({
+              id: `mcp_${mcpPending.length + 1}_${tool}`,
+              server,
+              tool,
+              args: args.slice(0, 2000),
+              status: "pending",
+            });
+          }
+          return outcome.text;
+        };
+      } else if (mcp.note) {
+        mcpNote = mcp.note;
+      }
+    } catch {
+      // MCP is optional. A missing table or a server that does not answer must not stop the turn.
     }
-  } catch {
-    // MCP is optional. A missing table or a server that does not answer must not stop the turn.
-  }
   }
   const traces: ToolTrace[] = [];
   const rules = findRules(fileMap)?.text ?? null;
@@ -529,7 +584,10 @@ export async function runLoop(
   const lessons = reviewing ? "" : lessonsForPrompt(fileMap[LESSONS_PATH] ?? "").slice(0, 2000);
   const standing = reviewing
     ? ""
-    : standingForPrompt((input.standing ?? []).map((line, i) => ({ id: String(i), line }))).slice(0, 2000);
+    : standingForPrompt((input.standing ?? []).map((line, i) => ({ id: String(i), line }))).slice(
+        0,
+        2000,
+      );
   const refused = refusalsForPrompt(input.refusals ?? []).slice(0, 2000);
   const here = formatSpot(input.spot);
   // Rules for some files only (.aperture/rules): those for the files this turn starts on now,
@@ -543,7 +601,9 @@ export async function runLoop(
           input.selection?.path ?? "",
           ...mentioned,
           ...(input.focusPaths ?? []),
-          ...(input.pendingEdits ?? []).filter((edit) => edit.status === "pending").map((edit) => edit.path),
+          ...(input.pendingEdits ?? [])
+            .filter((edit) => edit.status === "pending")
+            .map((edit) => edit.path),
         ].filter(Boolean),
       );
   const sys = reviewing
@@ -625,7 +685,9 @@ export async function runLoop(
     // Loading the compiler for the recap can take a moment: say so first.
     if (recap) emit({ type: "status", text: "Verifying…" });
     const usedIn = recap ? await recapUses(edits).catch(() => undefined) : undefined;
-    const text = recap ? appendVerify(body.text, edits, ctx.files, body.plan ?? ctx.plan, ctx.parse, usedIn) : body.text;
+    const text = recap
+      ? appendVerify(body.text, edits, ctx.files, body.plan ?? ctx.plan, ctx.parse, usedIn)
+      : body.text;
     const line =
       verify?.script && verify.status === "passed"
         ? verifiedLine(verify.script)
@@ -665,7 +727,10 @@ export async function runLoop(
         : staged.length > 0
           ? "Stopped after the tool-call limit. Review the staged edits."
           : "Stopped after the tool-call limit. Nothing was staged.";
-    return await succeed({ text, traces, edits: awaitingBuild ? [] : staged, plan: ctx.plan, awaitingBuild }, steps);
+    return await succeed(
+      { text, traces, edits: awaitingBuild ? [] : staged, plan: ctx.plan, awaitingBuild },
+      steps,
+    );
   };
 
   /** The loaded skills' checks, but `skip`, the script the project's own check runs (`skill-checks.ts`). */
@@ -690,8 +755,10 @@ export async function runLoop(
     for (const check of checks.run) {
       if (signal?.aborted) return undefined;
       // The agent just ran this script on these very edits: that run is the check.
-      const fresh = lastRun?.script === check.script && lastRun.editsKey === editsKey && lastRun.result.ran;
-      if (!fresh) emit({ type: "status", text: `Checking skill ${check.skill} with ${check.script}…` });
+      const fresh =
+        lastRun?.script === check.script && lastRun.editsKey === editsKey && lastRun.result.ran;
+      if (!fresh)
+        emit({ type: "status", text: `Checking skill ${check.skill} with ${check.script}…` });
       const run = fresh ? lastRun!.result : await ctx.runScript!(check.script);
       const result = skillCheckResult(check, run);
       results.push(result);
@@ -714,10 +781,12 @@ export async function runLoop(
     // A loaded skill's checks run with the project's own; one package.json lacks cannot pass.
     const fromSkills = skillChecksNow(verifyScript);
     const wantsSkillChecks = fromSkills.run.length + fromSkills.missing.length > 0;
-    if (wantsSkillChecks && (!ctx.runScript || browserRun)) skillResults = skillChecksNotRun(fromSkills);
+    if (wantsSkillChecks && (!ctx.runScript || browserRun))
+      skillResults = skillChecksNotRun(fromSkills);
     // The tab runs the agent's own check when this turn ends and reports back: no second run here.
     if (browserRun) return null;
-    if (!verifyScript || !ctx.runScript) verify = notRunReport({ script: verifyScript, hasRunner: Boolean(ctx.runScript) });
+    if (!verifyScript || !ctx.runScript)
+      verify = notRunReport({ script: verifyScript, hasRunner: Boolean(ctx.runScript) });
     const run =
       shouldAutoVerify({
         phase,
@@ -730,7 +799,8 @@ export async function runLoop(
       ctx.runScript &&
       (verifyScript || wantsSkillChecks);
     if (!run) {
-      if (wantsSkillChecks && skillResults === undefined) skillResults = skillChecksNotRun(fromSkills);
+      if (wantsSkillChecks && skillResults === undefined)
+        skillResults = skillChecksNotRun(fromSkills);
       return null;
     }
     verifyRuns += 1;
@@ -738,7 +808,8 @@ export async function runLoop(
     let fix: string | null = null;
     if (verifyScript) {
       // The agent just ran this script on these very edits: that run is the check.
-      const fresh = lastRun?.script === verifyScript && lastRun.editsKey === editsKey && lastRun.result.ran;
+      const fresh =
+        lastRun?.script === verifyScript && lastRun.editsKey === editsKey && lastRun.result.ran;
       if (!fresh) emit({ type: "status", text: `Checking with ${verifyScript}…` });
       const check = fresh ? lastRun!.result : await ctx.runScript!(verifyScript);
       if (signal?.aborted) return undefined;
@@ -805,12 +876,22 @@ export async function runLoop(
           messages.push({ role: "assistant", content: completion.content ?? "" });
           messages.push({
             role: "user",
-            content: "Before you finish, call set_plan with the steps you will take. Then stop and wait for Build it.",
+            content:
+              "Before you finish, call set_plan with the steps you will take. Then stop and wait for Build it.",
           });
           continue;
         }
         if (shouldAwaitBuild(phase, hasPlan, [])) {
-          return await succeed({ text: planReadyText(completion.content), traces, edits: [], plan: ctx.plan, awaitingBuild: true }, step + 1);
+          return await succeed(
+            {
+              text: planReadyText(completion.content),
+              traces,
+              edits: [],
+              plan: ctx.plan,
+              awaitingBuild: true,
+            },
+            step + 1,
+          );
         }
         const staged = mergeEdits(ctx.edits);
         const fix = await checkStaged(staged);
@@ -853,10 +934,18 @@ export async function runLoop(
               await withTimeLimit(call.name, executeTool(call.name, call.args, ctx)),
             );
           if (EDIT_TOOLS.has(call.name)) editCalls += 1;
-          if (!repeated && !reviewing && (call.name === "read_file" || call.name === "propose_edit")) {
+          if (
+            !repeated &&
+            !reviewing &&
+            (call.name === "read_file" || call.name === "propose_edit")
+          ) {
             const path = safeRelPath(String(call.args.path ?? "")) ?? "";
-            const reached = call.name === "read_file" ? !result.startsWith("File not found") : result.startsWith("Edit staged");
-            if (path && reached) result += ruleLoader.forPath(path, call.name === "read_file" ? "read" : "edit");
+            const reached =
+              call.name === "read_file"
+                ? !result.startsWith("File not found")
+                : result.startsWith("Edit staged");
+            if (path && reached)
+              result += ruleLoader.forPath(path, call.name === "read_file" ? "read" : "edit");
           }
           return { call, result, ms: Date.now() - started };
         };
@@ -886,7 +975,8 @@ export async function runLoop(
             outcome.call.name === "rename_symbol" ||
             outcome.call.name === "move_file" ||
             outcome.call.name === "delete_file";
-          if (edited || outcome.call.name === "note_diff") emit({ type: "edits", edits: mergeEdits(ctx.edits) });
+          if (edited || outcome.call.name === "note_diff")
+            emit({ type: "edits", edits: mergeEdits(ctx.edits) });
           if (edited) editResults.push(outcome.result);
           messages.push({
             role: "tool",
@@ -980,7 +1070,16 @@ export async function runLoop(
       }
 
       if (shouldAwaitBuild(phase, ctx.plan.length > 0, callNames)) {
-        return await succeed({ text: planReadyText(completion.content), traces, edits: [], plan: ctx.plan, awaitingBuild: true }, step + 1);
+        return await succeed(
+          {
+            text: planReadyText(completion.content),
+            traces,
+            edits: [],
+            plan: ctx.plan,
+            awaitingBuild: true,
+          },
+          step + 1,
+        );
       }
     }
 
@@ -1031,7 +1130,10 @@ async function runInline(
     const data = await host.complete(cfg, messages, false, signal);
     let text = data.content.trim();
     if (text.startsWith("```")) {
-      text = text.replace(/^```[a-zA-Z0-9]*\n?/, "").replace(/```$/, "").trim();
+      text = text
+        .replace(/^```[a-zA-Z0-9]*\n?/, "")
+        .replace(/```$/, "")
+        .trim();
     }
     if (!text) return { ok: false, error: "Empty replacement" };
     const applied = applySearchReplace(file, sel.text, text);
@@ -1052,7 +1154,13 @@ async function runInline(
       text,
       1,
     );
-    return { ok: true, text: "Inline replacement ready.", traces: [], edits: [edit], ...(debug ? { debug } : {}) };
+    return {
+      ok: true,
+      text: "Inline replacement ready.",
+      traces: [],
+      edits: [edit],
+      ...(debug ? { debug } : {}),
+    };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Inline edit failed" };
   }

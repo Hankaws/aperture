@@ -20,8 +20,7 @@ export type StepResult = {
 };
 
 export type RunOutcome =
-  | { ok: true; steps: StepResult[]; passed: boolean }
-  | { ok: false; error: string };
+  { ok: true; steps: StepResult[]; passed: boolean } | { ok: false; error: string };
 
 export type RunRequest = {
   files: WorkspaceFiles;

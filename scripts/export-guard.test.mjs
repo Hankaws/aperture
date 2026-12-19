@@ -12,7 +12,13 @@ const GROK = "grok-export@users.noreply.github.com";
 const HUMAN = "someone@example.com";
 
 test("source, scripts, migrations and workflows are guarded; build output is not", () => {
-  for (const p of ["src/lib/a.ts", "scripts/x.mjs", "migrations/0001.sql", ".github/workflows/ci.yml", "package.json"]) {
+  for (const p of [
+    "src/lib/a.ts",
+    "scripts/x.mjs",
+    "migrations/0001.sql",
+    ".github/workflows/ci.yml",
+    "package.json",
+  ]) {
     assert.equal(isGuarded(p), true, p);
   }
   for (const p of [".vercel/output/x.mjs", "public/og.jpg", "screenshots/a.png", "README.md"]) {
@@ -27,7 +33,10 @@ test("only an export deleting guarded files is a violation", () => {
     { sha: "c3", author: HUMAN, deleted: ["src/lib/old-helper.ts"] },
     { sha: "d4", author: GROK, deleted: [] },
   ]);
-  assert.deepEqual(found.map((v) => v.sha), ["a1"]);
+  assert.deepEqual(
+    found.map((v) => v.sha),
+    ["a1"],
+  );
 });
 
 test("a person deleting dead code is left alone", () => {
@@ -37,7 +46,10 @@ test("a person deleting dead code is left alone", () => {
 });
 
 test("author matching ignores case", () => {
-  assert.equal(findViolations([{ sha: "x", author: GROK.toUpperCase(), deleted: ["src/a.ts"] }]).length, 1);
+  assert.equal(
+    findViolations([{ sha: "x", author: GROK.toUpperCase(), deleted: ["src/a.ts"] }]).length,
+    1,
+  );
 });
 
 test("the report names the commit, the files and the way back", () => {
@@ -88,7 +100,10 @@ test("against a real repository: an export that deletes source fails the push", 
     const commits = commitsInRange(base, bad, repo.dir);
     assert.equal(commits.length, 2, "both pushed commits are inspected");
     const found = findViolations(commits);
-    assert.deepEqual(found.map((v) => [v.sha, v.deleted]), [[bad, ["src/sync.ts"]]]);
+    assert.deepEqual(
+      found.map((v) => [v.sha, v.deleted]),
+      [[bad, ["src/sync.ts"]]],
+    );
 
     const run = runGuard(repo.dir, base, bad);
     assert.equal(run.status, 1, run.stdout + run.stderr);
@@ -162,7 +177,11 @@ test("a force push, which drops the old tip from history, is reported plainly", 
     const run = runGuard(repo.dir, gone, tip);
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stderr, /force-pushed/);
-    assert.doesNotMatch(run.stderr, /at .*\.mjs:\d+/, "a raw stack trace leaked instead of the message");
+    assert.doesNotMatch(
+      run.stderr,
+      /at .*\.mjs:\d+/,
+      "a raw stack trace leaked instead of the message",
+    );
   } finally {
     repo.done();
   }

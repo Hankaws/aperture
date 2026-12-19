@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cssIssues, filesForPreview, htmlIssues, mergeEdits, needsTheRest, previewIssues, previewNotesForEdit } from "./preview-check.ts";
+import {
+  cssIssues,
+  filesForPreview,
+  htmlIssues,
+  mergeEdits,
+  needsTheRest,
+  previewIssues,
+  previewNotesForEdit,
+} from "./preview-check.ts";
 
 test("htmlIssues flags unclosed tags", () => {
   const issues = htmlIssues("<div><p>hi");
@@ -8,7 +16,10 @@ test("htmlIssues flags unclosed tags", () => {
 });
 
 test("htmlIssues accepts balanced markup", () => {
-  assert.deepEqual(htmlIssues("<!doctype html><html><body><div class='cta'>Go</div></body></html>"), []);
+  assert.deepEqual(
+    htmlIssues("<!doctype html><html><body><div class='cta'>Go</div></body></html>"),
+    [],
+  );
 });
 
 test("cssIssues flags unmatched braces", () => {
@@ -105,7 +116,11 @@ test("a page edit that fixes a broken page gets no notes", () => {
   };
   assert.deepEqual(previewNotesForEdit(edit, files), []);
   // The edit, the files, and TypeScript's parser where it is loaded: no live-error parameter to pass stale errors through.
-  assert.equal(previewNotesForEdit.length, 3, "no live-error parameter to pass stale errors through");
+  assert.equal(
+    previewNotesForEdit.length,
+    3,
+    "no live-error parameter to pass stale errors through",
+  );
 });
 
 test("the live preview shows a staged page, and leaves the kept files when asked", () => {
@@ -142,8 +157,23 @@ test("the live preview shows a staged page, and leaves the kept files when asked
 test("a removed file leaves the staged project, and is not checked as an empty file", () => {
   const files = { "a.json": '{"x":1}', "b.ts": "export const b = 1;\n" };
   const edits = [
-    { id: "1", path: "a.json", oldText: files["a.json"], newText: "", description: "Move", status: "pending" as const, deleted: true },
-    { id: "2", path: "c.json", oldText: "", newText: '{"x":1}', description: "Move", status: "pending" as const },
+    {
+      id: "1",
+      path: "a.json",
+      oldText: files["a.json"],
+      newText: "",
+      description: "Move",
+      status: "pending" as const,
+      deleted: true,
+    },
+    {
+      id: "2",
+      path: "c.json",
+      oldText: "",
+      newText: '{"x":1}',
+      description: "Move",
+      status: "pending" as const,
+    },
   ];
   assert.deepEqual(Object.keys(mergeEdits(files, edits)).sort(), ["b.ts", "c.json"]);
   assert.deepEqual(previewIssues(files, edits), []);
@@ -171,13 +201,21 @@ test("needsTheRest: a move's halves and a rename across files apply together; a 
     e("3", "src/b.ts", files["src/b.ts"], files["src/b.ts"].replace("./a", "./lib/a")),
     e("4", "src/c.ts", files["src/c.ts"], files["src/c.ts"].replace("./a", "./lib/a")),
   ];
-  assert.match(needsTheRest(files, move[0]!, move)!, /Applying only a\.ts breaks src\/b\.ts, which the rest of this change fixes/);
+  assert.match(
+    needsTheRest(files, move[0]!, move)!,
+    /Applying only a\.ts breaks src\/b\.ts, which the rest of this change fixes/,
+  );
   assert.match(needsTheRest(files, move[2]!, move)!, /b\.ts needs the rest of this change/);
   assert.equal(needsTheRest(files, move[1]!, move), null);
   // A rename of a to total, every use with it.
   const rename = [
     e("5", "src/a.ts", files["src/a.ts"], "export const total = 1;\n"),
-    e("6", "src/b.ts", files["src/b.ts"], 'import { total } from "./a";\nexport const b = total;\n'),
+    e(
+      "6",
+      "src/b.ts",
+      files["src/b.ts"],
+      'import { total } from "./a";\nexport const b = total;\n',
+    ),
   ];
   assert.match(needsTheRest(files, rename[0]!, rename)!, /breaks src\/b\.ts/);
   // Alone, or broken where the change does not reach (c.ts), it is the checks' to judge.

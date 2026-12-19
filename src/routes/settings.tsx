@@ -35,7 +35,10 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
 /** A plan switch just sent to Paddle, waiting for its webhook: "team-yearly". */
 type SwitchedTo = "pro-monthly" | "pro-yearly" | "team-monthly" | "team-yearly";
 const isSwitchedTo = (value: unknown): value is SwitchedTo =>
-  value === "pro-monthly" || value === "pro-yearly" || value === "team-monthly" || value === "team-yearly";
+  value === "pro-monthly" ||
+  value === "pro-yearly" ||
+  value === "team-monthly" ||
+  value === "team-yearly";
 function switchTarget(value: SwitchedTo | undefined) {
   if (!value) return null;
   const [plan, period] = value.split("-") as ["pro" | "team", "monthly" | "yearly"];
@@ -43,7 +46,9 @@ function switchTarget(value: SwitchedTo | undefined) {
 }
 
 export const Route = createFileRoute("/settings")({
-  validateSearch: (s: Record<string, unknown>): { tab: SettingsTab; checkout?: "done"; switched?: SwitchedTo } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { tab: SettingsTab; checkout?: "done"; switched?: SwitchedTo } => ({
     tab:
       s.tab === "plan" || s.tab === "limits" || s.tab === "agents" || s.tab === "appearance"
         ? (s.tab as SettingsTab)
@@ -78,11 +83,13 @@ function SettingsPage() {
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
         <h1 className="mt-2 text-3xl font-medium tracking-tight">Settings</h1>
-        <p className="mt-2 text-sm text-muted">Your plan, your model keys, your limits, your agents, and how pages look.</p>
+        <p className="mt-2 text-sm text-muted">
+          Your plan, your model keys, your limits, your agents, and how pages look.
+        </p>
         <LearnMore>
           <p>
-            Every send uses your own key or endpoint, and you pick the model: there is no Auto. The session cap is on
-            by default, in Limits.
+            Every send uses your own key or endpoint, and you pick the model: there is no Auto. The
+            session cap is on by default, in Limits.
           </p>
         </LearnMore>
 
@@ -113,7 +120,10 @@ function SettingsPage() {
                   <p className="mt-1 text-sm text-muted">{plan.blurb}</p>
                 </div>
                 {showPricing && (
-                  <Link to="/pricing" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                  <Link
+                    to="/pricing"
+                    className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                  >
                     See plans
                   </Link>
                 )}
@@ -125,12 +135,18 @@ function SettingsPage() {
                 <LearnMore>
                   <p>
                     One send is one call on the key you picked, including the whole tool loop.
-                    {account.tab ? " Tab ghost-text uses your key." : " Tab ghost-text is not on this plan."}
+                    {account.tab
+                      ? " Tab ghost-text uses your key."
+                      : " Tab ghost-text is not on this plan."}
                   </p>
                 </LearnMore>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                <Link to="/settings" search={{ tab: "models" }} className={cn(buttonVariants({ size: "sm" }))}>
+                <Link
+                  to="/settings"
+                  search={{ tab: "models" }}
+                  className={cn(buttonVariants({ size: "sm" }))}
+                >
                   Connect a key
                 </Link>
                 <Link to="/app" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
@@ -148,7 +164,11 @@ function SettingsPage() {
             {showPricing && (
               <div>
                 <h2 className="mb-4 text-lg font-medium tracking-tight">Plans</h2>
-                <PricingTable currentPlan={account.plan} checkoutOpen={account.checkoutOpen} billing={account.billing} />
+                <PricingTable
+                  currentPlan={account.plan}
+                  checkoutOpen={account.checkoutOpen}
+                  billing={account.billing}
+                />
               </div>
             )}
           </section>
@@ -179,7 +199,8 @@ function SettingsPage() {
             <div className="rounded-2xl border border-border bg-surface p-5">
               <h2 className="text-lg font-medium tracking-tight">Appearance</h2>
               <p className="mt-1 text-sm text-muted">
-                Kept in this browser, for every page. ⌘K and the editor&apos;s palette offer the same.
+                Kept in this browser, for every page. ⌘K and the editor&apos;s palette offer the
+                same.
               </p>
               <AppearancePicker className="mt-5 space-y-4" />
             </div>

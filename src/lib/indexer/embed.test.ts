@@ -4,9 +4,18 @@ import { stem, tokenize } from "./embed.ts";
 
 test("inflections fold onto one stem, applied the same to query and code", () => {
   const pairs = [
-    ["keys", "key"], ["plans", "plan"], ["devices", "device"], ["turns", "turn"],
-    ["saved", "save"], ["saving", "save"], ["typing", "type"], ["libraries", "library"],
-    ["applied", "apply"], ["running", "run"], ["matches", "match"], ["files", "file"],
+    ["keys", "key"],
+    ["plans", "plan"],
+    ["devices", "device"],
+    ["turns", "turn"],
+    ["saved", "save"],
+    ["saving", "save"],
+    ["typing", "type"],
+    ["libraries", "library"],
+    ["applied", "apply"],
+    ["running", "run"],
+    ["matches", "match"],
+    ["files", "file"],
   ];
   for (const [a, b] of pairs) assert.equal(stem(a!), stem(b!), `${a} vs ${b}`);
 });

@@ -40,7 +40,8 @@ export function parseLayoutPrefs(raw: string | null): LayoutPrefs {
   } catch {
     return { ...DEFAULT_LAYOUT_PREFS };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ...DEFAULT_LAYOUT_PREFS };
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return { ...DEFAULT_LAYOUT_PREFS };
   const row = parsed as Record<string, unknown>;
   const bool = (key: keyof LayoutPrefs) =>
     typeof row[key] === "boolean" ? (row[key] as boolean) : (DEFAULT_LAYOUT_PREFS[key] as boolean);
@@ -59,7 +60,10 @@ export function parseLayoutPrefs(raw: string | null): LayoutPrefs {
  * takes the whole editor; a maximized preview still shows the code below it
  * when something (a review jump, "Code" on mobile) asks to see it.
  */
-export function effectiveDock(dock: PreviewDock, opts: { desktop: boolean; codePeek: boolean }): PreviewDock {
+export function effectiveDock(
+  dock: PreviewDock,
+  opts: { desktop: boolean; codePeek: boolean },
+): PreviewDock {
   const base = opts.desktop ? dock : "full";
   if (base === "full" && opts.codePeek) return "bottom";
   return base;
@@ -75,7 +79,10 @@ export function panelSizesKey(group: string, ids: readonly string[]): string {
  * expected panels, every size a positive finite percentage, summing to ~100.
  * Anything else (older layouts, hand edits, a panel added since) is ignored.
  */
-export function restorableLayout(saved: unknown, ids: readonly string[]): Record<string, number> | null {
+export function restorableLayout(
+  saved: unknown,
+  ids: readonly string[],
+): Record<string, number> | null {
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
   const row = saved as Record<string, unknown>;
   const keys = Object.keys(row);

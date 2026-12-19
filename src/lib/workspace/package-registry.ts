@@ -194,7 +194,8 @@ export function skipReason(dep: AddedDep, npmrc?: string): string | null {
     return "not a package name the registry would hold";
   const maps = parseNpmrc(npmrc);
   const slash = dep.name.indexOf("/");
-  const scope = dep.name.startsWith("@") && slash > 0 ? dep.name.slice(0, slash).toLowerCase() : null;
+  const scope =
+    dep.name.startsWith("@") && slash > 0 ? dep.name.slice(0, slash).toLowerCase() : null;
   const scoped = scope ? maps.scopes.get(scope) : undefined;
   if (scoped && !isPublicNpm(scoped)) return "installed from a private registry";
   if (!scoped && maps.defaultRegistry && !isPublicNpm(maps.defaultRegistry))

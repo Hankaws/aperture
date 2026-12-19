@@ -9,7 +9,8 @@ export function acpEndpointError(raw: string, localAllowed: boolean): string | n
     return "Endpoint must be a URL.";
   }
   if (url.username || url.password) return "Put the token in the token field, not in the URL.";
-  if (url.protocol !== "https:" && url.protocol !== "http:") return "Endpoint must be http or https.";
+  if (url.protocol !== "https:" && url.protocol !== "http:")
+    return "Endpoint must be http or https.";
   const host = url.hostname.toLowerCase();
   if (!host) return "Endpoint must have a host.";
   if (isMetadataAddress(host) || (!localAllowed && isPrivateAddress(host))) {

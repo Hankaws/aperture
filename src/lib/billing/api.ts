@@ -37,7 +37,15 @@ import {
 import type { ChangeQuote } from "./paddle.server";
 import { cleanCustomModel, normalizeCustomBase } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
-import { checkoutInput, customEndpointInput, modelSourceInput, planInput, providerInput, providerKeyInput, sessionCapInput } from "@/lib/security/inputs";
+import {
+  checkoutInput,
+  customEndpointInput,
+  modelSourceInput,
+  planInput,
+  providerInput,
+  providerKeyInput,
+  sessionCapInput,
+} from "@/lib/security/inputs";
 
 export type KeyStatus = { set: boolean; last4: string | null };
 
@@ -52,7 +60,10 @@ export function keyUnreadable(whose: string): string {
 export const CUSTOM_KEY_UNREADABLE = keyUnreadable("custom endpoint's");
 
 /** Saved, but not readable back: a key that would otherwise be reported missing, or sent as nothing. */
-function unreadableKey(stored: string | null, decrypt: (s: string | null) => string | null): boolean {
+function unreadableKey(
+  stored: string | null,
+  decrypt: (s: string | null) => string | null,
+): boolean {
   return Boolean(stored) && decrypt(stored) === null;
 }
 
@@ -84,7 +95,10 @@ export type AccountSnapshot = {
   sandbox: { used: number; cap: number };
 };
 
-const PROVIDER_COLS: Record<ProviderId, "grok_key" | "openai_key" | "anthropic_key" | "gemini_key" | "deepseek_key"> = {
+const PROVIDER_COLS: Record<
+  ProviderId,
+  "grok_key" | "openai_key" | "anthropic_key" | "gemini_key" | "deepseek_key"
+> = {
   grok: "grok_key",
   openai: "openai_key",
   anthropic: "anthropic_key",
@@ -101,7 +115,10 @@ async function writeKeyColumn(
   col: KeyCol,
   value: string | null,
 ) {
-  await sql.query(`update user_settings set ${col} = $1, updated_at = now() where user_id = $2`, [value, userId]);
+  await sql.query(`update user_settings set ${col} = $1, updated_at = now() where user_id = $2`, [
+    value,
+    userId,
+  ]);
 }
 
 function monthStamp() {
@@ -115,8 +132,10 @@ function dayStamp() {
 }
 
 function asBool(value: unknown, fallback = true): boolean {
-  if (value === false || value === 0 || value === "0" || value === "f" || value === "false") return false;
-  if (value === true || value === 1 || value === "1" || value === "t" || value === "true") return true;
+  if (value === false || value === 0 || value === "0" || value === "f" || value === "false")
+    return false;
+  if (value === true || value === 1 || value === "1" || value === "t" || value === "true")
+    return true;
   return fallback;
 }
 
@@ -336,7 +355,10 @@ async function migratePlaintextKeys(userId: string, row: SettingsRow) {
   if (row.custom_key && !isEncryptedSecret(row.custom_key)) {
     const wrapped = encryptSecret(row.custom_key);
     row.custom_key = wrapped;
-    await sql.query(`update user_settings set custom_key = $1, updated_at = now() where user_id = $2`, [wrapped, userId]);
+    await sql.query(
+      `update user_settings set custom_key = $1, updated_at = now() where user_id = $2`,
+      [wrapped, userId],
+    );
   }
 }
 
@@ -355,8 +377,12 @@ function snapshot(
     deepseek: { set: Boolean(row.deepseek_key), last4: peekLast4(row.deepseek_key) },
   };
   const keyCount = Object.values(keys).filter((k) => k.set).length;
-  const modelSource: ModelSource = isModelSource(row.model_source ?? "") ? (row.model_source as ModelSource) : "hosted";
-  const preferred: ProviderId = isProvider(row.preferred_provider) ? row.preferred_provider : "grok";
+  const modelSource: ModelSource = isModelSource(row.model_source ?? "")
+    ? (row.model_source as ModelSource)
+    : "hosted";
+  const preferred: ProviderId = isProvider(row.preferred_provider)
+    ? row.preferred_provider
+    : "grok";
   const capTurns = Math.min(
     MAX_SESSION_TURNS,
     Math.max(MIN_SESSION_TURNS, asInt(row.session_cap_turns, DEFAULT_SESSION_TURNS)),
@@ -409,7 +435,12 @@ function snapshot(
 async function snapshotOf(row: SettingsRow): Promise<AccountSnapshot> {
   const { peekLast4, protectionOf } = await peek();
   const { checkoutOpen } = await import("./paddle.server");
-  return snapshot(row, peekLast4, protectionOf([...KEY_COLS.map((col) => row[col]), row.custom_key]), checkoutOpen());
+  return snapshot(
+    row,
+    peekLast4,
+    protectionOf([...KEY_COLS.map((col) => row[col]), row.custom_key]),
+    checkoutOpen(),
+  );
 }
 
 async function applyModelSource(userId: string, source: ModelSource): Promise<AccountSnapshot> {
@@ -446,7 +477,8 @@ export const setPlan = createServerFn({ method: "POST" })
     if (plan !== "hobby" && plan !== "pro" && plan !== "team") {
       throw new Error("Unknown plan");
     }
-    const signInOff = process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
+    const signInOff =
+      process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
     const refusal = planChangeRefusal(planById(plan), signInOff);
     if (refusal) throw new Error(refusal);
     const { getSql } = await import("@/lib/db");
@@ -455,7 +487,9 @@ export const setPlan = createServerFn({ method: "POST" })
     const current = await loadSettings(payer);
     // Dropping to Hobby here would leave Paddle charging for a plan the account no longer has.
     if (effectivePlan(current) !== "hobby" && current.billing_subscription_id) {
-      throw new Error("Cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.");
+      throw new Error(
+        "Cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.",
+      );
     }
     await sql`
       update user_settings
@@ -494,14 +528,19 @@ export const startCheckout = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<{ url: string }> => {
     const busy = await overLimit("billing", context.userId);
     if (busy) throw new Error(busy);
-    const signInOff = process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
+    const signInOff =
+      process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
     if (signInOff) throw new Error("Paid plans need an account. Sign in first.");
-    const { checkoutOpen, checkoutState, createCheckout, paddleConfig } = await import("./paddle.server");
+    const { checkoutOpen, checkoutState, createCheckout, paddleConfig } =
+      await import("./paddle.server");
     const config = paddleConfig();
-    if (!config || !checkoutOpen()) throw new Error("Paid plans are not available on this deployment yet.");
+    if (!config || !checkoutOpen())
+      throw new Error("Paid plans are not available on this deployment yet.");
     const row = await loadSettings(context.userId);
     if (effectivePlan(row) !== "hobby" && row.billing_subscription_id) {
-      throw new Error("This account already has a subscription. Switch plans on the pricing table in Settings → Plan.");
+      throw new Error(
+        "This account already has a subscription. Switch plans on the pricing table in Settings → Plan.",
+      );
     }
     const price = config.prices[data.plan][data.period];
     // One checkout at a time: a second tab, or Back and buy again, must not make a second payment possible.
@@ -510,7 +549,9 @@ export const startCheckout = createServerFn({ method: "POST" })
       const state = await checkoutState(config, recent.txn).catch(() => null);
       const verdict = checkoutVerdict(state?.status ?? null, recent.price === price);
       if (verdict === "paid") {
-        throw new Error("Your payment went through. Your plan changes as soon as Paddle confirms it: check Settings → Plan in a minute, and do not pay again.");
+        throw new Error(
+          "Your payment went through. Your plan changes as soon as Paddle confirms it: check Settings → Plan in a minute, and do not pay again.",
+        );
       }
       if (verdict === "reuse" && state?.url) return { url: state.url };
     }
@@ -534,7 +575,10 @@ export const startCheckout = createServerFn({ method: "POST" })
   });
 
 /** The subscription a plan change applies to, or why there is none to change. */
-async function changeTarget(userId: string, target: { plan: "pro" | "team"; period: "monthly" | "yearly" }) {
+async function changeTarget(
+  userId: string,
+  target: { plan: "pro" | "team"; period: "monthly" | "yearly" },
+) {
   const busy = await overLimit("billing", userId);
   if (busy) throw new Error(busy);
   const { paddleConfig } = await import("./paddle.server");
@@ -582,7 +626,8 @@ export const manageBilling = createServerFn({ method: "POST" })
     const { paddleConfig, portalLinks } = await import("./paddle.server");
     const config = paddleConfig();
     const row = await loadSettings(context.userId);
-    if (!config || !row.billing_customer_id) throw new Error("This account has no subscription to manage.");
+    if (!config || !row.billing_customer_id)
+      throw new Error("This account has no subscription to manage.");
     const links = await portalLinks(config, row.billing_customer_id, row.billing_subscription_id);
     return { url: links.overview, cancel: links.cancel };
   });
@@ -600,11 +645,14 @@ export const saveProviderKey = createServerFn({ method: "POST" })
     const currentlySet = Boolean(row[col]);
     const keyCount = KEY_COLS.filter((c) => row[c]).length;
     if (trimmed && !currentlySet && keyCount >= plan.byokSlots) {
-      throw new Error(`Your ${plan.name} plan allows ${plan.byokSlots} key${plan.byokSlots === 1 ? "" : "s"}. Remove one to add another.`);
+      throw new Error(
+        `Your ${plan.name} plan allows ${plan.byokSlots} key${plan.byokSlots === 1 ? "" : "s"}. Remove one to add another.`,
+      );
     }
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const value = trimmed.length === 0 ? null : encryptSecret(validateProviderKey(data.provider, trimmed));
+    const value =
+      trimmed.length === 0 ? null : encryptSecret(validateProviderKey(data.provider, trimmed));
     await writeKeyColumn(sql, context.userId, col, value);
     return snapshotOf(await loadAccount(context.userId));
   });
@@ -626,7 +674,8 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
     const model = cleanCustomModel(data.model);
     if (!model) throw new Error("Model id looks wrong. Use llama3.1 or openrouter/free.");
     const typed = (data.key ?? "").trim();
-    if (typed && (typed.length > 300 || /\s/.test(typed))) throw new Error("That key does not look right.");
+    if (typed && (typed.length > 300 || /\s/.test(typed)))
+      throw new Error("That key does not look right.");
     const { encryptSecret } = await peek();
     const row = await loadSettings(context.userId);
     const { getSql } = await import("@/lib/db");
@@ -653,8 +702,14 @@ export const setSessionCap = createServerFn({ method: "POST" })
   .validator(sessionCapInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AccountSnapshot> => {
-    const turns = Math.min(MAX_SESSION_TURNS, Math.max(MIN_SESSION_TURNS, Math.trunc(data.turns) || DEFAULT_SESSION_TURNS));
-    const cents = Math.min(MAX_SESSION_CENTS, Math.max(MIN_SESSION_CENTS, Math.trunc(data.cents) || DEFAULT_SESSION_CENTS));
+    const turns = Math.min(
+      MAX_SESSION_TURNS,
+      Math.max(MIN_SESSION_TURNS, Math.trunc(data.turns) || DEFAULT_SESSION_TURNS),
+    );
+    const cents = Math.min(
+      MAX_SESSION_CENTS,
+      Math.max(MIN_SESSION_CENTS, Math.trunc(data.cents) || DEFAULT_SESSION_CENTS),
+    );
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const payer = spendOwnerId(context.userId);
@@ -719,13 +774,18 @@ export async function resolveModel(
   const { decryptSecret } = await peek();
   const row = await loadAccount(userId);
   const account = await snapshotOf(row);
-  const source: ModelSource = requested && isModelSource(requested) ? requested : account.modelSource;
+  const source: ModelSource =
+    requested && isModelSource(requested) ? requested : account.modelSource;
 
   if (source === "hosted") {
     const own = decryptSecret(row.grok_key);
-    if (unreadableKey(row.grok_key, decryptSecret)) return { ok: false, error: keyUnreadable("Grok") };
+    if (unreadableKey(row.grok_key, decryptSecret))
+      return { ok: false, error: keyUnreadable("Grok") };
     if (!own) {
-      return { ok: false, error: "Add your Grok key in Settings. This app does not use a shared key." };
+      return {
+        ok: false,
+        error: "Add your Grok key in Settings. This app does not use a shared key.",
+      };
     }
     const cents = estimateCents("grok");
     const cap = sessionBlock(account, false, cents);
@@ -745,7 +805,8 @@ export async function resolveModel(
     if (!base || !model) {
       return { ok: false, error: "Set an Ollama, LM Studio, or OpenRouter endpoint in Settings." };
     }
-    if (unreadableKey(row.custom_key, decryptSecret)) return { ok: false, error: CUSTOM_KEY_UNREADABLE };
+    if (unreadableKey(row.custom_key, decryptSecret))
+      return { ok: false, error: CUSTOM_KEY_UNREADABLE };
     return {
       ok: true,
       provider: "custom",
@@ -791,7 +852,8 @@ export async function resolveTabModel(userId: string): Promise<ResolvedModel> {
     const base = normalizeCustomBase(row.custom_base);
     const model = cleanCustomModel(row.custom_model);
     if (base && model) {
-      if (unreadableKey(row.custom_key, decryptSecret)) return { ok: false, error: CUSTOM_KEY_UNREADABLE };
+      if (unreadableKey(row.custom_key, decryptSecret))
+        return { ok: false, error: CUSTOM_KEY_UNREADABLE };
       return {
         ok: true,
         provider: "custom",

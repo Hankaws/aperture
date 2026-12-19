@@ -4,7 +4,10 @@ import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { EDITOR_FEATURES, type EditorFeature } from "@/components/site/editor-features";
 
-export const Route = createFileRoute("/editor")({ head: () => pageHead("editor"), component: EditorTour });
+export const Route = createFileRoute("/editor")({
+  head: () => pageHead("editor"),
+  component: EditorTour,
+});
 
 function Feature({ feature }: { feature: EditorFeature }) {
   return (

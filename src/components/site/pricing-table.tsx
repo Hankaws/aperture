@@ -5,14 +5,28 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
-import { foundingPriceNote, paidPlansForSale, PLANS, planPriceUnit, publicPlanCard, type Plan, type PlanId } from "@/lib/billing/plans";
+import {
+  foundingPriceNote,
+  paidPlansForSale,
+  PLANS,
+  planPriceUnit,
+  publicPlanCard,
+  type Plan,
+  type PlanId,
+} from "@/lib/billing/plans";
 import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
 
 type Period = "monthly" | "yearly";
-type Quote = { plan: "pro" | "team"; period: Period; action: "charge" | "credit"; amount: string; currency: string };
+type Quote = {
+  plan: "pro" | "team";
+  period: Period;
+  action: "charge" | "credit";
+  amount: string;
+  currency: string;
+};
 type PaidPlanId = "pro" | "team";
 
 /** Paddle's amount, in the currency's minor units ("1850" USD), as the person reads it ("$18.50"). */
@@ -90,7 +104,10 @@ export function PricingTable({
     try {
       await changePlan({ data: { plan: target.plan, period: target.period } });
       setQuote(null);
-      void navigate({ to: "/settings", search: { tab: "plan", switched: `${target.plan}-${target.period}` } });
+      void navigate({
+        to: "/settings",
+        search: { tab: "plan", switched: `${target.plan}-${target.period}` },
+      });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not change plan");
     }
@@ -102,14 +119,19 @@ export function PricingTable({
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
-          const active = currentPlan === plan.id && (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
+          const active =
+            currentPlan === plan.id &&
+            (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
           const switchLabel =
             subscribed && plan.monthly > 0 && !active && paidPlansForSale
               ? currentPlan === plan.id
                 ? `Switch to ${period}`
                 : `Switch to ${plan.name}`
               : null;
-          const asking = !card.comingSoon && quote && quote.plan === plan.id && quote.period === period ? quote : null;
+          const asking =
+            !card.comingSoon && quote && quote.plan === plan.id && quote.period === period
+              ? quote
+              : null;
           return (
             <article
               key={plan.id}
@@ -131,7 +153,9 @@ export function PricingTable({
                   {plan.monthly === 0 ? (
                     <p className="mt-1 text-xs text-subtle">No card required</p>
                   ) : (
-                    foundingPriceNote(plan) && <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
+                    foundingPriceNote(plan) && (
+                      <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
+                    )
                   )}
                 </>
               ) : (
@@ -148,7 +172,10 @@ export function PricingTable({
                 </ul>
               )}
               {asking ? (
-                <div className="mt-6 rounded-xl border border-border bg-elevated p-3 text-sm" aria-live="polite">
+                <div
+                  className="mt-6 rounded-xl border border-border bg-elevated p-3 text-sm"
+                  aria-live="polite"
+                >
                   <p className="text-fg">
                     {asking.action === "charge"
                       ? `You pay ${money(asking.amount, asking.currency)} now for the rest of this period.`
@@ -156,10 +183,19 @@ export function PricingTable({
                     Then {plan.name} is ${plan.monthly} a month.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Button size="sm" disabled={busy === plan.id} onClick={() => void confirmSwitch(asking)}>
+                    <Button
+                      size="sm"
+                      disabled={busy === plan.id}
+                      onClick={() => void confirmSwitch(asking)}
+                    >
                       {busy === plan.id ? "Switching…" : `Switch to ${plan.name}`}
                     </Button>
-                    <Button size="sm" variant="ghost" disabled={busy === plan.id} onClick={() => setQuote(null)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy === plan.id}
+                      onClick={() => setQuote(null)}
+                    >
                       Keep current plan
                     </Button>
                   </div>
@@ -218,7 +254,9 @@ function PlanButton({
   // Paid plans are not sold: never turn the button into a checkout link,
   // even if a Polar URL is set in the environment.
   const checkout =
-    !comingSoon && isPaidPlan(plan.id) ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS) : null;
+    !comingSoon && isPaidPlan(plan.id)
+      ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS)
+      : null;
   const buttonClass = "mt-6 h-11 w-full";
 
   if (comingSoon) {
@@ -265,7 +303,10 @@ function PlanButton({
     return (
       <a
         href={checkout.href}
-        className={cn(buttonVariants({ variant: plan.featured ? "default" : "outline" }), buttonClass)}
+        className={cn(
+          buttonVariants({ variant: plan.featured ? "default" : "outline" }),
+          buttonClass,
+        )}
       >
         {checkout.label}
       </a>

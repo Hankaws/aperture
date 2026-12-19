@@ -29,17 +29,25 @@ export function activeSlash(text: string, caret: number): { query: string } | nu
 /** The commands, then the project's skills, matching what was typed. A skill named as a command is left out: the command wins. */
 export function filterSlash(query: string, skills: Skill[] = []): SlashHit[] {
   const q = query.trim().toLowerCase();
-  const hit = (name: string, description: string) => !q || name.startsWith(q) || description.toLowerCase().includes(q);
+  const hit = (name: string, description: string) =>
+    !q || name.startsWith(q) || description.toLowerCase().includes(q);
   const commands: SlashHit[] = SLASH_COMMANDS.filter((c) => hit(c.name, c.description));
   const taken = new Set<string>(SLASH_COMMANDS.map((c) => c.name));
   const fromSkills: SlashHit[] = skills
     .filter((s) => !taken.has(s.name) && hit(s.name, s.description))
-    .map((s) => ({ name: s.name, description: s.description || "A skill of this project", skill: { path: s.path } }));
+    .map((s) => ({
+      name: s.name,
+      description: s.description || "A skill of this project",
+      skill: { path: s.path },
+    }));
   return [...commands, ...fromSkills];
 }
 
 /** `/release cut 0.13` when the project has a skill named `release`: the skill, and what else was asked. */
-export function parseSkillSlash(text: string, skills: Skill[]): { skill: Skill; rest: string } | null {
+export function parseSkillSlash(
+  text: string,
+  skills: Skill[],
+): { skill: Skill; rest: string } | null {
   if (parseSlash(text)) return null;
   const match = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i.exec(text.trim());
   if (!match) return null;
@@ -84,15 +92,22 @@ export function expandSlash(
   rest: string,
   ctx: {
     activePath: string | null;
-    selection: { path: string; text: string; fromLine: number; toLine: number; empty?: boolean } | null;
+    selection: {
+      path: string;
+      text: string;
+      fromLine: number;
+      toLine: number;
+      empty?: boolean;
+    } | null;
     pending: ProposedEdit[];
   },
 ): { instruction: string; mode: AgentMode; phase?: AgentPhase } {
-  const target = ctx.selection && !ctx.selection.empty && ctx.selection.text.trim()
-    ? `the selection in ${ctx.selection.path} L${ctx.selection.fromLine}-L${ctx.selection.toLine}`
-    : ctx.activePath
-      ? `the active file ${ctx.activePath}`
-      : "the workspace";
+  const target =
+    ctx.selection && !ctx.selection.empty && ctx.selection.text.trim()
+      ? `the selection in ${ctx.selection.path} L${ctx.selection.fromLine}-L${ctx.selection.toLine}`
+      : ctx.activePath
+        ? `the active file ${ctx.activePath}`
+        : "the workspace";
   const note = rest ? `\n\n${rest}` : "";
 
   if (name === "review") {
@@ -100,7 +115,9 @@ export function expandSlash(
       ctx.pending.length === 0
         ? "No staged diffs. Review the auto-context files instead."
         : ctx.pending
-            .map((edit) => `### ${edit.path}\n${compactDiff(edit.oldText, edit.newText) || "(empty)"}`)
+            .map(
+              (edit) => `### ${edit.path}\n${compactDiff(edit.oldText, edit.newText) || "(empty)"}`,
+            )
             .join("\n\n");
     return {
       instruction: `Review the staged diffs. Flag bugs, missing error handling, and leftovers. Do not write files unless asked.${note}\n\n${hunks}`,

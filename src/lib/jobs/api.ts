@@ -42,7 +42,9 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     agentId: row.agent_id,
     agentName: agentName ?? row.agent_name ?? builtin?.name ?? null,
     instruction: row.instruction,
-    status: (["queued", "running", "done", "failed", "stopped"] as const).includes(row.status as JobRecord["status"])
+    status: (["queued", "running", "done", "failed", "stopped"] as const).includes(
+      row.status as JobRecord["status"],
+    )
       ? (row.status as JobRecord["status"])
       : "failed",
     text: row.result_text,
@@ -60,7 +62,8 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
  */
 export const JOB_STALE_MINUTES = 15;
 
-export const STALE_JOB_ERROR = "Stopped: the server ended this job before it finished. Start it again.";
+export const STALE_JOB_ERROR =
+  "Stopped: the server ended this job before it finished. Start it again.";
 
 /** Marks this account's abandoned jobs as failed, so they neither spin forever nor hold a queue slot. */
 async function failStaleJobs(userId: string) {
@@ -116,7 +119,11 @@ export const startJob = createServerFn({ method: "POST" })
 
     // A request may carry only what changed since the saved copy: make it whole first.
     const { expandAgentFiles } = await import("@/lib/workspace/agent-base");
-    const whole = await expandAgentFiles((text, params) => sql.query(text, params), data, context.userId);
+    const whole = await expandAgentFiles(
+      (text, params) => sql.query(text, params),
+      data,
+      context.userId,
+    );
     if (!whole.ok) {
       const { RESEND_FILES } = await import("@/lib/agent/wire");
       throw new Error(RESEND_FILES);
@@ -141,10 +148,20 @@ export const startJob = createServerFn({ method: "POST" })
     }
 
     const id = `job_${crypto.randomUUID()}`;
-    const job = { id, userId: context.userId, kind: agentId ? "acp" : "composer", agentId, instruction: clean.instruction } as const;
+    const job = {
+      id,
+      userId: context.userId,
+      kind: agentId ? "acp" : "composer",
+      agentId,
+      instruction: clean.instruction,
+    } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
-    if (!(await insertQueuedJob((text, params) => sql.query(text, params), job, plan.backgroundJobs))) {
-      throw new Error(`Queue full (${plan.backgroundJobs} of ${plan.backgroundJobs} background ${plan.backgroundJobs === 1 ? "job" : "jobs"} on ${plan.name}).`);
+    if (
+      !(await insertQueuedJob((text, params) => sql.query(text, params), job, plan.backgroundJobs))
+    ) {
+      throw new Error(
+        `Queue full (${plan.backgroundJobs} of ${plan.backgroundJobs} background ${plan.backgroundJobs === 1 ? "job" : "jobs"} on ${plan.name}).`,
+      );
     }
 
     const { runJob } = await import("./runner.server");

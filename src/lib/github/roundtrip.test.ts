@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blobModes, changesSince, cleanGithubToken, fileStamp, sendable, stampFiles, stampsAfterSend } from "./roundtrip.ts";
+import {
+  blobModes,
+  changesSince,
+  cleanGithubToken,
+  fileStamp,
+  sendable,
+  stampFiles,
+  stampsAfterSend,
+} from "./roundtrip.ts";
 
 test("changesSince reports edits, new files, and deletions", () => {
   const files = { "a.ts": "one", "b.ts": "two" };
@@ -13,7 +21,10 @@ test("changesSince reports edits, new files, and deletions", () => {
   );
   assert.deepEqual(changesSince(stampFiles(next), next), []);
   const deleted = changesSince(stamps, { "a.ts": "one" });
-  assert.equal(deleted.some((c) => c.path === "b.ts" && "deleted" in c), true);
+  assert.equal(
+    deleted.some((c) => c.path === "b.ts" && "deleted" in c),
+    true,
+  );
 });
 
 test("fileStamp changes when the text changes", () => {
@@ -37,10 +48,13 @@ test("blobModes keeps executables and symlinks, and nothing else", () => {
     { path: "vendor/lib", mode: "160000", type: "commit" },
     { path: "src", mode: "040000", type: "tree" },
   ]);
-  assert.deepEqual([...modes], [
-    ["startup.sh", "100755"],
-    ["link", "120000"],
-  ]);
+  assert.deepEqual(
+    [...modes],
+    [
+      ["startup.sh", "100755"],
+      ["link", "120000"],
+    ],
+  );
   assert.equal(blobModes(null).size, 0);
   assert.equal(blobModes({ message: "Not Found" }).size, 0);
 });
@@ -50,11 +64,16 @@ test("Composer's lessons stay out of a send unless they are ticked in", () => {
     { path: ".aperture/lessons.md", content: "# Lessons" },
     { path: "src/a.ts", content: "a" },
   ];
-  assert.deepEqual(
-    sendable(changes, { includeLessons: false }),
-    { send: [changes[1]], held: [changes[0]], secrets: [] },
-  );
-  assert.deepEqual(sendable(changes, { includeLessons: true }), { send: changes, held: [], secrets: [] });
+  assert.deepEqual(sendable(changes, { includeLessons: false }), {
+    send: [changes[1]],
+    held: [changes[0]],
+    secrets: [],
+  });
+  assert.deepEqual(sendable(changes, { includeLessons: true }), {
+    send: changes,
+    held: [],
+    secrets: [],
+  });
 });
 
 test("secret files are never sent, whatever is ticked; deleting one is", () => {
@@ -68,19 +87,35 @@ test("secret files are never sent, whatever is ticked; deleting one is", () => {
   ];
   for (const includeLessons of [false, true]) {
     const { send, held, secrets } = sendable(changes, { includeLessons });
-    assert.deepEqual(send.map((c) => c.path), [".env.example", "src/a.ts", ".env.local"]);
+    assert.deepEqual(
+      send.map((c) => c.path),
+      [".env.example", "src/a.ts", ".env.local"],
+    );
     assert.deepEqual(held, []);
-    assert.deepEqual(secrets.map((c) => c.path), [".env", "server/.env.production", "certs/server.key"]);
+    assert.deepEqual(
+      secrets.map((c) => c.path),
+      [".env", "server/.env.production", "certs/server.key"],
+    );
   }
   // Unsent, a secret file still differs from the repository after a send.
   const stamps = stampFiles({ "src/a.ts": "old" });
   const files = { "src/a.ts": "new", ".env": "KEY=1" };
-  const next = stampsAfterSend(stamps, sendable(changesSince(stamps, files), { includeLessons: false }).send);
-  assert.deepEqual(changesSince(next, files).map((c) => c.path), [".env"]);
+  const next = stampsAfterSend(
+    stamps,
+    sendable(changesSince(stamps, files), { includeLessons: false }).send,
+  );
+  assert.deepEqual(
+    changesSince(next, files).map((c) => c.path),
+    [".env"],
+  );
 });
 
 test("after a send only what was sent counts as in the repository", () => {
-  const stamps = stampFiles({ "src/a.ts": "old", "src/gone.ts": "x", ".aperture/lessons.md": "old lessons" });
+  const stamps = stampFiles({
+    "src/a.ts": "old",
+    "src/gone.ts": "x",
+    ".aperture/lessons.md": "old lessons",
+  });
   const files = { "src/a.ts": "new", ".aperture/lessons.md": "new lessons" };
   const sent = sendable(changesSince(stamps, files), { includeLessons: false }).send;
   const next = stampsAfterSend(stamps, sent);

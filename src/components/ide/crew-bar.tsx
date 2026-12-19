@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
 import { Check, Plus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { addWorker, availableSeats, canConfirm, dropWorker, proposeWorkers, selectedSeats, toggleWorkerRole, type WorkerSpec } from "@/lib/agent/crew";
+import {
+  addWorker,
+  availableSeats,
+  canConfirm,
+  dropWorker,
+  proposeWorkers,
+  selectedSeats,
+  toggleWorkerRole,
+  type WorkerSpec,
+} from "@/lib/agent/crew";
 import { quoteRuns } from "@/lib/billing/cost";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { cn } from "@/lib/utils";
@@ -28,7 +37,9 @@ export function CrewBar({ account }: { account: AccountSnapshot | null | undefin
             onClick={() => toggleCrew(seat.id)}
             className={cn(
               "h-6 shrink-0 rounded-md border px-1.5 text-xs",
-              on && seat.ready ? "border-accent/40 bg-elevated text-fg" : "border-border text-subtle",
+              on && seat.ready
+                ? "border-accent/40 bg-elevated text-fg"
+                : "border-border text-subtle",
               !seat.ready && "cursor-not-allowed opacity-40",
             )}
             aria-pressed={on}
@@ -96,7 +107,9 @@ export function WorkerConfirm({
         Suggested from the plan. Toggle Build / Review. Nothing runs until you confirm.
       </p>
       {workers.length === 0 ? (
-        <p className="mt-2 text-xs text-subtle">One builder, or add a worker to split files across the crew.</p>
+        <p className="mt-2 text-xs text-subtle">
+          One builder, or add a worker to split files across the crew.
+        </p>
       ) : (
         <ul className="mt-2 space-y-1">
           {workers.map((worker, i) => (
@@ -108,7 +121,9 @@ export function WorkerConfirm({
               >
                 {worker.role === "review" ? "Review" : "Build"}
               </button>
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{worker.label}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">
+                {worker.label}
+              </span>
               <button
                 type="button"
                 className="grid size-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"
@@ -122,7 +137,11 @@ export function WorkerConfirm({
         </ul>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
-        <Button size="sm" disabled={disabled || quote.blocked || !ok} onClick={() => onConfirm(workers)}>
+        <Button
+          size="sm"
+          disabled={disabled || quote.blocked || !ok}
+          onClick={() => onConfirm(workers)}
+        >
           <Check className="size-3.5" />
           Confirm {workers.length || ""}
         </Button>

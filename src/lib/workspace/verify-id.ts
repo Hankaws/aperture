@@ -16,7 +16,12 @@ import type { ProposedEdit } from "./types.ts";
 /** Bump when the checks themselves change, so an old green cannot be applied. */
 export const VERIFIER_VERSION = "1";
 
-const LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"] as const;
+const LOCKFILES = [
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+] as const;
 
 export type VerifyInput = {
   /** Where the checks ran. The editor is "browser". */
@@ -26,16 +31,25 @@ export type VerifyInput = {
 };
 
 function canon(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null
+  ) {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) return `[${value.map(canon).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
   return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canon(item)}`).join(",")}}`;
 }
 
 /** package.json scripts, in a stable order. A file that does not parse is marked, not skipped. */
-export function scriptEntries(raw: string | undefined): Array<[string, string]> | { invalid: true } {
+export function scriptEntries(
+  raw: string | undefined,
+): Array<[string, string]> | { invalid: true } {
   if (!raw?.trim()) return [];
   try {
     const scripts = (JSON.parse(raw) as { scripts?: Record<string, unknown> }).scripts ?? {};
@@ -70,7 +84,10 @@ export function verificationMaterial(input: VerifyInput): string {
     staged: edits.map((edit) => [edit.path, edit.newText]),
     base: edits.map((edit) => [edit.path, input.files[edit.path] ?? ""]),
     scripts: scriptEntries(snapshot["package.json"]),
-    locks: LOCKFILES.filter((path) => snapshot[path] !== undefined).map((path) => [path, snapshot[path]]),
+    locks: LOCKFILES.filter((path) => snapshot[path] !== undefined).map((path) => [
+      path,
+      snapshot[path],
+    ]),
     hooks: input.files[HOOKS_PATH] ?? "",
     hookScripts: stage.map((hook) => [hook.script, hookScriptBody(snapshot, hook.script) ?? ""]),
   });

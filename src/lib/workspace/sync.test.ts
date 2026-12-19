@@ -91,7 +91,11 @@ test("a saved copy that went backwards is never overwritten", () => {
 });
 
 test("a never-synced device with real work does not clobber the saved copy", () => {
-  const fresh = local({ revision: null, syncedHash: null, files: files({ "mine.ts": "local only" }) });
+  const fresh = local({
+    revision: null,
+    syncedHash: null,
+    files: files({ "mine.ts": "local only" }),
+  });
   assert.equal(decideSync(fresh, remote()).kind, "conflict");
 });
 

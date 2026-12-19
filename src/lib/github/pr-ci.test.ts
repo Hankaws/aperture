@@ -37,7 +37,10 @@ test("the CI line names failing jobs and never presents them as Aperture's", () 
     "This PR has no CI checks on the head commit. Aperture didn't run tests or types here.",
   );
   // Aperture's own check run is not listed as the pull request's CI.
-  assert.equal(prCiLine([check("Aperture Agent Check", "failure"), check("lint", "success")]).overall, "success");
+  assert.equal(
+    prCiLine([check("Aperture Agent Check", "failure"), check("lint", "success")]).overall,
+    "success",
+  );
   assert.match(prCiUnread().line, /couldn't be read from GitHub/);
 });
 
@@ -54,14 +57,18 @@ test("a description that claims the tests pass is flagged only when CI is failin
   const ci = prCiLine([check("lint-and-test", "failure")]);
   const row = claimsVsCi("All tests passed.", ci);
   assert.equal(row?.status, "warn");
-  assert.match(row?.detail ?? "", /says the tests pass, but its own CI is failing \(lint-and-test\)/);
+  assert.match(
+    row?.detail ?? "",
+    /says the tests pass, but its own CI is failing \(lint-and-test\)/,
+  );
   assert.equal(claimsVsCi("All tests passed.", prCiLine([check("lint", "success")])), null);
   assert.equal(claimsVsCi("Looks good.", ci), null);
   assert.equal(claimsVsCi("All tests passed.", prCiUnread()), null);
 });
 
 test("the head SHA is read from the pull request page when it is there", () => {
-  const html = '{"headRepositoryName":"Tagline","headSha":"02b2d7bb88951aa75c830b52f1e83f6bb88befc7","id":1}';
+  const html =
+    '{"headRepositoryName":"Tagline","headSha":"02b2d7bb88951aa75c830b52f1e83f6bb88befc7","id":1}';
   assert.equal(headShaFromPage(html), "02b2d7bb88951aa75c830b52f1e83f6bb88befc7");
   assert.equal(headShaFromPage("<html></html>"), null);
 });

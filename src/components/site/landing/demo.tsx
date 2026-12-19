@@ -93,17 +93,32 @@ export function ProductDemo() {
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
-        <span className="ml-2 truncate font-mono text-xs text-subtle">harbor-api / src/store.ts</span>
+        <span className="ml-2 truncate font-mono text-xs text-subtle">
+          harbor-api / src/store.ts
+        </span>
         <span className="ml-auto inline-flex items-center gap-2 font-mono text-xs text-subtle">
-          <span className={cn("size-1.5 rounded-full", scanning || (phase >= 6 && !checksClear) ? "demo-live bg-accent" : "bg-ok")} />
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              scanning || (phase >= 6 && !checksClear) ? "demo-live bg-accent" : "bg-ok",
+            )}
+          />
           <span className="hidden sm:inline">
-            {checksClear ? "checks clear" : scanning ? "writing" : phase >= 6 ? "checking" : "indexed · 34 chunks"}
+            {checksClear
+              ? "checks clear"
+              : scanning
+                ? "writing"
+                : phase >= 6
+                  ? "checking"
+                  : "indexed · 34 chunks"}
           </span>
         </span>
       </div>
       <div className="grid md:min-h-72 md:grid-cols-[9.5rem_1fr_15rem]">
         <aside className="hidden border-r border-border p-3 font-mono text-xs text-muted md:block">
-          <p className="mb-2 font-sans text-[0.65rem] tracking-[0.14em] text-subtle uppercase">Workspace</p>
+          <p className="mb-2 font-sans text-[0.65rem] tracking-[0.14em] text-subtle uppercase">
+            Workspace
+          </p>
           <p className="text-fg">.aperture.md</p>
           <p>src</p>
           <p className={cn("pl-3", phase >= 3 ? "text-accent" : "text-fg")}>store.ts</p>
@@ -112,10 +127,13 @@ export function ProductDemo() {
           <p className="mt-3">package.json</p>
         </aside>
         <pre className="relative order-2 hidden overflow-x-auto border-t border-border p-4 font-mono text-[11px] leading-6 text-muted sm:block md:order-none md:border-t-0 md:text-xs">
-          {scanning ? <span className="code-scan pointer-events-none absolute inset-x-0 h-8" /> : null}
-          <span className="text-subtle">24</span>  <span className="text-accent">export function</span> listTasks() {"{"}
+          {scanning ? (
+            <span className="code-scan pointer-events-none absolute inset-x-0 h-8" />
+          ) : null}
+          <span className="text-subtle">24</span>{" "}
+          <span className="text-accent">export function</span> listTasks() {"{"}
           {"\n"}
-          <span className="text-subtle">25</span>    const start = page * pageSize;{"\n"}
+          <span className="text-subtle">25</span> const start = page * pageSize;{"\n"}
           {showAdd ? (
             <span className="bg-ok/10 text-ok">
               <span className="text-subtle">26</span>
@@ -124,19 +142,24 @@ export function ProductDemo() {
             </span>
           ) : (
             <span className="text-muted">
-              <span className="text-subtle">26</span>    return tasks;
+              <span className="text-subtle">26</span> return tasks;
             </span>
           )}
           {"\n"}
-          <span className="text-subtle">27</span>  {"}"}
+          <span className="text-subtle">27</span> {"}"}
           {"\n"}
           <span className="text-subtle">28</span>
           {"\n"}
-          <span className="text-subtle">29</span>  <span className="text-accent">export function</span> getTask(id: ID) {"{"}
+          <span className="text-subtle">29</span>{" "}
+          <span className="text-accent">export function</span> getTask(id: ID) {"{"}
           {"\n"}
-          <span className="text-subtle">30</span>    const task = byId.get(id);{"\n"}
-          <span className={showDel ? "bg-danger/10 text-danger line-through decoration-danger/70" : "text-muted"}>
-            <span className="text-subtle">31</span>    return task;
+          <span className="text-subtle">30</span> const task = byId.get(id);{"\n"}
+          <span
+            className={
+              showDel ? "bg-danger/10 text-danger line-through decoration-danger/70" : "text-muted"
+            }
+          >
+            <span className="text-subtle">31</span> return task;
           </span>
           {showDel ? (
             <>
@@ -150,13 +173,17 @@ export function ProductDemo() {
           ) : null}
         </pre>
         <aside className="order-1 border-border p-3 md:order-none md:border-t-0 md:border-l">
-          <p className="text-[0.65rem] font-medium tracking-[0.14em] text-subtle uppercase">Composer</p>
+          <p className="text-[0.65rem] font-medium tracking-[0.14em] text-subtle uppercase">
+            Composer
+          </p>
           <p className="mt-2 min-h-10 text-sm leading-relaxed text-fg">
             {typed.text}
             {phase === 1 && !typed.done ? <span className="caret-blink" /> : null}
           </p>
           {showCost ? (
-            <p className="demo-line is-on mt-1 text-xs text-subtle">This run = 1 call on your key</p>
+            <p className="demo-line is-on mt-1 text-xs text-subtle">
+              This run = 1 call on your key
+            </p>
           ) : (
             <p className="mt-1 text-xs text-subtle/0">This run = 1 call on your key</p>
           )}

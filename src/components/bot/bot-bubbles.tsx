@@ -357,7 +357,9 @@ function Bubble({
         title={name}
         className={cn(
           "bubble-pop relative grid shrink-0 place-items-center rounded-full bg-surface ring-1 ring-border transition-transform hover:scale-105",
-          small ? "size-11 opacity-80 shadow-md hover:opacity-100 focus-visible:opacity-100" : "size-14 shadow-lg",
+          small
+            ? "size-11 opacity-80 shadow-md hover:opacity-100 focus-visible:opacity-100"
+            : "size-14 shadow-lg",
           open && "ring-2 ring-accent",
         )}
       >

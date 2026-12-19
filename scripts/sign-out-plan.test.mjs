@@ -56,7 +56,6 @@ const preview = (overrides = {}) => harness({ livePreview: true, ...overrides })
 /** Deployed: only the server can clear the `__Host-` cookie. */
 const deployed = (overrides = {}) => harness({ livePreview: false, ...overrides });
 
-
 test("preview: a successful sign-out clears the token, then redirects", async () => {
   const h = preview();
   await h.run();
@@ -132,7 +131,6 @@ test("deployed: the timeout is distinguishable from a rejection", async () => {
   await assert.rejects(deployed({ requestSignOut: hangs }).run(), /timed out/);
   await assert.rejects(deployed({ requestSignOut: rejects }).run(), /Sign-out failed/);
 });
-
 
 test("settleWithin reports the outcome and never rejects", async () => {
   assert.equal(await settleWithin(() => Promise.resolve(), TEST_TIMEOUT_MS), "ok");

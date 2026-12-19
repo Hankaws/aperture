@@ -71,7 +71,13 @@ export function resolveAgentTask(input: {
     return { kind: "indexing", label: "Indexing", detail: "", done, total };
   }
   if (input.preview) {
-    return { kind: "preview", label: "Design Mode", detail: total ? `${done}/${total}` : "", done, total };
+    return {
+      kind: "preview",
+      label: "Design Mode",
+      detail: total ? `${done}/${total}` : "",
+      done,
+      total,
+    };
   }
   if (total > 0 && done < total) {
     return {

@@ -44,13 +44,16 @@ function polarEnv(viteValue: () => unknown, fallbackName: string): string | unde
 }
 
 export const PLAN_CHECKOUT_URLS: PlanCheckoutUrls = {
-  pro: publicCheckoutUrl(polarEnv(() => import.meta.env.VITE_POLAR_CHECKOUT_PRO, "VITE_POLAR_CHECKOUT_PRO")),
-  team: publicCheckoutUrl(polarEnv(() => import.meta.env.VITE_POLAR_CHECKOUT_TEAM, "VITE_POLAR_CHECKOUT_TEAM")),
+  pro: publicCheckoutUrl(
+    polarEnv(() => import.meta.env.VITE_POLAR_CHECKOUT_PRO, "VITE_POLAR_CHECKOUT_PRO"),
+  ),
+  team: publicCheckoutUrl(
+    polarEnv(() => import.meta.env.VITE_POLAR_CHECKOUT_TEAM, "VITE_POLAR_CHECKOUT_TEAM"),
+  ),
 };
 
 export type PlanCheckoutCta =
-  | { kind: "soon"; label: "Checkout opening soon" }
-  | { kind: "link"; label: string; href: string };
+  { kind: "soon"; label: "Checkout opening soon" } | { kind: "link"; label: string; href: string };
 
 /**
  * What the Pro or Team button does: a real checkout link when a URL is

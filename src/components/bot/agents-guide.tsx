@@ -161,11 +161,7 @@ export function AgentsGuide({ children }: { children?: ReactNode }) {
       </div>
       <p className="mt-6 text-sm text-muted">
         To run the same checks on every pull request in a repository, there is{" "}
-        <Link
-          to="/bot"
-          search={{ tab: "check" }}
-          className="text-fg underline underline-offset-2"
-        >
+        <Link to="/bot" search={{ tab: "check" }} className="text-fg underline underline-offset-2">
           Aperture Agent Check
         </Link>
         , with the bot or as a GitHub Action. What the server keeps and why is on the{" "}

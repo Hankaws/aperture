@@ -120,8 +120,9 @@ test("a rule that refused a run reads back, clipped", () => {
   );
   assert.equal(long?.rule?.length, 300);
   assert.equal(
-    readSummary(`<!-- aperture-bot ${JSON.stringify({ v: 1, state: "declined", asked: 1, run: "", rule: 5 })} -->`)
-      ?.rule,
+    readSummary(
+      `<!-- aperture-bot ${JSON.stringify({ v: 1, state: "declined", asked: 1, run: "", rule: 5 })} -->`,
+    )?.rule,
     undefined,
   );
 });

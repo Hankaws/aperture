@@ -116,7 +116,11 @@ export const AGENT_TOOLS = [
         properties: {
           path: { type: "string", description: "A file where the name appears." },
           name: { type: "string", description: "The name, e.g. listTasks." },
-          line: { type: "number", description: "Optional 1-based line, when the file has more than one thing by that name." },
+          line: {
+            type: "number",
+            description:
+              "Optional 1-based line, when the file has more than one thing by that name.",
+          },
         },
         required: ["path", "name"],
       },
@@ -131,7 +135,10 @@ export const AGENT_TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          query: { type: "string", description: "The name or part of it, e.g. listTasks or TaskSt." },
+          query: {
+            type: "string",
+            description: "The name or part of it, e.g. listTasks or TaskSt.",
+          },
         },
         required: ["query"],
       },
@@ -149,8 +156,15 @@ export const AGENT_TOOLS = [
           path: { type: "string", description: "A file where the name appears." },
           name: { type: "string", description: "The current name." },
           newName: { type: "string", description: "The new name." },
-          line: { type: "number", description: "Optional 1-based line, when the file has more than one thing by that name." },
-          confidence: { type: "number", description: "0 to 1. How sure this rename is right. Below 0.8 it is dropped." },
+          line: {
+            type: "number",
+            description:
+              "Optional 1-based line, when the file has more than one thing by that name.",
+          },
+          confidence: {
+            type: "number",
+            description: "0 to 1. How sure this rename is right. Below 0.8 it is dropped.",
+          },
         },
         required: ["path", "name", "newName", "confidence"],
       },
@@ -167,7 +181,10 @@ export const AGENT_TOOLS = [
         properties: {
           from: { type: "string", description: "The file's or folder's path now." },
           to: { type: "string", description: "Its new path: for a file, file name included." },
-          confidence: { type: "number", description: "0 to 1. How sure this move is right. Below 0.8 it is dropped." },
+          confidence: {
+            type: "number",
+            description: "0 to 1. How sure this move is right. Below 0.8 it is dropped.",
+          },
         },
         required: ["from", "to", "confidence"],
       },
@@ -184,7 +201,10 @@ export const AGENT_TOOLS = [
         properties: {
           path: { type: "string", description: "The file to remove." },
           reason: { type: "string", description: "One line on why it can go." },
-          confidence: { type: "number", description: "0 to 1. How sure this file can go. Below 0.8 it is dropped." },
+          confidence: {
+            type: "number",
+            description: "0 to 1. How sure this file can go. Below 0.8 it is dropped.",
+          },
         },
         required: ["path", "confidence"],
       },
@@ -200,10 +220,16 @@ export const AGENT_TOOLS = [
         type: "object",
         properties: {
           path: { type: "string" },
-          search: { type: "string", description: "Exact existing text to replace. Empty = whole file." },
+          search: {
+            type: "string",
+            description: "Exact existing text to replace. Empty = whole file.",
+          },
           replace: { type: "string", description: "Replacement text" },
           description: { type: "string", description: "One-line summary of the change" },
-          confidence: { type: "number", description: "0 to 1. How sure this edit is right. Below 0.8 it is dropped." },
+          confidence: {
+            type: "number",
+            description: "0 to 1. How sure this edit is right. Below 0.8 it is dropped.",
+          },
         },
         required: ["path", "replace", "confidence"],
       },
@@ -218,7 +244,10 @@ export const AGENT_TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          script: { type: "string", description: "A script name declared in package.json, e.g. test or typecheck." },
+          script: {
+            type: "string",
+            description: "A script name declared in package.json, e.g. test or typecheck.",
+          },
         },
         required: ["script"],
       },
@@ -235,7 +264,10 @@ export const AGENT_TOOLS = [
         properties: {
           server: { type: "string" },
           tool: { type: "string" },
-          arguments: { type: "string", description: "JSON object. Use {} when the tool takes none." },
+          arguments: {
+            type: "string",
+            description: "JSON object. Use {} when the tool takes none.",
+          },
         },
         required: ["server", "tool"],
       },
@@ -266,7 +298,11 @@ export const AGENT_TOOLS = [
         type: "object",
         properties: {
           question: { type: "string", description: "One short question." },
-          options: { type: "array", items: { type: "string" }, description: "2 to 4 short answers to click, when it is a choice." },
+          options: {
+            type: "array",
+            items: { type: "string" },
+            description: "2 to 4 short answers to click, when it is a choice.",
+          },
         },
         required: ["question"],
       },
@@ -296,10 +332,16 @@ export const AGENT_TOOLS = [
       parameters: {
         type: "object",
         properties: {
-          id: { type: "number", description: "The output's number, from the note that says it was kept." },
+          id: {
+            type: "number",
+            description: "The output's number, from the note that says it was kept.",
+          },
           startLine: { type: "number" },
           endLine: { type: "number" },
-          grep: { type: "string", description: "Show only the lines containing this text (any case)." },
+          grep: {
+            type: "string",
+            description: "Show only the lines containing this text (any case).",
+          },
         },
         required: ["id"],
       },
@@ -318,7 +360,10 @@ export const AGENT_TOOLS = [
           excerpt: { type: "string" },
           type: { type: "string", enum: ["add", "del", "eq"] },
           text: { type: "string", description: "What is wrong, one sentence" },
-          bug: { type: "boolean", description: "True only if this is a real bug, regression, or missing edge" },
+          bug: {
+            type: "boolean",
+            description: "True only if this is a real bug, regression, or missing edge",
+          },
           confidence: { type: "number", description: "0 to 1. How sure this is a bug" },
         },
         required: ["path", "text", "bug", "confidence"],
@@ -371,7 +416,9 @@ export type ToolContext = {
   /** Counts review decisions so the turn can say what it kept and what it dropped. */
   reviewTally?: { kept: number; dropped: number };
   /** Set when this request may run code; absent leaves `run_script` answering that it cannot. */
-  runScript?: (script: string) => Promise<{ text: string; passed: boolean; ran: boolean; full?: string }>;
+  runScript?: (
+    script: string,
+  ) => Promise<{ text: string; passed: boolean; ran: boolean; full?: string }>;
   /** This turn's long outputs, kept whole for `read_output` (`guards.ts`). */
   outputs?: OutputStore;
   /** The project's skills, and the paths of those loaded this turn (`workspace/skills.ts`). */
@@ -443,13 +490,21 @@ function nearbySnippet(content: string, search: string): string {
 function similarPaths(path: string, keys: string[]): string[] {
   const base = path.split("/").pop()?.toLowerCase() ?? path.toLowerCase();
   if (!base) return [];
-  return keys.filter((key) => key.toLowerCase() === path.toLowerCase() || key.toLowerCase().endsWith(`/${base}`) || key.toLowerCase().includes(base)).slice(0, 8);
+  return keys
+    .filter(
+      (key) =>
+        key.toLowerCase() === path.toLowerCase() ||
+        key.toLowerCase().endsWith(`/${base}`) ||
+        key.toLowerCase().includes(base),
+    )
+    .slice(0, 8);
 }
 
 /** Why this turn may not stage an edit, or null when it may. */
 function editLock(ctx: ToolContext): string | null {
   if (ctx.mode === "chat") return "Ask mode does not edit. The user can switch to Agent.";
-  if (ctx.role === "review") return "Review mode: call note_diff with bug and confidence. Do not propose_edit.";
+  if (ctx.role === "review")
+    return "Review mode: call note_diff with bug and confidence. Do not propose_edit.";
   if (ctx.phase === "plan") return "Edits are locked until the user clicks Build it.";
   if (ctx.requirePlan && ctx.plan.length === 0 && ctx.phase !== "skip") {
     return "Edits are locked until you call set_plan with 3–7 steps.";
@@ -506,9 +561,12 @@ export async function executeTool(
     // Said first, so the model knows what the lines (or the lack of them) mean.
     const notes = [
       ...(plainText ? [`Searched as plain text, not as a regular expression: ${plainText}.`] : []),
-      ...(stopped ? ["The search stopped early, before every file was read: narrow it with path."] : []),
+      ...(stopped
+        ? ["The search stopped early, before every file was read: narrow it with path."]
+        : []),
     ];
-    const lines = hits.length === 0 ? ["No matches."] : hits.map((h) => `${h.path}:${h.line}: ${h.text}`);
+    const lines =
+      hits.length === 0 ? ["No matches."] : hits.map((h) => `${h.path}:${h.line}: ${h.text}`);
     return [...notes, ...lines].join("\n");
   }
 
@@ -518,7 +576,10 @@ export async function executeTool(
     if (content === undefined) {
       const keys = Object.keys(ctx.files);
       const close = similarPaths(path, keys);
-      const hint = close.length > 0 ? `Did you mean:\n${close.join("\n")}` : `Known files:\n${keys.join("\n")}`;
+      const hint =
+        close.length > 0
+          ? `Did you mean:\n${close.join("\n")}`
+          : `Known files:\n${keys.join("\n")}`;
       return `File not found: ${path}. ${hint}`;
     }
     const lines = content.split("\n");
@@ -533,9 +594,13 @@ export async function executeTool(
   if (name === "list_dir") {
     const prefix = String(args.prefix ?? "");
     const paths = Object.keys(ctx.files)
-      .filter((p) => (prefix ? p === prefix || p.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) : true))
+      .filter((p) =>
+        prefix ? p === prefix || p.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) : true,
+      )
       .sort();
-    return paths.map((p) => `${p}  (${ctx.files[p]!.split("\n").length} lines)`).join("\n") || "(empty)";
+    return (
+      paths.map((p) => `${p}  (${ctx.files[p]!.split("\n").length} lines)`).join("\n") || "(empty)"
+    );
   }
 
   if (name === "find_references") {
@@ -552,7 +617,9 @@ export async function executeTool(
   if (name === "find_symbol") {
     const query = String(args.query ?? "").trim();
     if (!query) return "find_symbol needs query.";
-    const found = ctx.intel ? await ctx.intel({ kind: "symbols", query }) : "TypeScript is not available here.";
+    const found = ctx.intel
+      ? await ctx.intel({ kind: "symbols", query })
+      : "TypeScript is not available here.";
     if (typeof found === "string") return `${found} Use grep instead.`;
     return found.answer;
   }
@@ -603,7 +670,9 @@ export async function executeTool(
     if (tooLarge) return tooLarge;
     // A path with no file of its own but files under it is a folder: every file in it moves.
     const folder = ctx.files[from] === undefined && filesIn(ctx.files, from).length > 0;
-    const target = folder ? folderTarget(ctx.files, from, typed) : moveTarget(ctx.files, from, typed);
+    const target = folder
+      ? folderTarget(ctx.files, from, typed)
+      : moveTarget(ctx.files, from, typed);
     if (!target) return `${from} is already at that path.`;
     if ("error" in target) return `Move not staged: ${target.error}`;
     const { to } = target;
@@ -614,11 +683,15 @@ export async function executeTool(
     if (moving.includes(LESSONS_PATH) || moving.map(newPath).includes(LESSONS_PATH))
       return "The lessons file stays where it is.";
     let basis = ctx.files;
-    let changed: Record<string, string> = Object.fromEntries(moving.map((path) => [newPath(path), ctx.files[path]!]));
+    let changed: Record<string, string> = Object.fromEntries(
+      moving.map((path) => [newPath(path), ctx.files[path]!]),
+    );
     let unchecked = "";
     const typescript = moving.some(isTsPath);
     if (typescript) {
-      const found = ctx.intel ? await ctx.intel({ kind: "move", from, to }) : "TypeScript is not available here.";
+      const found = ctx.intel
+        ? await ctx.intel({ kind: "move", from, to })
+        : "TypeScript is not available here.";
       if (typeof found === "string") unchecked = found;
       else if (!found.answer.ok) return `Move not staged: ${found.answer.reason}`;
       else {
@@ -628,7 +701,12 @@ export async function executeTool(
     }
     const description = `Move ${from} to ${to}`;
     const stage = (edit: Omit<ProposedEdit, "id" | "description" | "status">) =>
-      ctx.edits.push({ id: `edit_${ctx.edits.length + 1}_${edit.path}`, description, status: "pending", ...edit });
+      ctx.edits.push({
+        id: `edit_${ctx.edits.length + 1}_${edit.path}`,
+        description,
+        status: "pending",
+        ...edit,
+      });
     const arrived = new Set(moving.map(newPath));
     for (const path of moving) stage({ path, oldText: basis[path]!, newText: "", deleted: true });
     for (const path of Object.keys(changed).sort()) {
@@ -661,7 +739,9 @@ export async function executeTool(
     const current = ctx.files[path];
     if (!path || current === undefined) return `File not found: ${path}`;
     if (path === LESSONS_PATH) return "The lessons file stays; edit it with propose_edit instead.";
-    const reason = String(args.reason ?? "").trim().slice(0, 120);
+    const reason = String(args.reason ?? "")
+      .trim()
+      .slice(0, 120);
     const before = { ...ctx.files };
     delete ctx.files[path];
     ctx.edits.push({
@@ -693,7 +773,8 @@ export async function executeTool(
     const description = String(args.description ?? "Update file");
     const current = ctx.files[path];
     if (current === undefined && path && path !== LESSONS_PATH && !search) {
-      if (isSecretPath(path)) return `Not staged: ${path} is a secrets file, which Aperture does not keep.`;
+      if (isSecretPath(path))
+        return `Not staged: ${path} is a secrets file, which Aperture does not keep.`;
       ctx.files[path] = replace;
       ctx.edits.push({
         id: `edit_${ctx.edits.length + 1}_${path}`,
@@ -772,7 +853,8 @@ export async function executeTool(
   if (name === "load_skill") {
     const loaded = loadSkill(ctx.skills ?? [], String(args.name ?? ""));
     if ("error" in loaded) return loaded.error;
-    if (ctx.loadedSkills && !ctx.loadedSkills.includes(loaded.skill.path)) ctx.loadedSkills.push(loaded.skill.path);
+    if (ctx.loadedSkills && !ctx.loadedSkills.includes(loaded.skill.path))
+      ctx.loadedSkills.push(loaded.skill.path);
     return loaded.text;
   }
 
@@ -786,7 +868,8 @@ export async function executeTool(
   }
 
   if (name === "web_fetch") {
-    if (!ctx.webFetch) return "Reading web pages is not available here. Ask the user to paste what the page says.";
+    if (!ctx.webFetch)
+      return "Reading web pages is not available here. Ask the user to paste what the page says.";
     // A long page is kept whole, to read on with read_output.
     return spillLong(ctx.outputs, await ctx.webFetch(String(args.url ?? "")));
   }
@@ -797,7 +880,9 @@ export async function executeTool(
 
   if (name === "note_diff") {
     const path = safeRelPath(String(args.path ?? "")) ?? "";
-    const text = String(args.text ?? "").trim().slice(0, 400);
+    const text = String(args.text ?? "")
+      .trim()
+      .slice(0, 400);
     if (!path || !text) return "Pass path and text.";
     const excerpt = String(args.excerpt ?? "").slice(0, 80);
     const kind = args.type === "del" ? "del" : args.type === "eq" ? "eq" : "add";
@@ -815,7 +900,9 @@ export async function executeTool(
       countReview(ctx, "dropped");
       return "Dropped. Confidence is below 0.8, so this stays off the diff.";
     }
-    const edit = [...ctx.edits].reverse().find((row) => row.path === path && row.status === "pending");
+    const edit = [...ctx.edits]
+      .reverse()
+      .find((row) => row.path === path && row.status === "pending");
     if (!edit) return `No pending edit for ${path}. Review staged diffs only.`;
     edit.notes = [
       ...(edit.notes ?? []),
@@ -829,7 +916,8 @@ export async function executeTool(
     if (!ctx.mcpCall) return "No MCP servers are connected. Add one in Settings → Agents.";
     const server = String(args.server ?? "").trim();
     const tool = String(args.tool ?? "").trim();
-    const raw = typeof args.arguments === "string" ? args.arguments : JSON.stringify(args.arguments ?? {});
+    const raw =
+      typeof args.arguments === "string" ? args.arguments : JSON.stringify(args.arguments ?? {});
     if (!server || !tool) return "mcp_call needs server and tool.";
     return spillLong(ctx.outputs, await ctx.mcpCall(server, tool, raw || "{}"));
   }

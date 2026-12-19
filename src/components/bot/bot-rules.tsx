@@ -5,7 +5,16 @@ import { Button } from "@/components/ui/button";
 type Line = { effect: "deny" | "allow"; action: string; initiator: string; why: string };
 type Pull = { busy?: "allow" | "keep"; error?: string; url?: string };
 
-const NAMED_ACTION = new Set(["reply", "open-pr", "push", "fix-red", "do-brief", "comment", "slack", "sandbox"]);
+const NAMED_ACTION = new Set([
+  "reply",
+  "open-pr",
+  "push",
+  "fix-red",
+  "do-brief",
+  "comment",
+  "slack",
+  "sandbox",
+]);
 const NAMED_WHO = new Set(["person", "tick", "schedule", "always-allow"]);
 
 function namedPair(action: string, initiator: string): boolean {
@@ -82,14 +91,7 @@ export function BotRules({ repo }: { repo: string }) {
         repo: name,
         intent,
         action: line.action as
-          | "reply"
-          | "open-pr"
-          | "push"
-          | "fix-red"
-          | "do-brief"
-          | "comment"
-          | "slack"
-          | "sandbox",
+          "reply" | "open-pr" | "push" | "fix-red" | "do-brief" | "comment" | "slack" | "sandbox",
         initiator: line.initiator as "person" | "tick" | "schedule" | "always-allow",
       },
     })
@@ -117,7 +119,13 @@ export function BotRules({ repo }: { repo: string }) {
               key={`${line.effect}:${line.action}:${line.initiator}`}
               line={line}
               pull={pulls[`${line.action}:${line.initiator}`]}
-              keep={canChange && state?.ok === true && state.source === "default" && line.effect === "deny" && namedPair(line.action, line.initiator)}
+              keep={
+                canChange &&
+                state?.ok === true &&
+                state.source === "default" &&
+                line.effect === "deny" &&
+                namedPair(line.action, line.initiator)
+              }
               allow={canChange && line.effect === "deny" && namedPair(line.action, line.initiator)}
               onChange={change}
             />
@@ -190,7 +198,12 @@ function RuleLine({
             </Button>
           )}
           {pull?.url && (
-            <a href={pull.url} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+            <a
+              href={pull.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-accent hover:underline"
+            >
               Pull request
             </a>
           )}
@@ -231,14 +244,31 @@ export function RulePull({
   };
   return (
     <span className="mt-1 flex flex-wrap items-center gap-1.5">
-      <Button type="button" size="sm" variant="outline" disabled={Boolean(pull.busy)} onClick={() => go("allow")}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={Boolean(pull.busy)}
+        onClick={() => go("allow")}
+      >
         {pull.busy === "allow" ? "Opening…" : "Allow this"}
       </Button>
-      <Button type="button" size="sm" variant="ghost" disabled={Boolean(pull.busy)} onClick={() => go("keep")}>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={Boolean(pull.busy)}
+        onClick={() => go("keep")}
+      >
         {pull.busy === "keep" ? "Opening…" : "Keep this deny"}
       </Button>
       {pull.url && (
-        <a href={pull.url} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+        <a
+          href={pull.url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs text-accent hover:underline"
+        >
           Pull request
         </a>
       )}

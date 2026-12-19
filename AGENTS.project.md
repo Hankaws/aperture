@@ -106,6 +106,16 @@ release, push a tag or move `v1` yourself first. The workflow refuses:
 When an Aperture release ships a change that needs one of them, release it
 first, so the release notes can link it.
 
+## Code is formatted by Prettier, and CI checks it
+
+`npm run format` writes the code (`.ts`, `.tsx`, `.mjs`, `.js`, `.css`) as
+`.prettierrc` says, and `npm run format:check` (in CI and `npm run qa`) fails
+on any that is not. Markdown, data JSON, YAML and HTML are left as written.
+`.prettierignore` keeps the platform's files (`.grok/`, `AGENTS.md`,
+`public/__grok/`, `server/`, `scripts/grok-pwa-*`) and generated ones out: never
+format those. A test that reads source text must not depend on where a line
+breaks: Prettier wraps a long `head: () => pageHead(…)` onto two lines.
+
 ## A mistake that bites twice becomes a check
 
 `.aperture/checks.json` holds this repository's own project checks: the

@@ -29,7 +29,10 @@ test("a rare term outranks a common one (BM25 needs its IDF weight)", () => {
 
 test("no single file takes more than its share of the results", () => {
   clearIndexCache();
-  const many = Array.from({ length: 6 }, (_, i) => `export function sync${i}() {\n  return syncWorkspace(${i});\n}\n`).join("\n");
+  const many = Array.from(
+    { length: 6 },
+    (_, i) => `export function sync${i}() {\n  return syncWorkspace(${i});\n}\n`,
+  ).join("\n");
   const files = {
     "src/big.ts": many,
     "src/other.ts": "export function syncWorkspace(n) {\n  return n;\n}\n",
@@ -43,8 +46,10 @@ test("no single file takes more than its share of the results", () => {
 test("an inflected question still finds the code", () => {
   clearIndexCache();
   const files = {
-    "src/secrets.ts": "/** Strip saved passwords. */\nexport function redactPasswords(text) {\n  return text.replace(/password=\\S+/g, '');\n}\n",
-    "src/ui.ts": "export function renderButton(label) {\n  return `<button>${label}</button>`;\n}\n",
+    "src/secrets.ts":
+      "/** Strip saved passwords. */\nexport function redactPasswords(text) {\n  return text.replace(/password=\\S+/g, '');\n}\n",
+    "src/ui.ts":
+      "export function renderButton(label) {\n  return `<button>${label}</button>`;\n}\n",
   };
   const hits = semanticSearch(indexFiles(files), "where do we remove the saved password", 3);
   assert.equal(hits[0]?.chunk.path, "src/secrets.ts");
@@ -77,7 +82,10 @@ test("the cache stays inside its byte budget", () => {
   clearIndexCache();
   const size = Math.floor(INDEX_CACHE_BYTES / 4);
   for (let i = 0; i < 10; i++) indexFiles({ [`f${i}.md`]: `# H\n\n${"x".repeat(size)}` });
-  assert.ok(indexCacheStats().bytes <= INDEX_CACHE_BYTES, `cache holds ${indexCacheStats().bytes} bytes`);
+  assert.ok(
+    indexCacheStats().bytes <= INDEX_CACHE_BYTES,
+    `cache holds ${indexCacheStats().bytes} bytes`,
+  );
   // The most recent file survives eviction.
   assert.ok(indexCacheStats().files >= 1);
 });
@@ -104,7 +112,10 @@ test("the editor's index has the same chunks, without embeddings, and is cheap o
   const ms = performance.now() - started;
   // Against the cold, embedding pass on the same machine, not a fixed number of
   // milliseconds: a busy CI runner slows both. Measured 111x to 364x faster.
-  assert.ok(ms < cold / 20, `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`);
+  assert.ok(
+    ms < cold / 20,
+    `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`,
+  );
 });
 
 test("grep runs ordinary regexes, case-insensitive, and falls back to plain text", () => {
@@ -112,20 +123,51 @@ test("grep runs ordinary regexes, case-insensitive, and falls back to plain text
     "src/app.tsx": 'import React from "react";\nexport const App = () => null;',
     "src/util.ts": "export function sum(a: number, b: number) {\n  return a + b;\n}",
   };
-  assert.deepEqual(grepFiles(files, "IMPORT.*react").map((h) => h.path), ["src/app.tsx"]);
-  assert.deepEqual(grepFiles(files, "function \\w+\\(").map((h) => h.line), [1]);
+  assert.deepEqual(
+    grepFiles(files, "IMPORT.*react").map((h) => h.path),
+    ["src/app.tsx"],
+  );
+  assert.deepEqual(
+    grepFiles(files, "function \\w+\\(").map((h) => h.line),
+    [1],
+  );
   assert.equal(grepSearch(files, "sum").plainText, null);
   // Not a valid regular expression: searched as the text it is.
   const unbalanced = grepSearch(files, "sum(");
   assert.match(unbalanced.plainText ?? "", /not a valid regular expression|brackets/);
-  assert.deepEqual(unbalanced.hits.map((h) => h.path), ["src/util.ts"]);
+  assert.deepEqual(
+    unbalanced.hits.map((h) => h.path),
+    ["src/util.ts"],
+  );
 });
 
 test("grep never runs a pattern that can backtrack for minutes", () => {
-  const refused = ["(a+)+$", "(a|a)*b", "(\\w*)*x", "((ab)*)+", "(a?)+", "(a)\\1", "(?=a)", "a*a*a*b", "a?a?a?a?a?a?a?"];
-  for (const pattern of refused) assert.ok(unsafeGrepPattern(pattern), `${pattern} should be refused`);
-  const allowed = ["import.*from", "\\w+\\s*\\(", "colou?r", "[)(+*]+", "\\(a+\\)+", "\\d{2,4}", "foo.*?bar", "(ab)+", "(get|set)Item"];
-  for (const pattern of allowed) assert.equal(unsafeGrepPattern(pattern), null, `${pattern} should run`);
+  const refused = [
+    "(a+)+$",
+    "(a|a)*b",
+    "(\\w*)*x",
+    "((ab)*)+",
+    "(a?)+",
+    "(a)\\1",
+    "(?=a)",
+    "a*a*a*b",
+    "a?a?a?a?a?a?a?",
+  ];
+  for (const pattern of refused)
+    assert.ok(unsafeGrepPattern(pattern), `${pattern} should be refused`);
+  const allowed = [
+    "import.*from",
+    "\\w+\\s*\\(",
+    "colou?r",
+    "[)(+*]+",
+    "\\(a+\\)+",
+    "\\d{2,4}",
+    "foo.*?bar",
+    "(ab)+",
+    "(get|set)Item",
+  ];
+  for (const pattern of allowed)
+    assert.equal(unsafeGrepPattern(pattern), null, `${pattern} should run`);
 });
 
 test("a refused pattern is searched as plain text, quickly, and the search says so", () => {
@@ -134,7 +176,10 @@ test("a refused pattern is searched as plain text, quickly, and the search says 
   const nested = grepSearch(files, "(a+)+$");
   assert.ok(Date.now() - started < 500, "returns at once, without backtracking");
   assert.match(nested.plainText ?? "", /repeats a group/);
-  assert.deepEqual(nested.hits.map((h) => h.path), ["b.txt"]);
+  assert.deepEqual(
+    nested.hits.map((h) => h.path),
+    ["b.txt"],
+  );
   // Two open-ended repeats may run, but only on the start of a long line, so they stay quick.
   const t = Date.now();
   grepSearch({ "a.txt": "a".repeat(5000) + "!" }, "a*a*b");

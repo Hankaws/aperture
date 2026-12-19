@@ -117,8 +117,7 @@ export function activityFrom(repo: string, tasks: BotTask[]): Activity[] {
     const kind = outcome(task);
     if (!kind) continue;
     const s = task.summary;
-    const rule =
-      kind === "declined" && s?.rule?.trim() ? s.rule.trim().slice(0, 300) : undefined;
+    const rule = kind === "declined" && s?.rule?.trim() ? s.rule.trim().slice(0, 300) : undefined;
     const detail =
       kind === "working"
         ? phaseLine(s ?? {})

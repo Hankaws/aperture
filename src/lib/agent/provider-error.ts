@@ -32,8 +32,13 @@ export function providerSaid(body: unknown, depth = 0): string {
   if (typeof error !== "object" || error === null) return "";
   const row = error as { message?: unknown; metadata?: unknown; detail?: unknown; title?: unknown };
   const outer = text(row.message) || text(row.detail) || text(row.title);
-  const meta = typeof row.metadata === "object" && row.metadata !== null ? (row.metadata as Record<string, unknown>) : null;
-  const reasons = Array.isArray(meta?.reasons) ? meta.reasons.map(text).filter(Boolean).join(", ") : "";
+  const meta =
+    typeof row.metadata === "object" && row.metadata !== null
+      ? (row.metadata as Record<string, unknown>)
+      : null;
+  const reasons = Array.isArray(meta?.reasons)
+    ? meta.reasons.map(text).filter(Boolean).join(", ")
+    : "";
   const raw = meta ? fromRaw(meta.raw, depth) : "";
   const who = text(meta?.provider_name);
   const inner = raw || reasons;

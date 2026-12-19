@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore, memo, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  useSyncExternalStore,
+  memo,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { useLatest } from "@/lib/use-keyed-async";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -7,7 +17,28 @@ import { QuestionCard, SandboxCard } from "./question-card";
 import { isSkillPath, projectSkills, skillName } from "@/lib/workspace/skills";
 import { isLastReplyOfRun, repeatOf, requestOf, skillFromRun } from "@/lib/workspace/skill-draft";
 import { useAttachedImages } from "./use-attached-images";
-import { ArrowUp, Check, RotateCcw, FileDiff, FileSearch, FlaskConical, History, LayoutGrid, ListTodo, MessageSquare, MousePointer2, Play, ScrollText, Search, Sparkles, Square, Trash2, Undo2, Wrench, X } from "lucide-react";
+import {
+  ArrowUp,
+  Check,
+  RotateCcw,
+  FileDiff,
+  FileSearch,
+  FlaskConical,
+  History,
+  LayoutGrid,
+  ListTodo,
+  MessageSquare,
+  MousePointer2,
+  Play,
+  ScrollText,
+  Search,
+  Sparkles,
+  Square,
+  Trash2,
+  Undo2,
+  Wrench,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { FirstRunGuide } from "./first-run-guide";
@@ -27,14 +58,26 @@ import { sendBack } from "./send-back";
 import { startBackgroundRun, startBestOf } from "@/lib/agent/background-runner";
 import { BEST_OF } from "@/lib/agent/best-of";
 import { BackgroundTray } from "./background-runs";
-import { clearStanding, readStanding, saveStanding, subscribeStanding } from "@/lib/workspace/lessons";
+import {
+  clearStanding,
+  readStanding,
+  saveStanding,
+  subscribeStanding,
+} from "@/lib/workspace/lessons";
 import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
-import { availableSeats, modelSeats, proposeReviewer, proposeWorkers, selectedSeats, type WorkerSpec } from "@/lib/agent/crew";
+import {
+  availableSeats,
+  modelSeats,
+  proposeReviewer,
+  proposeWorkers,
+  selectedSeats,
+  type WorkerSpec,
+} from "@/lib/agent/crew";
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
 import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
@@ -62,7 +105,14 @@ import { ApplyOverride } from "@/lib/workspace/apply-override";
 import type { AgentMode, AgentDebug, ChatMessage, ToolTrace } from "@/lib/workspace/types";
 import type { AgentPhase } from "@/lib/agent/phase";
 import { nextComposerPhase, isBuildIntent } from "@/lib/agent/phase";
-import { activeSlash, expandSlash, filterSlash, parseSkillSlash, parseSlash, skillInstruction } from "@/lib/agent/slash";
+import {
+  activeSlash,
+  expandSlash,
+  filterSlash,
+  parseSkillSlash,
+  parseSlash,
+  skillInstruction,
+} from "@/lib/agent/slash";
 import { autoContextPaths } from "@/lib/agent/auto-context";
 import { LearnMore } from "@/components/ui/learn-more";
 
@@ -88,7 +138,11 @@ const GENERIC_SUGGESTIONS = [
   "Add a short README if one is missing",
 ];
 
-export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAreaElement | null> }) {
+export function AgentPanel({
+  composerRef,
+}: {
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+}) {
   const chatEmpty = useWorkspace((s) => s.messages.length === 0);
   const phaseHint = useWorkspace((s) => {
     const last = [...s.messages].reverse().find((m) => m.role === "assistant");
@@ -192,7 +246,11 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
   const modelSource = account?.modelSource;
   useEffect(() => {
     if (!modelSource) return;
-    setTarget((prev) => (prev.kind === "model" && prev.source !== modelSource ? { kind: "model", source: modelSource } : prev));
+    setTarget((prev) =>
+      prev.kind === "model" && prev.source !== modelSource
+        ? { kind: "model", source: modelSource }
+        : prev,
+    );
   }, [modelSource]);
 
   useEffect(() => {
@@ -232,7 +290,7 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
   const rulesPath = RULE_CANDIDATES.find((path) => fileList.includes(path)) ?? null;
   const signedOut = mounted && !isPending && !user;
   const suggestions = name === DEMO_WORKSPACE_NAME ? DEMO_SUGGESTIONS : GENERIC_SUGGESTIONS;
-  const source = target.kind === "model" ? target.source : account?.modelSource ?? "hosted";
+  const source = target.kind === "model" ? target.source : (account?.modelSource ?? "hosted");
   const replay = useIdeUi((s) => s.aiReplay);
   // Recorded runs cost nothing, so on a replay deployment a signed-out visitor can send too.
   const canSend = Boolean(user) || replay;
@@ -342,7 +400,10 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     if (target.kind === "model") {
       const why = startBackgroundRun(text, source);
       if (why) toast.error(why);
-      else toast.success("Running in the background", { description: "It shows on the agent board (Ctrl/Cmd+Shift+B) when it is ready." });
+      else
+        toast.success("Running in the background", {
+          description: "It shows on the agent board (Ctrl/Cmd+Shift+B) when it is ready.",
+        });
       return;
     }
     if (account.backgroundJobs <= 0) {
@@ -363,12 +424,14 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     try {
       const agentId = target.kind === "acp" ? target.id : null;
       // Only what changed since the saved copy, then everything if the server cannot use it.
-      const job = await startJob({ data: { ...wirePayload(payload, true), agentId } }).catch((error: unknown) => {
-        if (error instanceof Error && error.message === RESEND_FILES) {
-          return startJob({ data: { ...wirePayload(payload, false), agentId } });
-        }
-        throw error;
-      });
+      const job = await startJob({ data: { ...wirePayload(payload, true), agentId } }).catch(
+        (error: unknown) => {
+          if (error instanceof Error && error.message === RESEND_FILES) {
+            return startJob({ data: { ...wirePayload(payload, false), agentId } });
+          }
+          throw error;
+        },
+      );
       setJobs([job, ...jobs.filter((j) => j.id !== job.id)]);
       void refreshJobs();
       toast.success("Queued in the background");
@@ -412,7 +475,8 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
     setDraft("");
     setDismissMention(false);
     toast.success("Best of 3 started", {
-      description: "Three attempts in the background. The agent board (Ctrl/Cmd+Shift+B) ranks them when all are in.",
+      description:
+        "Three attempts in the background. The agent board (Ctrl/Cmd+Shift+B) ranks them when all are in.",
     });
   }
 
@@ -450,7 +514,8 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
       setDraft("");
       setDismissMention(false);
       await queueBackground(
-        slashRun?.instruction ?? (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : trimmed),
+        slashRun?.instruction ??
+          (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : trimmed),
       );
       useIdeUi.getState().clearCaptures();
       return;
@@ -480,23 +545,23 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
       : null;
     // `/release …`: the skill is loaded for this turn, and its checks hold the change.
     const skillUse = parsed ? null : parseSkillSlash(trimmed, projectSkills(ws.files));
-    const resolved =
-      slashRun
-        ? { phase: slashRun.phase, approvedPlan: undefined }
-        : mode === "composer"
-          ? nextComposerPhase(
-              ws.messages,
-              trimmed,
-              phase ?? (phaseLock === "auto" ? undefined : phaseLock),
-            )
-          : { phase: undefined as AgentPhase | undefined, approvedPlan: undefined };
+    const resolved = slashRun
+      ? { phase: slashRun.phase, approvedPlan: undefined }
+      : mode === "composer"
+        ? nextComposerPhase(
+            ws.messages,
+            trimmed,
+            phase ?? (phaseLock === "auto" ? undefined : phaseLock),
+          )
+        : { phase: undefined as AgentPhase | undefined, approvedPlan: undefined };
     await submitAgent(trimmed, slashRun?.mode ?? (mode === "inline" ? "composer" : mode), source, {
       agentId: target.kind === "acp" ? target.id : null,
       agentLabel: target.kind === "acp" ? target.name : "Aperture",
       phase: resolved.phase,
       approvedPlan: resolved.approvedPlan,
       apiInstruction:
-        slashRun?.instruction ?? (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : undefined),
+        slashRun?.instruction ??
+        (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : undefined),
       ...(skillUse ? { withSkills: [skillUse.skill.path] } : {}),
       ...(images.length ? { images } : {}),
     });
@@ -627,11 +692,28 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
   }
 
   const sendBlocked =
-    (!draft.trim() && captures.length === 0 && shots.images.length === 0) || shots.busy || isPending || !canSend || blocked || acpBlocked;
+    (!draft.trim() && captures.length === 0 && shots.images.length === 0) ||
+    shots.busy ||
+    isPending ||
+    !canSend ||
+    blocked ||
+    acpBlocked;
   const autoPhase: AgentPhase =
-    phaseHint === "awaiting" && isBuildIntent(draft) ? "build" : phaseHint === "edits" ? "skip" : "plan";
-  const sendPhase: AgentPhase = mode === "composer" ? (phaseLock === "auto" ? autoPhase : phaseLock) : "plan";
-  const sendLabel = mode === "chat" ? "Ask" : sendPhase === "build" ? "Build" : sendPhase === "skip" ? "Iterate" : "Plan";
+    phaseHint === "awaiting" && isBuildIntent(draft)
+      ? "build"
+      : phaseHint === "edits"
+        ? "skip"
+        : "plan";
+  const sendPhase: AgentPhase =
+    mode === "composer" ? (phaseLock === "auto" ? autoPhase : phaseLock) : "plan";
+  const sendLabel =
+    mode === "chat"
+      ? "Ask"
+      : sendPhase === "build"
+        ? "Build"
+        : sendPhase === "skip"
+          ? "Iterate"
+          : "Plan";
   // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
   const move = useComposerMove(account, source, crewIds, fileList);
   const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
@@ -642,7 +724,10 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
         ? "Keep now"
         : "Apply"
       : move.hint.cta;
-  const verbDisabled = isPending || shots.busy || (verbKind === "build" && (!canSend || blocked || acpBlocked || !move.awaitingMsg));
+  const verbDisabled =
+    isPending ||
+    shots.busy ||
+    (verbKind === "build" && (!canSend || blocked || acpBlocked || !move.awaitingMsg));
 
   function runVerb() {
     if (!verbKind) return;
@@ -792,320 +877,376 @@ export function AgentPanel({ composerRef }: { composerRef: RefObject<HTMLTextAre
       />
 
       <div>
-      {replay && name === DEMO_WORKSPACE_NAME && checkpoints.length > 0 && <DemoNext />}
-      {checkpoints.length > 0 && (
-        <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
-          <p className="min-w-0 truncate text-xs text-muted">Last run: {checkpoints[checkpoints.length - 1]!.label}</p>
-          <div className="flex gap-1">
-            <Button size="sm" variant="ghost" onClick={() => useIdeUi.getState().setHistoryOpen(true)}>
-              <History className="size-3.5" />
-              History
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                const ck = undoLast();
-                if (ck) toast.success(`Undid “${ck.label}”`);
-              }}
-            >
-              <Undo2 className="size-3.5" />
-              Undo last
-            </Button>
+        {replay && name === DEMO_WORKSPACE_NAME && checkpoints.length > 0 && <DemoNext />}
+        {checkpoints.length > 0 && (
+          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+            <p className="min-w-0 truncate text-xs text-muted">
+              Last run: {checkpoints[checkpoints.length - 1]!.label}
+            </p>
+            <div className="flex gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => useIdeUi.getState().setHistoryOpen(true)}
+              >
+                <History className="size-3.5" />
+                History
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const ck = undoLast();
+                  if (ck) toast.success(`Undid “${ck.label}”`);
+                }}
+              >
+                <Undo2 className="size-3.5" />
+                Undo last
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
-
-      <BackgroundTray />
-
-      {account && jobsOn && (
-        <JobsTray
-          jobs={jobs}
-          cap={Math.max(1, account.backgroundJobs)}
-          liveCount={liveCount}
-          acp={account.acp}
-          onJobs={setJobs}
-        />
-      )}
-
-      <div className="border-t border-border p-2.5" data-composer-pill data-verb={verbKind ?? "off"}>
-        {verbKind && (
-          <p
-            data-composer-verdict
-            className={cn(
-              "mb-1.5 hidden px-1 text-[12px] leading-snug font-medium line-clamp-2",
-              move.hint.tone === "ok" && "text-ok",
-              move.hint.tone === "danger" && "text-danger",
-              !move.hint.tone && "text-muted",
-            )}
-          >
-            {move.hint.title}
-          </p>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send(draft);
-          }}
+
+        <BackgroundTray />
+
+        {account && jobsOn && (
+          <JobsTray
+            jobs={jobs}
+            cap={Math.max(1, account.backgroundJobs)}
+            liveCount={liveCount}
+            acp={account.acp}
+            onJobs={setJobs}
+          />
+        )}
+
+        <div
+          className="border-t border-border p-2.5"
+          data-composer-pill
+          data-verb={verbKind ?? "off"}
         >
-          <SlashPopover items={slashHits} active={mentionHi} onPick={insertSlash} />
-          <MentionPopover items={mentionHits} active={mentionHi} onPick={insertMention} />
-          <p className="sr-only" role="status" aria-live="polite">
-            {steerQueue.length > 0
-              ? `${steerQueue.length} ${steerQueue.length === 1 ? "message" : "messages"} queued. ${QUEUED_NOTE}.`
-              : ""}
-          </p>
-          {steerQueue.length > 0 && (
-            <div className="mb-2">
-              <p className="mb-1 text-xs text-subtle">{QUEUED_NOTE}</p>
-              <ul className="flex flex-wrap gap-1.5">
-                {steerQueue.map((item, i) => (
-                  <li key={`${i}-${item.slice(0, 24)}`}>
+          {verbKind && (
+            <p
+              data-composer-verdict
+              className={cn(
+                "mb-1.5 hidden px-1 text-[12px] leading-snug font-medium line-clamp-2",
+                move.hint.tone === "ok" && "text-ok",
+                move.hint.tone === "danger" && "text-danger",
+                !move.hint.tone && "text-muted",
+              )}
+            >
+              {move.hint.title}
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send(draft);
+            }}
+          >
+            <SlashPopover items={slashHits} active={mentionHi} onPick={insertSlash} />
+            <MentionPopover items={mentionHits} active={mentionHi} onPick={insertMention} />
+            <p className="sr-only" role="status" aria-live="polite">
+              {steerQueue.length > 0
+                ? `${steerQueue.length} ${steerQueue.length === 1 ? "message" : "messages"} queued. ${QUEUED_NOTE}.`
+                : ""}
+            </p>
+            {steerQueue.length > 0 && (
+              <div className="mb-2">
+                <p className="mb-1 text-xs text-subtle">{QUEUED_NOTE}</p>
+                <ul className="flex flex-wrap gap-1.5">
+                  {steerQueue.map((item, i) => (
+                    <li key={`${i}-${item.slice(0, 24)}`}>
+                      <button
+                        type="button"
+                        className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
+                        onClick={() => useIdeUi.getState().dropSteer(i)}
+                        title="Remove this queued message"
+                        aria-label={`Remove queued message: ${item}`}
+                      >
+                        <span className="max-w-48 truncate">{item}</span>
+                        <X className="size-3 text-subtle" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {captures.length > 0 && (
+              <ul className="mb-2 flex flex-wrap gap-1.5">
+                {captures.map((cap) => (
+                  <li key={cap.id}>
                     <button
                       type="button"
-                      className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
-                      onClick={() => useIdeUi.getState().dropSteer(i)}
-                      title="Remove this queued message"
-                      aria-label={`Remove queued message: ${item}`}
+                      className="flex items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
+                      onClick={() => removeCapture(cap.id)}
+                      title="Remove capture"
                     >
-                      <span className="max-w-48 truncate">{item}</span>
+                      {cap.screenshot ? (
+                        <img
+                          src={cap.screenshot}
+                          alt=""
+                          className="size-5 rounded-sm object-cover"
+                        />
+                      ) : (
+                        <MousePointer2 className="size-3 text-accent" />
+                      )}
+                      <span className="max-w-28 truncate font-mono">
+                        {cap.note || cap.selector}
+                      </span>
                       <X className="size-3 text-subtle" />
                     </button>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-          {captures.length > 0 && (
-            <ul className="mb-2 flex flex-wrap gap-1.5">
-              {captures.map((cap) => (
-                <li key={cap.id}>
-                  <button
-                    type="button"
-                    className="flex items-center gap-1.5 rounded-md border border-border bg-elevated px-2 py-1 text-xs text-fg"
-                    onClick={() => removeCapture(cap.id)}
-                    title="Remove capture"
-                  >
-                    {cap.screenshot ? (
-                      <img src={cap.screenshot} alt="" className="size-5 rounded-sm object-cover" />
-                    ) : (
-                      <MousePointer2 className="size-3 text-accent" />
-                    )}
-                    <span className="max-w-28 truncate font-mono">{cap.note || cap.selector}</span>
-                    <X className="size-3 text-subtle" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {bestOf && (
-            <div
-              role="group"
-              aria-label="Start Best of 3"
-              className="mb-2 rounded-xl border border-border bg-elevated px-3 py-2 text-xs"
-              data-best-of-confirm
-            >
-              <p className="text-fg">
-                Best of {BEST_OF}: {BEST_OF} attempts at this in the background, each checked. The board ranks
-                them by what the checks found.
-              </p>
-              <p className="mt-0.5 text-muted">{bestOf.price}</p>
-              <div className="mt-2 flex gap-1.5">
-                <Button size="sm" className="h-7 px-2.5 text-xs" onClick={startBest}>
-                  Start
-                </Button>
-                <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs" onClick={() => setBestOf(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
-          <div
-            data-drop="composer"
-            className={cn("composer-rim relative rounded-2xl p-px", agentRunning && "is-live", dropOn && "is-live")}
-            onDragEnter={(e) => {
-              if (!e.dataTransfer.types.includes("Files")) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setDropOn(true);
-            }}
-            onDragOver={(e) => {
-              if (!e.dataTransfer.types.includes("Files")) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setDropOn(true);
-            }}
-            onDragLeave={(e) => {
-              if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-              setDropOn(false);
-            }}
-            onDrop={(e) => {
-              if (!e.dataTransfer?.files.length && !e.dataTransfer?.items.length) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setDropOn(false);
-              void filesFromDataTransfer(e.dataTransfer).then((list) => attachFiles(list));
-            }}
-          >
-            {dropOn && (
-              <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[15px] bg-list-drop/80">
-                <p className="text-sm font-medium text-fg">Drop files or screenshots for Composer</p>
-              </div>
             )}
-            <div className="rounded-[15px] bg-bg">
-            <ImageTray images={shots.images} busy={shots.busy} onRemove={shots.remove} />
-            <textarea
-              ref={composerRef}
-              value={draft}
-              suppressHydrationWarning
-              onPaste={(e) => {
-                // A pasted screenshot goes with the message; pasted text is left to the box.
-                const pictures = Array.from(e.clipboardData.files).filter((file) => file.type.startsWith("image/"));
-                if (pictures.length === 0) return;
-                e.preventDefault();
-                void shots.add(pictures);
-              }}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setDismissMention(false);
-                syncCaret(e.target);
-              }}
-              onKeyUp={(e) => syncCaret(e.currentTarget)}
-              onClick={(e) => syncCaret(e.currentTarget)}
-              onKeyDown={onKeyDown}
-              placeholder={
-                agentRunning
-                  ? "Steer this run — Enter queues it, and it sends after this turn"
-                  : mode === "chat"
-                    ? "Ask about the repo. Use @ for context."
-                    : sendPhase === "skip"
-                      ? "Describe the change. Use @ for context — Composer edits straight away."
-                      : sendPhase === "build"
-                        ? "Describe the change. Use @ for context — Build edits straight away."
-                        : "Describe the change. Use @ for context — Composer plans first."
-              }
-              rows={2}
-              className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
-            />
-            <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
-              <PlusMenu
-                onContext={openContextPicker}
-                onAttach={() => attachRef.current?.click()}
-                onBackground={
-                  !signedOut && account && (target.kind === "model" || account.backgroundJobs > 0) && !sendBlocked
-                    ? () => void send(draft, true)
-                    : undefined
-                }
-                backgroundTitle={`${modSymbol()}+Shift+Enter: it works on its own copy while you keep going`}
-                onBestOf={
-                  !signedOut && account && target.kind === "model" && !sendBlocked ? askBestOf : undefined
-                }
+            {bestOf && (
+              <div
+                role="group"
+                aria-label="Start Best of 3"
+                className="mb-2 rounded-xl border border-border bg-elevated px-3 py-2 text-xs"
+                data-best-of-confirm
               >
-                <CrewBar account={account} />
-                <AssistChips />
-              </PlusMenu>
-              <ModeMenu
-                mode={mode === "chat" ? "ask" : planFirst ? "plan" : "edit"}
-                disabled={agentRunning}
-                onPick={(next) => {
-                  setMode(next === "ask" ? "chat" : "composer");
-                  if (next !== "ask" && planFirst !== (next === "plan")) togglePlanFirst();
-                }}
-              />
-              {!signedOut && account && (
-                <ModelPicker
-                  account={account}
-                  target={target}
-                  onTarget={setTarget}
-                  onAccount={setAccount}
-                  agents={agents}
-                />
-              )}
-              <div className="ml-auto flex items-center gap-1">
-                {signedOut && !replay ? (
-                  <Link
-                    to="/login"
-                    search={{ next: "/app" }}
-                    className={cn(buttonVariants({ size: "sm" }), "h-8 rounded-full")}
-                  >
-                    Sign in to send
-                  </Link>
-                ) : agentRunning ? (
-                  <Button type="button" size="sm" className="h-8 rounded-full" aria-label="Stop" onClick={() => abortAgent()}>
-                    <Square className="size-3.5 fill-current" />
-                    Stop
+                <p className="text-fg">
+                  Best of {BEST_OF}: {BEST_OF} attempts at this in the background, each checked. The
+                  board ranks them by what the checks found.
+                </p>
+                <p className="mt-0.5 text-muted">{bestOf.price}</p>
+                <div className="mt-2 flex gap-1.5">
+                  <Button size="sm" className="h-7 px-2.5 text-xs" onClick={startBest}>
+                    Start
                   </Button>
-                ) : verbKind ? (
                   <Button
-                    type="button"
                     size="sm"
-                    className="h-8 rounded-full"
-                    disabled={verbDisabled}
-                    aria-label={verbLabel}
-                    onClick={runVerb}
+                    variant="ghost"
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => setBestOf(null)}
                   >
-                    {verbKind === "build" ? (
-                      <Play className="size-3.5" />
-                    ) : verbKind === "fix" ? (
-                      <Undo2 className="size-3.5" />
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div
+              data-drop="composer"
+              className={cn(
+                "composer-rim relative rounded-2xl p-px",
+                agentRunning && "is-live",
+                dropOn && "is-live",
+              )}
+              onDragEnter={(e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setDropOn(true);
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setDropOn(true);
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                setDropOn(false);
+              }}
+              onDrop={(e) => {
+                if (!e.dataTransfer?.files.length && !e.dataTransfer?.items.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setDropOn(false);
+                void filesFromDataTransfer(e.dataTransfer).then((list) => attachFiles(list));
+              }}
+            >
+              {dropOn && (
+                <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[15px] bg-list-drop/80">
+                  <p className="text-sm font-medium text-fg">
+                    Drop files or screenshots for Composer
+                  </p>
+                </div>
+              )}
+              <div className="rounded-[15px] bg-bg">
+                <ImageTray images={shots.images} busy={shots.busy} onRemove={shots.remove} />
+                <textarea
+                  ref={composerRef}
+                  value={draft}
+                  suppressHydrationWarning
+                  onPaste={(e) => {
+                    // A pasted screenshot goes with the message; pasted text is left to the box.
+                    const pictures = Array.from(e.clipboardData.files).filter((file) =>
+                      file.type.startsWith("image/"),
+                    );
+                    if (pictures.length === 0) return;
+                    e.preventDefault();
+                    void shots.add(pictures);
+                  }}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setDismissMention(false);
+                    syncCaret(e.target);
+                  }}
+                  onKeyUp={(e) => syncCaret(e.currentTarget)}
+                  onClick={(e) => syncCaret(e.currentTarget)}
+                  onKeyDown={onKeyDown}
+                  placeholder={
+                    agentRunning
+                      ? "Steer this run — Enter queues it, and it sends after this turn"
+                      : mode === "chat"
+                        ? "Ask about the repo. Use @ for context."
+                        : sendPhase === "skip"
+                          ? "Describe the change. Use @ for context — Composer edits straight away."
+                          : sendPhase === "build"
+                            ? "Describe the change. Use @ for context — Build edits straight away."
+                            : "Describe the change. Use @ for context — Composer plans first."
+                  }
+                  rows={2}
+                  className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
+                />
+                <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+                  <PlusMenu
+                    onContext={openContextPicker}
+                    onAttach={() => attachRef.current?.click()}
+                    onBackground={
+                      !signedOut &&
+                      account &&
+                      (target.kind === "model" || account.backgroundJobs > 0) &&
+                      !sendBlocked
+                        ? () => void send(draft, true)
+                        : undefined
+                    }
+                    backgroundTitle={`${modSymbol()}+Shift+Enter: it works on its own copy while you keep going`}
+                    onBestOf={
+                      !signedOut && account && target.kind === "model" && !sendBlocked
+                        ? askBestOf
+                        : undefined
+                    }
+                  >
+                    <CrewBar account={account} />
+                    <AssistChips />
+                  </PlusMenu>
+                  <ModeMenu
+                    mode={mode === "chat" ? "ask" : planFirst ? "plan" : "edit"}
+                    disabled={agentRunning}
+                    onPick={(next) => {
+                      setMode(next === "ask" ? "chat" : "composer");
+                      if (next !== "ask" && planFirst !== (next === "plan")) togglePlanFirst();
+                    }}
+                  />
+                  {!signedOut && account && (
+                    <ModelPicker
+                      account={account}
+                      target={target}
+                      onTarget={setTarget}
+                      onAccount={setAccount}
+                      agents={agents}
+                    />
+                  )}
+                  <div className="ml-auto flex items-center gap-1">
+                    {signedOut && !replay ? (
+                      <Link
+                        to="/login"
+                        search={{ next: "/app" }}
+                        className={cn(buttonVariants({ size: "sm" }), "h-8 rounded-full")}
+                      >
+                        Sign in to send
+                      </Link>
+                    ) : agentRunning ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 rounded-full"
+                        aria-label="Stop"
+                        onClick={() => abortAgent()}
+                      >
+                        <Square className="size-3.5 fill-current" />
+                        Stop
+                      </Button>
+                    ) : verbKind ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 rounded-full"
+                        disabled={verbDisabled}
+                        aria-label={verbLabel}
+                        onClick={runVerb}
+                      >
+                        {verbKind === "build" ? (
+                          <Play className="size-3.5" />
+                        ) : verbKind === "fix" ? (
+                          <Undo2 className="size-3.5" />
+                        ) : (
+                          <Check className="size-3.5" />
+                        )}
+                        {verbLabel}
+                      </Button>
                     ) : (
-                      <Check className="size-3.5" />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        className="h-8 rounded-full"
+                        disabled={sendBlocked}
+                        aria-label={sendLabel}
+                      >
+                        {sendPhase === "build" ? (
+                          <Play className="size-3.5" />
+                        ) : (
+                          <ArrowUp className="size-3.5" />
+                        )}
+                        {sendLabel}
+                      </Button>
                     )}
-                    {verbLabel}
-                  </Button>
-                ) : (
-                  <Button type="submit" size="sm" className="h-8 rounded-full" disabled={sendBlocked} aria-label={sendLabel}>
-                    {sendPhase === "build" ? <Play className="size-3.5" /> : <ArrowUp className="size-3.5" />}
-                    {sendLabel}
-                  </Button>
-                )}
+                  </div>
+                </div>
               </div>
             </div>
+            {/* One quiet line under the box: what goes along, and what a send costs; why it cannot, only when it cannot. */}
+            <div
+              className="mt-1.5 flex min-w-0 items-start gap-3 px-1 text-xs text-subtle"
+              data-composer-meta
+            >
+              {autoPaths.length > 0 && (
+                <p className="max-w-[45%] min-w-0 shrink-0 truncate" title={autoPaths.join(" · ")}>
+                  With {autoPaths.map((p) => basename(p)).join(" · ")}
+                </p>
+              )}
+              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
+              <p
+                className="ml-auto min-w-0 text-right leading-snug text-balance"
+                title={`${quote.label} · ${quote.sub}`}
+              >
+                {target.kind === "acp" && target.remote
+                  ? `ACP session on ${target.name}`
+                  : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
+              </p>
             </div>
-          </div>
-          {/* One quiet line under the box: what goes along, and what a send costs; why it cannot, only when it cannot. */}
-          <div className="mt-1.5 flex min-w-0 items-start gap-3 px-1 text-xs text-subtle" data-composer-meta>
-            {autoPaths.length > 0 && (
-              <p className="max-w-[45%] min-w-0 shrink-0 truncate" title={autoPaths.join(" · ")}>
-                With {autoPaths.map((p) => basename(p)).join(" · ")}
+            {quote.blocked && quote.blockReason && !(target.kind === "acp" && target.remote) && (
+              <p className="mt-1 px-1 text-xs leading-snug text-warn">
+                {quote.blockReason}{" "}
+                {/* A cap is raised in Limits; a missing key or endpoint is added in Models. */}
+                {/* Underlined: in a sentence, a link told apart by colour alone fails WCAG 1.4.1. */}
+                <Link
+                  to="/settings"
+                  search={{ tab: quote.capped ? "limits" : "models" }}
+                  className="text-accent underline underline-offset-2"
+                >
+                  {quote.capped ? "Limits" : "Models"}
+                </Link>
               </p>
             )}
-            {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
-            <p className="ml-auto min-w-0 text-right leading-snug text-balance" title={`${quote.label} · ${quote.sub}`}>
-              {target.kind === "acp" && target.remote
-                ? `ACP session on ${target.name}`
-                : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
-            </p>
-          </div>
-          {quote.blocked && quote.blockReason && !(target.kind === "acp" && target.remote) && (
-            <p className="mt-1 px-1 text-xs leading-snug text-warn">
-              {quote.blockReason}{" "}
-              {/* A cap is raised in Limits; a missing key or endpoint is added in Models. */}
-              {/* Underlined: in a sentence, a link told apart by colour alone fails WCAG 1.4.1. */}
-              <Link
-                to="/settings"
-                search={{ tab: quote.capped ? "limits" : "models" }}
-                className="text-accent underline underline-offset-2"
-              >
-                {quote.capped ? "Limits" : "Models"}
-              </Link>
-            </p>
-          )}
-        </form>
-        <input
-          ref={attachRef}
-          type="file"
-          aria-label="Files or screenshots to attach"
-          multiple
-          className="hidden"
-          suppressHydrationWarning
-          onChange={(e) => {
-            const list = e.target.files ? Array.from(e.target.files) : [];
-            e.target.value = "";
-            void attachFiles(list);
-          }}
-        />
-      </div>
+          </form>
+          <input
+            ref={attachRef}
+            type="file"
+            aria-label="Files or screenshots to attach"
+            multiple
+            className="hidden"
+            suppressHydrationWarning
+            onChange={(e) => {
+              const list = e.target.files ? Array.from(e.target.files) : [];
+              e.target.value = "";
+              void attachFiles(list);
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -1170,15 +1311,18 @@ function EmptyComposer({
       <div>
         {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
         <p className="text-sm font-medium text-fg">
-          Every change is checked before it touches your files. You&apos;ll see what
-          passed, what failed, and what could not be checked.
+          Every change is checked before it touches your files. You&apos;ll see what passed, what
+          failed, and what could not be checked.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
-          {planFirst ? "Composer plans first and waits for Build it." : "Composer edits straight away; you Apply."} Type @
-          to add a file, or click part of the Preview.
+          {planFirst
+            ? "Composer plans first and waits for Build it."
+            : "Composer edits straight away; you Apply."}{" "}
+          Type @ to add a file, or click part of the Preview.
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          A test that was already failing before the edit is marked as such, not blamed on the change.
+          A test that was already failing before the edit is marked as such, not blamed on the
+          change.
         </p>
       </div>
       <ul className="space-y-1.5">
@@ -1234,7 +1378,11 @@ function DemoNext() {
     }
   }
   return (
-    <div className="relative border-t border-border bg-elevated px-3 py-2.5" role="note" aria-label="Try it on your own code">
+    <div
+      className="relative border-t border-border bg-elevated px-3 py-2.5"
+      role="note"
+      aria-label="Try it on your own code"
+    >
       <button
         type="button"
         aria-label="Dismiss"
@@ -1244,19 +1392,27 @@ function DemoNext() {
       >
         <X className="size-3.5" />
       </button>
-      <p className="pr-6 text-xs font-medium text-fg">That ran on harbor-api, a sample project, with recorded answers.</p>
-      <p className="mt-0.5 text-xs text-muted">On your own repo, Aperture Bot turns an issue into a pull request.</p>
+      <p className="pr-6 text-xs font-medium text-fg">
+        That ran on harbor-api, a sample project, with recorded answers.
+      </p>
+      <p className="mt-0.5 text-xs text-muted">
+        On your own repo, Aperture Bot turns an issue into a pull request.
+      </p>
       <LearnMore>
         <p>
-          It runs in your repo&apos;s GitHub Actions, on your own model key. Agent Check runs these same checks on every pull
-          request, with no key at all.
+          It runs in your repo&apos;s GitHub Actions, on your own model key. Agent Check runs these
+          same checks on every pull request, with no key at all.
         </p>
       </LearnMore>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <Link to="/bot" hash="by-hand" className={cn(buttonVariants({ size: "sm" }))}>
           Set up Aperture Bot
         </Link>
-        <Link to="/bot" search={{ tab: "check" }} className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
+        <Link
+          to="/bot"
+          search={{ tab: "check" }}
+          className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+        >
           Agent Check
         </Link>
       </div>
@@ -1274,7 +1430,9 @@ function useComposerMove(
   const messages = useWorkspace((s) => s.messages);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const running = useWorkspace((s) => s.agentRunning);
-  const awaitingMsg = [...messages].reverse().find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
+  const awaitingMsg = [...messages]
+    .reverse()
+    .find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
   const pendingEdits = pendingForRun(
     messages.flatMap((m) => m.edits ?? []),
     undefined,
@@ -1331,7 +1489,12 @@ function PlanChrome({
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   onFocus: () => void;
 }) {
-  const { hint, awaitingMsg, pendingEdits, proposed, crew, running } = useComposerMove(account, source, crewIds, fileList);
+  const { hint, awaitingMsg, pendingEdits, proposed, crew, running } = useComposerMove(
+    account,
+    source,
+    crewIds,
+    fileList,
+  );
 
   function actOnHint() {
     if (hint.kind === "workers" && awaitingMsg) {
@@ -1497,7 +1660,11 @@ function MessageList({
                     ? quoteRuns(
                         account ?? null,
                         source,
-                        billedWorkers(message.plan, fileList, (n) => !quoteRuns(account ?? null, source, n).blocked),
+                        billedWorkers(
+                          message.plan,
+                          fileList,
+                          (n) => !quoteRuns(account ?? null, source, n).blocked,
+                        ),
                       ).label
                     : quoteLabel
                 }
@@ -1534,7 +1701,9 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
     ws.createFile(draft.path, draft.text);
     useIdeUi.getState().setMobilePane("editor");
     setSaved({ path: draft.path, name: draft.name });
-    toast.success(`Saved as skill ${draft.name}. Edit its steps, and the agent loads it for tasks like this.`);
+    toast.success(
+      `Saved as skill ${draft.name}. Edit its steps, and the agent loads it for tasks like this.`,
+    );
   };
   if (!last) return null;
   if (saved && exists) {
@@ -1557,10 +1726,14 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
   }
   if (repeat && earlier && !dismissed) {
     return (
-      <div className="mt-2 rounded-xl border border-border bg-bg px-3 py-2" role="note" aria-label="Save this as a skill">
+      <div
+        className="mt-2 rounded-xl border border-border bg-bg px-3 py-2"
+        role="note"
+        aria-label="Save this as a skill"
+      >
         <p className="text-xs text-pretty text-muted">
-          You asked for this before: “{earlier.split("\n")[0]!.slice(0, 80)}”. Save it as a skill, and the agent does it
-          the same way every time.
+          You asked for this before: “{earlier.split("\n")[0]!.slice(0, 80)}”. Save it as a skill,
+          and the agent does it the same way every time.
         </p>
         <div className="mt-2 flex items-center gap-2">
           <Button size="sm" onClick={() => save(repeat)}>
@@ -1569,7 +1742,9 @@ function SaveSkillButton({ messageId }: { messageId: string }) {
           <button
             type="button"
             className="min-h-6 px-1 text-xs text-subtle hover:text-fg"
-            onClick={() => useWorkspace.getState().patchMessage(messageId, { skillHint: "dismissed" })}
+            onClick={() =>
+              useWorkspace.getState().patchMessage(messageId, { skillHint: "dismissed" })
+            }
           >
             Not now
           </button>
@@ -1613,7 +1788,12 @@ function LessonBar({
         <span title="On this account, for every project. Not written into the repository, and not a bot rule.">
           Saved for every project
         </span>
-        <button type="button" className="underline disabled:opacity-40" disabled={disabled} onClick={() => clearStanding(messageId)}>
+        <button
+          type="button"
+          className="underline disabled:opacity-40"
+          disabled={disabled}
+          onClick={() => clearStanding(messageId)}
+        >
           Undo
         </button>
       </div>
@@ -1706,7 +1886,14 @@ function TaskStrip({
   onAlt,
   actDisabled,
 }: {
-  hint: { title: string; cta: string; kind: string; altKind?: string; altCta?: string; tone?: "ok" | "danger" };
+  hint: {
+    title: string;
+    cta: string;
+    kind: string;
+    altKind?: string;
+    altCta?: string;
+    tone?: "ok" | "danger";
+  };
   onAct: () => void;
   onAlt?: () => void;
   actDisabled?: boolean;
@@ -1716,7 +1903,8 @@ function TaskStrip({
   const messages = useWorkspace((s) => s.messages);
   const designOpen = useIdeUi((s) => s.designOpen);
   const task = resolveAgentTask({ running: agentRunning, indexing, preview: designOpen, messages });
-  const pct = task.total > 0 ? Math.round((task.done / task.total) * 100) : task.kind === "running" ? 40 : 0;
+  const pct =
+    task.total > 0 ? Math.round((task.done / task.total) * 100) : task.kind === "running" ? 40 : 0;
   // Nothing asked yet: the empty Composer says what to do, so a second "Describe the change" above it is noise.
   if (hint.kind === "compose" && messages.length === 0 && !agentRunning) return null;
   const VerdictIcon = hint.tone === "ok" ? Check : hint.tone === "danger" ? X : null;
@@ -1729,7 +1917,10 @@ function TaskStrip({
           finished plan's full bar would just squeeze the title. */}
       {task.done > 0 && task.done < task.total && (
         <span className="relative h-1 w-12 shrink-0 overflow-hidden rounded-full bg-elevated">
-          <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+          <span
+            className="absolute inset-y-0 left-0 rounded-full bg-accent"
+            style={{ width: `${pct}%` }}
+          />
         </span>
       )}
       <span
@@ -1763,8 +1954,13 @@ function TaskStrip({
         <Button
           type="button"
           size="sm"
-          className={cn("h-6 shrink-0 px-2", (hint.kind === "apply" || hint.kind === "fix") && "md:hidden")}
-          disabled={actDisabled && hint.kind !== "apply" && hint.kind !== "fix" && hint.kind !== "review"}
+          className={cn(
+            "h-6 shrink-0 px-2",
+            (hint.kind === "apply" || hint.kind === "fix") && "md:hidden",
+          )}
+          disabled={
+            actDisabled && hint.kind !== "apply" && hint.kind !== "fix" && hint.kind !== "review"
+          }
           onClick={onAct}
         >
           {hint.cta}
@@ -1785,7 +1981,9 @@ function AnalyzingCard({ status }: { status?: string }) {
 }
 
 function CommitLine({ messageId }: { messageId: string }) {
-  const commit = useWorkspace((s) => [...s.commits].reverse().find((row) => row.messageId === messageId) ?? null);
+  const commit = useWorkspace(
+    (s) => [...s.commits].reverse().find((row) => row.messageId === messageId) ?? null,
+  );
   const latest = useWorkspace((s) => s.commits.at(-1)?.id ?? null);
   if (!commit) return null;
   return (
@@ -1899,7 +2097,11 @@ const MessageBlock = memo(function MessageBlock({
         <PlanCard
           entries={plan}
           awaitingBuild={waiting}
-          onChange={running ? undefined : (next) => useWorkspace.getState().patchMessage(message.id, { plan: next })}
+          onChange={
+            running
+              ? undefined
+              : (next) => useWorkspace.getState().patchMessage(message.id, { plan: next })
+          }
         />
       )}
       {!empty && !(message.question && content.trim() === message.question.text) && (
@@ -1938,7 +2140,12 @@ const MessageBlock = memo(function MessageBlock({
               className="min-h-6 rounded border border-border px-1.5 py-px font-mono text-xs text-muted hover:text-fg"
               onClick={() => useWorkspace.getState().openFile(path)}
             >
-              {skillName(path.replace(/\/SKILL\.md$/i, "").split("/").pop() ?? path)}
+              {skillName(
+                path
+                  .replace(/\/SKILL\.md$/i, "")
+                  .split("/")
+                  .pop() ?? path,
+              )}
             </button>
           ))}
         </p>
@@ -1986,9 +2193,11 @@ const MessageBlock = memo(function MessageBlock({
       {content.trim() && !message.automatic && !live && !message.failed && (
         <LessonBar messageId={message.id} saved={message.lesson} disabled={running} />
       )}
-      {!running && !live && !waiting && !message.failed && (plan.length > 0 || edits.length > 0) && (
-        <SaveSkillButton messageId={message.id} />
-      )}
+      {!running &&
+        !live &&
+        !waiting &&
+        !message.failed &&
+        (plan.length > 0 || edits.length > 0) && <SaveSkillButton messageId={message.id} />}
       {message.failed && message.retry && !live && (
         <Button
           size="sm"
@@ -2026,7 +2235,10 @@ const MessageBlock = memo(function MessageBlock({
                 : `${edits.filter((e) => e.status === "applied").length} applied`}
             </span>
             <span className="shrink-0 font-mono text-xs text-subtle">
-              {edits.map((e) => e.path.split("/").pop()).slice(0, 3).join(" · ")}
+              {edits
+                .map((e) => e.path.split("/").pop())
+                .slice(0, 3)
+                .join(" · ")}
             </span>
           </button>
           {stagedVerdict && <StagedVerdict hint={stagedVerdict} />}
@@ -2042,7 +2254,7 @@ const MessageBlock = memo(function MessageBlock({
             </div>
           )}
           {edits.some((e) => e.status === "applied") && <CommitLine messageId={message.id} />}
-      {edits.some((e) => e.status === "applied") && message.checkpointId && (
+          {edits.some((e) => e.status === "applied") && message.checkpointId && (
             <Button
               size="sm"
               variant="outline"
@@ -2078,12 +2290,15 @@ function DebugBlock({ debug }: { debug: AgentDebug }) {
 
 function TraceLine({ trace }: { trace: ToolTrace }) {
   const name = trace.name;
-  const Icon =
-    name.includes("plan") ? ListTodo
-    : name.includes("edit") || name.includes("write") || name.includes("patch") ? FileDiff
-    : name.includes("grep") || name.includes("search") ? Search
-    : name.includes("read") || name.includes("file") ? FileSearch
-    : Wrench;
+  const Icon = name.includes("plan")
+    ? ListTodo
+    : name.includes("edit") || name.includes("write") || name.includes("patch")
+      ? FileDiff
+      : name.includes("grep") || name.includes("search")
+        ? Search
+        : name.includes("read") || name.includes("file")
+          ? FileSearch
+          : Wrench;
   const label = TraceLabel.sentence(trace);
   const took = TraceLabel.duration(trace.ms);
 

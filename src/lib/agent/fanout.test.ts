@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { billedWorkers, fanoutWorkers, mergeFanoutResults, pathsInStep, scopedBuildInput } from "./fanout.ts";
+import {
+  billedWorkers,
+  fanoutWorkers,
+  mergeFanoutResults,
+  pathsInStep,
+  scopedBuildInput,
+} from "./fanout.ts";
 import type { PlanEntry } from "../workspace/types.ts";
 
 const files = ["src/store.ts", "src/index.ts", "src/lib/api.ts"];
@@ -11,7 +17,10 @@ function step(content: string, id: string): PlanEntry {
 
 test("paths resolve uniquely against the workspace", () => {
   assert.deepEqual(pathsInStep("Fix listTasks in src/store.ts", files), ["src/store.ts"]);
-  assert.deepEqual(pathsInStep("Update store.ts and index.ts", files), ["src/store.ts", "src/index.ts"]);
+  assert.deepEqual(pathsInStep("Update store.ts and index.ts", files), [
+    "src/store.ts",
+    "src/index.ts",
+  ]);
   assert.deepEqual(pathsInStep("No files here", files), []);
 });
 
@@ -70,8 +79,22 @@ test("merge drops edits outside a worker's files", () => {
         text: "store done",
         traces: [],
         edits: [
-          { id: "e1", path: "src/store.ts", oldText: "a", newText: "b", description: "x", status: "pending" },
-          { id: "e2", path: "src/index.ts", oldText: "a", newText: "b", description: "leak", status: "pending" },
+          {
+            id: "e1",
+            path: "src/store.ts",
+            oldText: "a",
+            newText: "b",
+            description: "x",
+            status: "pending",
+          },
+          {
+            id: "e2",
+            path: "src/index.ts",
+            oldText: "a",
+            newText: "b",
+            description: "leak",
+            status: "pending",
+          },
         ],
       },
       { ok: true, text: "index done", traces: [], edits: [] },
@@ -93,6 +116,12 @@ test("merge drops edits outside a worker's files", () => {
 test("billedWorkers falls back to 1 when the quote is blocked", () => {
   const plan = [step("Fix src/store.ts", "p1"), step("Export src/index.ts", "p2")];
   assert.equal(fanoutWorkers(plan, files).length, 2);
-  assert.equal(billedWorkers(plan, files, () => false), 1);
-  assert.equal(billedWorkers(plan, files, () => true), 2);
+  assert.equal(
+    billedWorkers(plan, files, () => false),
+    1,
+  );
+  assert.equal(
+    billedWorkers(plan, files, () => true),
+    2,
+  );
 });

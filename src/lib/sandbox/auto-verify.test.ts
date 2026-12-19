@@ -27,7 +27,14 @@ test("a project with nothing worth running verifies nothing", () => {
   assert.equal(chooseVerifyScript({}), null);
 });
 
-const base = { phase: "build" as const, editCount: 1, hasRunner: true, runs: 0, editedSinceLastRun: true, script: "test" };
+const base = {
+  phase: "build" as const,
+  editCount: 1,
+  hasRunner: true,
+  runs: 0,
+  editedSinceLastRun: true,
+  script: "test",
+};
 
 test("a build with edits, a runner and a script verifies", () => {
   assert.equal(shouldAutoVerify(base), true);
@@ -41,8 +48,16 @@ test("nothing to check, nothing to check with, or already tried", () => {
 });
 
 test("a second run only re-checks a fix, and there is no third", () => {
-  assert.equal(shouldAutoVerify({ ...base, runs: 1, editedSinceLastRun: true }), true, "the fix is re-checked");
-  assert.equal(shouldAutoVerify({ ...base, runs: 1, editedSinceLastRun: false }), false, "same edits, same result");
+  assert.equal(
+    shouldAutoVerify({ ...base, runs: 1, editedSinceLastRun: true }),
+    true,
+    "the fix is re-checked",
+  );
+  assert.equal(
+    shouldAutoVerify({ ...base, runs: 1, editedSinceLastRun: false }),
+    false,
+    "same edits, same result",
+  );
   assert.equal(shouldAutoVerify({ ...base, runs: 2, editedSinceLastRun: true }), false, "bounded");
 });
 
@@ -78,17 +93,30 @@ const FAILED_RUN = [
 ].join("\n");
 
 test("a failure is summed up by its first error line, not the npm banner", () => {
-  assert.equal(failureDetail(FAILED_RUN), "AssertionError [ERR_ASSERTION]: first item should be tsk_100");
-  assert.equal(failureDetail('Run failed at "lint" with exit code 2.\n\n(no output)'), 'Run failed at "lint" with exit code 2.');
+  assert.equal(
+    failureDetail(FAILED_RUN),
+    "AssertionError [ERR_ASSERTION]: first item should be tsk_100",
+  );
+  assert.equal(
+    failureDetail('Run failed at "lint" with exit code 2.\n\n(no output)'),
+    'Run failed at "lint" with exit code 2.',
+  );
   assert.ok(failureDetail(`x\nError: ${"y".repeat(400)}`).length <= 160);
 });
 
 test("reportFromRun tells a failing edit from a run that never happened", () => {
-  assert.deepEqual(reportFromRun("test", { text: "Run passed (install ok, test ok).", passed: true, ran: true }, 1), {
-    script: "test",
-    status: "passed",
-    detail: "npm run test passed.",
-  });
+  assert.deepEqual(
+    reportFromRun(
+      "test",
+      { text: "Run passed (install ok, test ok).", passed: true, ran: true },
+      1,
+    ),
+    {
+      script: "test",
+      status: "passed",
+      detail: "npm run test passed.",
+    },
+  );
   const failed = reportFromRun("test", { text: FAILED_RUN, passed: false, ran: true }, 2);
   assert.equal(failed.status, "failed");
   assert.equal(failed.rechecked, true);
@@ -108,7 +136,11 @@ test("reportFromRun tells a failing edit from a run that never happened", () => 
   });
   const noAllowance = reportFromRun(
     "test",
-    { text: "The server sandbox is not on this plan. Tests run free in your browser, or in your own CI with Agent Check.", passed: false, ran: false },
+    {
+      text: "The server sandbox is not on this plan. Tests run free in your browser, or in your own CI with Agent Check.",
+      passed: false,
+      ran: false,
+    },
     1,
   );
   assert.equal(noAllowance.status, "not_run");

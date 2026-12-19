@@ -36,63 +36,89 @@ export type PageKey =
 export const PAGES: Record<PageKey, { title: string; description: string }> = {
   app: {
     title: "Editor",
-    description: "The Aperture editor. Plan a change, see it staged, and read five checks on it before you press Apply.",
+    description:
+      "The Aperture editor. Plan a change, see it staged, and read five checks on it before you press Apply.",
   },
   editor: {
     title: "What the editor knows",
-    description: "The TypeScript compiler runs in your browser tab: hints, references and problems, one key each. Nothing is sent anywhere.",
+    description:
+      "The TypeScript compiler runs in your browser tab: hints, references and problems, one key each. Nothing is sent anywhere.",
   },
   bot: {
     title: "Bot",
-    description: "Ask the Aperture bot for a change on a GitHub issue. It opens a pull request only when no check is red.",
+    description:
+      "Ask the Aperture bot for a change on a GitHub issue. It opens a pull request only when no check is red.",
   },
   chat: {
     title: "Chat",
-    description: "Your own bot, named by you: ask it anything, keep every chat, and nothing you say is posted anywhere.",
+    description:
+      "Your own bot, named by you: ask it anything, keep every chat, and nothing you say is posted anywhere.",
   },
   botCheck: {
     title: "Agent Check",
-    description: "Run Aperture's checks on every pull request with one GitHub Action, with annotations on the lines that fail.",
+    description:
+      "Run Aperture's checks on every pull request with one GitHub Action, with annotations on the lines that fail.",
   },
   check: {
     title: "Check a pull request",
-    description: "Paste any public pull request. Deterministic checks say what the agent got wrong, including tests weakened to get a pass, and what could not be checked. No sign-in, nothing to install.",
+    description:
+      "Paste any public pull request. Deterministic checks say what the agent got wrong, including tests weakened to get a pass, and what could not be checked. No sign-in, nothing to install.",
   },
   scoreboard: {
     title: "Agent scoreboard",
-    description: "How agents' pull requests held up in busy open-source projects: merged, reverted and fixed soon after, by Copilot, Claude, Claude Code and people, read from git history.",
+    description:
+      "How agents' pull requests held up in busy open-source projects: merged, reverted and fixed soon after, by Copilot, Claude, Claude Code and people, read from git history.",
   },
   docs: {
     title: "Docs",
-    description: "A short overview of Aperture: the editor that checks a change before you apply it, Agent Check on every pull request, and the bot.",
+    description:
+      "A short overview of Aperture: the editor that checks a change before you apply it, Agent Check on every pull request, and the bot.",
   },
   botAgents: {
     title: "Connect an agent",
-    description: "Give your own coding agent Aperture's checks over MCP. Make a token, add one line to the agent, call check_change.",
+    description:
+      "Give your own coding agent Aperture's checks over MCP. Make a token, add one line to the agent, call check_change.",
   },
   benchmark: {
     title: "Benchmark",
-    description: "How often Aperture's checks stop a bad edit, with the full list of what they caught and what they missed.",
+    description:
+      "How often Aperture's checks stop a bad edit, with the full list of what they caught and what they missed.",
   },
   proof: {
     title: "Proof",
-    description: "How the Agent Check Action did on 137 real agent pull requests, including what it missed and what it flagged by mistake.",
+    description:
+      "How the Agent Check Action did on 137 real agent pull requests, including what it missed and what it flagged by mistake.",
   },
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description: "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.",
+    description:
+      "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.",
   },
   pay: { title: "Checkout", description: "Checkout is not open. Paid plans are not sold yet." },
   privacy: {
     title: "Privacy",
     description: "What leaves your browser when you use Aperture, and what does not.",
   },
-  security: { title: "Security", description: "How Aperture handles your code, your model keys and its checks." },
-  terms: { title: "Terms", description: "The rules for using Aperture, and what you agree to when you sign in." },
-  login: { title: "Sign in", description: "Sign in to Aperture to send to a model and save your project. The demo editor needs no account." },
+  security: {
+    title: "Security",
+    description: "How Aperture handles your code, your model keys and its checks.",
+  },
+  terms: {
+    title: "Terms",
+    description: "The rules for using Aperture, and what you agree to when you sign in.",
+  },
+  login: {
+    title: "Sign in",
+    description:
+      "Sign in to Aperture to send to a model and save your project. The demo editor needs no account.",
+  },
   settings: { title: "Settings", description: "Your plan, model keys, limits and agent tokens." },
-  notFound: { title: "Page not found", description: "There is no page at this address. Go to the Aperture home page or open the editor." },
+  notFound: {
+    title: "Page not found",
+    description:
+      "There is no page at this address. Go to the Aperture home page or open the editor.",
+  },
 };
 
 export function pageTitle(key: PageKey): string {
@@ -122,10 +148,7 @@ export const CANONICAL_PATH: Partial<Record<PageKey, string>> = {
 export function pageHead(key: PageKey) {
   const path = CANONICAL_PATH[key];
   return {
-    meta: [
-      { title: pageTitle(key) },
-      { name: "description", content: PAGES[key].description },
-    ],
+    meta: [{ title: pageTitle(key) }, { name: "description", content: PAGES[key].description }],
     links: path ? [canonicalLink(path)] : [],
   };
 }

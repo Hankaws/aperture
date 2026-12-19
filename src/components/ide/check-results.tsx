@@ -31,7 +31,13 @@ import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { TscCheck } from "@/lib/workspace/checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
-import { HOOKS_PATH, hookRunCommand, hooksFor, parseHooks, type HookRun } from "@/lib/workspace/hooks";
+import {
+  HOOKS_PATH,
+  hookRunCommand,
+  hooksFor,
+  parseHooks,
+  type HookRun,
+} from "@/lib/workspace/hooks";
 import { CHECKS_PATH, checkFromMistakePrompt, mistakeRow } from "@/lib/workspace/project-checks";
 import {
   EMPTY_LOG,
@@ -70,23 +76,37 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
 
   useEffect(() => {
     if (!doc) return;
-    const timer = window.setTimeout(() => setSettled({ doc, result: { state: "timeout" } }), RENDER_TIMEOUT_MS);
+    const timer = window.setTimeout(
+      () => setSettled({ doc, result: { state: "timeout" } }),
+      RENDER_TIMEOUT_MS,
+    );
     function onMessage(event: MessageEvent) {
       if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
-      const data = event.data as { type?: string; errors?: unknown; details?: unknown; blank?: unknown };
+      const data = event.data as {
+        type?: string;
+        errors?: unknown;
+        details?: unknown;
+        blank?: unknown;
+      };
       if (data?.type !== "aperture-render-probe") return;
       window.clearTimeout(timer);
       const errors = Array.isArray(data.errors) ? data.errors.map(String).slice(0, 8) : [];
       const details: PageError[] = Array.isArray(data.details)
-        ? data.details.slice(0, 8).map((row: { message?: unknown; stack?: unknown; line?: unknown }) => ({
-            message: String(row?.message ?? ""),
-            stack: typeof row?.stack === "string" ? row.stack : "",
-            line: typeof row?.line === "number" ? row.line : 0,
-          }))
+        ? data.details
+            .slice(0, 8)
+            .map((row: { message?: unknown; stack?: unknown; line?: unknown }) => ({
+              message: String(row?.message ?? ""),
+              stack: typeof row?.stack === "string" ? row.stack : "",
+              line: typeof row?.line === "number" ? row.line : 0,
+            }))
         : [];
       // Where each error happened, in the project's script files: what a fix needs.
-      const evidence = details.length > 0 ? pageErrorEvidence(details, doc!, mergedRef.current) : "";
-      setSettled({ doc: doc!, result: { state: "done", errors, blank: data.blank === true, evidence } });
+      const evidence =
+        details.length > 0 ? pageErrorEvidence(details, doc!, mergedRef.current) : "";
+      setSettled({
+        doc: doc!,
+        result: { state: "done", errors, blank: data.blank === true, evidence },
+      });
     }
     window.addEventListener("message", onMessage);
     return () => {
@@ -95,7 +115,11 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
     };
   }, [doc]);
 
-  const result: RenderResult = !doc ? null : settled?.doc === doc ? settled.result : { state: "pending" };
+  const result: RenderResult = !doc
+    ? null
+    : settled?.doc === doc
+      ? settled.result
+      : { state: "pending" };
   const frame = doc ? (
     <iframe
       ref={frameRef}
@@ -117,7 +141,11 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
  * reported as such, not blamed on this change. Skipped when the agent's own
  * sandbox run already answered the question.
  */
-function useBrowserTests(files: Record<string, string>, edits: ProposedEdit[], verify: VerifyReport | null) {
+function useBrowserTests(
+  files: Record<string, string>,
+  edits: ProposedEdit[],
+  verify: VerifyReport | null,
+) {
   const ranInSandbox = verify?.status === "passed" || verify?.status === "failed";
   const touchesCode = edits.some((e) => isScriptPath(e.path) || /\.json$/i.test(e.path));
   const merged = useMemo(() => mergeEdits(files, edits), [files, edits]);
@@ -126,7 +154,11 @@ function useBrowserTests(files: Record<string, string>, edits: ProposedEdit[], v
     () => (touchesCode && !ranInSandbox ? planBrowserRun(merged) : null),
     [touchesCode, ranInSandbox, merged],
   );
-  const [settled, setSettled] = useState<{ key: string; tests: BrowserTests; output: string } | null>(null);
+  const [settled, setSettled] = useState<{
+    key: string;
+    tests: BrowserTests;
+    output: string;
+  } | null>(null);
   const runnable = plan?.ok === true;
 
   useKeyedAsync(runnable ? key : null, async (signal) => {
@@ -156,7 +188,8 @@ function useBrowserTests(files: Record<string, string>, edits: ProposedEdit[], v
   });
 
   if (!plan) return { tests: null as BrowserTests, output: "" };
-  if (!plan.ok) return { tests: { state: "unsupported", reason: plan.reason } as BrowserTests, output: "" };
+  if (!plan.ok)
+    return { tests: { state: "unsupported", reason: plan.reason } as BrowserTests, output: "" };
   if (settled?.key === key) return { tests: settled.tests, output: settled.output };
   return { tests: { state: "running", script: "test" } as BrowserTests, output: "" };
 }
@@ -190,7 +223,11 @@ function useTypeCheck(files: Record<string, string>, edits: ProposedEdit[]): Tsc
     setSettled({ key, outcome });
     useIdeUi
       .getState()
-      .setTscFindings(outcome.state === "done" ? { after: outcome.after, before: outcome.before, parse: outcome.parse } : null);
+      .setTscFindings(
+        outcome.state === "done"
+          ? { after: outcome.after, before: outcome.before, parse: outcome.parse }
+          : null,
+      );
   });
 
   // Findings describe this change only: gone when it is, or when it no longer has TypeScript to check.
@@ -211,7 +248,10 @@ function useTypeCheck(files: Record<string, string>, edits: ProposedEdit[]): Tsc
  */
 function useStageHooks(files: Record<string, string>, edits: ProposedEdit[]): HookRun[] {
   const hooks = useMemo(
-    () => hooksFor(parseHooks(files[HOOKS_PATH]).hooks, "stage", [...new Set(edits.map((e) => e.path))]),
+    () =>
+      hooksFor(parseHooks(files[HOOKS_PATH]).hooks, "stage", [
+        ...new Set(edits.map((e) => e.path)),
+      ]),
     [files, edits],
   );
   const merged = useMemo(() => mergeEdits(files, edits), [files, edits]);
@@ -233,19 +273,32 @@ function useStageHooks(files: Record<string, string>, edits: ProposedEdit[]): Ho
   return useMemo(
     () =>
       hooks.map((hook): HookRun => {
-        const run: HookRun =
-          (settled?.key === key ? settled.runs.find((item) => item.hook.id === hook.id) : undefined) ?? {
-            hook,
-            state: "running",
-          };
+        const run: HookRun = (settled?.key === key
+          ? settled.runs.find((item) => item.hook.id === hook.id)
+          : undefined) ?? {
+          hook,
+          state: "running",
+        };
         return hookRunCommand(run, merged);
       }),
     [hooks, settled, key, merged],
   );
 }
 
-const ICON = { pass: Check, fail: X, warn: TriangleAlert, skip: Minus, running: LoaderCircle } as const;
-const SPOKEN = { pass: "passed", fail: "failed", warn: "failing before this change", skip: "not run", running: "running" } as const;
+const ICON = {
+  pass: Check,
+  fail: X,
+  warn: TriangleAlert,
+  skip: Minus,
+  running: LoaderCircle,
+} as const;
+const SPOKEN = {
+  pass: "passed",
+  fail: "failed",
+  warn: "failing before this change",
+  skip: "not run",
+  running: "running",
+} as const;
 
 /**
  * One check, one row: what it checked and what it found. A red or amber row's
@@ -300,16 +353,25 @@ function CheckRowItem({
           {row.label}
           {/* The name is the row's own words, with the status said after the label: an aria-label that rewords
               them leaves a voice-control user saying text the button does not answer to (WCAG 2.5.3). */}
-          <span className="sr-only">: {row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}. </span>
+          <span className="sr-only">
+            : {row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}
+            .{" "}
+          </span>
           {expanded !== undefined && (
-            <span className="ml-1 font-normal text-subtle">{expanded ? "· hide output" : "· output"}</span>
+            <span className="ml-1 font-normal text-subtle">
+              {expanded ? "· hide output" : "· output"}
+            </span>
           )}
         </span>
         <span
           className={cn(
             "col-start-2 md:col-start-3",
             problem
-              ? cn("font-mono break-words", row.status === "fail" ? "text-danger" : "text-warn", onClick && "underline-offset-2 hover:underline")
+              ? cn(
+                  "font-mono break-words",
+                  row.status === "fail" ? "text-danger" : "text-warn",
+                  onClick && "underline-offset-2 hover:underline",
+                )
               : "truncate text-muted",
           )}
         >
@@ -345,13 +407,23 @@ function ChecksExplainer() {
     }
   }
   return (
-    <div role="note" className="mt-1.5 flex items-start gap-2 rounded-md border border-border bg-elevated px-2.5 py-2 text-[12px] leading-snug text-muted">
+    <div
+      role="note"
+      className="mt-1.5 flex items-start gap-2 rounded-md border border-border bg-elevated px-2.5 py-2 text-[12px] leading-snug text-muted"
+    >
       <p className="min-w-0 flex-1">
-        <span className="text-fg">These checks ran on the staged change, before anything touched your files.</span>{" "}
-        Green passed. Red holds Apply and goes back to Composer once. Amber was already failing before this change, or is worth a look; it holds nothing.
-        A dash could not run here, and says why.
+        <span className="text-fg">
+          These checks ran on the staged change, before anything touched your files.
+        </span>{" "}
+        Green passed. Red holds Apply and goes back to Composer once. Amber was already failing
+        before this change, or is worth a look; it holds nothing. A dash could not run here, and
+        says why.
       </p>
-      <button type="button" onClick={dismiss} className="min-h-6 shrink-0 rounded px-1.5 py-0.5 text-fg hover:bg-elevated">
+      <button
+        type="button"
+        onClick={dismiss}
+        className="min-h-6 shrink-0 rounded px-1.5 py-0.5 text-fg hover:bg-elevated"
+      >
         Got it
       </button>
     </div>
@@ -393,7 +465,11 @@ function AttemptPane({
                 {"\n"}
               </span>
             ))}
-            {diff.more > 0 ? <span className="text-subtle">… {diff.more} more lines{"\n"}</span> : null}
+            {diff.more > 0 ? (
+              <span className="text-subtle">
+                … {diff.more} more lines{"\n"}
+              </span>
+            ) : null}
           </pre>
         );
       })}
@@ -452,13 +528,37 @@ export function CheckResults({
   useEffect(() => {
     useIdeUi.getState().setCheckHint(
       failed
-        ? { state: "failed", path: failedPath, detail: failedDetail, prompt: fixPrompt, verificationId: liveId, headline: verdict.headline, settled: verdict.settled }
-        : { state: checkState, path: failedPath, verificationId: liveId, headline: verdict.headline, settled: verdict.settled },
+        ? {
+            state: "failed",
+            path: failedPath,
+            detail: failedDetail,
+            prompt: fixPrompt,
+            verificationId: liveId,
+            headline: verdict.headline,
+            settled: verdict.settled,
+          }
+        : {
+            state: checkState,
+            path: failedPath,
+            verificationId: liveId,
+            headline: verdict.headline,
+            settled: verdict.settled,
+          },
     );
     return () => useIdeUi.getState().setCheckHint(null);
-  }, [checkState, failed, failedPath, failedDetail, fixPrompt, liveId, verdict.headline, verdict.settled]);
+  }, [
+    checkState,
+    failed,
+    failedPath,
+    failedDetail,
+    fixPrompt,
+    liveId,
+    verdict.headline,
+    verdict.settled,
+  ]);
   useEffect(() => {
-    if (checkState === "clear" && useIdeUi.getState().failedAttempt) useIdeUi.getState().setFailedAttempt(null);
+    if (checkState === "clear" && useIdeUi.getState().failedAttempt)
+      useIdeUi.getState().setFailedAttempt(null);
   }, [checkState]);
   useEffect(() => () => useIdeUi.getState().setFailedAttempt(null), []);
   // The rows that passed or could not run fold away until asked for.
@@ -510,7 +610,9 @@ export function CheckResults({
       return next;
     });
   }, [ready, rows, liveId, logKey]);
-  const redKinds = ready ? rows.flatMap((row) => mistakeKinds(row).map((kind) => ({ ...kind, row }))) : [];
+  const redKinds = ready
+    ? rows.flatMap((row) => mistakeKinds(row).map((kind) => ({ ...kind, row })))
+    : [];
   const repeat = repeatedMistake(
     log,
     redKinds.map((kind) => kind.key),
@@ -522,34 +624,50 @@ export function CheckResults({
     if (!row || state.agentRunning) return;
     if (repeat) saveLog(quietMistake(log, repeat.key, Date.now()));
     const message = pendingSource(state.messages);
-    void submitAgent(`Make a project check so this does not happen again (${row.label}).`, "composer", message?.modelSource, {
-      apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
-      pendingEdits: edits,
-      ...(message?.copyId ? { copyId: message.copyId } : {}),
-    });
+    void submitAgent(
+      `Make a project check so this does not happen again (${row.label}).`,
+      "composer",
+      message?.modelSource,
+      {
+        apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
+        pendingEdits: edits,
+        ...(message?.copyId ? { copyId: message.copyId } : {}),
+      },
+    );
   };
   useEffect(() => {
     if (!ready) return;
     const state = useWorkspace.getState();
     if (state.agentRunning) return;
     const message = pendingSource(state.messages);
-    if (!shouldLookAgain(message, rows, Date.now(), { ready, replay: useIdeUi.getState().aiReplay })) return;
+    if (
+      !shouldLookAgain(message, rows, Date.now(), { ready, replay: useIdeUi.getState().aiReplay })
+    )
+      return;
     const snap = takeAttempt();
     if (snap && !useIdeUi.getState().failedAttempt) useIdeUi.getState().setFailedAttempt(snap);
     state.patchMessage(message!.id, { autoFixed: true });
-    void submitAgent("The checks are red. Fixing them before you keep this.", "composer", message!.modelSource, {
-      phase: "skip",
-      automatic: true,
-      apiInstruction: lookPrompt(rows),
-      pendingEdits: edits,
-      copyId: message!.copyId,
-      messageExtra: { autoFixed: true },
-    });
+    void submitAgent(
+      "The checks are red. Fixing them before you keep this.",
+      "composer",
+      message!.modelSource,
+      {
+        phase: "skip",
+        automatic: true,
+        apiInstruction: lookPrompt(rows),
+        pendingEdits: edits,
+        copyId: message!.copyId,
+        messageExtra: { autoFixed: true },
+      },
+    );
   }, [ready, rows, edits]);
   return (
     <div className="border-t border-border px-2.5 py-1.5">
       {header?.(verdict, {
-        sendBack: failed && !agentRunning ? () => sendBack(pendingSource(useWorkspace.getState().messages)?.modelSource, edits) : undefined,
+        sendBack:
+          failed && !agentRunning
+            ? () => sendBack(pendingSource(useWorkspace.getState().messages)?.modelSource, edits)
+            : undefined,
         makeCheck: mistake && !repeat && !agentRunning ? () => makeCheck() : undefined,
       })}
       <div className="group" data-all={showAll ? "on" : "off"}>
@@ -579,8 +697,8 @@ export function CheckResults({
             className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-2 py-1.5 text-xs"
           >
             <span className="min-w-0 flex-1 text-muted">
-              <span className="text-fg">This keeps happening:</span> {repeat.label.replace(/\.$/, "")}, in {repeat.times} changes this
-              week.
+              <span className="text-fg">This keeps happening:</span>{" "}
+              {repeat.label.replace(/\.$/, "")}, in {repeat.times} changes this week.
             </span>
             <button
               type="button"
@@ -636,13 +754,21 @@ export function CheckResults({
       {compare && failedAttempt && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Attempt 1 and this fix">
           <AttemptPane title="Attempt 1" rows={failedAttempt.rows} edits={failedAttempt.edits} />
-          <AttemptPane title="This fix" rows={rows.filter((row) => row.status === "fail")} edits={edits} />
+          <AttemptPane
+            title="This fix"
+            rows={rows.filter((row) => row.status === "fail")}
+            edits={edits}
+          />
         </div>
       )}
       <ChecksExplainer />
       {shownOutput && (
         <pre
-          aria-label={openOutput === "tests" ? "Test output" : `Output of ${rows.find((row) => row.id === openOutput)?.label ?? "the hook"}`}
+          aria-label={
+            openOutput === "tests"
+              ? "Test output"
+              : `Output of ${rows.find((row) => row.id === openOutput)?.label ?? "the hook"}`
+          }
           className="mt-1.5 max-h-40 overflow-auto rounded-md border border-border bg-bg p-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted"
         >
           {shownOutput.split("\n").slice(-60).join("\n")}

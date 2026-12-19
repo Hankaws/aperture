@@ -27,9 +27,13 @@ const ITEMS: Item[] = [
 ];
 
 export function SiteLinks() {
-  const base = "inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center text-sm text-muted hover:text-fg";
+  const base =
+    "inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center text-sm text-muted hover:text-fg";
   return (
-    <nav className="hidden min-w-0 flex-1 items-center gap-5 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Sections">
+    <nav
+      className="hidden min-w-0 flex-1 items-center gap-5 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      aria-label="Sections"
+    >
       {ITEMS.filter((item) => !item.menu).map((item) => {
         const className = item.wide ? `${base} hidden xl:inline-flex` : base;
         return item.to ? (
@@ -95,7 +99,10 @@ export function SiteTabs() {
         }}
       >
         Menu
-        <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={1.75} />
+        <ChevronDown
+          className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.75}
+        />
       </button>
       {open && (
         <div className="absolute top-full left-0 z-50 mt-2 max-h-[calc(100dvh-4.5rem)] w-64 overflow-y-auto rounded-xl border border-border bg-bg py-1 shadow-[var(--shadow-float)]">
@@ -115,15 +122,27 @@ export function SiteTabs() {
           ) : (
             <div role="menu" aria-label="Pages">
               {items.map((item) =>
-              item.to ? (
-                <Link key={item.label} to={item.to} role="menuitem" className={row} onClick={close}>
-                  {item.label}
-                </Link>
-              ) : (
-                <a key={item.label} href={item.href} role="menuitem" className={row} onClick={close}>
-                  {item.label}
-                </a>
-              ),
+                item.to ? (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    role="menuitem"
+                    className={row}
+                    onClick={close}
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    role="menuitem"
+                    className={row}
+                    onClick={close}
+                  >
+                    {item.label}
+                  </a>
+                ),
               )}
             </div>
           )}

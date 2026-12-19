@@ -11,6 +11,11 @@ release notes are every line from there down to the previous version.
 
 - **Settings lists the free models on a custom endpoint.** OpenRouter shows the models that cost nothing, including ones whose id starts with `~`. Ollama and LM Studio show the models that server has. Pick one; the field still takes a model id. OpenRouter's starting model is `openrouter/free`.
 
+### Changed
+
+- The code is formatted by Prettier, once, as `.prettierrc` says, and CI checks it (`npm run format:check`, also in `npm run qa`): 332 files had drifted. Platform and generated files are left out (`.prettierignore`), and markdown, data and YAML are left as written ([#518](https://github.com/Hankaws/aperture/pull/518)).
+- `npm run qa` runs everything CI runs on a pull request, in one command: typecheck, lint, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps. Every step runs even after one fails, and the end says which passed, with the end of the log of any that failed. Without Docker, Aperture Bot's pull-request check cannot run, and that alone is reported as not run here rather than as a failure ([#518](https://github.com/Hankaws/aperture/pull/518)).
+
 ### Fixed
 
 - **A custom endpoint's refusal says what the provider said.** OpenRouter's "Provider returned error" hid the real reason in its metadata. That reason is shown now, including when a provider such as NVIDIA says its function is degraded. A 400 for a name like `llama3.1` also says that OpenRouter ids look like `google/gemma-4-31b-it:free`.

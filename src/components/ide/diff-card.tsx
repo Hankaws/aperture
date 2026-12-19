@@ -87,14 +87,27 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
         </button>
         {pending ? (
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label="Reject edit" onClick={() => rejectEdit(edit.id)}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reject edit"
+              onClick={() => rejectEdit(edit.id)}
+            >
               <X className="size-3.5" />
             </Button>
             <Button
               size="sm"
               className="h-7 px-2.5"
               disabled={running || notes.length > 0 || !checksOpen || !!together}
-              title={running ? "Wait until this turn finishes" : notes.length > 0 ? "Send or dismiss notes first" : !checksOpen ? "Waiting for the checks" : (together ?? undefined)}
+              title={
+                running
+                  ? "Wait until this turn finishes"
+                  : notes.length > 0
+                    ? "Send or dismiss notes first"
+                    : !checksOpen
+                      ? "Waiting for the checks"
+                      : (together ?? undefined)
+              }
               onClick={() => applyEdit(edit)}
             >
               <Check className="size-3.5" />
@@ -108,14 +121,20 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
         )}
       </div>
       {edit.description && (
-        <p className="border-b border-border px-3 py-1.5 text-[12px] text-muted">{edit.description}</p>
+        <p className="border-b border-border px-3 py-1.5 text-[12px] text-muted">
+          {edit.description}
+        </p>
       )}
       {pending && (
-        <p className="border-b border-border px-3 py-1 text-xs text-subtle">Click a line to note it for Composer.</p>
+        <p className="border-b border-border px-3 py-1 text-xs text-subtle">
+          Click a line to note it for Composer.
+        </p>
       )}
       <pre className="aperture-scroll max-h-56 overflow-auto font-mono text-xs leading-5">
         {shown.map((line, i) => {
-          const lineNotes = notes.filter((n) => n.type === line.type && n.excerpt === line.text.slice(0, 80));
+          const lineNotes = notes.filter(
+            (n) => n.type === line.type && n.excerpt === line.text.slice(0, 80),
+          );
           return (
             <div key={`${i}-${line.type}`}>
               <button
@@ -134,7 +153,9 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
                   pending && "hover:bg-list-hover",
                 )}
               >
-                <span className="inline-block w-4">{line.type === "add" ? "+" : line.type === "del" ? "−" : " "}</span>
+                <span className="inline-block w-4">
+                  {line.type === "add" ? "+" : line.type === "del" ? "−" : " "}
+                </span>
                 {line.text || " "}
               </button>
               {lineNotes.map((note) => (
@@ -145,7 +166,10 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
                   <MessageSquare className="mt-0.5 size-3 shrink-0 text-accent" />
                   <span className="min-w-0 flex-1 font-sans">{note.text}</span>
                   {typeof note.confidence === "number" && (
-                    <span className="shrink-0 font-mono text-xs text-subtle" title="How sure the review was">
+                    <span
+                      className="shrink-0 font-mono text-xs text-subtle"
+                      title="How sure the review was"
+                    >
                       {Math.round(note.confidence * 100)}
                     </span>
                   )}
@@ -162,7 +186,10 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
                 </div>
               ))}
               {open === i && (
-                <form className="flex gap-2 border-l-2 border-accent bg-elevated px-3 py-2" onSubmit={(e) => addNote(i, e)}>
+                <form
+                  className="flex gap-2 border-l-2 border-accent bg-elevated px-3 py-2"
+                  onSubmit={(e) => addNote(i, e)}
+                >
                   <input
                     autoFocus
                     value={draft}

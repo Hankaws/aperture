@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARD_TTL_MS, cardAsk, expired, quoteSelection, sendsItself, withFiles, withRefs } from "./cards.ts";
+import {
+  CARD_TTL_MS,
+  cardAsk,
+  expired,
+  quoteSelection,
+  sendsItself,
+  withFiles,
+  withRefs,
+} from "./cards.ts";
 
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();

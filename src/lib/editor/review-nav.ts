@@ -2,7 +2,9 @@ import { hunksFromDiff } from "../agent/apply-edit.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 
 export function hunkAnchorLines(edit: ProposedEdit): number[] {
-  return hunksFromDiff(edit.oldText, edit.newText).map((hunk) => hunk.deleted[0] ?? Math.max(1, hunk.insertAfter));
+  return hunksFromDiff(edit.oldText, edit.newText).map(
+    (hunk) => hunk.deleted[0] ?? Math.max(1, hunk.insertAfter),
+  );
 }
 
 export function hunkIndexAt(lines: number[], currentLine: number): number {
@@ -24,7 +26,10 @@ export function stepReview(
   fileOnly = false,
 ): { path: string; line: number } | null {
   if (files.length === 0) return null;
-  const index = Math.max(0, files.findIndex((f) => f.path === activePath));
+  const index = Math.max(
+    0,
+    files.findIndex((f) => f.path === activePath),
+  );
   const current = files[index] ?? files[0]!;
 
   if (!fileOnly) {
@@ -40,6 +45,7 @@ export function stepReview(
 
   const nextIndex = (index + dir + files.length) % files.length;
   const nextFile = files[nextIndex]!;
-  const line = dir === 1 ? (nextFile.lines[0] ?? 1) : (nextFile.lines[nextFile.lines.length - 1] ?? 1);
+  const line =
+    dir === 1 ? (nextFile.lines[0] ?? 1) : (nextFile.lines[nextFile.lines.length - 1] ?? 1);
   return { path: nextFile.path, line };
 }

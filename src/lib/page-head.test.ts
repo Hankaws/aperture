@@ -40,7 +40,8 @@ test("every page route sets its own head, so no tab falls back to the root title
     const source = readFileSync(new URL(file, dir), "utf8");
     // Redirect-only routes never render a page.
     if (/throw redirect\(/.test(source) && !/component:/.test(source)) continue;
-    if (!/head: .*pageHead\(/.test(source)) missing.push(file);
+    // `head:` and its pageHead( may be on different lines, as Prettier wraps a long one.
+    if (!/head:[^,]*?\bpageHead\(/.test(source)) missing.push(file);
   }
   assert.deepEqual(missing, [], "these routes show the root title");
 });

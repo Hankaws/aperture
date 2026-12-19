@@ -31,35 +31,104 @@ const CONFIG_EXT = ["ts", "mts", "cts", "js", "mjs", "cjs"];
 
 /** Vitest keys the runner honours or that change nothing about a single run. */
 const VITEST_KEYS = new Set([
-  "test", "globals", "environment", "include", "exclude", "testTimeout", "hookTimeout", "passWithNoTests",
-  "reporters", "reporter", "watch", "clearMocks", "mockReset", "restoreMocks", "isolate", "pool",
-  "fileParallelism", "silent", "css", "unstubGlobals", "unstubEnvs",
+  "test",
+  "globals",
+  "environment",
+  "include",
+  "exclude",
+  "testTimeout",
+  "hookTimeout",
+  "passWithNoTests",
+  "reporters",
+  "reporter",
+  "watch",
+  "clearMocks",
+  "mockReset",
+  "restoreMocks",
+  "isolate",
+  "pool",
+  "fileParallelism",
+  "silent",
+  "css",
+  "unstubGlobals",
+  "unstubEnvs",
   // Coverage settings: a report the runner does not write; the results are the same.
-  "coverage", "provider", "reportsDirectory", "all", "enabled", "clean",
+  "coverage",
+  "provider",
+  "reportsDirectory",
+  "all",
+  "enabled",
+  "clean",
 ]);
 
 /** Vite keys a Vitest run ignores (dev server, production build). */
-const VITE_ONLY_KEYS = new Set(["server", "preview", "build", "base", "publicDir", "clearScreen", "logLevel", "port", "host", "open", "outDir", "sourcemap"]);
+const VITE_ONLY_KEYS = new Set([
+  "server",
+  "preview",
+  "build",
+  "base",
+  "publicDir",
+  "clearScreen",
+  "logLevel",
+  "port",
+  "host",
+  "open",
+  "outDir",
+  "sourcemap",
+]);
 
 const JEST_KEYS = new Set([
-  "testEnvironment", "testMatch", "testRegex", "testPathIgnorePatterns", "moduleFileExtensions", "clearMocks",
-  "resetMocks", "restoreMocks", "verbose", "testTimeout", "bail", "preset", "transform", "collectCoverageFrom",
-  "coverageDirectory", "coverageReporters", "coverageThreshold", "coverageProvider", "coveragePathIgnorePatterns",
-  "watchPathIgnorePatterns", "maxWorkers", "passWithNoTests", "displayName", "notify", "errorOnDeprecated",
-  "injectGlobals", "silent", "roots",
+  "testEnvironment",
+  "testMatch",
+  "testRegex",
+  "testPathIgnorePatterns",
+  "moduleFileExtensions",
+  "clearMocks",
+  "resetMocks",
+  "restoreMocks",
+  "verbose",
+  "testTimeout",
+  "bail",
+  "preset",
+  "transform",
+  "collectCoverageFrom",
+  "coverageDirectory",
+  "coverageReporters",
+  "coverageThreshold",
+  "coverageProvider",
+  "coveragePathIgnorePatterns",
+  "watchPathIgnorePatterns",
+  "maxWorkers",
+  "passWithNoTests",
+  "displayName",
+  "notify",
+  "errorOnDeprecated",
+  "injectGlobals",
+  "silent",
+  "roots",
   // Inside coverageThreshold and ts-jest's options.
-  "global", "branches", "functions", "lines", "statements", "tsconfig", "isolatedModules", "diagnostics", "useESM",
+  "global",
+  "branches",
+  "functions",
+  "lines",
+  "statements",
+  "tsconfig",
+  "isolatedModules",
+  "diagnostics",
+  "useESM",
 ]);
 
 /** Transformers that only strip types or compile JSX, which the runner does itself. */
-const PLAIN_TRANSFORMERS = /^(ts-jest|babel-jest|@swc\/jest|esbuild-jest|@sucrase\/jest-plugin|sucrase-jest)$/;
+const PLAIN_TRANSFORMERS =
+  /^(ts-jest|babel-jest|@swc\/jest|esbuild-jest|@sucrase\/jest-plugin|sucrase-jest)$/;
 
 /**
  * What a config may import: the config helpers, and plugins that only compile
  * JSX or CSS. The runner compiles JSX itself, and a test that loads CSS is
  * unsupported anyway.
  */
-const CONFIG_IMPORTS = /^(vitest\/config|vitest|vite|@jest\/types|jest|ts-jest|@vitejs\/plugin-react(-swc)?|@tailwindcss\/vite)$/;
+const CONFIG_IMPORTS =
+  /^(vitest\/config|vitest|vite|@jest\/types|jest|ts-jest|@vitejs\/plugin-react(-swc)?|@tailwindcss\/vite)$/;
 
 // Drops comments but leaves strings alone: in a glob such as "tests/**/*.ts", the /* is not a comment.
 function stripComments(source: string): string {
@@ -92,7 +161,8 @@ function withoutBlock(source: string, key: string): string {
   let depth = 0;
   for (let i = m.index + m[0].length - 1; i < source.length; i++) {
     if (source[i] === "{") depth++;
-    else if (source[i] === "}" && --depth === 0) return source.slice(0, m.index) + source.slice(i + 1);
+    else if (source[i] === "}" && --depth === 0)
+      return source.slice(0, m.index) + source.slice(i + 1);
   }
   return source;
 }
@@ -103,7 +173,9 @@ function stringList(source: string, key: string): string[] | null {
     const single = source.match(new RegExp(`\\b${key}\\s*:\\s*(["'\`])([^"'\`]*)\\1`));
     return single ? [single[2]!] : null;
   }
-  return [...m[1]!.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)].map((s) => s[2]!.replace(/\\\\/g, "\\"));
+  return [...m[1]!.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)].map((s) =>
+    s[2]!.replace(/\\\\/g, "\\"),
+  );
 }
 
 function stringValue(source: string, key: string): string | null {
@@ -123,7 +195,9 @@ function numberValue(source: string, key: string): number | null {
 /** Object keys a JS config sets, quoted or bare. Imprecise on purpose: an unknown word refuses, never accepts. */
 function keysOf(source: string): string[] {
   const keys: string[] = [];
-  for (const m of source.matchAll(/(?:(["'])([A-Za-z_$][\w$-]*)\1|(?<![\w$.?"'])([A-Za-z_$][\w$]*))\s*:(?!:)/g)) {
+  for (const m of source.matchAll(
+    /(?:(["'])([A-Za-z_$][\w$-]*)\1|(?<![\w$.?"'])([A-Za-z_$][\w$]*))\s*:(?!:)/g,
+  )) {
     keys.push(m[2] ?? m[3]!);
   }
   return keys;
@@ -131,7 +205,9 @@ function keysOf(source: string): string[] {
 
 function importsOf(source: string): string[] {
   const specs: string[] = [];
-  for (const m of source.matchAll(/\bfrom\s*(["'])([^"']+)\1|\bimport\s*(["'])([^"']+)\3|\brequire\(\s*(["'])([^"']+)\5\s*\)/g)) {
+  for (const m of source.matchAll(
+    /\bfrom\s*(["'])([^"']+)\1|\bimport\s*(["'])([^"']+)\3|\brequire\(\s*(["'])([^"']+)\5\s*\)/g,
+  )) {
     specs.push(m[2] ?? m[4] ?? m[6]!);
   }
   return specs;
@@ -183,7 +259,10 @@ export function testGlobToRegExp(glob: string): RegExp {
       const end = src.indexOf("]", i);
       if (end < 0) out += "\\[";
       else {
-        out += `[${src.slice(i + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`;
+        out += `[${src
+          .slice(i + 1, end)
+          .replace(/^!/, "^")
+          .replace(/\\/g, "\\\\")}]`;
         i = end;
       }
     } else if (c === "{") {
@@ -225,7 +304,11 @@ function checkImports(file: string, source: string): ConfigResult | null {
 
 function readVitestConfig(files: Record<string, string>): ConfigResult {
   if (findFile(files, ["vitest.workspace", "vitest.projects"])) {
-    return { ok: false, reason: "A Vitest workspace runs several projects, which the browser runner does not support." };
+    return {
+      ok: false,
+      reason:
+        "A Vitest workspace runs several projects, which the browser runner does not support.",
+    };
   }
   const file = findFile(files, ["vitest.config", "vite.config"]);
   if (!file) return { ok: true, ...DEFAULTS };
@@ -241,7 +324,8 @@ function readVitestConfig(files: Record<string, string>): ConfigResult {
   }
   const settings = withoutBlock(source, "coverage");
   const environment = stringValue(settings, "environment");
-  if (environment && environment !== "node") return refuse(file, `runs tests in a ${environment} environment`);
+  if (environment && environment !== "node")
+    return refuse(file, `runs tests in a ${environment} environment`);
   const include = stringList(settings, "include");
   const exclude = stringList(settings, "exclude");
   return {
@@ -264,18 +348,24 @@ function jestFromObject(file: string, config: JestShape): ConfigResult {
     if (!JEST_KEYS.has(key)) return refuse(file, `sets ${key}`);
   }
   const env = config.testEnvironment;
-  if (env !== undefined && env !== "node") return refuse(file, `runs tests in a ${String(env)} environment`);
-  if (config.preset !== undefined && !/^ts-jest(\/.*)?$/.test(String(config.preset))) return refuse(file, `uses the ${String(config.preset)} preset`);
+  if (env !== undefined && env !== "node")
+    return refuse(file, `runs tests in a ${String(env)} environment`);
+  if (config.preset !== undefined && !/^ts-jest(\/.*)?$/.test(String(config.preset)))
+    return refuse(file, `uses the ${String(config.preset)} preset`);
   if (config.transform !== undefined) {
-    const values = Object.values((config.transform ?? {}) as Record<string, unknown>).map((v) => (Array.isArray(v) ? v[0] : v));
+    const values = Object.values((config.transform ?? {}) as Record<string, unknown>).map((v) =>
+      Array.isArray(v) ? v[0] : v,
+    );
     const other = values.find((v) => !PLAIN_TRANSFORMERS.test(String(v)));
     if (other !== undefined) return refuse(file, `transforms files with ${String(other)}`);
   }
   if (config.roots !== undefined) {
     const roots = (Array.isArray(config.roots) ? config.roots : []).map(String);
-    if (roots.some((r) => r !== "<rootDir>" && !r.startsWith("<rootDir>/"))) return refuse(file, "sets roots outside the project");
+    if (roots.some((r) => r !== "<rootDir>" && !r.startsWith("<rootDir>/")))
+      return refuse(file, "sets roots outside the project");
   }
-  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : null);
+  const list = (v: unknown) =>
+    Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : null;
   const match = list(config.testMatch);
   const regex = list(config.testRegex);
   let include: RegExp[] | null = null;
@@ -291,7 +381,10 @@ function jestFromObject(file: string, config: JestShape): ConfigResult {
     try {
       exclude.push(new RegExp(pattern.replace(/<rootDir>\/?/g, "")));
     } catch {
-      return refuse(file, "sets a testPathIgnorePatterns entry that is not a valid regular expression");
+      return refuse(
+        file,
+        "sets a testPathIgnorePatterns entry that is not a valid regular expression",
+      );
     }
   }
   return {
@@ -318,7 +411,9 @@ function jestFromSource(file: string, raw: string): ConfigResult {
   const transform = source.match(/\btransform\s*:\s*\{([^}]*)\}/);
   if (transform) {
     config.transform = Object.fromEntries(
-      [...transform[1]!.matchAll(/(["'])(?:\\.|(?!\1).)*\1\s*:\s*\[?\s*(["'])([^"']+)\2/g)].map((m, i) => [String(i), m[3]!]),
+      [...transform[1]!.matchAll(/(["'])(?:\\.|(?!\1).)*\1\s*:\s*\[?\s*(["'])([^"']+)\2/g)].map(
+        (m, i) => [String(i), m[3]!],
+      ),
     );
   }
   for (const key of ["testEnvironment", "preset"]) {
@@ -329,7 +424,10 @@ function jestFromSource(file: string, raw: string): ConfigResult {
   }
   if ("testTimeout" in config) config.testTimeout = numberValue(source, "testTimeout") ?? undefined;
   for (const key of ["clearMocks", "resetMocks", "restoreMocks", "injectGlobals"]) {
-    if (key in config) config[key] = new RegExp(`\\b${key}\\s*:\\s*false\\b`).test(source) ? false : isTrue(source, key);
+    if (key in config)
+      config[key] = new RegExp(`\\b${key}\\s*:\\s*false\\b`).test(source)
+        ? false
+        : isTrue(source, key);
   }
   // `module.exports`/`export default`/`defineConfig` wrappers are not settings.
   for (const key of ["exports", "default"]) delete config[key];
@@ -341,14 +439,18 @@ function readJestConfig(files: Record<string, string>): ConfigResult {
   if (file) return jestFromSource(file, files[file]!);
   if (files["jest.config.json"] !== undefined) {
     try {
-      return jestFromObject("jest.config.json", JSON.parse(files["jest.config.json"]!) as JestShape);
+      return jestFromObject(
+        "jest.config.json",
+        JSON.parse(files["jest.config.json"]!) as JestShape,
+      );
     } catch {
       return { ok: false, reason: "jest.config.json is not valid JSON." };
     }
   }
   try {
     const pkg = JSON.parse(files["package.json"] ?? "{}") as { jest?: JestShape };
-    if (pkg.jest && typeof pkg.jest === "object") return jestFromObject("package.json's jest field", pkg.jest);
+    if (pkg.jest && typeof pkg.jest === "object")
+      return jestFromObject("package.json's jest field", pkg.jest);
   } catch {
     // planBrowserRun has already reported an unreadable package.json.
   }

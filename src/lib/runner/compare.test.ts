@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareRuns, testLabel } from "./compare.ts";
 
-const run = (failures: string[], detail = "x") => ({ passed: failures.length === 0, detail, failures });
+const run = (failures: string[], detail = "x") => ({
+  passed: failures.length === 0,
+  detail,
+  failures,
+});
 
 test("a fix for one of three failing tests leaves the other two as they were, not new", () => {
   const before = run(["t.ts › a", "t.ts › b", "t.ts › c"], "a: Error: A");

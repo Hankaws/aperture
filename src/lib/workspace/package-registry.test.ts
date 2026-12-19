@@ -33,7 +33,9 @@ test("package.json and a lockfile name the packages the change adds, and a bump 
   const before = JSON.stringify({ dependencies: { react: "^19.0.0" } });
   const after = JSON.stringify({ dependencies: { react: "^19.1.0", lodash: "^4.17.21" } });
   assert.deepEqual(
-    addedDependencies({ "package.json": before }, [edit("package.json", after)]).map((row) => row.name),
+    addedDependencies({ "package.json": before }, [edit("package.json", after)]).map(
+      (row) => row.name,
+    ),
     ["lodash"],
   );
   const lockBefore = JSON.stringify({
@@ -44,9 +46,9 @@ test("package.json and a lockfile name the packages the change adds, and a bump 
   });
   // The lockfile names a package package.json does not, so it is included.
   assert.deepEqual(
-    addedDependencies({ "package-lock.json": lockBefore }, [edit("package-lock.json", lockAfter)]).map(
-      (row) => [row.name, row.path],
-    ),
+    addedDependencies({ "package-lock.json": lockBefore }, [
+      edit("package-lock.json", lockAfter),
+    ]).map((row) => [row.name, row.path]),
     [["left-pad", "package-lock.json"]],
   );
   // The same name in package.json is not repeated from the lockfile.
@@ -85,10 +87,7 @@ test("workspace, file, git and private-registry packages are not looked up", () 
     skipReason(dep("lodash", "^4.17.21"), "registry=https://npm.pkg.github.com") ?? "",
     /private registry/,
   );
-  assert.equal(
-    skipReason(dep("lodash", "^4.17.21"), "registry=https://registry.npmjs.org/"),
-    null,
-  );
+  assert.equal(skipReason(dep("lodash", "^4.17.21"), "registry=https://registry.npmjs.org/"), null);
 });
 
 test("a missing package is red, a new or little-used one is amber, and a failed lookup is neither", () => {
@@ -128,7 +127,10 @@ test("a missing package is red, a new or little-used one is amber, and a failed 
 
 test("registry findings replace the generic new-dependency line, and a failed lookup never passes or goes red", () => {
   const findings = safetyFindings({ "package.json": JSON.stringify({ dependencies: {} }) }, [
-    edit("package.json", JSON.stringify({ dependencies: { lodash: "^4.17.21", "no-such-pkg": "1.0.0" } })),
+    edit(
+      "package.json",
+      JSON.stringify({ dependencies: { lodash: "^4.17.21", "no-such-pkg": "1.0.0" } }),
+    ),
   ]);
   assert.ok(findings.some(isAddedDependencyFinding));
   const missing = registryFindings(findings, [

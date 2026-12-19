@@ -76,7 +76,9 @@ export function HeroCheck() {
           event.preventDefault();
           const link = parsePullLink(text);
           if (!link) {
-            setError("That isn't a link to a change. Paste one like https://github.com/owner/repo/pull/12.");
+            setError(
+              "That isn't a link to a change. Paste one like https://github.com/owner/repo/pull/12.",
+            );
             return;
           }
           void navigate({ to: "/check", search: { pr: pullLinkPath(link) } });
@@ -111,11 +113,17 @@ export function HeroCheck() {
       {recent.length > 0 ? (
         <section className="mt-3" aria-labelledby="hero-recent" data-hero-recent>
           <div className="flex items-center justify-between gap-3">
-            <h2 id="hero-recent" className="text-xs font-medium tracking-wide text-subtle uppercase">
+            <h2
+              id="hero-recent"
+              className="text-xs font-medium tracking-wide text-subtle uppercase"
+            >
               Check again
             </h2>
             {recent.length > HERO_RECENT && (
-              <Link to="/check" className="min-h-8 content-center rounded-md px-2 text-xs text-subtle hover:text-fg">
+              <Link
+                to="/check"
+                className="min-h-8 content-center rounded-md px-2 text-xs text-subtle hover:text-fg"
+              >
                 All {recent.length}
               </Link>
             )}
@@ -137,15 +145,15 @@ export function HeroCheck() {
         </section>
       ) : (
         <>
-        <ExamplePeek />
-        <Link
-          to="/check"
-          search={{ pr: SEE_ONE }}
-          className="mt-3 flex min-h-12 items-center justify-between rounded-lg border border-border bg-bg px-3 text-base text-fg hover:bg-elevated"
-        >
-          See one an agent got wrong
-          <span aria-hidden>→</span>
-        </Link>
+          <ExamplePeek />
+          <Link
+            to="/check"
+            search={{ pr: SEE_ONE }}
+            className="mt-3 flex min-h-12 items-center justify-between rounded-lg border border-border bg-bg px-3 text-base text-fg hover:bg-elevated"
+          >
+            See one an agent got wrong
+            <span aria-hidden>→</span>
+          </Link>
         </>
       )}
     </div>

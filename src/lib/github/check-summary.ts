@@ -59,7 +59,12 @@ export function verdictSentence(rows: CheckRow[]): { headline: string; detail: s
 }
 
 /** A comment to paste on the pull request: the verdict, each row in a line, and the link to the full check. */
-export function shareMarkdown(rows: CheckRow[], link: string, setupLink: string, ci?: string): string {
+export function shareMarkdown(
+  rows: CheckRow[],
+  link: string,
+  setupLink: string,
+  ci?: string,
+): string {
   const lines = rows.map(
     (row) => `- ${MARK[row.status]} **${row.label}**: ${row.detail.replace(/\s+/g, " ")}`,
   );

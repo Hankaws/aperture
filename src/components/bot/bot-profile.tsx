@@ -426,7 +426,9 @@ export function ProfilePanel({
       <div className="border-t border-border pt-4">
         {confirm ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm">Remove {bot.name}, its conversation and what it remembers?</span>
+            <span className="text-sm">
+              Remove {bot.name}, its conversation and what it remembers?
+            </span>
             <Button size="sm" variant="outline" onClick={() => void remove()} disabled={busy}>
               Remove
             </Button>
@@ -502,7 +504,11 @@ export function NewBot({
     <div className="mx-auto w-full max-w-md space-y-5 px-4 py-6">
       <div>
         <h2 className="text-xl font-medium tracking-tight">
-          {copyOf ? `A copy of ${copyOf}` : first ? "Make your first bot" : "A new bot for your team"}
+          {copyOf
+            ? `A copy of ${copyOf}`
+            : first
+              ? "Make your first bot"
+              : "A new bot for your team"}
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted">
           {copyOf

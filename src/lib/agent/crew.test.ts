@@ -40,8 +40,14 @@ test("proposeWorkers assigns Build then Review across Claude and GPT", () => {
     seats,
   );
   assert.ok(workers.length >= 2);
-  assert.equal(workers.some((w) => (w.role ?? "build") === "build"), true);
-  assert.equal(workers.some((w) => w.role === "review"), true);
+  assert.equal(
+    workers.some((w) => (w.role ?? "build") === "build"),
+    true,
+  );
+  assert.equal(
+    workers.some((w) => w.role === "review"),
+    true,
+  );
   assert.equal(canConfirm(workers), true);
 });
 

@@ -26,14 +26,7 @@ export const BOT_POLICY_PATH = ".aperture/bot.json";
 
 export type Initiator = "person" | "tick" | "schedule" | "always-allow";
 export type BotAction =
-  | "reply"
-  | "open-pr"
-  | "push"
-  | "fix-red"
-  | "do-brief"
-  | "comment"
-  | "slack"
-  | "sandbox";
+  "reply" | "open-pr" | "push" | "fix-red" | "do-brief" | "comment" | "slack" | "sandbox";
 
 export type PolicyRule = {
   action: BotAction | "*";
@@ -110,7 +103,11 @@ export function defaultPolicy(): BotPolicy {
       rule("open-pr", "schedule", "A schedule may open a pull request."),
       rule("open-pr", "always-allow", "Work started without a tick may open a pull request."),
       rule("push", "person", "A person's comment may push to a pull request."),
-      rule("fix-red", "always-allow", "always-allow: red may fix a red run, as a new pull request."),
+      rule(
+        "fix-red",
+        "always-allow",
+        "always-allow: red may fix a red run, as a new pull request.",
+      ),
       rule("do-brief", "always-allow", "always-allow: brief may do the daily brief's first idea."),
       rule("comment", "*", "A comment on the pull request is allowed."),
       rule("slack", "*", "A Slack message is allowed."),
@@ -138,7 +135,8 @@ function parseList(value: unknown, kind: "deny" | "allow"): PolicyRule[] | strin
       return `${BOT_POLICY_PATH}: ${where} must be an object.`;
     const item = entry as Record<string, unknown>;
     if (typeof item.action !== "string" || !ACTIONS.has(item.action)) {
-      const named = typeof item.action === "string" ? ` ("${item.action.trim().slice(0, 40)}")` : "";
+      const named =
+        typeof item.action === "string" ? ` ("${item.action.trim().slice(0, 40)}")` : "";
       return `${BOT_POLICY_PATH}: ${where} has an action this bot does not know${named}.`;
     }
     if (typeof item.initiator !== "string" || !INITIATORS.has(item.initiator)) {
@@ -236,7 +234,9 @@ export function initiatorOf(
 
 /** Drops only an exact action and initiator deny. A `*` deny stays, so one click cannot allow everything. */
 export function allowAction(policy: BotPolicy, action: BotAction, initiator: Initiator): BotPolicy {
-  const deny = policy.deny.filter((entry) => !(entry.action === action && entry.initiator === initiator));
+  const deny = policy.deny.filter(
+    (entry) => !(entry.action === action && entry.initiator === initiator),
+  );
   const allow = policy.allow.some((entry) => matches(entry, action, initiator))
     ? policy.allow
     : [...policy.allow, rule(action, initiator, `Allowed ${action} by ${initiator}.`)];

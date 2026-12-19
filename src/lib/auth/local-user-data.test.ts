@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { LocalUserData, type BrowserStores, type KeyValueStore } from "./local-user-data.ts";
 
 /** A Map-backed `Storage`, with the key order a browser would give. */
-function store(initial: Record<string, string> = {}): KeyValueStore & { dump(): Record<string, string> } {
+function store(
+  initial: Record<string, string> = {},
+): KeyValueStore & { dump(): Record<string, string> } {
   const map = new Map(Object.entries(initial));
   return {
     get length() {
@@ -75,7 +77,12 @@ describe("LocalUserData.wipe", () => {
   it("removes the person's data from both stores and keeps the device's settings", () => {
     const { both, l, s } = stores(
       { ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
-      { "aperture-composer-draft": "half a thought", "aperture-open-repo": "a/b", "aperture-chunk-reload": "1", "grok-auth.bearer-token": "t" },
+      {
+        "aperture-composer-draft": "half a thought",
+        "aperture-open-repo": "a/b",
+        "aperture-chunk-reload": "1",
+        "grok-auth.bearer-token": "t",
+      },
     );
     const removed = LocalUserData.wipe(both);
     assert.equal(removed, Object.keys(PERSON).length + 2);
@@ -159,7 +166,9 @@ describe("LocalUserData.claim", () => {
     assert.equal(s.getItem("aperture-composer-draft"), null);
     assert.deepEqual(
       { ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
-      Object.fromEntries(Object.entries(l.dump()).filter(([key]) => key !== LocalUserData.VAULT_KEY)),
+      Object.fromEntries(
+        Object.entries(l.dump()).filter(([key]) => key !== LocalUserData.VAULT_KEY),
+      ),
     );
     const vault = LocalUserData.readVault(l);
     assert.equal(vault?.owner, "u1");
@@ -178,7 +187,10 @@ describe("LocalUserData.claim", () => {
     l.setItem("aperture-workspace-v2", '{"files":{"new.ts":"unsynced"}}');
     assert.equal(LocalUserData.settleLock(both), true);
     assert.equal(l.getItem("aperture-workspace-v2"), null);
-    assert.equal(LocalUserData.readVault(l)?.local["aperture-workspace-v2"], '{"files":{"new.ts":"unsynced"}}');
+    assert.equal(
+      LocalUserData.readVault(l)?.local["aperture-workspace-v2"],
+      '{"files":{"new.ts":"unsynced"}}',
+    );
     assert.equal(LocalUserData.claim(both, null), "kept");
     assert.equal(LocalUserData.settleLock(both), false);
   });
@@ -243,7 +255,7 @@ describe("LocalUserData.lock strips secrets", () => {
     files: {
       "src/store.ts": "export const n = 1;\n",
       ".env": secret,
-      "id_rsa": "not-a-pem-just-a-secret-file",
+      id_rsa: "not-a-pem-just-a-secret-file",
     },
     checkpoints: [{ id: "c1", before: { ".env": secret, "src/store.ts": "old" } }],
     commits: [{ id: "m1", before: { ".env": secret } }],
@@ -289,10 +301,16 @@ describe("LocalUserData.lock strips secrets", () => {
     assert.equal(parsed.commits[0]?.before[".env"], undefined);
     const envEdit = parsed.messages[0]?.edits.find((edit) => edit.path === ".env");
     assert.equal(envEdit?.newText, "");
-    assert.equal(parsed.messages[0]?.edits.find((edit) => edit.path === "src/store.ts")?.newText, "export const n = 1;\n");
+    assert.equal(
+      parsed.messages[0]?.edits.find((edit) => edit.path === "src/store.ts")?.newText,
+      "export const n = 1;\n",
+    );
     assert.equal(vault.local["aperture-github-token"], undefined);
     assert.equal(l.getItem("aperture-github-token"), null);
-    assert.equal(vault.local["aperture-local-model"], '{"base":"http://127.0.0.1:11434/v1","model":"qwen"}');
+    assert.equal(
+      vault.local["aperture-local-model"],
+      '{"base":"http://127.0.0.1:11434/v1","model":"qwen"}',
+    );
   });
 
   it("cleans a vault that was locked before this rule, on the next load", () => {
@@ -302,7 +320,10 @@ describe("LocalUserData.lock strips secrets", () => {
       [LocalUserData.OWNER_KEY]: "u1",
       [LocalUserData.VAULT_KEY]: JSON.stringify({
         owner: "u1",
-        local: { "aperture-workspace-v2": dirty, "aperture-github-token": "leftover-github-token-value" },
+        local: {
+          "aperture-workspace-v2": dirty,
+          "aperture-github-token": "leftover-github-token-value",
+        },
         session: {},
       }),
     });

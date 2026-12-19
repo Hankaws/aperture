@@ -7,11 +7,15 @@ import type { AcpContentBlock, AcpSessionUpdate, AcpToolCallUpdate } from "./pro
 function textOf(block: AcpContentBlock | undefined): string {
   if (!block) return "";
   if (block.type === "text" && typeof block.text === "string") return block.text;
-  if (typeof (block as { text?: unknown }).text === "string") return (block as { text: string }).text;
+  if (typeof (block as { text?: unknown }).text === "string")
+    return (block as { text: string }).text;
   return "";
 }
 
-function diffsOf(blocks: AcpContentBlock[] | undefined, files: Record<string, string>): ProposedEdit[] {
+function diffsOf(
+  blocks: AcpContentBlock[] | undefined,
+  files: Record<string, string>,
+): ProposedEdit[] {
   if (!blocks) return [];
   const edits: ProposedEdit[] = [];
   for (const block of blocks) {
@@ -19,8 +23,7 @@ function diffsOf(blocks: AcpContentBlock[] | undefined, files: Record<string, st
     const path = safeRelPath(String(block.path ?? ""));
     if (!path) continue;
     const newText = typeof block.newText === "string" ? block.newText : "";
-    const oldText =
-      typeof block.oldText === "string" ? block.oldText : (files[path] ?? "");
+    const oldText = typeof block.oldText === "string" ? block.oldText : (files[path] ?? "");
     if (oldText === newText) continue;
     edits.push({
       id: `acp_${edits.length + 1}_${path}`,
@@ -109,7 +112,8 @@ export function mapAcpUpdates(
 }
 
 export function legacyEdits(
-  raw: Array<{ path?: string; oldText?: string; newText?: string; description?: string }> | undefined,
+  raw:
+    Array<{ path?: string; oldText?: string; newText?: string; description?: string }> | undefined,
 ): ProposedEdit[] {
   if (!Array.isArray(raw)) return [];
   return raw

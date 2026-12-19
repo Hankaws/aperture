@@ -51,7 +51,9 @@ test("sanitizePreviewHtml strips scripts and handlers", () => {
 
 test("assembleHtmlPreview does not keep page scripts", () => {
   const html = assembleHtmlPreview(
-    { "evil.html": `<body><button>Go</button><script>parent.postMessage({type:'aperture-design-pick'},'*')</script></body>` },
+    {
+      "evil.html": `<body><button>Go</button><script>parent.postMessage({type:'aperture-design-pick'},'*')</script></body>`,
+    },
     "evil.html",
   );
   // Only ours remain: the error reporter and the picker.
@@ -84,20 +86,35 @@ test("guessSource finds class in css", () => {
 
 test("css-only edit keeps markup key", () => {
   const a = assembleHtmlPreview(files, "preview.html");
-  const b = assembleHtmlPreview({ ...files, "preview.css": ".cta { color: blue; }" }, "preview.html");
+  const b = assembleHtmlPreview(
+    { ...files, "preview.css": ".cta { color: blue; }" },
+    "preview.html",
+  );
   assert.equal(previewMarkupKey(a), previewMarkupKey(b));
   assert.match(cssFromPreview(b)["preview.css"] ?? "", /blue/);
 });
 
 test("html edit changes markup key", () => {
   const a = assembleHtmlPreview(files, "preview.html");
-  const b = assembleHtmlPreview({ ...files, "preview.html": files["preview.html"]!.replace("Go", "Next") }, "preview.html");
+  const b = assembleHtmlPreview(
+    { ...files, "preview.html": files["preview.html"]!.replace("Go", "Next") },
+    "preview.html",
+  );
   assert.notEqual(previewMarkupKey(a), previewMarkupKey(b));
 });
 
 test("hotReloadStyles patches matching tags", () => {
-  const el = { path: "preview.css", textContent: ".cta { color: red; }", getAttribute() { return this.path; } };
-  const changed = hotReloadStyles({ querySelectorAll: () => [el] }, assembleHtmlPreview({ ...files, "preview.css": ".cta { color: blue; }" }, "preview.html"));
+  const el = {
+    path: "preview.css",
+    textContent: ".cta { color: red; }",
+    getAttribute() {
+      return this.path;
+    },
+  };
+  const changed = hotReloadStyles(
+    { querySelectorAll: () => [el] },
+    assembleHtmlPreview({ ...files, "preview.css": ".cta { color: blue; }" }, "preview.html"),
+  );
   assert.equal(changed, true);
   assert.match(el.textContent, /blue/);
 });
@@ -142,7 +159,10 @@ test("formatDesignCaptures names the matched rules and the page's design tokens"
     note: "",
     rules: [{ from: "preview.css", selector: ".cta" }],
   };
-  const withTokens = { ...files, "preview.css": `:root { --accent: #3b9eff; }\n.cta { color: var(--accent); }` };
+  const withTokens = {
+    ...files,
+    "preview.css": `:root { --accent: #3b9eff; }\n.cta { color: var(--accent); }`,
+  };
   const text = formatDesignCaptures([cap], withTokens);
   assert.match(text, /styled by: \.cta \(preview\.css\)/);
   assert.match(text, /Design tokens[^\n]*\n--accent: #3b9eff/);
@@ -223,32 +243,52 @@ test("embedding and navigation stay blocked whether scripts run or not", () => {
     assert.doesNotMatch(out, /<iframe/i, `iframe leaked (runScripts=${runScripts})`);
     assert.doesNotMatch(out, /<base/i, `base leaked (runScripts=${runScripts})`);
     assert.doesNotMatch(out, /<object/i, `object leaked (runScripts=${runScripts})`);
-    assert.doesNotMatch(out, /http-equiv\s*=\s*["']?refresh/i, `meta refresh leaked (runScripts=${runScripts})`);
+    assert.doesNotMatch(
+      out,
+      /http-equiv\s*=\s*["']?refresh/i,
+      `meta refresh leaked (runScripts=${runScripts})`,
+    );
     assert.doesNotMatch(out, /<form/i, `form leaked (runScripts=${runScripts})`);
   }
 });
 
 test("with scripts off, a policy first in the document admits only the preview's own scripts", () => {
-  const page = '<!doctype html><html><head></head><body><svg/onload=go()></svg><script>go()</script></body></html>';
+  const page =
+    "<!doctype html><html><head></head><body><svg/onload=go()></svg><script>go()</script></body></html>";
   for (const [name, out] of [
     ["preview", assembleHtmlPreview({ "index.html": page }, "index.html")],
     ["render check", renderProbeDocument({ "index.html": page }, "index.html")],
     ["visual proof", snapshotDocument({ "index.html": page }, "index.html")],
   ] as const) {
-    const policy = /^<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-([0-9a-f]{32})'; object-src 'none'; base-uri 'none'">/.exec(out);
+    const policy =
+      /^<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-([0-9a-f]{32})'; object-src 'none'; base-uri 'none'">/.exec(
+        out,
+      );
     assert.ok(policy, `${name}: the policy is not first: ${out.slice(0, 120)}`);
     const scripts = out.match(/<script\b[^>]*>/g) ?? [];
     assert.ok(scripts.length >= 2, name);
-    assert.ok(scripts.every((tag) => tag === `<script nonce="${policy![1]}">`), `${name}: ${scripts.join(" ")}`);
+    assert.ok(
+      scripts.every((tag) => tag === `<script nonce="${policy![1]}">`),
+      `${name}: ${scripts.join(" ")}`,
+    );
   }
   // Markup before any <head> still comes after the policy, so the policy covers it.
-  for (const html of ["<img src=x onerror=go()><p>hi</p>", "<img src=x onerror=go()><html><head></head><body><p>hi</p></body></html>"]) {
+  for (const html of [
+    "<img src=x onerror=go()><p>hi</p>",
+    "<img src=x onerror=go()><html><head></head><body><p>hi</p></body></html>",
+  ]) {
     const early = assembleHtmlPreview({ "index.html": html }, "index.html");
-    assert.ok(early.indexOf("Content-Security-Policy") < early.indexOf("<img"), early.slice(0, 160));
+    assert.ok(
+      early.indexOf("Content-Security-Policy") < early.indexOf("<img"),
+      early.slice(0, 160),
+    );
     assert.match(early, /^(<!doctype html>)?<meta http-equiv="Content-Security-Policy"/);
   }
   // With scripts on, the page runs as written: no policy.
-  assert.doesNotMatch(assembleHtmlPreview({ "index.html": page }, "index.html", { runScripts: true }), /Content-Security-Policy/);
+  assert.doesNotMatch(
+    assembleHtmlPreview({ "index.html": page }, "index.html", { runScripts: true }),
+    /Content-Security-Policy/,
+  );
 });
 
 test("inline handlers and javascript: URLs follow the switch", () => {
@@ -267,7 +307,8 @@ test("inline handlers and javascript: URLs follow the switch", () => {
 test("the live preview's error reporter runs before the page's own scripts", () => {
   // An error thrown while the page loads was missed when the listener sat in the
   // picker at the end of <body>.
-  const page = "<!doctype html><html><head><title>t</title></head><body><script>boom()</script></body></html>";
+  const page =
+    "<!doctype html><html><head><title>t</title></head><body><script>boom()</script></body></html>";
   const html = assembleHtmlPreview({ "index.html": page }, "index.html", { runScripts: true });
   const reporter = html.indexOf("aperture-preview-error");
   assert.ok(reporter > 0);
@@ -282,9 +323,15 @@ test("visual proof's picture script is valid script, keeps design tokens and sta
   assert.match(SNAPSHOT_SCRIPT, /replace\(\/:root\\b\/g, "html"\)/);
   assert.match(SNAPSHOT_SCRIPT, /indexOf\("--"\) === 0/);
   // Nothing the page runs is drawn, and the picture only goes to the editor that framed it.
-  assert.match(SNAPSHOT_SCRIPT, /querySelectorAll\("script,iframe,video,audio,object,embed,noscript"\)/);
+  assert.match(
+    SNAPSHOT_SCRIPT,
+    /querySelectorAll\("script,iframe,video,audio,object,embed,noscript"\)/,
+  );
   assert.match(SNAPSHOT_SCRIPT, /parent\.postMessage/);
   assert.doesNotMatch(SNAPSHOT_SCRIPT, /fetch\(|XMLHttpRequest|sendBeacon/);
-  const doc = snapshotDocument({ "index.html": "<html><body><p>hi</p></body></html>" }, "index.html");
+  const doc = snapshotDocument(
+    { "index.html": "<html><body><p>hi</p></body></html>" },
+    "index.html",
+  );
   assert.ok(doc.indexOf("aperture-snapshot") < doc.indexOf("<p>hi</p>"));
 });

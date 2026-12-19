@@ -7,7 +7,13 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { publishGithub, mergeGithub, postGithubReview } from "@/lib/github/api";
 import { githubReview } from "@/lib/github/review";
-import { changesSince, LESSONS_FILE, readGithubToken, sendable, stampsAfterSend } from "@/lib/github/roundtrip";
+import {
+  changesSince,
+  LESSONS_FILE,
+  readGithubToken,
+  sendable,
+  stampsAfterSend,
+} from "@/lib/github/roundtrip";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { receiptMarkdown, receiptsForSend } from "@/lib/workspace/receipt";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -30,7 +36,11 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState<"commit" | "pr" | "merge" | "review" | null>(null);
   const [includeLessons, setIncludeLessons] = useState(true);
   const all = useMemo(() => (github ? changesSince(github.stamps, files) : []), [github, files]);
-  const { send: changes, held, secrets } = useMemo(() => sendable(all, { includeLessons }), [all, includeLessons]);
+  const {
+    send: changes,
+    held,
+    secrets,
+  } = useMemo(() => sendable(all, { includeLessons }), [all, includeLessons]);
   const lessonsChanged = all.some((change) => change.path === LESSONS_FILE);
   // What each Composer run behind these files did and where a reviewer should start (receipt.ts).
   const receipts = useMemo(() => receiptsForSend(messages, changes), [messages, changes]);
@@ -54,7 +64,9 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
           mode,
           message,
           changes,
-          ...(mode === "pr" && withReceipt && receipts.length > 0 ? { body: receiptMarkdown(receipts) } : {}),
+          ...(mode === "pr" && withReceipt && receipts.length > 0
+            ? { body: receiptMarkdown(receipts) }
+            : {}),
         },
       });
       if (!result.ok) {
@@ -165,7 +177,13 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-bg/70" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Close"
+        tabIndex={-1}
+        className="absolute inset-0 bg-bg/70"
+        onClick={onClose}
+      />
       <div
         ref={modal.ref}
         {...modal.dialogProps}
@@ -174,14 +192,22 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-center gap-2">
           <Github className="size-4" aria-hidden />
-          <h2 id={title} className="text-base font-medium">Send to GitHub</h2>
+          <h2 id={title} className="text-base font-medium">
+            Send to GitHub
+          </h2>
         </div>
         {!github ? (
-          <p className="mt-2 text-sm text-muted">Open a GitHub repo first. A dropped folder has nowhere to go back to.</p>
+          <p className="mt-2 text-sm text-muted">
+            Open a GitHub repo first. A dropped folder has nowhere to go back to.
+          </p>
         ) : !isPending && !user ? (
           <div className="mt-3">
             <p className="text-sm text-muted">Sign in to send this back.</p>
-            <Link to="/login" search={{ next: "/app" }} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
+            <Link
+              to="/login"
+              search={{ next: "/app" }}
+              className={cn(buttonVariants({ size: "sm" }), "mt-3")}
+            >
               Sign in
             </Link>
           </div>
@@ -190,13 +216,15 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
             <p className="mt-1 text-sm text-muted">
               {github.owner}/{github.repo} · {github.branch}
               {" · "}
-              {changes.length === 0 ? "no changes" : `${changes.length} ${changes.length === 1 ? "file" : "files"}`}
+              {changes.length === 0
+                ? "no changes"
+                : `${changes.length} ${changes.length === 1 ? "file" : "files"}`}
               {held.length > 0 ? " · lessons kept here" : ""}
             </p>
             {secrets.length > 0 && (
               <p className="mt-2 text-[12px] text-muted">
-                Not sent: {secrets.map((change) => change.path).join(", ")}. Secret files such as .env stay in this editor;
-                put the values in your host&apos;s settings instead.
+                Not sent: {secrets.map((change) => change.path).join(", ")}. Secret files such as
+                .env stay in this editor; put the values in your host&apos;s settings instead.
               </p>
             )}
             {lessonsChanged && (
@@ -208,13 +236,17 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
                   onChange={(e) => setIncludeLessons(e.target.checked)}
                 />
                 <span>
-                  Include this project&apos;s lessons ({LESSONS_FILE}). The GitHub bot reads them from the repository. Leave them
-                  out to keep them in this editor. A note saved for every project is not in this file.
+                  Include this project&apos;s lessons ({LESSONS_FILE}). The GitHub bot reads them
+                  from the repository. Leave them out to keep them in this editor. A note saved for
+                  every project is not in this file.
                 </span>
               </label>
             )}
             {receipts.length > 0 && !github.pull && (
-              <label className="mt-2 flex items-start gap-2 text-[12px] text-muted" data-receipt-option>
+              <label
+                className="mt-2 flex items-start gap-2 text-[12px] text-muted"
+                data-receipt-option
+              >
                 <input
                   type="checkbox"
                   className="mt-0.5"
@@ -222,8 +254,9 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
                   onChange={(e) => setWithReceipt(e.target.checked)}
                 />
                 <span>
-                  Add a review receipt to the pull request: for {receipts.length === 1 ? "the run" : `the ${receipts.length} runs`}{" "}
-                  behind these files, what was asked, where to start reading and why, file by file.
+                  Add a review receipt to the pull request: for{" "}
+                  {receipts.length === 1 ? "the run" : `the ${receipts.length} runs`} behind these
+                  files, what was asked, where to start reading and why, file by file.
                 </span>
               </label>
             )}
@@ -232,7 +265,10 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
                 {commits.slice(-5).map((commit) => {
                   const latest = commit.id === commits[commits.length - 1]?.id;
                   return (
-                    <li key={commit.id} className="flex items-center justify-between gap-2 px-2 py-1.5 text-[12px]">
+                    <li
+                      key={commit.id}
+                      className="flex items-center justify-between gap-2 px-2 py-1.5 text-[12px]"
+                    >
                       <span className="min-w-0 truncate">{commit.message}</span>
                       {latest && (
                         <button
@@ -271,11 +307,22 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
               >
                 {busy === "commit" ? "Pushing…" : `Push to ${github.branch}`}
               </Button>
-              <Button size="sm" type="button" disabled={busy !== null || changes.length === 0} onClick={() => void send("pr")}>
+              <Button
+                size="sm"
+                type="button"
+                disabled={busy !== null || changes.length === 0}
+                onClick={() => void send("pr")}
+              >
                 {busy === "pr" ? "Opening…" : "Open PR"}
               </Button>
               {github.pull && review && (
-                <Button size="sm" variant="outline" type="button" disabled={busy !== null} onClick={() => void sendReview()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void sendReview()}
+                >
                   {busy === "review" ? "Sending…" : `Review on #${github.pull}`}
                 </Button>
               )}
@@ -287,7 +334,11 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
                   disabled={busy !== null || changes.length > 0}
                   onClick={() => void merge()}
                 >
-                  {busy === "merge" ? "Merging…" : github.pull ? `Merge #${github.pull}` : `Merge into ${base}`}
+                  {busy === "merge"
+                    ? "Merging…"
+                    : github.pull
+                      ? `Merge #${github.pull}`
+                      : `Merge into ${base}`}
                 </Button>
               )}
             </div>

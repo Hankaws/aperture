@@ -4,7 +4,7 @@ import { collectMarks, lineOfIssue, marksOnLine, nextMarkedLine, placeMark } fro
 
 test("a check names its line", () => {
   assert.equal(lineOfIssue("src/a.ts: type error at line 4: not assignable"), 4);
-  assert.equal(lineOfIssue("imports \"./nope\" at line 2, which does not exist"), 2);
+  assert.equal(lineOfIssue('imports "./nope" at line 2, which does not exist'), 2);
   assert.equal(lineOfIssue("the page renders blank"), null);
 });
 
@@ -27,7 +27,7 @@ test("a type error and a missing import mark the line they name", () => {
 
 test("with the applied file given, an issue it already had is a warning and a new one an error", () => {
   const applied = { "src/a.ts": "const title: string = 1;\n" };
-  const staged = "const title: string = 1;\nconst count: number = \"x\";\n";
+  const staged = 'const title: string = 1;\nconst count: number = "x";\n';
   const marks = collectMarks("src/a.ts", staged, { "src/a.ts": staged }, applied);
   assert.deepEqual(
     marks.map((mark) => [mark.line, mark.severity]),
@@ -37,7 +37,11 @@ test("with the applied file given, an issue it already had is a warning and a ne
     ],
   );
   // Without the applied file, every issue is the editor's own: all errors.
-  assert.ok(collectMarks("src/a.ts", staged, { "src/a.ts": staged }).every((mark) => mark.severity === "error"));
+  assert.ok(
+    collectMarks("src/a.ts", staged, { "src/a.ts": staged }).every(
+      (mark) => mark.severity === "error",
+    ),
+  );
 });
 
 test("the same issue twice is new the second time", () => {
@@ -78,5 +82,7 @@ test("while a change is staged, tsc's findings replace the light check's in the 
     after: ["TS2554 at line 2: Expected 0-1 arguments, but got 2."],
     before: [],
   });
-  assert.deepEqual(marks, [{ line: 2, message: "TS2554 at line 2: Expected 0-1 arguments, but got 2.", severity: "error" }]);
+  assert.deepEqual(marks, [
+    { line: 2, message: "TS2554 at line 2: Expected 0-1 arguments, but got 2.", severity: "error" },
+  ]);
 });

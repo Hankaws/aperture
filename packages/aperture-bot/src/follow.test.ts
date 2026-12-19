@@ -4,15 +4,7 @@ import type { BotSummary } from "../../../src/lib/bot/summary.ts";
 import { askerOf, followKind, mentionsSomeone } from "./follow.ts";
 
 test("yes, or naming one, does that suggestion", () => {
-  for (const text of [
-    "yes",
-    "Yes!",
-    "ok",
-    "Sure, please",
-    "go ahead.",
-    "Do it",
-    "ship it",
-  ])
+  for (const text of ["yes", "Yes!", "ok", "Sure, please", "go ahead.", "Do it", "ship it"])
     assert.deepEqual(followKind(text), { kind: "do", index: 0 }, text);
   assert.deepEqual(followKind("do the second one"), { kind: "do", index: 1 });
   assert.deepEqual(followKind("Please do the 3rd"), { kind: "do", index: 2 });

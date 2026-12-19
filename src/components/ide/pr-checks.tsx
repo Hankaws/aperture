@@ -194,7 +194,8 @@ function PrChecks() {
   const [pushing, setPushing] = useState(false);
   const changes = useMemo(
     // Composer's lessons stay in this editor here too: they never block a CI fix or ride along with one.
-    () => (github ? sendable(changesSince(github.stamps, files), { includeLessons: false }).send : []),
+    () =>
+      github ? sendable(changesSince(github.stamps, files), { includeLessons: false }).send : [],
     [github, files],
   );
   const staged = useMemo(() => listPendingEdits(messages).length, [messages]);

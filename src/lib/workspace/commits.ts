@@ -21,7 +21,12 @@ type Revertable = { id: string; path: string; status: string; trimmed?: boolean 
  */
 export function editsAfterRevert<T extends Revertable>(
   edits: T[] | undefined,
-  commit: { paths: string[]; messageId?: string | null; editIds?: string[]; rejectedIds?: string[] },
+  commit: {
+    paths: string[];
+    messageId?: string | null;
+    editIds?: string[];
+    rejectedIds?: string[];
+  },
   messageId: string,
 ): T[] | undefined {
   if (!edits) return edits;
@@ -38,7 +43,10 @@ export function editsAfterRevert<T extends Revertable>(
   });
 }
 /** A stamp of what a commit left in each path, or null where it left no file. */
-export function stampsAfter(files: Record<string, string>, paths: string[]): Record<string, string | null> {
+export function stampsAfter(
+  files: Record<string, string>,
+  paths: string[],
+): Record<string, string | null> {
   const out: Record<string, string | null> = {};
   for (const path of paths) out[path] = files[path] === undefined ? null : fileStamp(files[path]);
   return out;

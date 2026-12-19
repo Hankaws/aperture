@@ -19,7 +19,11 @@ export function autoContextPaths(input: {
   return out.slice(0, 6);
 }
 
-export function formatAutoContext(paths: string[], files: Record<string, string>, clip = 2400): string {
+export function formatAutoContext(
+  paths: string[],
+  files: Record<string, string>,
+  clip = 2400,
+): string {
   const blocks = paths
     .filter((path) => files[path] !== undefined)
     .map((path) => `### ${path}\n${files[path]!.slice(0, clip)}`);

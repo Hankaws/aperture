@@ -17,9 +17,7 @@ export type OpenPullsGet = (
   headers?: Record<string, string>,
 ) => Promise<{ status: number; text: string } | null>;
 
-export type OpenPullsResult =
-  | { pulls: NeighborPull[]; source: "api" | "page" }
-  | { error: string };
+export type OpenPullsResult = { pulls: NeighborPull[]; source: "api" | "page" } | { error: string };
 
 function headers(token?: string): Record<string, string> {
   return {
@@ -159,8 +157,12 @@ export async function listOpenPulls(input: {
   const page = input.pageUrl ?? `https://github.com/${owner}/${repo}/pulls`;
   const res = await input.get(page, { "User-Agent": AGENT });
   if (!res || res.status !== 200)
-    return { error: "The repository's open pull requests could not be listed from the public page." };
-  const pulls = parseOpenPullsPage(res.text, owner, repo).filter((row) => row.number !== input.except);
+    return {
+      error: "The repository's open pull requests could not be listed from the public page.",
+    };
+  const pulls = parseOpenPullsPage(res.text, owner, repo).filter(
+    (row) => row.number !== input.except,
+  );
   return { pulls, source: "page" };
 }
 

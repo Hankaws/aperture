@@ -19,9 +19,15 @@ export function parseGoto(query: string): { path: string | null; line: number } 
   return path ? { path, line } : null;
 }
 
-export function resolveGotoPath(files: string[], fragment: string | null, activePath: string | null): string | null {
+export function resolveGotoPath(
+  files: string[],
+  fragment: string | null,
+  activePath: string | null,
+): string | null {
   if (!fragment) return activePath;
   if (files.includes(fragment)) return fragment;
-  const hits = files.filter((path) => path === fragment || path.endsWith(`/${fragment}`) || path.endsWith(fragment));
+  const hits = files.filter(
+    (path) => path === fragment || path.endsWith(`/${fragment}`) || path.endsWith(fragment),
+  );
   return hits[0] ?? null;
 }

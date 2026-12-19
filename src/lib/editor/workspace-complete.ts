@@ -58,7 +58,11 @@ export function identifiersIn(doc: string, cap = 80): string[] {
   return out;
 }
 
-export function collectSymbols(chunks: IndexedChunk[], activePath: string | null, doc = ""): SymbolHit[] {
+export function collectSymbols(
+  chunks: IndexedChunk[],
+  activePath: string | null,
+  doc = "",
+): SymbolHit[] {
   const hits: SymbolHit[] = [];
   const seen = new Set<string>();
   const add = (hit: SymbolHit) => {
@@ -75,7 +79,11 @@ export function collectSymbols(chunks: IndexedChunk[], activePath: string | null
   return hits;
 }
 
-export function filterSymbols(hits: SymbolHit[], query: string, activePath: string | null): SymbolHit[] {
+export function filterSymbols(
+  hits: SymbolHit[],
+  query: string,
+  activePath: string | null,
+): SymbolHit[] {
   const q = query.trim().toLowerCase();
   const ranked = hits
     .map((hit) => {
@@ -121,7 +129,11 @@ export function workspaceSource(
     if (word && word.from === word.to && !context.explicit) return null;
     if (word && word.text.length < 2 && !context.explicit) return null;
     const path = getPath();
-    const hits = filterSymbols(collectSymbols(getChunks(), path, context.state.doc.toString()), word?.text ?? "", path);
+    const hits = filterSymbols(
+      collectSymbols(getChunks(), path, context.state.doc.toString()),
+      word?.text ?? "",
+      path,
+    );
     if (hits.length === 0) return null;
     const options: Completion[] = hits.map((hit) => ({
       label: hit.name,
@@ -144,5 +156,7 @@ export function workspaceComplete(
   stepAside: () => boolean = () => false,
 ) {
   const source = workspaceSource(getChunks, getPath);
-  return EditorState.languageData.of(() => [{ autocomplete: (context: CompletionContext) => (stepAside() ? null : source(context)) }]);
+  return EditorState.languageData.of(() => [
+    { autocomplete: (context: CompletionContext) => (stepAside() ? null : source(context)) },
+  ]);
 }

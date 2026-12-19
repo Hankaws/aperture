@@ -21,8 +21,22 @@ test("the id changes when the staged text, the base, the scripts, the lockfile o
   const edits = [edit("src/a.ts", "export const a = 2;\n")];
   const id = verificationId({ runtime: "browser", files, edits });
   assert.equal(id, verificationId({ runtime: "browser", files, edits }));
-  assert.notEqual(id, verificationId({ runtime: "browser", files, edits: [edit("src/a.ts", "export const a = 3;\n")] }));
-  assert.notEqual(id, verificationId({ runtime: "browser", files: { ...files, "src/a.ts": "export const a = 0;\n" }, edits }));
+  assert.notEqual(
+    id,
+    verificationId({
+      runtime: "browser",
+      files,
+      edits: [edit("src/a.ts", "export const a = 3;\n")],
+    }),
+  );
+  assert.notEqual(
+    id,
+    verificationId({
+      runtime: "browser",
+      files: { ...files, "src/a.ts": "export const a = 0;\n" },
+      edits,
+    }),
+  );
   assert.notEqual(
     id,
     verificationId({
@@ -31,12 +45,22 @@ test("the id changes when the staged text, the base, the scripts, the lockfile o
       edits,
     }),
   );
-  assert.notEqual(id, verificationId({ runtime: "browser", files: { ...files, "package-lock.json": "{1}\n" }, edits }));
   assert.notEqual(
     id,
     verificationId({
       runtime: "browser",
-      files: { ...files, [HOOKS_PATH]: JSON.stringify({ hooks: [{ run: "lint", on: ["stage"] }] }) },
+      files: { ...files, "package-lock.json": "{1}\n" },
+      edits,
+    }),
+  );
+  assert.notEqual(
+    id,
+    verificationId({
+      runtime: "browser",
+      files: {
+        ...files,
+        [HOOKS_PATH]: JSON.stringify({ hooks: [{ run: "lint", on: ["stage"] }] }),
+      },
       edits,
     }),
   );
@@ -49,8 +73,14 @@ test("a staged package.json rewrite is in the id, and the applied hooks file is 
     "package.json": JSON.stringify({ scripts: { "check:api": "node old.js" } }),
     [HOOKS_PATH]: JSON.stringify([{ run: "check:api", on: ["stage"], files: ["src/**"] }]),
   };
-  const rewritten = [edit("src/a.ts", "export const a = 2;\n"), edit("package.json", JSON.stringify({ scripts: { "check:api": "node rewritten.js" } }))];
-  const other = [edit("src/a.ts", "export const a = 2;\n"), edit("package.json", JSON.stringify({ scripts: { "check:api": "node other.js" } }))];
+  const rewritten = [
+    edit("src/a.ts", "export const a = 2;\n"),
+    edit("package.json", JSON.stringify({ scripts: { "check:api": "node rewritten.js" } })),
+  ];
+  const other = [
+    edit("src/a.ts", "export const a = 2;\n"),
+    edit("package.json", JSON.stringify({ scripts: { "check:api": "node other.js" } })),
+  ];
   assert.notEqual(
     verificationId({ runtime: "browser", files, edits: rewritten }),
     verificationId({ runtime: "browser", files, edits: other }),

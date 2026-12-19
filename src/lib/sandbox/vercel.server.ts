@@ -19,7 +19,11 @@ import { approvalForRun, SANDBOX_ALLOWED_DOMAINS } from "./policy.ts";
 import {
   clipOutput,
   KEEP_OUTPUT_CHARS,
-  type RunOutcome, type RunRequest, type SandboxRunner, type StepResult } from "./runner.ts";
+  type RunOutcome,
+  type RunRequest,
+  type SandboxRunner,
+  type StepResult,
+} from "./runner.ts";
 
 export { SANDBOX_ALLOWED_DOMAINS } from "./policy.ts";
 
@@ -28,13 +32,15 @@ const SETUP_MS = 60_000;
 
 export type SandboxCredentials = { token: string; teamId: string; projectId: string };
 
-export type SandboxMode = { kind: "oidc" } | { kind: "token"; credentials: SandboxCredentials } | null;
+export type SandboxMode =
+  { kind: "oidc" } | { kind: "token"; credentials: SandboxCredentials } | null;
 
 export function sandboxMode(): SandboxMode {
   const token = env("VERCEL_SANDBOX_TOKEN");
   const teamId = env("VERCEL_TEAM_ID");
   const projectId = env("VERCEL_PROJECT_ID");
-  if (token && teamId && projectId) return { kind: "token", credentials: { token, teamId, projectId } };
+  if (token && teamId && projectId)
+    return { kind: "token", credentials: { token, teamId, projectId } };
   if (env("APERTURE_SANDBOX") === "vercel-oidc" && env("VERCEL")) return { kind: "oidc" };
   return null;
 }
@@ -45,7 +51,10 @@ export function isConfigured(): boolean {
 
 /** The slice of the SDK's sandbox this adapter uses, so tests can stand in a fake. */
 export type SandboxHandle = {
-  writeFiles(files: { path: string; content: string }[], opts?: { signal?: AbortSignal }): Promise<void>;
+  writeFiles(
+    files: { path: string; content: string }[],
+    opts?: { signal?: AbortSignal },
+  ): Promise<void>;
   /** Runs in the sandbox's working directory, where `writeFiles` puts relative paths. */
   runCommand(params: {
     cmd: string;
@@ -81,7 +90,9 @@ async function createVercelSandbox(params: {
     resources: { vcpus: 2 },
     // A verify run is thrown away afterwards; a snapshot would only bill storage.
     persistent: false,
-    networkPolicy: { allow: params.network?.length ? [...params.network] : [...SANDBOX_ALLOWED_DOMAINS] },
+    networkPolicy: {
+      allow: params.network?.length ? [...params.network] : [...SANDBOX_ALLOWED_DOMAINS],
+    },
     env: params.env,
     tags: { app: "aperture", purpose: "verify" },
     signal: params.signal,
@@ -140,7 +151,12 @@ export class VercelSandboxRunner implements SandboxRunner {
         if (request.signal?.aborted) return { ok: false, error: "Run cancelled." };
         const remaining = request.timeoutMs - (Date.now() - started);
         if (remaining <= 0) {
-          steps.push({ label: step.label, exitCode: 124, output: "Timed out before this step ran.", durationMs: 0 });
+          steps.push({
+            label: step.label,
+            exitCode: 124,
+            output: "Timed out before this step ran.",
+            durationMs: 0,
+          });
           break;
         }
         const stepStarted = Date.now();
@@ -164,12 +180,19 @@ export class VercelSandboxRunner implements SandboxRunner {
         // A failed install makes every later step meaningless noise.
         if (finished.exitCode !== 0) break;
       }
-      return { ok: true, steps, passed: steps.length === request.steps.length && steps.every((s) => s.exitCode === 0) };
+      return {
+        ok: true,
+        steps,
+        passed: steps.length === request.steps.length && steps.every((s) => s.exitCode === 0),
+      };
     } catch (error) {
       if (request.signal?.aborted) return { ok: false, error: "Run cancelled." };
       // SDK errors can echo request details; keep only the message's first line.
       const message = error instanceof Error ? error.message.split("\n")[0] : "";
-      return { ok: false, error: message ? `The sandbox failed: ${message}` : "The sandbox failed." };
+      return {
+        ok: false,
+        error: message ? `The sandbox failed: ${message}` : "The sandbox failed.",
+      };
     } finally {
       // Best effort: a sandbox left running bills until its timeout.
       if (sandbox) await sandbox.stop().catch(() => undefined);

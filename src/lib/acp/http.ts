@@ -30,7 +30,11 @@ async function post(
     close = opened.close;
     res = opened.response;
   } catch (err) {
-    return { ok: false, status: 0, error: err instanceof Error ? err.message : "That address is not allowed." };
+    return {
+      ok: false,
+      status: 0,
+      error: err instanceof Error ? err.message : "That address is not allowed.",
+    };
   }
   try {
     if (res.status >= 300 && res.status < 400) {
@@ -78,7 +82,9 @@ function filesPayload(input: AgentInput) {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 export async function runRemoteAcp(
@@ -108,7 +114,9 @@ export async function runRemoteAcp(
   );
 
   const initRpc = init.ok ? parseJsonRpc(init.body) : null;
-  const looksRpc = Boolean(initRpc && ("result" in initRpc || ("method" in initRpc && initRpc.method)));
+  const looksRpc = Boolean(
+    initRpc && ("result" in initRpc || ("method" in initRpc && initRpc.method)),
+  );
 
   if (init.ok && looksRpc) {
     const neu = await post(
@@ -142,7 +150,11 @@ export async function runRemoteAcp(
     );
     if (prompt.ok) {
       const mapped = consumeBody(prompt.body, files);
-      const hasWork = mapped.edits.length > 0 || mapped.plan.length > 0 || mapped.text.trim().length > 0 || mapped.traces.length > 0;
+      const hasWork =
+        mapped.edits.length > 0 ||
+        mapped.plan.length > 0 ||
+        mapped.text.trim().length > 0 ||
+        mapped.traces.length > 0;
       if (hasWork) {
         for (const event of mapped.events) emit(event);
         if (mapped.edits.length > 0) emit({ type: "edits", edits: mapped.edits });
@@ -202,7 +214,8 @@ async function runLegacy(
     mapped.edits.length > 0
       ? mapped.edits
       : legacyEdits(rec.edits as Array<{ path?: string; newText?: string }> | undefined);
-  const text = mapped.text.trim() || (typeof rec.text === "string" ? rec.text : `${name} finished.`);
+  const text =
+    mapped.text.trim() || (typeof rec.text === "string" ? rec.text : `${name} finished.`);
   if (mapped.plan.length) emit({ type: "plan", entries: mapped.plan });
   for (const event of mapped.events) emit(event);
   if (edits.length) emit({ type: "edits", edits });

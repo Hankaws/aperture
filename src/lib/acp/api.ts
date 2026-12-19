@@ -60,9 +60,7 @@ export const saveAgent = createServerFn({ method: "POST" })
     const sql = await getSql();
     const { planFor } = await import("@/lib/billing/plan.server");
     if (!(await planFor(context.userId)).acp) {
-      throw new Error(
-        `External agents (${acpAgentNames("or")}) are not on this plan.`,
-      );
+      throw new Error(`External agents (${acpAgentNames("or")}) are not on this plan.`);
     }
     if (!isAcpKind(data.kind)) throw new Error("Unknown agent kind.");
     const name = data.name.trim().slice(0, 80);

@@ -25,7 +25,18 @@ import { ApplyOverride } from "./apply-override.ts";
 export type TscCheck = null | { state: "running" } | TscOutcome;
 
 /** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). */
-export type CheckId = "parse" | "imports" | "types" | "preview" | "tests" | "safety" | "project" | "maintainer" | "claims" | `hook:${string}` | `skill:${string}`;
+export type CheckId =
+  | "parse"
+  | "imports"
+  | "types"
+  | "preview"
+  | "tests"
+  | "safety"
+  | "project"
+  | "maintainer"
+  | "claims"
+  | `hook:${string}`
+  | `skill:${string}`;
 /** `warn`: failing, but failing the same way before this change. On the Safety row: worth a look, not wrong by itself. */
 export type CheckStatus = "pass" | "fail" | "warn" | "skip" | "running";
 
@@ -75,7 +86,10 @@ export type BrowserTests =
 
 const BROWSER_SCRIPT = /\.m?js$/i;
 
-function firstIssue(rows: Array<{ path: string; issues: string[] }>): { detail: string; path: string } {
+function firstIssue(rows: Array<{ path: string; issues: string[] }>): {
+  detail: string;
+  path: string;
+} {
   const first = rows[0]!;
   const more = rows.reduce((n, r) => n + r.issues.length, 0) - 1;
   return {
@@ -85,13 +99,20 @@ function firstIssue(rows: Array<{ path: string; issues: string[] }>): { detail: 
 }
 
 /** Every issue, by file, with the code at the first one: what a fix needs that one line leaves out. */
-export function issueEvidence(rows: Array<{ path: string; issues: string[] }>, files: Record<string, string>): string {
+export function issueEvidence(
+  rows: Array<{ path: string; issues: string[] }>,
+  files: Record<string, string>,
+): string {
   const lines: string[] = [];
   for (const row of rows) for (const issue of row.issues) lines.push(`${row.path}: ${issue}`);
-  const listed = lines.slice(0, 15).join("\n") + (lines.length > 15 ? `\n(+${lines.length - 15} more)` : "");
+  const listed =
+    lines.slice(0, 15).join("\n") + (lines.length > 15 ? `\n(+${lines.length - 15} more)` : "");
   const first = rows[0];
   const at = first ? /\bat line (\d+)/.exec(first.issues[0] ?? "") : null;
-  const code = first && at && files[first.path] !== undefined ? excerpt(files[first.path]!, Number(at[1])) : "";
+  const code =
+    first && at && files[first.path] !== undefined
+      ? excerpt(files[first.path]!, Number(at[1]))
+      : "";
   return code ? `${listed}\n${first!.path}:\n${code}` : listed;
 }
 
@@ -137,11 +158,26 @@ function judgedRow(
   rows: FileIssues[],
   files: Record<string, string> = {},
 ): Pick<CheckRow, "id" | "label" | "status" | "detail" | "path" | "evidence"> | null {
-  const fresh = rows.filter((row) => row.fresh.length > 0).map((row) => ({ path: row.path, issues: row.fresh }));
-  if (fresh.length > 0) return { id, label, status: "fail", ...firstIssue(fresh), evidence: issueEvidence(fresh, files) };
+  const fresh = rows
+    .filter((row) => row.fresh.length > 0)
+    .map((row) => ({ path: row.path, issues: row.fresh }));
+  if (fresh.length > 0)
+    return {
+      id,
+      label,
+      status: "fail",
+      ...firstIssue(fresh),
+      evidence: issueEvidence(fresh, files),
+    };
   if (rows.length === 0) return null;
   const first = firstIssue(rows);
-  return { id, label, status: "warn", detail: `Already there before this change: ${first.detail}`, path: first.path };
+  return {
+    id,
+    label,
+    status: "warn",
+    detail: `Already there before this change: ${first.detail}`,
+    path: first.path,
+  };
 }
 
 /**
@@ -168,7 +204,8 @@ const UNGENERATED = / \(through "[^"]+", whose generated types are not there: [^
 /** A file a build or a setup step makes, imported and not there (`src/generated/prisma`). */
 const UNBUILT = / \(through "[^"]+", which a build or a setup step makes: [^)]*\)$/;
 /** A tsconfig path alias that leads to no file here: Imports says why, red or amber. */
-const ALIASED = / \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)$/;
+const ALIASED =
+  / \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)$/;
 
 /** Why an untyped issue is untyped, as the amber row opens with it. */
 function untypedBecause(detail: string): string {
@@ -176,13 +213,19 @@ function untypedBecause(detail: string): string {
     return "Untyped only because a package's generated types are not there";
   if (/ \(through "[^"]+", which a build or a setup step makes: /.test(detail))
     return "Untyped only because a file a build makes is not there";
-  if (/ \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)/.test(detail))
+  if (
+    / \(through "[^"]+", a path alias in the tsconfig that does not resolve to a file here\)/.test(
+      detail,
+    )
+  )
     return "Untyped only because a path alias does not resolve here";
   return "Untyped only because a package is not installed";
 }
 
 export function isUntypedIssue(issue: string): boolean {
-  return UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue) || ALIASED.test(issue);
+  return (
+    UNTYPED.test(issue) || UNGENERATED.test(issue) || UNBUILT.test(issue) || ALIASED.test(issue)
+  );
 }
 
 /**
@@ -190,7 +233,8 @@ export function isUntypedIssue(issue: string): boolean {
  * build or a setup step makes it, so a fresh checkout not having it proves nothing. Worth a look,
  * not red.
  */
-const GITIGNORED = /, which is not in the repository: \.gitignore leaves out "[^"]+", so something must make it first \(a build or a setup step\)$/;
+const GITIGNORED =
+  /, which is not in the repository: \.gitignore leaves out "[^"]+", so something must make it first \(a build or a setup step\)$/;
 
 export function isGitignoredImportIssue(issue: string): boolean {
   return GITIGNORED.test(issue);
@@ -204,7 +248,10 @@ function importsRow(
   rows: FileIssues[],
   files: Record<string, string>,
 ): Pick<CheckRow, "id" | "label" | "status" | "detail" | "path" | "evidence"> | null {
-  const blocking = rows.map((row) => ({ ...row, fresh: row.fresh.filter((issue) => !isGitignoredImportIssue(issue)) }));
+  const blocking = rows.map((row) => ({
+    ...row,
+    fresh: row.fresh.filter((issue) => !isGitignoredImportIssue(issue)),
+  }));
   const judged = judgedRow("imports", "Imports resolve", blocking, files);
   if (judged?.status === "fail") return judged;
   const built = rows
@@ -228,7 +275,11 @@ function importsRow(
  * files already had is amber, not blamed on the change. So is code the change
  * declares and never uses: worth a look, not a reason to hold it back.
  */
-function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], files: Record<string, string>): CheckRow {
+function tscRow(
+  tsc: Extract<TscCheck, { state: "done" }>,
+  typed: string[],
+  files: Record<string, string>,
+): CheckRow {
   const paths = [...new Set([...typed, ...Object.keys(tsc.after)])];
   const rows: FileIssues[] = paths
     .map((path) => {
@@ -247,7 +298,13 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
     .filter((row) => row.issues.length > 0);
   if (unused.length > 0) {
     const first = firstIssue(unused);
-    return { id: "types", label: "Types", status: "warn", detail: `Declared and never used, worth a look: ${first.detail}`, path: first.path };
+    return {
+      id: "types",
+      label: "Types",
+      status: "warn",
+      detail: `Declared and never used, worth a look: ${first.detail}`,
+      path: first.path,
+    };
   }
   const untyped = rows
     .map((row) => ({ path: row.path, issues: row.fresh.filter(isUntypedIssue) }))
@@ -272,7 +329,9 @@ function tscRow(tsc: Extract<TscCheck, { state: "done" }>, typed: string[], file
 }
 
 /** A known failure beats a check that is still running. Tests often finish last. */
-export function checkStripState(rows: Array<{ status: CheckStatus }>): "running" | "clear" | "failed" {
+export function checkStripState(
+  rows: Array<{ status: CheckStatus }>,
+): "running" | "clear" | "failed" {
   if (rows.some((row) => row.status === "fail")) return "failed";
   if (rows.some((row) => row.status === "running")) return "running";
   return "clear";
@@ -287,7 +346,10 @@ export function canApply(state: "running" | "clear" | "failed" | null | undefine
  * Apply, or Apply anyway: the person's own override on a red result, asked once on screen. It
  * keeps a change whose checks have all finished and one failed; never one still being checked.
  */
-export function mayApply(state: "running" | "clear" | "failed" | null | undefined, anyway = false): boolean {
+export function mayApply(
+  state: "running" | "clear" | "failed" | null | undefined,
+  anyway = false,
+): boolean {
   return canApply(state) || (anyway && state === "failed");
 }
 
@@ -317,7 +379,9 @@ export function renderEntry(
   edits: ProposedEdit[],
   opts: { runScripts?: boolean } = {},
 ): string | null {
-  const touches = edits.some((e) => isPreviewPath(e.path) || (opts.runScripts === true && BROWSER_SCRIPT.test(e.path)));
+  const touches = edits.some(
+    (e) => isPreviewPath(e.path) || (opts.runScripts === true && BROWSER_SCRIPT.test(e.path)),
+  );
   if (!touches) return null;
   const snapshot = mergeEdits(files, edits);
   const pages = Object.keys(snapshot)
@@ -369,9 +433,10 @@ export function changeChecks(input: {
   // A removed file has no text to check; what imported it is judged in the files that still do.
   const checkable = [
     ...new Set(
-      [...edits.filter((e) => !e.deleted).map((e) => e.path), ...importersOfRemoved(files, edits)].filter(
-        isCheckablePath,
-      ),
+      [
+        ...edits.filter((e) => !e.deleted).map((e) => e.path),
+        ...importersOfRemoved(files, edits),
+      ].filter(isCheckablePath),
     ),
   ];
   const scripts = checkable.filter(isScriptPath);
@@ -382,10 +447,26 @@ export function changeChecks(input: {
     .filter((r) => r.issues.length > 0);
   const parsesRow: CheckRow =
     checkable.length === 0
-      ? { id: "parse", label: "Parses", status: "skip", detail: "No code, markup or JSON in this change." }
+      ? {
+          id: "parse",
+          label: "Parses",
+          status: "skip",
+          detail: "No code, markup or JSON in this change.",
+        }
       : broken.length > 0
-        ? { id: "parse", label: "Parses", status: "fail", ...firstIssue(broken), evidence: issueEvidence(broken, snapshot) }
-        : { id: "parse", label: "Parses", status: "pass", detail: `${plural(checkable.length, "file")} ${checkable.length === 1 ? "parses" : "parse"}.` };
+        ? {
+            id: "parse",
+            label: "Parses",
+            status: "fail",
+            ...firstIssue(broken),
+            evidence: issueEvidence(broken, snapshot),
+          }
+        : {
+            id: "parse",
+            label: "Parses",
+            status: "pass",
+            detail: `${plural(checkable.length, "file")} ${checkable.length === 1 ? "parses" : "parse"}.`,
+          };
 
   // A file that does not parse yields a partial import list; judging imports
   // then would bury the real cause under a second failure.
@@ -396,9 +477,19 @@ export function changeChecks(input: {
   );
   const imports: CheckRow =
     scripts.length === 0
-      ? { id: "imports", label: "Imports resolve", status: "skip", detail: "No scripts in this change." }
+      ? {
+          id: "imports",
+          label: "Imports resolve",
+          status: "skip",
+          detail: "No scripts in this change.",
+        }
       : parsed.length === 0
-        ? { id: "imports", label: "Imports resolve", status: "skip", detail: "Checked once the scripts parse." }
+        ? {
+            id: "imports",
+            label: "Imports resolve",
+            status: "skip",
+            detail: "Checked once the scripts parse.",
+          }
         : unresolved
           ? unresolved
           : {
@@ -408,7 +499,9 @@ export function changeChecks(input: {
               detail: `Every import in ${plural(parsed.length, "script")} resolves.`,
             };
 
-  const typed = checkable.filter((path) => isTypePath(path) && !broken.some((row) => row.path === path));
+  const typed = checkable.filter(
+    (path) => isTypePath(path) && !broken.some((row) => row.path === path),
+  );
   const mistyped = judgedRow(
     "types",
     "Types",
@@ -424,26 +517,45 @@ export function changeChecks(input: {
         status: "pass",
         detail: `Nothing this light check can prove in ${plural(typed.length, "file")}. Not tsc.`,
       };
-  const types: CheckRow =
-    !checkable.some(isTypePath)
-      ? { id: "types", label: "Types", status: "skip", detail: "No TypeScript in this change." }
-      : typed.length === 0
-        ? { id: "types", label: "Types", status: "skip", detail: "Checked once the TypeScript parses." }
-        : tsc?.state === "running"
-          ? { id: "types", label: "Types", status: "running", detail: "Type-checking with tsc…" }
-          : tsc?.state === "done"
-            ? tscRow(tsc, typed, snapshot)
-            : tsc?.state === "unavailable"
-              ? { ...light, detail: `${light.detail} (tsc did not run: ${tsc.reason})` }
-              : light;
+  const types: CheckRow = !checkable.some(isTypePath)
+    ? { id: "types", label: "Types", status: "skip", detail: "No TypeScript in this change." }
+    : typed.length === 0
+      ? {
+          id: "types",
+          label: "Types",
+          status: "skip",
+          detail: "Checked once the TypeScript parses.",
+        }
+      : tsc?.state === "running"
+        ? { id: "types", label: "Types", status: "running", detail: "Type-checking with tsc…" }
+        : tsc?.state === "done"
+          ? tscRow(tsc, typed, snapshot)
+          : tsc?.state === "unavailable"
+            ? { ...light, detail: `${light.detail} (tsc did not run: ${tsc.reason})` }
+            : light;
 
   const preview: CheckRow =
     render === null
-      ? { id: "preview", label: "Preview renders", status: "skip", detail: "This change does not touch a page." }
+      ? {
+          id: "preview",
+          label: "Preview renders",
+          status: "skip",
+          detail: "This change does not touch a page.",
+        }
       : render.state === "pending"
-        ? { id: "preview", label: "Preview renders", status: "running", detail: "Rendering the staged page…" }
+        ? {
+            id: "preview",
+            label: "Preview renders",
+            status: "running",
+            detail: "Rendering the staged page…",
+          }
         : render.state === "timeout"
-          ? { id: "preview", label: "Preview renders", status: "fail", detail: "The staged page did not finish loading." }
+          ? {
+              id: "preview",
+              label: "Preview renders",
+              status: "fail",
+              detail: "The staged page did not finish loading.",
+            }
           : render.errors.length > 0
             ? {
                 id: "preview",
@@ -453,10 +565,23 @@ export function changeChecks(input: {
                 evidence: render.evidence || render.errors.join("\n"),
               }
             : render.blank
-              ? { id: "preview", label: "Preview renders", status: "fail", detail: "The staged page renders blank." }
-              : { id: "preview", label: "Preview renders", status: "pass", detail: "The staged page renders with no errors." };
+              ? {
+                  id: "preview",
+                  label: "Preview renders",
+                  status: "fail",
+                  detail: "The staged page renders blank.",
+                }
+              : {
+                  id: "preview",
+                  label: "Preview renders",
+                  status: "pass",
+                  detail: "The staged page renders with no errors.",
+                };
 
-  const tests = tamperedRow(testsRow(verify ?? null, input.browser ?? null), testChanges(files, edits));
+  const tests = tamperedRow(
+    testsRow(verify ?? null, input.browser ?? null),
+    testChanges(files, edits),
+  );
   const safety = safetyRow(safetyFindings(files, edits));
   const project = projectChecksRow(files, edits);
   return [
@@ -521,9 +646,16 @@ export function skillRows(verify: VerifyReport | null): CheckRow[] {
     const label = check.script;
     const by = `Skill ${check.skill}:`;
     const after = verify?.rechecked ? " after the agent's fix" : "";
-    if (check.status === "passed") return { id, label, status: "pass", detail: `${by} npm run ${check.script} passed${after}.` };
-    if (check.status === "not_run") return { id, label, status: "skip", detail: `${by} not run. ${check.detail}` };
-    return { id, label, status: "fail", detail: `${by} npm run ${check.script} failed${after}: ${check.detail}` };
+    if (check.status === "passed")
+      return { id, label, status: "pass", detail: `${by} npm run ${check.script} passed${after}.` };
+    if (check.status === "not_run")
+      return { id, label, status: "skip", detail: `${by} not run. ${check.detail}` };
+    return {
+      id,
+      label,
+      status: "fail",
+      detail: `${by} npm run ${check.script} failed${after}: ${check.detail}`,
+    };
   });
 }
 
@@ -560,11 +692,21 @@ function tamperedRow(row: CheckRow, changes: { red: string[]; look: string[] }):
 export function hookRow(run: HookRun): CheckRow {
   const id: CheckId = `hook:${run.hook.id}`;
   const label = run.hook.name;
-  const command = run.command ? `npm run ${run.hook.script} (\`${run.command}\`)` : `npm run ${run.hook.script}`;
-  if (run.state === "running") return { id, label, status: "running", detail: `Running ${command} in the browser…` };
-  if (run.state === "unsupported") return { id, label, status: "skip", detail: `Not run: ${run.reason}` };
+  const command = run.command
+    ? `npm run ${run.hook.script} (\`${run.command}\`)`
+    : `npm run ${run.hook.script}`;
+  if (run.state === "running")
+    return { id, label, status: "running", detail: `Running ${command} in the browser…` };
+  if (run.state === "unsupported")
+    return { id, label, status: "skip", detail: `Not run: ${run.reason}` };
   if (run.passed) return { id, label, status: "pass", detail: `${command} passed in the browser.` };
-  if (run.preexisting) return { id, label, status: "warn", detail: `Already failing before this change: ${run.detail}` };
+  if (run.preexisting)
+    return {
+      id,
+      label,
+      status: "warn",
+      detail: `Already failing before this change: ${run.detail}`,
+    };
   return {
     id,
     label,
@@ -584,7 +726,12 @@ function browserRow(browser: Exclude<BrowserTests, null>): CheckRow {
     return { id: "tests", label: "Tests", status: "skip", detail: `Not run: ${browser.reason}` };
   }
   if (browser.state === "running") {
-    return { id: "tests", label: testLabel(browser.script), status: "running", detail: `Running npm run ${browser.script} in the browser…` };
+    return {
+      id: "tests",
+      label: testLabel(browser.script),
+      status: "running",
+      detail: `Running npm run ${browser.script} in the browser…`,
+    };
   }
   const label = testLabel(browser.script);
   const ran = browser.ran ?? `npm run ${browser.script}`;
@@ -623,10 +770,16 @@ function testsRow(verify: VerifyReport | null, browser: BrowserTests): CheckRow 
     return { id: "tests", label: "Tests", status: "skip", detail: "Not run for this change." };
   }
   const label = testLabel(verify.script);
-  if (verify.status === "not_run") return { id: "tests", label: "Tests", status: "skip", detail: `Not run: ${verify.detail}` };
+  if (verify.status === "not_run")
+    return { id: "tests", label: "Tests", status: "skip", detail: `Not run: ${verify.detail}` };
   const after = verify.rechecked ? " after the agent's fix" : "";
   if (verify.status === "passed") {
-    return { id: "tests", label, status: "pass", detail: `npm run ${verify.script} passed${after}.` };
+    return {
+      id: "tests",
+      label,
+      status: "pass",
+      detail: `npm run ${verify.script} passed${after}.`,
+    };
   }
   return {
     id: "tests",
@@ -637,7 +790,10 @@ function testsRow(verify: VerifyReport | null, browser: BrowserTests): CheckRow 
 }
 
 /** Parse, imports and types, before the turn ends. Preview still needs the browser. */
-export function inTurnCheckPrompt(files: Record<string, string>, edits: ProposedEdit[]): string | null {
+export function inTurnCheckPrompt(
+  files: Record<string, string>,
+  edits: ProposedEdit[],
+): string | null {
   const pending = edits.filter((edit) => edit.status === "pending");
   if (pending.length === 0) return null;
   const rows = changeChecks({ files, edits: pending, render: null });
@@ -665,7 +821,12 @@ export function verifyForPending(
 export const AUTO_FIX_WINDOW_MS = 10 * 60_000;
 
 /** The preview and the browser tests have both finished, so the look is real. */
-export function checksReady(render: RenderResult, browser: BrowserTests, tsc: TscCheck = null, hooks: HookRun[] = []): boolean {
+export function checksReady(
+  render: RenderResult,
+  browser: BrowserTests,
+  tsc: TscCheck = null,
+  hooks: HookRun[] = [],
+): boolean {
   if (render?.state === "pending") return false;
   if (browser?.state === "running") return false;
   if (tsc?.state === "running") return false;
@@ -690,7 +851,8 @@ export function shouldLookAgain(
   opts: { ready: boolean; replay: boolean },
 ): boolean {
   if (!opts.ready || opts.replay) return false;
-  if (!message || message.role !== "assistant" || message.autoFixed || !message.modelSource) return false;
+  if (!message || message.role !== "assistant" || message.autoFixed || !message.modelSource)
+    return false;
   if (now - message.createdAt > AUTO_FIX_WINDOW_MS) return false;
   return lookFailures(rows).length > 0;
 }
@@ -736,11 +898,18 @@ export function lookPrompt(rows: CheckRow[]): string {
  * the applied files do not, and that has not had its one fix already.
  */
 export function shouldAutoFix(
-  message: { role: string; createdAt: number; modelSource?: string; autoFixed?: boolean; plan?: unknown[] } | null,
+  message: {
+    role: string;
+    createdAt: number;
+    modelSource?: string;
+    autoFixed?: boolean;
+    plan?: unknown[];
+  } | null,
   tests: BrowserTests,
   now: number,
 ): boolean {
-  if (!message || message.role !== "assistant" || message.autoFixed || !message.modelSource) return false;
+  if (!message || message.role !== "assistant" || message.autoFixed || !message.modelSource)
+    return false;
   if (now - message.createdAt > AUTO_FIX_WINDOW_MS) return false;
   return tests !== null && tests.state === "done" && !tests.passed && !tests.preexisting;
 }

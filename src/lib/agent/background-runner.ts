@@ -99,7 +99,13 @@ function get(id: string): BackgroundRun | undefined {
   return useBackgroundRuns.getState().runs.find((run) => run.id === id);
 }
 
-type TurnResult = { text: string; edits: ProposedEdit[]; verify?: VerifyReport; rules?: string[]; skills?: string[] };
+type TurnResult = {
+  text: string;
+  edits: ProposedEdit[];
+  verify?: VerifyReport;
+  rules?: string[];
+  skills?: string[];
+};
 
 /** One agent turn on the run's snapshot. Null when it failed; the run then says why. */
 async function turn(
@@ -145,7 +151,13 @@ async function turn(
       patch(id, { steps: run.steps + 1, status: `${event.trace.name}${path}` }, false);
     } else if (event.type === "edits") patch(id, { edits: event.edits }, false);
     else if (event.type === "done")
-      result = { text: event.text, edits: event.edits, verify: event.verify, rules: event.rules, skills: event.skills };
+      result = {
+        text: event.text,
+        edits: event.edits,
+        verify: event.verify,
+        rules: event.rules,
+        skills: event.skills,
+      };
     else if (event.type === "error") error = event.error || "The agent stopped.";
   });
   if (signal.aborted) return null;
@@ -263,7 +275,11 @@ async function drive(
     if (lookFailures(rows).length > 0 && !useIdeUi.getState().aiReplay) {
       fixed = true;
       const attempt = {
-        edits: edits.map((edit) => ({ path: edit.path, oldText: edit.oldText, newText: edit.newText })),
+        edits: edits.map((edit) => ({
+          path: edit.path,
+          oldText: edit.oldText,
+          newText: edit.newText,
+        })),
         rows: rows
           .filter((row) => row.status === "fail")
           .map((row) => ({ id: row.id, label: row.label, detail: row.detail })),
@@ -367,9 +383,7 @@ function newRun(instruction: string, workspace: string, source: ModelSource): Ba
 function launch(runs: BackgroundRun[], files: Record<string, string>) {
   useBackgroundRuns.setState((state) => ({ runs: [...runs, ...state.runs] }));
   save();
-  void import("@/lib/workspace/tsc")
-    .then((tsc) => tsc.warmTypecheck(files))
-    .catch(() => undefined);
+  void import("@/lib/workspace/tsc").then((tsc) => tsc.warmTypecheck(files)).catch(() => undefined);
   for (const run of runs) void drive(run.id, files, run.instruction, run.source);
 }
 

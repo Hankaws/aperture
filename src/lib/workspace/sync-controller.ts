@@ -17,7 +17,12 @@ const SAVE_DEBOUNCE_MS = 2_500;
 
 function snapshot() {
   const s = useWorkspace.getState();
-  return { name: s.name, files: withoutSecrets(s.files), revision: s.revision, syncedHash: s.syncedHash };
+  return {
+    name: s.name,
+    files: withoutSecrets(s.files),
+    revision: s.revision,
+    syncedHash: s.syncedHash,
+  };
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;

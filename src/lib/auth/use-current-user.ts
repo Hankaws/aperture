@@ -60,7 +60,9 @@ export type CurrentUserState = {
  * (#418) that threw away the server's HTML. A component mounted after
  * hydration sees the real state on its first render.
  */
-export const useCurrentUserState: () => CurrentUserState = authEnabled ? useSessionUser : useDevUser;
+export const useCurrentUserState: () => CurrentUserState = authEnabled
+  ? useSessionUser
+  : useDevUser;
 
 function useDevUser(): CurrentUserState {
   return { user: DEV_USER, isPending: false };

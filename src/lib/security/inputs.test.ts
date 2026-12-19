@@ -33,7 +33,11 @@ const composer = {
 test("a Composer request as the editor sends it passes, extra fields included", () => {
   const parsed = agentInput.parse({ ...composer, someNewField: 1 });
   assert.equal(parsed.instruction, composer.instruction);
-  assert.equal((parsed as unknown as { someNewField: number }).someNewField, 1, "unknown keys pass through");
+  assert.equal(
+    (parsed as unknown as { someNewField: number }).someNewField,
+    1,
+    "unknown keys pass through",
+  );
 });
 
 test("a Composer request of the wrong shape is refused before the handler", () => {
@@ -58,14 +62,27 @@ test("GitHub publish takes edits and deletions, and nothing else", () => {
     baseSha: "a".repeat(40),
     mode: "pr",
     message: "m",
-    changes: [{ path: "a.ts", content: "x" }, { path: "b.ts", deleted: true }],
+    changes: [
+      { path: "a.ts", content: "x" },
+      { path: "b.ts", deleted: true },
+    ],
   };
   assert.equal(githubPublishInput.safeParse(ok).success, true);
   assert.equal(githubPublishInput.safeParse({ ...ok, mode: "force" }).success, false);
-  assert.equal(githubPublishInput.safeParse({ ...ok, changes: [{ path: "a.ts", deleted: "yes" }] }).success, false);
+  assert.equal(
+    githubPublishInput.safeParse({ ...ok, changes: [{ path: "a.ts", deleted: "yes" }] }).success,
+    false,
+  );
   assert.equal(githubPublishInput.safeParse({ ...ok, owner: ["o"] }).success, false);
   assert.equal(
-    githubReviewInput.safeParse({ owner: "o", repo: "r", pull: 1, sha: "s", body: "b", comments: [1] }).success,
+    githubReviewInput.safeParse({
+      owner: "o",
+      repo: "r",
+      pull: 1,
+      sha: "s",
+      body: "b",
+      comments: [1],
+    }).success,
     false,
   );
 });
@@ -78,15 +95,30 @@ test("small inputs are checked for type and size", () => {
   assert.equal(modelSourceInput.safeParse("admin").success, false);
   assert.equal(sessionCapInput.safeParse({ on: true, turns: 10, cents: 500 }).success, true);
   assert.equal(sessionCapInput.safeParse({ on: "yes", turns: 10, cents: 500 }).success, false);
-  assert.equal(sessionCapInput.safeParse({ on: true, turns: Number.POSITIVE_INFINITY, cents: 1 }).success, false);
+  assert.equal(
+    sessionCapInput.safeParse({ on: true, turns: Number.POSITIVE_INFINITY, cents: 1 }).success,
+    false,
+  );
   assert.equal(mcpConfirmInput.safeParse({ server: "s", tool: "t", args: "{}" }).success, true);
-  assert.equal(mcpConfirmInput.safeParse({ server: "s", tool: "t", args: { a: 1 } }).success, false);
-  assert.equal(workspaceSaveInput.safeParse({ name: "p", files: { "a.ts": "x" }, baseRevision: null }).success, true);
-  assert.equal(workspaceSaveInput.safeParse({ name: "p", files: { "a.ts": 1 }, baseRevision: null }).success, false);
+  assert.equal(
+    mcpConfirmInput.safeParse({ server: "s", tool: "t", args: { a: 1 } }).success,
+    false,
+  );
+  assert.equal(
+    workspaceSaveInput.safeParse({ name: "p", files: { "a.ts": "x" }, baseRevision: null }).success,
+    true,
+  );
+  assert.equal(
+    workspaceSaveInput.safeParse({ name: "p", files: { "a.ts": 1 }, baseRevision: null }).success,
+    false,
+  );
 });
 
 test("the schemas are Standard Schema validators, which createServerFn accepts", () => {
   for (const schema of [agentInput, githubPublishInput, idInput]) {
-    assert.equal(typeof (schema as unknown as { "~standard": { validate: unknown } })["~standard"].validate, "function");
+    assert.equal(
+      typeof (schema as unknown as { "~standard": { validate: unknown } })["~standard"].validate,
+      "function",
+    );
   }
 });

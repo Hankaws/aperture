@@ -241,7 +241,9 @@ try {
     () => ({ status: 0, body: null }),
   );
   check(
-    health.status === 200 && health.body?.ok === true && health.body.migrations?.pending?.length === 0,
+    health.status === 200 &&
+      health.body?.ok === true &&
+      health.body.migrations?.pending?.length === 0,
     `/api/health is ok${health.body?.problems?.length ? `: ${health.body.problems.join(" ")}` : health.status === 200 ? "" : ` (answered ${health.status})`}`,
   );
   check(
@@ -256,7 +258,10 @@ try {
     ["/proof", /137 real agent pull requests/],
     ["/pricing", /Hobby is free and open source\. You bring your own model key/],
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
-    ["/agent-check", /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./],
+    [
+      "/agent-check",
+      /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./,
+    ],
     ["/bot", /The coding bot that checks before it pushes\./],
     ["/docs", /Nothing is written until you press Apply\./],
     ["/changelog", new RegExp(pkg.version.replace(/\./g, "\\."))],
@@ -308,7 +313,10 @@ try {
       const sent = [];
       page.on("request", (req) => {
         const body = req.method() === "POST" ? (req.postData() ?? "") : "";
-        const event = /example-home|example-check|check-after-example|add-after-example|result-shared|shared-opened/.exec(body);
+        const event =
+          /example-home|example-check|check-after-example|add-after-example|result-shared|shared-opened/.exec(
+            body,
+          );
         if (event) sent.push(event[0]);
       });
       await page.goto(`${base}/`, { waitUntil: "networkidle" });
@@ -323,7 +331,9 @@ try {
               (res.request().postData() ?? "").includes("shared-opened"),
             { timeout: 20_000 },
           );
-      await page.goto(`${base}/check?pr=example/harbor-api/pull/12&from=share`, { waitUntil: "networkidle" });
+      await page.goto(`${base}/check?pr=example/harbor-api/pull/12&from=share`, {
+        waitUntil: "networkidle",
+      });
       if (opened) {
         const res = await opened.catch(() => null);
         check(
@@ -331,7 +341,9 @@ try {
           `${who}: opening a passed-on link is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
         );
       }
-      await page.waitForURL((url) => !url.search.includes("from="), { timeout: 10_000 }).catch(() => {});
+      await page
+        .waitForURL((url) => !url.search.includes("from="), { timeout: 10_000 })
+        .catch(() => {});
       check(!page.url().includes("from="), `${who}: the passed-on marker leaves the address`);
       const shown = await page
         .locator("[data-pull-check] [data-add-agent-check]")
@@ -354,7 +366,10 @@ try {
               (res.request().postData() ?? "").includes("result-shared"),
             { timeout: 20_000 },
           );
-      await page.locator("[data-pull-check]").getByRole("button", { name: "Save as image" }).click();
+      await page
+        .locator("[data-pull-check]")
+        .getByRole("button", { name: "Save as image" })
+        .click();
       if (saved) {
         const res = await saved.catch(() => null);
         check(
@@ -383,7 +398,10 @@ try {
         check(sent.includes("example-home"), `${who}: opening the home page's example is counted`);
       } else {
         await page.waitForTimeout(3000);
-        check(sent.length === 0, `${who}: nothing is counted${sent.length ? `, but ${sent.join(", ")} was sent` : ""}`);
+        check(
+          sent.length === 0,
+          `${who}: nothing is counted${sent.length ? `, but ${sent.join(", ")} was sent` : ""}`,
+        );
       }
       clean(errors, `${who}, counts`);
       await context.close();
@@ -414,10 +432,13 @@ try {
     await openDemo(page);
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });
-    const planned = await build.first().waitFor({ timeout: 60_000 }).then(
-      () => true,
-      () => false,
-    );
+    const planned = await build
+      .first()
+      .waitFor({ timeout: 60_000 })
+      .then(
+        () => true,
+        () => false,
+      );
     if (planned) await build.last().click();
     const held = await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 90_000);
     check(held, "signed out, the demo's red change is held back");
@@ -723,7 +744,10 @@ try {
       const x = box ? box.x + box.width / 2 : 0;
       const y = box ? box.y + box.height / 2 : 0;
       const reachable = inView
-        ? await locator.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)), { x, y })
+        ? await locator.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)), {
+            x,
+            y,
+          })
         : false;
       check(inView && reachable, `${what} is on the screen where a mouse can reach it`);
       await page.mouse.click(x, y);
@@ -747,7 +771,9 @@ try {
       check(
         !personKeys.some((key) => keys.includes(key)) &&
           !keys.some((key) =>
-            /^(aperture-local-owner|aperture-local-vault|aperture-wipe-pending|session:grok-auth)/.test(key),
+            /^(aperture-local-owner|aperture-local-vault|aperture-wipe-pending|session:grok-auth)/.test(
+              key,
+            ),
           ),
         `${where}: the person's storage keys are gone${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
       );
@@ -800,7 +826,9 @@ try {
         localStorage.setItem("aperture-my-bot", JSON.stringify({ name: botName, mascot: "fox" }));
         localStorage.setItem(
           "aperture-my-chats",
-          JSON.stringify([{ id: "0123456789ab", title: chatTitle, updatedAt: new Date().toISOString() }]),
+          JSON.stringify([
+            { id: "0123456789ab", title: chatTitle, updatedAt: new Date().toISOString() },
+          ]),
         );
         localStorage.setItem(
           "aperture-standing",
@@ -811,7 +839,10 @@ try {
       await page.evaluate(seed, { botName, chatTitle });
       // The account answers on load and rewrites the chat list; seed it again after, as a longer history would be.
       await page.reload({ waitUntil: "networkidle" });
-      check((await bodyText(page)).includes(botName), "the person's bot is in the sidebar before signing out");
+      check(
+        (await bodyText(page)).includes(botName),
+        "the person's bot is in the sidebar before signing out",
+      );
       await page.evaluate(seed, { botName, chatTitle });
       const planted = await page.evaluate((value) => {
         const raw = localStorage.getItem("aperture-workspace-v2");
@@ -831,10 +862,15 @@ try {
 
     // Sign out with a real mouse click, then reload /app.
     await signInAndFill();
-    await clickWithMouse(page.getByRole("button", { name: visitor.name }).first(), "the account button");
+    await clickWithMouse(
+      page.getByRole("button", { name: visitor.name }).first(),
+      "the account button",
+    );
     const out = page.getByRole("button", { name: "Sign out" });
     await out.waitFor({ timeout: 10_000 });
-    const asked = page.waitForRequest((r) => /\/api\/auth\/sign-out/.test(r.url()), { timeout: 10_000 });
+    const asked = page.waitForRequest((r) => /\/api\/auth\/sign-out/.test(r.url()), {
+      timeout: 10_000,
+    });
     await clickWithMouse(out, "Sign out");
     check(
       await asked.then(
@@ -848,7 +884,9 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await gone("after sign-out and a reload");
     check(
-      (await page.evaluate(async () => (await (await fetch("/api/auth/get-session")).json())?.user ?? null)) === null,
+      (await page.evaluate(
+        async () => (await (await fetch("/api/auth/get-session")).json())?.user ?? null,
+      )) === null,
       "after sign-out the server has no session",
     );
     clean(errors, "sign-out");
@@ -859,7 +897,11 @@ try {
     await signInAndFill();
     await context.clearCookies();
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
-    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
+    await page
+      .getByRole("link", { name: "Sign in", exact: true })
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
     await hidden("after the session ended another way");
     check(
       !(await page.evaluate(
@@ -871,12 +913,17 @@ try {
     clean(errors, "session ended");
 
     await page.waitForTimeout(11_000);
-    check(await emailSignIn(page, visitor), "the same account signs back in after the session ended");
+    check(
+      await emailSignIn(page, visitor),
+      "the same account signs back in after the session ended",
+    );
     await page.waitForLoadState("networkidle");
     const restoredText = await bodyText(page);
     const restoredKeys = await storedKeys();
     const standing = await page.evaluate(() => localStorage.getItem("aperture-standing") ?? "");
-    const draft = await page.evaluate(() => sessionStorage.getItem("aperture-composer-draft") ?? "");
+    const draft = await page.evaluate(
+      () => sessionStorage.getItem("aperture-composer-draft") ?? "",
+    );
     check(restoredText.includes(botName), "signing back in restores the person's bot");
     check(
       standing.includes(`Never delete ${botName} ledger`) && draft === "a half-written secret",
@@ -895,14 +942,19 @@ try {
       "signing back in does not restore secret files, which were not locked",
     );
     check(
-      personKeys.every((key) => restoredKeys.includes(key)) && !restoredKeys.includes("aperture-local-vault"),
+      personKeys.every((key) => restoredKeys.includes(key)) &&
+        !restoredKeys.includes("aperture-local-vault"),
       "signing back in restores the person's storage keys from the lock",
     );
     clean(errors, "session restored");
 
     await context.clearCookies();
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
-    await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor({ timeout: 15_000 }).catch(() => {});
+    await page
+      .getByRole("link", { name: "Sign in", exact: true })
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
     await hidden("after the session ended, before another account signs in");
     await page.waitForTimeout(11_000);
     check(await emailSignIn(page, other), "a different account signs in on the same browser");
@@ -919,7 +971,9 @@ try {
     );
     check(
       !otherKeys.includes("aperture-local-vault") &&
-        !(await page.evaluate(() => localStorage.getItem("aperture-my-bot") ?? "")).includes(botName),
+        !(await page.evaluate(() => localStorage.getItem("aperture-my-bot") ?? "")).includes(
+          botName,
+        ),
       "a different account does not inherit the last person's locked data",
     );
     clean(errors, "other account");

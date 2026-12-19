@@ -25,7 +25,8 @@ export function LocalUserGuard() {
   useEffect(() => {
     if (!authEnabled || isPending || error) return;
     const outcome = LocalUserData.claim(LocalUserData.browser(), userId);
-    if (outcome === "wiped" || outcome === "locked" || outcome === "restored") window.location.reload();
+    if (outcome === "wiped" || outcome === "locked" || outcome === "restored")
+      window.location.reload();
   }, [userId, isPending, error]);
   return null;
 }

@@ -262,7 +262,8 @@ export function unsafeGrepPattern(raw: string): string | null {
     }
     const repeat = repeatAt(raw, i);
     if (repeat) {
-      if (closed && (closed.repeats || closed.alternates)) return "it repeats a group that repeats or has choices";
+      if (closed && (closed.repeats || closed.alternates))
+        return "it repeats a group that repeats or has choices";
       repeats++;
       if (repeat.unbounded) unbounded++;
       stack[stack.length - 1]!.repeats = true;
@@ -313,14 +314,21 @@ export function grepSearch(
   const deadline = now() + GREP_BUDGET_MS;
   const prefix = pathPrefix?.trim() ?? "";
   for (const [path, content] of Object.entries(files)) {
-    if (prefix && path !== prefix && !path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) && !path.endsWith(`/${prefix}`)) {
+    if (
+      prefix &&
+      path !== prefix &&
+      !path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) &&
+      !path.endsWith(`/${prefix}`)
+    ) {
       continue;
     }
     const lines = content.split("\n");
     for (let i = 0; i < lines.length && hits.length < maxHits; i++) {
       if (now() > deadline) return { hits, plainText, stopped: true };
       const text = lines[i]!;
-      const ok = regex ? regex.test(text.slice(0, GREP_REGEX_LINE)) : text.toLowerCase().includes(needle);
+      const ok = regex
+        ? regex.test(text.slice(0, GREP_REGEX_LINE))
+        : text.toLowerCase().includes(needle);
       if (ok) hits.push({ path, line: i + 1, text: text.slice(0, 240) });
     }
     if (hits.length >= maxHits) break;

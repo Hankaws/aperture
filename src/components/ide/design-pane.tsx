@@ -165,7 +165,10 @@ export function DesignPane() {
   const removeCapture = useIdeUi((s) => s.removeCapture);
   const [seeStaged, setSeeStaged] = useState(true);
   const pending = useMemo(() => editsUnderCheck(messages, activeCopyId), [messages, activeCopyId]);
-  const shown = useMemo(() => filesForPreview(files, pending, seeStaged), [files, pending, seeStaged]);
+  const shown = useMemo(
+    () => filesForPreview(files, pending, seeStaged),
+    [files, pending, seeStaged],
+  );
   const shownFiles = useRef(shown.files);
   shownFiles.current = shown.files;
   const pages = useMemo(() => htmlFiles(shown.files), [shown.files]);
@@ -190,7 +193,9 @@ export function DesignPane() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<Viewport>("full");
   const srcdoc =
-    entry && shown.files[entry] !== undefined ? assembleHtmlPreview(shown.files, entry, { runScripts }) : "";
+    entry && shown.files[entry] !== undefined
+      ? assembleHtmlPreview(shown.files, entry, { runScripts })
+      : "";
   // The stylesheets the page links, in order: what the inspector and theme panel edit.
   const pageCss = useMemo(() => Object.keys(cssFromPreview(srcdoc)), [srcdoc]);
   const selected =
@@ -258,8 +263,12 @@ export function DesignPane() {
         // Where it happened, in the project's script file: the preview inlines scripts into one document.
         const doc = loadedDoc.current;
         const top = mapDocStack(typeof data.stack === "string" ? data.stack : "", doc)[0];
-        const at = top ?? (typeof data.line === "number" && data.line > 0 ? mapDocLine(doc, data.line) : null);
-        const line = at ? `${message} (at ${at.path}:${at.line}${top?.fn ? `, in ${top.fn}` : ""})` : message;
+        const at =
+          top ??
+          (typeof data.line === "number" && data.line > 0 ? mapDocLine(doc, data.line) : null);
+        const line = at
+          ? `${message} (at ${at.path}:${at.line}${top?.fn ? `, in ${top.fn}` : ""})`
+          : message;
         const prev = useIdeUi.getState().previewErrors;
         if (prev.includes(line)) return;
         useIdeUi.getState().setPreviewErrors([...prev, line]);
@@ -405,7 +414,9 @@ export function DesignPane() {
             <MousePointer2 className="mx-auto size-6 text-accent" />
             <p className="mt-3 text-sm font-medium text-fg">Design Mode</p>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-              {shown.staged ? "This change removes the page." : "Add an HTML page to preview it here."}
+              {shown.staged
+                ? "This change removes the page."
+                : "Add an HTML page to preview it here."}
             </p>
           </div>
         </div>

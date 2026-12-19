@@ -9,7 +9,10 @@ import { PRICING_INTRO } from "@/lib/billing/plans";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/pricing")({ head: () => pageHead("pricing"), component: PricingPage });
+export const Route = createFileRoute("/pricing")({
+  head: () => pageHead("pricing"),
+  component: PricingPage,
+});
 
 function PricingPage() {
   const { account } = useAccount();
@@ -20,13 +23,17 @@ function PricingPage() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav />
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">Plans</p>
-        <h1 className="mt-4 text-center text-4xl font-medium tracking-tight sm:text-5xl">Plans</h1>
-        <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
-          {PRICING_INTRO}
+        <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">
+          Plans
         </p>
+        <h1 className="mt-4 text-center text-4xl font-medium tracking-tight sm:text-5xl">Plans</h1>
+        <p className="mx-auto mt-3 max-w-2xl text-center text-muted">{PRICING_INTRO}</p>
         <div className="mt-10">
-          <PricingTable currentPlan={account?.plan} checkoutOpen={account?.checkoutOpen} billing={account?.billing} />
+          <PricingTable
+            currentPlan={account?.plan}
+            checkoutOpen={account?.checkoutOpen}
+            billing={account?.billing}
+          />
         </div>
         <div className="mx-auto mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
           <h2 className="text-lg font-medium tracking-tight">What the plan actually limits</h2>
@@ -34,15 +41,21 @@ function PricingPage() {
             <li>Composer, Chat, and Inline on Hobby.</li>
             <li>One send is one call on the key you attached.</li>
             <li>You pick your Grok, GPT, Claude, Gemini, or DeepSeek key. No silent Auto.</li>
-            <li>Or a custom OpenAI-compatible endpoint, such as Ollama, LM Studio, or OpenRouter.</li>
-            <li>Session cap on by default: about $1 on your keys per 24 hours. Raise it in Settings.</li>
-            <li>Tab ghost-text uses a fast model on your key, not grok-4.5 per keystroke.</li>
             <li>
-              Tests run free in your browser on every plan: <code className="font-mono text-xs whitespace-nowrap">node --test</code>,
-              Vitest, or Jest, for projects without a build step or a DOM.
+              Or a custom OpenAI-compatible endpoint, such as Ollama, LM Studio, or OpenRouter.
             </li>
             <li>
-              Tests that need real Node run in your own CI: Agent Check runs them on your GitHub Actions runner.
+              Session cap on by default: about $1 on your keys per 24 hours. Raise it in Settings.
+            </li>
+            <li>Tab ghost-text uses a fast model on your key, not grok-4.5 per keystroke.</li>
+            <li>
+              Tests run free in your browser on every plan:{" "}
+              <code className="font-mono text-xs whitespace-nowrap">node --test</code>, Vitest, or
+              Jest, for projects without a build step or a DOM.
+            </li>
+            <li>
+              Tests that need real Node run in your own CI: Agent Check runs them on your GitHub
+              Actions runner.
             </li>
             <li>The public demo plays recorded runs. It calls no model and uses no key.</li>
             <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>
@@ -54,7 +67,11 @@ function PricingPage() {
           >
             Go to model settings
           </Link>
-          <Link to="/bot" search={{ tab: "check" }} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "mt-4 ml-2")}>
+          <Link
+            to="/bot"
+            search={{ tab: "check" }}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "mt-4 ml-2")}
+          >
             Set up Agent Check
           </Link>
         </div>

@@ -17,11 +17,16 @@ export function listPendingEdits(messages: ChatMessage[]): ProposedEdit[] {
  */
 export function withoutUnchanged(edits: ProposedEdit[], earlier: ChatMessage[]): ProposedEdit[] {
   const pending = listPendingEdits(earlier);
-  return edits.filter((e) => !pending.some((p) => p.id === e.id && p.path === e.path && p.newText === e.newText));
+  return edits.filter(
+    (e) => !pending.some((p) => p.id === e.id && p.path === e.path && p.newText === e.newText),
+  );
 }
 
 /** The review pass is done, whether or not it left a note. */
-export function markReviewed(messages: ChatMessage[], ids: string[]): Array<{ id: string; edits: ProposedEdit[] }> {
+export function markReviewed(
+  messages: ChatMessage[],
+  ids: string[],
+): Array<{ id: string; edits: ProposedEdit[] }> {
   const want = new Set(ids);
   const out: Array<{ id: string; edits: ProposedEdit[] }> = [];
   for (const message of messages) {
@@ -43,9 +48,13 @@ export function pendingEditFor(messages: ChatMessage[], path: string | null): Pr
   return found;
 }
 
-export function pendingPathKey(messages: ChatMessage[], activeCopyId: string | null = null): string {
+export function pendingPathKey(
+  messages: ChatMessage[],
+  activeCopyId: string | null = null,
+): string {
   const paths = new Set<string>();
-  for (const edit of pendingForRun(listPendingEdits(messages), undefined, activeCopyId)) paths.add(edit.path);
+  for (const edit of pendingForRun(listPendingEdits(messages), undefined, activeCopyId))
+    paths.add(edit.path);
   return [...paths].sort().join("|");
 }
 
@@ -56,7 +65,10 @@ export function pendingByPath(messages: ChatMessage[]): ProposedEdit[] {
 }
 
 /** The edits the check strip is judging: one per path, on the copy on screen. */
-export function editsUnderCheck(messages: ChatMessage[], activeCopyId: string | null): ProposedEdit[] {
+export function editsUnderCheck(
+  messages: ChatMessage[],
+  activeCopyId: string | null,
+): ProposedEdit[] {
   const visible = pendingForRun(listPendingEdits(messages), undefined, activeCopyId);
   const ids = new Set(visible.map((edit) => edit.id));
   const map = new Map<string, ProposedEdit>();
@@ -86,7 +98,10 @@ export function attachNotesToPending(
     if (!inc.notes?.length) continue;
     for (const [id, edits] of byMessage) {
       const idx = edits.findIndex(
-        (e) => e.path === inc.path && e.status === "pending" && (!inc.copyId || !e.copyId || e.copyId === inc.copyId),
+        (e) =>
+          e.path === inc.path &&
+          e.status === "pending" &&
+          (!inc.copyId || !e.copyId || e.copyId === inc.copyId),
       );
       if (idx < 0) continue;
       const current = edits[idx]!;

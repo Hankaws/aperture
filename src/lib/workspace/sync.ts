@@ -136,7 +136,10 @@ export type SyncLimitError = { ok: false; error: string };
 export function checkSyncLimits(files: WorkspaceFiles): SyncLimitError | null {
   const paths = Object.keys(files);
   if (paths.length > MAX_SYNC_FILES) {
-    return { ok: false, error: `Too many files to save (${paths.length}; limit ${MAX_SYNC_FILES}).` };
+    return {
+      ok: false,
+      error: `Too many files to save (${paths.length}; limit ${MAX_SYNC_FILES}).`,
+    };
   }
   let bytes = 0;
   for (const path of paths) bytes += path.length + (files[path]?.length ?? 0);

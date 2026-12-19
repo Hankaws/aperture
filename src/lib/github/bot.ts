@@ -191,9 +191,16 @@ export const botRules = createServerFn({ method: "POST" })
     const { defaultPolicy, parseBotPolicy, policyLines } = await import("@/lib/bot/policy.ts");
     if (file.status === 404) {
       const policy = defaultPolicy();
-      return { ok: true as const, source: policy.source, branch, error: null, lines: policyLines(policy) };
+      return {
+        ok: true as const,
+        source: policy.source,
+        branch,
+        error: null,
+        lines: policyLines(policy),
+      };
     }
-    if (file.status !== 200) return { ok: false as const, error: `GitHub returned ${file.status}.` };
+    if (file.status !== 200)
+      return { ok: false as const, error: `GitHub returned ${file.status}.` };
     const body = file.body as { content?: string };
     const raw =
       typeof body.content === "string"
@@ -239,8 +246,11 @@ export const botRulePull = createServerFn({ method: "POST" })
       if (repo.status !== 200)
         return { ok: false, error: "Repo not found, or the token cannot see it." };
       const branch = String((repo.body as { default_branch?: string }).default_branch ?? "main");
-      const file = await call(`${base}/contents/.aperture/bot.json?ref=${encodeURIComponent(branch)}`);
-      const { allowAction, decide, defaultPolicy, parseBotPolicy, policyFile } = await import("@/lib/bot/policy.ts");
+      const file = await call(
+        `${base}/contents/.aperture/bot.json?ref=${encodeURIComponent(branch)}`,
+      );
+      const { allowAction, decide, defaultPolicy, parseBotPolicy, policyFile } =
+        await import("@/lib/bot/policy.ts");
       let policy = defaultPolicy();
       let sha: string | undefined;
       if (file.status === 404) policy = defaultPolicy();
@@ -253,7 +263,8 @@ export const botRulePull = createServerFn({ method: "POST" })
       if (policy.error)
         return {
           ok: false,
-          error: "The file on the default branch could not be read. Fix it before a pull request replaces it.",
+          error:
+            "The file on the default branch could not be read. Fix it before a pull request replaces it.",
         };
       const action = data.action;
       const initiator = data.initiator;
@@ -263,7 +274,9 @@ export const botRulePull = createServerFn({ method: "POST" })
       let message: string;
       let stillDenied = false;
       if (data.intent === "keep") {
-        const exact = policy.deny.some((entry) => entry.action === action && entry.initiator === initiator);
+        const exact = policy.deny.some(
+          (entry) => entry.action === action && entry.initiator === initiator,
+        );
         if (policy.source === "file" && exact)
           return { ok: false, error: "That deny is already in the file." };
         const base = policy.source === "default" ? defaultPolicy() : policy;
@@ -281,10 +294,17 @@ export const botRulePull = createServerFn({ method: "POST" })
             : `Keep the deny of ${action} by ${who}`;
         message = title;
       } else if (initiator === "*") {
-        const deny = policy.deny.filter((entry) => !(entry.action === action && entry.initiator === "*"));
-        const allow = policy.allow.some((entry) => entry.action === action && entry.initiator === "*")
+        const deny = policy.deny.filter(
+          (entry) => !(entry.action === action && entry.initiator === "*"),
+        );
+        const allow = policy.allow.some(
+          (entry) => entry.action === action && entry.initiator === "*",
+        )
           ? policy.allow
-          : [...policy.allow, { action, initiator: "*" as const, why: `Allowed ${action} by anyone.` }];
+          : [
+              ...policy.allow,
+              { action, initiator: "*" as const, why: `Allowed ${action} by anyone.` },
+            ];
         content = policyFile({ ...policy, deny, allow, error: null, source: "file" });
         title = `Allow ${action} by ${who}`;
         message = title;
@@ -310,7 +330,10 @@ export const botRulePull = createServerFn({ method: "POST" })
             ? `Keeps the deny of \`${action}\` by ${who} in \`.aperture/bot.json\`.`
             : `Allows \`${action}\` by ${who} in \`.aperture/bot.json\`. An exact deny of that pair is removed. A deny of everything is left as it is.`,
         ...(stillDenied
-          ? ["", `A broader deny still covers \`${action}\` by ${who}. This pull request does not remove it.`]
+          ? [
+              "",
+              `A broader deny still covers \`${action}\` by ${who}. This pull request does not remove it.`,
+            ]
           : []),
         "",
         "A pull request cannot change the rules that judge it. This file is read from the default branch before a pull request is checked out.",
@@ -326,7 +349,10 @@ export const botRulePull = createServerFn({ method: "POST" })
         body,
       });
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Could not reach GitHub." };
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Could not reach GitHub.",
+      };
     }
   });
 
@@ -334,10 +360,18 @@ export const botRulePull = createServerFn({ method: "POST" })
 async function proposeBotRules(
   call: Call,
   base: string,
-  change: { content: string; sha?: string; branch: string; message: string; title: string; body: string },
+  change: {
+    content: string;
+    sha?: string;
+    branch: string;
+    message: string;
+    title: string;
+    body: string;
+  },
 ): Promise<{ ok: true; url: string } | Failure> {
   const repo = await call(base);
-  if (repo.status !== 200) return { ok: false, error: "Repo not found, or the token cannot see it." };
+  if (repo.status !== 200)
+    return { ok: false, error: "Repo not found, or the token cannot see it." };
   const defaultBranch = String((repo.body as { default_branch?: string }).default_branch ?? "main");
   const head = await call(`${base}/git/ref/heads/${encodeURIComponent(defaultBranch)}`);
   const tip = (head.body as { object?: { sha?: string } }).object?.sha;
@@ -357,10 +391,13 @@ async function proposeBotRules(
   }
   if (made.status === 403 || made.status === 404)
     return { ok: false, error: "This token cannot push to that repo." };
-  if (made.status !== 201) return { ok: false, error: `GitHub would not make a branch (${made.status}).` };
+  if (made.status !== 201)
+    return { ok: false, error: `GitHub would not make a branch (${made.status}).` };
 
   const dropBranch = () =>
-    call(`${base}/git/refs/heads/${encodeURIComponent(branch)}`, { method: "DELETE" }).catch(() => undefined);
+    call(`${base}/git/refs/heads/${encodeURIComponent(branch)}`, { method: "DELETE" }).catch(
+      () => undefined,
+    );
   const file = await call(`${base}/contents/.aperture/bot.json`, {
     method: "PUT",
     body: JSON.stringify({
@@ -376,7 +413,10 @@ async function proposeBotRules(
   }
   if (file.status === 409 || file.status === 422) {
     await dropBranch();
-    return { ok: false, error: ".aperture/bot.json already says that, or it changed. Check again." };
+    return {
+      ok: false,
+      error: ".aperture/bot.json already says that, or it changed. Check again.",
+    };
   }
   if (file.status !== 201 && file.status !== 200) {
     await dropBranch();
@@ -384,7 +424,12 @@ async function proposeBotRules(
   }
   const pull = await call(`${base}/pulls`, {
     method: "POST",
-    body: JSON.stringify({ title: change.title, head: branch, base: defaultBranch, body: change.body }),
+    body: JSON.stringify({
+      title: change.title,
+      head: branch,
+      base: defaultBranch,
+      body: change.body,
+    }),
   });
   if (pull.status !== 201)
     return {
@@ -1615,9 +1660,7 @@ async function chatTurn(
   };
   const lookups: BotChatGithub = {
     listOpen: async () => {
-      const items = await must(
-        `${base}/issues?state=open&sort=updated&direction=desc&per_page=40`,
-      );
+      const items = await must(`${base}/issues?state=open&sort=updated&direction=desc&per_page=40`);
       return openText(Array.isArray(items) ? items : []);
     },
     readThread: async (n) => {
@@ -1747,12 +1790,10 @@ export const botChat = createServerFn({ method: "POST" })
       onLook: (line) => events.push({ type: "look", line }),
       signal,
     })
-      .catch(
-        (error: unknown): BotChatReply => ({
-          ok: false,
-          error: error instanceof Error ? error.message : "The model could not answer.",
-        }),
-      )
+      .catch((error: unknown): BotChatReply => ({
+        ok: false,
+        error: error instanceof Error ? error.message : "The model could not answer.",
+      }))
       .then((reply) => {
         events.push({ type: "done", reply });
         events.close();

@@ -40,14 +40,24 @@ function startTime(startedAt: Date | string | null | undefined): number | null {
 }
 
 /** True when a session that started at `startedAt` still counts at `now`. */
-export function sessionLive(startedAt: Date | string | null | undefined, now = Date.now()): boolean {
+export function sessionLive(
+  startedAt: Date | string | null | undefined,
+  now = Date.now(),
+): boolean {
   const t = startTime(startedAt);
   return t !== null && t <= now + CLOCK_SKEW_MS && now - t < SESSION_MS;
 }
 
 /** The session as checks see it: an expired one counts as empty, so the cap never outlives its day. */
 export function sessionSnapshot(
-  row: { on: boolean; capTurns: number; capCents: number; turns: number; cents: number; startedAt: Date | string | null | undefined },
+  row: {
+    on: boolean;
+    capTurns: number;
+    capCents: number;
+    turns: number;
+    cents: number;
+    startedAt: Date | string | null | undefined;
+  },
   now = Date.now(),
 ): SessionSnapshot {
   const base = { on: row.on, capTurns: row.capTurns, capCents: row.capCents };
@@ -122,7 +132,11 @@ export function quoteRun(account: QuoteAccount | null, source?: ModelSource): Ru
       label: local ? `This computer · ${local.model}` : "This computer",
       sub: local ? "runs on your machine, free" : "Set it up in Settings",
       blocked: !account || !local,
-      blockReason: !account ? null : local ? null : "Set up a model on this computer in Settings → Models.",
+      blockReason: !account
+        ? null
+        : local
+          ? null
+          : "Set up a model on this computer in Settings → Models.",
     };
   }
   if (src === "custom") {
@@ -210,7 +224,7 @@ export function quoteRuns(
       ? `Custom endpoint · ${count} calls`
       : one.source === "local"
         ? `This computer · ${count} calls`
-      : `on your ${providerShort(one.provider)} key, ~${formatUsd(cents)}`;
+        : `on your ${providerShort(one.provider)} key, ~${formatUsd(cents)}`;
 
   if (!account) {
     return { ...one, cents, label, sub: "Sign in to send", blocked: true, blockReason: null };
@@ -241,5 +255,12 @@ export function quoteRuns(
     capped = true;
   }
 
-  return { ...one, cents, label, blocked, blockReason, ...(capped ? { capped: true as const } : {}) };
+  return {
+    ...one,
+    cents,
+    label,
+    blocked,
+    blockReason,
+    ...(capped ? { capped: true as const } : {}),
+  };
 }

@@ -161,9 +161,7 @@ export function draftSkill(
   const checks = [...new Set(runs.flatMap((r) => r.checks))].slice(0, SKILL_LIMIT.checks);
 
   const steps = (
-    plan.length > 0
-      ? plan.map(oneLine).filter(Boolean)
-      : paths.map((path) => `Change \`${path}\`.`)
+    plan.length > 0 ? plan.map(oneLine).filter(Boolean) : paths.map((path) => `Change \`${path}\`.`)
   ).slice(0, MAX_STEPS);
 
   const base = nameFromRequest(latest.request);

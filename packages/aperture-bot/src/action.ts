@@ -29,7 +29,14 @@ import type { CompletionCfg, EngineId } from "../../../src/lib/agent/complete.se
 import { failingContext } from "./answer.ts";
 import { answerQuestion } from "./ask.ts";
 import { threadContext } from "./context.ts";
-import { LESSON_DAYS, LESSON_PULLS, lessonsContext, lessonsFrom, loadProjectLessons, projectLessonsContext } from "./lessons.ts";
+import {
+  LESSON_DAYS,
+  LESSON_PULLS,
+  lessonsContext,
+  lessonsFrom,
+  loadProjectLessons,
+  projectLessonsContext,
+} from "./lessons.ts";
 import { DEFAULT_LABEL, DEFAULT_TRIGGER, parseEvent, type Command, type Parsed } from "./event.ts";
 import { askerOf, followKind, mentionsSomeone } from "./follow.ts";
 import { canWrite, GitHub, GitHubError, type Fetch, type Pull } from "./github.ts";
@@ -47,7 +54,13 @@ import type { Model } from "./model.ts";
 import { check } from "../../agent-check/src/main.ts";
 import { summaryMarkdown } from "../../agent-check/src/report.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
-import { decide, initiatorOf, loadBotPolicy, type BotAction, type Initiator } from "../../../src/lib/bot/policy.ts";
+import {
+  decide,
+  initiatorOf,
+  loadBotPolicy,
+  type BotAction,
+  type Initiator,
+} from "../../../src/lib/bot/policy.ts";
 import { alreadySaid, bugCount, commentBody, fixTask, placeNotes } from "./review.ts";
 import { reviewChanges } from "./reviewer.ts";
 import {
@@ -452,7 +465,8 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       ? `${repoUrl}/issues/${command.number}#issuecomment-${(replied as { id: number }).id}`
       : `${repoUrl}/issues/${command.number}`;
   /** The decision kept on the comment, including after the visible line is edited. */
-  let audit: { action: string; initiator: string; sha: string; ok: boolean; line: string } | null = null;
+  let audit: { action: string; initiator: string; sha: string; ok: boolean; line: string } | null =
+    null;
   const shaOf = (head?: string) => (head || env.GITHUB_SHA || "unknown").slice(0, 40);
   const whoNow = (): Initiator =>
     initiatorOf(command.via, Boolean(command.idea) || command.via === "red");
@@ -491,7 +505,12 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
     if (!gate.ok) {
       log(`Aperture Bot: refused: ${gate.rule}`);
       await say(
-        refusedReply(asked, gate.rule, { action: "comment", initiator: who, sha: shaOf(), ok: false }),
+        refusedReply(asked, gate.rule, {
+          action: "comment",
+          initiator: who,
+          sha: shaOf(),
+          ok: false,
+        }),
       );
       return;
     }
@@ -500,7 +519,10 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
   const postRefusal = async (action: BotAction, who: Initiator, rule: string, sha: string) => {
     log(`Aperture Bot: refused: ${rule}`);
     await gh
-      .comment(command.number, refusedReply(asked, rule, { action, initiator: who, sha, ok: false }))
+      .comment(
+        command.number,
+        refusedReply(asked, rule, { action, initiator: who, sha, ok: false }),
+      )
       .catch(() => undefined);
   };
   /** Commenting is denied: say so once and do not start the work that only a comment would show. */
@@ -735,7 +757,9 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       {
         cwd,
         question: brief.question,
-        context: [brief.context, projectLessonsContext(projectLessons)].filter(Boolean).join("\n\n"),
+        context: [brief.context, projectLessonsContext(projectLessons)]
+          .filter(Boolean)
+          .join("\n\n"),
         model: modelConfig(env),
         maxTokens: number(env, "max-tokens", 1_000_000),
         maxNext: MAX_IDEAS,
@@ -910,28 +934,28 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
         placed = placed.filter((n) => !fresh.includes(n));
       } else {
         try {
-        url =
-          (
-            await gh.createReview(command.number, {
-              commitId: read.head,
-              body: `Aperture Bot: ${bugCount(fresh.length)}, at least 80% sure each. Its reply on this pull request has the fixes to tick.`,
-              comments: fresh.map((note) => ({
-                path: note.path,
-                line: note.line,
-                side: note.side,
-                body: commentBody(note),
-              })),
-            })
-          ).url || null;
-      } catch (error) {
-        // GitHub refused a line (the head moved on, say): the reply still lists every note.
-        log(`Aperture Bot: could not comment on the lines: ${describeError(error)}`);
-        unplaced = [
-          ...unplaced,
-          ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
-        ];
-        placed = placed.filter((n) => !fresh.includes(n));
-      }
+          url =
+            (
+              await gh.createReview(command.number, {
+                commitId: read.head,
+                body: `Aperture Bot: ${bugCount(fresh.length)}, at least 80% sure each. Its reply on this pull request has the fixes to tick.`,
+                comments: fresh.map((note) => ({
+                  path: note.path,
+                  line: note.line,
+                  side: note.side,
+                  body: commentBody(note),
+                })),
+              })
+            ).url || null;
+        } catch (error) {
+          // GitHub refused a line (the head moved on, say): the reply still lists every note.
+          log(`Aperture Bot: could not comment on the lines: ${describeError(error)}`);
+          unplaced = [
+            ...unplaced,
+            ...fresh.map((n) => ({ path: n.path, text: n.text, confidence: n.confidence })),
+          ];
+          placed = placed.filter((n) => !fresh.includes(n));
+        }
       }
     }
     const next = [...new Set([...placed.map(fixTask), ...unplaced.map(fixTask)])].slice(
@@ -1112,7 +1136,11 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       {
         cwd,
         task,
-        context: [threadContext(command, comments, diff), lessonsContext(lessons), projectLessonsContext(projectLessons)]
+        context: [
+          threadContext(command, comments, diff),
+          lessonsContext(lessons),
+          projectLessonsContext(projectLessons),
+        ]
           .filter(Boolean)
           .join("\n\n"),
         model,

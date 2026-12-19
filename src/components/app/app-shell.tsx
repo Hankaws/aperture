@@ -111,7 +111,9 @@ export function AppShell({
   // The phone's menu is a modal: focus goes in, stays in, leaves on Escape, and comes back to the menu button.
   const menu = useModal<HTMLElement>(() => setDrawer(false));
   const applyRunId = useIdeUi((s) => s.applyRunId);
-  const checksReady = useIdeUi((s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false);
+  const checksReady = useIdeUi(
+    (s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false,
+  );
   // A Needs you row that said Apply waits here until the checks for that run are clear.
   useEffect(() => {
     if (!applyRunId || !checksReady) return;
@@ -207,7 +209,11 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link to="/app" search={{}} className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium">
+              <Link
+                to="/app"
+                search={{}}
+                className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
+              >
                 <ApertureMark className="size-4 shrink-0" />
                 <span className="truncate">{face.label ?? "Aperture"}</span>
               </Link>
@@ -255,9 +261,9 @@ function NewChat({
           folded && "justify-center px-0",
         )
       : cn(
-        "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-elevated px-3 text-sm font-medium hover:border-fg/30",
-        folded && "justify-center px-0",
-      );
+          "flex h-10 items-center gap-2.5 rounded-xl border border-border bg-elevated px-3 text-sm font-medium hover:border-fg/30",
+          folded && "justify-center px-0",
+        );
   const inner = (
     <>
       <SquarePen className="size-4 shrink-0" aria-hidden />
@@ -330,7 +336,12 @@ function Sidebar({
               Aperture
             </Link>
             {projectLabel && (
-              <Link to="/app" search={{}} className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg" title={projectLabel}>
+              <Link
+                to="/app"
+                search={{}}
+                className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg"
+                title={projectLabel}
+              >
                 {projectLabel}
               </Link>
             )}
@@ -600,7 +611,9 @@ function openNeed(row: NeedRow) {
   if (!row.runId) return;
   const ws = useWorkspace.getState();
   if (ws.messages.length === 0) ws.hydrate();
-  const run = boardRuns(useWorkspace.getState().messages, null).find((item) => item.id === row.runId);
+  const run = boardRuns(useWorkspace.getState().messages, null).find(
+    (item) => item.id === row.runId,
+  );
   if (!run) return;
   if (run.copyId) ws.setActiveCopy(run.copyId);
   const first = run.files.find((file) => file.status === "pending");
@@ -633,7 +646,12 @@ function NeedLink({ row }: { row: NeedRow }) {
   return (
     <div className="rounded-lg px-2.5 py-1 hover:bg-elevated">
       {to === "/bot" ? (
-        <Link to="/bot" search={row.repo ? { repo: row.repo } : {}} className="block" onClick={() => openNeed(row)}>
+        <Link
+          to="/bot"
+          search={row.repo ? { repo: row.repo } : {}}
+          className="block"
+          onClick={() => openNeed(row)}
+        >
           {label}
         </Link>
       ) : (

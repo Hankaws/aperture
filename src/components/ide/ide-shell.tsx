@@ -27,7 +27,11 @@ import { listPendingEdits } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { jumpReview } from "@/lib/editor/review-jump";
 import { useIdeUi, hydrateAppearance } from "@/lib/ui-store";
-import { hydrateProjectOnce, projectFaceNow, useProjectFace } from "@/lib/workspace/use-project-face";
+import {
+  hydrateProjectOnce,
+  projectFaceNow,
+  useProjectFace,
+} from "@/lib/workspace/use-project-face";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -68,7 +72,9 @@ function TitleBar({ talk }: { talk: boolean }) {
   const face = useProjectFace();
   const title = face.label ?? "No project";
   const running = useWorkspace((s) => s.agentRunning);
-  const staged = useWorkspace((s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length);
+  const staged = useWorkspace(
+    (s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length,
+  );
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
   const setCommandOpen = useIdeUi((s) => s.setCommandOpen);
   const openSidebar = useOpenSidebar();
@@ -98,7 +104,9 @@ function TitleBar({ talk }: { talk: boolean }) {
               running ? "bg-elevated text-fg" : "bg-ok/10 text-ok",
             )}
           >
-            <span className={cn("size-1.5 rounded-full", running ? "animate-pulse bg-accent" : "bg-ok")} />
+            <span
+              className={cn("size-1.5 rounded-full", running ? "animate-pulse bg-accent" : "bg-ok")}
+            />
             {status}
           </span>
         )}
@@ -148,7 +156,13 @@ let foldedFreshTree = false;
 /** That fold is still why the tree is closed. A project that arrives afterwards opens it. */
 let foldedForEmptyStart = false;
 
-export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; openRepo?: string | null }) {
+export function IdeShell({
+  talk = false,
+  openRepo = null,
+}: {
+  talk?: boolean;
+  openRepo?: string | null;
+}) {
   useSummonBridge();
   const navigate = useNavigate();
   const face = useProjectFace();
@@ -174,7 +188,10 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
   const composerUnread = useIdeUi((s) => s.composerUnread);
   const agentRunning = useWorkspace((s) => s.agentRunning);
   const composerAlert =
-    useWorkspace((s) => s.messages.some((m) => m.awaitingBuild)) || captureCount > 0 || agentRunning || composerUnread;
+    useWorkspace((s) => s.messages.some((m) => m.awaitingBuild)) ||
+    captureCount > 0 ||
+    agentRunning ||
+    composerUnread;
   const stagedForPill = useWorkspace(
     (s) => pendingForRun(listPendingEdits(s.messages), undefined, s.activeCopyId).length,
   );
@@ -199,7 +216,8 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
     }
     // A phone shows one pane. An empty thread, including a first visit, is Composer.
     if (window.matchMedia("(max-width: 767px)").matches) {
-      if (fresh || useWorkspace.getState().messages.length === 0) useIdeUi.getState().setMobilePane("agent");
+      if (fresh || useWorkspace.getState().messages.length === 0)
+        useIdeUi.getState().setMobilePane("agent");
     }
     setLayoutReady(true);
   }, []);
@@ -284,7 +302,14 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
       }
       if (e.key === "F8") {
         const open = useIdeUi.getState();
-        if (open.commandOpen || open.helpOpen || open.githubOpen || open.historyOpen || open.boardOpen) return;
+        if (
+          open.commandOpen ||
+          open.helpOpen ||
+          open.githubOpen ||
+          open.historyOpen ||
+          open.boardOpen
+        )
+          return;
         e.preventDefault();
         jumpReview(e.shiftKey ? -1 : 1, e.altKey);
         return;
@@ -347,116 +372,149 @@ export function IdeShell({ talk = false, openRepo = null }: { talk?: boolean; op
   return (
     <div className="relative min-h-0 w-full flex-1">
       <div className="absolute inset-0 bg-bg text-fg">
-      <div className="ide-shell">
-        <TitleBar talk={talk} />
+        <div className="ide-shell">
+          <TitleBar talk={talk} />
 
-        <main
-          className="ide-workspace"
-          data-pane={talk ? "agent" : mobilePane}
-          data-files={talk ? "off" : sidebarOpen ? "on" : "off"}
-          data-agent={talk || chatOpen ? "on" : "off"}
-          data-talk={talk ? "on" : "off"}
-          data-pill={
-            !talk && layoutReady && !desktopMq && mobilePane === "editor" && (stagedForPill > 0 || previewOpen)
-              ? "on"
-              : "off"
-          }
-          style={!desktop && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
-        >
-          {/* The page's one heading, for screen readers: the title bar already shows the project. */}
-          <h1 className="sr-only">{face.label ?? "No project"} in the Aperture editor</h1>
-          {/* Mounted in the browser only, once the saved layout is known: the
+          <main
+            className="ide-workspace"
+            data-pane={talk ? "agent" : mobilePane}
+            data-files={talk ? "off" : sidebarOpen ? "on" : "off"}
+            data-agent={talk || chatOpen ? "on" : "off"}
+            data-talk={talk ? "on" : "off"}
+            data-pill={
+              !talk &&
+              layoutReady &&
+              !desktopMq &&
+              mobilePane === "editor" &&
+              (stagedForPill > 0 || previewOpen)
+                ? "on"
+                : "off"
+            }
+            style={!desktop && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
+          >
+            {/* The page's one heading, for screen readers: the title bar already shows the project. */}
+            <h1 className="sr-only">{face.label ?? "No project"} in the Aperture editor</h1>
+            {/* Mounted in the browser only, once the saved layout is known: the
               panel library can't reorder panels as they first mount, so they
               start in the saved order at the saved sizes. Nothing in them works
               before hydration anyway. Swaps from the Layout menu reorder in
               place, which keeps every panel's state (Composer's draft too). */}
-          {!layoutReady ? (
-            <div className="h-full min-h-0 bg-bg" />
-          ) : (
-          <Group
-            orientation="horizontal"
-            className="h-full min-h-0 min-w-0"
-            groupRef={workspace.groupRef}
-            defaultLayout={workspace.defaultLayout}
-            onLayoutChanged={workspace.onLayoutChanged}
-            resizeTargetMinimumSize={RESIZE_TARGET}
-          >
-            {(swap ? [...WORKSPACE_ORDER].reverse() : WORKSPACE_ORDER).flatMap((id, i, order) => {
-              const panel =
-                id === "files" ? (
-                  <Panel key="files" id="files" defaultSize={workspace.size("files")} minSize="12%" maxSize="35%" className="min-h-0 overflow-hidden">
-                    <PanelBoundary name="Files" className="h-full min-h-0 py-0">
-                      <FileTree />
-                    </PanelBoundary>
-                  </Panel>
-                ) : id === "agent" ? (
-                  <Panel key="agent" id="agent" defaultSize={workspace.size("agent")} minSize="20%" maxSize="45%" className="min-h-0 overflow-hidden">
-                    <PanelBoundary name="Composer" className="h-full min-h-0 py-0">
-                      <AgentPanel composerRef={composerRef} />
-                    </PanelBoundary>
-                  </Panel>
-                ) : (
-                  <Panel key="editor" id="editor" defaultSize={workspace.size("editor")} minSize="30%" className="min-h-0 overflow-hidden">
-                    <PanelBoundary name="Code" className="h-full min-h-0 py-0">
-                      <EditorColumn desktop={desktop} />
-                    </PanelBoundary>
-                  </Panel>
-                );
-              if (i === order.length - 1) return [panel];
-              // Each sidebar's separator is named after it, so hiding the
-              // sidebar hides its line too, whichever side it is on.
-              const side = id === "editor" ? order[i + 1] : id;
-              return [panel, <Separator key={`sep-${side}`} id={`sep-${side}`} className="ide-sep-x" />];
-            })}
-          </Group>
-          )}
-          <nav className="ide-dock grid-cols-3 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-            {(
-              [
-                ["files", FolderTree, "Files"],
-                ["editor", Code2, "Code"],
-                ["agent", Sparkles, "Composer"],
-              ] as const
-            ).map(([id, Icon, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  if (talk && id !== "agent") {
-                    setMobilePane(id);
-                    void navigate({ to: "/app", search: {} });
-                    return;
-                  }
-                  setMobilePane(id);
-                }}
-                className={cn(
-                  "relative flex h-14 flex-col items-center justify-center gap-0.5 text-[12px]",
-                  (talk ? "agent" : mobilePane) === id ? "text-fg" : "text-subtle",
-                )}
+            {!layoutReady ? (
+              <div className="h-full min-h-0 bg-bg" />
+            ) : (
+              <Group
+                orientation="horizontal"
+                className="h-full min-h-0 min-w-0"
+                groupRef={workspace.groupRef}
+                defaultLayout={workspace.defaultLayout}
+                onLayoutChanged={workspace.onLayoutChanged}
+                resizeTargetMinimumSize={RESIZE_TARGET}
               >
-                {mobilePane === id && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-accent" />}
-                <span className="relative">
-                  <Icon className="size-5" />
-                  {id === "agent" && composerAlert && (talk ? "agent" : mobilePane) !== "agent" && (
-                    <span className="absolute -right-1 -top-0.5 size-1.5 rounded-full bg-accent" />
+                {(swap ? [...WORKSPACE_ORDER].reverse() : WORKSPACE_ORDER).flatMap(
+                  (id, i, order) => {
+                    const panel =
+                      id === "files" ? (
+                        <Panel
+                          key="files"
+                          id="files"
+                          defaultSize={workspace.size("files")}
+                          minSize="12%"
+                          maxSize="35%"
+                          className="min-h-0 overflow-hidden"
+                        >
+                          <PanelBoundary name="Files" className="h-full min-h-0 py-0">
+                            <FileTree />
+                          </PanelBoundary>
+                        </Panel>
+                      ) : id === "agent" ? (
+                        <Panel
+                          key="agent"
+                          id="agent"
+                          defaultSize={workspace.size("agent")}
+                          minSize="20%"
+                          maxSize="45%"
+                          className="min-h-0 overflow-hidden"
+                        >
+                          <PanelBoundary name="Composer" className="h-full min-h-0 py-0">
+                            <AgentPanel composerRef={composerRef} />
+                          </PanelBoundary>
+                        </Panel>
+                      ) : (
+                        <Panel
+                          key="editor"
+                          id="editor"
+                          defaultSize={workspace.size("editor")}
+                          minSize="30%"
+                          className="min-h-0 overflow-hidden"
+                        >
+                          <PanelBoundary name="Code" className="h-full min-h-0 py-0">
+                            <EditorColumn desktop={desktop} />
+                          </PanelBoundary>
+                        </Panel>
+                      );
+                    if (i === order.length - 1) return [panel];
+                    // Each sidebar's separator is named after it, so hiding the
+                    // sidebar hides its line too, whichever side it is on.
+                    const side = id === "editor" ? order[i + 1] : id;
+                    return [
+                      panel,
+                      <Separator key={`sep-${side}`} id={`sep-${side}`} className="ide-sep-x" />,
+                    ];
+                  },
+                )}
+              </Group>
+            )}
+            <nav className="ide-dock grid-cols-3 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+              {(
+                [
+                  ["files", FolderTree, "Files"],
+                  ["editor", Code2, "Code"],
+                  ["agent", Sparkles, "Composer"],
+                ] as const
+              ).map(([id, Icon, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    if (talk && id !== "agent") {
+                      setMobilePane(id);
+                      void navigate({ to: "/app", search: {} });
+                      return;
+                    }
+                    setMobilePane(id);
+                  }}
+                  className={cn(
+                    "relative flex h-14 flex-col items-center justify-center gap-0.5 text-[12px]",
+                    (talk ? "agent" : mobilePane) === id ? "text-fg" : "text-subtle",
                   )}
-                </span>
-                {label}
-              </button>
-            ))}
-          </nav>
-        </main>
+                >
+                  {mobilePane === id && (
+                    <span className="absolute top-0 h-0.5 w-10 rounded-full bg-accent" />
+                  )}
+                  <span className="relative">
+                    <Icon className="size-5" />
+                    {id === "agent" &&
+                      composerAlert &&
+                      (talk ? "agent" : mobilePane) !== "agent" && (
+                        <span className="absolute -right-1 -top-0.5 size-1.5 rounded-full bg-accent" />
+                      )}
+                  </span>
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </main>
 
-        <StatusBar aiLabel={aiLabel} />
-      </div>
-      <OpenProjectHost openRepo={openRepo} />
-      <CommandPalette />
-      <InlineEdit />
-      <NewFileDialog />
-      <RenameFileDialog />
-      <HelpDialog />
-      <HistoryDialog />
-      <AgentBoard />
+          <StatusBar aiLabel={aiLabel} />
+        </div>
+        <OpenProjectHost openRepo={openRepo} />
+        <CommandPalette />
+        <InlineEdit />
+        <NewFileDialog />
+        <RenameFileDialog />
+        <HelpDialog />
+        <HistoryDialog />
+        <AgentBoard />
       </div>
     </div>
   );

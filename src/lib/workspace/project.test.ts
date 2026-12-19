@@ -75,30 +75,38 @@ test("a link does not fetch a repository until it is confirmed", () => {
   const repo = { label: "acme/api", repo: "acme/api" };
   assert.deepEqual(projectOpen(fresh, repo, true), { kind: "confirm", next: "acme/api" });
   assert.deepEqual(projectOpen(fresh, repo), { kind: "open" });
-  assert.deepEqual(
-    projectOpen({ fresh: false, label: "acme/api", repo: "acme/api" }, repo, true),
-    { kind: "keep" },
-  );
+  assert.deepEqual(projectOpen({ fresh: false, label: "acme/api", repo: "acme/api" }, repo, true), {
+    kind: "keep",
+  });
 });
 
 test("the same GitHub repository stays open", () => {
   const current = { fresh: false, label: "acme/api", repo: "acme/api" };
   assert.deepEqual(projectOpen(current, { label: "acme/api", repo: "acme/api" }), { kind: "keep" });
-  assert.deepEqual(projectOpen({ fresh: true, label: null, repo: null }, { label: "acme/api", repo: "acme/api" }), {
-    kind: "open",
-  });
+  assert.deepEqual(
+    projectOpen({ fresh: true, label: null, repo: null }, { label: "acme/api", repo: "acme/api" }),
+    {
+      kind: "open",
+    },
+  );
 });
 
 test("a different repository, or a folder, asks before it replaces the project", () => {
   assert.deepEqual(
-    projectOpen({ fresh: false, label: "acme/api", repo: "acme/api" }, { label: "other/app", repo: "other/app" }),
+    projectOpen(
+      { fresh: false, label: "acme/api", repo: "acme/api" },
+      { label: "other/app", repo: "other/app" },
+    ),
     { kind: "ask", current: "acme/api", next: "other/app" },
   );
-  assert.deepEqual(projectOpen({ fresh: false, label: "notes", repo: null }, { label: "photos", repo: null }), {
-    kind: "ask",
-    current: "notes",
-    next: "photos",
-  });
+  assert.deepEqual(
+    projectOpen({ fresh: false, label: "notes", repo: null }, { label: "photos", repo: null }),
+    {
+      kind: "ask",
+      current: "notes",
+      next: "photos",
+    },
+  );
   assert.equal(repoSlugOk("acme/api"), true);
   assert.equal(repoSlugOk("acme/api/tree"), false);
   assert.equal(repoSlugOk(""), false);

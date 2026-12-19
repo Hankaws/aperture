@@ -1,7 +1,16 @@
 import type { AgentQuestion } from "./ask";
 import type { AgentImage } from "./images";
 import type { ModelSource } from "@/lib/billing/plans";
-import type { AgentMode, AgentDebug, McpCall, PlanEntry, ProposedEdit, SandboxApproval, ToolTrace, VerifyReport } from "@/lib/workspace/types";
+import type {
+  AgentMode,
+  AgentDebug,
+  McpCall,
+  PlanEntry,
+  ProposedEdit,
+  SandboxApproval,
+  ToolTrace,
+  VerifyReport,
+} from "@/lib/workspace/types";
 import type { AgentPhase } from "./phase";
 import type { WorkerRole, WorkerSpec } from "./crew";
 import type { BrowserRuns } from "./browser-handoff";

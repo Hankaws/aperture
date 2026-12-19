@@ -5,8 +5,22 @@ import type { Checkpoint, ProposedEdit } from "./types.ts";
 
 test("filesFromEdits keeps the first oldText when the same path is edited twice", () => {
   const edits: ProposedEdit[] = [
-    { id: "1", path: "a.ts", oldText: "one", newText: "two", description: "first", status: "pending" },
-    { id: "2", path: "a.ts", oldText: "two", newText: "three", description: "second", status: "pending" },
+    {
+      id: "1",
+      path: "a.ts",
+      oldText: "one",
+      newText: "two",
+      description: "first",
+      status: "pending",
+    },
+    {
+      id: "2",
+      path: "a.ts",
+      oldText: "two",
+      newText: "three",
+      description: "second",
+      status: "pending",
+    },
   ];
   const files = filesFromEdits(edits);
   assert.equal(files.length, 1);
@@ -18,7 +32,13 @@ test("htmlDiffReport paints add and del and escapes markup", () => {
   const html = htmlDiffReport({
     title: "Fix listTasks",
     workspace: "harbor-api",
-    files: [{ path: "src/store.ts", oldText: "return tasks;\n<script>", newText: "return tasks.slice(offset);\n<script>" }],
+    files: [
+      {
+        path: "src/store.ts",
+        oldText: "return tasks;\n<script>",
+        newText: "return tasks.slice(offset);\n<script>",
+      },
+    ],
   });
   assert.match(html, /src\/store\.ts/);
   assert.match(html, /class="ln add"/);
@@ -44,7 +64,16 @@ test("filesFromCheckpoint prefers message edits over live files", () => {
         role: "assistant",
         content: "done",
         createdAt: 1,
-        edits: [{ id: "e", path: "a.ts", oldText: "before", newText: "after", description: "d", status: "applied" }],
+        edits: [
+          {
+            id: "e",
+            path: "a.ts",
+            oldText: "before",
+            newText: "after",
+            description: "d",
+            status: "applied",
+          },
+        ],
       },
     ],
     { "a.ts": "now" },

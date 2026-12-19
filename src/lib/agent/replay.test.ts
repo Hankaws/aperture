@@ -68,7 +68,11 @@ function runTurn(
         if (plan.length === 0) {
           result = "Edits are locked until you call set_plan with 3–7 steps.";
         } else {
-          const applied = applySearchReplace(files[path] ?? "", String(args.search), String(args.replace));
+          const applied = applySearchReplace(
+            files[path] ?? "",
+            String(args.search),
+            String(args.replace),
+          );
           if (applied.ok) {
             files[path] = applied.next;
             staged.push(path);
@@ -89,7 +93,15 @@ function runTurn(
       roundResults.push(result);
     }
     if (opts.settle && editTurnStop(roundResults) === "settle") {
-      return { text: completion.content.trim() || "Staged.", plan, statuses, staged, files, messages, steps: step + 1 };
+      return {
+        text: completion.content.trim() || "Staged.",
+        plan,
+        statuses,
+        staged,
+        files,
+        messages,
+        steps: step + 1,
+      };
     }
   }
   throw new Error("replay did not finish within 10 steps");
@@ -133,15 +145,24 @@ test("plan phase reads, posts the plan and stops, without editing", () => {
 test("build phase with an approved plan stages the recorded edit", () => {
   for (const tape of TAPES) {
     const run = runTurn(tape.title, BUILD_TOOLS, { plan: tape.plan });
-    assert.deepEqual(run.staged, tape.edits.map((e) => e.path), tape.id);
+    assert.deepEqual(
+      run.staged,
+      tape.edits.map((e) => e.path),
+      tape.id,
+    );
     assert.equal(run.text, tape.doneText, tape.id);
     for (const edit of tape.edits) assert.ok(run.files[edit.path]!.includes(edit.replace), tape.id);
     const lastPlan = run.messages
       .flatMap((m) => m.tool_calls ?? [])
       .filter((c) => c.function.name === "set_plan")
       .at(-1);
-    const statuses = (JSON.parse(lastPlan!.function.arguments).entries as { status: string }[]).map((e) => e.status);
-    assert.ok(statuses.length > 0 && statuses.every((st) => st === "completed"), `${tape.id}: plan ticked off`);
+    const statuses = (JSON.parse(lastPlan!.function.arguments).entries as { status: string }[]).map(
+      (e) => e.status,
+    );
+    assert.ok(
+      statuses.length > 0 && statuses.every((st) => st === "completed"),
+      `${tape.id}: plan ticked off`,
+    );
   }
 });
 
@@ -150,10 +171,22 @@ test("the loop ends the turn once the edit is staged, and the plan is already ti
   // meant to do after it never happens: the plan has to be marked with it.
   for (const tape of TAPES) {
     const approved = runTurn(tape.title, BUILD_TOOLS, { plan: tape.plan, settle: true });
-    assert.deepEqual(approved.staged, tape.edits.map((e) => e.path), tape.id);
-    assert.deepEqual(approved.statuses, tape.plan.map(() => "completed"), `${tape.id}: approved plan`);
+    assert.deepEqual(
+      approved.staged,
+      tape.edits.map((e) => e.path),
+      tape.id,
+    );
+    assert.deepEqual(
+      approved.statuses,
+      tape.plan.map(() => "completed"),
+      `${tape.id}: approved plan`,
+    );
     const unplanned = runTurn(tape.title, BUILD_TOOLS, { settle: true });
-    assert.deepEqual(unplanned.statuses, tape.plan.map(() => "completed"), `${tape.id}: plan posted in build`);
+    assert.deepEqual(
+      unplanned.statuses,
+      tape.plan.map(() => "completed"),
+      `${tape.id}: plan posted in build`,
+    );
   }
 });
 
@@ -185,13 +218,17 @@ test("the build tape is still found when the instruction is just 'Build it'", ()
 
 test("Build it keeps the bad-return tape when the approved plan mentions listTasks", () => {
   const tape = TAPES.find((t) => t.id === "list-bad-return")!;
-  const run = runTurn(`Build it\n\nApproved plan:\n1. Change the return of listTasks in src/store.ts to a number`, BUILD_TOOLS, {
-    plan: tape.plan,
-    history: [
-      { role: "user", content: tape.title },
-      { role: "assistant", content: tape.planText },
-    ],
-  });
+  const run = runTurn(
+    `Build it\n\nApproved plan:\n1. Change the return of listTasks in src/store.ts to a number`,
+    BUILD_TOOLS,
+    {
+      plan: tape.plan,
+      history: [
+        { role: "user", content: tape.title },
+        { role: "assistant", content: tape.planText },
+      ],
+    },
+  );
   assert.match(run.files["src/store.ts"]!, /return 1;/);
   assert.doesNotMatch(run.files["src/store.ts"]!, /tasks\.slice\(start, start \+ pageSize\)/);
 });
@@ -210,7 +247,8 @@ test("a failed verify run is reported as a failure, not as success", () => {
   first.messages.push({ role: "assistant", content: first.text });
   first.messages.push({
     role: "user",
-    content: "Your edits do not pass `npm run test`:\n\nError: first item should be tsk_100\n\nFix this now with propose_edit.",
+    content:
+      "Your edits do not pass `npm run test`:\n\nError: first item should be tsk_100\n\nFix this now with propose_edit.",
   });
   const reply = replayCompletion(first.messages, BUILD_TOOLS);
   assert.equal(reply.tool_calls, undefined);
@@ -296,7 +334,11 @@ test("after staging a fix, the replay checks it with run_script and claims nothi
   const tape = TAPES[0]!;
   const run = runTurn(tape.title, BUILD_TOOLS, { plan: tape.plan, runScript: "handoff" });
   const calls = run.messages.flatMap((m) => m.tool_calls ?? []).map((c) => c.function.name);
-  assert.deepEqual(calls.slice(-2), ["set_plan", "run_script"], "checks after ticking the plan off");
+  assert.deepEqual(
+    calls.slice(-2),
+    ["set_plan", "run_script"],
+    "checks after ticking the plan off",
+  );
   assert.match(run.text, /^Staged the fix/);
   assert.match(run.text, /Running `npm run test` in your browser to check it\.$/);
   assert.doesNotMatch(run.text, /\bpass(ed|es)\b/i);
@@ -313,22 +355,36 @@ test("the browser run's result comes back next turn and is reported as it is", (
   const tape = TAPES[0]!;
   const history: ReplayMessage[] = [
     { role: "user", content: tape.title },
-    { role: "assistant", content: `${tape.doneText}\n\nRunning \`npm run test\` in your browser to check it.` },
+    {
+      role: "assistant",
+      content: `${tape.doneText}\n\nRunning \`npm run test\` in your browser to check it.`,
+    },
   ];
   const passed = runTurn(
-    continuationInstruction("test", { kind: "done", passed: true, output: "ℹ tests 1 · pass 1 · fail 0", detail: "", pass: 1, fail: 0 }),
+    continuationInstruction("test", {
+      kind: "done",
+      passed: true,
+      output: "ℹ tests 1 · pass 1 · fail 0",
+      detail: "",
+      pass: 1,
+      fail: 0,
+    }),
     BUILD_TOOLS,
     { plan: tape.plan, history },
   );
   assert.equal(passed.steps, 1, "answers straight away: no re-reading, no second edit");
-  assert.equal(passed.text, "Checked: `npm run test` passed in the browser (1 passed). The fix is staged: review the diff, then apply it.");
+  assert.equal(
+    passed.text,
+    "Checked: `npm run test` passed in the browser (1 passed). The fix is staged: review the diff, then apply it.",
+  );
 
   const failed = runTurn(
     continuationInstruction("test", {
       kind: "done",
       passed: false,
       // The output names a test about 404s: it must not pick the 404 tape.
-      output: "✖ returns 404 for a missing task (1ms)\n  Error: expected 404, got 200\nℹ tests 1 · pass 0 · fail 1",
+      output:
+        "✖ returns 404 for a missing task (1ms)\n  Error: expected 404, got 200\nℹ tests 1 · pass 0 · fail 1",
       detail: "Error: expected 404, got 200",
       pass: 0,
       fail: 1,
@@ -337,16 +393,25 @@ test("the browser run's result comes back next turn and is reported as it is", (
     { plan: tape.plan, history },
   );
   assert.equal(failed.steps, 1);
-  assert.match(failed.text, /^The edits are staged, but `npm run test` failed in the browser \(1 failed\): Error: expected 404, got 200/);
+  assert.match(
+    failed.text,
+    /^The edits are staged, but `npm run test` failed in the browser \(1 failed\): Error: expected 404, got 200/,
+  );
   assert.match(failed.text, /can't write a new fix/);
   assert.equal(findTape([...failed.messages]), tape, "the ask is still the off-by-one");
 
   const notRun = runTurn(
-    continuationInstruction("test", { kind: "unsupported", reason: "src/api.ts imports the package zod." }),
+    continuationInstruction("test", {
+      kind: "unsupported",
+      reason: "src/api.ts imports the package zod.",
+    }),
     BUILD_TOOLS,
     { plan: tape.plan, history },
   );
-  assert.match(notRun.text, /^`npm run test` could not run in the editor's browser test runner: src\/api\.ts imports the package zod\./);
+  assert.match(
+    notRun.text,
+    /^`npm run test` could not run in the editor's browser test runner: src\/api\.ts imports the package zod\./,
+  );
   assert.match(notRun.text, /unchecked/);
 
   const before = runTurn(
@@ -418,38 +483,55 @@ test("an inline fix on a line a recorded fix changes gives that fix, and otherwi
       const recorded = applySearchReplace(DEMO_FILES[edit.path]!, edit.search, edit.replace);
       assert.ok(recorded.ok);
       // The whole recorded span: exactly the recorded fix.
-      assert.equal(inlineEdit(edit.path, edit.search, "fix this"), recorded.next, `${tape.id}: whole span`);
+      assert.equal(
+        inlineEdit(edit.path, edit.search, "fix this"),
+        recorded.next,
+        `${tape.id}: whole span`,
+      );
       // Only the code lines it removes: the fix, with at most a dropped comment left over.
       const code = edit.search
         .split("\n")
         .filter((line) => !edit.replace.split("\n").some((kept) => kept.trim() === line.trim()))
         .filter((line) => !line.trim().startsWith("//"));
-      const one = code.length ? code.join("\n") : edit.search.split("\n").find((l) => l.trim().startsWith("//"))!;
+      const one = code.length
+        ? code.join("\n")
+        : edit.search.split("\n").find((l) => l.trim().startsWith("//"))!;
       const fixed = inlineEdit(edit.path, one, tape.title);
-      for (const line of edit.replace.split("\n")) assert.ok(fixed.includes(line), `${tape.id}: ${line}`);
+      for (const line of edit.replace.split("\n"))
+        assert.ok(fixed.includes(line), `${tape.id}: ${line}`);
       for (const line of code) assert.ok(!fixed.includes(line), `${tape.id}: ${line} is gone`);
     }
   }
   // Mid-line: the selection starts after the indent, and the reply adds none.
   assert.equal(
-    inlineFix(
-      { search: "  // c\n  return a + 1;", replace: "  return a;" },
-      "return a + 1;",
-    ),
+    inlineFix({ search: "  // c\n  return a + 1;", replace: "  return a;" }, "return a + 1;"),
     "return a;",
   );
 });
 
 test("an inline edit replay cannot honestly answer is refused, not guessed", () => {
   const ret = "  return tasks.slice(start + 1, start + pageSize + 1);";
-  assert.throws(() => inlineEdit("src/store.ts", ret, "add logging here"), { message: REPLAY_INLINE_ERROR });
-  assert.throws(() => inlineEdit("src/store.ts", "export function countTasks(): number {", "fix this"), {
+  assert.throws(() => inlineEdit("src/store.ts", ret, "add logging here"), {
     message: REPLAY_INLINE_ERROR,
   });
+  assert.throws(
+    () => inlineEdit("src/store.ts", "export function countTasks(): number {", "fix this"),
+    {
+      message: REPLAY_INLINE_ERROR,
+    },
+  );
   // A comment the fix drops is not the fix: selecting only it would leave the bug in.
-  assert.throws(() => inlineEdit("src/store.ts", "  // Off-by-one: skips the first item on every page.", "fix this"), {
-    message: REPLAY_INLINE_ERROR,
-  });
+  assert.throws(
+    () =>
+      inlineEdit(
+        "src/store.ts",
+        "  // Off-by-one: skips the first item on every page.",
+        "fix this",
+      ),
+    {
+      message: REPLAY_INLINE_ERROR,
+    },
+  );
   // The recorded bad change (a deliberate type error) is never an inline answer.
   assert.throws(() => inlineEdit("src/store.ts", ret, "make listTasks return a number"), {
     message: REPLAY_INLINE_ERROR,

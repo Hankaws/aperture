@@ -18,7 +18,10 @@ export const Route = createFileRoute("/api/tab")({
           const bearer = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
           userId = await requireUserId(bearer);
         } catch (error) {
-          if (error instanceof UnauthorizedError || (error instanceof Error && error.message === "Unauthorized")) {
+          if (
+            error instanceof UnauthorizedError ||
+            (error instanceof Error && error.message === "Unauthorized")
+          ) {
             return Response.json({ error: "Unauthorized" }, { status: 401 });
           }
           throw error;
@@ -26,7 +29,10 @@ export const Route = createFileRoute("/api/tab")({
 
         const { withinLimit } = await import("@/lib/security/agent-guard.server");
         if (!(await withinLimit(`tab:${userId}`, 20, 60_000))) {
-          return Response.json({ text: "", reason: "Tab is waiting. Twenty suggestions a minute." });
+          return Response.json({
+            text: "",
+            reason: "Tab is waiting. Twenty suggestions a minute.",
+          });
         }
 
         const raw = await request.text();
@@ -69,7 +75,12 @@ export const Route = createFileRoute("/api/tab")({
 
         try {
           const text = await completeTab(
-            { provider: resolved.provider, apiKey: resolved.apiKey, base: resolved.base, model: resolved.model },
+            {
+              provider: resolved.provider,
+              apiKey: resolved.apiKey,
+              base: resolved.base,
+              model: resolved.model,
+            },
             { path, prefix, suffix },
             request.signal,
           );

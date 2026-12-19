@@ -24,10 +24,16 @@ test("attachNotesToPending writes onto the host message", () => {
 });
 
 test("withoutUnchanged drops a follow-up's copy of an edit already pending, keeps a revised one", () => {
-  const earlier: ChatMessage[] = [{ id: "m1", role: "assistant", content: "", createdAt: 1, edits: [pending] }];
+  const earlier: ChatMessage[] = [
+    { id: "m1", role: "assistant", content: "", createdAt: 1, edits: [pending] },
+  ];
   assert.deepEqual(withoutUnchanged([pending], earlier), []);
   const revised = { ...pending, newText: "c" };
   assert.deepEqual(withoutUnchanged([revised], earlier), [revised]);
   const applied: ChatMessage[] = [{ ...earlier[0]!, edits: [{ ...pending, status: "applied" }] }];
-  assert.deepEqual(withoutUnchanged([pending], applied), [pending], "an applied edit is not pending");
+  assert.deepEqual(
+    withoutUnchanged([pending], applied),
+    [pending],
+    "an applied edit is not pending",
+  );
 });

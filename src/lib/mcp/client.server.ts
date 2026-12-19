@@ -1,7 +1,13 @@
 import { lookup } from "node:dns/promises";
 import { isMetadataAddress, isPrivateAddress } from "@/lib/agent/custom-endpoint";
 import { pinnedFetch } from "@/lib/security/pinned-fetch.server";
-import { cleanMcpUrl, mcpResultText, parseMcpPayload, toolsFromList, type McpToolInfo } from "./config";
+import {
+  cleanMcpUrl,
+  mcpResultText,
+  parseMcpPayload,
+  toolsFromList,
+  type McpToolInfo,
+} from "./config";
 
 export type StoredMcpServer = { id: string; name: string; url: string; token: string | null };
 
@@ -24,7 +30,8 @@ export async function assertMcpUrl(raw: string): Promise<string> {
   return url;
 }
 
-const publicAddress = (address: string) => !isPrivateAddress(address) && !isMetadataAddress(address);
+const publicAddress = (address: string) =>
+  !isPrivateAddress(address) && !isMetadataAddress(address);
 
 async function rpc(server: StoredMcpServer, method: string, params: unknown): Promise<unknown> {
   // Connect only to the public addresses the name resolves to now: the URL was
@@ -45,7 +52,8 @@ async function rpc(server: StoredMcpServer, method: string, params: unknown): Pr
   );
   let text: string;
   try {
-    if (res.status >= 300 && res.status < 400) throw new Error("The MCP server redirected. That is not allowed.");
+    if (res.status >= 300 && res.status < 400)
+      throw new Error("The MCP server redirected. That is not allowed.");
     if (!res.ok) throw new Error(`The MCP server returned ${res.status}.`);
     text = await res.text();
   } finally {
@@ -67,7 +75,11 @@ export async function listServerTools(server: StoredMcpServer): Promise<McpToolI
   return tools;
 }
 
-export async function callServerTool(server: StoredMcpServer, name: string, args: unknown): Promise<string> {
+export async function callServerTool(
+  server: StoredMcpServer,
+  name: string,
+  args: unknown,
+): Promise<string> {
   const result = await rpc(server, "tools/call", { name, arguments: args ?? {} });
   const text = mcpResultText(result).slice(0, 4000);
   return text || "(empty)";

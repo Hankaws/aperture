@@ -35,7 +35,7 @@ function matchBrace(source: string, openIndex: number): number {
       if (ch === inStr) inStr = null;
       continue;
     }
-    if (ch === "\"" || ch === "'" || ch === "`") {
+    if (ch === '"' || ch === "'" || ch === "`") {
       inStr = ch;
       continue;
     }
@@ -75,7 +75,11 @@ function pushChunk(
 function chunkJsFamily(source: string): SyntaxChunk[] {
   const chunks: SyntaxChunk[] = [];
   const patterns: Array<{ re: RegExp; kind: ChunkKind; name: (m: RegExpExecArray) => string }> = [
-    { re: /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/g, kind: "class", name: (m) => m[1] ?? "class" },
+    {
+      re: /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/g,
+      kind: "class",
+      name: (m) => m[1] ?? "class",
+    },
     {
       re: /(?:export\s+)?(?:async\s+)?function\s*\*?\s*(\w+)\s*\(/g,
       kind: "function",
@@ -108,7 +112,14 @@ function chunkJsFamily(source: string): SyntaxChunk[] {
   let methodMatch: RegExpExecArray | null;
   while ((methodMatch = methodRe.exec(source))) {
     const name = methodMatch[1] ?? "method";
-    if (name === "if" || name === "for" || name === "while" || name === "switch" || name === "catch") continue;
+    if (
+      name === "if" ||
+      name === "for" ||
+      name === "while" ||
+      name === "switch" ||
+      name === "catch"
+    )
+      continue;
     const start = methodMatch.index;
     const brace = source.indexOf("{", start);
     if (brace < 0) continue;

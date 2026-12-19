@@ -50,7 +50,11 @@ export function symbolsFromEdit(edit: ProposedEdit): string[] {
 /** Prose: a name in a README or notes file is not a reference that code still depends on. */
 const DOC_FILE = /\.(md|mdx|markdown|txt|rst|adoc)$/i;
 
-function filesMentioning(files: Record<string, string>, symbol: string, skip: Set<string>): string[] {
+function filesMentioning(
+  files: Record<string, string>,
+  symbol: string,
+  skip: Set<string>,
+): string[] {
   // Whole identifier, exact case: `listTask` is not a mention of `listTasks`,
   // and `Start` or "restart" in prose is not a mention of `start`.
   const needle = new RegExp(`(?<![\\w$])${symbol.replace(/[$]/g, "\\$&")}(?![\\w$])`);
@@ -136,7 +140,10 @@ export function verifyRecap(
     for (const edit of edits) if (edit.deleted) before[edit.path] = edit.oldText;
     for (const path of removed) {
       const importers = importersOf(before, files, [path]);
-      if (importers.length) leftover.push(`${path} is removed but still imported by ${importers.slice(0, 3).join(", ")}${importers.length > 3 ? ", …" : ""}`);
+      if (importers.length)
+        leftover.push(
+          `${path} is removed but still imported by ${importers.slice(0, 3).join(", ")}${importers.length > 3 ? ", …" : ""}`,
+        );
     }
   }
   const names = recapNames(edits);
@@ -145,7 +152,8 @@ export function verifyRecap(
     // The compiler's answer, where it has one: real uses, by line, and not the same word in unrelated code.
     const found = usedIn?.(path, symbol, skip) ?? null;
     if (found) {
-      if ("uses" in found && found.uses.length) leftover.push(`${symbol} is used in ${byFile(found.uses)}`);
+      if ("uses" in found && found.uses.length)
+        leftover.push(`${symbol} is used in ${byFile(found.uses)}`);
       if ("broken" in found && found.broken.length)
         leftover.push(`${symbol} is gone but still used in ${byFile(found.broken)}`);
       continue;
@@ -163,7 +171,11 @@ export function verifyRecap(
 
   const tracked = plan.some((e) => e.status !== "pending");
   const open = plan.filter((e) => e.status !== "completed").map((e) => e.content);
-  const line3 = !tracked ? "" : open.length ? `Left: ${open.slice(0, 2).join("; ")}` : "Left: nothing on the plan.";
+  const line3 = !tracked
+    ? ""
+    : open.length
+      ? `Left: ${open.slice(0, 2).join("; ")}`
+      : "Left: nothing on the plan.";
   const preview = previewIssues(files, edits, parse);
   const line4 = preview.length
     ? `Preview: ${preview

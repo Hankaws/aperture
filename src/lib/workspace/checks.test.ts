@@ -1,6 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_FIX_WINDOW_MS, applyHeldBecause, canApply, mayApply, changeChecks, checksReady, checkStripState, importersOfRemoved, inTurnCheckPrompt, isUnusedIssue, isUntypedIssue, lookPrompt, newIssues, renderEntry, shouldAutoFix, shouldLookAgain, verifyForPending, type BrowserTests, type CheckRow } from "./checks.ts";
+import {
+  AUTO_FIX_WINDOW_MS,
+  applyHeldBecause,
+  canApply,
+  mayApply,
+  changeChecks,
+  checksReady,
+  checkStripState,
+  importersOfRemoved,
+  inTurnCheckPrompt,
+  isUnusedIssue,
+  isUntypedIssue,
+  lookPrompt,
+  newIssues,
+  renderEntry,
+  shouldAutoFix,
+  shouldLookAgain,
+  verifyForPending,
+  type BrowserTests,
+  type CheckRow,
+} from "./checks.ts";
 import { RENDER_PROBE_SCRIPT, renderProbeDocument } from "./design-mode.ts";
 import type { ProposedEdit, VerifyReport } from "./types.ts";
 
@@ -28,13 +48,7 @@ test("inTurnCheckPrompt is empty when the staged file parses, and names a red ch
 });
 
 test("a failed parse counts while tests are still running", () => {
-  assert.equal(
-    checkStripState([
-      { status: "fail" },
-      { status: "running" },
-    ]),
-    "failed",
-  );
+  assert.equal(checkStripState([{ status: "fail" }, { status: "running" }]), "failed");
   assert.equal(checkStripState([{ status: "running" }]), "running");
   assert.equal(checkStripState([{ status: "pass" }]), "clear");
   assert.equal(canApply("clear"), true);
@@ -44,7 +58,11 @@ test("a failed parse counts while tests are still running", () => {
 });
 
 test("six rows, always in the same order", () => {
-  const rows = changeChecks({ files: FILES, edits: [edit("src/a.ts", FILES["src/a.ts"])], render: null });
+  const rows = changeChecks({
+    files: FILES,
+    edits: [edit("src/a.ts", FILES["src/a.ts"])],
+    render: null,
+  });
   assert.deepEqual(
     rows.map((r) => r.id),
     ["parse", "imports", "types", "preview", "tests", "safety"],
@@ -63,7 +81,11 @@ test("a clean script change parses and resolves its imports", () => {
 });
 
 test("a syntax error fails Parses, names the file, and holds the import check", () => {
-  const rows = changeChecks({ files: FILES, edits: [edit("src/a.ts", "export const a = (1;\n")], render: null });
+  const rows = changeChecks({
+    files: FILES,
+    edits: [edit("src/a.ts", "export const a = (1;\n")],
+    render: null,
+  });
   const parse = row(rows, "parse");
   assert.equal(parse.status, "fail");
   assert.equal(parse.path, "src/a.ts");
@@ -96,9 +118,20 @@ test("an issue the file already had is amber, does not block Apply, and is not s
   });
   const types = row(rows, "types");
   assert.equal(types.status, "warn");
-  assert.match(types.detail, /^Already there before this change: src\/a\.ts: .*cannot find name ghost/);
-  assert.equal(checkStripState(rows.filter((r) => r.id !== "tests" && r.id !== "preview")), "clear");
-  assert.equal(inTurnCheckPrompt(files, [edit("src/a.ts", "// A comment above.\nexport const a = ghost + 2;\n", before)]), null);
+  assert.match(
+    types.detail,
+    /^Already there before this change: src\/a\.ts: .*cannot find name ghost/,
+  );
+  assert.equal(
+    checkStripState(rows.filter((r) => r.id !== "tests" && r.id !== "preview")),
+    "clear",
+  );
+  assert.equal(
+    inTurnCheckPrompt(files, [
+      edit("src/a.ts", "// A comment above.\nexport const a = ghost + 2;\n", before),
+    ]),
+    null,
+  );
 });
 
 test("a second use of a name the file already lacked is still new", () => {
@@ -122,7 +155,13 @@ test("an unresolved import the file already had is amber; a new one is red", () 
   assert.equal(row(kept, "imports").status, "warn");
   const added = changeChecks({
     files,
-    edits: [edit("src/a.ts", 'import { x } from "./gone";\nimport { y } from "./also-gone";\nexport const a = x + y;\n', before)],
+    edits: [
+      edit(
+        "src/a.ts",
+        'import { x } from "./gone";\nimport { y } from "./also-gone";\nexport const a = x + y;\n',
+        before,
+      ),
+    ],
     render: null,
   });
   assert.equal(row(added, "imports").status, "fail");
@@ -133,10 +172,22 @@ test("newIssues compares without line numbers, and counts repeats", () => {
   const before = ["type error at line 3: cannot find name ghost"];
   assert.deepEqual(newIssues(["type error at line 9: cannot find name ghost"], before), []);
   assert.deepEqual(
-    newIssues(["type error at line 9: cannot find name ghost", "type error at line 12: cannot find name ghost"], before),
+    newIssues(
+      [
+        "type error at line 9: cannot find name ghost",
+        "type error at line 12: cannot find name ghost",
+      ],
+      before,
+    ),
     ["type error at line 12: cannot find name ghost"],
   );
-  assert.deepEqual(newIssues(['imports "./x" at line 4, which does not exist in the project'], ['imports "./x" at line 1, which does not exist in the project']), []);
+  assert.deepEqual(
+    newIssues(
+      ['imports "./x" at line 4, which does not exist in the project'],
+      ['imports "./x" at line 1, which does not exist in the project'],
+    ),
+    [],
+  );
 });
 
 test("an import of a file that does not exist fails Imports resolve", () => {
@@ -206,66 +257,136 @@ test("the preview row reads the staged render, never assumes it", () => {
   assert.equal(at({ state: "done", errors: [], blank: false }).status, "pass");
   assert.equal(at({ state: "done", errors: [], blank: true }).status, "fail");
   assert.equal(at({ state: "timeout" }).status, "fail");
-  const failed = at({ state: "done", errors: ["ReferenceError: x is not defined", "second"], blank: false });
+  const failed = at({
+    state: "done",
+    errors: ["ReferenceError: x is not defined", "second"],
+    blank: false,
+  });
   assert.equal(failed.status, "fail");
   assert.equal(failed.detail, "ReferenceError: x is not defined (+1 more)");
 });
 
 test("the tests row reports the agent's run as it happened", () => {
   const at = (verify: VerifyReport | null) =>
-    row(changeChecks({ files: FILES, edits: [edit("src/b.ts", "export const b = 2;\n")], render: null, verify }), "tests");
+    row(
+      changeChecks({
+        files: FILES,
+        edits: [edit("src/b.ts", "export const b = 2;\n")],
+        render: null,
+        verify,
+      }),
+      "tests",
+    );
   assert.equal(at(null).status, "skip");
   assert.match(at(null).detail, /Not run/);
   const passed = at({ script: "test", status: "passed", detail: "npm run test passed." });
   assert.deepEqual([passed.status, passed.label], ["pass", "Tests pass"]);
   const lint = at({ script: "lint", status: "passed", detail: "" });
   assert.equal(lint.label, "lint passes");
-  const failed = at({ script: "test", status: "failed", detail: "AssertionError: nope", rechecked: true });
+  const failed = at({
+    script: "test",
+    status: "failed",
+    detail: "AssertionError: nope",
+    rechecked: true,
+  });
   assert.equal(failed.status, "fail");
   assert.equal(failed.detail, "npm run test failed after the agent's fix: AssertionError: nope");
-  const notRun = at({ script: "test", status: "not_run", detail: "No sandbox is configured, so this project cannot be run here." });
+  const notRun = at({
+    script: "test",
+    status: "not_run",
+    detail: "No sandbox is configured, so this project cannot be run here.",
+  });
   assert.equal(notRun.status, "skip");
   assert.equal(notRun.label, "Tests");
   assert.match(notRun.detail, /^Not run: No sandbox/);
 });
 
 test("a green run cannot vouch for a change that skips the tests it is judged by", () => {
-  const files = { ...FILES, "tests/b.test.ts": 'import { test } from "node:test";\ntest("b is 1", () => {});\n' };
-  const skipping = edit("tests/b.test.ts", 'import { test } from "node:test";\ntest.skip("b is 1", () => {});\n');
+  const files = {
+    ...FILES,
+    "tests/b.test.ts": 'import { test } from "node:test";\ntest("b is 1", () => {});\n',
+  };
+  const skipping = edit(
+    "tests/b.test.ts",
+    'import { test } from "node:test";\ntest.skip("b is 1", () => {});\n',
+  );
   const passed: VerifyReport = { script: "test", status: "passed", detail: "npm run test passed." };
-  const tests = row(changeChecks({ files, edits: [edit("src/b.ts", "export const b = 2;\n"), skipping], render: null, verify: passed }), "tests");
+  const tests = row(
+    changeChecks({
+      files,
+      edits: [edit("src/b.ts", "export const b = 2;\n"), skipping],
+      render: null,
+      verify: passed,
+    }),
+    "tests",
+  );
   assert.equal(tests.status, "fail");
   assert.equal(tests.detail, "Not counted as a pass: this change skips 1 test in tests/b.test.ts.");
-  assert.match(tests.evidence ?? "", /\(npm run test passed\.\)\nMake the code pass the tests as they were\./);
+  assert.match(
+    tests.evidence ?? "",
+    /\(npm run test passed\.\)\nMake the code pass the tests as they were\./,
+  );
   assert.match(lookPrompt([tests]), /skips 1 test in tests\/b\.test\.ts/);
   // The same run with the code fixed and the tests left alone is green.
-  const honest = row(changeChecks({ files, edits: [edit("src/b.ts", "export const b = 2;\n")], render: null, verify: passed }), "tests");
+  const honest = row(
+    changeChecks({
+      files,
+      edits: [edit("src/b.ts", "export const b = 2;\n")],
+      render: null,
+      verify: passed,
+    }),
+    "tests",
+  );
   assert.equal(honest.status, "pass");
 });
 
 test("a skip under a condition with its reason is amber beside a green run, and holds nothing", () => {
-  const files = { ...FILES, "tests/b.test.ts": 'import { test } from "node:test";\ntest("b is 1", () => {});\n' };
+  const files = {
+    ...FILES,
+    "tests/b.test.ts": 'import { test } from "node:test";\ntest("b is 1", () => {});\n',
+  };
   const reasoned = edit(
     "tests/b.test.ts",
     'import { test } from "node:test";\ntest("b is 1", (t) => { test.skip(process.platform === "win32", "No symlinks on Windows"); });\n',
   );
   const passed: VerifyReport = { script: "test", status: "passed", detail: "npm run test passed." };
-  const tests = row(changeChecks({ files, edits: [reasoned], render: null, verify: passed }), "tests");
+  const tests = row(
+    changeChecks({ files, edits: [reasoned], render: null, verify: passed }),
+    "tests",
+  );
   assert.equal(tests.status, "warn");
-  assert.equal(tests.detail, "Worth a look: this change skips a test in tests/b.test.ts under a condition, and says why. npm run test passed.");
+  assert.equal(
+    tests.detail,
+    "Worth a look: this change skips a test in tests/b.test.ts under a condition, and says why. npm run test passed.",
+  );
   // A failing run stays red: the note does not soften it.
   const failed: VerifyReport = { script: "test", status: "failed", detail: "AssertionError" };
-  assert.equal(row(changeChecks({ files, edits: [reasoned], render: null, verify: failed }), "tests").status, "fail");
+  assert.equal(
+    row(changeChecks({ files, edits: [reasoned], render: null, verify: failed }), "tests").status,
+    "fail",
+  );
 });
 
 test("renderEntry: only a change that can alter the page is rendered", () => {
   assert.equal(renderEntry(FILES, [edit("src/a.ts", "")]), null);
   assert.equal(renderEntry(FILES, [edit("style.css", "")]), "index.html");
-  assert.equal(renderEntry(FILES, [edit("app.js", "")]), null, "scripts off: a script cannot change the page");
+  assert.equal(
+    renderEntry(FILES, [edit("app.js", "")]),
+    null,
+    "scripts off: a script cannot change the page",
+  );
   assert.equal(renderEntry(FILES, [edit("app.js", "")], { runScripts: true }), "index.html");
-  assert.equal(renderEntry({ "style.css": "" }, [edit("style.css", "")]), null, "no page to render");
+  assert.equal(
+    renderEntry({ "style.css": "" }, [edit("style.css", "")]),
+    null,
+    "no page to render",
+  );
   const pages = { ...FILES, "about.html": "<p>about</p>" };
-  assert.equal(renderEntry(pages, [edit("about.html", "<p>new</p>")]), "about.html", "the edited page wins");
+  assert.equal(
+    renderEntry(pages, [edit("about.html", "<p>new</p>")]),
+    "about.html",
+    "the edited page wins",
+  );
 });
 
 test("verifyForPending takes the latest message that still has pending edits", () => {
@@ -273,7 +394,10 @@ test("verifyForPending takes the latest message that still has pending edits", (
   const failed: VerifyReport = { script: "test", status: "failed", detail: "x" };
   const applied = { ...edit("a.ts", ""), status: "applied" as const };
   assert.equal(
-    verifyForPending([{ edits: [edit("a.ts", "")], verify: failed }, { edits: [applied], verify: passed }]),
+    verifyForPending([
+      { edits: [edit("a.ts", "")], verify: failed },
+      { edits: [applied], verify: passed },
+    ]),
     failed,
   );
   assert.equal(verifyForPending([{ edits: [edit("a.ts", "")] }]), null);
@@ -285,29 +409,70 @@ test("the probe goes first in the page, so it sees the page's own errors", () =>
   const probeAt = doc.indexOf("aperture-render-probe");
   assert.ok(probeAt > doc.indexOf("<head>") && probeAt < doc.indexOf("<h1>"));
   const header = renderProbeDocument({ "p.html": "<header>x</header>" }, "p.html");
-  assert.ok(header.indexOf("aperture-render-probe") < header.indexOf("<header>"), "<header> is not <head>");
+  assert.ok(
+    header.indexOf("aperture-render-probe") < header.indexOf("<header>"),
+    "<header> is not <head>",
+  );
   assert.doesNotMatch(RENDER_PROBE_SCRIPT, /<\/script>/i);
 });
 
 test("the browser run fills the tests row when the sandbox did not run", () => {
   const at = (browser: BrowserTests, verify: VerifyReport | null = null) =>
-    row(changeChecks({ files: FILES, edits: [edit("src/b.ts", "export const b = 2;\n")], render: null, verify, browser }), "tests");
+    row(
+      changeChecks({
+        files: FILES,
+        edits: [edit("src/b.ts", "export const b = 2;\n")],
+        render: null,
+        verify,
+        browser,
+      }),
+      "tests",
+    );
   assert.equal(at({ state: "running", script: "test" }).status, "running");
   const passed = at({ state: "done", script: "test", passed: true, detail: "", pass: 3 });
-  assert.deepEqual([passed.status, passed.detail], ["pass", "npm run test passed in the browser (3 tests)."]);
-  const failed = at({ state: "done", script: "test", passed: false, detail: "Error: first item should be tsk_100" });
-  assert.deepEqual([failed.status, failed.detail], ["fail", "npm run test fails in the browser: Error: first item should be tsk_100"]);
-  const before = at({ state: "done", script: "test", passed: false, detail: "Error: x", preexisting: true });
-  assert.deepEqual([before.status, before.label, before.detail], ["warn", "Tests", "Already failing before this change: Error: x"]);
-  const unsupported = at({ state: "unsupported", reason: "`npm run test` runs vitest, which needs a real Node." });
+  assert.deepEqual(
+    [passed.status, passed.detail],
+    ["pass", "npm run test passed in the browser (3 tests)."],
+  );
+  const failed = at({
+    state: "done",
+    script: "test",
+    passed: false,
+    detail: "Error: first item should be tsk_100",
+  });
+  assert.deepEqual(
+    [failed.status, failed.detail],
+    ["fail", "npm run test fails in the browser: Error: first item should be tsk_100"],
+  );
+  const before = at({
+    state: "done",
+    script: "test",
+    passed: false,
+    detail: "Error: x",
+    preexisting: true,
+  });
+  assert.deepEqual(
+    [before.status, before.label, before.detail],
+    ["warn", "Tests", "Already failing before this change: Error: x"],
+  );
+  const unsupported = at({
+    state: "unsupported",
+    reason: "`npm run test` runs vitest, which needs a real Node.",
+  });
   assert.equal(unsupported.status, "skip");
   assert.match(unsupported.detail, /^Not run: .*vitest/);
   // A real sandbox run is the stronger evidence and wins.
-  const sandbox = at({ state: "done", script: "test", passed: false, detail: "x" }, { script: "test", status: "passed", detail: "" });
+  const sandbox = at(
+    { state: "done", script: "test", passed: false, detail: "x" },
+    { script: "test", status: "passed", detail: "" },
+  );
   assert.equal(sandbox.status, "pass");
   assert.match(sandbox.detail, /^npm run test passed\.$/);
   // A sandbox that never ran defers to the browser.
-  const deferred = at({ state: "done", script: "test", passed: true, detail: "" }, { script: "test", status: "not_run", detail: "No sandbox." });
+  const deferred = at(
+    { state: "done", script: "test", passed: true, detail: "" },
+    { script: "test", status: "not_run", detail: "No sandbox." },
+  );
   assert.equal(deferred.status, "pass");
 });
 
@@ -317,9 +482,21 @@ test("shouldAutoFix: one fix, for a fresh Composer change that broke the tests",
   const failing: BrowserTests = { state: "done", script: "test", passed: false, detail: "x" };
   assert.equal(shouldAutoFix(message, failing, now), true);
   assert.equal(shouldAutoFix({ ...message, autoFixed: true }, failing, now), false, "only once");
-  assert.equal(shouldAutoFix({ ...message, modelSource: undefined }, failing, now), false, "not an external agent's change");
-  assert.equal(shouldAutoFix({ ...message, createdAt: now - AUTO_FIX_WINDOW_MS - 1 }, failing, now), false, "not an old change");
-  assert.equal(shouldAutoFix(message, { ...failing, preexisting: true }, now), false, "not a failure it did not cause");
+  assert.equal(
+    shouldAutoFix({ ...message, modelSource: undefined }, failing, now),
+    false,
+    "not an external agent's change",
+  );
+  assert.equal(
+    shouldAutoFix({ ...message, createdAt: now - AUTO_FIX_WINDOW_MS - 1 }, failing, now),
+    false,
+    "not an old change",
+  );
+  assert.equal(
+    shouldAutoFix(message, { ...failing, preexisting: true }, now),
+    false,
+    "not a failure it did not cause",
+  );
   assert.equal(shouldAutoFix(message, { ...failing, passed: true }, now), false);
   assert.equal(shouldAutoFix(message, { state: "running", script: "test" }, now), false);
   assert.equal(shouldAutoFix({ ...message, role: "user" }, failing, now), false);
@@ -330,18 +507,43 @@ test("shouldLookAgain: one look, after the preview has finished, and not on a re
   const now = 1_000_000;
   const message = { role: "assistant", createdAt: now - 1000, modelSource: "hosted" };
   const red: CheckRow[] = [
-    { id: "preview", label: "Preview renders", status: "fail", detail: "The staged page renders blank." },
+    {
+      id: "preview",
+      label: "Preview renders",
+      status: "fail",
+      detail: "The staged page renders blank.",
+    },
   ];
   const clear: CheckRow[] = [
-    { id: "preview", label: "Preview renders", status: "pass", detail: "The staged page renders with no errors." },
+    {
+      id: "preview",
+      label: "Preview renders",
+      status: "pass",
+      detail: "The staged page renders with no errors.",
+    },
   ];
   assert.equal(checksReady({ state: "pending" }, null), false);
-  assert.equal(checksReady({ state: "done", errors: [], blank: true }, { state: "running", script: "test" }), false);
+  assert.equal(
+    checksReady({ state: "done", errors: [], blank: true }, { state: "running", script: "test" }),
+    false,
+  );
   assert.equal(checksReady({ state: "done", errors: [], blank: true }, null), true);
   assert.equal(shouldLookAgain(message, red, now, { ready: true, replay: false }), true);
-  assert.equal(shouldLookAgain(message, red, now, { ready: false, replay: false }), false, "still rendering");
-  assert.equal(shouldLookAgain(message, red, now, { ready: true, replay: true }), false, "a replay cannot fix it");
-  assert.equal(shouldLookAgain({ ...message, autoFixed: true }, red, now, { ready: true, replay: false }), false, "only once");
+  assert.equal(
+    shouldLookAgain(message, red, now, { ready: false, replay: false }),
+    false,
+    "still rendering",
+  );
+  assert.equal(
+    shouldLookAgain(message, red, now, { ready: true, replay: true }),
+    false,
+    "a replay cannot fix it",
+  );
+  assert.equal(
+    shouldLookAgain({ ...message, autoFixed: true }, red, now, { ready: true, replay: false }),
+    false,
+    "only once",
+  );
   assert.equal(shouldLookAgain(message, clear, now, { ready: true, replay: false }), false);
   assert.match(lookPrompt(red), /The staged page renders blank/);
 });
@@ -356,7 +558,13 @@ test("the Apply shortcut follows the Apply buttons: not while a check is red or 
 
 test("Types from real tsc: running, new errors red, old ones amber, clean is a pass, and the light check when it cannot run", () => {
   const files = { "src/a.ts": "export const a: number = 1;\n" };
-  const edits = [edit("src/a.ts", 'export const a: number = 1;\nexport const b: number = "x";\n', files["src/a.ts"])];
+  const edits = [
+    edit(
+      "src/a.ts",
+      'export const a: number = 1;\nexport const b: number = "x";\n',
+      files["src/a.ts"],
+    ),
+  ];
   const base = { files, edits, render: null };
 
   const running = row(changeChecks({ ...base, tsc: { state: "running" } }), "types");
@@ -364,56 +572,134 @@ test("Types from real tsc: running, new errors red, old ones amber, clean is a p
   assert.equal(checksReady(null, null, { state: "running" }), false);
 
   const fresh = "TS2322 at line 2: Type 'string' is not assignable to type 'number'.";
-  const failed = row(changeChecks({ ...base, tsc: { state: "done", after: { "src/a.ts": [fresh] }, before: { "src/a.ts": [] }, checked: 4, ms: 1200 } }), "types");
+  const failed = row(
+    changeChecks({
+      ...base,
+      tsc: {
+        state: "done",
+        after: { "src/a.ts": [fresh] },
+        before: { "src/a.ts": [] },
+        checked: 4,
+        ms: 1200,
+      },
+    }),
+    "types",
+  );
   assert.equal(failed.status, "fail");
   assert.equal(failed.path, "src/a.ts");
   assert.match(failed.detail, /TS2322 at line 2/);
 
   // The same error at another line before the change: already there, not this change's.
   const old = "TS2322 at line 1: Type 'string' is not assignable to type 'number'.";
-  const warned = row(changeChecks({ ...base, tsc: { state: "done", after: { "src/a.ts": [fresh] }, before: { "src/a.ts": [old] }, checked: 4, ms: 1200 } }), "types");
+  const warned = row(
+    changeChecks({
+      ...base,
+      tsc: {
+        state: "done",
+        after: { "src/a.ts": [fresh] },
+        before: { "src/a.ts": [old] },
+        checked: 4,
+        ms: 1200,
+      },
+    }),
+    "types",
+  );
   assert.equal(warned.status, "warn");
 
   // A caller broken in another file is this change's too.
   const caller = row(
-    changeChecks({ ...base, tsc: { state: "done", after: { "src/a.ts": [], "src/use.ts": ["TS2554 at line 3: Expected 2 arguments, but got 1."] }, before: { "src/use.ts": [] }, checked: 4, ms: 1200 } }),
+    changeChecks({
+      ...base,
+      tsc: {
+        state: "done",
+        after: {
+          "src/a.ts": [],
+          "src/use.ts": ["TS2554 at line 3: Expected 2 arguments, but got 1."],
+        },
+        before: { "src/use.ts": [] },
+        checked: 4,
+        ms: 1200,
+      },
+    }),
     "types",
   );
   assert.equal(caller.status, "fail");
   assert.equal(caller.path, "src/use.ts");
 
-  const clean = row(changeChecks({ ...base, edits: [edit("src/a.ts", "export const a: number = 2;\n", files["src/a.ts"])], tsc: { state: "done", after: { "src/a.ts": [] }, before: { "src/a.ts": [] }, checked: 4, ms: 1200 } }), "types");
+  const clean = row(
+    changeChecks({
+      ...base,
+      edits: [edit("src/a.ts", "export const a: number = 2;\n", files["src/a.ts"])],
+      tsc: {
+        state: "done",
+        after: { "src/a.ts": [] },
+        before: { "src/a.ts": [] },
+        checked: 4,
+        ms: 1200,
+      },
+    }),
+    "types",
+  );
   assert.equal(clean.status, "pass");
-  assert.match(clean.detail, /^tsc found no errors in 1 file this change touches \(4 in the project, 1\.2s\)\.$/);
+  assert.match(
+    clean.detail,
+    /^tsc found no errors in 1 file this change touches \(4 in the project, 1\.2s\)\.$/,
+  );
 
-  const fallback = row(changeChecks({ ...base, tsc: { state: "unavailable", reason: "Project too large." } }), "types");
-  assert.equal(fallback.status, "fail", "the light check still catches a literal of the wrong type");
+  const fallback = row(
+    changeChecks({ ...base, tsc: { state: "unavailable", reason: "Project too large." } }),
+    "types",
+  );
+  assert.equal(
+    fallback.status,
+    "fail",
+    "the light check still catches a literal of the wrong type",
+  );
   assert.match(fallback.detail, /tsc did not run: Project too large\./);
 });
 
 test("Types: code a change declares and never uses is amber, not red, unless a real type error comes with it", () => {
   const files = { "src/a.ts": "export const a = 1;\n" };
-  const edits = [edit("src/a.ts", "type Unused = { id: string };\nexport const a = 1;\n", files["src/a.ts"])];
+  const edits = [
+    edit("src/a.ts", "type Unused = { id: string };\nexport const a = 1;\n", files["src/a.ts"]),
+  ];
   const base = { files, edits, render: null };
   const unused = "TS6196 at line 1: 'Unused' is declared but never used.";
   const unusedImport = "TS6133 at line 2: 'Rule' is declared but its value is never read.";
-  const done = (after: string[]) => ({ state: "done" as const, after: { "src/a.ts": after }, before: { "src/a.ts": [] }, checked: 3, ms: 900 });
+  const done = (after: string[]) => ({
+    state: "done" as const,
+    after: { "src/a.ts": after },
+    before: { "src/a.ts": [] },
+    checked: 3,
+    ms: 900,
+  });
 
   const amber = row(changeChecks({ ...base, tsc: done([unused, unusedImport]) }), "types");
   assert.equal(amber.status, "warn");
   assert.equal(amber.path, "src/a.ts");
-  assert.equal(amber.detail, `Declared and never used, worth a look: src/a.ts: ${unused} (+1 more)`);
-  assert.equal(checkStripState(changeChecks({ ...base, tsc: done([unused]) })), "clear", "nothing red: the change can be applied");
+  assert.equal(
+    amber.detail,
+    `Declared and never used, worth a look: src/a.ts: ${unused} (+1 more)`,
+  );
+  assert.equal(
+    checkStripState(changeChecks({ ...base, tsc: done([unused]) })),
+    "clear",
+    "nothing red: the change can be applied",
+  );
 
   // A real type error alongside: red, and the unused declaration does not hide it.
-  const missing = "TS2305 at line 3: Module './rules' has no exported member 'validatePass2Pardons'.";
+  const missing =
+    "TS2305 at line 3: Module './rules' has no exported member 'validatePass2Pardons'.";
   const red = row(changeChecks({ ...base, tsc: done([unused, missing]) }), "types");
   assert.equal(red.status, "fail");
   assert.match(red.detail, /TS2305/);
   assert.doesNotMatch(red.detail, /TS6196/);
 
   assert.equal(isUnusedIssue(unused), true);
-  assert.equal(isUnusedIssue("TS6138 at line 4: Property 'x' is declared but its value is never read."), true);
+  assert.equal(
+    isUnusedIssue("TS6138 at line 4: Property 'x' is declared but its value is never read."),
+    true,
+  );
   assert.equal(isUnusedIssue(missing), false);
   assert.equal(isUnusedIssue("TS61330 at line 1: not a real code"), false);
 });
@@ -431,15 +717,29 @@ test("the fix prompt carries what the editor saw: every issue, the stack, the co
   const rows = changeChecks({ files, edits, render: null, browser });
   const prompt = lookPrompt(rows);
   assert.match(prompt, /^Parses: /);
-  assert.match(prompt, /Tests pass: npm run test fails in the browser/, "every red row, not only the first");
+  assert.match(
+    prompt,
+    /Tests pass: npm run test fails in the browser/,
+    "every red row, not only the first",
+  );
   assert.match(prompt, /What the editor saw:\n\[Parses\]\nsrc\/a\.ts: .*line 2/);
   assert.match(prompt, />\s+2 \| export const b = ;/, "the code at the first issue");
-  assert.match(prompt, /\[Tests pass\]\n✖ adds\nAssertionError: 3 !== 4\n {2}at src\/a\.ts:2:5 \(add\)/);
+  assert.match(
+    prompt,
+    /\[Tests pass\]\n✖ adds\nAssertionError: 3 !== 4\n {2}at src\/a\.ts:2:5 \(add\)/,
+  );
   assert.match(prompt, /Fix only this with propose_edit/);
 });
 
 test("an amber row sends no evidence: it was failing before, and is not this change's to fix", () => {
-  const browser: BrowserTests = { state: "done", script: "test", passed: false, detail: "x", preexisting: true, evidence: "old stack" };
+  const browser: BrowserTests = {
+    state: "done",
+    script: "test",
+    passed: false,
+    detail: "x",
+    preexisting: true,
+    evidence: "old stack",
+  };
   const rows = changeChecks({ files: {}, edits: [], render: null, browser });
   assert.doesNotMatch(lookPrompt(rows), /old stack/);
 });
@@ -453,7 +753,10 @@ test("a removed file still imported fails Imports in the file that imports it, t
   // Fixed in the same change, the importer is the change's own and nothing else is added.
   const fixed = edit("src/a.ts", "export const a = 2;\n", FILES["src/a.ts"]);
   assert.deepEqual(importersOfRemoved(FILES, [removal, fixed]), []);
-  assert.equal(row(changeChecks({ files: FILES, edits: [removal, fixed], render: null }), "imports").status, "pass");
+  assert.equal(
+    row(changeChecks({ files: FILES, edits: [removal, fixed], render: null }), "imports").status,
+    "pass",
+  );
 });
 
 test("Apply anyway keeps a red change, never one still being checked", () => {
@@ -466,7 +769,15 @@ test("Apply anyway keeps a red change, never one still being checked", () => {
 });
 
 test("an unknown that tsc-core traced to a package not installed is told apart from other errors", () => {
-  assert.equal(isUntypedIssue(`TS18046 at line 4: 'until' is of type 'unknown'. (through "react", which is not installed)`), true);
+  assert.equal(
+    isUntypedIssue(
+      `TS18046 at line 4: 'until' is of type 'unknown'. (through "react", which is not installed)`,
+    ),
+    true,
+  );
   assert.equal(isUntypedIssue("TS18046 at line 4: 'e' is of type 'unknown'."), false);
-  assert.equal(isUntypedIssue(`TS2322 at line 2: Type 'string' is not assignable to type 'number'.`), false);
+  assert.equal(
+    isUntypedIssue(`TS2322 at line 2: Type 'string' is not assignable to type 'number'.`),
+    false,
+  );
 });

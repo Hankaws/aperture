@@ -34,5 +34,8 @@ test("a reply cut off mid-stream says so, and offers Retry only with the button"
     cutOffLine(true),
     "The connection to the model dropped before the reply finished. Press Retry to carry on.",
   );
-  assert.equal(cutOffLine(), "The connection to the model dropped before the reply finished. Try again.");
+  assert.equal(
+    cutOffLine(),
+    "The connection to the model dropped before the reply finished. Try again.",
+  );
 });

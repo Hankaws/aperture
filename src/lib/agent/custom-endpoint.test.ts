@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanCustomModel, endpointKeyHint, endpointModelHint, isMetadataAddress, isPrivateAddress, localEndpointsAllowed, normalizeCustomBase } from "./custom-endpoint.ts";
+import {
+  cleanCustomModel,
+  endpointKeyHint,
+  endpointModelHint,
+  isMetadataAddress,
+  isPrivateAddress,
+  localEndpointsAllowed,
+  normalizeCustomBase,
+} from "./custom-endpoint.ts";
 import { assertFetchableBase } from "./custom-endpoint.server.ts";
 
 test("normalizeCustomBase accepts the three presets and strips a completions suffix", () => {
@@ -43,13 +51,22 @@ test("loopback endpoints are for local dev only, unless the server opts in", asy
   assert.equal(localEndpointsAllowed({ NODE_ENV: "development" }), true);
   assert.equal(localEndpointsAllowed({ NODE_ENV: "production" }), false);
   assert.equal(localEndpointsAllowed({ NODE_ENV: "development", VERCEL: "1" }), false);
-  assert.equal(localEndpointsAllowed({ NODE_ENV: "production", APERTURE_LOCAL_ENDPOINTS: "1" }), true);
-  assert.equal(localEndpointsAllowed({ NODE_ENV: "development", APERTURE_LOCAL_ENDPOINTS: "0" }), false);
+  assert.equal(
+    localEndpointsAllowed({ NODE_ENV: "production", APERTURE_LOCAL_ENDPOINTS: "1" }),
+    true,
+  );
+  assert.equal(
+    localEndpointsAllowed({ NODE_ENV: "development", APERTURE_LOCAL_ENDPOINTS: "0" }),
+    false,
+  );
 
   const ollama = "http://127.0.0.1:11434/v1";
   assert.equal(await assertFetchableBase(ollama, { NODE_ENV: "development" }), ollama);
   await assert.rejects(assertFetchableBase(ollama, { NODE_ENV: "production" }), /your own machine/);
-  await assert.rejects(assertFetchableBase("http://localhost:1234/v1", { VERCEL: "1" }), /your own machine/);
+  await assert.rejects(
+    assertFetchableBase("http://localhost:1234/v1", { VERCEL: "1" }),
+    /your own machine/,
+  );
 });
 
 test("an endpoint that turns the key away says what to do: add one, or check the one sent", () => {
@@ -57,10 +74,16 @@ test("an endpoint that turns the key away says what to do: add one, or check the
     endpointKeyHint(401, false),
     " It needs an API key: add the endpoint's key in Settings, on the Models tab.",
   );
-  assert.equal(endpointKeyHint(403, true), " Check the endpoint's key in Settings, on the Models tab.");
+  assert.equal(
+    endpointKeyHint(403, true),
+    " Check the endpoint's key in Settings, on the Models tab.",
+  );
   assert.equal(endpointKeyHint(404, false), "");
   assert.equal(endpointKeyHint(500, true), "");
   assert.match(endpointModelHint(400, "https://openrouter.ai/api/v1", "llama3.1"), /Ollama name/);
-  assert.equal(endpointModelHint(400, "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free"), "");
+  assert.equal(
+    endpointModelHint(400, "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free"),
+    "",
+  );
   assert.equal(endpointModelHint(400, "http://127.0.0.1:11434/v1", "llama3.1"), "");
 });

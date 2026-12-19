@@ -1,5 +1,7 @@
 /** Anthropic caches a prefix when the block is marked. The same bytes are billed once. */
-export function cachedText(text: string): Array<{ type: "text"; text: string; cache_control: { type: "ephemeral" } }> {
+export function cachedText(
+  text: string,
+): Array<{ type: "text"; text: string; cache_control: { type: "ephemeral" } }> {
   return [{ type: "text", text, cache_control: { type: "ephemeral" } }];
 }
 

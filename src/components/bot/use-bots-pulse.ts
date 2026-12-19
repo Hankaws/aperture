@@ -28,7 +28,9 @@ export function useBotsPulse(on: boolean) {
       const out = await botActivity({ data: { repos } }).catch(() => null);
       if (cancel || !out?.ok) return;
       const now = Date.now();
-      usePulse.getState().set(pulseOf(out.activity, out.pulls, now), needRows(out.activity, out.pulls, now));
+      usePulse
+        .getState()
+        .set(pulseOf(out.activity, out.pulls, now), needRows(out.activity, out.pulls, now));
     })();
     return () => {
       cancel = true;

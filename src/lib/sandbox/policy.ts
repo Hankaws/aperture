@@ -78,7 +78,10 @@ export function isRunnable(files: Record<string, string>, script: string): boole
 /** Whether a lockfile lets the install be reproducible (`ci`) rather than resolved (`install`). */
 export function installCommand(files: Record<string, string>): { command: string; args: string[] } {
   const hasLock = files["package-lock.json"] !== undefined;
-  return { command: "npm", args: hasLock ? ["ci", "--no-audit", "--no-fund"] : ["install", "--no-audit", "--no-fund"] };
+  return {
+    command: "npm",
+    args: hasLock ? ["ci", "--no-audit", "--no-fund"] : ["install", "--no-audit", "--no-fund"],
+  };
 }
 
 export function planRun(files: Record<string, string>, script: string): RunPlan {
@@ -89,7 +92,10 @@ export function planRun(files: Record<string, string>, script: string): RunPlan 
     return { ok: false, error: "package.json declares no scripts." };
   }
   if (DENY.has(script)) {
-    return { ok: false, error: `"${script}" starts a server that never exits — it cannot be verified by a run.` };
+    return {
+      ok: false,
+      error: `"${script}" starts a server that never exits — it cannot be verified by a run.`,
+    };
   }
   if (!isRunnable(files, script)) {
     const available = runnableScripts(files);

@@ -25,7 +25,7 @@ test("symbolsFromEdit picks declared names on changed lines", () => {
 test("verifyRecap is three lines: changed / didn't / left", () => {
   const files = {
     "src/store.ts": "export function listTasks() { return tasks.slice(offset); }",
-    "src/index.ts": "import { listTasks } from \"./store.ts\";",
+    "src/index.ts": 'import { listTasks } from "./store.ts";',
   };
   const recap = verifyRecap([edit()], files, [
     { id: "p1", content: "Fix the slice", status: "completed" },
@@ -47,7 +47,11 @@ test("a plan whose steps were never marked says nothing about what is left", () 
   const recap = verifyRecap([edit()], files, plan);
   assert.doesNotMatch(recap, /Left:/);
   assert.match(
-    verifyRecap([edit()], files, plan.map((p) => ({ ...p, status: "completed" as const }))),
+    verifyRecap(
+      [edit()],
+      files,
+      plan.map((p) => ({ ...p, status: "completed" as const })),
+    ),
     /^Left: nothing on the plan\.$/m,
   );
 });
@@ -69,8 +73,10 @@ test("appendVerify skips when there are no edits", () => {
 
 test("a local variable inside a function is not reported as the changed symbol", () => {
   const e = edit({
-    oldText: "export function listTasks(page: number) {\n  const start = page * 2;\n  return tasks.slice(start + 1);\n}\n",
-    newText: "export function listTasks(page: number) {\n  const start = page * 2;\n  return tasks.slice(start);\n}\n",
+    oldText:
+      "export function listTasks(page: number) {\n  const start = page * 2;\n  return tasks.slice(start + 1);\n}\n",
+    newText:
+      "export function listTasks(page: number) {\n  const start = page * 2;\n  return tasks.slice(start);\n}\n",
   });
   assert.deepEqual(symbolsFromEdit(e), ["listTasks"]);
 });
@@ -98,12 +104,17 @@ test("with the compiler's answer, Elsewhere names real uses by line and skips th
     return { uses: ["src/index.ts:1", "src/index.ts:2", "src/a.ts:1", "src/b.ts:4", "src/c.ts:9"] };
   });
   assert.deepEqual(asked, [["src/store.ts", "listTasks", ["src/store.ts"]]]);
-  assert.match(recap, /^Elsewhere: listTasks is used in src\/index\.ts \(lines 1, 2\), src\/a\.ts:1 and 2 more files$/m);
+  assert.match(
+    recap,
+    /^Elsewhere: listTasks is used in src\/index\.ts \(lines 1, 2\), src\/a\.ts:1 and 2 more files$/m,
+  );
 });
 
 test("a name gone from its file is flagged only where code still uses it, and silence says 'uses'", () => {
   const files = { "src/store.ts": "", "src/index.ts": "", "src/local.ts": "const listTasks = 3;" };
-  const broken = verifyRecap([edit()], files, [], undefined, () => ({ broken: ["src/index.ts:1"] }));
+  const broken = verifyRecap([edit()], files, [], undefined, () => ({
+    broken: ["src/index.ts:1"],
+  }));
   assert.match(broken, /^Elsewhere: listTasks is gone but still used in src\/index\.ts:1$/m);
   const clean = verifyRecap([edit()], files, [], undefined, () => ({ uses: [] }));
   assert.match(clean, /^Elsewhere: no other file uses the changed names\.$/m);

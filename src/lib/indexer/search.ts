@@ -189,35 +189,151 @@ export function semanticSearch(
   return out;
 }
 
-export function grepFiles(
+/** A regex runs on at most this much of each line, so a long line cannot make one slow. */
+export const GREP_REGEX_LINE = 500;
+/** Unbounded repeats (`*`, `+`, `{n,}`, `{n,m}` past 10) allowed in one pattern; each one can multiply the work. */
+const MAX_UNBOUNDED = 2;
+/** Repeats of any kind allowed in one pattern: `a?a?a?…` doubles the work with each. */
+const MAX_REPEATS = 6;
+/** A search stops once it has run this long, between lines, and says so. */
+export const GREP_BUDGET_MS = 1000;
+
+/** The repeat (`*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`) at `i`, with its length and whether it is unbounded. */
+function repeatAt(raw: string, i: number): { length: number; unbounded: boolean } | null {
+  const c = raw[i];
+  if (c === "*" || c === "+") return { length: 1, unbounded: true };
+  if (c === "?") return { length: 1, unbounded: false };
+  if (c !== "{") return null;
+  const m = /^\{(\d+)(,(\d*))?\}/.exec(raw.slice(i));
+  if (!m) return null;
+  const max = m[2] === undefined ? Number(m[1]) : m[3] === "" ? Infinity : Number(m[3]);
+  return { length: m[0].length, unbounded: max > 10 };
+}
+
+/**
+ * Why `raw` is not run as a regular expression, or null when it can be. The agent writes the
+ * pattern, and text in the project it reads can steer that, so a pattern that makes the regex
+ * engine backtrack for minutes, such as `(a+)+$` or `a*a*a*b`, must never run: repeats inside a
+ * repeated group, back-references, lookarounds, and more repeats than a search needs.
+ */
+export function unsafeGrepPattern(raw: string): string | null {
+  if (raw.length === 0) return "it is empty";
+  type Group = { repeats: boolean; alternates: boolean };
+  const stack: Group[] = [{ repeats: false, alternates: false }];
+  let closed: Group | null = null;
+  let unbounded = 0;
+  let repeats = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === "\\") {
+      if (/[1-9k]/.test(raw[i + 1] ?? "")) return "it has a back-reference";
+      i++;
+      closed = null;
+      continue;
+    }
+    if (c === "[") {
+      let j = i + 1;
+      if (raw[j] === "^") j++;
+      if (raw[j] === "]") j++;
+      while (j < raw.length && raw[j] !== "]") j += raw[j] === "\\" ? 2 : 1;
+      i = j;
+      closed = null;
+      continue;
+    }
+    if (c === "(") {
+      if (raw[i + 1] === "?") return "it has a lookaround or a special group";
+      stack.push({ repeats: false, alternates: false });
+      closed = null;
+      continue;
+    }
+    if (c === ")") {
+      if (stack.length < 2) return "its brackets do not match";
+      const group = stack.pop()!;
+      const outer = stack[stack.length - 1]!;
+      outer.repeats ||= group.repeats;
+      outer.alternates ||= group.alternates;
+      closed = group;
+      continue;
+    }
+    if (c === "|") {
+      stack[stack.length - 1]!.alternates = true;
+      closed = null;
+      continue;
+    }
+    const repeat = repeatAt(raw, i);
+    if (repeat) {
+      if (closed && (closed.repeats || closed.alternates)) return "it repeats a group that repeats or has choices";
+      repeats++;
+      if (repeat.unbounded) unbounded++;
+      stack[stack.length - 1]!.repeats = true;
+      i += repeat.length - 1;
+      if (raw[i + 1] === "?") i++; // lazy: the same repeat
+      closed = null;
+      continue;
+    }
+    closed = null;
+  }
+  if (unbounded > MAX_UNBOUNDED) return `it has more than ${MAX_UNBOUNDED} open-ended repeats`;
+  if (repeats > MAX_REPEATS) return `it has more than ${MAX_REPEATS} repeats`;
+  return null;
+}
+
+export type GrepResult = {
+  hits: Array<{ path: string; line: number; text: string }>;
+  /** Why the pattern was searched as plain text instead of as a regular expression, or null. */
+  plainText: string | null;
+  /** True when the search ran out of time before reading every file. */
+  stopped: boolean;
+};
+
+/**
+ * Lines matching `pattern`: a regular expression when it is safe to run one (`unsafeGrepPattern`)
+ * and it compiles, plain text otherwise, case-insensitive either way. The regex sees at most
+ * GREP_REGEX_LINE characters of a line, and the whole search stops after GREP_BUDGET_MS.
+ */
+export function grepSearch(
   files: Record<string, string>,
   pattern: string,
   maxHits = 40,
   pathPrefix?: string,
-): Array<{ path: string; line: number; text: string }> {
-  const hits: Array<{ path: string; line: number; text: string }> = [];
-  let regex: RegExp | null = null;
+  now: () => number = Date.now,
+): GrepResult {
+  const hits: GrepResult["hits"] = [];
   const raw = pattern.slice(0, 80);
-  const nested = /([+*?]|\{\d+,?\d*\})[+*?{]/.test(raw) || /\(\?/.test(raw) || raw.length === 0;
-  if (!nested) {
+  let plainText = unsafeGrepPattern(raw);
+  let regex: RegExp | null = null;
+  if (!plainText) {
     try {
       regex = new RegExp(raw, "i");
     } catch {
-      regex = null;
+      plainText = "it is not a valid regular expression";
     }
   }
+  const needle = raw.toLowerCase();
+  const deadline = now() + GREP_BUDGET_MS;
   const prefix = pathPrefix?.trim() ?? "";
   for (const [path, content] of Object.entries(files)) {
     if (prefix && path !== prefix && !path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) && !path.endsWith(`/${prefix}`)) {
       continue;
     }
     const lines = content.split("\n");
-    lines.forEach((text, i) => {
-      if (hits.length >= maxHits) return;
-      const ok = regex ? regex.test(text) : text.toLowerCase().includes(raw.toLowerCase());
+    for (let i = 0; i < lines.length && hits.length < maxHits; i++) {
+      if (now() > deadline) return { hits, plainText, stopped: true };
+      const text = lines[i]!;
+      const ok = regex ? regex.test(text.slice(0, GREP_REGEX_LINE)) : text.toLowerCase().includes(needle);
       if (ok) hits.push({ path, line: i + 1, text: text.slice(0, 240) });
-    });
+    }
     if (hits.length >= maxHits) break;
   }
-  return hits;
+  return { hits, plainText, stopped: false };
+}
+
+/** The matching lines alone (`grepSearch`). */
+export function grepFiles(
+  files: Record<string, string>,
+  pattern: string,
+  maxHits = 40,
+  pathPrefix?: string,
+): Array<{ path: string; line: number; text: string }> {
+  return grepSearch(files, pattern, maxHits, pathPrefix).hits;
 }

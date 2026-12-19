@@ -4,10 +4,14 @@ import {
   INDEX_CACHE_BYTES,
   PER_FILE,
   clearIndexCache,
+  GREP_BUDGET_MS,
+  grepFiles,
+  grepSearch,
   indexCacheStats,
   indexFiles,
   semanticSearch,
   symbolIndex,
+  unsafeGrepPattern,
 } from "./search.ts";
 
 test("a rare term outranks a common one (BM25 needs its IDF weight)", () => {
@@ -101,4 +105,46 @@ test("the editor's index has the same chunks, without embeddings, and is cheap o
   // Against the cold, embedding pass on the same machine, not a fixed number of
   // milliseconds: a busy CI runner slows both. Measured 111x to 364x faster.
   assert.ok(ms < cold / 20, `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`);
+});
+
+test("grep runs ordinary regexes, case-insensitive, and falls back to plain text", () => {
+  const files = {
+    "src/app.tsx": 'import React from "react";\nexport const App = () => null;',
+    "src/util.ts": "export function sum(a: number, b: number) {\n  return a + b;\n}",
+  };
+  assert.deepEqual(grepFiles(files, "IMPORT.*react").map((h) => h.path), ["src/app.tsx"]);
+  assert.deepEqual(grepFiles(files, "function \\w+\\(").map((h) => h.line), [1]);
+  assert.equal(grepSearch(files, "sum").plainText, null);
+  // Not a valid regular expression: searched as the text it is.
+  const unbalanced = grepSearch(files, "sum(");
+  assert.match(unbalanced.plainText ?? "", /not a valid regular expression|brackets/);
+  assert.deepEqual(unbalanced.hits.map((h) => h.path), ["src/util.ts"]);
+});
+
+test("grep never runs a pattern that can backtrack for minutes", () => {
+  const refused = ["(a+)+$", "(a|a)*b", "(\\w*)*x", "((ab)*)+", "(a?)+", "(a)\\1", "(?=a)", "a*a*a*b", "a?a?a?a?a?a?a?"];
+  for (const pattern of refused) assert.ok(unsafeGrepPattern(pattern), `${pattern} should be refused`);
+  const allowed = ["import.*from", "\\w+\\s*\\(", "colou?r", "[)(+*]+", "\\(a+\\)+", "\\d{2,4}", "foo.*?bar", "(ab)+", "(get|set)Item"];
+  for (const pattern of allowed) assert.equal(unsafeGrepPattern(pattern), null, `${pattern} should run`);
+});
+
+test("a refused pattern is searched as plain text, quickly, and the search says so", () => {
+  const files = { "a.txt": "a".repeat(5000) + "!", "b.txt": "has (a+)+$ in it" };
+  const started = Date.now();
+  const nested = grepSearch(files, "(a+)+$");
+  assert.ok(Date.now() - started < 500, "returns at once, without backtracking");
+  assert.match(nested.plainText ?? "", /repeats a group/);
+  assert.deepEqual(nested.hits.map((h) => h.path), ["b.txt"]);
+  // Two open-ended repeats may run, but only on the start of a long line, so they stay quick.
+  const t = Date.now();
+  grepSearch({ "a.txt": "a".repeat(5000) + "!" }, "a*a*b");
+  assert.ok(Date.now() - t < 1500, `a*a*b on a long line took ${Date.now() - t}ms`);
+});
+
+test("a search that runs out of time stops between lines and says so", () => {
+  let clock = 0;
+  const now = () => (clock += GREP_BUDGET_MS / 4);
+  const out = grepSearch({ "a.txt": "x\nx\nx\nx\nx\nx\nx\nx\nx\nx" }, "x", 40, undefined, now);
+  assert.equal(out.stopped, true);
+  assert.ok(out.hits.length < 10);
 });

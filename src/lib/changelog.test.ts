@@ -7,6 +7,7 @@ import {
   latestVersion,
   parseChangelog,
   parseHeading,
+  recentSections,
   releaseNotes,
   sectionLabel,
 } from "./changelog.ts";
@@ -190,5 +191,81 @@ test("every release from 0.13.0 has its notes in docs/releases, with a summary a
     [...files],
     [],
     "notes in docs/releases for a version CHANGELOG.md does not have",
+  );
+});
+
+test("/changelog shows Unreleased and the newest releases, and counts them all", () => {
+  const log = parseChangelog(
+    [
+      "# Changelog",
+      "",
+      "## Unreleased",
+      "",
+      "### Added",
+      "",
+      "- Coming next.",
+      "",
+      "## 0.3.0 - 2026-12-03",
+      "",
+      "### Added",
+      "",
+      "- Third.",
+      "",
+      "## 0.2.0 - 2026-12-02",
+      "",
+      "### Added",
+      "",
+      "- Second.",
+      "",
+      "## 0.1.0 - 2026-12-01",
+      "",
+      "### Added",
+      "",
+      "- First.",
+      "",
+    ].join("\n"),
+  );
+  const two = recentSections(log, 2);
+  assert.deepEqual(
+    two.sections.map((s) => s.title),
+    ["Unreleased", "0.3.0 - 2026-12-03", "0.2.0 - 2026-12-02"],
+  );
+  assert.equal(two.shown, 2);
+  assert.equal(two.releases, 3);
+  const all = recentSections(log, Infinity);
+  assert.equal(all.sections.length, 4);
+  assert.equal(all.shown, all.releases);
+});
+
+test("the early days, dated without a version, count as releases and are not always shown", () => {
+  const log = parseChangelog(
+    "## 0.1.0 - 2026-12-02\n\n### Added\n\n- First.\n\n## 2026-12-01\n\n### Added\n\n- Day one.\n",
+  );
+  const one = recentSections(log, 1);
+  assert.deepEqual(
+    one.sections.map((s) => s.title),
+    ["0.1.0 - 2026-12-02"],
+  );
+  assert.equal(one.releases, 2);
+});
+
+test("an empty Unreleased is left out, as right after a release", () => {
+  const log = parseChangelog(
+    "# Changelog\n\n## Unreleased\n\n## 0.1.0 - 2026-12-01\n\n### Added\n\n- First.\n",
+  );
+  assert.deepEqual(
+    recentSections(log, 12).sections.map((s) => s.title),
+    ["0.1.0 - 2026-12-01"],
+  );
+});
+
+test("the real CHANGELOG.md: the newest twelve releases, the newest first", () => {
+  const log = parseChangelog(readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"));
+  const view = recentSections(log, 12);
+  assert.equal(view.shown, 12);
+  assert.ok(view.releases > 12);
+  assert.equal(
+    parseHeading(view.sections.find((s) => parseHeading(s.title).version)!.title).version,
+    latestVersion(log),
   );
 });

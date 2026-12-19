@@ -5,6 +5,7 @@ import {
   BOT_CHAT_TOOLS,
   CHAT_LIMITS,
   chatMessages,
+  lessonsNote,
   lookingLine,
   runBotChat,
   type BotChatGithub,
@@ -309,6 +310,27 @@ test("a team bot's memory rides in its own instructions, after the cached rules"
   assert.match(String(messages[1]!.content), /\[\[remember: /);
   assert.match(String(messages[1]!.content), /- The shop's database is Postgres\.$/);
   assert.doesNotMatch(String(messages[1]!.content), /Not agreed yet/);
+});
+
+test("the chat follows the project's lessons, and ignores anything that is not one", async () => {
+  const raw = "<!-- lesson m1 down -->\n- Keep money in integer cents.\n\nJust a note.";
+  const note = lessonsNote(raw);
+  assert.match(note, /integer cents/);
+  assert.doesNotMatch(note, /Just a note/);
+  assert.equal(lessonsNote("no markers here"), "");
+  const { model, seen } = scripted([{ content: "Prices stay in cents." }]);
+  await runBotChat(
+    "acme/shop",
+    [{ role: "user", text: "How should prices work?" }],
+    model,
+    { ...github, lessons: async () => raw },
+    "2026-10-08",
+  );
+  const systems = seen[0]!.messages
+    .filter((m) => m.role === "system")
+    .map((m) => String(m.content));
+  assert.match(systems[1] ?? "", /integer cents/);
+  assert.equal(systems[0]?.includes("integer cents"), false);
 });
 
 test("each lookup is told as it starts, in the chat's words", async () => {

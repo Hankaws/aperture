@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The bot chat follows the project's lessons.** Before it answers, it reads `.aperture/lessons.md` on the default branch and follows a lesson where it applies. A missing file, or a line that is not a lesson, changes nothing. The lessons are notes: they still do not let the bot change the repository.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

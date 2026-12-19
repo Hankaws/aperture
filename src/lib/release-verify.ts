@@ -201,6 +201,55 @@ export function judgeApp(facts: AppFacts): Finding[] {
   return out;
 }
 
+/** How long after a release is published a live site still on the version before only warns. */
+export const DEPLOY_GRACE_HOURS = 1;
+
+/** The live site, as its /api/health (src/lib/health.ts) answers, against the newest release. */
+export type SiteFacts = {
+  url: string;
+  /** What /api/health answered; null when it could not be reached at all. */
+  health: {
+    status: number;
+    body: { ok?: boolean; version?: string; problems?: string[] } | null;
+  } | null;
+  /** The newest published release and how long ago it came out. */
+  released: { version: string; ageHours: number | null } | null;
+};
+
+export function judgeSite(facts: SiteFacts): Finding[] {
+  const where = `The live site (${facts.url})`;
+  if (!facts.health)
+    return [
+      { level: "warn", text: `${where} could not be reached, so its version was not checked.` },
+    ];
+  const { status, body } = facts.health;
+  if (!body || typeof body.version !== "string")
+    return [
+      { level: "fail", text: `${where} answered ${status} at /api/health with no health report.` },
+    ];
+  const out: Finding[] = [];
+  if (body.ok !== true)
+    out.push({
+      level: "fail",
+      text: `${where} is not healthy: ${(body.problems ?? []).join(" ") || `/api/health answered ${status}.`}`,
+    });
+  const released = facts.released;
+  if (released && compareVersions(body.version, released.version) > 0) {
+    const age = released.ageHours;
+    const fresh = age !== null && age >= 0 && age < DEPLOY_GRACE_HOURS;
+    out.push({
+      level: fresh ? "warn" : "fail",
+      text: `${where} runs ${body.version}, older than ${released.version}, the newest release.${fresh ? ` That came out under ${DEPLOY_GRACE_HOURS === 1 ? "an hour" : `${DEPLOY_GRACE_HOURS} hours`} ago, so its deploy may still be running.` : " Its deploy did not land: check the deployment."}`,
+    });
+  }
+  if (out.length === 0)
+    out.push({
+      level: "ok",
+      text: `${where} runs ${body.version}, with every migration run${released && body.version !== released.version ? ` (${released.version} is the newest release)` : ""}.`,
+    });
+  return out;
+}
+
 export function judgeAction(facts: ActionFacts): Finding[] {
   const { name, latest, major } = facts;
   if (!latest) return [{ level: "warn", text: `${name}: no published release to check.` }];

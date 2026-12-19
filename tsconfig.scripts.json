@@ -1,0 +1,8 @@
+{
+  // The release and benchmark scripts (scripts/*.ts), which Node runs as they are with
+  // --experimental-strip-types, so nothing else would notice a broken import or type there.
+  // `npm run typecheck` checks them with the app's settings. The .mjs scripts are untyped
+  // JavaScript and are left out.
+  "extends": "./tsconfig.json",
+  "include": ["scripts/**/*.ts"]
+}

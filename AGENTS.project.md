@@ -52,7 +52,10 @@ A release is one pull request and one tag:
      everything filled in.
 5. Once it is published (and Agent Check or Aperture Bot after it, when the
    release changed what they bundle), run `npm run -s release:verify`. It
-   fails when a version was skipped, a tag is on the wrong commit, an
+   fails when a version was skipped, a tag is on the wrong commit, the live
+   site's `/api/health` is unhealthy or on a version older than the newest
+   release (an hour after it, once the deploy has had time; set
+   `APERTURE_SITE_URL` to check another deployment), an
    action's release is not on its build commit, `v1` is not on the newest
    release, or an action was built from Aperture code older than the live
    release. That last one only warns for the first six hours after the
@@ -918,7 +921,9 @@ skipped.
 
 ## Verification that CI cannot do
 
-CI runs typecheck, lint and test. Some guarantees are not reachable that way and
+CI runs typecheck, lint and test. The typecheck covers `scripts/*.ts` too
+(`tsconfig.scripts.json`): Node runs them with types stripped, so a missing
+import there was once found only by a release dry run. Some guarantees are not reachable that way and
 were checked by hand; if you change the code beneath them, re-check the same way:
 
 - **Workspace sync** — that a stale-revision write touches zero rows was proven

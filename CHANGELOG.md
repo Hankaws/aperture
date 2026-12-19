@@ -7,20 +7,24 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice ([#520](https://github.com/Hankaws/aperture/pull/520)).
+- /check's GitHub reader has tests: against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+- `@lezer/common` is declared in `package.json`. The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+
+## 0.54.5 - 2026-12-19
+
 ### Added
 
-- **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice.
-
-- **Settings lists the free models on a custom endpoint.** OpenRouter shows the models that cost nothing, including ones whose id starts with `~`. Ollama and LM Studio show the models that server has. Pick one; the field still takes a model id. OpenRouter's starting model is `openrouter/free`.
+- **Settings lists the free models on a custom endpoint.** OpenRouter shows the models that cost nothing, including ones whose id starts with `~`. Ollama and LM Studio show the models that server has. Pick one; the field still takes a model id. OpenRouter's starting model is `openrouter/free` ([#517](https://github.com/Hankaws/aperture/pull/517)).
+- **`npm run qa`.** Everything CI runs on a pull request, in one command: typecheck, lint and formatting, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps ([#518](https://github.com/Hankaws/aperture/pull/518)).
 
 ### Changed
 
-- The code is formatted by Prettier, once, as `.prettierrc` says, and CI checks it (`npm run format:check`, also in `npm run qa`): 332 files had drifted. Platform and generated files are left out (`.prettierignore`), and markdown, data and YAML are left as written ([#518](https://github.com/Hankaws/aperture/pull/518)).
-- `npm run qa` runs everything CI runs on a pull request, in one command: typecheck, lint, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps. Every step runs even after one fails, and the end says which passed, with the end of the log of any that failed. Without Docker, Aperture Bot's pull-request check cannot run, and that alone is reported as not run here rather than as a failure ([#518](https://github.com/Hankaws/aperture/pull/518)).
+- **The code is formatted by Prettier, and CI checks it.** 332 files had drifted from `.prettierrc`; they were formatted once, with no other change, and `npm run format:check` now runs in CI. Platform and generated files are left out ([#518](https://github.com/Hankaws/aperture/pull/518)).
 
 ### Fixed
 
-- **A custom endpoint's refusal says what the provider said.** OpenRouter's "Provider returned error" hid the real reason in its metadata. That reason is shown now, including when a provider such as NVIDIA says its function is degraded. A 400 for a name like `llama3.1` also says that OpenRouter ids look like `google/gemma-4-31b-it:free`.
+- **A custom endpoint's refusal says what the provider said.** OpenRouter's "Provider returned error" hid the real reason in its metadata. That reason is shown now, including when a provider such as NVIDIA says its function is degraded. A 400 for a name like `llama3.1` also says that OpenRouter ids look like `google/gemma-4-31b-it:free` ([#517](https://github.com/Hankaws/aperture/pull/517)).
 
 ## 0.54.4 - 2026-12-19
 

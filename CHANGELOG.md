@@ -13,6 +13,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A free OpenRouter model falls through when its provider is down.** A model ending in `:free` is tried first, then `openrouter/free`. If that provider still says it is degraded, the request goes to the free router again with that provider left out. A paid model is never swapped.
 - **A custom endpoint's refusal says what the provider said.** OpenRouter's "Provider returned error" hid the real reason in its metadata. That reason is shown now, including when a provider such as NVIDIA says its function is degraded. A 400 for a name like `llama3.1` also says that OpenRouter ids look like `google/gemma-4-31b-it:free`.
 
 ## 0.54.4 - 2026-12-19

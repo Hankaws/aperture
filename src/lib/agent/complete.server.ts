@@ -6,6 +6,7 @@ import { iterateSseData, readOpenAiStream } from "./openai-stream";
 import { anthropicUsage, openAiUsage, type TokenUsage } from "./usage";
 import { NO_IMAGES_ERROR, anthropicContent, seesImages, toOpenAiMessages, type AgentImage } from "./images";
 import { providerSaid } from "./provider-error";
+import { downProvider, freeRetry, freeRoute } from "./free-route";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -88,10 +89,37 @@ async function replyJson(name: string, res: Response): Promise<unknown> {
 }
 
 async function postChat(cfg: CompletionCfg, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-  const { base, model } = endpointOf(cfg);
+  const { model } = endpointOf(cfg);
+  const first = await sendChat(cfg, body, model, signal);
+  if (first.res.ok) return first.res;
+  const error = await refusedCustom(cfg, first.res);
+  await first.close();
+  const next = freeRetry(first.res.status, error.message, model, cfg.base);
+  if (!next) throw error;
+  const ignore = downProvider(error.message);
+  const second = await sendChat(cfg, ignore ? { ...body, provider: { ignore: [ignore] } } : body, next, signal);
+  if (second.res.ok) return second.res;
+  const again = await refusedCustom(cfg, second.res);
+  await second.close();
+  throw again;
+}
+
+async function sendChat(
+  cfg: CompletionCfg,
+  body: Record<string, unknown>,
+  model: string,
+  signal?: AbortSignal,
+): Promise<{ res: Response; close: () => Promise<void> }> {
+  const { base } = endpointOf(cfg);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
-  const init: RequestInit = { method: "POST", headers, body: JSON.stringify({ ...body, model }), signal };
+  const route = freeRoute(base, model);
+  const init: RequestInit = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ ...body, model, ...route }),
+    signal,
+  };
   // A custom endpoint is a URL the user typed: connect only to the addresses it
   // was checked against. Its body streams on, so the connection closes when it ends.
   const pinned =
@@ -100,19 +128,17 @@ async function postChat(cfg: CompletionCfg, body: Record<string, unknown>, signa
       : null;
   // A redirect could send the request (and the key) to an address the check refused.
   const res = pinned?.response ?? (await fetch(`${base}/chat/completions`, { ...init, redirect: "manual" }));
-  if (!res.ok) {
-    const error = await refused(cfg.provider === "custom" ? "Endpoint" : cfg.provider, res, cfg.apiKey);
-    // A custom endpoint that turns the key away says what to do about it, in Settings.
-    if (cfg.provider === "custom") {
-      const { endpointKeyHint, endpointModelHint } = await import("./custom-endpoint");
-      const hint = `${endpointKeyHint(res.status, Boolean(cfg.apiKey))}${endpointModelHint(res.status, cfg.base, cfg.model)}`;
-      // The endpoint's words, then ours: a full stop between them.
-      if (hint) error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;
-    }
-    await pinned?.close();
-    throw error;
-  }
-  return res;
+  return { res, close: async () => { await pinned?.close(); } };
+}
+
+async function refusedCustom(cfg: CompletionCfg, res: Response): Promise<Error> {
+  const error = await refused(cfg.provider === "custom" ? "Endpoint" : cfg.provider, res, cfg.apiKey);
+  if (cfg.provider !== "custom") return error;
+  const { endpointKeyHint, endpointModelHint } = await import("./custom-endpoint");
+  const hint = `${endpointKeyHint(res.status, Boolean(cfg.apiKey))}${endpointModelHint(res.status, cfg.base, cfg.model)}`;
+  // The endpoint's words, then ours: a full stop between them.
+  if (hint) error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;
+  return error;
 }
 
 /** Pause between streamed pieces, so a replay reads like a model typing. 0 in tests. */

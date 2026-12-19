@@ -7,8 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
-- The code is formatted by Prettier, once, as `.prettierrc` says, and CI checks it (`npm run format:check`, also in `npm run qa`): 332 files had drifted. Platform and generated files are left out (`.prettierignore`), and markdown, data and YAML are left as written ([#517](https://github.com/Hankaws/aperture/pull/517)).
-- `npm run qa` runs everything CI runs on a pull request, in one command: typecheck, lint, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps. Every step runs even after one fails, and the end says which passed, with the end of the log of any that failed. Without Docker, Aperture Bot's pull-request check cannot run, and that alone is reported as not run here rather than as a failure ([#517](https://github.com/Hankaws/aperture/pull/517)).
+- The code is formatted by Prettier, once, as `.prettierrc` says, and CI checks it (`npm run format:check`, also in `npm run qa`): 332 files had drifted. Platform and generated files are left out (`.prettierignore`), and markdown, data and YAML are left as written ([#518](https://github.com/Hankaws/aperture/pull/518)).
+- `npm run qa` runs everything CI runs on a pull request, in one command: typecheck, lint, unit tests, the Agent Check and Aperture Bot bundle smokes, the demo end to end, the launch smoke and the accessibility audit. `--fast` runs the first three; `--only` and `--skip` pick steps. Every step runs even after one fails, and the end says which passed, with the end of the log of any that failed. Without Docker, Aperture Bot's pull-request check cannot run, and that alone is reported as not run here rather than as a failure ([#518](https://github.com/Hankaws/aperture/pull/518)).
 
 ## 0.54.4 - 2026-12-19
 

@@ -15,6 +15,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted ([#521](https://github.com/Hankaws/aperture/pull/521)).
+- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in ([#523](https://github.com/Hankaws/aperture/pull/523)).
 
 ### Fixed
 

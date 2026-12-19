@@ -11,6 +11,7 @@ import {
   type BotModel,
   type BotProfile,
 } from "./team.ts";
+import { openText, sealText } from "../security/at-rest.ts";
 
 type Saved = { ok: true; bot: BotProfile; bots: BotProfile[] } | { ok: false; error: string };
 
@@ -27,7 +28,18 @@ export async function listBotsFor(userId: string): Promise<BotProfile[]> {
     from user_bots b left join user_bot_chats c on c.bot_id = b.id and c.user_id = b.user_id
     where b.user_id = ${userId}
   `;
-  return rosterOrder(rows.map(profileFrom).filter((b): b is BotProfile => b !== null));
+  return rosterOrder(
+    rows
+      .map((row) =>
+        profileFrom({
+          ...row,
+          name: openText(String(row.name ?? "")),
+          personality: openText(String(row.personality ?? "")),
+          last_line: openText(String(row.last_line ?? "")),
+        }),
+      )
+      .filter((b): b is BotProfile => b !== null),
+  );
 }
 
 export async function saveBotFor(
@@ -54,8 +66,8 @@ export async function saveBotFor(
     const model = input.model ?? null;
     const allow = input.allow ?? null;
     const rows = await db<{ id: string }>`
-      update user_bots set name = ${name}, repo = ${input.repo}, mascot = ${mascot},
-        personality = ${personality}, model = coalesce(${model}::text, model),
+      update user_bots set name = ${sealText(name)}, repo = ${input.repo}, mascot = ${mascot},
+        personality = ${sealText(personality)}, model = coalesce(${model}::text, model),
         allow = coalesce(${allow}::text, allow), updated_at = now()
       where id = ${id} and user_id = ${userId}
       returning id
@@ -70,7 +82,7 @@ export async function saveBotFor(
     id = randomBytes(9).toString("hex");
     await db`
       insert into user_bots (id, user_id, name, repo, mascot, personality, model, allow)
-      values (${id}, ${userId}, ${name}, ${input.repo}, ${mascot}, ${personality}, ${input.model ?? ""}, ${input.allow ?? "ask"})
+      values (${id}, ${userId}, ${sealText(name)}, ${input.repo}, ${mascot}, ${sealText(personality)}, ${input.model ?? ""}, ${input.allow ?? "ask"})
     `;
   }
   const bots = await listBotsFor(userId);
@@ -104,7 +116,13 @@ export async function botFor(userId: string, id: string, repo: string): Promise<
     select id, name, repo, mascot, personality, model, allow, created_at, updated_at, '' as last_line
     from user_bots where id = ${id} and user_id = ${userId}
   `;
-  const bot = rows[0] ? profileFrom(rows[0]) : null;
+  const bot = rows[0]
+    ? profileFrom({
+        ...rows[0],
+        name: openText(String(rows[0].name ?? "")),
+        personality: openText(String(rows[0].personality ?? "")),
+      })
+    : null;
   return bot && bot.repo.toLowerCase() === repo.toLowerCase() ? bot : null;
 }
 
@@ -129,7 +147,7 @@ export async function chatFor(
   if (!row) return { entries: [], updatedAt: null };
   let parsed: unknown = [];
   try {
-    parsed = JSON.parse(row.entries);
+    parsed = JSON.parse(openText(row.entries));
   } catch {
     parsed = [];
   }
@@ -144,8 +162,8 @@ export async function saveChatFor(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await owns(userId, id))) return { ok: false, error: "That bot is no longer on your team." };
   const entries = fitEntries(savedEntries(raw));
-  const json = JSON.stringify(entries);
-  const line = lastLineOf(entries);
+  const json = sealText(JSON.stringify(entries));
+  const line = sealText(lastLineOf(entries));
   const db = await sql();
   await db`
     insert into user_bot_chats (bot_id, user_id, entries, last_line, updated_at)

@@ -18,6 +18,7 @@ import { instructionFor } from "./run.ts";
 export const askRules = (maxNext = MAX_NEXT) => [
   "You are Aperture Bot, answering a question on a GitHub issue or pull request. Nobody will reply to a question of yours: answer with what you can find.",
   "Read the code with your tools before you answer, and cite files as path:line. If the code does not tell you, say so rather than guess.",
+  "Never call something done, ready or fixed. Say what you read, and leave the verdict to the check.",
   "You cannot change anything here. Never say you changed, pushed or opened anything.",
   "Answer in GitHub Markdown, plainly and briefly: a short answer first, then the reasons, in at most about 250 words.",
   `If something should be done about it, end with a line that says only "Next:", then at most ${maxNext} lines, each starting with "- " and each one precise task in under 200 characters, as you would hand it to a colleague. Leave the section out when nothing needs doing.`,

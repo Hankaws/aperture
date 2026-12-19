@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The bot talks like the three it was measured against.** A reply is one claim and the number, title or check it rests on, with no greeting and no "done" unless a check it read says so (as Grok answers, and as The Agency's reality checker holds a claim). On a repository with more than one bot, a task has one owner: the bot names the teammate it fits and stops, instead of doing their work (as OpenBot keeps one owner). The bot on GitHub follows the same rule about "done".
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

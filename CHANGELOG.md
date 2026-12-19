@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A change you keep teaches the next run.** Applying a diff remembers one line, in this browser, for this project: what you kept and in which file. The next run prefers that shape of change. A dismissal still says what not to repeat. Nothing is written to the account, and accepting a lesson does not count as a change to copy.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

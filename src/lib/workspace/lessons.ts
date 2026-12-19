@@ -196,6 +196,14 @@ export function refusalLine(path: string, description: string): string {
   return `Do not repeat this. The user did not keep ${where}: ${what}.`;
 }
 
+/** One line the next run must read: what was applied, so a later change can follow it. */
+export function keptLine(path: string, description: string): string {
+  const where = path.replace(/\s+/g, " ").trim().slice(0, 180);
+  const what = description.replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!where || what.length < 4) return "";
+  return `The user kept ${where}: ${what}.`;
+}
+
 export function rememberRefusal(lines: string[], line: string): string[] {
   const clean = line.replace(/\s+/g, " ").trim().slice(0, 240);
   if (clean.length < 12) return lines;

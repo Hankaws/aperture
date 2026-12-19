@@ -9,6 +9,7 @@ import {
   lessonsForPrompt,
   rememberRefusal,
   refusalLine,
+  keptLine,
   removeLesson,
   ruleFromFailure,
   standingForPrompt,
@@ -157,6 +158,9 @@ test("a skipped diff is remembered once, and the next run is told where the user
   const once = rememberRefusal([], line);
   assert.equal(rememberRefusal(once, line).length, 1);
   assert.equal(refusalLine("src/list.ts", "no"), "");
+  const kept = keptLine("src/list.ts", "Fix the off-by-one in listTasks");
+  assert.match(kept, /kept src\/list.ts: Fix the off-by-one/);
+  assert.equal(keptLine("src/list.ts", "no"), "");
   const spot = formatSpot({
     file: "src/list.ts",
     line: 12,

@@ -337,6 +337,7 @@ export function agentPayload(
     ...(extra?.unattended ? { unattended: true } : {}),
     standing: readStanding().map((rule) => rule.line),
     refusals,
+    kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
     ...(useIdeUi.getState().approvedScripts.length

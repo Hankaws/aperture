@@ -7,9 +7,17 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- /check's GitHub reader has tests: against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+
 ### Changed
 
-- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in.
+- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in ([#523](https://github.com/Hankaws/aperture/pull/523)).
+
+### Fixed
+
+- `@lezer/common` is declared in `package.json`. The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).
 
 ## 0.54.5 - 2026-12-19
 

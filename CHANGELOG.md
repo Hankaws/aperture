@@ -7,6 +7,7 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- A sixth anonymous count: a result's link someone passed on, opened. Links copied, posted or put in a pull request comment from /check carry `from=share`, which /check counts once and then drops from the address; the result's picture keeps the plain link. /proof shows it beside the results passed on, and its day table and bars now show "passed on" too ([#514](https://github.com/Hankaws/aperture/pull/514)).
 - `npm run release:verify`, and so the daily Release check, also reads the live site's `/api/health`: it fails when the site is unhealthy, has a migration not run, or still runs a version older than the newest release an hour after it came out, so a deploy that did not land is found within a day ([#513](https://github.com/Hankaws/aperture/pull/513)).
 - `npm run typecheck` (and so CI) also checks the scripts in `scripts/*.ts`, which Node runs with their types stripped: a missing import in the publish script had got past it ([#513](https://github.com/Hankaws/aperture/pull/513)).
 

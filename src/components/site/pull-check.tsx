@@ -299,7 +299,10 @@ function Result({
   const link = { owner: pull.owner, repo: pull.repo, number: pull.number };
   const [origin, setOrigin] = useState("https://aperturesais.grok.me");
   useEffect(() => setOrigin(window.location.origin), []);
-  const shareUrl = `${origin}/check?pr=${pullLinkPath(link)}`;
+  // The result's own address, printed on its picture; links passed on carry `from=share`, which
+  // /check counts once when opened and then drops from the address (event-counts.ts).
+  const resultUrl = `${origin}/check?pr=${pullLinkPath(link)}`;
+  const shareUrl = `${resultUrl}&from=share`;
   const setupUrl = `${origin}/bot?tab=check`;
   const said = headline(rows);
   const sentence = verdictSentence(rows);
@@ -480,7 +483,7 @@ function Result({
                 Post it on X
               </a>
               <ResultImage
-                input={{ pull, rows, verdict, map: result.map, url: shareUrl, since }}
+                input={{ pull, rows, verdict, map: result.map, url: resultUrl, since }}
                 onShared={() => countOnce("result-shared")}
               />
             </div>

@@ -56,7 +56,7 @@ function snapshot(row: WorkspaceRow): ProjectWorkspace {
 
 async function ownedWorkspace(userId: string, projectId: string): Promise<WorkspaceRow | null> {
   const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
+  const sql = await getSql();
   const rows = await sql<WorkspaceRow>`
     select p.id, p.name, p.created_at, p.updated_at, w.files, w.revision
     from user_projects p

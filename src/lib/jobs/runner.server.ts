@@ -5,6 +5,7 @@ import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autono
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
+  __apertureRecoveringUsers?: Set<string>;
 };
 
 function controllers(): Map<string, AbortController> {
@@ -75,7 +76,6 @@ export async function runJob(id: string, userId: string) {
         where id = ${id} and user_id = ${userId} and status = 'queued'
       `;
     }
-    controllers().delete(id);
     return;
   }
   const ctrl = new AbortController();
@@ -155,13 +155,23 @@ export async function runJob(id: string, userId: string) {
 
 /** Resume jobs that were durably queued but never claimed by the previous server instance. */
 export async function resumeQueuedJobs(userId: string): Promise<void> {
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  const queued = await sql<{ id: string }>`
-    select id from user_jobs where user_id = ${userId} and status = 'queued'
-    order by created_at asc limit 3
-  `;
-  if (queued.length === 0) return;
+  const global = globalThis as GlobalJobs;
+  global.__apertureRecoveringUsers ??= new Set();
+  if (global.__apertureRecoveringUsers.has(userId)) return;
+  global.__apertureRecoveringUsers.add(userId);
+  const work = (async () => {
+    try {
+      const { getSql } = await import("@/lib/db");
+      const sql = await getSql();
+      const queued = await sql<{ id: string }>`
+        select id from user_jobs where user_id = ${userId} and status = 'queued'
+        order by created_at asc limit 3
+      `;
+      await Promise.all(queued.map((job) => runJob(job.id, userId).catch(() => undefined)));
+    } finally {
+      global.__apertureRecoveringUsers?.delete(userId);
+    }
+  })();
   const { keepAlive } = await import("./keep-alive.server");
-  for (const job of queued) keepAlive(runJob(job.id, userId));
+  keepAlive(work);
 }

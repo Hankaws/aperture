@@ -195,8 +195,15 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
     typeof value.workspaceHash === "string" && /^[a-f0-9]{64}$/.test(value.workspaceHash)
       ? value.workspaceHash
       : "";
-  if (!script || !body || hosts.length === 0 || !workspaceHash) return undefined;
-  return { script, body, hosts, workspaceHash };
+  const workspacePaths = Array.isArray(value.workspacePaths)
+    ? value.workspacePaths
+        .map((path) => (typeof path === "string" ? safeRelPath(path) : null))
+        .filter((path): path is string => Boolean(path))
+        .slice(0, 500)
+    : [];
+  if (!script || !body || hosts.length === 0 || !workspaceHash || workspacePaths.length === 0)
+    return undefined;
+  return { script, body, hosts, workspaceHash, workspacePaths };
 }
 
 export function validCheckpoints(value: unknown): Checkpoint[] {

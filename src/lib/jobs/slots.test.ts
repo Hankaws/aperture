@@ -24,12 +24,13 @@ async function open(upTo = "~") {
 let shared: ReturnType<typeof open> | null = null;
 const database = () => (shared ??= open());
 
-const start = (query: Query, id: string, userId: string, cap: number) =>
+const start = (query: Query, id: string, userId: string, cap: number, projectId: string | null = null) =>
   insertQueuedJob(
     query,
     {
       id,
       userId,
+      projectId,
       kind: "composer",
       agentId: null,
       instruction: "x",
@@ -116,4 +117,19 @@ test("the migration gives jobs already live a slot each", async () => {
   assert.equal(await start(query, "f4", "f", 3), true);
   assert.equal(await start(query, "f5", "f", 3), false);
   await pg.close();
+});
+test("project jobs retain their project and reject another owner", async () => {
+  const { query } = await database();
+  await query("insert into user_projects (id, user_id, name) values ($1, $2, $3)", [
+    "prj_project_a",
+    "owner-a",
+    "Encrypted name",
+  ]);
+  assert.equal(await start(query, "project-job-1", "owner-a", 2, "prj_project_a"), true);
+  const rows = await query("select project_id from user_jobs where id = $1", ["project-job-1"]);
+  assert.equal(rows[0]?.project_id, "prj_project_a");
+  await assert.rejects(
+    start(query, "project-job-2", "owner-b", 2, "prj_project_a"),
+    /foreign key/i,
+  );
 });

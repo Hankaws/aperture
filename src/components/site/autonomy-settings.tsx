@@ -14,14 +14,12 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
   {
     mode: "supervised",
     title: "Supervised",
-    description:
-      "Background coding runs are allowed. Sensitive actions still need approval.",
+    description: "Background coding runs are allowed. Sensitive actions still need approval.",
   },
   {
     mode: "autonomous",
     title: "Autonomous",
-    description:
-      "Unattended coding runs within project limits. Sensitive actions still need approval.",
+    description: "Unattended coding runs within project limits. Sensitive actions still need approval.",
   },
 ];
 

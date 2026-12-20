@@ -12,11 +12,6 @@ release notes are every line from there down to the previous version.
 - **Project autonomy modes.** Configure Manual, Supervised or Autonomous workspace behaviour. Manual blocks background jobs; higher-risk capabilities remain subject to existing approval gates.
 - **Recoverable queued agent jobs.** Store sanitized execution inputs encrypted at rest and resume jobs that were queued but never claimed after a server restart. In-flight jobs are not replayed automatically.
 
-
-### Fixed
-
-- **Agent Check reads `export type * from` as a re-export.** It took the line as a type named `from`, so a file that re-exports every type from another was said not to export a name it does, and a target that does not exist was never reported. It now forwards names like `export *`, and a missing target is named ([#539](https://github.com/Hankaws/aperture/pull/539)).
-
 ### Fixed
 
 - **Agent Check reads `export type * from` as a re-export.** It took the line as a type named `from`, so a file that re-exports every type from another was said not to export a name it does, and a target that does not exist was never reported. It now forwards names like `export *`, and a missing target is named ([#539](https://github.com/Hankaws/aperture/pull/539)).

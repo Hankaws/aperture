@@ -53,3 +53,33 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
   }
   return false;
 }
+
+/**
+ * Requeue a finished job from its encrypted payload in an available account
+ * slot. The partial unique index arbitrates concurrent retries and starts.
+ */
+export async function retryQueuedJob(
+  query: Query,
+  job: { id: string; userId: string; projectId: string | null },
+  cap: number,
+): Promise<boolean> {
+  const rows = await query(
+    `with free as (
+       select s from generate_series(0, $4::int - 1) as s
+       where s not in (
+         select slot from user_jobs
+         where user_id = $2 and status in ('queued', 'running', 'paused') and slot is not null
+       )
+       order by s limit 1
+     )
+     update user_jobs
+     set status = 'queued', slot = (select s from free), error = null, finished_at = null
+     where id = $1 and user_id = $2
+       and project_id is not distinct from $3
+       and status in ('failed', 'stopped') and payload is not null
+       and exists (select 1 from free)
+     returning id`,
+    [job.id, job.userId, job.projectId, cap],
+  );
+  return rows.length > 0;
+}

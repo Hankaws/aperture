@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyAnywayQuestion, applyBlockReason, applyLabel, checkVerdict } from "./verdict.ts";
+import {
+  applyAnywayQuestion,
+  applyBlockReason,
+  applyLabel,
+  checkVerdict,
+  pictureOf,
+  pictureTiles,
+} from "./verdict.ts";
 import { canApply, checkStripState, type CheckStatus } from "./checks.ts";
 
 const rows = (...statuses: CheckStatus[]) => statuses.map((status) => ({ status }));
@@ -60,6 +67,22 @@ test("singular and empty cases read cleanly", () => {
   assert.equal(checkVerdict(rows("fail")).headline, "Held back: this change fails 1 of 1 check");
   assert.equal(checkVerdict(rows("skip", "skip")).headline, "Nothing to check here");
   assert.equal(checkVerdict([]).headline, "Nothing to check here");
+});
+
+test("the picture names what is red, what was already failing, what was already there, and what is waiting", () => {
+  const tiles = pictureTiles(
+    pictureOf(checkVerdict(rows("fail", "warn", "pass", "running", "skip"))),
+  );
+  assert.deepEqual(
+    tiles.map((tile) => [tile.label, tile.value]),
+    [
+      ["Red", 1],
+      ["Already failing", 1],
+      ["Already there", 1],
+      ["Waiting", 1],
+    ],
+  );
+  assert.equal(pictureTiles(pictureOf(checkVerdict(rows("skip")))).length, 0);
 });
 
 test("the verdict agrees with the strip state that gates Apply", () => {

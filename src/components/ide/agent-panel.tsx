@@ -2123,6 +2123,7 @@ const MessageBlock = memo(function MessageBlock({
       {!empty && !(message.question && content.trim() === message.question.text) && (
         <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fg">{content}</p>
       )}
+      {message.aside && <p className="mt-2 text-xs text-pretty text-muted">{message.aside}</p>}
       {traces.length > 0 &&
         (traces.length > 1 && !empty ? (
           <details className="mt-2">

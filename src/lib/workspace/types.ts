@@ -153,6 +153,8 @@ export type ChatMessage = {
   sandboxApproval?: SandboxApproval;
   /** On a reply: skills from .aperture/skills it loaded, by path (`workspace/skills.ts`). */
   skills?: string[];
+  /** A slow turn, or a certificate about to expire. Not part of the answer. */
+  aside?: string;
   /** On a run's last reply: the person said "Not now" to saving this repeated task as a skill (`skill-draft.ts`). */
   skillHint?: "dismissed";
 };

@@ -4,6 +4,7 @@
  * your Apply. Pure, for tests: the editor reports Composer's state
  * (`summon-bridge.ts`) and the bot's panel shows it (`private-chat.tsx`).
  */
+import type { CheckPicture } from "@/lib/workspace/verdict";
 
 /** What Composer is doing, as the editor reports it. */
 export type ComposerStatus = {
@@ -22,6 +23,8 @@ export type ComposerStatus = {
   latest: string | null;
   /** Why the hand-off could not run: no model key, signed out, the plan. */
   blocked: string | null;
+  /** The check as four counts, when the strip has them. */
+  picture?: CheckPicture | null;
 };
 
 export const IDLE_COMPOSER: ComposerStatus = {

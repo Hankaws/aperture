@@ -16,7 +16,7 @@ export const TEST_MESSAGES: ChatMessage[] = [
 /** How long a test waits for an answer. */
 export const TEST_TIMEOUT_MS = 30_000;
 
-export type ModelTest = { ok: true; ms: number } | { ok: false; error: string };
+export type ModelTest = { ok: true; ms: number; note?: string } | { ok: false; error: string };
 
 /** The first sentence, then the rest. A decimal point is not a sentence. */
 function splitSentences(text: string): { lead: string; rest: string | null } {
@@ -35,7 +35,7 @@ export function testView(result: ModelTest): {
   if (!result.ok) return { tone: "bad", ...splitSentences(result.error) };
   const seconds = result.ms / 1000;
   const lead = `Works: it answered in ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s.`;
-  const rest = explainSlow(result.ms);
+  const rest = result.note ?? explainSlow(result.ms);
   return { tone: rest ? "warn" : "ok", lead, rest };
 }
 

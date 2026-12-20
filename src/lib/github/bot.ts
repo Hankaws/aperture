@@ -1593,6 +1593,8 @@ export type BotChatReply =
       looked: string[];
       /** Lines the reply offers to remember, waiting for the person's yes (`memory.ts`). */
       memories: Memory[];
+      /** A slow answer, or a certificate about to expire. Not part of the reply. */
+      aside?: string;
     }
   | Failure;
 
@@ -1748,6 +1750,12 @@ async function chatTurn(
       .map((other) => ({ name: other.name, line: teammateLine(other.personality) }))
       .filter((other) => other.line)
       .slice(0, 6);
+    const { asideFrom, watchCert } = await import("@/lib/security/cert-left.server");
+    const { openaiCompatBase } = await import("@/lib/agent/complete.server");
+    const host =
+      resolved.base || (resolved.provider === "custom" ? "" : openaiCompatBase(resolved.provider));
+    const cert = watchCert(host || undefined);
+    const started = Date.now();
     const out = await runBotChat(
       repo,
       data.turns,
@@ -1769,12 +1777,14 @@ async function chatTurn(
       bot && store && q && known && proposed.length
         ? await store.proposeMemories(q, userId, bot.id, proposed).catch(() => [])
         : [];
+    const aside = await asideFrom(Date.now() - started, cert);
     return {
       ok: true,
       reply: text || "Noted.",
       proposals: out.proposals,
       looked: out.looked,
       memories,
+      ...(aside ? { aside } : {}),
     };
   } catch (error) {
     // Stopped partway: the model worked until then, so it counts as a run.

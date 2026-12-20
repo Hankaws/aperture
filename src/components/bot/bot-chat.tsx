@@ -409,6 +409,7 @@ export function BotChat({
         text: out.reply,
         looked: out.looked,
         cards: out.proposals.map((p) => ({ ...p, at })),
+        ...(out.aside ? { aside: out.aside } : {}),
       };
       if (out.memories.length > 0) {
         memory.add(out.memories);
@@ -594,6 +595,7 @@ export function BotChat({
                 {offers[entry.id]?.map((offerId) => (
                   <MemoryOffer key={offerId} id={offerId} store={memory} />
                 ))}
+                {entry.aside && <p className="text-xs text-pretty text-muted">{entry.aside}</p>}
                 {entry.looked && entry.looked.length > 0 && (
                   <p className="flex flex-wrap items-center gap-1.5 text-xs text-subtle">
                     <Check className="size-3 shrink-0 text-ok" aria-hidden />

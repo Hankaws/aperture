@@ -9,11 +9,12 @@ import { cutOffLine } from "../agent/send-error.ts";
 
 export type PrivateChatEvent =
   | { type: "text"; text: string }
-  | { type: "done"; reply: string; memories: Memory[] }
+  | { type: "done"; reply: string; memories: Memory[]; aside?: string }
   | { type: "error"; error: string };
 
 export type StreamedReply =
-  { ok: true; reply: string; memories: Memory[] } | { ok: false; error: string; stopped?: boolean };
+  | { ok: true; reply: string; memories: Memory[]; aside?: string }
+  | { ok: false; error: string; stopped?: boolean };
 
 /** Each `data:` event of a server-sent stream, parsed; anything else skipped. */
 async function* events(res: Response): AsyncGenerator<PrivateChatEvent> {
@@ -64,7 +65,12 @@ export async function readPrivateChat(
   for await (const event of events(res)) {
     if (event.type === "text" && typeof event.text === "string") onText(event.text);
     else if (event.type === "done" && typeof event.reply === "string")
-      return { ok: true, reply: event.reply, memories: event.memories ?? [] };
+      return {
+        ok: true,
+        reply: event.reply,
+        memories: event.memories ?? [],
+        ...(event.aside ? { aside: event.aside } : {}),
+      };
     else if (event.type === "error")
       return { ok: false, error: String(event.error || "The model could not answer.") };
   }

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { AgentStreamEvent } from "@/lib/agent/events";
 import { turnDeadline } from "@/lib/agent/turn-budget";
 import { failureLine } from "@/lib/billing/link-check";
+import { certSoonNote, joinNotes, slowNote } from "@/lib/agent/turn-note";
 
 export const Route = createFileRoute("/api/agent")({
   server: {
@@ -81,9 +82,19 @@ export const Route = createFileRoute("/api/agent")({
         const encoder = new TextEncoder();
         const stream = new ReadableStream({
           async start(controller) {
+            const started = Date.now();
+            let certNote: string | null = null;
+            let noteTurn = false;
             const emit = (event: AgentStreamEvent) => {
+              const next =
+                event.type === "done" && noteTurn
+                  ? {
+                      ...event,
+                      aside: joinNotes(slowNote(Date.now() - started), certNote) ?? undefined,
+                    }
+                  : event;
               try {
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(next)}\n\n`));
               } catch {
                 // stream already closed
               }
@@ -107,6 +118,22 @@ export const Route = createFileRoute("/api/agent")({
                 if (!resolved.ok) {
                   emit({ type: "error", error: resolved.error });
                   return;
+                }
+                noteTurn = true;
+                const base =
+                  resolved.base ||
+                  (resolved.provider === "custom" || resolved.provider === "replay"
+                    ? ""
+                    : (await import("@/lib/agent/complete.server")).openaiCompatBase(
+                        resolved.provider,
+                      ));
+                if (base.startsWith("https://")) {
+                  void import("@/lib/security/cert-left.server")
+                    .then(({ cachedCertDays }) => cachedCertDays(base))
+                    .then((days) => {
+                      certNote = days === null ? null : certSoonNote(days);
+                    })
+                    .catch(() => undefined);
                 }
                 const { runComposerStreaming } = await import("@/lib/agent/fanout.server");
                 const { result, bills } = await runComposerStreaming(

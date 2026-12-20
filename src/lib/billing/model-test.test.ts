@@ -10,6 +10,10 @@ test("a test asks as little as a model can answer", () => {
 test("a test's result reads as Settings shows it", () => {
   assert.equal(testLine({ ok: true, ms: 1234 }), "Works: it answered in 1.2 s.");
   assert.match(testLine({ ok: true, ms: 12_600 }), /^Works: it answered in 13 s\. It took 13 s\./);
+  assert.match(
+    testLine({ ok: true, ms: 1200, note: "This host's certificate expires in 3 days. Renew it." }),
+    /expires in 3 days/,
+  );
   const refused =
     "Endpoint refused the request (401): No cookie auth credentials found It needs an API key: add the endpoint's key in Settings, on the Models tab.";
   assert.equal(testLine({ ok: false, error: refused }), refused);

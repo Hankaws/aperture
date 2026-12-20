@@ -188,6 +188,7 @@ function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): Co
     detail: ui.checkHint?.state === "failed" ? (ui.checkHint.detail ?? null) : null,
     latest: first ? (first.length > 160 ? `${first.slice(0, 159)}…` : first) : null,
     blocked: ui.handoffBlocked,
+    picture: ui.checkHint?.picture ?? null,
   };
 }
 

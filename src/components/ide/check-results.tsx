@@ -51,7 +51,7 @@ import {
 import { runHooks } from "@/lib/workspace/hook-runner";
 import { attemptDiff, noteStrip, secondTryFailed, takeAttempt } from "@/lib/workspace/attempt";
 import { verificationId } from "@/lib/workspace/verify-id";
-import { checkVerdict, type Verdict } from "@/lib/workspace/verdict";
+import { checkVerdict, pictureOf, type Verdict } from "@/lib/workspace/verdict";
 
 /** Long enough for a page's own scripts to settle; a page slower than this is a finding. */
 const RENDER_TIMEOUT_MS = 5000;
@@ -515,6 +515,7 @@ export function CheckResults({
   const failed = rows.find((r) => r.status === "fail");
   const checkState = checkStripState(rows);
   const verdict = useMemo(() => checkVerdict(rows), [rows]);
+  const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
   const liveId = verificationId({ runtime: "browser", files, edits });
@@ -536,6 +537,7 @@ export function CheckResults({
             verificationId: liveId,
             headline: verdict.headline,
             settled: verdict.settled,
+            picture,
           }
         : {
             state: checkState,
@@ -543,6 +545,7 @@ export function CheckResults({
             verificationId: liveId,
             headline: verdict.headline,
             settled: verdict.settled,
+            picture,
           },
     );
     return () => useIdeUi.getState().setCheckHint(null);
@@ -555,6 +558,7 @@ export function CheckResults({
     liveId,
     verdict.headline,
     verdict.settled,
+    picture,
   ]);
   useEffect(() => {
     if (checkState === "clear" && useIdeUi.getState().failedAttempt)

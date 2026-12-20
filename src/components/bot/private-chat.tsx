@@ -20,6 +20,7 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
+import { CheckPictureRow } from "@/components/ide/check-picture";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
@@ -403,6 +404,7 @@ export function PrivateChat({
         role: "assistant",
         text: said,
         ...(looked.length > 0 ? { looked } : {}),
+        ...(out.aside ? { aside: out.aside } : {}),
       };
       if (out.memories.length > 0) {
         memory.add(out.memories);
@@ -809,6 +811,7 @@ export function PrivateChat({
                   </ChatError>
                 ) : (
                   <div className="space-y-2.5">
+                    {entry.aside && <p className="text-xs text-pretty text-muted">{entry.aside}</p>}
                     {entry.looked && entry.looked.length > 0 && (
                       <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
                         Read {entry.looked.join(" · ")}
@@ -846,6 +849,7 @@ export function PrivateChat({
                                 }));
                               },
                               onShow: editor.showComposer,
+                              picture: following.picture,
                             }
                           : undefined
                       }
@@ -1113,6 +1117,7 @@ type HandoffControls = {
   onApply: () => void;
   onDiscard: () => void;
   onShow: () => void;
+  picture?: import("@/lib/workspace/verdict").CheckPicture | null;
 };
 
 const STEP_ICON = {
@@ -1181,6 +1186,13 @@ function ComposerHandoff({
             {view.title}
           </p>
           <p className="mt-0.5 text-xs text-pretty text-muted">{instruction}</p>
+          {handoff.picture &&
+            (view.stage === "checking" ||
+              view.stage === "ready" ||
+              view.stage === "failed" ||
+              view.stage === "notes") && (
+              <CheckPictureRow picture={handoff.picture} className="mt-2" />
+            )}
         </div>
       </div>
       <ol className="mt-3 space-y-1.5 pl-1">

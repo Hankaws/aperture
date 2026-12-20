@@ -65,7 +65,12 @@ export const Route = createFileRoute("/api/private-chat")({
               if (!request.signal.aborted)
                 emit(
                   out.ok
-                    ? { type: "done", reply: out.reply, memories: out.memories }
+                    ? {
+                        type: "done",
+                        reply: out.reply,
+                        memories: out.memories,
+                        ...(out.aside ? { aside: out.aside } : {}),
+                      }
                     : { type: "error", error: out.error },
                 );
             } catch (error) {

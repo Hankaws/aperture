@@ -34,6 +34,8 @@ export type Entry =
       error?: boolean;
       /** A report on a task the chat sent: that task's id, so it is reported once. */
       report?: number;
+      /** A slow answer, or a certificate about to expire. */
+      aside?: string;
       versions?: Versions;
     };
 
@@ -170,6 +172,7 @@ export function savedEntries(parsed: unknown, withVersions = true): Entry[] {
       }
       if (v.error === true) entry.error = true;
       if (isCount(v.report)) entry.report = v.report;
+      if (isString(v.aside)) entry.aside = v.aside.slice(0, 400);
       const versions = withVersions ? savedVersions(v.versions) : null;
       if (versions) entry.versions = versions;
       out.push(entry);

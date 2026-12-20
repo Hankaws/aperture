@@ -683,6 +683,7 @@ export async function submitAgent(
           ...(event.question ? { question: event.question } : {}),
           ...(event.sandboxApproval ? { sandboxApproval: event.sandboxApproval } : {}),
           ...(event.skills?.length ? { skills: event.skills } : {}),
+          ...(event.aside ? { aside: event.aside } : {}),
         });
         const firstPending = edits.find((e) => e.status === "pending");
         if (firstPending?.path) ws.openFile(firstPending.path);

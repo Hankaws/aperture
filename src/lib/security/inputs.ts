@@ -355,6 +355,7 @@ export const agentInput = z
     instruction: z.string(),
     history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })),
     files: z.array(z.object({ path: z.string(), content: z.string() })),
+    projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).optional(),
     /** The saved copy's revision when `files` holds only what changed since it. */
     base: z.number().int().nonnegative().optional(),
     removed: strings(500).optional(),

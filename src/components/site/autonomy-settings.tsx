@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
 import { getAutonomyMode, setAutonomyMode } from "@/lib/jobs/api";
 
@@ -8,19 +9,19 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
   {
     mode: "manual",
     title: "Manual",
-    description: "The agent can help plan and prepare changes. New background runs stay disabled.",
+    description: "Planning and preparation only. New background runs are disabled.",
   },
   {
     mode: "supervised",
     title: "Supervised",
     description:
-      "The agent can run coding tasks in the background. Sensitive actions still need your approval.",
+      "Background coding runs are allowed. Sensitive actions still need approval.",
   },
   {
     mode: "autonomous",
     title: "Autonomous",
     description:
-      "Enable unattended coding features as they become available. Sensitive operations still require approval.",
+      "Unattended coding runs within project limits. Sensitive actions still need approval.",
   },
 ];
 
@@ -86,7 +87,10 @@ export function AutonomySettings() {
             return (
               <label
                 key={option.mode}
-                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${selected ? "border-fg bg-elevated" : "border-border hover:bg-elevated/50"}`}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
+                  selected ? "border-fg bg-elevated" : "border-border hover:bg-elevated/50",
+                )}
               >
                 <input
                   type="radio"

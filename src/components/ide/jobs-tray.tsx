@@ -149,7 +149,9 @@ export function JobsTray({
                   )}
                 </Button>
               )}
-              {(job.status === "queued" || job.status === "running" || job.status === "paused") && (
+              {(job.status === "queued" ||
+                job.status === "running" ||
+                job.status === "paused") && (
                 <Button
                   size="icon-sm"
                   variant="ghost"

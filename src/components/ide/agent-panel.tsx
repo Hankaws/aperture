@@ -922,7 +922,9 @@ export function AgentPanel({
             cap={Math.max(1, account.backgroundJobs)}
             liveCount={liveCount}
             acp={account.acp}
-            onJobs={setJobs}
+            onJobs={(next) => {
+              if (useWorkspace.getState().projectId === activeProjectId) setJobs(next);
+            }}
           />
         )}
 

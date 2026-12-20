@@ -48,7 +48,7 @@ const start = (
 const slots = async (query: Query, userId: string) =>
   (
     await query(
-      `select slot from user_jobs where user_id = $1 and status in ('queued', 'running') order by slot`,
+      `select slot from user_jobs where user_id = $1 and status in ('queued', 'running', 'paused') order by slot`,
       [userId],
     )
   ).map((row) => row.slot);
@@ -124,6 +124,25 @@ test("the migration gives jobs already live a slot each", async () => {
   assert.equal(await start(query, "f5", "f", 3), false);
   await pg.close();
 });
+test("paused jobs keep their slot until resumed or stopped", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "pause-a", "pause-user", 1), true);
+  await query("update user_jobs set status = 'paused' where id = $1 and status = 'queued'", [
+    "pause-a",
+  ]);
+  assert.deepEqual(await slots(query, "pause-user"), [0]);
+  assert.equal(await start(query, "pause-b", "pause-user", 1), false);
+
+  await query("update user_jobs set status = 'queued' where id = $1 and status = 'paused'", [
+    "pause-a",
+  ]);
+  assert.deepEqual(await slots(query, "pause-user"), [0]);
+  await query("update user_jobs set status = 'stopped', finished_at = now() where id = $1", [
+    "pause-a",
+  ]);
+  assert.equal(await start(query, "pause-b", "pause-user", 1), true);
+});
+
 test("project jobs retain their project and reject another owner", async () => {
   const { query } = await database();
   await query("insert into user_projects (id, user_id, name) values ($1, $2, $3)", [

@@ -121,7 +121,7 @@ type IdeUiState = {
   boardFocusId: string | null;
   /** An editor run to apply once its checks are clear. Not remembered. */
   applyRunId: string | null;
-  /** Scripts a card allowed this session, with the hosts that card showed. Not remembered. */
+  /** Session-only script approvals, scoped to the project and hosts shown on the consent card. */
   approvedScripts: Array<{ script: string; hosts: string[]; projectId: string | null }>;
   /** Background jobs as the Composer panel last loaded them, so the board can show them too. */
   boardJobs: JobRecord[];

@@ -35,10 +35,7 @@ export function JobsTray({
   );
   const visible = pending.slice(0, 4);
   const history = jobs
-    .filter(
-      (job) =>
-        job.status === "done" || job.status === "failed" || job.status === "stopped",
-    )
+    .filter((job) => job.status === "done" || job.status === "failed" || job.status === "stopped")
     .slice(0, 8);
 
   function importJob(job: JobRecord) {
@@ -129,9 +126,7 @@ export function JobsTray({
                   aria-label="Stop job"
                   onClick={async () => {
                     try {
-                      onJobs(
-                        await cancelJob({ data: { id: job.id, projectId: job.projectId } }),
-                      );
+                      onJobs(await cancelJob({ data: { id: job.id, projectId: job.projectId } }));
                     } catch (error) {
                       toast.error(error instanceof Error ? error.message : "Could not stop");
                     }
@@ -154,10 +149,7 @@ export function JobsTray({
               {history.map((job) => (
                 <li key={job.id} className="flex min-w-0 items-center gap-2 text-xs">
                   <span
-                    className={cn(
-                      "shrink-0",
-                      job.status === "done" ? "text-ok" : "text-muted",
-                    )}
+                    className={cn("shrink-0", job.status === "done" ? "text-ok" : "text-muted")}
                   >
                     {job.status}
                   </span>

@@ -20,7 +20,11 @@ const SERVER_HOST: LoopHost = {
     const runner = await resolveRunner();
     // The run's usual timeout, shortened when the turn has less time left than that.
     const timeoutMs = maxMs === undefined ? undefined : Math.min(DEFAULT_RUN_MS, maxMs);
-    const result = await runScript({ userId, runner, files, signal, approvalId }, script, timeoutMs);
+    const result = await runScript(
+      { userId, runner, files, signal, approvalId },
+      script,
+      timeoutMs,
+    );
     return {
       text: result.text,
       passed: result.passed,

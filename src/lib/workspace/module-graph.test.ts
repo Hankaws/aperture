@@ -37,6 +37,8 @@ test("collectImports marks an import or re-export of types only", () => {
     'import type{ B } from "types-b";',
     'import type * as C from "types-c";',
     'export type { D } from "types-d";',
+    'export type * from "types-e";',
+    'export type * as F from "types-f";',
     'import { type F } from "inline-f";',
     'import type from "default-named-type";',
     'import type, { g } from "default-and-g";',
@@ -46,7 +48,7 @@ test("collectImports marks an import or re-export of types only", () => {
   const typeOnly = collectImports("src/types.ts", src)
     .filter((r) => r.typeOnly)
     .map((r) => r.spec);
-  assert.deepEqual(typeOnly, ["types-a", "types-b", "types-c", "types-d"]);
+  assert.deepEqual(typeOnly, ["types-a", "types-b", "types-c", "types-d", "types-e", "types-f"]);
 });
 
 test("collectExports takes declared names, not params or locals", () => {
@@ -195,6 +197,25 @@ test("an undeclared package imported for its types only is said to reach the typ
   );
   const [values] = importIssues("src/x.ts", files('import { Tree } from "@lezer/common";'));
   assert.match(values!, /\. It runs only because "@codemirror\/autocomplete" depends on it/);
+});
+
+test("`export type * from` forwards names like `export *`, and a missing target is reported", () => {
+  // TypeScript 5.0's form is past the grammar: read as an alias named `from`, it once made a
+  // correct import from the barrel "does not export it", and a missing target went unreported.
+  const barrel = 'export type * from "./types";\nexport const x = 1;\n';
+  assert.equal(collectExports("src/index.ts", barrel).unknown, true);
+  const files = {
+    "package.json": "{}",
+    "src/types.ts": "export type User = { id: string };\n",
+    "src/index.ts": barrel,
+    "src/app.ts":
+      'import type { User } from "./index";\nimport { x } from "./index";\nexport const u: User | null = x ? null : null;\n',
+    "src/broken.ts": 'export type * as T from "./missing";\n',
+  };
+  assert.deepEqual(importIssues("src/app.ts", files), []);
+  assert.deepEqual(importIssues("src/broken.ts", files), [
+    'imports "./missing" at line 1, which does not exist in the project',
+  ]);
 });
 
 test("valid imports produce nothing", () => {

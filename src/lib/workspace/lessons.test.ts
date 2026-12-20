@@ -154,7 +154,10 @@ test("a failure becomes a rule, and a rule for every project stays out of the re
 });
 
 test("a stated rule is kept, and a task is not", () => {
-  assert.equal(ruleFromUser("Remember: keep money in integer cents"), "keep money in integer cents");
+  assert.equal(
+    ruleFromUser("Remember: keep money in integer cents"),
+    "keep money in integer cents",
+  );
   assert.equal(ruleFromUser("Don't use floats for money"), "Don't use floats for money");
   assert.equal(ruleFromUser("Add a logout button"), null);
   assert.equal(ruleFromUser("x"), null);

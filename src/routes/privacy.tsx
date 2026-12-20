@@ -87,7 +87,17 @@ function PrivacyPage() {
           removes the copy in this browser, so the next sign-in does not save it again. If a secret
           file was saved earlier, the next save removes it and does not load it back. A background
           job&apos;s instruction and reply are kept for 30 days, and only your 30 newest. Chats with
-          your bots are kept until you remove the bot.
+          your bots are kept until you remove the bot. The project, those chats, a memory line, and
+          a job's instruction and reply are encrypted at rest. A copy of the database without the
+          key cannot be read. The account's name and email are not encrypted, so sign-in can find
+          them.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
+          the provider sends a profile image, that is kept too. If you set a password, a hash of it
+          is stored. A session records the IP address and the browser, and is removed when you sign
+          out or delete the account. A memory line you keep for a bot is saved until you forget it,
+          remove the bot, or delete the account.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>

@@ -10,7 +10,6 @@ import {
   chatKey,
   chatOf,
   cleanTitle,
-  likePattern,
   MAX_PINNED,
   myBotFrom,
   snippetOf,
@@ -19,6 +18,7 @@ import {
   type ChatMeta,
   type MyBot,
 } from "./my-bot.ts";
+import { openText, sealText } from "../security/at-rest.ts";
 
 /** Conversations listed at most: the newest. */
 export const MAX_CHATS = 100;
@@ -33,7 +33,7 @@ export async function getMyBot(q: Query, userId: string): Promise<MyBot | null> 
   } catch {
     mascot = null;
   }
-  return myBotFrom({ name: row.name, mascot });
+  return myBotFrom({ name: openText(String(row.name ?? "")), mascot });
 }
 
 export async function saveMyBot(q: Query, userId: string, raw: unknown): Promise<MyBot | null> {
@@ -43,7 +43,7 @@ export async function saveMyBot(q: Query, userId: string, raw: unknown): Promise
     `insert into user_my_bot (user_id, name, mascot) values ($1, $2, $3)
      on conflict (user_id) do update set name = excluded.name, mascot = excluded.mascot,
        updated_at = now()`,
-    [userId, bot.name, JSON.stringify(bot.mascot)],
+    [userId, sealText(bot.name), JSON.stringify(bot.mascot)],
   );
   return bot;
 }
@@ -62,10 +62,10 @@ export async function listChats(q: Query, userId: string): Promise<ChatMeta[]> {
   for (const row of rows) {
     const id = chatOf(userId, String(row.bot_id));
     if (!id) continue;
-    let title = String(row.title ?? "");
+    let title = openText(String(row.title ?? ""));
     if (!title) {
       try {
-        title = titleOf(savedEntries(JSON.parse(String(row.entries || "[]"))));
+        title = titleOf(savedEntries(JSON.parse(openText(String(row.entries || "[]")))));
       } catch {
         title = "";
       }
@@ -98,7 +98,13 @@ export async function saveChat(
        last_line = excluded.last_line, updated_at = now(),
        title = case when user_bot_chats.title = '' then excluded.title else user_bot_chats.title end
      where user_bot_chats.user_id = excluded.user_id`,
-    [chatKey(userId, chat), userId, JSON.stringify(entries), lastLineOf(entries), titleOf(entries)],
+    [
+      chatKey(userId, chat),
+      userId,
+      sealText(JSON.stringify(entries)),
+      sealText(lastLineOf(entries)),
+      sealText(titleOf(entries)),
+    ],
   );
 }
 
@@ -120,7 +126,7 @@ export async function renameChat(
   if (!title) return false;
   const rows = await q(
     `update user_bot_chats set title = $3 where bot_id = $1 and user_id = $2 returning bot_id`,
-    [chatKey(userId, chat), userId, title],
+    [chatKey(userId, chat), userId, sealText(title)],
   );
   return rows.length > 0;
 }
@@ -166,9 +172,8 @@ export async function searchChats(q: Query, userId: string, text: string): Promi
   const rows = await q(
     `select bot_id, title, entries, updated_at from user_bot_chats
      where user_id = $1 and (bot_id = $2 or bot_id like $3)
-       and (title ilike $4 or entries ilike $4)
-     order by updated_at desc limit $5`,
-    [userId, `private:${userId}`, `private:${userId}:%`, likePattern(words), MAX_HITS * 2],
+     order by updated_at desc limit $4`,
+    [userId, `private:${userId}`, `private:${userId}:%`, MAX_CHATS],
   );
   const hits: ChatHit[] = [];
   for (const row of rows) {
@@ -176,11 +181,11 @@ export async function searchChats(q: Query, userId: string, text: string): Promi
     if (!id) continue;
     let entries: ReturnType<typeof savedEntries> = [];
     try {
-      entries = savedEntries(JSON.parse(String(row.entries || "[]")));
+      entries = savedEntries(JSON.parse(openText(String(row.entries || "[]"))));
     } catch {
       entries = [];
     }
-    const title = String(row.title || "") || titleOf(entries);
+    const title = openText(String(row.title || "")) || titleOf(entries);
     if (!title) continue;
     // The stored text matched somewhere; only what was said, or the title, counts.
     const snippet =

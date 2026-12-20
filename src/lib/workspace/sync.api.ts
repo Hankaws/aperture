@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { checkSyncLimits, withoutSecrets, type RemoteSnapshot, type WorkspaceFiles } from "./sync";
+import { checkSyncLimits, withoutSecrets, type RemoteSnapshot } from "./sync";
 import { workspaceSaveInput } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
+import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest";
 
 export type LoadResult =
   { ok: true; workspace: RemoteSnapshot | null } | { ok: false; error: string };
@@ -13,10 +14,14 @@ export type SaveResult =
   | { ok: false; conflict: true; workspace: RemoteSnapshot }
   | { ok: false; conflict?: false; error: string };
 
-type Row = { name: string; files: WorkspaceFiles; revision: string | number };
+type Row = { name: string; files: unknown; revision: string | number };
 
 function toSnapshot(row: Row): RemoteSnapshot {
-  return { name: row.name, files: withoutSecrets(row.files), revision: Number(row.revision) };
+  return {
+    name: openText(row.name),
+    files: withoutSecrets(openFiles(row.files) ?? {}),
+    revision: Number(row.revision),
+  };
 }
 
 export const loadWorkspace = createServerFn({ method: "GET" })
@@ -55,14 +60,15 @@ export const saveWorkspace = createServerFn({ method: "POST" })
 
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const payload = JSON.stringify(files);
+    const payload = sealFiles(files);
+    const storedName = sealText(name);
 
     if (data.baseRevision === null) {
       // First write from this account. Insert only if nothing is there; a row
       // that already exists means another device got here first.
       const inserted = await sql<{ revision: string | number }>`
         insert into user_workspaces (user_id, name, files, revision, updated_at)
-        values (${context.userId}, ${name}, ${payload}::jsonb, 1, now())
+        values (${context.userId}, ${storedName}, ${payload}::jsonb, 1, now())
         on conflict (user_id) do nothing
         returning revision
       `;
@@ -76,7 +82,7 @@ export const saveWorkspace = createServerFn({ method: "POST" })
 
     const updated = await sql<{ revision: string | number }>`
       update user_workspaces
-      set name = ${name}, files = ${payload}::jsonb, revision = revision + 1, updated_at = now()
+      set name = ${storedName}, files = ${payload}::jsonb, revision = revision + 1, updated_at = now()
       where user_id = ${context.userId} and revision = ${data.baseRevision}
       returning revision
     `;
@@ -89,7 +95,7 @@ export const saveWorkspace = createServerFn({ method: "POST" })
       // The row was deleted underneath us; a fresh insert is safe.
       const reinserted = await sql<{ revision: string | number }>`
         insert into user_workspaces (user_id, name, files, revision, updated_at)
-        values (${context.userId}, ${name}, ${payload}::jsonb, 1, now())
+        values (${context.userId}, ${storedName}, ${payload}::jsonb, 1, now())
         on conflict (user_id) do nothing
         returning revision
       `;

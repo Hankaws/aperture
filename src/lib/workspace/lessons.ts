@@ -200,7 +200,10 @@ export function ruleFromUser(text: string): string | null {
     /^(?:always|never|do not|don't|from now on)\b/i.test(line) ||
     /^(?:we|i) (?:always|never|prefer)\b/i.test(line);
   if (!teaches) return null;
-  const clean = body.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  const clean = body
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!]+$/, "");
   if (clean.length < 8) return null;
   return clean.slice(0, 240);
 }

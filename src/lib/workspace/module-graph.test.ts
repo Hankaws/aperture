@@ -31,6 +31,24 @@ test("collectImports reads static, type, namespace and dynamic imports", () => {
   assert.deepEqual(named?.names, ["b", "c"]);
 });
 
+test("collectImports marks an import or re-export of types only", () => {
+  const src = [
+    'import type { A } from "types-a";',
+    'import type{ B } from "types-b";',
+    'import type * as C from "types-c";',
+    'export type { D } from "types-d";',
+    'import { type F } from "inline-f";',
+    'import type from "default-named-type";',
+    'import type, { g } from "default-and-g";',
+    'import { h } from "values-h";',
+    'export { i } from "values-i";',
+  ].join("\n");
+  const typeOnly = collectImports("src/types.ts", src)
+    .filter((r) => r.typeOnly)
+    .map((r) => r.spec);
+  assert.deepEqual(typeOnly, ["types-a", "types-b", "types-c", "types-d"]);
+});
+
 test("collectExports takes declared names, not params or locals", () => {
   const src = [
     "export function f(alpha, beta) { const inner = 1; return inner; }",
@@ -151,6 +169,32 @@ test("a package that is not in package.json is reported", () => {
     importIssues("src/x.ts", files)[0]!,
     /"zod" at line \d+, which is not in package.json/,
   );
+});
+
+test("an undeclared package imported for its types only is said to reach the type check, not to run", () => {
+  const lock = JSON.stringify({
+    lockfileVersion: 3,
+    packages: {
+      "": { name: "app", devDependencies: { "@codemirror/autocomplete": "^6.0.0" } },
+      "node_modules/@codemirror/autocomplete": {
+        version: "6.18.0",
+        dependencies: { "@lezer/common": "^1.0.0" },
+      },
+      "node_modules/@lezer/common": { version: "1.2.3" },
+    },
+  });
+  const files = (line: string) => ({
+    "package.json": '{"devDependencies":{"@codemirror/autocomplete":"^6.0.0"}}',
+    "package-lock.json": lock,
+    "src/x.ts": line,
+  });
+  const [types] = importIssues("src/x.ts", files('import type { Tree } from "@lezer/common";'));
+  assert.equal(
+    types,
+    'imports "@lezer/common" at line 1, which is not in package.json. Only its types are imported, and the type check finds them only because "@codemirror/autocomplete" depends on it, so add it to package.json',
+  );
+  const [values] = importIssues("src/x.ts", files('import { Tree } from "@lezer/common";'));
+  assert.match(values!, /\. It runs only because "@codemirror\/autocomplete" depends on it/);
 });
 
 test("valid imports produce nothing", () => {

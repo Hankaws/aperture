@@ -8,12 +8,15 @@ import { insertQueuedJob } from "./slots";
 import { agentInput, autonomyModeInput, idInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
+import type { AutonomyMode } from "@/lib/agent/autonomy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value;
   return new Date().toISOString();
 }
+
+type AutonomyModeResult = { mode: AutonomyMode };
 
 type JobRow = {
   id: string;
@@ -231,7 +234,7 @@ export const cancelJob = createServerFn({ method: "POST" })
 /** The active workspace's server-enforced autonomy mode. */
 export const getAutonomyMode = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
+  .handler(async ({ context }): Promise<AutonomyModeResult> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ mode: string }>`
@@ -244,8 +247,7 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
 export const setAutonomyMode = createServerFn({ method: "POST" })
   .validator(autonomyModeInput)
   .middleware([authMiddleware])
-  .handler(
-    async ({ context, data }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
+  .handler(async ({ context, data }): Promise<AutonomyModeResult> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     await sql`
@@ -254,7 +256,5 @@ export const setAutonomyMode = createServerFn({ method: "POST" })
       on conflict (user_id) do update
         set mode = excluded.mode, updated_at = now()
     `;
-      return { mode: data.mode };
-    },
-  );
-
+    return { mode: data.mode };
+  });

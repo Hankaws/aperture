@@ -70,7 +70,7 @@ function jobStatus(job: JobRecord): string {
   if (job.status === "queued") return "Queued in the background";
   if (job.status === "running") return "Running in the background";
   if (job.status === "paused") return "Paused — resume it from the Composer jobs tray";
-  if (job.status === "failed") return job.error ? `Failed: ${job.error}` : "Failed";
+  if (job.status === "failed") return "Failed — retry available";
   if (job.status === "stopped") return "Stopped";
   const n = job.edits?.length ?? 0;
   return n > 0 ? `${n} ${n === 1 ? "file" : "files"} ready to open` : "Finished with no changes";
@@ -454,10 +454,10 @@ export function AgentBoard() {
     staged.length === 1 || (run.copyId ?? null) === shownCopy ? checkState : null;
   const shownJobs = jobs.filter((job) => !(job.status === "done" && jobOpened(job, messages)));
   const jobStats = {
-    active: shownJobs.filter((job) => job.status === "queued" || job.status === "running").length,
-    paused: shownJobs.filter((job) => job.status === "paused").length,
-    completed: shownJobs.filter((job) => job.status === "done").length,
-    attention: shownJobs.filter((job) => job.status === "failed" || job.status === "stopped").length,
+    active: jobs.filter((job) => job.status === "queued" || job.status === "running").length,
+    paused: jobs.filter((job) => job.status === "paused").length,
+    completed: jobs.filter((job) => job.status === "done").length,
+    attention: jobs.filter((job) => job.status === "failed" || job.status === "stopped").length,
   };
   // A Best of 3 is one card; its attempts are not shown again on their own.
   const plain = background.filter((run) => !run.group);

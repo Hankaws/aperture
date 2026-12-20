@@ -243,7 +243,7 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
     return { mode: normalizeAutonomyMode(rows[0]?.mode) };
   });
 
-/** Persist the active workspace's autonomy mode. The server never accepts policy fields from agent input. */
+/** Save the active workspace's autonomy mode; agent input cannot set policy. */
 export const setAutonomyMode = createServerFn({ method: "POST" })
   .validator(autonomyModeInput)
   .middleware([authMiddleware])

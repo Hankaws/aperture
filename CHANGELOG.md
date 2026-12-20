@@ -14,6 +14,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **A reply ends on the check, not on the model saying done.** When Composer stages a change, the last line is Aperture's: checked, not done because a check is red, or not checked at all. A trailing "Done" from the model is dropped. The empty chat and the front page say the same thing ([#525](https://github.com/Hankaws/aperture/pull/525)).
+- **The bot talks like the three it was measured against.** A reply is one claim and the number, title or check it rests on, with no greeting and no "done" unless a check it read says so (as Grok answers, and as The Agency's reality checker holds a claim). On a repository with more than one bot, a task has one owner: the bot names the teammate it fits and stops, instead of doing their work (as OpenBot keeps one owner). The bot on GitHub follows the same rule about "done" ([#526](https://github.com/Hankaws/aperture/pull/526)).
 
 ### Fixed
 

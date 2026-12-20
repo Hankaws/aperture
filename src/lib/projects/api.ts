@@ -266,4 +266,3 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
       projectMode: null,
     };
   });
-

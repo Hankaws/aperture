@@ -89,19 +89,8 @@ export async function runScript(
   const gate = checkAllowance(accountPlan, quota.used, quota.period, period, quota.seats);
   if (!gate.ok) return { text: gate.reason, passed: false, counted: false, ran: false };
 
-  // Count before running: a crash mid-run must not hand out a free retry loop.
-  // consumeSandboxRun also refuses if a concurrent request took the last slot.
-  const counted = await consumeSandboxRun(query, payer, quota, period);
-  if (!counted) {
-    return {
-      text: `Out of sandbox runs for this month (${quota.cap}). They start again on the 1st, 00:00 UTC. Tests still run free in your browser.`,
-      passed: false,
-      counted: false,
-      ran: false,
-    };
-  }
-
-  // Consume a scoped approval only after the quota slot is secured.
+  // Validate and consume the one-time approval before charging the run quota. A stale or
+  // cross-user token must not spend a sandbox slot; a concurrent quota race may require reapproval.
   if (ask) {
     if (!ctx.approvalId) {
       return {
@@ -124,10 +113,22 @@ export async function runScript(
       return {
         text: "Approval expired or no longer matches this script and workspace. Review the card and approve again.",
         passed: false,
-        counted: true,
+        counted: false,
         ran: false,
       };
     }
+  }
+
+  // Count before running: a crash mid-run must not hand out a free retry loop.
+  // consumeSandboxRun also refuses if a concurrent request took the last slot.
+  const counted = await consumeSandboxRun(query, payer, quota, period);
+  if (!counted) {
+    return {
+      text: `Out of sandbox runs for this month (${quota.cap}). They start again on the 1st, 00:00 UTC. Tests still run free in your browser.`,
+      passed: false,
+      counted: false,
+      ran: false,
+    };
   }
 
   const outcome: RunOutcome = await ctx.runner.run({

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Clock, Square, Trash2 } from "lucide-react";
+import { Clock, History, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelJob } from "@/lib/jobs/api";
@@ -25,6 +25,7 @@ export function JobsTray({
   onJobs: (next: JobRecord[]) => void;
 }) {
   const [patchOpen, setPatchOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [patch, setPatch] = useState("");
   const pending = jobs.filter(
     (j) =>
@@ -33,6 +34,12 @@ export function JobsTray({
       (j.status === "done" && (j.edits?.length ?? 0) > 0),
   );
   const visible = pending.slice(0, 4);
+  const history = jobs
+    .filter(
+      (job) =>
+        job.status === "done" || job.status === "failed" || job.status === "stopped",
+    )
+    .slice(0, 8);
 
   function importJob(job: JobRecord) {
     openJobInComposer(job);
@@ -68,6 +75,15 @@ export function JobsTray({
           <Clock className="mr-1 inline size-3" />
           {liveCount}/{cap} background {cap === 1 ? "job" : "jobs"}
         </p>
+        <button
+          type="button"
+          className="min-h-6 inline-flex items-center gap-1 px-1 text-xs text-muted hover:text-fg"
+          aria-expanded={historyOpen}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          <History className="size-3" />
+          History ({history.length})
+        </button>
         {acp && (
           <button
             type="button"
@@ -125,6 +141,40 @@ export function JobsTray({
             </li>
           ))}
         </ul>
+      )}
+      {historyOpen && (
+        <div className="border-t border-border px-3 py-2">
+          <p className="mb-2 text-xs font-medium text-subtle">Recent jobs in this project</p>
+          {history.length === 0 ? (
+            <p className="text-xs text-muted">No completed jobs yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {history.map((job) => (
+                <li key={job.id} className="flex min-w-0 items-center gap-2 text-xs">
+                  <span
+                    className={cn(
+                      "shrink-0",
+                      job.status === "done" ? "text-ok" : "text-muted",
+                    )}
+                  >
+                    {job.status}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
+                  {job.status === "done" && (job.edits?.length ?? 0) > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => importJob(job)}
+                    >
+                      Open
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {patchOpen && (
         <form

@@ -31,6 +31,9 @@ import {
   readStanding,
   refusalLine,
   rememberRefusal,
+  ruleFromUser,
+  ruleId,
+  saveStanding,
 } from "@/lib/workspace/lessons";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
@@ -383,6 +386,11 @@ export async function submitAgent(
 ) {
   const trimmed = instruction.trim();
   if (!trimmed) return;
+  // A rule they stated stays in this browser and is read on the next turn. It is not saved on the account.
+  if (!opts?.automatic) {
+    const rule = ruleFromUser(trimmed);
+    if (rule) saveStanding(ruleId(rule), rule);
+  }
 
   const state = useWorkspace.getState();
   if (state.agentRunning) return;

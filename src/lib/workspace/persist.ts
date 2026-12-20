@@ -185,7 +185,7 @@ export function validMessages(value: unknown): ChatMessage[] {
 function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandboxApproval"] {
   if (!value || typeof value !== "object") return undefined;
   const script = typeof value.script === "string" ? value.script.slice(0, 80) : "";
-  const body = typeof value.body === "string" ? value.body.slice(0, 500) : "";
+  const body = typeof value.body === "string" ? value.body.slice(0, 520) : "";
   const hosts = Array.isArray(value.hosts)
     ? value.hosts
         .filter((host): host is string => typeof host === "string" && host.length > 0)
@@ -201,7 +201,13 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
         .filter((path): path is string => Boolean(path))
         .slice(0, 500)
     : [];
-  if (!script || !body || hosts.length === 0 || !workspaceHash || workspacePaths.length === 0)
+  if (
+    !script ||
+    !body ||
+    hosts.length === 0 ||
+    !workspaceHash ||
+    workspacePaths.length === 0
+  )
     return undefined;
   return { script, body, hosts, workspaceHash, workspacePaths };
 }

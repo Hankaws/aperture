@@ -56,7 +56,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     agentId: row.agent_id,
     agentName: agentName ?? row.agent_name ?? builtin?.name ?? null,
     instruction: openText(row.instruction),
-    status: (["queued", "running", "done", "failed", "stopped"] as const).includes(
+    status: (["queued", "running", "paused", "done", "failed", "stopped"] as const).includes(
       row.status as JobRecord["status"],
     )
       ? (row.status as JobRecord["status"])
@@ -245,12 +245,63 @@ export const cancelJob = createServerFn({ method: "POST" })
       set status = 'stopped', error = ${sealText("Stopped.")}, finished_at = now()
       where id = ${data.id} and user_id = ${context.userId}
         and project_id is not distinct from ${data.projectId}
-        and status in ('queued', 'running')
+        and status in ('queued', 'running', 'paused')
       returning id
     `;
     if (stopped[0]) {
       const { abortJob } = await import("./runner.server");
       abortJob(data.id);
+    }
+    return loadJobs(context.userId, data.projectId);
+  });
+
+/** Pause only jobs that have not started; running agents cannot be checkpointed safely. */
+export const pauseJob = createServerFn({ method: "POST" })
+  .validator(jobCancelInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<JobRecord[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const paused = await sql<{ id: string }>`
+      update user_jobs
+      set status = 'paused'
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+        and status = 'queued'
+      returning id
+    `;
+    if (!paused[0]) {
+      const rows = await sql<{ status: string }>`
+        select status from user_jobs
+        where id = ${data.id} and user_id = ${context.userId}
+          and project_id is not distinct from ${data.projectId}
+      `;
+      if (rows[0]?.status === "running") {
+        throw new Error("A running job cannot be paused safely yet. Stop it instead.");
+      }
+    }
+    return loadJobs(context.userId, data.projectId);
+  });
+
+/** Resume a paused job from its encrypted queued payload, starting a fresh run. */
+export const resumeJob = createServerFn({ method: "POST" })
+  .validator(jobCancelInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<JobRecord[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const resumed = await sql<{ id: string }>`
+      update user_jobs
+      set status = 'queued', error = null, finished_at = null
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+        and status = 'paused'
+      returning id
+    `;
+    if (resumed[0]) {
+      const { runJob } = await import("./runner.server");
+      const { keepAlive } = await import("./keep-alive.server");
+      keepAlive(runJob(data.id, context.userId));
     }
     return loadJobs(context.userId, data.projectId);
   });

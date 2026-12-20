@@ -311,7 +311,9 @@ export const mcpConfirmInput = z.object({
 
 export const agentTokenCreateInput = z.object({ name: text(100) });
 export const agentTokenRevokeInput = z.object({ id: idInput });
-export const autonomyModeInput = z.object({ mode: z.enum(["manual", "supervised", "autonomous"]) });
+export const autonomyModeInput = z.object({
+  mode: z.enum(["manual", "supervised", "autonomous"]),
+});
 
 export const acpAddInput = z.object({
   name: text(100),

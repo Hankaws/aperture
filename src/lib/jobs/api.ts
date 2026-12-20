@@ -8,7 +8,6 @@ import { insertQueuedJob } from "./slots";
 import {
   agentInput,
   autonomyModeInput,
-  idInput,
   jobCancelInput,
   jobListInput,
 } from "@/lib/security/inputs";

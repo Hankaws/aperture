@@ -238,7 +238,8 @@ export function AgentPanel({
   const shots = useAttachedImages();
 
   const jobsOn = Boolean(account && (account.backgroundJobs > 0 || account.acp));
-  const { jobs, setJobs, refresh: refreshJobs, liveCount } = useJobs(jobsOn);
+  const activeProjectId = useWorkspace((state) => state.projectId);
+  const { jobs, setJobs, refresh: refreshJobs, liveCount } = useJobs(jobsOn, activeProjectId);
   useEffect(() => useIdeUi.getState().setBoardJobs(jobs), [jobs]);
 
   useEffect(() => {

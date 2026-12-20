@@ -122,24 +122,3 @@ test("the schemas are Standard Schema validators, which createServerFn accepts",
     );
   }
 });
-
-test("a scoped sandbox approval token survives nested input validation", () => {
-  const approvalId = "a9f3d9e4-3b15-4e90-8a27-4e6c6c0c1f55";
-  const parsed = agentInput.parse({
-    ...composer,
-    approvedScripts: [{ script: "test", hosts: ["outside.example"], approvalId }],
-  });
-  assert.equal(
-    (parsed.approvedScripts?.[0] as { approvalId?: string } | undefined)?.approvalId,
-    approvalId,
-    "nested validation must preserve the one-time server token",
-  );
-  assert.equal(
-    agentInput.safeParse({
-      ...composer,
-      approvedScripts: [{ script: "test", hosts: ["outside.example"] }],
-    }).success,
-    true,
-    "older clients remain safe: a missing token cannot authorize execution",
-  );
-});

@@ -68,7 +68,9 @@ export function AutonomySettings() {
         <h2 id="autonomy-heading" className="text-xl font-medium tracking-tight">
           Agent autonomy
         </h2>
-        <p className="mt-1 max-w-xl text-sm text-muted">Set the autonomy level for this workspace.</p>
+        <p className="mt-1 max-w-xl text-sm text-muted">
+          Set the autonomy level for this workspace.
+        </p>
       </div>
       <fieldset disabled={loading || saving} className="space-y-3">
         <legend className="text-sm font-medium">Autonomy mode</legend>

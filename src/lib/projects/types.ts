@@ -1,0 +1,30 @@
+import type { AutonomyMode } from "@/lib/agent/autonomy";
+import type { WorkspaceFiles } from "@/lib/workspace/sync";
+
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ProjectWorkspace = {
+  project: ProjectSummary;
+  files: WorkspaceFiles;
+  revision: number;
+};
+
+export type ProjectListResult = {
+  projects: ProjectSummary[];
+};
+
+export type ProjectWorkspaceSaveResult =
+  | { ok: true; revision: number }
+  | { ok: false; conflict: true; workspace: ProjectWorkspace }
+  | { ok: false; error: string };
+
+export type ProjectAutonomyResult = {
+  mode: AutonomyMode;
+  /** null means this project inherits the account default. */
+  projectMode: AutonomyMode | null;
+};

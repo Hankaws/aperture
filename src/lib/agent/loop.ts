@@ -11,6 +11,7 @@ import { OutputStore, RepeatGuard, withTimeLimit } from "./guards";
 import { checkWebUrl, MAX_FETCHES, pastedHosts } from "./web";
 import { questionReply, type AgentQuestion } from "./ask";
 import type { AgentInput, AgentResult } from "./types";
+import type { SandboxApproval } from "@/lib/workspace/types";
 import { findRules } from "@/lib/workspace/rules";
 import { RuleLoader } from "@/lib/workspace/scoped-rules";
 import { isSkillPath, projectSkills, skillsIndex } from "@/lib/workspace/skills";
@@ -379,15 +380,7 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold:
-    | {
-        script: string;
-        body: string;
-        hosts: string[];
-        workspaceHash: string;
-        workspacePaths: string[];
-      }
-    | undefined;
+  let sandboxHold: SandboxApproval | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
@@ -697,13 +690,7 @@ export async function runLoop(
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: {
-        script: string;
-        body: string;
-        hosts: string[];
-        workspaceHash: string;
-        workspacePaths: string[];
-      };
+      sandboxApproval?: SandboxApproval;
     },
     steps: number,
   ): Promise<AgentResult> => {

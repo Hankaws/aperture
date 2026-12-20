@@ -63,7 +63,7 @@ async function createAndSave(local: ReturnType<typeof snapshot>): Promise<void> 
     savedCopy = { revision: result.revision, files: local.files };
     return;
   }
-  if (result.conflict) {
+  if ("conflict" in result) {
     stopForConflict(
       "This project changed while it was being saved.",
       "Your local files are untouched. Reload the saved copy or resolve the conflict before continuing.",
@@ -71,7 +71,7 @@ async function createAndSave(local: ReturnType<typeof snapshot>): Promise<void> 
     return;
   }
   useWorkspace.getState().setSyncState("error");
-  toast.error(result.error);
+  if ("error" in result) toast.error(result.error);
 }
 
 async function pushNow(): Promise<void> {
@@ -104,7 +104,7 @@ async function pushNow(): Promise<void> {
       return;
     }
     savedCopy = null;
-    if (result.conflict) {
+    if ("conflict" in result) {
       stopForConflict(
         "This project was saved from another device.",
         "Your local copy is untouched. Reload to take the saved copy, or resolve the conflict before saving.",
@@ -112,7 +112,7 @@ async function pushNow(): Promise<void> {
       return;
     }
     useWorkspace.getState().setSyncState("error");
-    toast.error(result.error);
+    if ("error" in result) toast.error(result.error);
   } catch {
     savedCopy = null;
     useWorkspace.getState().setSyncState("error");

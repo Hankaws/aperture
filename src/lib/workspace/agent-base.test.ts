@@ -80,7 +80,7 @@ test("only the caller's own saved copy is ever read", async () => {
 });
 
 test("a full request passes through untouched", async () => {
-  const { pg, query } = await database();
+  const { query } = await database();
   const full = {
     mode: "composer",
     instruction: "x",

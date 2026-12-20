@@ -4,7 +4,12 @@ import { normalizeAutonomyMode, type AutonomyMode } from "../agent/autonomy.ts";
 export function cleanProjectName(value: string): string | null {
   const name = value
     .normalize("NFKC")
-    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .split("")
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code > 0x1f && code !== 0x7f;
+    })
+    .join("")
     .trim()
     .slice(0, 80);
   return name.length > 0 ? name : null;

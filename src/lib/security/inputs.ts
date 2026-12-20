@@ -315,6 +315,23 @@ export const autonomyModeInput = z.object({
   mode: z.enum(["manual", "supervised", "autonomous"]),
 });
 
+export const projectIdInput = z.object({
+  projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/),
+});
+export const projectCreateInput = z.object({
+  name: z.string().trim().min(1).max(80),
+});
+export const projectRenameInput = projectIdInput.extend({
+  name: z.string().trim().min(1).max(80),
+});
+export const projectWorkspaceSaveInput = projectIdInput.extend({
+  files: z.record(z.string(), z.string()),
+  baseRevision: z.number().int().positive(),
+});
+export const projectAutonomyInput = projectIdInput.extend({
+  mode: z.enum(["manual", "supervised", "autonomous"]),
+});
+
 export const acpAddInput = z.object({
   name: text(100),
   kind: z.enum(["claude-code", "codex", "opencode", "grok-build", "custom"]),

@@ -9,17 +9,17 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
   {
     mode: "manual",
     title: "Manual",
-    description: "Planning and preparation only. New background runs are disabled.",
+    description: "Keep work user-driven; new background runs are disabled.",
   },
   {
     mode: "supervised",
     title: "Supervised",
-    description: "Background coding runs are allowed. Sensitive actions still need approval.",
+    description: "Start background coding runs; sensitive actions still need approval.",
   },
   {
     mode: "autonomous",
     title: "Autonomous",
-    description: "Unattended coding runs within project limits. Sensitive actions still need approval.",
+    description: "Run coding tasks unattended; sensitive actions still need approval.",
   },
 ];
 

@@ -29,7 +29,7 @@ export async function issueSandboxApproval(
   return { approvalId: id };
 }
 
-/** Verify a stored approval against the exact script body, hosts and workspace at execution time. */
+/** Atomically consume an approval only when the exact script body, hosts and workspace still match. */
 export async function consumeScopedSandboxApproval(
   sql: Sql,
   input: { approvalId: string; userId: string; files: Record<string, string>; script: string },

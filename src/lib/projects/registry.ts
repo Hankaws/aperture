@@ -16,9 +16,6 @@ export function cleanProjectName(value: string): string | null {
 }
 
 /** Resolve a project override against the account default. */
-export function effectiveProjectAutonomy(
-  projectMode: unknown,
-  accountMode: unknown,
-): AutonomyMode {
+export function effectiveProjectAutonomy(projectMode: unknown, accountMode: unknown): AutonomyMode {
   return normalizeAutonomyMode(projectMode ?? accountMode);
 }

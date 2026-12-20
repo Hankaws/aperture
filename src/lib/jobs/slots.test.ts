@@ -25,7 +25,7 @@ let shared: ReturnType<typeof open> | null = null;
 const database = () => (shared ??= open());
 
 const start = (query: Query, id: string, userId: string, cap: number) =>
-  insertQueuedJob(query, { id, userId, kind: "composer", agentId: null, instruction: "x" }, cap);
+  insertQueuedJob(query, { id, userId, kind: "composer", agentId: null, instruction: "x", payload: { mode: "composer", instruction: "x", history: [], files: [] } }, cap);
 
 const slots = async (query: Query, userId: string) =>
   (

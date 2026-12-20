@@ -267,9 +267,14 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
           .filter((host) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host))
           .slice(0, 8)
       : [];
-    if (hosts.length === 0) continue;
+    const approvalId =
+      typeof rec.approvalId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rec.approvalId)
+        ? rec.approvalId
+        : null;
+    if (hosts.length === 0 || !approvalId) continue;
     if (out.some((kept) => kept.script === script)) continue;
-    out.push({ script, hosts });
+    out.push({ script, hosts, approvalId });
     if (out.length >= 8) break;
   }
   return out.length ? out : undefined;

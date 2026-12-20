@@ -1,4 +1,5 @@
 import type { AgentInput } from "@/lib/agent/types";
+import { sealText } from "@/lib/security/at-rest";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
@@ -45,7 +46,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
       if (!result.ok) {
         await sql`
           update user_jobs
-          set status = 'failed', error = ${result.error}, finished_at = now()
+          set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
           where id = ${id} and user_id = ${userId} and status = 'running'
         `;
         return;
@@ -53,7 +54,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
       const edits = JSON.stringify(result.edits);
       await sql`
         update user_jobs
-        set status = 'done', result_text = ${result.text}, result_edits = ${edits}, finished_at = now()
+        set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
       `;
       return;
@@ -64,7 +65,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
     if (!resolved.ok) {
       await sql`
         update user_jobs
-        set status = 'failed', error = ${resolved.error}, finished_at = now()
+        set status = 'failed', error = ${sealText(resolved.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
       `;
       return;
@@ -81,7 +82,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
     if (!result.ok) {
       await sql`
         update user_jobs
-        set status = 'failed', error = ${result.error}, finished_at = now()
+        set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
       `;
       return;
@@ -90,7 +91,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
     const edits = JSON.stringify(result.edits);
     await sql`
       update user_jobs
-      set status = 'done', result_text = ${result.text}, result_edits = ${edits}, finished_at = now()
+      set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
       where id = ${id} and user_id = ${userId} and status = 'running'
     `;
   } catch (error) {
@@ -98,7 +99,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
     const message = error instanceof Error ? error.message : "Job failed";
     await sql`
       update user_jobs
-      set status = 'failed', error = ${message}, finished_at = now()
+      set status = 'failed', error = ${sealText(message)}, finished_at = now()
       where id = ${id} and user_id = ${userId} and status = 'running'
     `;
   } finally {

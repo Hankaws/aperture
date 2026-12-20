@@ -486,7 +486,7 @@ export async function runLoop(
               !!ask &&
               (input.approvedScripts ?? []).some(
                 (row) =>
-                  row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
+                  row.script === script && Boolean(row.approvalId) && ask.hosts.every((host) => row.hosts.includes(host)),
               );
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
             if (ask && !granted) {
@@ -511,7 +511,7 @@ export async function runLoop(
             const approvedScript = granted
               ? (input.approvedScripts ?? []).find(
                   (row) =>
-                    row.script === script && ask?.hosts.every((host) => row.hosts.includes(host)),
+                    row.script === script && Boolean(row.approvalId) && ask?.hosts.every((host) => row.hosts.includes(host)),
                 )
               : undefined;
             const result = await host.runScript!(

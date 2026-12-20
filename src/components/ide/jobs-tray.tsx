@@ -104,9 +104,11 @@ export function JobsTray({
                   "size-1.5 shrink-0 rounded-full",
                   job.status === "running" || job.status === "queued"
                     ? "bg-accent"
-                    : job.status === "done"
-                      ? "bg-ok"
-                      : "bg-danger",
+                    : job.status === "paused"
+                      ? "bg-muted"
+                      : job.status === "done"
+                        ? "bg-ok"
+                        : "bg-danger",
                 )}
               />
               <span className="min-w-0 flex-1 truncate text-xs text-muted">

@@ -6,6 +6,7 @@ import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
 import { agentInput, idInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
+import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -110,14 +111,20 @@ export const startJob = createServerFn({ method: "POST" })
   .validator(agentInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<JobRecord> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const policyRows = await sql<{ mode: string }>`
+      select mode from user_autonomy_policies where user_id = ${context.userId}
+    `;
+    const autonomyMode = normalizeAutonomyMode(policyRows[0]?.mode);
+    if (!canStartBackgroundRun(autonomyMode)) {
+      throw new Error("Background runs are disabled in Manual autonomy mode. Switch this workspace to Supervised or Autonomous to start one.");
+    }
     const plan = await planOf(context.userId);
     if (plan.backgroundJobs <= 0) {
       throw new Error("Background jobs are not on this plan. Composer in the panel still runs.");
     }
     await failStaleJobs(context.userId);
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-
     // A request may carry only what changed since the saved copy: make it whole first.
     const { expandAgentFiles } = await import("@/lib/workspace/agent-base");
     const whole = await expandAgentFiles(
@@ -205,3 +212,42 @@ export const cancelJob = createServerFn({ method: "POST" })
     }
     return loadJobs(context.userId);
   });
+
+/** The active workspace's server-enforced autonomy mode. */
+export const getAutonomyMode = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ mode: string }>`
+      select mode from user_autonomy_policies where user_id = ${context.userId}
+    `;
+    const { normalizeAutonomyMode } = await import("@/lib/agent/autonomy");
+    return { mode: normalizeAutonomyMode(rows[0]?.mode) };
+  });
+
+/** Persist the active workspace's autonomy mode. The server never accepts policy fields from agent input. */
+export const setAutonomyMode = createServerFn({ method: "POST" })
+  .validator((data: { mode?: unknown }) => {
+    const { isAutonomyMode } = requireAutonomyModeValidation();
+    if (!data || !isAutonomyMode(data.mode)) throw new Error("Choose Manual, Supervised or Autonomous mode.");
+    return { mode: data.mode };
+  })
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    await sql`
+      insert into user_autonomy_policies (user_id, mode, updated_at)
+      values (${context.userId}, ${data.mode}, now())
+      on conflict (user_id) do update
+        set mode = excluded.mode, updated_at = now()
+    `;
+    return { mode: data.mode };
+  });
+
+function requireAutonomyModeValidation() {
+  // Kept local to the validator so untrusted request data is checked before DB access.
+  return { isAutonomyMode: (value: unknown): value is import("@/lib/agent/autonomy").AutonomyMode =>
+    value === "manual" || value === "supervised" || value === "autonomous" };
+}

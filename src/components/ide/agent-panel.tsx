@@ -2222,11 +2222,15 @@ const MessageBlock = memo(function MessageBlock({
             const snapshot = sanitizeFileMap(rawSnapshot);
             try {
               const workspaceHash = await workspaceFingerprint(snapshot);
+              if (workspaceHash !== ask.workspaceHash) {
+                toast.error("The workspace changed after this approval card was shown. Run the check again.");
+                return;
+              }
               const response = await fetch("/api/sandbox-check", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ script: ask.script, workspaceHash, files: snapshot }),
+                body: JSON.stringify({ script: ask.script, workspaceHash, expectedBody: ask.body, expectedHosts: ask.hosts, files: snapshot }),
               });
               const result = (await response.json()) as { approvalId?: string; error?: string };
               if (!response.ok || !result.approvalId) {

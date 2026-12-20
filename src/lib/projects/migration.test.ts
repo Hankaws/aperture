@@ -32,6 +32,6 @@ test("the multi-project migration preserves each existing saved workspace", asyn
     [projects.rows[0]?.id],
   );
   assert.deepEqual(workspaces.rows[0]?.files, originalFiles);
-  assert.equal(workspaces.rows[0]?.revision, 12);
+  assert.equal(Number(workspaces.rows[0]?.revision), 12);
   await pg.close();
 });

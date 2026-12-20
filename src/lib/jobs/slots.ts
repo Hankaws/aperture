@@ -5,6 +5,7 @@ import type { AgentInput } from "../agent/types.ts";
 export type QueuedJob = {
   id: string;
   userId: string;
+  projectId: string | null;
   kind: "acp" | "composer";
   agentId: string | null;
   instruction: string;
@@ -30,8 +31,8 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
          limit 1
        ),
        added as (
-         insert into user_jobs (id, user_id, kind, agent_id, instruction, status, slot, payload)
-         select $1, $2, $3, $4, $5, 'queued', s, $7 from free
+         insert into user_jobs (id, user_id, kind, agent_id, instruction, status, slot, payload, project_id)
+         select $1, $2, $3, $4, $5, 'queued', s, $7, $8 from free
          on conflict do nothing
          returning id
        )
@@ -44,6 +45,7 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
         sealText(job.instruction),
         cap,
         sealText(JSON.stringify(job.payload)),
+        job.projectId,
       ],
     );
     if (Number(rows[0]?.added) > 0) return true;

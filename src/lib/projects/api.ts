@@ -1,0 +1,261 @@
+import { createServerFn } from "@tanstack/react-start";
+import { authMiddleware } from "@/lib/auth/middleware";
+import { getSql } from "@/lib/db";
+import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest";
+import {
+  projectAutonomyInput,
+  projectCreateInput,
+  projectIdInput,
+  projectRenameInput,
+  projectWorkspaceSaveInput,
+} from "@/lib/security/inputs";
+import { overLimit } from "@/lib/security/rate-limit";
+import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
+import { normalizeAutonomyMode, type AutonomyMode } from "@/lib/agent/autonomy";
+import { cleanProjectName } from "./registry";
+import type {
+  ProjectAutonomyResult,
+  ProjectSummary,
+  ProjectWorkspace,
+  ProjectWorkspaceSaveResult,
+} from "./types";
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  created_at: unknown;
+  updated_at: unknown;
+};
+
+type WorkspaceRow = ProjectRow & {
+  files: unknown;
+  revision: string | number;
+};
+
+function iso(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string") return value;
+  return new Date().toISOString();
+}
+
+function summary(row: ProjectRow): ProjectSummary {
+  return {
+    id: row.id,
+    name: openText(row.name),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function snapshot(row: WorkspaceRow): ProjectWorkspace {
+  return {
+    project: summary(row),
+    files: withoutSecrets(openFiles(row.files) ?? {}),
+    revision: Number(row.revision),
+  };
+}
+
+async function ownedWorkspace(userId: string, projectId: string): Promise<WorkspaceRow | null> {
+  const sql = await getSql();
+  const rows = await sql<WorkspaceRow>`
+    select p.id, p.name, p.created_at, p.updated_at, w.files, w.revision
+    from user_projects p
+    join project_workspaces w on w.project_id = p.id and w.user_id = p.user_id
+    where p.user_id = ${userId} and p.id = ${projectId}
+  `;
+  return rows[0] ?? null;
+}
+
+/** Project names are normalized server-side even though the endpoint validates their shape. */
+export const listProjects = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<ProjectSummary[]> => {
+    const sql = await getSql();
+    const rows = await sql<ProjectRow>`
+      select id, name, created_at, updated_at
+      from user_projects where user_id = ${context.userId}
+      order by updated_at desc, created_at asc
+    `;
+    return rows.map(summary);
+  });
+
+export const createProject = createServerFn({ method: "POST" })
+  .validator(projectCreateInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectSummary> => {
+    const busy = await overLimit("save", context.userId);
+    if (busy) throw new Error(busy);
+    const name = cleanProjectName(data.name);
+    if (!name) throw new Error("Enter a project name.");
+    const id = `prj_${crypto.randomUUID()}`;
+    const sql = await getSql();
+    const rows = await sql<ProjectRow>`
+      with added as (
+        insert into user_projects (id, user_id, name)
+        values (${id}, ${context.userId}, ${sealText(name)})
+        returning id, user_id, name, created_at, updated_at
+      ), workspace as (
+        insert into project_workspaces (project_id, user_id, files, revision)
+        select id, user_id, '{}'::jsonb, 1 from added
+        returning project_id
+      )
+      select added.id, added.name, added.created_at, added.updated_at
+      from added join workspace on workspace.project_id = added.id
+    `;
+    if (!rows[0]) throw new Error("Could not create the project.");
+    return summary(rows[0]);
+  });
+
+export const renameProject = createServerFn({ method: "POST" })
+  .validator(projectRenameInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectSummary | null> => {
+    const name = cleanProjectName(data.name);
+    if (!name) throw new Error("Enter a project name.");
+    const sql = await getSql();
+    const rows = await sql<ProjectRow>`
+      update user_projects
+      set name = ${sealText(name)}, updated_at = now()
+      where id = ${data.projectId} and user_id = ${context.userId}
+      returning id, name, created_at, updated_at
+    `;
+    return rows[0] ? summary(rows[0]) : null;
+  });
+
+export const deleteProject = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<boolean> => {
+    const sql = await getSql();
+    const active = await sql<{ id: string }>`
+      update user_jobs
+      set status = 'stopped', error = ${sealText("Stopped because its project was deleted.")}, finished_at = now()
+      where user_id = ${context.userId} and project_id = ${data.projectId}
+        and status in ('queued', 'running')
+      returning id
+    `;
+    if (active.length) {
+      const { abortJob } = await import("@/lib/jobs/runner.server");
+      for (const job of active) abortJob(job.id);
+    }
+    const removed = await sql<{ id: string }>`
+      delete from user_projects
+      where id = ${data.projectId} and user_id = ${context.userId}
+      returning id
+    `;
+    return Boolean(removed[0]);
+  });
+
+export const loadProjectWorkspace = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectWorkspace | null> => {
+    const row = await ownedWorkspace(context.userId, data.projectId);
+    return row ? snapshot(row) : null;
+  });
+
+export const saveProjectWorkspace = createServerFn({ method: "POST" })
+  .validator(projectWorkspaceSaveInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectWorkspaceSaveResult> => {
+    const busy = await overLimit("save", context.userId);
+    if (busy) return { ok: false, error: busy };
+    const tooBig = checkSyncLimits(data.files);
+    if (tooBig) return tooBig;
+    const files = withoutSecrets(data.files);
+    const sql = await getSql();
+    const updated = await sql<{ revision: string | number }>`
+      update project_workspaces w
+      set files = ${sealFiles(files)}::jsonb, revision = revision + 1, updated_at = now()
+      from user_projects p
+      where w.project_id = p.id and w.user_id = p.user_id
+        and p.id = ${data.projectId} and p.user_id = ${context.userId}
+        and w.revision = ${data.baseRevision}
+      returning w.revision
+    `;
+    if (updated[0]) return { ok: true, revision: Number(updated[0].revision) };
+    const current = await ownedWorkspace(context.userId, data.projectId);
+    if (!current) return { ok: false, error: "Project not found." };
+    return { ok: false, conflict: true, workspace: snapshot(current) };
+  });
+
+/** A project override wins; otherwise inherit the account-wide default. */
+export const getProjectAutonomyMode = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const sql = await getSql();
+    const rows = await sql<{ project_mode: string | null; account_mode: string | null }>`
+      select pp.mode as project_mode, up.mode as account_mode
+      from user_projects p
+      left join project_autonomy_policies pp
+        on pp.project_id = p.id and pp.user_id = p.user_id
+      left join user_autonomy_policies up on up.user_id = p.user_id
+      where p.id = ${data.projectId} and p.user_id = ${context.userId}
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    const projectMode = row.project_mode
+      ? normalizeAutonomyMode(row.project_mode)
+      : null;
+    return {
+      mode: projectMode ?? normalizeAutonomyMode(row.account_mode),
+      projectMode,
+    };
+  });
+
+export const setProjectAutonomyMode = createServerFn({ method: "POST" })
+  .validator(projectAutonomyInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const sql = await getSql();
+    const rows = await sql<{ mode: string }>`
+      insert into project_autonomy_policies (user_id, project_id, mode, updated_at)
+      select p.user_id, p.id, ${data.mode}, now()
+      from user_projects p
+      where p.id = ${data.projectId} and p.user_id = ${context.userId}
+      on conflict (user_id, project_id) do update
+        set mode = excluded.mode, updated_at = now()
+      returning mode
+    `;
+    if (!rows[0]) return null;
+    const account = await sql<{ mode: string | null }>`
+      select mode from user_autonomy_policies where user_id = ${context.userId}
+    `;
+    return {
+      mode: normalizeAutonomyMode(rows[0].mode),
+      projectMode: normalizeAutonomyMode(rows[0].mode),
+    };
+  });
+
+export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const sql = await getSql();
+    const removed = await sql<{ project_id: string }>`
+      delete from project_autonomy_policies pp
+      using user_projects p
+      where pp.project_id = p.id and pp.user_id = p.user_id
+        and p.id = ${data.projectId} and p.user_id = ${context.userId}
+      returning pp.project_id
+    `;
+    const rows = await sql<{ mode: string | null }>`
+      select up.mode
+      from user_projects p
+      left join user_autonomy_policies up on up.user_id = p.user_id
+      where p.id = ${data.projectId} and p.user_id = ${context.userId}
+    `;
+    if (!rows[0]) return null;
+    return {
+      mode: normalizeAutonomyMode(rows[0].mode),
+      projectMode: null,
+    };
+  });
+
+export function effectiveProjectAutonomy(
+  projectMode: unknown,
+  accountMode: unknown,
+): AutonomyMode {
+  return normalizeAutonomyMode(projectMode ?? accountMode);
+}

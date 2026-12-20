@@ -5,7 +5,7 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
-import { agentInput, autonomyModeInput, idInput } from "@/lib/security/inputs";
+import { agentInput, autonomyModeInput, idInput, jobListInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
@@ -86,18 +86,19 @@ async function failStaleJobs(userId: string) {
   `;
 }
 
-async function loadJobs(userId: string): Promise<JobRecord[]> {
+async function loadJobs(userId: string, projectId: string | null): Promise<JobRecord[]> {
   await failStaleJobs(userId);
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
-  await pruneFinishedJobs((text, params) => sql.query(text, params), userId);
+  await pruneFinishedJobs((text, params) => sql.query(text, params), userId, projectId);
   const rows = await sql<JobRow>`
     select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits,
            j.error, j.created_at, j.finished_at, a.name as agent_name
     from user_jobs j
     left join user_agents a on a.id = j.agent_id
     where j.user_id = ${userId}
+      and j.project_id is not distinct from ${projectId}
     order by j.created_at desc
     limit ${JOB_KEEP_COUNT}
   `;
@@ -110,12 +111,13 @@ async function planOf(userId: string) {
 }
 
 export const listJobs = createServerFn({ method: "POST" })
+  .validator(jobListInput)
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<JobRecord[]> => {
+  .handler(async ({ context, data }): Promise<JobRecord[]> => {
     await failStaleJobs(context.userId);
     const { resumeQueuedJobs } = await import("./runner.server");
-    await resumeQueuedJobs(context.userId);
-    return loadJobs(context.userId);
+    await resumeQueuedJobs(context.userId, data.projectId);
+    return loadJobs(context.userId, data.projectId);
   });
 
 export const startJob = createServerFn({ method: "POST" })
@@ -233,17 +235,20 @@ export const cancelJob = createServerFn({ method: "POST" })
     const sql = await getSql();
     // Only a job of the caller's is stopped: the run is aborted after the
     // row says it was theirs.
-    const stopped = await sql<{ id: string }>`
+    const stopped = await sql<{ id: string; project_id: string | null }>`
       update user_jobs
       set status = 'stopped', error = ${sealText("Stopped.")}, finished_at = now()
       where id = ${id} and user_id = ${context.userId} and status in ('queued', 'running')
-      returning id
+      returning id, project_id
     `;
+    const owned = stopped[0] ?? (await sql<{ project_id: string | null }>`
+      select project_id from user_jobs where id = ${id} and user_id = ${context.userId}
+    `)[0];
     if (stopped[0]) {
       const { abortJob } = await import("./runner.server");
       abortJob(id);
     }
-    return loadJobs(context.userId);
+    return owned ? loadJobs(context.userId, owned.project_id) : [];
   });
 
 /** The active workspace's server-enforced autonomy mode. */

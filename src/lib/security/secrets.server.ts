@@ -10,7 +10,7 @@ import {
   secretsProtection,
   type SecretKeys,
   type SecretsProtection,
-} from "./secret-box";
+} from "./secret-box.ts";
 
 /**
  * Saved secrets at rest (format in `secret-box.ts`). Never import this from

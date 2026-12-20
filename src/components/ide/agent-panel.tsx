@@ -114,6 +114,7 @@ import {
   skillInstruction,
 } from "@/lib/agent/slash";
 import { autoContextPaths } from "@/lib/agent/auto-context";
+import { debugInstruction } from "@/lib/agent/debug-brief";
 import { LearnMore } from "@/components/ui/learn-more";
 
 /** A recorded change the checks refuse (`list-bad-return` in replay.ts): its words must match that tape. */
@@ -205,6 +206,7 @@ export function AgentPanel({
   // One choice instead of Plan / Build / Iterate: plan first (Composer follows the turn: a plan,
   // Build it, then iterating on the staged change), or edit straight away. Remembered per browser.
   const [planFirst, setPlanFirst] = useState(true);
+  const [debugMode, setDebugMode] = useState(false);
   useEffect(() => {
     try {
       if (window.localStorage.getItem(PLAN_FIRST_KEY) === "0") setPlanFirst(false);
@@ -557,11 +559,15 @@ export function AgentPanel({
     await submitAgent(trimmed, slashRun?.mode ?? (mode === "inline" ? "composer" : mode), source, {
       agentId: target.kind === "acp" ? target.id : null,
       agentLabel: target.kind === "acp" ? target.name : "Aperture",
-      phase: resolved.phase,
+      phase: debugMode && !slashRun ? "skip" : resolved.phase,
       approvedPlan: resolved.approvedPlan,
       apiInstruction:
         slashRun?.instruction ??
-        (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : undefined),
+        (skillUse
+          ? skillInstruction(skillUse.skill, skillUse.rest)
+          : debugMode
+            ? debugInstruction(trimmed)
+            : undefined),
       ...(skillUse ? { withSkills: [skillUse.skill.path] } : {}),
       ...(images.length ? { images } : {}),
     });
@@ -1090,13 +1096,15 @@ export function AgentPanel({
                   placeholder={
                     agentRunning
                       ? "Steer this run — Enter queues it, and it sends after this turn"
-                      : mode === "chat"
-                        ? "Ask about the repo. Use @ for context."
-                        : sendPhase === "skip"
-                          ? "Describe the change. Use @ for context — Composer edits straight away."
-                          : sendPhase === "build"
-                            ? "Describe the change. Use @ for context — Build edits straight away."
-                            : "Describe the change. Use @ for context — Composer plans first."
+                      : debugMode
+                        ? "Describe the bug. Composer names the cause, then the smallest fix."
+                        : mode === "chat"
+                          ? "Ask about the repo. Use @ for context."
+                          : sendPhase === "skip"
+                            ? "Describe the change. Use @ for context — Composer edits straight away."
+                            : sendPhase === "build"
+                              ? "Describe the change. Use @ for context — Build edits straight away."
+                              : "Describe the change. Use @ for context — Composer plans first."
                   }
                   rows={2}
                   className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
@@ -1124,9 +1132,17 @@ export function AgentPanel({
                     <AssistChips />
                   </PlusMenu>
                   <ModeMenu
-                    mode={mode === "chat" ? "ask" : planFirst ? "plan" : "edit"}
+                    mode={
+                      debugMode ? "debug" : mode === "chat" ? "ask" : planFirst ? "plan" : "edit"
+                    }
                     disabled={agentRunning}
                     onPick={(next) => {
+                      if (next === "debug") {
+                        setDebugMode(true);
+                        setMode("composer");
+                        return;
+                      }
+                      setDebugMode(false);
                       setMode(next === "ask" ? "chat" : "composer");
                       if (next !== "ask" && planFirst !== (next === "plan")) togglePlanFirst();
                     }}
@@ -1309,10 +1325,11 @@ function EmptyComposer({
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
       <FirstRunGuide replay={replay} />
       <div>
-        {/* The promise first: what Aperture does with an agent's change. How Composer works comes second. */}
+        {/* The promise first: the last word is the check, not the model. */}
         <p className="text-sm font-medium text-fg">
-          Every change is checked before it touches your files. You&apos;ll see what passed, what
-          failed, and what could not be checked.
+          It does not call a change done until a check agrees. A failure that was already there is
+          not blamed on the change. What it learns stays in this browser, or in the repository if
+          you ask.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst
@@ -1321,8 +1338,7 @@ function EmptyComposer({
           Type @ to add a file, or click part of the Preview.
         </p>
         <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          A test that was already failing before the edit is marked as such, not blamed on the
-          change.
+          The last line of a reply is the check, not the model saying it is done.
         </p>
       </div>
       <ul className="space-y-1.5">
@@ -1864,7 +1880,7 @@ function LessonBar({
           <button
             type="button"
             disabled={disabled || !note.trim()}
-            title="Stays on this account, in every project. It is not written into the repository or the bot's rules."
+            title="Stays in this browser, for every project. It is not saved on the account or written into the repository."
             className="rounded-md border border-border px-2 text-xs text-fg disabled:opacity-40"
             onClick={() => {
               saveStanding(messageId, note);

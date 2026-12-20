@@ -649,6 +649,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   .ide-chrome-row {
     height: 2.75rem;
     min-width: 0;
+    background: var(--color-surface);
   }
 
   @media (min-width: 768px) {
@@ -1484,7 +1485,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 }
 
-/* Aperture Bot's mascot (src/lib/bot/mascot.ts): it blinks, turns its blades while it works, and bobs while it thinks. */
+/* Aperture Bot's mascot (src/lib/bot/mascot.ts): it blinks, turns its blades while it works, bobs and looks while it thinks, and a ring breathes around a busy face. */
 .mascot-blink {
   animation: mascot-blink 5.5s infinite;
 }
@@ -1493,6 +1494,30 @@ html[data-theme="contrast"][data-accent="pink"] {
 }
 .mascot-bob {
   animation: mascot-bob 1.8s ease-in-out infinite;
+}
+.mascot-look {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agent-look 6.5s ease-in-out infinite;
+}
+.agent-live {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--color-accent);
+  pointer-events: none;
+  animation: agent-halo 1.8s ease-in-out infinite;
+}
+@keyframes agent-halo {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
 }
 @keyframes mascot-blink {
   0%,
@@ -1570,6 +1595,8 @@ html[data-theme="contrast"][data-accent="pink"] {
   .mascot-blink,
   .mascot-turn,
   .mascot-bob,
+  .mascot-look,
+  .agent-live,
   .thinking-phrase,
   .typing-dot,
   .reply-writing > :last-child::after,

@@ -7,9 +7,42 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **The agent learns a rule from what you say, and keeps it in the browser.** "Don't use floats for money" or "Remember: keep money in integer cents" is followed on the next turn. A task is not a rule. Nothing is written to the account or to the open-source repository. A rule for one project still goes in `.aperture/lessons.md` when you ask ([#524](https://github.com/Hankaws/aperture/pull/524)).
+- **A debugger, as a choice.** When a new bot asks what to help with, Find the bug is one of the answers: it names the cause as path:line, then the smallest fix and the test that would have caught it. Composer has the same choice in its mode menu, next to Ask, Plan and Edit. The chat still shows what you typed. The model is told to work as a debugger, and nothing lands before Apply ([#528](https://github.com/Hankaws/aperture/pull/528)).
+- **A change you keep teaches the next run.** Applying a diff remembers one line, in this browser, for this project: what you kept and in which file. The next run prefers that shape of change. A dismissal still says what not to repeat. Nothing is written to the account, and accepting a lesson does not count as a change to copy ([#531](https://github.com/Hankaws/aperture/pull/531)).
+- **A connection test says why the handshake failed, and what to change.** An expired certificate, a self-signed one, a name that does not match, or a missing chain is named, with the fix. A model the provider no longer serves points at the model list. An answer that takes 8 seconds or more says to pick a smaller model or a closer endpoint. A short answer is unchanged. The same line is what a Composer turn, an inline edit, and a bot chat show when the call fails, not only the test in Settings. In Settings the result sits on its own row: what happened, then what to change, instead of wrapping into the buttons ([#533](https://github.com/Hankaws/aperture/pull/533)).
+
 ### Changed
 
-- **A step shows whether it is still the one in progress.** In Composer, a finished step ends with a check. The latest one, while the turn is still running, keeps a pulsing dot. In the bot chat, what it is reading is a pill with that same dot, and what it already read stays as quiet pills with a check.
+- **A reply ends on the check, not on the model saying done.** When Composer stages a change, the last line is Aperture's: checked, not done because a check is red, or not checked at all. A trailing "Done" from the model is dropped. The empty chat and the front page say the same thing ([#525](https://github.com/Hankaws/aperture/pull/525)).
+- **The bot talks like the three it was measured against.** A reply is one claim and the number, title or check it rests on, with no greeting and no "done" unless a check it read says so (as Grok answers, and as The Agency's reality checker holds a claim). On a repository with more than one bot, a task has one owner: the bot names the teammate it fits and stops, instead of doing their work (as OpenBot keeps one owner). The bot on GitHub follows the same rule about "done" ([#526](https://github.com/Hankaws/aperture/pull/526)).
+- **The bot chat follows the project's lessons.** Before it answers, it reads `.aperture/lessons.md` on the default branch and follows a lesson where it applies. A missing file, or a line that is not a lesson, changes nothing. The lessons are notes: they still do not let the bot change the repository ([#527](https://github.com/Hankaws/aperture/pull/527)).
+- **A failed check teaches the next run.** The lesson keeps the failure itself ("Last time: Types failed in src/a.ts"), not only a general rule. The same failure is not added twice. A different one is. When the bot's check is red, the next attempt on that task is told the same line ([#529](https://github.com/Hankaws/aperture/pull/529)).
+- **The open file reads as one surface.** The active tab sits on the same ground as the path under it, with a blue edge instead of a box around every tab. The path is in the same monospace as the code. Search in the title bar is a field, not a flat strip ([#534](https://github.com/Hankaws/aperture/pull/534)).
+- **A working bot looks alive.** While it thinks or works, the face looks from side to side and a ring breathes around it. Idle is unchanged: it still only blinks. The ring stops when motion is reduced ([#535](https://github.com/Hankaws/aperture/pull/535)).
+- **A step shows whether it is still the one in progress.** In Composer, a finished step ends with a check. The latest one, while the turn is still running, keeps a pulsing dot. In the bot chat, what it is reading is a pill with that same dot, and what it already read stays as quiet pills with a check ([#536](https://github.com/Hankaws/aperture/pull/536)).
+
+### Fixed
+
+- **Agent Check no longer says a type-only import runs.** For a package that is not in `package.json` and is imported only for its types (`import type`, `export type … from`), as `@lezer/common` was, it said the import "runs only because" another package depends on it. Types are erased and never run, so it now says the type check finds them only because of that package, or, under pnpm and Yarn, that the type check cannot find them ([#532](https://github.com/Hankaws/aperture/pull/532)).
+
+## 0.54.6 - 2026-12-19
+
+### Added
+
+- **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice ([#520](https://github.com/Hankaws/aperture/pull/520)).
+- **Tests for /check's GitHub reader.** Against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+
+### Changed
+
+- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted ([#521](https://github.com/Hankaws/aperture/pull/521)).
+- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in ([#523](https://github.com/Hankaws/aperture/pull/523)).
+
+### Fixed
+
+- **`@lezer/common` is declared in `package.json`.** The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).
 
 ## 0.54.5 - 2026-12-19
 

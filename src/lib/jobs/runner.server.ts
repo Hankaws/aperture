@@ -23,8 +23,8 @@ export function abortJob(id: string) {
 export async function runJob(id: string, userId: string) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  const queued = await sql<{ payload: string | null; agent_id: string | null }>`
-    select payload, agent_id from user_jobs
+  const queued = await sql<{ payload: string | null; agent_id: string | null; project_id: string | null }>`
+    select payload, agent_id, project_id from user_jobs
     where id = ${id} and user_id = ${userId} and status = 'queued'
   `;
   const row = queued[0];
@@ -69,10 +69,12 @@ export async function runJob(id: string, userId: string) {
     started = await sql<{ id: string }>`
       update user_jobs as j set status = 'running'
       where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
-        and not exists (
-          select 1 from user_autonomy_policies p
-          where p.user_id = j.user_id and p.mode = 'manual'
-        )
+        and coalesce(
+          (select pp.mode from project_autonomy_policies pp
+           where pp.user_id = j.user_id and pp.project_id = j.project_id),
+          (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
+          'supervised'
+        ) <> 'manual'
       returning j.id
     `;
   } catch (error) {
@@ -82,11 +84,16 @@ export async function runJob(id: string, userId: string) {
   if (!started[0]) {
     controllers().delete(id);
     const modeRows = await sql<{ mode: string }>`
-      select mode from user_autonomy_policies where user_id = ${userId}
+      select coalesce(
+        (select pp.mode from project_autonomy_policies pp
+         where pp.user_id = ${userId} and pp.project_id = ${row.project_id}),
+        (select up.mode from user_autonomy_policies up where up.user_id = ${userId}),
+        'supervised'
+      ) as mode
     `;
     if (!canStartBackgroundRun(normalizeAutonomyMode(modeRows[0]?.mode))) {
       await sql`
-        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this workspace is now in Manual autonomy mode.")}, finished_at = now()
+        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this project is now in Manual autonomy mode.")}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'queued'
       `;
     }

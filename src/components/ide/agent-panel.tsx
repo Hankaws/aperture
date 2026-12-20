@@ -2223,7 +2223,18 @@ const MessageBlock = memo(function MessageBlock({
               if (edit.deleted) delete rawSnapshot[edit.path];
               else rawSnapshot[edit.path] = edit.newText;
             }
-            const snapshot = sanitizeFileMap(rawSnapshot);
+            const sanitizedSnapshot = sanitizeFileMap(rawSnapshot);
+            const snapshot: Record<string, string> = {};
+            for (const path of ask.workspacePaths) {
+              const content = sanitizedSnapshot[path];
+              if (typeof content !== "string") {
+                toast.error(
+                  "The workspace changed after this approval card was shown. Run the check again.",
+                );
+                return;
+              }
+              snapshot[path] = content;
+            }
             try {
               const workspaceHash = await workspaceFingerprint(snapshot);
               if (workspaceHash !== ask.workspaceHash) {

@@ -367,6 +367,7 @@ export const agentInput = z
         z.object({
           script: z.string().max(80),
           hosts: z.array(z.string().max(253)).max(8),
+          approvalId: z.string().min(1).max(64).optional(),
           approvalId: z.string().min(1).max(64),
         }),
       )

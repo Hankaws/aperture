@@ -197,8 +197,9 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
       : "";
   const workspacePaths = Array.isArray(value.workspacePaths)
     ? value.workspacePaths
-        .map((path) => (typeof path === "string" ? safeRelPath(path) : null))
-        .filter((path): path is string => Boolean(path))
+        .filter((path): path is string => typeof path === "string")
+        .map(safeRelPath)
+        .filter((path): path is string => path !== null)
         .slice(0, 520)
     : [];
   if (

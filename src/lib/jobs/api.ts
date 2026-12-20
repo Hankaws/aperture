@@ -5,7 +5,7 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
-import { agentInput, autonomyModeInput, idInput } from "@/lib/security/inputs";
+import { agentInput, autonomyModeInput, idInput, jobListInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
@@ -91,7 +91,7 @@ async function loadJobs(userId: string, projectId: string | null): Promise<JobRe
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
-  await pruneFinishedJobs((text, params) => sql.query(text, params), userId);
+  await pruneFinishedJobs((text, params) => sql.query(text, params), userId, projectId);
   const rows = await sql<JobRow>`
     select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits,
            j.error, j.created_at, j.finished_at, a.name as agent_name

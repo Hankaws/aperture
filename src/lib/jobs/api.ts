@@ -244,7 +244,8 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
 export const setAutonomyMode = createServerFn({ method: "POST" })
   .validator(autonomyModeInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
+  .handler(
+    async ({ context, data }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     await sql`
@@ -253,6 +254,7 @@ export const setAutonomyMode = createServerFn({ method: "POST" })
       on conflict (user_id) do update
         set mode = excluded.mode, updated_at = now()
     `;
-    return { mode: data.mode };
-  });
+      return { mode: data.mode };
+    },
+  );
 

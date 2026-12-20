@@ -9,17 +9,17 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
   {
     mode: "manual",
     title: "Manual",
-    description: "Keep work user-driven; new background runs are disabled.",
+    description: "User-driven work; new background jobs are disabled.",
   },
   {
     mode: "supervised",
     title: "Supervised",
-    description: "Start background coding runs; sensitive actions still need approval.",
+    description: "Background coding runs; sensitive actions need approval.",
   },
   {
     mode: "autonomous",
     title: "Autonomous",
-    description: "Run coding tasks unattended; sensitive actions still need approval.",
+    description: "Unattended coding runs; sensitive actions need approval.",
   },
 ];
 
@@ -38,9 +38,7 @@ export function AutonomySettings() {
         setSavedMode(saved);
       })
       .catch((error: unknown) => {
-        if (active) {
-          toast.error(error instanceof Error ? error.message : "Could not load autonomy settings");
-        }
+        if (active) toast.error(error instanceof Error ? error.message : "Could not load settings");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -58,7 +56,7 @@ export function AutonomySettings() {
       setSavedMode(result.mode);
       toast.success("Autonomy settings saved");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save autonomy settings");
+      toast.error(error instanceof Error ? error.message : "Could not save settings");
     } finally {
       setSaving(false);
     }
@@ -70,63 +68,54 @@ export function AutonomySettings() {
         <h2 id="autonomy-heading" className="text-xl font-medium tracking-tight">
           Agent autonomy
         </h2>
-        <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
-          Choose how independently Aperture can work in this workspace. You can change this at any
-          time.
+        <p className="mt-1 max-w-xl text-sm text-muted">
+          Choose how independently Aperture can work in this workspace.
         </p>
       </div>
-      <div className="rounded-2xl border border-border bg-surface p-5">
-        <fieldset disabled={loading || saving} className="space-y-3">
-          <legend className="text-sm font-medium">Autonomy mode</legend>
-          {OPTIONS.map((option) => {
-            const selected = mode === option.mode;
-            return (
-              <label
-                key={option.mode}
-                className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
-                  selected ? "border-fg bg-elevated" : "border-border hover:bg-elevated/50",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="autonomy-mode"
-                  value={option.mode}
-                  checked={selected}
-                  onChange={() => setMode(option.mode)}
-                  className="mt-1 accent-current"
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium">{option.title}</span>
-                  <span className="mt-1 block text-sm text-muted">{option.description}</span>
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button
-            size="sm"
-            onClick={() => void save()}
-            disabled={loading || saving || mode === savedMode}
+      <fieldset disabled={loading || saving} className="space-y-3">
+        <legend className="text-sm font-medium">Autonomy mode</legend>
+        {OPTIONS.map((option) => (
+          <label
+            key={option.mode}
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-xl border p-3",
+              mode === option.mode && "border-fg bg-elevated",
+            )}
           >
-            {loading ? "Loading…" : saving ? "Saving…" : "Save autonomy mode"}
-          </Button>
-          {savedMode !== null && mode !== savedMode && !loading && (
-            <span className="text-xs text-subtle">Unsaved change</span>
-          )}
-          {savedMode !== null && !loading && mode === savedMode && (
-            <span className="text-xs text-subtle">Saved: {savedMode}</span>
-          )}
-        </div>
-        <p className="mt-4 border-t border-border pt-4 text-xs text-muted">
-          Network access, state-changing MCP tools, secret access, deployment and data deletion
-          remain approval-gated. The current release uses Manual to disable background jobs;
-          Supervised and Autonomous share the same safe execution boundary while additional autonomy
-          capabilities are built. Jobs already running finish; queued jobs are checked again before
-          they start.
-        </p>
+            <input
+              type="radio"
+              name="autonomy-mode"
+              value={option.mode}
+              checked={mode === option.mode}
+              onChange={() => setMode(option.mode)}
+              className="mt-1 accent-current"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{option.title}</span>
+              <span className="mt-1 block text-sm text-muted">{option.description}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          size="sm"
+          onClick={() => void save()}
+          disabled={loading || saving || mode === savedMode}
+        >
+          {saving ? "Saving…" : "Save autonomy mode"}
+        </Button>
+        {savedMode !== null && mode !== savedMode && (
+          <span className="text-xs text-subtle">Unsaved change</span>
+        )}
+        {savedMode !== null && mode === savedMode && (
+          <span className="text-xs text-subtle">Saved: {savedMode}</span>
+        )}
       </div>
+      <p className="text-xs text-muted">
+        Sensitive operations still require approval. Manual disables new background jobs;
+        Supervised and Autonomous currently share the same execution boundary.
+      </p>
     </section>
   );
 }

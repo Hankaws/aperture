@@ -26,4 +26,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/components/ide/agent-board.tsx src/lib/jobs/api.ts src/lib/jobs/slots.ts src/lib/jobs/slots.test.ts
           git commit -m "style: format Phase 3 activity dashboard"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
           git push

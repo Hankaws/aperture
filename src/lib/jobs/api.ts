@@ -20,6 +20,7 @@ type AutonomyModeResult = { mode: AutonomyMode };
 
 type JobRow = {
   id: string;
+  project_id: string | null;
   kind: string;
   agent_id: string | null;
   instruction: string;
@@ -44,6 +45,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
   const builtin = row.agent_id ? builtinById(row.agent_id) : null;
   return {
     id: row.id,
+    projectId: row.project_id,
     kind: row.kind === "acp" ? "acp" : "composer",
     agentId: row.agent_id,
     agentName: agentName ?? row.agent_name ?? builtin?.name ?? null,
@@ -91,7 +93,7 @@ async function loadJobs(userId: string): Promise<JobRecord[]> {
   // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
   await pruneFinishedJobs((text, params) => sql.query(text, params), userId);
   const rows = await sql<JobRow>`
-    select j.id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits,
+    select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits,
            j.error, j.created_at, j.finished_at, a.name as agent_name
     from user_jobs j
     left join user_agents a on a.id = j.agent_id
@@ -192,7 +194,6 @@ export const startJob = createServerFn({ method: "POST" })
       agentId,
       instruction: clean.instruction,
       payload,
-      projectId,
     } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (

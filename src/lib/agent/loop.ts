@@ -481,7 +481,8 @@ export async function runLoop(
     runScript:
       cfg.userId && host.runScript
         ? async (script: string) => {
-            const ask = sandboxAsk(ctx.files, script);
+            const runFiles = overlayEdits(fileMap, ctx.edits);
+            const ask = sandboxAsk(runFiles, script);
             const granted =
               !!ask &&
               (input.approvedScripts ?? []).some(
@@ -504,7 +505,7 @@ export async function runLoop(
             }
             const result = await host.runScript!(
               cfg.userId!,
-              ctx.files,
+              runFiles,
               script,
               stepSignal,
               allowed ?? undefined,

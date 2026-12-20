@@ -515,6 +515,7 @@ export function CheckResults({
   const failed = rows.find((r) => r.status === "fail");
   const checkState = checkStripState(rows);
   const verdict = useMemo(() => checkVerdict(rows), [rows]);
+  const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
   const liveId = verificationId({ runtime: "browser", files, edits });
@@ -536,7 +537,7 @@ export function CheckResults({
             verificationId: liveId,
             headline: verdict.headline,
             settled: verdict.settled,
-            picture: pictureOf(verdict),
+            picture,
           }
         : {
             state: checkState,
@@ -544,7 +545,7 @@ export function CheckResults({
             verificationId: liveId,
             headline: verdict.headline,
             settled: verdict.settled,
-            picture: pictureOf(verdict),
+            picture,
           },
     );
     return () => useIdeUi.getState().setCheckHint(null);
@@ -557,10 +558,7 @@ export function CheckResults({
     liveId,
     verdict.headline,
     verdict.settled,
-    verdict.failed,
-    verdict.alreadyFailing,
-    verdict.passed,
-    verdict.running,
+    picture,
   ]);
   useEffect(() => {
     if (checkState === "clear" && useIdeUi.getState().failedAttempt)

@@ -61,7 +61,7 @@ export function ProjectSwitcher() {
     <div className="flex min-w-0 flex-1 items-center gap-1">
       <select
         aria-label="Switch project"
-        className="h-8 min-w-0 flex-1 truncate bg-transparent px-1 text-xs font-medium text-subtle outline-none disabled:opacity-50"
+        className="h-8 min-w-6 flex-1 truncate bg-transparent px-1 text-xs font-medium text-subtle outline-none disabled:opacity-50"
         value={projectId ?? ""}
         disabled={busy}
         onChange={(event) => void selectProject(event.target.value)}

@@ -37,8 +37,13 @@ export function normalizeAutonomyMode(value: unknown): AutonomyMode {
  */
 export function decideAgentAction(modeValue: unknown, action: AgentAction): ActionDecision {
   const mode = normalizeAutonomyMode(modeValue);
-  if (action === "external_network" || action === "mcp_write" ||
-      action === "read_secrets" || action === "deploy" || action === "delete_data") {
+  if (
+    action === "external_network" ||
+    action === "mcp_write" ||
+    action === "read_secrets" ||
+    action === "deploy" ||
+    action === "delete_data"
+  ) {
     return "require_approval";
   }
   if (action === "background_run" && mode === "manual") return "deny";

@@ -45,6 +45,10 @@ export const idInput = text(200).min(1);
 export const jobListInput = z.object({
   projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).nullable(),
 });
+export const jobCancelInput = z.object({
+  id: text(200).min(1),
+  projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).nullable(),
+});
 export const planInput = z.enum(["hobby", "pro", "team"]);
 export const checkoutInput = z.object({
   plan: z.enum(["pro", "team"]),

@@ -53,7 +53,12 @@ test("approvals are bound to the caller and can only be consumed once", async ()
   );
   const owner = "visitor:123e4567-e89b-42d3-a456-426614174000";
   assert.equal(
-    await consumeScopedSandboxApproval(sql, { approvalId, userId: owner, files: snapshot, script: "test" }),
+    await consumeScopedSandboxApproval(sql, {
+      approvalId,
+      userId: owner,
+      files: snapshot,
+      script: "test",
+    }),
     true,
   );
   assert.equal(

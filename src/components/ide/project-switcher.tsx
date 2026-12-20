@@ -1,18 +1,33 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { listProjects } from "@/lib/projects/api";
+import {
+  getProjectAutonomyMode,
+  listProjects,
+  renameProject,
+  setProjectAutonomyMode,
+  clearProjectAutonomyOverride,
+} from "@/lib/projects/api";
 import type { ProjectSummary } from "@/lib/projects/types";
+import type { AutonomyMode } from "@/lib/agent/autonomy";
 import { createWorkspaceProject, switchWorkspaceProject } from "@/lib/workspace/sync-controller";
 import { useWorkspace } from "@/lib/workspace/store";
 
-/** Account-backed project selector for the editor's file tree. */
+type ProjectModeChoice = "inherit" | AutonomyMode;
+
+/** Account-backed project selector and project-scoped controls. */
 export function ProjectSwitcher() {
   const projectId = useWorkspace((state) => state.projectId);
   const workspaceName = useWorkspace((state) => state.name);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  const [projectMode, setProjectMode] = useState<ProjectModeChoice>("inherit");
+
+  async function refreshProjects() {
+    const rows = await listProjects();
+    setProjects(rows);
+  }
 
   useEffect(() => {
     let live = true;
@@ -28,13 +43,28 @@ export function ProjectSwitcher() {
     };
   }, [projectId]);
 
+  useEffect(() => {
+    let live = true;
+    setProjectMode("inherit");
+    if (!projectId) return;
+    void getProjectAutonomyMode({ data: { projectId } })
+      .then((result) => {
+        if (live && result) setProjectMode(result.projectMode ?? "inherit");
+      })
+      .catch((error) => {
+        if (live) toast.error(error instanceof Error ? error.message : "Could not load project policy.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [projectId]);
+
   async function selectProject(nextId: string) {
     if (!nextId || nextId === projectId || busy) return;
     setBusy(true);
     try {
       await switchWorkspaceProject(nextId);
-      const rows = await listProjects();
-      setProjects(rows);
+      await refreshProjects();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not switch project.");
     } finally {
@@ -49,9 +79,47 @@ export function ProjectSwitcher() {
     try {
       const project = await createWorkspaceProject(name);
       setProjects((rows) => [project, ...rows.filter((row) => row.id !== project.id)]);
+      setProjectMode("inherit");
       toast.success(`Created ${project.name}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create project.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renameCurrentProject() {
+    if (!projectId || busy) return;
+    const current = projects.find((project) => project.id === projectId);
+    const name = window.prompt("Rename project", current?.name ?? workspaceName);
+    if (!name?.trim()) return;
+    setBusy(true);
+    try {
+      const renamed = await renameProject({ data: { projectId, name } });
+      if (!renamed) throw new Error("Project not found.");
+      setProjects((rows) => rows.map((row) => (row.id === projectId ? renamed : row)));
+      useWorkspace.setState({ name: renamed.name });
+      toast.success(`Renamed to ${renamed.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not rename project.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeProjectMode(value: ProjectModeChoice) {
+    if (!projectId || busy) return;
+    setBusy(true);
+    try {
+      const result =
+        value === "inherit"
+          ? await clearProjectAutonomyOverride({ data: { projectId } })
+          : await setProjectAutonomyMode({ data: { projectId, mode: value } });
+      if (!result) throw new Error("Project not found.");
+      setProjectMode(result.projectMode ?? "inherit");
+      toast.success(value === "inherit" ? "Using account autonomy default" : "Project autonomy saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save project autonomy.");
     } finally {
       setBusy(false);
     }
@@ -84,6 +152,32 @@ export function ProjectSwitcher() {
       >
         <Plus className="size-3.5" />
       </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="size-7 shrink-0 px-0"
+        aria-label="Rename current project"
+        title="Rename current project"
+        disabled={busy || !projectId}
+        onClick={() => void renameCurrentProject()}
+      >
+        <Pencil className="size-3.5" />
+      </Button>
+      {projectId && (
+        <select
+          aria-label="Project autonomy"
+          className="h-8 max-w-28 shrink-0 bg-transparent px-1 text-[11px] text-subtle outline-none disabled:opacity-50"
+          value={projectMode}
+          disabled={busy}
+          onChange={(event) => void changeProjectMode(event.target.value as ProjectModeChoice)}
+          title="Project autonomy override"
+        >
+          <option value="inherit">Account default</option>
+          <option value="manual">Manual</option>
+          <option value="supervised">Supervised</option>
+          <option value="autonomous">Autonomous</option>
+        </select>
+      )}
     </div>
   );
 }

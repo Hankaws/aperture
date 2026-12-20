@@ -350,7 +350,7 @@ export function agentPayload(
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
-    ...(!extra?.unattended && approvedScripts.length ? { approvedScripts } : {}),
+    ...(!extra?.unattended && approvedScripts.length > 0 ? { approvedScripts } : {}),
     userMove:
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,

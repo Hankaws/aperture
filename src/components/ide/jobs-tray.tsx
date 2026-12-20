@@ -129,7 +129,9 @@ export function JobsTray({
                   aria-label="Stop job"
                   onClick={async () => {
                     try {
-                      onJobs(await cancelJob({ data: job.id }));
+                      onJobs(
+                        await cancelJob({ data: { id: job.id, projectId: job.projectId } }),
+                      );
                     } catch (error) {
                       toast.error(error instanceof Error ? error.message : "Could not stop");
                     }

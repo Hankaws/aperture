@@ -25,14 +25,25 @@ export function MascotAvatar({
     () => mascotSvg(mascot, { mood, id: `m${id}`, animate: true }),
     [mascot, mood, id],
   );
-  return (
+  const live = mood === "thinking" || mood === "working";
+  const face = (
     <span
       role={label ? "img" : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
-      className={cn("inline-block shrink-0 [&>svg]:size-full", className)}
+      className={cn("inline-block shrink-0 [&>svg]:size-full", !live && className)}
       style={{ width: size, height: size }}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
+  );
+  if (!live) return face;
+  return (
+    <span
+      className={cn("relative inline-grid shrink-0", className)}
+      style={{ width: size, height: size }}
+    >
+      <span className="agent-live" aria-hidden />
+      {face}
+    </span>
   );
 }

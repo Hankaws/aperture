@@ -5,6 +5,7 @@ export type JobKind = "composer" | "acp";
 
 export type JobRecord = {
   id: string;
+  projectId: string | null;
   kind: JobKind;
   agentId: string | null;
   agentName: string | null;

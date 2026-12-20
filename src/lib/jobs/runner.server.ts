@@ -55,9 +55,6 @@ export async function runJob(id: string, userId: string) {
   }
   const agentId = row.agent_id;
   const input: AgentInput = { ...clean, agentId, phase: clean.phase ?? "skip" };
-  const ctrl = new AbortController();
-  controllers().set(id, ctrl);
-
   // Atomically claim only while the latest server-side policy permits it.
   const started = await sql<{ id: string }>`
     update user_jobs as j set status = 'running'
@@ -81,6 +78,8 @@ export async function runJob(id: string, userId: string) {
     controllers().delete(id);
     return;
   }
+  const ctrl = new AbortController();
+  controllers().set(id, ctrl);
 
   try {
     if (agentId) {

@@ -39,9 +39,7 @@ export function AutonomySettings() {
       })
       .catch((error: unknown) => {
         if (active) {
-          toast.error(
-            error instanceof Error ? error.message : "Could not load autonomy settings",
-          );
+          toast.error(error instanceof Error ? error.message : "Could not load autonomy settings");
         }
       })
       .finally(() => {

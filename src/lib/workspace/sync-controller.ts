@@ -79,6 +79,10 @@ async function pushNow(): Promise<void> {
   if (halted) return;
   if (inFlight) {
     await inFlightPromise;
+    const latest = snapshot();
+    if (!halted && latest.syncedHash !== workspaceHash(latest.name, latest.files)) {
+      await pushNow();
+    }
     return;
   }
   const local = snapshot();

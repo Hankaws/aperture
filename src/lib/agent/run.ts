@@ -306,6 +306,8 @@ export function agentPayload(
   const pendingEdits =
     extra?.pendingEdits ??
     pendingForRun(listPendingEdits(latest.messages), extra?.copyId, latest.activeCopyId);
+  const approvedScripts = useIdeUi.getState().approvedScripts;
+  if (approvedScripts.length) useIdeUi.getState().clearApprovedScripts();
   const skillsInRun =
     extra?.skillsInRun ??
     [
@@ -344,13 +346,7 @@ export function agentPayload(
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
-    ...(useIdeUi.getState().approvedScripts.length
-      ? (() => {
-          const approvedScripts = useIdeUi.getState().approvedScripts;
-          useIdeUi.getState().clearApprovedScripts();
-          return { approvedScripts };
-        })()
-      : {}),
+    ...(approvedScripts.length ? { approvedScripts } : {}),
     userMove:
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,

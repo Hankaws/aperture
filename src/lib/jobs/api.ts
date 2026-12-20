@@ -5,12 +5,7 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
-import {
-  agentInput,
-  autonomyModeInput,
-  jobCancelInput,
-  jobListInput,
-} from "@/lib/security/inputs";
+import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";

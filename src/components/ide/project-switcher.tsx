@@ -53,9 +53,7 @@ export function ProjectSwitcher() {
       })
       .catch((error) => {
         if (live) {
-          toast.error(
-            error instanceof Error ? error.message : "Could not load project policy.",
-          );
+          toast.error(error instanceof Error ? error.message : "Could not load project policy.");
         }
       });
     return () => {

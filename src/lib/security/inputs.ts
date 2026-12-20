@@ -43,11 +43,17 @@ export const PROVIDERS = ["grok", "openai", "anthropic", "gemini", "deepseek"] a
 export const idInput = text(200).min(1);
 /** Job history is scoped to the active project, or null for the local workspace. */
 export const jobListInput = z.object({
-  projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).nullable(),
+  projectId: z
+    .string()
+    .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+    .nullable(),
 });
 export const jobCancelInput = z.object({
   id: text(200).min(1),
-  projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).nullable(),
+  projectId: z
+    .string()
+    .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+    .nullable(),
 });
 export const planInput = z.enum(["hobby", "pro", "team"]);
 export const checkoutInput = z.object({
@@ -396,7 +402,10 @@ export const agentInput = z
         z.object({
           script: z.string().max(80),
           hosts: z.array(z.string().max(253)).max(8),
-          projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/).nullable(),
+          projectId: z
+            .string()
+            .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+            .nullable(),
           approvalId: z.string().min(1).max(64).optional(),
         }),
       )

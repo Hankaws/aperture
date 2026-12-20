@@ -526,7 +526,12 @@ export async function runLoop(
               allowed ?? undefined,
               approvedScript?.approvalId,
             );
-            if (ask && granted && !result.ran && result.text.includes("Approval expired or no longer matches")) {
+            if (
+              ask &&
+              granted &&
+              !result.ran &&
+              result.text.includes("Approval expired or no longer matches")
+            ) {
               sandboxHold = sandboxHold ?? {
                 ...ask,
                 workspaceHash: await workspaceFingerprint(runFiles),

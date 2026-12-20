@@ -36,7 +36,15 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
          returning id
        )
        select (select count(*) from free)::int as free, (select count(*) from added)::int as added`,
-      [job.id, job.userId, job.kind, job.agentId, sealText(job.instruction), cap, sealText(JSON.stringify(job.payload))],
+      [
+        job.id,
+        job.userId,
+        job.kind,
+        job.agentId,
+        sealText(job.instruction),
+        cap,
+        sealText(JSON.stringify(job.payload)),
+      ],
     );
     if (Number(rows[0]?.added) > 0) return true;
     if (Number(rows[0]?.free) === 0) return false;

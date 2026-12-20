@@ -13,6 +13,7 @@ import type { ProjectSummary } from "@/lib/projects/types";
 import {
   checkSyncLimits,
   decideSync,
+  isDisposable,
   withoutSecrets,
   workspaceHash,
 } from "./sync";
@@ -161,6 +162,21 @@ async function adoptProject(project: ProjectSummary): Promise<boolean> {
   return true;
 }
 
+export async function createWorkspaceProject(name: string): Promise<ProjectSummary> {
+  const project = await createProject({ data: { name } });
+  const result = await loadProjectWorkspace({ data: { projectId: project.id } });
+  if (!result) throw new Error("Could not open the new project.");
+  useWorkspace.getState().adoptRemote(
+    result.project.name,
+    result.files,
+    result.revision,
+    project.id,
+  );
+  savedCopy = { revision: result.revision, files: result.files };
+  halted = false;
+  return project;
+}
+
 export async function switchWorkspaceProject(projectId: string): Promise<void> {
   if (projectId === useWorkspace.getState().projectId) return;
   await flushWorkspaceSync();
@@ -203,7 +219,10 @@ export function startWorkspaceSync(): () => void {
 
       // A never-synced, non-demo local workspace is a new project, not an
       // overwrite of another project already stored in this account.
-      if (!selected && local.revision === null && !decideSync(local, null, DEMO_SYNC_HASH).kind.includes("idle")) {
+      if (
+        !selected &&
+        (storedId !== null || (local.revision === null && !isDisposable(local, DEMO_SYNC_HASH)))
+      ) {
         await pushNow();
       } else {
         selected ??= projects[0] ?? null;

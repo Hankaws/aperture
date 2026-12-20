@@ -6,7 +6,7 @@ import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
 import { agentInput, idInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
-import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
+import { canStartBackgroundRun, isAutonomyMode, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -118,7 +118,9 @@ export const startJob = createServerFn({ method: "POST" })
     `;
     const autonomyMode = normalizeAutonomyMode(policyRows[0]?.mode);
     if (!canStartBackgroundRun(autonomyMode)) {
-      throw new Error("Background runs are disabled in Manual autonomy mode. Switch this workspace to Supervised or Autonomous to start one.");
+      throw new Error(
+        "Background runs are disabled in Manual autonomy mode. Switch this workspace to Supervised or Autonomous to start one.",
+      );
     }
     const plan = await planOf(context.userId);
     if (plan.backgroundJobs <= 0) {
@@ -229,8 +231,9 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
 /** Persist the active workspace's autonomy mode. The server never accepts policy fields from agent input. */
 export const setAutonomyMode = createServerFn({ method: "POST" })
   .validator((data: { mode?: unknown }) => {
-    const { isAutonomyMode } = requireAutonomyModeValidation();
-    if (!data || !isAutonomyMode(data.mode)) throw new Error("Choose Manual, Supervised or Autonomous mode.");
+    if (!data || !isAutonomyMode(data.mode)) {
+      throw new Error("Choose Manual, Supervised or Autonomous mode.");
+    }
     return { mode: data.mode };
   })
   .middleware([authMiddleware])
@@ -246,8 +249,3 @@ export const setAutonomyMode = createServerFn({ method: "POST" })
     return { mode: data.mode };
   });
 
-function requireAutonomyModeValidation() {
-  // Kept local to the validator so untrusted request data is checked before DB access.
-  return { isAutonomyMode: (value: unknown): value is import("@/lib/agent/autonomy").AutonomyMode =>
-    value === "manual" || value === "supervised" || value === "autonomous" };
-}

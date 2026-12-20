@@ -1,0 +1,29 @@
+name: Format Phase 2 files
+on:
+  push:
+    paths:
+      - .github/workflows/phase2-format.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write src/components/ide/jobs-tray.tsx src/components/ide/project-switcher.tsx src/lib/jobs/api.ts src/lib/security/inputs.ts
+      - name: Commit formatting
+        run: |
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ide/jobs-tray.tsx src/components/ide/project-switcher.tsx src/lib/jobs/api.ts src/lib/security/inputs.ts
+          git commit -m "style: format Phase 2 files"
+          git push

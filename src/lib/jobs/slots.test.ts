@@ -24,7 +24,13 @@ async function open(upTo = "~") {
 let shared: ReturnType<typeof open> | null = null;
 const database = () => (shared ??= open());
 
-const start = (query: Query, id: string, userId: string, cap: number, projectId: string | null = null) =>
+const start = (
+  query: Query,
+  id: string,
+  userId: string,
+  cap: number,
+  projectId: string | null = null,
+) =>
   insertQueuedJob(
     query,
     {

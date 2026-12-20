@@ -514,7 +514,13 @@ export async function runLoop(
               script,
               stepSignal,
               allowed ?? undefined,
-              granted ? (input.approvedScripts ?? []).find((row) => row.script === script && ask?.hosts.every((host) => row.hosts.includes(host)))?.approvalId : undefined,
+              granted
+                ? (input.approvedScripts ?? []).find(
+                    (row) =>
+                      row.script === script &&
+                      ask?.hosts.every((host) => row.hosts.includes(host)),
+                  )?.approvalId
+                : undefined,
             );
             emit({
               type: "status",

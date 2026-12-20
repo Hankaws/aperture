@@ -249,6 +249,69 @@ export const cancelJob = createServerFn({ method: "POST" })
     return loadJobs(context.userId, data.projectId);
   });
 
+/** Retry a failed or stopped job from its encrypted payload, within the same project and plan limits. */
+export const retryJob = createServerFn({ method: "POST" })
+  .validator(jobCancelInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<JobRecord[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ id: string }>`
+      select id from user_jobs
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+        and status in ('failed', 'stopped') and payload is not null
+    `;
+    if (!rows[0]) {
+      throw new Error("This job cannot be retried. Its saved execution payload may be unavailable.");
+    }
+    const policyRows = data.projectId
+      ? await sql<{ mode: string }>`
+          select coalesce(pp.mode, up.mode, 'supervised') as mode
+          from user_projects p
+          left join project_autonomy_policies pp
+            on pp.user_id = p.user_id and pp.project_id = p.id
+          left join user_autonomy_policies up on up.user_id = p.user_id
+          where p.id = ${data.projectId} and p.user_id = ${context.userId}
+        `
+      : await sql<{ mode: string }>`
+          select mode from user_autonomy_policies where user_id = ${context.userId}
+        `;
+    if (data.projectId && !policyRows[0]) throw new Error("Project not found.");
+    if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
+      throw new Error("Background runs are disabled in Manual autonomy mode.");
+    }
+    const plan = await planOf(context.userId);
+    if (plan.backgroundJobs <= 0) {
+      throw new Error("Background jobs are not on this plan.");
+    }
+    const retried = await sql<{ id: string }>`
+      with free as (
+        select s from generate_series(0, ${plan.backgroundJobs - 1}) as s
+        where s not in (
+          select slot from user_jobs
+          where user_id = ${context.userId}
+            and status in ('queued', 'running', 'paused') and slot is not null
+        )
+        order by s limit 1
+      )
+      update user_jobs
+      set status = 'queued', slot = (select s from free), error = null, finished_at = null
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+        and status in ('failed', 'stopped') and payload is not null
+        and exists (select 1 from free)
+      returning id
+    `;
+    if (!retried[0]) {
+      throw new Error("No background job slot is available, or this job has already changed.");
+    }
+    const { runJob } = await import("./runner.server");
+    const { keepAlive } = await import("./keep-alive.server");
+    keepAlive(runJob(data.id, context.userId));
+    return loadJobs(context.userId, data.projectId);
+  });
+
 /** Pause only jobs that have not started; running agents cannot be checkpointed safely. */
 export const pauseJob = createServerFn({ method: "POST" })
   .validator(jobCancelInput)

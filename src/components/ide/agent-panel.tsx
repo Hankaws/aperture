@@ -1857,7 +1857,7 @@ function LessonBar({
       </div>
       {missed && (
         <form
-          className="mt-1.5 flex flex-wrap gap-1"
+          className="mt-1.5 grid grid-cols-1 gap-1"
           onSubmit={(event) => {
             event.preventDefault();
             if (!note.trim()) return;
@@ -1870,7 +1870,7 @@ function LessonBar({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="What should it do next time?"
-            className="min-h-8 min-w-0 basis-full flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg outline-none"
+            className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg outline-none"
           />
           <button
             type="submit"

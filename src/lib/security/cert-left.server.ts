@@ -23,14 +23,11 @@ function allowed(address: string, local: boolean): boolean {
 
 function readCert(host: string, address: string, port: number): Promise<number | null> {
   return new Promise((resolve) => {
-    const socket = tls.connect(
-      { host: address, port, servername: host, timeout: 3000 },
-      () => {
-        const cert = socket.getPeerCertificate();
-        socket.end();
-        resolve(cert?.valid_to ? daysUntil(cert.valid_to) : null);
-      },
-    );
+    const socket = tls.connect({ host: address, port, servername: host, timeout: 3000 }, () => {
+      const cert = socket.getPeerCertificate();
+      socket.end();
+      resolve(cert?.valid_to ? daysUntil(cert.valid_to) : null);
+    });
     const stop = () => {
       socket.destroy();
       resolve(null);

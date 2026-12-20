@@ -54,6 +54,8 @@ export type AgentInput = {
   standing?: string[];
   /** Diffs the user skipped or rewrote. The next run must not propose them again. */
   refusals?: string[];
+  /** Changes the person applied in this project. The next run prefers them. */
+  kept?: string[];
   /** The open file, the cursor line, and the last check or element they clicked. */
   spot?: Spot;
   /** Cursor, a hand edit, and a dismissed note. Short. Not the whole history. */

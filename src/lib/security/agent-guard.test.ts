@@ -50,6 +50,7 @@ const sent: Required<AgentInput> = {
   compacted: 3,
   standing: ["Keep money in integer cents."],
   refusals: ["src/cart.ts: renaming total to sum"],
+  kept: ["The user kept src/cart.ts: Two."],
   spot: { file: "src/cart.ts", line: 1, check: "Types", element: null },
   userMove: "What the user just did: typed in src/cart.ts",
   runtime:

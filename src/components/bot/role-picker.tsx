@@ -3,7 +3,7 @@ import { BOT_ROLES, ROLES_SOURCE, type BotRole } from "@/lib/bot/roles";
 
 /**
  * "Start from a role": ways of working a bot can take on, adapted from The Agency, each setting
- * its focus. Folded until opened, so the four plain focuses stay the first thing to see.
+ * its focus. Folded until opened, so the plain focuses stay the first thing to see.
  */
 export function RolePicker({
   onPick,

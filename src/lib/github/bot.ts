@@ -28,6 +28,7 @@ import { channel } from "@/lib/bot/channel";
 import { openedPulls } from "@/lib/bot/usage";
 import { waitingPulls, type WaitingPull } from "@/lib/bot/next-up";
 import { addLearned, EMPTY_LEARNED, learnedFrom, type Learned } from "@/lib/bot/learned";
+import { failureLine } from "@/lib/billing/link-check";
 import {
   LESSON_DAYS,
   LESSON_PULLS,
@@ -1719,6 +1720,18 @@ async function chatTurn(
         tags.status === 200 && Array.isArray(tags.body) ? tags.body : [],
       );
     },
+    lessons: async () => {
+      const info = await get(base);
+      if (info.status !== 200) return "";
+      const branch = String((info.body as { default_branch?: string }).default_branch ?? "main");
+      const file = await get(
+        `${base}/contents/.aperture/lessons.md?ref=${encodeURIComponent(branch)}`,
+      );
+      if (file.status !== 200) return "";
+      const body = file.body as { content?: string };
+      if (typeof body.content !== "string") return "";
+      return Buffer.from(body.content.replace(/\n/g, ""), "base64").toString("utf8");
+    },
   };
   try {
     // A team bot of the person's own remembers what they kept: none for an unsaved one.
@@ -1728,13 +1741,19 @@ async function chatTurn(
       : null;
     const known =
       bot && store && q ? await store.listMemories(q, userId, bot.id).catch(() => null) : null;
+    const { teammateLine } = await import("@/lib/bot/chat");
+    const roster = bot
+      ? await (await import("@/lib/bot/team.server")).listBotsFor(userId).catch(() => [])
+      : [];
+    const teammates = roster
+      .filter((other) => other.id !== bot?.id && other.repo.toLowerCase() === repo.toLowerCase())
+      .map((other) => ({ name: other.name, line: teammateLine(other.personality) }))
+      .filter((other) => other.line)
+      .slice(0, 6);
     const { asideFrom, watchCert } = await import("@/lib/security/cert-left.server");
     const { openaiCompatBase } = await import("@/lib/agent/complete.server");
     const host =
-      resolved.base ||
-      (resolved.provider === "custom" || resolved.provider === "replay"
-        ? ""
-        : openaiCompatBase(resolved.provider));
+      resolved.base || (resolved.provider === "custom" ? "" : openaiCompatBase(resolved.provider));
     const cert = watchCert(host || undefined);
     const started = Date.now();
     const out = await runBotChat(
@@ -1750,6 +1769,7 @@ async function chatTurn(
       known,
       live?.onLook,
       { images: images.images, files: files.files },
+      teammates,
     );
     await recordAgentRun(userId, resolved.hosted, resolved.cents);
     const { text, proposed } = replyMemories(out.reply);
@@ -1772,7 +1792,7 @@ async function chatTurn(
       await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "The model could not answer.",
+      error: failureLine(error, "The model could not answer."),
     };
   }
 }
@@ -1805,7 +1825,7 @@ export const botChat = createServerFn({ method: "POST" })
     })
       .catch((error: unknown): BotChatReply => ({
         ok: false,
-        error: error instanceof Error ? error.message : "The model could not answer.",
+        error: failureLine(error, "The model could not answer."),
       }))
       .then((reply) => {
         events.push({ type: "done", reply });

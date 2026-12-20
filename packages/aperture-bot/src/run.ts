@@ -17,6 +17,7 @@ import type { SkillCheckResult } from "../../../src/lib/agent/skill-checks.ts";
 import type { CompletionCfg } from "../../../src/lib/agent/complete.server.ts";
 import { runLoop } from "../../../src/lib/agent/loop.ts";
 import { planReadyText } from "../../../src/lib/agent/phase.ts";
+import { lessonLine } from "../../../src/lib/workspace/lessons.ts";
 import type { AgentInput } from "../../../src/lib/agent/types.ts";
 import type { BotPhase } from "../../../src/lib/bot/summary.ts";
 import type { PlanEntry } from "../../../src/lib/workspace/types.ts";
@@ -78,6 +79,7 @@ export const BOT_RULES = [
   "To add a file, call propose_edit with its path, an empty search and its whole text as replace. Files under .github/, secrets files and lockfiles cannot be written: edits to them are refused.",
   "When the task asks for something the repository does not have, such as a page or a site, add only the files it needs. A site is index.html, plus a stylesheet only if the page needs one. Do not add a file the task did not ask for.",
   "Before you finish, run the project's tests with run_script when it has them, and fix what they find.",
+  "Do not say the task is done or fixed. The check says that. If the check is red, or you did not run it, the task is not done.",
 ];
 
 export function instructionFor(task: string, context?: string): string {
@@ -87,7 +89,9 @@ export function instructionFor(task: string, context?: string): string {
 
 /** What goes back to the agent after a red check. */
 export function fixInstruction(report: string): string {
-  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.\n\n${report}`;
+  const learned = lessonLine(report);
+  const keep = learned ? `\n\nFrom this run, keep: ${learned}` : "";
+  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.${keep}\n\n${report}`;
 }
 
 /** Only files whose text the run actually changed. */

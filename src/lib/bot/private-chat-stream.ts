@@ -13,7 +13,8 @@ export type PrivateChatEvent =
   | { type: "error"; error: string };
 
 export type StreamedReply =
-  { ok: true; reply: string; memories: Memory[]; aside?: string } | { ok: false; error: string; stopped?: boolean };
+  | { ok: true; reply: string; memories: Memory[]; aside?: string }
+  | { ok: false; error: string; stopped?: boolean };
 
 /** Each `data:` event of a server-sent stream, parsed; anything else skipped. */
 async function* events(res: Response): AsyncGenerator<PrivateChatEvent> {

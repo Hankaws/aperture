@@ -205,7 +205,8 @@ const BLINKS: Eye[] = ["open", "up", "wide"];
 /**
  * The mascot as SVG markup. `id` keeps its gradient and clip apart from other
  * mascots on the page; `animate` adds the classes the page's CSS moves
- * (blinking, the blades turning while it works, a bob while it thinks).
+ * (blinking, the blades turning while it works, a bob while it thinks, and a
+ * look from side to side while it is busy).
  */
 export function mascotSvg(
   mascot: Mascot,
@@ -235,6 +236,7 @@ export function mascotSvg(
     `<path d="${BLADES}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".16"/></g>`,
     `<ellipse cx="20" cy="17" rx="6" ry="3.2" transform="rotate(-32 20 17)" fill="#fff" opacity=".3"/></g>`,
     face.extra ?? "",
+    `<g${cls(mood === "working" || mood === "thinking" ? "mascot-look" : "")}>`,
     `<g${cls(blink ? "mascot-blink" : "")} style="transform-origin:32px 31px">`,
     eye(face.eyes[0], 24, 31),
     eye(face.eyes[1], 40, 31),

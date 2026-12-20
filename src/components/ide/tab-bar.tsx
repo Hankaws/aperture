@@ -97,7 +97,7 @@ export function TabBar() {
   const pending = useMemo(() => new Set(pendingKey.split("|").filter(Boolean)), [pendingKey]);
 
   return (
-    <div className="ide-chrome-row flex items-stretch border-b border-border bg-surface">
+    <div className="ide-chrome-row flex items-stretch bg-surface">
       <div className="tab-strip flex min-w-0 flex-1 items-stretch">
         {openTabs.length === 0 ? (
           <span className="flex items-center px-3 text-xs text-subtle">
@@ -115,8 +115,10 @@ export function TabBar() {
               <div
                 key={path}
                 className={cn(
-                  "group relative flex min-w-0 shrink-0 items-center gap-1 border-r border-border px-2",
-                  active ? "bg-bg text-fg" : "text-muted hover:bg-tab-hover hover:text-fg",
+                  "group relative flex min-w-0 shrink-0 items-center gap-1 px-2.5",
+                  active
+                    ? "bg-bg text-fg shadow-[inset_0_2px_0_0_var(--color-accent)]"
+                    : "text-muted hover:bg-tab-hover hover:text-fg",
                 )}
                 onDoubleClick={() => openFile(path)}
                 onAuxClick={(e) => {
@@ -126,7 +128,6 @@ export function TabBar() {
                   }
                 }}
               >
-                {active && <span className="absolute inset-x-0 top-0 h-0.5 bg-accent" />}
                 <button
                   type="button"
                   className="flex max-w-52 items-center gap-1.5 truncate py-1.5 text-[13px] pointer-coarse:py-3"
@@ -140,7 +141,10 @@ export function TabBar() {
                   onClick={() => setActive(path)}
                 >
                   {isPinned && <Pin className="size-3.5 shrink-0 text-subtle" strokeWidth={1.8} />}
-                  <Icon className="size-3.5 shrink-0 text-subtle" strokeWidth={1.6} />
+                  <Icon
+                    className={cn("size-3.5 shrink-0", active ? "text-accent" : "text-subtle")}
+                    strokeWidth={1.6}
+                  />
                   <span
                     className={cn("truncate", active && "font-medium", preview && "tab-preview")}
                   >

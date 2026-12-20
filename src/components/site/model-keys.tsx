@@ -12,7 +12,7 @@ import {
 } from "@/lib/billing/api";
 import { listCustomModels } from "@/lib/billing/list-models.api";
 import { testModel } from "@/lib/billing/model-test.api";
-import { testLine, type ModelTest } from "@/lib/billing/model-test";
+import { testView, type ModelTest } from "@/lib/billing/model-test";
 import { CUSTOM_PRESETS } from "@/lib/agent/custom-endpoint";
 import { modelListKind, type ListedModel, type ModelListKind } from "@/lib/agent/free-models";
 import {
@@ -336,18 +336,31 @@ function TestModel({ source, label }: { source: ProviderId | "custom"; label: st
       >
         {busy ? "Testing…" : "Test"}
       </Button>
-      {result && (
-        <p
-          role="status"
-          className={cn(
-            "w-full text-xs text-pretty [overflow-wrap:anywhere]",
-            result.ok ? "text-ok" : "text-danger",
-          )}
-        >
-          {testLine(result)}
-        </p>
-      )}
+      {result && <TestResult result={result} />}
     </>
+  );
+}
+
+/** The result on its own row: what happened, then what to change. */
+function TestResult({ result }: { result: ModelTest }) {
+  const view = testView(result);
+  return (
+    <p
+      role="status"
+      className={cn(
+        "basis-full rounded-lg border px-3 py-2 text-xs text-pretty [overflow-wrap:anywhere]",
+        view.tone === "ok" && "border-ok/30 bg-ok/10 text-ok",
+        view.tone === "warn" && "border-border bg-elevated text-fg",
+        view.tone === "bad" && "border-danger/40 bg-danger/10 text-danger",
+      )}
+    >
+      <span className="font-medium">{view.lead}</span>
+      {view.rest && (
+        <span className={cn("mt-1 block", view.tone === "bad" ? "text-danger/90" : "text-muted")}>
+          {view.rest}
+        </span>
+      )}
+    </p>
   );
 }
 

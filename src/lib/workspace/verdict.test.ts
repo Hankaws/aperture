@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyAnywayQuestion, applyBlockReason, applyLabel, checkVerdict, pictureOf, pictureTiles } from "./verdict.ts";
+import {
+  applyAnywayQuestion,
+  applyBlockReason,
+  applyLabel,
+  checkVerdict,
+  pictureOf,
+  pictureTiles,
+} from "./verdict.ts";
 import { canApply, checkStripState, type CheckStatus } from "./checks.ts";
 
 const rows = (...statuses: CheckStatus[]) => statuses.map((status) => ({ status }));
@@ -63,7 +70,9 @@ test("singular and empty cases read cleanly", () => {
 });
 
 test("the picture names what is red, what was already failing, what was already there, and what is waiting", () => {
-  const tiles = pictureTiles(pictureOf(checkVerdict(rows("fail", "warn", "pass", "running", "skip"))));
+  const tiles = pictureTiles(
+    pictureOf(checkVerdict(rows("fail", "warn", "pass", "running", "skip"))),
+  );
   assert.deepEqual(
     tiles.map((tile) => [tile.label, tile.value]),
     [

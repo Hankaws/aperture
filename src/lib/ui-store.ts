@@ -122,7 +122,7 @@ type IdeUiState = {
   /** An editor run to apply once its checks are clear. Not remembered. */
   applyRunId: string | null;
   /** Scripts a card allowed this session, with the hosts that card showed. Not remembered. */
-  approvedScripts: Array<{ script: string; hosts: string[] }>;
+  approvedScripts: Array<{ script: string; hosts: string[]; approvalId: string }>;
   /** Background jobs as the Composer panel last loaded them, so the board can show them too. */
   boardJobs: JobRecord[];
   debug: boolean;
@@ -278,11 +278,11 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setBoardOpen: (open) => set({ boardOpen: open }),
   setBoardFocusId: (id) => set({ boardFocusId: id }),
   setApplyRunId: (id) => set({ applyRunId: id }),
-  allowScript: (script, hosts) =>
+  allowScript: (script, hosts, approvalId) =>
     set((s) => ({
       approvedScripts: [
         ...s.approvedScripts.filter((row) => row.script !== script),
-        { script, hosts },
+        { script, hosts, approvalId },
       ].slice(-8),
     })),
   setTscFindings: (tscFindings) => set({ tscFindings }),

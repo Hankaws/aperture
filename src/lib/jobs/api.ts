@@ -285,25 +285,13 @@ export const retryJob = createServerFn({ method: "POST" })
     if (plan.backgroundJobs <= 0) {
       throw new Error("Background jobs are not on this plan.");
     }
-    const retried = await sql<{ id: string }>`
-      with free as (
-        select s from generate_series(0, ${plan.backgroundJobs - 1}) as s
-        where s not in (
-          select slot from user_jobs
-          where user_id = ${context.userId}
-            and status in ('queued', 'running', 'paused') and slot is not null
-        )
-        order by s limit 1
-      )
-      update user_jobs
-      set status = 'queued', slot = (select s from free), error = null, finished_at = null
-      where id = ${data.id} and user_id = ${context.userId}
-        and project_id is not distinct from ${data.projectId}
-        and status in ('failed', 'stopped') and payload is not null
-        and exists (select 1 from free)
-      returning id
-    `;
-    if (!retried[0]) {
+    const { retryQueuedJob } = await import("./slots");
+    const retried = await retryQueuedJob(
+      (text, params) => sql.query(text, params),
+      { id: data.id, userId: context.userId, projectId: data.projectId },
+      plan.backgroundJobs,
+    );
+    if (!retried) {
       throw new Error("No background job slot is available, or this job has already changed.");
     }
     const { runJob } = await import("./runner.server");

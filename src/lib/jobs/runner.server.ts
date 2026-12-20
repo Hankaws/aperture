@@ -196,7 +196,7 @@ export async function runJob(id: string, userId: string) {
 }
 
 /** Resume jobs that were durably queued but never claimed by the previous server instance. */
-export async function resumeQueuedJobs(userId: string): Promise<void> {
+export async function resumeQueuedJobs(userId: string, projectId: string | null): Promise<void> {
   const global = globalThis as GlobalJobs;
   global.__apertureRecoveringUsers ??= new Set();
   if (global.__apertureRecoveringUsers.has(userId)) return;
@@ -206,8 +206,10 @@ export async function resumeQueuedJobs(userId: string): Promise<void> {
       const { getSql } = await import("@/lib/db");
       const sql = await getSql();
       const queued = await sql<{ id: string }>`
-        select id from user_jobs where user_id = ${userId} and status = 'queued'
-        order by created_at asc limit 3
+        select id from user_jobs
+        where user_id = ${userId} and project_id is not distinct from ${projectId}
+          and status = 'queued'
+        order by created_at asc limit 30
       `;
       await Promise.all(queued.map((job) => runJob(job.id, userId).catch(() => undefined)));
     } finally {

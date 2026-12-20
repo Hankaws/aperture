@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.54.7 - 2026-12-20
+
 ### Added
 
 - **The agent learns a rule from what you say, and keeps it in the browser.** "Don't use floats for money" or "Remember: keep money in integer cents" is followed on the next turn. A task is not a rule. Nothing is written to the account or to the open-source repository. A rule for one project still goes in `.aperture/lessons.md` when you ask ([#524](https://github.com/Hankaws/aperture/pull/524)).

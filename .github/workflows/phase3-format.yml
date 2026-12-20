@@ -1,0 +1,29 @@
+name: Format Phase 3 files
+on:
+  push:
+    paths:
+      - .github/workflows/phase3-format.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write src/components/ide/agent-board.tsx src/lib/jobs/api.ts src/lib/jobs/slots.ts src/lib/jobs/slots.test.ts
+      - name: Commit formatting
+        run: |
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ide/agent-board.tsx src/lib/jobs/api.ts src/lib/jobs/slots.ts src/lib/jobs/slots.test.ts
+          git commit -m "style: format Phase 3 activity dashboard"
+          git push

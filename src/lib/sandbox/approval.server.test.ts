@@ -62,7 +62,12 @@ test("approvals are bound to the caller and can only be consumed once", async ()
     true,
   );
   assert.equal(
-    await consumeScopedSandboxApproval(sql, { approvalId, userId: owner, files: snapshot, script: "test" }),
+    await consumeScopedSandboxApproval(sql, {
+      approvalId,
+      userId: owner,
+      files: snapshot,
+      script: "test",
+    }),
     false,
     "a consumed approval cannot be replayed",
   );
@@ -94,7 +99,12 @@ test("changing any workspace content or the script invalidates the approval", as
     false,
   );
   assert.equal(
-    await consumeScopedSandboxApproval(sql, { approvalId, userId: owner, files: snapshot, script: "test" }),
+    await consumeScopedSandboxApproval(sql, {
+      approvalId,
+      userId: owner,
+      files: snapshot,
+      script: "test",
+    }),
     true,
   );
 });
@@ -111,7 +121,12 @@ test("expired approvals cannot be consumed", async () => {
   );
 
   assert.equal(
-    await consumeScopedSandboxApproval(sql, { approvalId, userId: owner, files: snapshot, script: "test" }),
+    await consumeScopedSandboxApproval(sql, {
+      approvalId,
+      userId: owner,
+      files: snapshot,
+      script: "test",
+    }),
     false,
   );
 });

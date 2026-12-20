@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The agent learns a rule from what you say, and keeps it in the browser.** "Don't use floats for money" or "Remember: keep money in integer cents" is followed on the next turn. A task is not a rule. Nothing is written to the account or to the open-source repository. A rule for one project still goes in `.aperture/lessons.md` when you ask ([#524](https://github.com/Hankaws/aperture/pull/524)).
+- **A debugger, as a choice.** When a new bot asks what to help with, Find the bug is one of the answers: it names the cause as path:line, then the smallest fix and the test that would have caught it. Composer has the same choice in its mode menu, next to Ask, Plan and Edit. The chat still shows what you typed. The model is told to work as a debugger, and nothing lands before Apply ([#528](https://github.com/Hankaws/aperture/pull/528)).
 
 ### Changed
 

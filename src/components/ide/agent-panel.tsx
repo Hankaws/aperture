@@ -114,6 +114,7 @@ import {
   skillInstruction,
 } from "@/lib/agent/slash";
 import { autoContextPaths } from "@/lib/agent/auto-context";
+import { debugInstruction } from "@/lib/agent/debug-brief";
 import { LearnMore } from "@/components/ui/learn-more";
 
 /** A recorded change the checks refuse (`list-bad-return` in replay.ts): its words must match that tape. */
@@ -205,6 +206,7 @@ export function AgentPanel({
   // One choice instead of Plan / Build / Iterate: plan first (Composer follows the turn: a plan,
   // Build it, then iterating on the staged change), or edit straight away. Remembered per browser.
   const [planFirst, setPlanFirst] = useState(true);
+  const [debugMode, setDebugMode] = useState(false);
   useEffect(() => {
     try {
       if (window.localStorage.getItem(PLAN_FIRST_KEY) === "0") setPlanFirst(false);
@@ -557,11 +559,15 @@ export function AgentPanel({
     await submitAgent(trimmed, slashRun?.mode ?? (mode === "inline" ? "composer" : mode), source, {
       agentId: target.kind === "acp" ? target.id : null,
       agentLabel: target.kind === "acp" ? target.name : "Aperture",
-      phase: resolved.phase,
+      phase: debugMode && !slashRun ? "skip" : resolved.phase,
       approvedPlan: resolved.approvedPlan,
       apiInstruction:
         slashRun?.instruction ??
-        (skillUse ? skillInstruction(skillUse.skill, skillUse.rest) : undefined),
+        (skillUse
+          ? skillInstruction(skillUse.skill, skillUse.rest)
+          : debugMode
+            ? debugInstruction(trimmed)
+            : undefined),
       ...(skillUse ? { withSkills: [skillUse.skill.path] } : {}),
       ...(images.length ? { images } : {}),
     });
@@ -1090,13 +1096,15 @@ export function AgentPanel({
                   placeholder={
                     agentRunning
                       ? "Steer this run — Enter queues it, and it sends after this turn"
-                      : mode === "chat"
-                        ? "Ask about the repo. Use @ for context."
-                        : sendPhase === "skip"
-                          ? "Describe the change. Use @ for context — Composer edits straight away."
-                          : sendPhase === "build"
-                            ? "Describe the change. Use @ for context — Build edits straight away."
-                            : "Describe the change. Use @ for context — Composer plans first."
+                      : debugMode
+                        ? "Describe the bug. Composer names the cause, then the smallest fix."
+                        : mode === "chat"
+                          ? "Ask about the repo. Use @ for context."
+                          : sendPhase === "skip"
+                            ? "Describe the change. Use @ for context — Composer edits straight away."
+                            : sendPhase === "build"
+                              ? "Describe the change. Use @ for context — Build edits straight away."
+                              : "Describe the change. Use @ for context — Composer plans first."
                   }
                   rows={2}
                   className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
@@ -1124,9 +1132,17 @@ export function AgentPanel({
                     <AssistChips />
                   </PlusMenu>
                   <ModeMenu
-                    mode={mode === "chat" ? "ask" : planFirst ? "plan" : "edit"}
+                    mode={
+                      debugMode ? "debug" : mode === "chat" ? "ask" : planFirst ? "plan" : "edit"
+                    }
                     disabled={agentRunning}
                     onPick={(next) => {
+                      if (next === "debug") {
+                        setDebugMode(true);
+                        setMode("composer");
+                        return;
+                      }
+                      setDebugMode(false);
                       setMode(next === "ask" ? "chat" : "composer");
                       if (next !== "ask" && planFirst !== (next === "plan")) togglePlanFirst();
                     }}

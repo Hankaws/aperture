@@ -15,14 +15,15 @@ import {
   MessageSquare,
   Paperclip,
   Plus,
+  Bug,
   Sparkles,
   Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** How Composer takes the next message: a question, a plan to build, or an edit straight away. */
-export type ComposerMode = "ask" | "plan" | "edit";
+/** How Composer takes the next message: a question, a plan, an edit, or a bug to find. */
+export type ComposerMode = "ask" | "plan" | "edit" | "debug";
 
 const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: LucideIcon }> = [
   {
@@ -42,6 +43,12 @@ const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: Lucide
     label: "Edit",
     hint: "Composer edits straight away. Nothing lands before Apply.",
     icon: Sparkles,
+  },
+  {
+    id: "debug",
+    label: "Debug",
+    hint: "Names the cause as path:line, then the smallest fix. Nothing lands before Apply.",
+    icon: Bug,
   },
 ];
 
@@ -99,8 +106,7 @@ const ROW =
   "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
- * The mode, inside the box as Grok's is: Ask, Plan (plan first, then Build it)
- * or Edit (straight away). One choice in place of the tabs and the switch.
+ * The mode, inside the box: Ask, Plan, Edit, or Debug.
  */
 export function ModeMenu({
   mode,

@@ -139,6 +139,12 @@ export type ImportRef = {
   require?: true;
   /** Inside a `try`, where a missing module is often the point (an optional dependency, a local config). */
   guarded?: true;
+  /**
+   * `import type …` or `export type … from`: TypeScript erases it, so only the type
+   * check reads the module. `import { type A }` is not counted: under
+   * `verbatimModuleSyntax` it still loads the module.
+   */
+  typeOnly?: true;
 };
 
 function lineNumberAt(text: string, pos: number): number {
@@ -218,6 +224,7 @@ function readImports(path: string, text: string): ImportRef[] {
           spec: unquote(reexport[2]),
           names: group ? groupNames(group[1]!, "left") : [],
           line: lineNumberAt(text, node.from),
+          ...(/^export\s+type\b/.test(decl) ? { typeOnly: true as const } : {}),
         });
         return;
       }
@@ -232,6 +239,11 @@ function readImports(path: string, text: string): ImportRef[] {
         spec: unquote(source[2]),
         names: group ? groupNames(group[0], "left") : [],
         line: lineNumberAt(text, node.from),
+        // Not `import type from "x"` or `import type, { a } from "x"`, which import a default named `type`.
+        ...(node.name === "ImportDeclaration" &&
+        /^import\s+type(?:\s+(?!from\b|,)|\s*(?=[{*]))/.test(decl)
+          ? { typeOnly: true as const }
+          : {}),
       });
     },
     leave(node) {
@@ -722,14 +734,20 @@ function npmThrough(
   return null;
 }
 
-/** What an undeclared import's finding adds about why it runs, or why it does not. */
-function reachNote(reach: Reach | null): string {
+/**
+ * What an undeclared import's finding adds about why it works, or why it does not.
+ * A type-only import never runs, so it speaks of the type check instead.
+ */
+function reachNote(reach: Reach | null, typeOnly = false): string {
   if (!reach) return "";
   if (reach.kind === "runs")
-    return `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
+    return typeOnly
+      ? `. Only its types are imported, and the type check finds them only because "${reach.through}" depends on it, so add it to package.json`
+      : `. It runs only because "${reach.through}" depends on it, so add it to package.json`;
+  const finder = typeOnly ? "the type check" : "this import";
   return reach.manager === "pnpm"
-    ? `. "${reach.through}" depends on it, but pnpm installs it only for "${reach.through}", so this import cannot find it: add it to package.json`
-    : `. "${reach.through}" depends on it, but Yarn lets only "${reach.through}" reach it, so this import cannot find it: add it to package.json`;
+    ? `. "${reach.through}" depends on it, but pnpm installs it only for "${reach.through}", so ${finder} cannot find it: add it to package.json`
+    : `. "${reach.through}" depends on it, but Yarn lets only "${reach.through}" reach it, so ${finder} cannot find it: add it to package.json`;
 }
 
 /** A package counts as declared through its types too: `vscode` comes with `@types/vscode`, `@a/b` with `@types/a__b`. */
@@ -773,7 +791,7 @@ export function importIssues(
       if (packages && !isDeclared(resolved.pkg, packages)) {
         issues.push(
           `${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json` +
-            reachNote(installedThrough(resolved.pkg, path, files, packages)),
+            reachNote(installedThrough(resolved.pkg, path, files, packages), ref.typeOnly),
         );
       }
       continue;

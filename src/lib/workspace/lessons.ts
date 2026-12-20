@@ -72,21 +72,35 @@ export function ruleFromFailure(detail: string): string | null {
   return "Fix the failing check before you stage, and do not call it done while it is red.";
 }
 
+/**
+ * What the next run should remember from a piece of work: the rule, and the
+ * failure itself. The same failure is one lesson. A different one is kept.
+ */
+export function lessonLine(detail: string): string | null {
+  const specific = detail.replace(/\s+/g, " ").trim();
+  const rule = ruleFromFailure(specific);
+  if (!rule) return null;
+  const bit = specific.slice(0, 160);
+  if (bit.toLowerCase() === rule.toLowerCase()) return rule;
+  return `${rule} Last time: ${bit}`.slice(0, 240);
+}
+
 export function lessonEditForFailure(
   lessonsText: string,
   detail: string,
   id: string,
 ): { id: string; path: string; oldText: string; newText: string; description: string } | null {
-  const line = ruleFromFailure(detail);
+  const line = lessonLine(detail);
   if (!line) return null;
   const covered = lessonsForPrompt(lessonsText).toLowerCase();
-  if (covered.includes(line.toLowerCase().slice(0, 48))) return null;
+  const specific = detail.replace(/\s+/g, " ").trim().toLowerCase().slice(0, 48);
+  if (specific.length >= 8 && covered.includes(specific)) return null;
   return {
     id,
     path: LESSONS_PATH,
     oldText: lessonsText,
     newText: upsertLesson(lessonsText, id, "down", line),
-    description: "Remember this rule",
+    description: "Remember this from the check",
   };
 }
 
@@ -186,6 +200,36 @@ export function standingForPrompt(rules: StandingRule[]): string {
   return rules.map((rule) => `- ${rule.line}`).join("\n");
 }
 
+/**
+ * A rule the person just stated, or null when the message is a task. Kept in
+ * this browser only (`saveStanding`). It is not written to the account.
+ */
+export function ruleFromUser(text: string): string | null {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length < 8 || line.length > 400) return null;
+  const remembered = /^(?:please\s+)?remember(?:\s+that)?\s*[:,]?\s+(.+)$/i.exec(line);
+  const body = remembered?.[1] ?? line;
+  const teaches =
+    remembered !== null ||
+    /^(?:always|never|do not|don't|from now on)\b/i.test(line) ||
+    /^(?:we|i) (?:always|never|prefer)\b/i.test(line);
+  if (!teaches) return null;
+  const clean = body
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!]+$/, "");
+  if (clean.length < 8) return null;
+  return clean.slice(0, 240);
+}
+
+/** Stable id for a rule, so saying it again replaces the same line. */
+export function ruleId(line: string): string {
+  let hash = 0;
+  const text = line.toLowerCase();
+  for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) >>> 0;
+  return `user_${hash.toString(16)}`;
+}
+
 const MAX_REFUSALS = 8;
 
 /** One line the next run must read: what was proposed, and that the user did not keep it. */
@@ -194,6 +238,14 @@ export function refusalLine(path: string, description: string): string {
   const what = description.replace(/\s+/g, " ").trim().slice(0, 160);
   if (!where || what.length < 4) return "";
   return `Do not repeat this. The user did not keep ${where}: ${what}.`;
+}
+
+/** One line the next run must read: what was applied, so a later change can follow it. */
+export function keptLine(path: string, description: string): string {
+  const where = path.replace(/\s+/g, " ").trim().slice(0, 180);
+  const what = description.replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!where || what.length < 4) return "";
+  return `The user kept ${where}: ${what}.`;
 }
 
 export function rememberRefusal(lines: string[], line: string): string[] {

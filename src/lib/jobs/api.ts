@@ -5,6 +5,7 @@ import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
 import { agentInput, idInput } from "@/lib/security/inputs";
+import { openText, sealText } from "@/lib/security/at-rest";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -30,7 +31,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
   let edits: JobRecord["edits"] = null;
   if (row.result_edits) {
     try {
-      edits = JSON.parse(row.result_edits) as NonNullable<JobRecord["edits"]>;
+      edits = JSON.parse(openText(row.result_edits)) as NonNullable<JobRecord["edits"]>;
     } catch {
       edits = null;
     }
@@ -41,15 +42,15 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     kind: row.kind === "acp" ? "acp" : "composer",
     agentId: row.agent_id,
     agentName: agentName ?? row.agent_name ?? builtin?.name ?? null,
-    instruction: row.instruction,
+    instruction: openText(row.instruction),
     status: (["queued", "running", "done", "failed", "stopped"] as const).includes(
       row.status as JobRecord["status"],
     )
       ? (row.status as JobRecord["status"])
       : "failed",
-    text: row.result_text,
+    text: row.result_text == null ? null : openText(row.result_text),
     edits,
-    error: row.error,
+    error: row.error == null ? null : openText(row.error),
     createdAt: asIso(row.created_at),
     finishedAt: row.finished_at ? asIso(row.finished_at) : null,
   };
@@ -71,7 +72,7 @@ async function failStaleJobs(userId: string) {
   const sql = await getSql();
   await sql`
     update user_jobs
-    set status = 'failed', error = ${STALE_JOB_ERROR}, finished_at = now()
+    set status = 'failed', error = ${sealText(STALE_JOB_ERROR)}, finished_at = now()
     where user_id = ${userId}
       and status in ('queued', 'running')
       and created_at < now() - make_interval(mins => ${JOB_STALE_MINUTES})
@@ -194,7 +195,7 @@ export const cancelJob = createServerFn({ method: "POST" })
     // row says it was theirs.
     const stopped = await sql<{ id: string }>`
       update user_jobs
-      set status = 'stopped', error = 'Stopped.', finished_at = now()
+      set status = 'stopped', error = ${sealText("Stopped.")}, finished_at = now()
       where id = ${id} and user_id = ${context.userId} and status in ('queued', 'running')
       returning id
     `;

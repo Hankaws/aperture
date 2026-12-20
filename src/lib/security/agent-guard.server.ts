@@ -197,6 +197,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     browserRuns: parseBrowserRuns(input.browserRuns),
     standing: parseStanding(input.standing),
     refusals: parseStanding(input.refusals),
+    kept: parseStanding(input.kept),
     spot: parseSpot(input.spot),
     userMove: parseUserMove(input.userMove),
     // The live preview's script errors (`runtimeFrom` in run.ts): what the running app reported.

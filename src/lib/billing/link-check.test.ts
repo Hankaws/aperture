@@ -28,6 +28,9 @@ test("a live turn says the handshake, not fetch failed", () => {
     cause: Object.assign(new Error("expired"), { code: "CERT_HAS_EXPIRED" }),
   });
   assert.match(failureLine(expired, "Agent failed"), /certificate has expired/);
-  assert.equal(failureLine(new Error("Session cap reached"), "Agent failed"), "Session cap reached");
+  assert.equal(
+    failureLine(new Error("Session cap reached"), "Agent failed"),
+    "Session cap reached",
+  );
   assert.equal(failureLine("nope", "Agent failed"), "Agent failed");
 });

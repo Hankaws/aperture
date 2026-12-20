@@ -1,4 +1,5 @@
 import type { Query } from "./retention.ts";
+import { sealText } from "../security/at-rest.ts";
 
 export type QueuedJob = {
   id: string;
@@ -33,7 +34,7 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
          returning id
        )
        select (select count(*) from free)::int as free, (select count(*) from added)::int as added`,
-      [job.id, job.userId, job.kind, job.agentId, job.instruction, cap],
+      [job.id, job.userId, job.kind, job.agentId, sealText(job.instruction), cap],
     );
     if (Number(rows[0]?.added) > 0) return true;
     if (Number(rows[0]?.free) === 0) return false;

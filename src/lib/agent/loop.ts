@@ -26,6 +26,7 @@ import { autoContextPaths, formatAutoContext } from "./auto-context";
 import { formatUiGraph, isUiTask, nearestUiFiles } from "./ui-graph";
 import { compactLoopMessages } from "./compact";
 import { editTurnStop } from "./cost";
+import { failureLine } from "@/lib/billing/link-check";
 import { inTurnCheckPrompt } from "@/lib/workspace/checks";
 import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
@@ -1089,7 +1090,7 @@ export async function runLoop(
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: "Stopped." };
     if (timeUp.signal.aborted) return await stopEarly("time", stepsTaken);
-    const message = error instanceof Error ? error.message : "Agent failed";
+    const message = failureLine(error, "Agent failed");
     emit({ type: "error", error: message });
     return { ok: false, error: message };
   } finally {
@@ -1164,6 +1165,6 @@ async function runInline(
       ...(debug ? { debug } : {}),
     };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Inline edit failed" };
+    return { ok: false, error: failureLine(error, "Inline edit failed") };
   }
 }

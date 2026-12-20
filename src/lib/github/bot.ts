@@ -28,6 +28,7 @@ import { channel } from "@/lib/bot/channel";
 import { openedPulls } from "@/lib/bot/usage";
 import { waitingPulls, type WaitingPull } from "@/lib/bot/next-up";
 import { addLearned, EMPTY_LEARNED, learnedFrom, type Learned } from "@/lib/bot/learned";
+import { failureLine } from "@/lib/billing/link-check";
 import {
   LESSON_DAYS,
   LESSON_PULLS,
@@ -1781,7 +1782,7 @@ async function chatTurn(
       await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "The model could not answer.",
+      error: failureLine(error, "The model could not answer."),
     };
   }
 }
@@ -1814,7 +1815,7 @@ export const botChat = createServerFn({ method: "POST" })
     })
       .catch((error: unknown): BotChatReply => ({
         ok: false,
-        error: error instanceof Error ? error.message : "The model could not answer.",
+        error: failureLine(error, "The model could not answer."),
       }))
       .then((reply) => {
         events.push({ type: "done", reply });

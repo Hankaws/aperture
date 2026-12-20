@@ -3,6 +3,7 @@ import type { ChatTurn } from "./chat";
 import { replyMemories, type Memory } from "./memory";
 import { cleanBotName } from "./my-bot";
 import { privateChatId, privateMessages, privateReply } from "./private-chat";
+import { failureLine } from "@/lib/billing/link-check";
 
 export type PrivateChatReply =
   | {
@@ -108,7 +109,7 @@ export async function runPrivateChat(
       await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "The model could not answer.",
+      error: failureLine(error, "The model could not answer."),
     };
   }
 }

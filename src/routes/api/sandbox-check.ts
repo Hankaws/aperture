@@ -92,7 +92,7 @@ export const Route = createFileRoute("/api/sandbox-check")({
           !Array.isArray(input.expectedHosts) ||
           input.expectedHosts.length === 0 ||
           input.expectedHosts.length > 8 ||
-          !input.expectedHosts.every((host) => typeof host === "string" && /^[a-z0-9.-]+\\.[a-z]{2,}$/.test(host)) ||
+          !input.expectedHosts.every((host) => typeof host === "string" && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) ||
           !/^[a-f0-9]{64}$/.test(String(input.workspaceHash ?? ""))
         ) {
           return Response.json({ error: "Invalid approval scope." }, { status: 400 });

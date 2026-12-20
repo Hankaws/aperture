@@ -20,7 +20,7 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
     mode: "autonomous",
     title: "Autonomous",
     description:
-      "The agent can run coding tasks without step-by-step supervision, within project limits.",
+      "Enable unattended coding features as they become available. Sensitive operations still require approval.",
   },
 ];
 
@@ -121,7 +121,9 @@ export function AutonomySettings() {
         </div>
         <p className="mt-4 border-t border-border pt-4 text-xs text-muted">
           Network access, state-changing MCP tools, secret access, deployment and data deletion
-          remain approval-gated. Autonomous mode never bypasses security policy.
+          remain approval-gated. The current release uses Manual to disable background jobs;
+          Supervised and Autonomous share the same safe execution boundary while additional
+          autonomy capabilities are built.
         </p>
       </div>
     </section>

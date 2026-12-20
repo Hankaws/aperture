@@ -485,7 +485,12 @@ export async function runLoop(
             const ask = sandboxAsk(ctx.files, script);
             const granted =
               !!ask &&
-              hasScriptApproval(input.approvedScripts ?? [], input.projectId ?? null, script, ask.hosts);
+              hasScriptApproval(
+                input.approvedScripts ?? [],
+                input.projectId ?? null,
+                script,
+                ask.hosts,
+              );
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
             if (ask && !granted) {
               if (!input.unattended) sandboxHold = sandboxHold ?? ask;

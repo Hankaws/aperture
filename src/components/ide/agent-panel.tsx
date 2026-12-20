@@ -2220,7 +2220,7 @@ const MessageBlock = memo(function MessageBlock({
             }
             try {
               const workspaceHash = await workspaceFingerprint(snapshot);
-              const response = await fetch("/api/sandbox-approval", {
+              const response = await fetch("/api/sandbox-check", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",

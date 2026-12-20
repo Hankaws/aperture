@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { type AutonomyMode } from "@/lib/agent/autonomy";
+import type { AutonomyMode } from "@/lib/agent/autonomy";
 import { getAutonomyMode, setAutonomyMode } from "@/lib/jobs/api";
 
 const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }> = [

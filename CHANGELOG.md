@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Sandbox approvals are bound to the exact execution.** Allowing an external-network script now approves only its current sanitized workspace, script contents and listed hosts. The approval expires after five minutes and can be used once; changing the project or replaying the token requires a new approval.
+
 ## 0.54.7 - 2026-12-20
 
 ### Added

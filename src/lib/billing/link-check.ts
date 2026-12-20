@@ -73,3 +73,15 @@ export function explainSlow(ms: number): string | null {
   const seconds = Math.round(ms / 1000);
   return `It took ${seconds} s. That is the model or the distance to it, not the certificate. Pick a smaller model, or an endpoint closer to you.`;
 }
+
+/**
+ * The line a live turn shows. A handshake or a retired model replaces the
+ * raw "fetch failed". Anything else stays the error's own message.
+ */
+export function failureLine(error: unknown, fallback: string): string {
+  return (
+    explainTls(error) ??
+    explainModel(error) ??
+    (error instanceof Error && error.message ? error.message : fallback)
+  );
+}

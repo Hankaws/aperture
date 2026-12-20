@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { explainModel, explainSlow, explainTls } from "./link-check.ts";
+import { explainModel, explainSlow, explainTls, failureLine } from "./link-check.ts";
 
 test("a failed handshake says why and what to change", () => {
   const expired = new Error("fetch failed", {
@@ -21,4 +21,13 @@ test("a retired model points at the list, and a slow answer is not a certificate
   assert.equal(explainSlow(1200), null);
   assert.match(explainSlow(12_600) ?? "", /13 s/);
   assert.match(explainSlow(12_600) ?? "", /not the certificate/);
+});
+
+test("a live turn says the handshake, not fetch failed", () => {
+  const expired = new TypeError("fetch failed", {
+    cause: Object.assign(new Error("expired"), { code: "CERT_HAS_EXPIRED" }),
+  });
+  assert.match(failureLine(expired, "Agent failed"), /certificate has expired/);
+  assert.equal(failureLine(new Error("Session cap reached"), "Agent failed"), "Session cap reached");
+  assert.equal(failureLine("nope", "Agent failed"), "Agent failed");
 });

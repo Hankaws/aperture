@@ -34,7 +34,12 @@ export function JobsTray({
       (j.status === "done" && (j.edits?.length ?? 0) > 0),
   );
   const visible = pending.slice(0, 4);
-  const history = jobs.filter((job) => job.status === "done" || job.status === "failed" || job.status === "stopped").slice(0, 8);
+  const history = jobs
+    .filter(
+      (job) =>
+        job.status === "done" || job.status === "failed" || job.status === "stopped",
+    )
+    .slice(0, 8);
 
   function importJob(job: JobRecord) {
     openJobInComposer(job);
@@ -146,12 +151,22 @@ export function JobsTray({
             <ul className="space-y-1">
               {history.map((job) => (
                 <li key={job.id} className="flex min-w-0 items-center gap-2 text-xs">
-                  <span className={cn("shrink-0", job.status === "done" ? "text-ok" : "text-muted")}>
+                  <span
+                    className={cn(
+                      "shrink-0",
+                      job.status === "done" ? "text-ok" : "text-muted",
+                    )}
+                  >
                     {job.status}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
                   {job.status === "done" && (job.edits?.length ?? 0) > 0 && (
-                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => importJob(job)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => importJob(job)}
+                    >
                       Open
                     </Button>
                   )}

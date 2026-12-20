@@ -379,7 +379,9 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold: { script: string; body: string; hosts: string[]; workspaceHash: string } | undefined;
+  let sandboxHold:
+    | { script: string; body: string; hosts: string[]; workspaceHash: string }
+    | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }

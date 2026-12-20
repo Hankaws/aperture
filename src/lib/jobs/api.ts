@@ -169,7 +169,7 @@ export const startJob = createServerFn({ method: "POST" })
       kind: agentId ? "acp" : "composer",
       agentId,
       instruction: clean.instruction,
-      payload: { ...clean, agentId, unattended: true },
+      payload: { ...clean, agentId, unattended: true, approvedScripts: [] },
     } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (

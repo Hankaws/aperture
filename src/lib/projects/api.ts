@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql } from "@/lib/db";
 import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest";
 import {
   projectAutonomyInput,
@@ -55,7 +54,8 @@ function snapshot(row: WorkspaceRow): ProjectWorkspace {
 }
 
 async function ownedWorkspace(userId: string, projectId: string): Promise<WorkspaceRow | null> {
-  const sql = await getSql();
+  const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
   const rows = await sql<WorkspaceRow>`
     select p.id, p.name, p.created_at, p.updated_at, w.files, w.revision
     from user_projects p
@@ -69,6 +69,7 @@ async function ownedWorkspace(userId: string, projectId: string): Promise<Worksp
 export const listProjects = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ProjectSummary[]> => {
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<ProjectRow>`
       select id, name, created_at, updated_at
@@ -87,6 +88,7 @@ export const createProject = createServerFn({ method: "POST" })
     const name = cleanProjectName(data.name);
     if (!name) throw new Error("Enter a project name.");
     const id = `prj_${crypto.randomUUID()}`;
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<ProjectRow>`
       with added as (
@@ -111,6 +113,7 @@ export const renameProject = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ProjectSummary | null> => {
     const name = cleanProjectName(data.name);
     if (!name) throw new Error("Enter a project name.");
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<ProjectRow>`
       update user_projects
@@ -125,6 +128,7 @@ export const deleteProject = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<boolean> => {
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const active = await sql<{ id: string }>`
       update user_jobs
@@ -162,6 +166,7 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     const tooBig = checkSyncLimits(data.files);
     if (tooBig) return tooBig;
     const files = withoutSecrets(data.files);
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const updated = await sql<{ revision: string | number }>`
       update project_workspaces w
@@ -172,7 +177,13 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
         and w.revision = ${data.baseRevision}
       returning w.revision
     `;
-    if (updated[0]) return { ok: true, revision: Number(updated[0].revision) };
+    if (updated[0]) {
+      await sql`
+        update user_projects set updated_at = now()
+        where id = ${data.projectId} and user_id = ${context.userId}
+      `;
+      return { ok: true, revision: Number(updated[0].revision) };
+    }
     const current = await ownedWorkspace(context.userId, data.projectId);
     if (!current) return { ok: false, error: "Project not found." };
     return { ok: false, conflict: true, workspace: snapshot(current) };
@@ -183,6 +194,7 @@ export const getProjectAutonomyMode = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ project_mode: string | null; account_mode: string | null }>`
       select pp.mode as project_mode, up.mode as account_mode
@@ -207,6 +219,7 @@ export const setProjectAutonomyMode = createServerFn({ method: "POST" })
   .validator(projectAutonomyInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ mode: string }>`
       insert into project_autonomy_policies (user_id, project_id, mode, updated_at)
@@ -228,6 +241,7 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+    const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     await sql<{ project_id: string }>`
       delete from project_autonomy_policies pp

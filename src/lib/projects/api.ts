@@ -10,6 +10,7 @@ import {
 } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
 import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
+import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import { cleanProjectName } from "./registry";
 import type {
   ProjectAutonomyResult,

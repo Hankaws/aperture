@@ -2250,7 +2250,9 @@ const MessageBlock = memo(function MessageBlock({
                 return;
               }
               useIdeUi.getState().allowScript(ask.script, ask.hosts, result.approvalId);
-              onAnswer(`Run \`npm run ${ask.script}\`. It is approved for this exact workspace and command.`);
+              onAnswer(
+                `Run \\`npm run ${ask.script}\\`. It is approved for this exact workspace and command.`,
+              );
             } catch (error) {
               toast.error(
                 error instanceof Error ? error.message : "Could not approve this sandbox run.",

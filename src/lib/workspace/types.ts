@@ -107,6 +107,8 @@ export type SandboxApproval = {
   hosts: string[];
   /** Fingerprint of the sanitized workspace shown when this card was created. */
   workspaceHash: string;
+  /** Exact sanitized file set the sandbox will receive. */
+  workspacePaths: string[];
 };
 
 export type ChatMessage = {

@@ -33,6 +33,8 @@ export type AgentInput = {
   instruction: string;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   files: AgentFile[];
+  /** Server-owned project context for project-scoped jobs and saved-file expansion. */
+  projectId?: string;
   activePath?: string | null;
   selection?: AgentSelection | null;
   openTabs?: string[];

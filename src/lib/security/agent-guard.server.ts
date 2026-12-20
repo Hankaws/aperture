@@ -278,11 +278,18 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
       : [];
     if (hosts.length === 0) continue;
     if (out.some((kept) => kept.script === script)) continue;
+    const projectId =
+      rec.projectId === null
+        ? null
+        : typeof rec.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(rec.projectId)
+          ? rec.projectId
+          : undefined;
+    if (projectId === undefined) continue;
     const approvalId =
       typeof rec.approvalId === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(rec.approvalId)
         ? rec.approvalId
         : undefined;
-    out.push({ script, hosts, ...(approvalId ? { approvalId } : {}) });
+    out.push({ script, hosts, projectId, ...(approvalId ? { approvalId } : {}) });
     if (out.length >= 8) break;
   }
   return out.length ? out : undefined;

@@ -45,14 +45,14 @@ test("finished jobs past 30 days go; running, queued and other people's jobs sta
   await job(query, "u-queued", "u", "queued", 50);
   await job(query, "v-old", "v", "done", 90);
 
-  assert.equal(await pruneFinishedJobs(query, "u"), 10);
+  assert.equal(await pruneFinishedJobs(query, "u", null), 10);
   const left = await ids(query, "u");
   assert.equal(left.length, 32);
   assert.ok(left.includes("u-running") && left.includes("u-queued"));
   assert.ok(!left.includes("u-30") && left.includes("u-29"));
   assert.deepEqual(await ids(query, "v"), ["v-old"]);
 
-  assert.equal(await pruneFinishedJobs(query, "u"), 0);
+  assert.equal(await pruneFinishedJobs(query, "u", null), 0);
 });
 
 test("only the newest 30 finished jobs are kept, even when all are recent", async () => {
@@ -64,7 +64,7 @@ test("only the newest 30 finished jobs are kept, even when all are recent", asyn
       [`w-${i}`, i],
     );
   }
-  assert.equal(await pruneFinishedJobs(query, "w"), 5);
+  assert.equal(await pruneFinishedJobs(query, "w", null), 5);
   const left = await ids(query, "w");
   assert.equal(left.length, 30);
   for (const gone of ["w-30", "w-31", "w-32", "w-33", "w-34"])

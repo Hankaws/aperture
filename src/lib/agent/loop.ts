@@ -380,7 +380,13 @@ export async function runLoop(
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
   let sandboxHold:
-    | { script: string; body: string; hosts: string[]; workspaceHash: string }
+    | {
+        script: string;
+        body: string;
+        hosts: string[];
+        workspaceHash: string;
+        workspacePaths: string[];
+      }
     | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
@@ -497,6 +503,7 @@ export async function runLoop(
                 sandboxHold = sandboxHold ?? {
                   ...ask,
                   workspaceHash: await workspaceFingerprint(runFiles),
+                  workspacePaths: Object.keys(runFiles).sort(),
                 };
               }
               return {
@@ -690,7 +697,13 @@ export async function runLoop(
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: { script: string; body: string; hosts: string[]; workspaceHash: string };
+      sandboxApproval?: {
+        script: string;
+        body: string;
+        hosts: string[];
+        workspaceHash: string;
+        workspacePaths: string[];
+      };
     },
     steps: number,
   ): Promise<AgentResult> => {

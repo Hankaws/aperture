@@ -263,7 +263,9 @@ export const retryJob = createServerFn({ method: "POST" })
         and status in ('failed', 'stopped') and payload is not null
     `;
     if (!rows[0]) {
-      throw new Error("This job cannot be retried. Its saved execution payload may be unavailable.");
+      throw new Error(
+        "This job cannot be retried. Its saved execution payload may be unavailable.",
+      );
     }
     const policyRows = data.projectId
       ? await sql<{ mode: string }>`

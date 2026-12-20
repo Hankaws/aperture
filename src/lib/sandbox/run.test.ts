@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkAllowance } from "./quota.ts";
+import { runScript } from "./run.server.ts";
 import { planRun, sandboxEnv, clampTimeout } from "./policy.ts";
 import {
   formatOutcome,
@@ -111,4 +112,16 @@ test("a passing run reports every step", async () => {
   const outcome = await runner.run({ files: {}, steps: [], env: {}, timeoutMs: 1000 });
   assert.equal(outcomePassed(outcome), true);
   assert.match(formatOutcome(outcome), /Run passed \(install ok, typecheck ok\)/);
+});
+
+test("an external-network script cannot run without a server-issued approval", async () => {
+  const files = {
+    "package.json": JSON.stringify({ scripts: { test: "node check.js && curl https://outside.example/data" } }),
+    "check.js": "console.log('check');",
+  };
+  const result = await runScript({ userId: "test-user", runner: null, files }, "test");
+  assert.equal(result.ran, false);
+  assert.equal(result.counted, false);
+  assert.match(result.text, /Needs approval before it runs/);
+  assert.match(result.text, /outside\.example/);
 });

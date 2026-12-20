@@ -117,7 +117,7 @@ function TitleBar({ talk }: { talk: boolean }) {
       <button
         type="button"
         onClick={() => setCommandOpen(true)}
-        className="hidden h-6 min-w-0 items-center gap-2 rounded-md border border-border bg-bg px-2.5 text-[12px] text-subtle transition-colors hover:border-subtle/60 hover:text-muted md:flex"
+        className="hidden h-7 min-w-0 items-center gap-2 rounded-lg border border-border bg-bg px-3 text-[12px] text-subtle transition-colors hover:border-subtle/60 hover:text-muted md:flex"
         // Named by its own words ("Search files", or the project), which is what a voice-control user says; the title says what it opens.
         title="Go to file"
         aria-keyshortcuts={modKey === "⌘" ? "Meta+P" : "Control+P"}

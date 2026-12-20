@@ -649,6 +649,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   .ide-chrome-row {
     height: 2.75rem;
     min-width: 0;
+    background: var(--color-surface);
   }
 
   @media (min-width: 768px) {

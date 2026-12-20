@@ -177,6 +177,7 @@ type IdeUiState = {
   setBoardFocusId: (id: string | null) => void;
   setApplyRunId: (id: string | null) => void;
   allowScript: (script: string, hosts: string[], approvalId: string) => void;
+  clearApprovedScripts: () => void;
   setTscFindings: (findings: TscFindings | null) => void;
   setBoardJobs: (jobs: JobRecord[]) => void;
   setDebug: (on: boolean) => void;
@@ -285,6 +286,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
         { script, hosts, approvalId },
       ].slice(-8),
     })),
+  clearApprovedScripts: () => set({ approvedScripts: [] }),
   setTscFindings: (tscFindings) => set({ tscFindings }),
   setBoardJobs: (jobs) => set({ boardJobs: jobs }),
   setRunPreviewScripts: (on) => {

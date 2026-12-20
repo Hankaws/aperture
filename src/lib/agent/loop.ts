@@ -510,19 +510,20 @@ export async function runLoop(
               emit({ type: "status", text: `Could not run ${script}` });
               return { text: noTimeToRunText(script), passed: false, ran: false };
             }
+            const approvedScript = granted
+              ? (input.approvedScripts ?? []).find(
+                  (row) =>
+                    row.script === script &&
+                    ask?.hosts.every((host) => row.hosts.includes(host)),
+                )
+              : undefined;
             const result = await host.runScript!(
               cfg.userId!,
               runFiles,
               script,
               stepSignal,
               allowed ?? undefined,
-              granted
-                ? (input.approvedScripts ?? []).find(
-                    (row) =>
-                      row.script === script &&
-                      ask?.hosts.every((host) => row.hosts.includes(host)),
-                  )?.approvalId
-                : undefined,
+              approvedScript?.approvalId,
             );
             emit({
               type: "status",

@@ -345,7 +345,11 @@ export function agentPayload(
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
     ...(useIdeUi.getState().approvedScripts.length
-      ? { approvedScripts: useIdeUi.getState().approvedScripts }
+      ? (() => {
+          const approvedScripts = useIdeUi.getState().approvedScripts;
+          useIdeUi.getState().clearApprovedScripts();
+          return { approvedScripts };
+        })()
       : {}),
     userMove:
       formatUserMove({

@@ -77,10 +77,22 @@ export const Route = createFileRoute("/api/sandbox-check")({
         }
         if (!body || typeof body !== "object")
           return Response.json({ error: "Invalid request." }, { status: 400 });
-        const input = body as { script?: unknown; workspaceHash?: unknown; files?: unknown };
+        const input = body as {
+          script?: unknown;
+          workspaceHash?: unknown;
+          expectedBody?: unknown;
+          expectedHosts?: unknown;
+          files?: unknown;
+        };
         if (
           typeof input.script !== "string" ||
           input.script.length > 100 ||
+          typeof input.expectedBody !== "string" ||
+          input.expectedBody.length > 500 ||
+          !Array.isArray(input.expectedHosts) ||
+          input.expectedHosts.length === 0 ||
+          input.expectedHosts.length > 8 ||
+          !input.expectedHosts.every((host) => typeof host === "string" && /^[a-z0-9.-]+\\.[a-z]{2,}$/.test(host)) ||
           !/^[a-f0-9]{64}$/.test(String(input.workspaceHash ?? ""))
         ) {
           return Response.json({ error: "Invalid approval scope." }, { status: 400 });
@@ -102,11 +114,18 @@ export const Route = createFileRoute("/api/sandbox-check")({
             { status: 409 },
           );
         const { sandboxAsk } = await import("@/lib/sandbox/policy");
-        if (!sandboxAsk(snapshot, input.script))
+        const currentAsk = sandboxAsk(snapshot, input.script);
+        const expectedHosts = [...(input.expectedHosts as string[])].sort();
+        if (
+          !currentAsk ||
+          currentAsk.body !== input.expectedBody ||
+          JSON.stringify([...currentAsk.hosts].sort()) !== JSON.stringify(expectedHosts)
+        ) {
           return Response.json(
-            { error: "This script no longer needs external-network approval." },
+            { error: "The script or network hosts changed. Review the approval card again." },
             { status: 409 },
           );
+        }
 
         const { getSql } = await import("@/lib/db");
         const { issueSandboxApproval } = await import("@/lib/sandbox/approval.server");

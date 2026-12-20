@@ -158,3 +158,36 @@ test("project jobs retain their project and reject another owner", async () => {
     /foreign key/i,
   );
 });
+
+test("a failed job can be retried only when a live slot is available", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "retry-a", "retry-user", 1), true);
+  await query(
+    "update user_jobs set status = 'failed', error = 'failed', finished_at = now() where id = $1",
+    ["retry-a"],
+  );
+  const { retryQueuedJob } = await import("./slots.ts");
+  assert.equal(
+    await retryQueuedJob(query, { id: "retry-a", userId: "retry-user", projectId: null }, 1),
+    true,
+  );
+  const rows = await query(
+    "select status, error, slot, payload from user_jobs where id = $1",
+    ["retry-a"],
+  );
+  assert.equal(rows[0]?.status, "queued");
+  assert.equal(rows[0]?.error, null);
+  assert.equal(rows[0]?.slot, 0);
+  assert.equal(typeof rows[0]?.payload, "string");
+
+  await query(
+    "update user_jobs set status = 'failed', finished_at = now() where id = $1",
+    ["retry-a"],
+  );
+  assert.equal(await start(query, "retry-b", "retry-user", 1), true);
+  assert.equal(
+    await retryQueuedJob(query, { id: "retry-a", userId: "retry-user", projectId: null }, 1),
+    false,
+    "a retry cannot exceed the account's live-job cap",
+  );
+});

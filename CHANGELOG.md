@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The open file reads as one surface.** The active tab sits on the same ground as the path under it, with a blue edge instead of a box around every tab. The path is in the same monospace as the code. Search in the title bar is a field, not a flat strip.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

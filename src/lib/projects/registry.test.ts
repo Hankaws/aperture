@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanProjectName } from "./registry.ts";
-import { effectiveProjectAutonomy } from "./api.ts";
+import { cleanProjectName, effectiveProjectAutonomy } from "./registry.ts";
 
 test("project names are normalized and bounded", () => {
   assert.equal(cleanProjectName("  Aperture   "), "Aperture");

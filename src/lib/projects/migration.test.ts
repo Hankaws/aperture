@@ -23,10 +23,7 @@ test("the multi-project migration preserves each existing saved workspace", asyn
     id: string;
     user_id: string;
     name: string;
-  }>(
-    "select id, user_id, name from user_projects where user_id = $1",
-    ["migration-user"],
-  );
+  }>("select id, user_id, name from user_projects where user_id = $1", ["migration-user"]);
   assert.equal(projects.rows.length, 1);
   const hashes = await pg.query<{ hash: string }>("select md5($1) as hash", ["migration-user"]);
   assert.equal(projects.rows[0]?.id, `prj_legacy_${hashes.rows[0]?.hash}`);
@@ -34,10 +31,9 @@ test("the multi-project migration preserves each existing saved workspace", asyn
   const workspaces = await pg.query<{
     files: Record<string, string>;
     revision: number | bigint;
-  }>(
-    "select files, revision from project_workspaces where project_id = $1",
-    [projects.rows[0]?.id],
-  );
+  }>("select files, revision from project_workspaces where project_id = $1", [
+    projects.rows[0]?.id,
+  ]);
   assert.deepEqual(workspaces.rows[0]?.files, originalFiles);
   assert.equal(Number(workspaces.rows[0]?.revision), 12);
   await pg.close();

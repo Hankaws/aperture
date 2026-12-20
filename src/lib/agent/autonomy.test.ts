@@ -23,7 +23,13 @@ test("supervised and autonomous modes permit background coding runs", () => {
 
 test("high-risk capabilities always require explicit approval", () => {
   for (const mode of ["manual", "supervised", "autonomous"]) {
-    for (const action of ["external_network", "mcp_write", "read_secrets", "deploy", "delete_data"] as const) {
+    for (const action of [
+      "external_network",
+      "mcp_write",
+      "read_secrets",
+      "deploy",
+      "delete_data",
+    ] as const) {
       assert.equal(decideAgentAction(mode, action), "require_approval");
     }
   }

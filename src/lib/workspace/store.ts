@@ -10,6 +10,7 @@ import {
   lessonAfterKeep,
   lessonsForPrompt,
   rememberRefusal,
+  keptLine,
   refusalLine,
   removeLesson,
   upsertLesson,
@@ -80,6 +81,8 @@ type WorkspaceState = {
   selection: Selection;
   /** Skipped diffs and hand-edits. The next run has to read these before it suggests again. */
   refusals: string[];
+  /** Changes the person applied. The next run prefers this shape of edit. */
+  kept: string[];
   hydrate: () => void;
   loadDemo: () => void;
   loadProject: (name: string, files: Record<string, string>, source?: GithubSource | null) => void;
@@ -143,6 +146,7 @@ type PersistShape = {
   syncedHash?: string | null;
   github?: GithubOrigin | null;
   refusals?: string[];
+  kept?: string[];
 };
 
 function validRefusals(raw: unknown): string[] {
@@ -180,6 +184,7 @@ function persist(state: WorkspaceState) {
         copies: state.copies.slice(-6),
         activeCopyId: state.activeCopyId,
         refusals: state.refusals.slice(-8),
+        kept: state.kept.slice(-8),
       }),
     );
   } catch {
@@ -404,6 +409,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     set({ refusals: next });
   }
 
+  function noteKept(path: string, description: string) {
+    if (path === LESSONS_PATH) return;
+    const line = keptLine(path, description);
+    if (!line) return;
+    const next = rememberRefusal(get().kept, line);
+    if (next === get().kept) return;
+    set({ kept: next });
+  }
+
   function applyOne(edit: ProposedEdit) {
     if (edit.deleted) {
       get().deleteFile(edit.path);
@@ -528,6 +542,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     runningMode: null,
     selection: null,
     refusals: [],
+    kept: [],
     revision: null,
     syncedHash: null,
     syncState: "idle",
@@ -592,6 +607,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               runningMode: null,
               github: validGithub(parsed.github) ? parsed.github! : null,
               refusals: validRefusals(parsed.refusals),
+              kept: validRefusals(parsed.kept),
             });
             return;
           }
@@ -624,6 +640,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         activeCopyId: null,
         selection: null,
         refusals: [],
+        kept: [],
         agentRunning: false,
         runningMode: null,
         github: null,
@@ -664,6 +681,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         activeCopyId: null,
         selection: null,
         refusals: [],
+        kept: [],
         agentRunning: false,
         runningMode: null,
         github: source ? { ...source, stamps: stampFiles(nextFiles) } : null,
@@ -995,6 +1013,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       for (const edit of pending) {
         applyOne(edit);
         previewForce.delete(edit.id);
+        noteKept(edit.path, edit.description);
       }
       recordCommit(
         pending.map((edit) => edit.description),

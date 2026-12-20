@@ -107,8 +107,8 @@ export function Landing() {
             </p>
             <HeroCheck />
             <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
-              Example: a test that was already failing before the edit is marked as such, not blamed
-              on the change. A change that weakens the tests is called out.
+              The agent in the editor follows the same rule. It does not call a change done until a
+              check agrees, and the last line of its reply is that check.
             </p>
             <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
               It tells you what the agent got wrong, including a change that weakens the tests, and

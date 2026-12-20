@@ -124,7 +124,7 @@ type WorkspaceState = {
   markSynced: (revision: number, hash: string) => void;
   /** Saved (Ctrl/⌘+S): these files' dots go. Their text was kept all along; a save runs their save hooks. */
   markSaved: (paths: string[]) => void;
-  adoptRemote: (name: string, files: Record<string, string>, revision: number) => void;
+  adoptRemote: (name: string, files: Record<string, string>, revision: number, projectId: string) => void;
   setSyncState: (state: SyncState) => void;
   setProjectId: (projectId: string | null) => void;
   setGithub: (github: GithubOrigin | null) => void;
@@ -646,6 +646,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         copies: [],
         activeCopyId: null,
         selection: null,
+        revision: null,
+        projectId: null,
+        syncedHash: null,
+        syncState: "idle",
         refusals: [],
         kept: [],
         agentRunning: false,

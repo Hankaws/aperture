@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Project autonomy modes.** Configure manual, supervised or autonomous background coding; external network access, MCP writes, secret access, deployment and data deletion remain approval-gated in every mode.
+- **Project autonomy modes.** Configure Manual, Supervised or Autonomous workspace behaviour. Manual blocks background jobs; higher-risk capabilities remain subject to existing approval gates.
 - **Recoverable queued agent jobs.** Store sanitized execution inputs encrypted at rest and resume jobs that were queued but never claimed after a server restart. In-flight jobs are not replayed automatically.
 
 ## 0.54.7 - 2026-12-20

@@ -6,7 +6,11 @@ import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
 import { agentInput, idInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
-import { canStartBackgroundRun, isAutonomyMode, normalizeAutonomyMode } from "@/lib/agent/autonomy";
+import {
+  canStartBackgroundRun,
+  isAutonomyMode,
+  normalizeAutonomyMode,
+} from "@/lib/agent/autonomy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -58,9 +62,9 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
 }
 
 /**
- * Past this, a job that still says queued or running is not running: the
- * function that ran it hit its time limit or was stopped. Longer than any
- * function may run, so a live job is never marked.
+ * Past this, a running job is no longer active: the function that ran it hit
+ * its time limit or was stopped. Queued jobs with encrypted payloads remain
+ * eligible for recovery; legacy queued rows without payloads become stale.
  */
 export const JOB_STALE_MINUTES = 15;
 

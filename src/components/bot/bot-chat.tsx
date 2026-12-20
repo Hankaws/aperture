@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
 import {
   ArrowUp,
+  Check,
   CircleDot,
   Clock,
   GitPullRequest,
@@ -594,8 +595,16 @@ export function BotChat({
                   <MemoryOffer key={offerId} id={offerId} store={memory} />
                 ))}
                 {entry.looked && entry.looked.length > 0 && (
-                  <p className="text-xs text-subtle">
-                    Looked at {[...new Set(entry.looked)].join(" · ")}
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-subtle">
+                    <Check className="size-3 shrink-0 text-ok" aria-hidden />
+                    {[...new Set(entry.looked)].map((line) => (
+                      <span
+                        key={line}
+                        className="rounded-full border border-border bg-elevated px-2 py-0.5 text-muted"
+                      >
+                        {line}
+                      </span>
+                    ))}
                   </p>
                 )}
                 {entry.cards?.map((card, i) =>
@@ -633,7 +642,22 @@ export function BotChat({
           {busy &&
             (live ? (
               <div className="min-w-0 space-y-2">
-                {looking.length > 0 && <p className="text-xs text-subtle">{looking.join(" · ")}</p>}
+                {looking.length > 0 && (
+                  <p className="flex flex-wrap items-center gap-1.5">
+                    {looking.map((line, index) => (
+                      <span
+                        key={`${line}-${index}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-fg"
+                      >
+                        <span
+                          className="size-1.5 animate-pulse rounded-full bg-accent"
+                          aria-hidden
+                        />
+                        {line}
+                      </span>
+                    ))}
+                  </p>
+                )}
                 <Reply
                   text={live}
                   open={setup.open}

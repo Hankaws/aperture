@@ -22,6 +22,7 @@ release notes are every line from there down to the previous version.
 - **A failed check teaches the next run.** The lesson keeps the failure itself ("Last time: Types failed in src/a.ts"), not only a general rule. The same failure is not added twice. A different one is. When the bot's check is red, the next attempt on that task is told the same line ([#529](https://github.com/Hankaws/aperture/pull/529)).
 - **The open file reads as one surface.** The active tab sits on the same ground as the path under it, with a blue edge instead of a box around every tab. The path is in the same monospace as the code. Search in the title bar is a field, not a flat strip ([#534](https://github.com/Hankaws/aperture/pull/534)).
 - **A working bot looks alive.** While it thinks or works, the face looks from side to side and a ring breathes around it. Idle is unchanged: it still only blinks. The ring stops when motion is reduced ([#535](https://github.com/Hankaws/aperture/pull/535)).
+- **A step shows whether it is still the one in progress.** In Composer, a finished step ends with a check. The latest one, while the turn is still running, keeps a pulsing dot. In the bot chat, what it is reading is a pill with that same dot, and what it already read stays as quiet pills with a check ([#536](https://github.com/Hankaws/aperture/pull/536)).
 
 ### Fixed
 

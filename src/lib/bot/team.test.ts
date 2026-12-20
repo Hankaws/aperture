@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_MASCOT } from "./mascot.ts";
-import { botChatSystem } from "./chat.ts";
+import { botChatSystem, teammateLine } from "./chat.ts";
 import {
   FOCUSES,
   PERSONALITY_MAX,
@@ -105,6 +105,21 @@ test("each focus gives instructions, and the chat follows the bot's name and ins
   assert.match(iris, /<instructions>\nKeep CI green\.\n<\/instructions>/);
   // The rules about GitHub's text still come last, after the person's instructions.
   assert.ok(iris.indexOf("<instructions>") < iris.indexOf("<github> tags"));
+  assert.match(iris, /Never call work done/);
+  assert.match(iris, /only bot here/);
+  const withTeam = botChatSystem(
+    "acme/shop",
+    "2026-10-09",
+    { name: "Iris", instructions: "Keep CI green." },
+    [{ name: "Quill", line: "Look after the README and the docs." }],
+  );
+  assert.match(withTeam, /name them and stop/);
+  assert.match(withTeam, /Quill: Look after the README and the docs\./);
+  assert.equal(
+    teammateLine("Look after the README. Then check the links."),
+    "Look after the README.",
+  );
+  assert.equal(teammateLine("short"), "");
 });
 
 test("a copy's name is the next number no bot has, counted on from one it ends with", () => {

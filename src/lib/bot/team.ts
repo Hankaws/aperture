@@ -82,6 +82,12 @@ export const FOCUSES = [
       "Look after the README and the docs: broken links, out-of-date commands, missing setup steps. Propose small, precise documentation changes.",
   },
   {
+    id: "debug",
+    label: "Find the bug",
+    personality:
+      "Work as a debugger. Start from the failure: the red check, the error, or the step that shows it. Name the cause as path:line before you propose anything. Propose the smallest change that fixes that cause, and the one test that would have caught it. Do not refactor code the bug does not touch, and do not call it fixed until a check says so.",
+  },
+  {
     id: "all",
     label: "A bit of everything",
     personality:

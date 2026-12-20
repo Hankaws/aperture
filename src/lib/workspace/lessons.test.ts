@@ -6,12 +6,15 @@ import {
   formatUserMove,
   lessonAfterKeep,
   lessonEditForFailure,
+  lessonLine,
   lessonsForPrompt,
   rememberRefusal,
   refusalLine,
   keptLine,
   removeLesson,
   ruleFromFailure,
+  ruleFromUser,
+  ruleId,
   standingForPrompt,
   upsertLesson,
   upsertStanding,
@@ -81,11 +84,15 @@ test("a failed check becomes one staged lesson, and the same failure is not adde
   assert.ok(edit);
   assert.equal(edit?.path, ".aperture/lessons.md");
   assert.match(edit?.newText ?? "", /Match the declared type before you stage/);
+  assert.match(edit?.newText ?? "", /Last time: Types failed in src\/a\.ts/);
   assert.equal(
     lessonEditForFailure(edit?.newText ?? "", "Types failed in src/a.ts", "lesson_2"),
     null,
   );
-  assert.equal(lessonEditForFailure("", "   ", "lesson_3"), null);
+  const other = lessonEditForFailure(edit?.newText ?? "", "Types failed in src/b.ts", "lesson_3");
+  assert.match(other?.newText ?? "", /Last time: Types failed in src\/b\.ts/);
+  assert.equal(lessonEditForFailure("", "   ", "lesson_4"), null);
+  assert.match(lessonLine("npm run test fails") ?? "", /Last time: npm run test fails/);
 });
 
 test("a miss and a failed check are observations, a worked lesson is not", () => {
@@ -150,6 +157,17 @@ test("a failure becomes a rule, and a rule for every project stays out of the re
   assert.equal(standingForPrompt(rules), "- Do not invent a palette.");
   assert.equal(upsertStanding(rules, "m2", "Do not invent a palette.").length, 1);
   assert.equal(upsertStanding(rules, "m1", "no").length, 1);
+});
+
+test("a stated rule is kept, and a task is not", () => {
+  assert.equal(
+    ruleFromUser("Remember: keep money in integer cents"),
+    "keep money in integer cents",
+  );
+  assert.equal(ruleFromUser("Don't use floats for money"), "Don't use floats for money");
+  assert.equal(ruleFromUser("Add a logout button"), null);
+  assert.equal(ruleFromUser("x"), null);
+  assert.equal(ruleId("Don't use floats for money"), ruleId("don't use floats for money"));
 });
 
 test("a skipped diff is remembered once, and the next run is told where the user is", () => {

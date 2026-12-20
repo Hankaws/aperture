@@ -31,11 +31,15 @@ import {
   readStanding,
   refusalLine,
   rememberRefusal,
+  ruleFromUser,
+  ruleId,
+  saveStanding,
 } from "@/lib/workspace/lessons";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, priorMessages } from "./compact";
+import { replyClose } from "./close";
 import { isUiTask, nearestUiFiles } from "./ui-graph";
 import type { WorkerRole, WorkerSpec } from "./crew";
 import {
@@ -383,6 +387,11 @@ export async function submitAgent(
 ) {
   const trimmed = instruction.trim();
   if (!trimmed) return;
+  // A rule they stated stays in this browser and is read on the next turn. It is not saved on the account.
+  if (!opts?.automatic) {
+    const rule = ruleFromUser(trimmed);
+    if (rule) saveStanding(ruleId(rule), rule);
+  }
 
   const state = useWorkspace.getState();
   if (state.agentRunning) return;
@@ -654,8 +663,14 @@ export async function submitAgent(
                 : [{ ...grown, status: "pending" as const }]),
             ];
         }
+        const claimed =
+          mode === "composer" &&
+          !event.awaitingBuild &&
+          (edits.length > 0 || Boolean(event.verify));
         ws.patchMessage(asstId, {
-          content: text,
+          content: claimed
+            ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
+            : text,
           traces,
           edits,
           plan,

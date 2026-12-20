@@ -60,9 +60,12 @@ function SecurityPage() {
           <li>
             <span className="text-fg">Your keys and tokens leaving the place they belong.</span>{" "}
             Provider keys, custom endpoint keys, GitHub tokens, and MCP tokens are encrypted with
-            AES-256-GCM on the account. The browser only sees the last four characters. On a send,
-            the server decrypts the key you chose and calls that provider. There is no shared Grok
-            key on the hosted demo.
+            AES-256-GCM on the account. The browser only sees the last four characters. The saved
+            project, bot chats, memory lines, and a job's instruction and reply are encrypted the
+            same way, so a stolen database without the key is not readable. The server still
+            decrypts them to do its work: anyone who takes the running server and the key can read
+            them. On a send, the server decrypts the key you chose and calls that provider. There is
+            no shared Grok key on the hosted demo.
           </li>
           <li>
             <span className="text-fg">An agent&apos;s code running on Aperture&apos;s server.</span>{" "}

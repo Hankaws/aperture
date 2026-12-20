@@ -8,7 +8,7 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
   {
     mode: "manual",
     title: "Manual",
-    description: "The agent can help plan and prepare changes. Background runs stay disabled.",
+    description: "The agent can help plan and prepare changes. New background runs stay disabled.",
   },
   {
     mode: "supervised",
@@ -123,7 +123,8 @@ export function AutonomySettings() {
           Network access, state-changing MCP tools, secret access, deployment and data deletion
           remain approval-gated. The current release uses Manual to disable background jobs;
           Supervised and Autonomous share the same safe execution boundary while additional
-          autonomy capabilities are built.
+          autonomy capabilities are built. Jobs already running finish; queued jobs are checked
+          again before they start.
         </p>
       </div>
     </section>

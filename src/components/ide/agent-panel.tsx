@@ -2214,7 +2214,11 @@ const MessageBlock = memo(function MessageBlock({
             if (!ask) return;
             const ws = useWorkspace.getState();
             const rawSnapshot = { ...ws.files };
-            const pending = pendingForRun(listPendingEdits(ws.messages), undefined, ws.activeCopyId);
+            const pending = pendingForRun(
+              listPendingEdits(ws.messages),
+              undefined,
+              ws.activeCopyId,
+            );
             for (const edit of pending) {
               if (edit.deleted) delete rawSnapshot[edit.path];
               else rawSnapshot[edit.path] = edit.newText;
@@ -2223,14 +2227,22 @@ const MessageBlock = memo(function MessageBlock({
             try {
               const workspaceHash = await workspaceFingerprint(snapshot);
               if (workspaceHash !== ask.workspaceHash) {
-                toast.error("The workspace changed after this approval card was shown. Run the check again.");
+                toast.error(
+                  "The workspace changed after this approval card was shown. Run the check again.",
+                );
                 return;
               }
               const response = await fetch("/api/sandbox-check", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ script: ask.script, workspaceHash, expectedBody: ask.body, expectedHosts: ask.hosts, files: snapshot }),
+                body: JSON.stringify({
+                  script: ask.script,
+                  workspaceHash,
+                  expectedBody: ask.body,
+                  expectedHosts: ask.hosts,
+                  files: snapshot,
+                }),
               });
               const result = (await response.json()) as { approvalId?: string; error?: string };
               if (!response.ok || !result.approvalId) {
@@ -2240,7 +2252,9 @@ const MessageBlock = memo(function MessageBlock({
               useIdeUi.getState().allowScript(ask.script, ask.hosts, result.approvalId);
               onAnswer(`Run \`npm run ${ask.script}\`. It is approved for this exact workspace and command.`);
             } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Could not approve this sandbox run.");
+              toast.error(
+                error instanceof Error ? error.message : "Could not approve this sandbox run.",
+              );
             }
           }}
         />

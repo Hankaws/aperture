@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A step shows whether it is still the one in progress.** In Composer, a finished step ends with a check. The latest one, while the turn is still running, keeps a pulsing dot. In the bot chat, what it is reading is a pill with that same dot, and what it already read stays as quiet pills with a check.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

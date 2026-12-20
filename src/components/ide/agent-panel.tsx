@@ -2114,15 +2114,23 @@ const MessageBlock = memo(function MessageBlock({
               {traces.length} steps
             </summary>
             <ul aria-label="Agent steps" className="space-y-1.5">
-              {traces.map((trace) => (
-                <TraceLine key={trace.id} trace={trace} />
+              {traces.map((trace, index) => (
+                <TraceLine
+                  key={trace.id}
+                  trace={trace}
+                  active={running && index === traces.length - 1}
+                />
               ))}
             </ul>
           </details>
         ) : (
           <ul aria-label="Agent steps" className="mt-2 space-y-1">
-            {traces.map((trace) => (
-              <TraceLine key={trace.id} trace={trace} />
+            {traces.map((trace, index) => (
+              <TraceLine
+                key={trace.id}
+                trace={trace}
+                active={running && index === traces.length - 1}
+              />
             ))}
           </ul>
         ))}
@@ -2288,7 +2296,7 @@ function DebugBlock({ debug }: { debug: AgentDebug }) {
   );
 }
 
-function TraceLine({ trace }: { trace: ToolTrace }) {
+function TraceLine({ trace, active = false }: { trace: ToolTrace; active?: boolean }) {
   const name = trace.name;
   const Icon = name.includes("plan")
     ? ListTodo
@@ -2303,12 +2311,29 @@ function TraceLine({ trace }: { trace: ToolTrace }) {
   const took = TraceLabel.duration(trace.ms);
 
   return (
-    <li className="flex items-center gap-2 rounded-md border border-border/80 bg-bg px-2 py-1 text-xs text-muted">
-      <Icon className="size-3.5 shrink-0 text-subtle" strokeWidth={1.7} />
+    <li
+      className={cn(
+        "flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs",
+        active ? "border-accent/40 bg-accent/10 text-fg" : "border-border/80 bg-bg text-muted",
+      )}
+    >
+      <Icon
+        className={cn("size-3.5 shrink-0", active ? "text-accent" : "text-subtle")}
+        strokeWidth={1.7}
+      />
       <span className="truncate text-fg" title={label}>
         {label}
       </span>
-      {took ? <span className="ml-auto shrink-0 tabular-nums text-subtle">{took}</span> : null}
+      {took ? (
+        <span className="ml-auto shrink-0 tabular-nums text-subtle">{took}</span>
+      ) : (
+        <span className="ml-auto" />
+      )}
+      {active ? (
+        <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
+      ) : (
+        <Check className="size-3 shrink-0 text-ok" strokeWidth={2.4} aria-hidden />
+      )}
     </li>
   );
 }

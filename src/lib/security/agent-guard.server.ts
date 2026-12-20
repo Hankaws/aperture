@@ -97,6 +97,14 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     return { error: "Unknown agent" };
   }
 
+  const projectId =
+    typeof input.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(input.projectId)
+      ? input.projectId
+      : undefined;
+  if (input.projectId !== undefined && projectId === undefined) {
+    return { error: "Invalid project." };
+  }
+
   const phase = parseAgentPhase(input.phase);
   const approvedPlan = normalizePlan(input.approvedPlan);
   const known = new Set(files.map((f) => f.path));
@@ -176,6 +184,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     instruction: redactSecrets(instruction),
     history,
     files,
+    projectId,
     activePath,
     selection,
     focusPaths: focusPaths.length ? focusPaths : undefined,
@@ -269,7 +278,11 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
       : [];
     if (hosts.length === 0) continue;
     if (out.some((kept) => kept.script === script)) continue;
-    out.push({ script, hosts });
+    const approvalId =
+      typeof rec.approvalId === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(rec.approvalId)
+        ? rec.approvalId
+        : undefined;
+    out.push({ script, hosts, ...(approvalId ? { approvalId } : {}) });
     if (out.length >= 8) break;
   }
   return out.length ? out : undefined;

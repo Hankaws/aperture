@@ -45,14 +45,14 @@ test("finished jobs past 30 days go; running, queued and other people's jobs sta
   await job(query, "u-queued", "u", "queued", 50);
   await job(query, "v-old", "v", "done", 90);
 
-  assert.equal(await pruneFinishedJobs(query, "u"), 10);
+  assert.equal(await pruneFinishedJobs(query, "u", null), 10);
   const left = await ids(query, "u");
   assert.equal(left.length, 32);
   assert.ok(left.includes("u-running") && left.includes("u-queued"));
   assert.ok(!left.includes("u-30") && left.includes("u-29"));
   assert.deepEqual(await ids(query, "v"), ["v-old"]);
 
-  assert.equal(await pruneFinishedJobs(query, "u"), 0);
+  assert.equal(await pruneFinishedJobs(query, "u", null), 0);
 });
 
 test("only the newest 30 finished jobs are kept, even when all are recent", async () => {
@@ -64,10 +64,47 @@ test("only the newest 30 finished jobs are kept, even when all are recent", asyn
       [`w-${i}`, i],
     );
   }
-  assert.equal(await pruneFinishedJobs(query, "w"), 5);
+  assert.equal(await pruneFinishedJobs(query, "w", null), 5);
   const left = await ids(query, "w");
   assert.equal(left.length, 30);
   for (const gone of ["w-30", "w-31", "w-32", "w-33", "w-34"])
     assert.ok(!left.includes(gone), gone);
+  await pg.close();
+});
+
+test("retention limits are independent across projects", async () => {
+  const { pg, query } = await open();
+  await query(
+    `insert into user_projects (id, user_id, name) values
+      ('prj_retain_a', 'retention-user', 'A'),
+      ('prj_retain_b', 'retention-user', 'B')`,
+    [],
+  );
+  for (let i = 0; i < 35; i++) {
+    await query(
+      `insert into user_jobs (id, user_id, project_id, kind, instruction, status, created_at, finished_at)
+       values ($1, 'retention-user', 'prj_retain_a', 'composer', 'x', 'done',
+         now() - make_interval(mins => $2::int), now())`,
+      [`a-${i}`, i],
+    );
+  }
+  await query(
+    `insert into user_jobs (id, user_id, project_id, kind, instruction, status, created_at, finished_at)
+     values ('b-old', 'retention-user', 'prj_retain_b', 'composer', 'x', 'done',
+       now() - interval '90 days', now() - interval '90 days')`,
+    [],
+  );
+  assert.equal(await pruneFinishedJobs(query, "retention-user", "prj_retain_a"), 5);
+  assert.equal(await pruneFinishedJobs(query, "retention-user", "prj_retain_b"), 1);
+  const remainingA = await query(
+    `select id from user_jobs where user_id = $1 and project_id = $2`,
+    ["retention-user", "prj_retain_a"],
+  );
+  const remainingB = await query(
+    `select id from user_jobs where user_id = $1 and project_id = $2`,
+    ["retention-user", "prj_retain_b"],
+  );
+  assert.equal(remainingA.length, 30);
+  assert.equal(remainingB.length, 0);
   await pg.close();
 });

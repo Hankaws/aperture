@@ -1,0 +1,32 @@
+name: Format PR 542 files
+
+on:
+  push:
+    branches:
+      - feature/project-autonomy-policy
+    paths:
+      - .github/workflows/format-pr542.yml
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: node_modules/.bin/prettier --write src/lib/projects/api.ts src/lib/projects/migration.test.ts src/lib/workspace/sync-controller.ts
+      - name: Print formatted files
+        run: |
+          echo '=== API ==='
+          cat src/lib/projects/api.ts
+          echo '=== MIGRATION TEST ==='
+          cat src/lib/projects/migration.test.ts
+          echo '=== SYNC CONTROLLER ==='
+          cat src/lib/workspace/sync-controller.ts

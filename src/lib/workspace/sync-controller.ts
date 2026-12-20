@@ -136,6 +136,8 @@ export async function flushWorkspaceSync(): Promise<void> {
   const state = useWorkspace.getState();
   if (!state.ready) state.hydrate();
   else flushWorkspacePersist();
+  const current = useWorkspace.getState();
+  if (!current.projectId && isDisposable(snapshot(), DEMO_SYNC_HASH)) return;
   await pushNow();
 }
 
@@ -163,6 +165,10 @@ async function adoptProject(project: ProjectSummary): Promise<boolean> {
 }
 
 export async function createWorkspaceProject(name: string): Promise<ProjectSummary> {
+  const current = useWorkspace.getState();
+  if (current.projectId || !isDisposable(snapshot(), DEMO_SYNC_HASH)) {
+    await flushWorkspaceSync();
+  }
   const project = await createProject({ data: { name } });
   const result = await loadProjectWorkspace({ data: { projectId: project.id } });
   if (!result) throw new Error("Could not open the new project.");
@@ -223,6 +229,9 @@ export function startWorkspaceSync(): () => void {
         !selected &&
         (storedId !== null || (local.revision === null && !isDisposable(local, DEMO_SYNC_HASH)))
       ) {
+        if (storedId) {
+          useWorkspace.setState({ projectId: null, revision: null, syncedHash: null });
+        }
         await pushNow();
       } else {
         selected ??= projects[0] ?? null;

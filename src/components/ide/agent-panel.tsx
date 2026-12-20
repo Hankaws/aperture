@@ -100,6 +100,7 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 import { workspaceFingerprint } from "@/lib/sandbox/approval";
+import { sanitizeFileMap } from "@/lib/security/redact";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
 import { nextAction, composerVerb } from "@/lib/workspace/next-action";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
@@ -2212,12 +2213,13 @@ const MessageBlock = memo(function MessageBlock({
             const ask = message.sandboxApproval;
             if (!ask) return;
             const ws = useWorkspace.getState();
-            const snapshot = { ...ws.files };
+            const rawSnapshot = { ...ws.files };
             const pending = pendingForRun(listPendingEdits(ws.messages), undefined, ws.activeCopyId);
             for (const edit of pending) {
-              if (edit.deleted) delete snapshot[edit.path];
-              else snapshot[edit.path] = edit.newText;
+              if (edit.deleted) delete rawSnapshot[edit.path];
+              else rawSnapshot[edit.path] = edit.newText;
             }
+            const snapshot = sanitizeFileMap(rawSnapshot);
             try {
               const workspaceHash = await workspaceFingerprint(snapshot);
               const response = await fetch("/api/sandbox-check", {

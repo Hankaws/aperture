@@ -50,6 +50,13 @@ test("a plan's cap is the number of jobs that can be live at once", async () => 
   const { query } = await database();
   assert.equal(await start(query, "a1", "a", 1), true);
   assert.equal(await start(query, "a2", "a", 1), false);
+  const stored = await query("select payload from user_jobs where id = 'a1'", []);
+  assert.equal(typeof stored[0]?.payload, "string");
+  assert.notEqual(
+    stored[0]?.payload,
+    JSON.stringify({ mode: "composer", instruction: "x", history: [], files: [] }),
+    "the persisted agent input is encrypted rather than stored as plain JSON",
+  );
 
   for (const id of ["b1", "b2", "b3"]) assert.equal(await start(query, id, "b", 3), true);
   assert.equal(await start(query, "b4", "b", 3), false);

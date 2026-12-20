@@ -122,9 +122,20 @@ export const startJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<JobRecord> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const policyRows = await sql<{ mode: string }>`
-      select mode from user_autonomy_policies where user_id = ${context.userId}
-    `;
+    const projectId = data.projectId ?? null;
+    const policyRows = projectId
+      ? await sql<{ mode: string }>`
+          select coalesce(pp.mode, up.mode, 'supervised') as mode
+          from user_projects p
+          left join project_autonomy_policies pp
+            on pp.user_id = p.user_id and pp.project_id = p.id
+          left join user_autonomy_policies up on up.user_id = p.user_id
+          where p.id = ${projectId} and p.user_id = ${context.userId}
+        `
+      : await sql<{ mode: string }>`
+          select mode from user_autonomy_policies where user_id = ${context.userId}
+        `;
+    if (projectId && !policyRows[0]) throw new Error("Project not found.");
     const autonomyMode = normalizeAutonomyMode(policyRows[0]?.mode);
     if (!canStartBackgroundRun(autonomyMode)) {
       throw new Error(
@@ -176,10 +187,12 @@ export const startJob = createServerFn({ method: "POST" })
     const job = {
       id,
       userId: context.userId,
+      projectId,
       kind: agentId ? "acp" : "composer",
       agentId,
       instruction: clean.instruction,
       payload,
+      projectId,
     } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (
@@ -197,6 +210,7 @@ export const startJob = createServerFn({ method: "POST" })
 
     return {
       id,
+      projectId,
       kind: agentId ? "acp" : "composer",
       agentId,
       agentName,

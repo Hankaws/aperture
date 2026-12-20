@@ -321,6 +321,7 @@ export function agentPayload(
     instruction: [captures, observations, instruction].filter(Boolean).join("\n\n"),
     history,
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
+    projectId: latest.projectId ?? undefined,
     activePath: latest.activePath,
     selection: latest.selection,
     openTabs: latest.openTabs,

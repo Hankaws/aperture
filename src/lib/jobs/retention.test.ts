@@ -73,7 +73,7 @@ test("only the newest 30 finished jobs are kept, even when all are recent", asyn
 });
 
 test("retention limits are independent across projects", async () => {
-  const { query } = await database();
+  const { pg, query } = await open();
   await query(
     `insert into user_projects (id, user_id, name) values
       ('prj_retain_a', 'retention-user', 'A'),
@@ -106,4 +106,5 @@ test("retention limits are independent across projects", async () => {
   );
   assert.equal(remainingA.length, 30);
   assert.equal(remainingB.length, 0);
+  await pg.close();
 });

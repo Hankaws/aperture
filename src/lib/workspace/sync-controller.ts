@@ -87,6 +87,10 @@ async function pushNow(): Promise<void> {
   }
   const local = snapshot();
   if (Object.keys(local.files).length === 0) return;
+  if (!useWorkspace.getState().projectId && isDisposable(local, DEMO_SYNC_HASH)) {
+    useWorkspace.getState().setSyncState("local");
+    return;
+  }
   const limit = checkSyncLimits(local.files);
   if (limit) {
     useWorkspace.getState().setSyncState("error");
@@ -292,11 +296,9 @@ export function startWorkspaceSync(): () => void {
 
     if (stopped) return;
     const unsubscribe = useWorkspace.subscribe((state, prev) => {
-      if (
-        state.files === prev.files &&
-        state.name === prev.name &&
-        state.projectId === prev.projectId
-      ) return;
+      if (state.projectId !== prev.projectId) savedCopy = null;
+      if (state.files === prev.files && state.name === prev.name) return;
+      if (workspaceHash(state.name, withoutSecrets(state.files)) === state.syncedHash) return;
       scheduleSave();
     });
     teardown = () => {

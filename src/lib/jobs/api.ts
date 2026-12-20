@@ -5,7 +5,13 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
-import { agentInput, autonomyModeInput, idInput, jobListInput } from "@/lib/security/inputs";
+import {
+  agentInput,
+  autonomyModeInput,
+  idInput,
+  jobCancelInput,
+  jobListInput,
+} from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
@@ -228,27 +234,25 @@ export const startJob = createServerFn({ method: "POST" })
   });
 
 export const cancelJob = createServerFn({ method: "POST" })
-  .validator(idInput)
+  .validator(jobCancelInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data: id }): Promise<JobRecord[]> => {
+  .handler(async ({ context, data }): Promise<JobRecord[]> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    // Only a job of the caller's is stopped: the run is aborted after the
-    // row says it was theirs.
-    const stopped = await sql<{ id: string; project_id: string | null }>`
+    // A job can only be stopped from the project whose history is currently open.
+    const stopped = await sql<{ id: string }>`
       update user_jobs
       set status = 'stopped', error = ${sealText("Stopped.")}, finished_at = now()
-      where id = ${id} and user_id = ${context.userId} and status in ('queued', 'running')
-      returning id, project_id
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+        and status in ('queued', 'running')
+      returning id
     `;
-    const owned = stopped[0] ?? (await sql<{ project_id: string | null }>`
-      select project_id from user_jobs where id = ${id} and user_id = ${context.userId}
-    `)[0];
     if (stopped[0]) {
       const { abortJob } = await import("./runner.server");
-      abortJob(id);
+      abortJob(data.id);
     }
-    return owned ? loadJobs(context.userId, owned.project_id) : [];
+    return loadJobs(context.userId, data.projectId);
   });
 
 /** The active workspace's server-enforced autonomy mode. */

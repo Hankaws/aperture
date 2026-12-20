@@ -4,7 +4,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
-import { insertQueuedJob } from "./slots";
+import { insertQueuedJob, retryQueuedJob } from "./slots";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
@@ -285,7 +285,6 @@ export const retryJob = createServerFn({ method: "POST" })
     if (plan.backgroundJobs <= 0) {
       throw new Error("Background jobs are not on this plan.");
     }
-    const { retryQueuedJob } = await import("./slots");
     const retried = await retryQueuedJob(
       (text, params) => sql.query(text, params),
       { id: data.id, userId: context.userId, projectId: data.projectId },

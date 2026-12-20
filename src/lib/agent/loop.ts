@@ -31,6 +31,7 @@ import { inTurnCheckPrompt } from "@/lib/workspace/checks";
 import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
 import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
+import { workspaceFingerprint } from "@/lib/sandbox/approval";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
 import type {
   AgentDebug,
@@ -378,7 +379,7 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
+  let sandboxHold: { script: string; body: string; hosts: string[]; workspaceHash: string } | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
@@ -490,7 +491,12 @@ export async function runLoop(
               );
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
             if (ask && !granted) {
-              if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+              if (!input.unattended) {
+                sandboxHold = sandboxHold ?? {
+                  ...ask,
+                  workspaceHash: await workspaceFingerprint(runFiles),
+                };
+              }
               return {
                 text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
                 passed: false,
@@ -675,7 +681,7 @@ export async function runLoop(
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: { script: string; body: string; hosts: string[] };
+      sandboxApproval?: { script: string; body: string; hosts: string[]; workspaceHash: string };
     },
     steps: number,
   ): Promise<AgentResult> => {

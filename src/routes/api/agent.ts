@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { AgentStreamEvent } from "@/lib/agent/events";
 import { turnDeadline } from "@/lib/agent/turn-budget";
+import { failureLine } from "@/lib/billing/link-check";
 
 export const Route = createFileRoute("/api/agent")({
   server: {
@@ -149,7 +150,7 @@ export const Route = createFileRoute("/api/agent")({
                 (error instanceof Error &&
                   (error.name === "AbortError" || error.message === "This operation was aborted"));
               if (aborted) return;
-              const message = error instanceof Error ? error.message : "Agent failed";
+              const message = failureLine(error, "Agent failed");
               emit({ type: "error", error: message });
             } finally {
               try {

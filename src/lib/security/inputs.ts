@@ -354,6 +354,7 @@ export const agentInput = z
     compacted: z.number().finite().optional(),
     standing: strings(200).optional(),
     refusals: strings(500).optional(),
+    kept: strings(500).optional(),
     spot: object<Spot>().optional(),
     userMove: z.string().optional(),
     runtime: z.string().max(4000).optional(),

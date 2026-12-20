@@ -1717,6 +1717,18 @@ async function chatTurn(
         tags.status === 200 && Array.isArray(tags.body) ? tags.body : [],
       );
     },
+    lessons: async () => {
+      const info = await get(base);
+      if (info.status !== 200) return "";
+      const branch = String((info.body as { default_branch?: string }).default_branch ?? "main");
+      const file = await get(
+        `${base}/contents/.aperture/lessons.md?ref=${encodeURIComponent(branch)}`,
+      );
+      if (file.status !== 200) return "";
+      const body = file.body as { content?: string };
+      if (typeof body.content !== "string") return "";
+      return Buffer.from(body.content.replace(/\n/g, ""), "base64").toString("utf8");
+    },
   };
   try {
     // A team bot of the person's own remembers what they kept: none for an unsaved one.

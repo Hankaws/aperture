@@ -105,7 +105,11 @@ async function planOf(userId: string) {
 
 export const listJobs = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<JobRecord[]> => loadJobs(context.userId));
+  .handler(async ({ context }): Promise<JobRecord[]> => {
+    const { resumeQueuedJobs } = await import("./runner.server");
+    await resumeQueuedJobs(context.userId);
+    return loadJobs(context.userId);
+  });
 
 export const startJob = createServerFn({ method: "POST" })
   .validator(agentInput)
@@ -164,6 +168,7 @@ export const startJob = createServerFn({ method: "POST" })
       kind: agentId ? "acp" : "composer",
       agentId,
       instruction: clean.instruction,
+      payload: { ...clean, agentId },
     } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (
@@ -177,7 +182,7 @@ export const startJob = createServerFn({ method: "POST" })
     const { runJob } = await import("./runner.server");
     const { keepAlive } = await import("./keep-alive.server");
     // The reply goes out now; the job runs on, registered so the platform does not freeze it.
-    keepAlive(runJob(id, context.userId, { ...clean, agentId }, agentId));
+    keepAlive(runJob(id, context.userId));
 
     return {
       id,
@@ -224,7 +229,6 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
     const rows = await sql<{ mode: string }>`
       select mode from user_autonomy_policies where user_id = ${context.userId}
     `;
-    const { normalizeAutonomyMode } = await import("@/lib/agent/autonomy");
     return { mode: normalizeAutonomyMode(rows[0]?.mode) };
   });
 

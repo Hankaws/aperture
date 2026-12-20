@@ -133,7 +133,9 @@ export const deleteProject = createServerFn({ method: "POST" })
     const sql = await getSql();
     const active = await sql<{ id: string }>`
       update user_jobs
-      set status = 'stopped', error = ${sealText("Stopped because its project was deleted.")}, finished_at = now()
+      set status = 'stopped',
+          error = ${sealText("Stopped because its project was deleted.")},
+          finished_at = now()
       where user_id = ${context.userId} and project_id = ${data.projectId}
         and status in ('queued', 'running')
       returning id

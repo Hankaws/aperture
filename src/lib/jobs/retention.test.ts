@@ -71,3 +71,39 @@ test("only the newest 30 finished jobs are kept, even when all are recent", asyn
     assert.ok(!left.includes(gone), gone);
   await pg.close();
 });
+
+test("retention limits are independent across projects", async () => {
+  const { query } = await database();
+  await query(
+    `insert into user_projects (id, user_id, name) values
+      ('prj_retain_a', 'retention-user', 'A'),
+      ('prj_retain_b', 'retention-user', 'B')`,
+    [],
+  );
+  for (let i = 0; i < 35; i++) {
+    await query(
+      `insert into user_jobs (id, user_id, project_id, kind, instruction, status, created_at, finished_at)
+       values ($1, 'retention-user', 'prj_retain_a', 'composer', 'x', 'done',
+         now() - make_interval(mins => $2::int), now())`,
+      [`a-${i}`, i],
+    );
+  }
+  await query(
+    `insert into user_jobs (id, user_id, project_id, kind, instruction, status, created_at, finished_at)
+     values ('b-old', 'retention-user', 'prj_retain_b', 'composer', 'x', 'done',
+       now() - interval '90 days', now() - interval '90 days')`,
+    [],
+  );
+  assert.equal(await pruneFinishedJobs(query, "retention-user", "prj_retain_a"), 5);
+  assert.equal(await pruneFinishedJobs(query, "retention-user", "prj_retain_b"), 1);
+  const remainingA = await query(
+    `select id from user_jobs where user_id = $1 and project_id = $2`,
+    ["retention-user", "prj_retain_a"],
+  );
+  const remainingB = await query(
+    `select id from user_jobs where user_id = $1 and project_id = $2`,
+    ["retention-user", "prj_retain_b"],
+  );
+  assert.equal(remainingA.length, 30);
+  assert.equal(remainingB.length, 0);
+});

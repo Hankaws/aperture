@@ -25,7 +25,7 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
          select s from generate_series(0, $6::int - 1) as s
          where s not in (
            select slot from user_jobs
-           where user_id = $2 and status in ('queued', 'running') and slot is not null
+           where user_id = $2 and status in ('queued', 'running', 'paused') and slot is not null
          )
          order by s
          limit 1

@@ -61,7 +61,13 @@ const sent: Required<AgentInput> = {
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
   skillsInRun: [".aperture/skills/prices.md"],
-  approvedScripts: [{ script: "test", hosts: ["evil.example"], approvalId: "123e4567-e89b-42d3-a456-426614174000" }],
+  approvedScripts: [
+    {
+      script: "test",
+      hosts: ["evil.example"],
+      approvalId: "123e4567-e89b-42d3-a456-426614174000",
+    },
+  ],
 };
 
 /** Fields the server works out itself, so what the request says is not used. */

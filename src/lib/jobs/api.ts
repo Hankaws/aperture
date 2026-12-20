@@ -106,6 +106,7 @@ async function planOf(userId: string) {
 export const listJobs = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<JobRecord[]> => {
+    await failStaleJobs(context.userId);
     const { resumeQueuedJobs } = await import("./runner.server");
     await resumeQueuedJobs(context.userId);
     return loadJobs(context.userId);

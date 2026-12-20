@@ -1,18 +1,24 @@
 /**
- * Drives the saved copy: read it once when the editor opens, then write it back
- * after edits settle.
- *
- * `localStorage` remains the local cache and the only store for a signed-out
- * session, so nothing here is on the critical path of editing — a failed or
- * skipped sync leaves the editor exactly as it behaved before.
+ * Drives account-backed project workspaces. The browser remains the local
+ * cache; each server project has its own revisioned, encrypted snapshot.
  */
 import { toast } from "sonner";
-import { loadWorkspace, saveWorkspace } from "./sync.api";
-import { checkSyncLimits, decideSync, withoutSecrets, workspaceHash } from "./sync";
+import {
+  createProject,
+  listProjects,
+  loadProjectWorkspace,
+  saveProjectWorkspace,
+} from "@/lib/projects/api";
+import type { ProjectSummary } from "@/lib/projects/types";
+import {
+  checkSyncLimits,
+  decideSync,
+  withoutSecrets,
+  workspaceHash,
+} from "./sync";
 import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import type { SavedCopy } from "@/lib/agent/wire";
 
-/** Long enough that a burst of keystrokes is one write, short enough to feel saved. */
 const SAVE_DEBOUNCE_MS = 2_500;
 
 function snapshot() {
@@ -27,14 +33,44 @@ function snapshot() {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
-/** Set while a conflict is unresolved, so the loop stops writing over it. */
 let halted = false;
-/** The server's saved copy, as this tab last wrote or read it: agent requests send only what differs. */
 let savedCopy: SavedCopy | null = null;
 
-/** The saved copy at its revision, or null when this tab does not know it exactly. */
 export function savedBaseline(): SavedCopy | null {
   return savedCopy;
+}
+
+function stopForConflict(message: string, description: string) {
+  halted = true;
+  savedCopy = null;
+  useWorkspace.getState().setSyncState("conflict");
+  toast.error(message, { description, duration: 12_000 });
+}
+
+async function createAndSave(local: ReturnType<typeof snapshot>): Promise<void> {
+  const project = await createProject({ data: { name: local.name } });
+  useWorkspace.getState().setProjectId(project.id);
+  const result = await saveProjectWorkspace({
+    data: {
+      projectId: project.id,
+      files: local.files,
+      baseRevision: 1,
+    },
+  });
+  if (result.ok) {
+    useWorkspace.getState().markSynced(result.revision, workspaceHash(local.name, local.files));
+    savedCopy = { revision: result.revision, files: local.files };
+    return;
+  }
+  if (result.conflict) {
+    stopForConflict(
+      "This project changed while it was being saved.",
+      "Your local files are untouched. Reload the saved copy or resolve the conflict before continuing.",
+    );
+    return;
+  }
+  useWorkspace.getState().setSyncState("error");
+  toast.error(result.error);
 }
 
 async function pushNow(): Promise<void> {
@@ -49,8 +85,17 @@ async function pushNow(): Promise<void> {
   inFlight = true;
   useWorkspace.getState().setSyncState("saving");
   try {
-    const result = await saveWorkspace({
-      data: { name: local.name, files: local.files, baseRevision: local.revision },
+    const projectId = useWorkspace.getState().projectId;
+    if (!projectId) {
+      await createAndSave(local);
+      return;
+    }
+    const result = await saveProjectWorkspace({
+      data: {
+        projectId,
+        files: local.files,
+        baseRevision: local.revision ?? 1,
+      },
     });
     if (result.ok) {
       useWorkspace.getState().markSynced(result.revision, workspaceHash(local.name, local.files));
@@ -59,18 +104,15 @@ async function pushNow(): Promise<void> {
     }
     savedCopy = null;
     if (result.conflict) {
-      halted = true;
-      useWorkspace.getState().setSyncState("conflict");
-      toast.error("This project was saved from another device. Your local copy is untouched.", {
-        description: "Reload to take the saved copy, or keep editing here and save over it.",
-        duration: 12_000,
-      });
+      stopForConflict(
+        "This project was saved from another device.",
+        "Your local copy is untouched. Reload to take the saved copy, or resolve the conflict before saving.",
+      );
       return;
     }
     useWorkspace.getState().setSyncState("error");
     toast.error(result.error);
   } catch {
-    // Offline or signed out mid-session: the local copy is still intact.
     savedCopy = null;
     useWorkspace.getState().setSyncState("error");
   } finally {
@@ -84,12 +126,6 @@ function scheduleSave() {
   saveTimer = setTimeout(() => void pushNow(), SAVE_DEBOUNCE_MS);
 }
 
-/**
- * Write the project to the account now, cancelling a waiting debounce. Used
- * at Sign out, while the session is still live. No-op when the editor was
- * never opened in this tab (it hydrates from this browser first) or when a
- * conflict has already halted writes.
- */
 export async function flushWorkspaceSync(): Promise<void> {
   if (typeof window === "undefined") return;
   if (saveTimer) {
@@ -102,7 +138,6 @@ export async function flushWorkspaceSync(): Promise<void> {
   await pushNow();
 }
 
-/** Stop a save that is waiting. Called before the account is deleted. */
 export function haltWorkspaceSync(): void {
   halted = true;
   savedCopy = null;
@@ -111,68 +146,115 @@ export function haltWorkspaceSync(): void {
     saveTimer = null;
   }
 }
-export async function adoptSavedCopy(): Promise<void> {
-  const result = await loadWorkspace();
-  if (!result.ok || !result.workspace) return;
-  const { name, files, revision } = result.workspace;
-  useWorkspace.getState().adoptRemote(name, files, revision);
-  savedCopy = { revision, files };
+
+async function adoptProject(project: ProjectSummary): Promise<boolean> {
+  const result = await loadProjectWorkspace({ data: { projectId: project.id } });
+  if (!result) return false;
+  useWorkspace.getState().adoptRemote(
+    result.project.name,
+    result.files,
+    result.revision,
+    project.id,
+  );
+  savedCopy = { revision: result.revision, files: result.files };
   halted = false;
+  return true;
 }
 
-/** Overwrite the saved copy with this device's, abandoning the other side. */
+export async function switchWorkspaceProject(projectId: string): Promise<void> {
+  if (projectId === useWorkspace.getState().projectId) return;
+  await flushWorkspaceSync();
+  const projects = await listProjects();
+  const project = projects.find((row) => row.id === projectId);
+  if (!project) throw new Error("Project not found.");
+  if (!(await adoptProject(project))) throw new Error("Could not load that project.");
+}
+
+export async function adoptSavedCopy(): Promise<void> {
+  const projects = await listProjects();
+  const currentId = useWorkspace.getState().projectId;
+  const project = projects.find((row) => row.id === currentId) ?? projects[0];
+  if (project) await adoptProject(project);
+}
+
 export async function overwriteSavedCopy(): Promise<void> {
-  const result = await loadWorkspace();
-  if (!result.ok) return;
-  useWorkspace.setState({ revision: result.workspace?.revision ?? null });
+  const projects = await listProjects();
+  const currentId = useWorkspace.getState().projectId;
+  const project = projects.find((row) => row.id === currentId) ?? projects[0];
+  if (!project) return;
+  const result = await loadProjectWorkspace({ data: { projectId: project.id } });
+  if (!result) return;
+  useWorkspace.setState({ revision: result.revision, projectId: project.id });
   halted = false;
   await pushNow();
 }
 
-/**
- * Reconcile once, then keep writing as edits settle.
- *
- * Returns a teardown. Safe to call when signed out — the first read throws and
- * the editor simply stays local.
- */
 export function startWorkspaceSync(): () => void {
   let stopped = false;
   let teardown: (() => void) | null = null;
 
   void (async () => {
-    let remote = null;
     try {
-      const result = await loadWorkspace();
-      if (!result.ok) throw new Error(result.error);
-      remote = result.workspace;
+      const projects = await listProjects();
+      if (stopped) return;
+      const local = snapshot();
+      const storedId = useWorkspace.getState().projectId;
+      let selected = projects.find((project) => project.id === storedId) ?? null;
+
+      // A never-synced, non-demo local workspace is a new project, not an
+      // overwrite of another project already stored in this account.
+      if (!selected && local.revision === null && !decideSync(local, null, DEMO_SYNC_HASH).kind.includes("idle")) {
+        await pushNow();
+      } else {
+        selected ??= projects[0] ?? null;
+        if (!selected) {
+          useWorkspace.getState().setSyncState("local");
+        } else {
+          const remote = await loadProjectWorkspace({ data: { projectId: selected.id } });
+          if (!remote) throw new Error("Could not load the saved project.");
+          const decision = decideSync(local, {
+            name: remote.project.name,
+            files: remote.files,
+            revision: remote.revision,
+          }, DEMO_SYNC_HASH);
+          if (decision.kind === "adopt") {
+            useWorkspace.getState().adoptRemote(
+              remote.project.name,
+              remote.files,
+              remote.revision,
+              selected.id,
+            );
+            savedCopy = { revision: remote.revision, files: remote.files };
+          } else if (decision.kind === "push") {
+            useWorkspace.setState({ projectId: selected.id, revision: remote.revision });
+            await pushNow();
+          } else if (decision.kind === "conflict") {
+            stopForConflict(
+              "A different copy of this project is saved to your account.",
+              "Nothing has been overwritten. Choose which copy to keep from the status bar.",
+            );
+          } else {
+            useWorkspace.setState({ projectId: selected.id });
+            useWorkspace.getState().markSynced(
+              remote.revision,
+              workspaceHash(remote.project.name, remote.files),
+            );
+            savedCopy = { revision: remote.revision, files: remote.files };
+          }
+        }
+      }
     } catch {
       useWorkspace.getState().setSyncState("local");
       return;
     }
-    if (stopped) return;
-
-    const decision = decideSync(snapshot(), remote, DEMO_SYNC_HASH);
-    if (decision.kind === "adopt" && remote) {
-      useWorkspace.getState().adoptRemote(remote.name, remote.files, remote.revision);
-      savedCopy = { revision: remote.revision, files: remote.files };
-    } else if (decision.kind === "push") {
-      await pushNow();
-    } else if (decision.kind === "conflict") {
-      halted = true;
-      savedCopy = null;
-      useWorkspace.getState().setSyncState("conflict");
-      toast.warning("A different copy of this project is saved to your account.", {
-        description: "Nothing has been overwritten. Choose which copy to keep from the status bar.",
-        duration: 12_000,
-      });
-    } else if (remote) {
-      useWorkspace.getState().markSynced(remote.revision, workspaceHash(remote.name, remote.files));
-      savedCopy = { revision: remote.revision, files: remote.files };
-    }
 
     if (stopped) return;
     const unsubscribe = useWorkspace.subscribe((state, prev) => {
-      if (state.files === prev.files && state.name === prev.name) return;
+      if (
+        state.files === prev.files &&
+        state.name === prev.name &&
+        state.projectId === prev.projectId
+      ) return;
       scheduleSave();
     });
     teardown = () => {

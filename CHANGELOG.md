@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Agent Check reads `export type * from` as a re-export.** It took the line as a type named `from`, so a file that re-exports every type from another was said not to export a name it does, and a target that does not exist was never reported. It now forwards names like `export *`, and a missing target is named ([#539](https://github.com/Hankaws/aperture/pull/539)).
+
 ## 0.54.7 - 2026-12-20
 
 ### Added

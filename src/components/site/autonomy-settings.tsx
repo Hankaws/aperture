@@ -122,9 +122,9 @@ export function AutonomySettings() {
         <p className="mt-4 border-t border-border pt-4 text-xs text-muted">
           Network access, state-changing MCP tools, secret access, deployment and data deletion
           remain approval-gated. The current release uses Manual to disable background jobs;
-          Supervised and Autonomous share the same safe execution boundary while additional
-          autonomy capabilities are built. Jobs already running finish; queued jobs are checked
-          again before they start.
+          Supervised and Autonomous share the same safe execution boundary while additional autonomy
+          capabilities are built. Jobs already running finish; queued jobs are checked again before
+          they start.
         </p>
       </div>
     </section>

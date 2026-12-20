@@ -22,6 +22,7 @@ const sent: Required<AgentInput> = {
     { path: "src/price.ts", content: "export const price = 2;\n" },
     { path: ".aperture/skills/prices.md", content: "---\nname: prices\n---\nTwo decimals." },
   ],
+  projectId: "prj_test_project",
   activePath: "src/cart.ts",
   selection: { path: "src/cart.ts", text: "export const total = 1;", fromLine: 1, toLine: 1 },
   openTabs: ["src/cart.ts"],
@@ -61,7 +62,13 @@ const sent: Required<AgentInput> = {
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
   skillsInRun: [".aperture/skills/prices.md"],
-  approvedScripts: [{ script: "test", hosts: ["evil.example"] }],
+  approvedScripts: [
+    {
+      script: "test",
+      hosts: ["evil.example"],
+      approvalId: "approval_123456789",
+    },
+  ],
 };
 
 /** Fields the server works out itself, so what the request says is not used. */
@@ -104,4 +111,8 @@ test("the live preview's errors are capped and their secrets hidden; an empty re
   assert.ok(!kept.runtime!.includes(key), kept.runtime!.slice(0, 80));
   assert.equal((sanitizeAgentInput({ ...sent, runtime: "  " }) as AgentInput).runtime, undefined);
   assert.equal((sanitizeAgentInput({ ...sent, runtime: 7 }) as AgentInput).runtime, undefined);
+});
+test("an invalid project identifier is rejected by the agent guard", () => {
+  const result = sanitizeAgentInput({ ...sent, projectId: "../another-user" });
+  assert.deepEqual(result, { error: "Invalid project." });
 });

@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/sandbox-approval")({
         if (!caller || caller.signedOut) return Response.json({ error: "Sign in to approve sandbox access." }, { status: 401 });
 
         const raw = await request.text();
-        if (raw.length > 16_384) return Response.json({ error: "Request is too large." }, { status: 413 });
+        if (raw.length > 4_000_000) return Response.json({ error: "Request is too large." }, { status: 413 });
         let body: unknown;
         try {
           body = JSON.parse(raw) as unknown;

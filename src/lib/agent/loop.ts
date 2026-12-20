@@ -337,17 +337,16 @@ export async function runLoop(
   // The agent works on the files as they will be once staged edits apply: a
   // follow-up (a test fix, answered notes) that edited the applied text
   // instead would silently drop the change it follows up on.
-  const fileMap = applyStackMemory(
-    sanitizeFileMap(
-      overlayEdits(
-        Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-        // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-        (input.pendingEdits ?? []).filter(
-          (e) => e.status === "pending" && e.newText.length < 20_000,
-        ),
+  const baseFileMap = sanitizeFileMap(
+    overlayEdits(
+      Object.fromEntries(input.files.map((f) => [f.path, f.content])),
+      // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
+      (input.pendingEdits ?? []).filter(
+        (e) => e.status === "pending" && e.newText.length < 20_000,
       ),
     ),
   );
+  const fileMap = applyStackMemory(baseFileMap);
   const mentioned = parseMentions(input.instruction, fileMap);
   const auto = input.focusPaths?.length
     ? input.focusPaths
@@ -481,7 +480,7 @@ export async function runLoop(
     runScript:
       cfg.userId && host.runScript
         ? async (script: string) => {
-            const runFiles = overlayEdits(fileMap, ctx.edits);
+            const runFiles = sanitizeFileMap(overlayEdits(baseFileMap, ctx.edits));
             const ask = sandboxAsk(runFiles, script);
             const granted =
               !!ask &&

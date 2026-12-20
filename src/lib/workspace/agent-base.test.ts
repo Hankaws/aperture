@@ -30,6 +30,15 @@ async function open() {
       JSON.stringify({ "src/secret-of-b.ts": "b's code\n" }),
     ],
   );
+  await query(
+    `insert into user_projects (id, user_id, name) values ('prj_a', 'a', 'Project A')`,
+    [],
+  );
+  await query(
+    `insert into project_workspaces (project_id, user_id, files, revision) values
+       ('prj_a', 'a', $1::jsonb, 7)`,
+    [JSON.stringify({ "src/project.ts": "project file\n" })],
+  );
   return { pg, query };
 }
 
@@ -80,4 +89,17 @@ test("a full request passes through untouched", async () => {
   const out = await expandAgentFiles(query, full, null);
   assert.deepEqual(out, { ok: true, raw: full });
   await pg.close();
+});
+test("a project-scoped compact request expands only that project's saved files", async () => {
+  const { query } = await database();
+  const request = {
+    ...compact(7),
+    projectId: "prj_a",
+    files: [],
+    removed: [],
+  };
+  const out = await expandAgentFiles(query, request, "a");
+  assert.ok(out.ok);
+  assert.deepEqual(out.raw.files, [{ path: "src/project.ts", content: "project file\n" }]);
+  assert.deepEqual(await expandAgentFiles(query, request, "b"), { ok: false });
 });

@@ -22,7 +22,15 @@ const NEW_FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens
 /** GitHub on the signed-in account. The token stays on the server. `onAccount` hears every change. */
 export function GithubAccountCard({
   onAccount,
-}: { onAccount?: (account: GithubAccount) => void } = {}) {
+  reconnect = false,
+  onConnected,
+}: {
+  onAccount?: (account: GithubAccount) => void;
+  /** The saved token was refused: offer every way to connect again. */
+  reconnect?: boolean;
+  /** After a new token is saved, or after coming back from GitHub's approval. */
+  onConnected?: () => void;
+} = {}) {
   const [account, setAccount] = useState<GithubAccount | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +45,10 @@ export function GithubAccountCard({
   // Back from GitHub on the page that asked: the Bot page, or Settings on its own tab.
   const [here, setHere] = useState("/bot");
   useEffect(() => setHere(`${window.location.pathname}${window.location.search}`), []);
-  useGithubOutcome(() => setAttempt((n) => n + 1));
+  useGithubOutcome(() => {
+    setAttempt((n) => n + 1);
+    onConnected?.();
+  });
 
   useEffect(() => {
     let cancel = false;
@@ -71,6 +82,7 @@ export function GithubAccountCard({
       setToken("");
       setAccount(next);
       toast.success(`GitHub connected as ${next.login}`);
+      onConnected?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the token.");
     } finally {
@@ -105,10 +117,14 @@ export function GithubAccountCard({
           <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">
             {loadFailed ? "Unknown" : "Checking…"}
           </span>
-        ) : account.connected ? (
+        ) : account.connected && !reconnect ? (
           <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
             {account.login}
             {account.last4 ? ` ···${account.last4}` : ""}
+          </span>
+        ) : account.connected ? (
+          <span className="rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 text-xs text-danger">
+            Token refused
           </span>
         ) : (
           <span className="rounded-full border border-border px-2 py-0.5 text-xs text-subtle">
@@ -125,13 +141,13 @@ export function GithubAccountCard({
             </Button>
           </div>
         )
-      ) : account.connected ? (
+      ) : account.connected && !reconnect ? (
         <div className="mt-4">
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove()}>
             Disconnect
           </Button>
         </div>
-      ) : canConnect && !showToken ? (
+      ) : canConnect && !showToken && !reconnect ? (
         <div className="mt-4">
           <ConnectWithGithub next={here} />
           <p className="mt-2 max-w-xl text-xs text-pretty text-subtle">
@@ -147,31 +163,46 @@ export function GithubAccountCard({
           </button>
         </div>
       ) : (
-        <form
-          className="mt-4 flex flex-col gap-2 sm:flex-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <Input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder="GitHub token, repo scope"
-            className="font-mono"
-          />
-          <Button type="submit" disabled={busy || token.trim().length < 20} className="sm:w-36">
-            {busy ? "Saving…" : "Connect"}
-          </Button>
-        </form>
+        <div className="mt-4 space-y-3">
+          {reconnect && canConnect && (
+            <div>
+              <ConnectWithGithub next={here} className="w-full sm:w-auto" />
+              <p className="mt-2 max-w-xl text-xs text-pretty text-subtle">
+                GitHub asks you to approve access, then sends you back here. Nothing to paste.
+              </p>
+            </div>
+          )}
+          <form
+            className="flex flex-col gap-2 sm:flex-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <Input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              placeholder={reconnect ? "Or paste a new GitHub token" : "GitHub token, repo scope"}
+              className="font-mono"
+            />
+            <Button type="submit" disabled={busy || token.trim().length < 20} className="sm:w-36">
+              {busy ? "Saving…" : "Connect"}
+            </Button>
+          </form>
+          {reconnect && account?.connected && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove()}>
+              Disconnect the refused token
+            </Button>
+          )}
+        </div>
       )}
-      {account && !account.connected && (!canConnect || showToken) && (
+      {account && (reconnect || !account.connected) && (reconnect || !canConnect || showToken) && (
         <div className="mt-2">
           <p className="text-xs text-subtle">
-            No token yet?{" "}
+            {reconnect ? "Or make a new token:" : "No token yet?"}{" "}
             <a
               href={NEW_TOKEN_URL}
               target="_blank"
@@ -202,6 +233,14 @@ export function GithubAccountCard({
               so it needs repo access.
             </p>
           </LearnMore>
+          {reconnect && (
+            <p className="mt-2">
+              <a href="#by-hand" className="text-accent underline underline-offset-2">
+                Add the workflow to a repository by hand
+              </a>
+              , with no token on this account.
+            </p>
+          )}
         </div>
       )}
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}

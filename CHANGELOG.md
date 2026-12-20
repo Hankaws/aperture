@@ -7,9 +7,34 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **The agent learns a rule from what you say, and keeps it in the browser.** "Don't use floats for money" or "Remember: keep money in integer cents" is followed on the next turn. A task is not a rule. Nothing is written to the account or to the open-source repository. A rule for one project still goes in `.aperture/lessons.md` when you ask ([#524](https://github.com/Hankaws/aperture/pull/524)).
+
 ### Changed
 
-- **The bot talks like the three it was measured against.** A reply is one claim and the number, title or check it rests on, with no greeting and no "done" unless a check it read says so (as Grok answers, and as The Agency's reality checker holds a claim). On a repository with more than one bot, a task has one owner: the bot names the teammate it fits and stops, instead of doing their work (as OpenBot keeps one owner). The bot on GitHub follows the same rule about "done".
+- **A reply ends on the check, not on the model saying done.** When Composer stages a change, the last line is Aperture's: checked, not done because a check is red, or not checked at all. A trailing "Done" from the model is dropped. The empty chat and the front page say the same thing ([#525](https://github.com/Hankaws/aperture/pull/525)).
+- **The bot talks like the three it was measured against.** A reply is one claim and the number, title or check it rests on, with no greeting and no "done" unless a check it read says so (as Grok answers, and as The Agency's reality checker holds a claim). On a repository with more than one bot, a task has one owner: the bot names the teammate it fits and stops, instead of doing their work (as OpenBot keeps one owner). The bot on GitHub follows the same rule about "done" ([#526](https://github.com/Hankaws/aperture/pull/526)).
+
+### Fixed
+
+- **Agent Check no longer says a type-only import runs.** For a package that is not in `package.json` and is imported only for its types (`import type`, `export type … from`), as `@lezer/common` was, it said the import "runs only because" another package depends on it. Types are erased and never run, so it now says the type check finds them only because of that package, or, under pnpm and Yarn, that the type check cannot find them ([#532](https://github.com/Hankaws/aperture/pull/532)).
+
+## 0.54.6 - 2026-12-19
+
+### Added
+
+- **A refused GitHub token offers another way to connect.** On the Bot page, "GitHub rejected that token" used to be the whole screen. It now offers GitHub's approval screen, a new pasted token (classic or fine-grained), and adding the workflow by hand with no token on the account. A token that can see no repository gets the same choice ([#520](https://github.com/Hankaws/aperture/pull/520)).
+- **Tests for /check's GitHub reader.** Against a stubbed GitHub, a clean change is clear and mapped to its diffs, a broken one is red, and a missing pull request, GitHub's hourly limit, a diff too big and GitHub out of reach each say so. The API's diff stands in when the diff host refuses, a token goes only to GitHub's API, and a result is kept for ten minutes. `public-pull.server.ts` imports with relative `.ts` paths so the tests reach it ([#522](https://github.com/Hankaws/aperture/pull/522)).
+
+### Changed
+
+- **The privacy page names the account, the session, and bot memory.** Sign-in keeps the name, email, and encrypted sign-in tokens, and a password hash if one was set. A session records the IP address and the browser. A memory line kept for a bot stays until it is forgotten, the bot is removed, or the account is deleted ([#521](https://github.com/Hankaws/aperture/pull/521)).
+- **The project, chats, memory, and jobs are encrypted at rest.** A saved project, a bot chat, a memory line, and a job's instruction and reply are sealed with the same key as a token. A row from before is still read, and sealed the next time it is saved. A copy of the database without the key cannot be read. The account's name and email stay findable for sign-in ([#523](https://github.com/Hankaws/aperture/pull/523)).
+
+### Fixed
+
+- **`@lezer/common` is declared in `package.json`.** The editor's type check imports its types, which were only installed because `@codemirror/autocomplete` depends on it ([#522](https://github.com/Hankaws/aperture/pull/522)).
 
 ## 0.54.5 - 2026-12-19
 

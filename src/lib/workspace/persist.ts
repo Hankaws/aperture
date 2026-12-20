@@ -202,13 +202,7 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
         .filter((path): path is string => path !== null)
         .slice(0, 520)
     : [];
-  if (
-    !script ||
-    !body ||
-    hosts.length === 0 ||
-    !workspaceHash ||
-    workspacePaths.length === 0
-  )
+  if (!script || !body || hosts.length === 0 || !workspaceHash || workspacePaths.length === 0)
     return undefined;
   return { script, body, hosts, workspaceHash, workspacePaths };
 }

@@ -343,9 +343,7 @@ export async function runLoop(
     overlayEdits(
       Object.fromEntries(input.files.map((f) => [f.path, f.content])),
       // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-      (input.pendingEdits ?? []).filter(
-        (e) => e.status === "pending" && e.newText.length < 20_000,
-      ),
+      (input.pendingEdits ?? []).filter((e) => e.status === "pending" && e.newText.length < 20_000),
     ),
   );
   const fileMap = applyStackMemory(baseFileMap);
@@ -513,8 +511,7 @@ export async function runLoop(
             const approvedScript = granted
               ? (input.approvedScripts ?? []).find(
                   (row) =>
-                    row.script === script &&
-                    ask?.hosts.every((host) => row.hosts.includes(host)),
+                    row.script === script && ask?.hosts.every((host) => row.hosts.includes(host)),
                 )
               : undefined;
             const result = await host.runScript!(

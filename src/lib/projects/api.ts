@@ -54,7 +54,10 @@ function snapshot(row: WorkspaceRow): ProjectWorkspace {
   };
 }
 
-async function ownedWorkspace(userId: string, projectId: string): Promise<WorkspaceRow | null> {
+async function ownedWorkspace(
+  userId: string,
+  projectId: string,
+): Promise<WorkspaceRow | null> {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const rows = await sql<WorkspaceRow>`
@@ -199,7 +202,10 @@ export const getProjectAutonomyMode = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const rows = await sql<{ project_mode: string | null; account_mode: string | null }>`
+    const rows = await sql<{
+      project_mode: string | null;
+      account_mode: string | null;
+    }>`
       select pp.mode as project_mode, up.mode as account_mode
       from user_projects p
       left join project_autonomy_policies pp
@@ -209,7 +215,9 @@ export const getProjectAutonomyMode = createServerFn({ method: "POST" })
     `;
     const row = rows[0];
     if (!row) return null;
-    const projectMode = row.project_mode ? normalizeAutonomyMode(row.project_mode) : null;
+    const projectMode = row.project_mode
+      ? normalizeAutonomyMode(row.project_mode)
+      : null;
     return {
       mode: projectMode ?? normalizeAutonomyMode(row.account_mode),
       projectMode,

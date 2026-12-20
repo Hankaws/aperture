@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A connection test says why the handshake failed, and what to change.** An expired certificate, a self-signed one, a name that does not match, or a missing chain is named, with the fix. A model the provider no longer serves points at the model list. An answer that takes 8 seconds or more says to pick a smaller model or a closer endpoint. A short answer is unchanged.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

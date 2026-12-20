@@ -56,10 +56,13 @@ export async function runJob(id: string, userId: string) {
   }
   const agentId = row.agent_id;
   const input: AgentInput = { ...clean, agentId, phase: clean.phase ?? "skip" };
-  // Register cancellation before claiming: cancelJob can then abort the narrow
-  // window between the database claim and the first model/tool request.
+  // A start request and queue recovery can race in the same process. Only one
+  // local runner may own this job's controller; the database claim handles other instances.
+  const active = controllers();
+  if (active.has(id)) return;
+  // Register cancellation before claiming so cancelJob can abort the claim window.
   const ctrl = new AbortController();
-  controllers().set(id, ctrl);
+  active.set(id, ctrl);
   let started: Array<{ id: string }>;
   try {
     // Atomically claim only while the latest server-side policy permits it.

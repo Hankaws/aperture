@@ -104,5 +104,5 @@ test("a project-scoped compact request expands only that project's saved files",
 });
 
 after(async () => {
-  if (shared) (await shared).pg.close();
+  if (shared) await (await shared).pg.close();
 });

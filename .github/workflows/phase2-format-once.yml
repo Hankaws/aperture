@@ -1,0 +1,35 @@
+name: One-time Phase 2 formatting
+on:
+  push:
+    branches:
+      - feature/phase-2-project-jobs-final
+      - feature/phase-2-queued-job-pause-resume
+      - feature/phase-2-project-scoped-approvals
+    paths:
+      - .github/workflows/phase2-format-once.yml
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write src/components/ide/agent-panel.tsx src/components/ide/jobs-tray.tsx src/components/ide/project-switcher.tsx src/lib/agent/types.ts src/lib/jobs/api.ts src/lib/security/inputs.ts src/lib/ui-store.ts
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ide/agent-panel.tsx src/components/ide/jobs-tray.tsx src/components/ide/project-switcher.tsx src/lib/agent/types.ts src/lib/jobs/api.ts src/lib/security/inputs.ts src/lib/ui-store.ts
+          if git diff --cached --quiet; then
+            echo "Formatting already clean."
+          else
+            git commit -m "style: format Phase 2 changes"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

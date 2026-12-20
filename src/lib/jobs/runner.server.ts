@@ -123,6 +123,7 @@ export async function runJob(id: string, userId: string) {
       base: resolved.base,
       model: resolved.model,
       userId,
+      signal: ctrl.signal,
     });
     if (ctrl.signal.aborted) return;
     if (!result.ok) {

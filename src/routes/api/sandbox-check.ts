@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { checkCooldown, COOLDOWN_MS } from "@/lib/sandbox/check-cooldown";
 
 /**
- * One real run through the agent's sandbox path, for checking a deployment's
+ * GET performs one real run through the agent's sandbox path, for checking a deployment's
  * wiring: sign-in, file upload, the package-registry allowlist and the
- * command runner. Hidden (404) unless the deployment sets
+ * command runner. GET is hidden (404) unless the deployment sets
  * `APERTURE_SANDBOX_CHECK=1`. A real check starts a billed sandbox, so one
  * runs at most every ten minutes across every server copy; calls in between get
  * the last answer, with `cached: true`, or 429 on a copy that did not run it.

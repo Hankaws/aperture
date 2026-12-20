@@ -75,7 +75,7 @@ async function failStaleJobs(userId: string) {
     update user_jobs
     set status = 'failed', error = ${sealText(STALE_JOB_ERROR)}, finished_at = now()
     where user_id = ${userId}
-      and status in ('queued', 'running')
+      and (status = 'running' or (status = 'queued' and payload is null))
       and created_at < now() - make_interval(mins => ${JOB_STALE_MINUTES})
   `;
 }

@@ -360,7 +360,13 @@ export const agentInput = z
     runtime: z.string().max(4000).optional(),
     browserRuns: object<BrowserRuns>().optional(),
     approvedScripts: z
-      .array(z.object({ script: z.string().max(80), hosts: z.array(z.string().max(253)).max(8) }))
+      .array(
+        z.object({
+          script: z.string().max(80),
+          hosts: z.array(z.string().max(253)).max(8),
+          approvalId: z.string().min(1).max(64),
+        }),
+      )
       .max(8)
       .optional(),
     unattended: z.boolean().optional(),

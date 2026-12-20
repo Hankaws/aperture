@@ -30,7 +30,7 @@ export async function issueSandboxApproval(
 }
 
 /** Verify a stored approval against the exact script body, hosts and workspace at execution time. */
-export async function hasScopedSandboxApproval(
+export async function consumeScopedSandboxApproval(
   sql: Sql,
   input: { approvalId: string; userId: string; files: Record<string, string>; script: string },
 ): Promise<boolean> {
@@ -40,11 +40,11 @@ export async function hasScopedSandboxApproval(
   const workspaceSha = await workspaceFingerprint(input.files);
   const hosts = [...ask.hosts].sort();
   const rows = await sql.query<{ id: string }>(
-    `select id from sandbox_execution_approvals
+    `delete from sandbox_execution_approvals
      where id = $1 and user_id = $2 and script = $3
        and script_sha256 = $4 and workspace_sha256 = $5
        and hosts = $6::text[] and expires_at > now() and revoked_at is null
-     limit 1`,
+     returning id`,
     [input.approvalId, input.userId, input.script, sha256(body), workspaceSha, hosts],
   );
   return rows.length === 1;

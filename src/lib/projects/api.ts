@@ -11,7 +11,6 @@ import {
 } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
 import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
-import { normalizeAutonomyMode, type AutonomyMode } from "@/lib/agent/autonomy";
 import { cleanProjectName } from "./registry";
 import type {
   ProjectAutonomyResult,
@@ -250,9 +249,3 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
     };
   });
 
-export function effectiveProjectAutonomy(
-  projectMode: unknown,
-  accountMode: unknown,
-): AutonomyMode {
-  return normalizeAutonomyMode(projectMode ?? accountMode);
-}

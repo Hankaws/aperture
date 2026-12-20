@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Project autonomy modes.** Configure manual, supervised or autonomous background coding; external network access, MCP writes, secret access, deployment and data deletion remain approval-gated in every mode.
+
 ## 0.54.7 - 2026-12-20
 
 ### Added

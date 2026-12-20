@@ -4,13 +4,9 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
 import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
-import { agentInput, idInput } from "@/lib/security/inputs";
+import { agentInput, autonomyModeInput, idInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
-import {
-  canStartBackgroundRun,
-  isAutonomyMode,
-  normalizeAutonomyMode,
-} from "@/lib/agent/autonomy";
+import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -239,12 +235,7 @@ export const getAutonomyMode = createServerFn({ method: "GET" })
 
 /** Persist the active workspace's autonomy mode. The server never accepts policy fields from agent input. */
 export const setAutonomyMode = createServerFn({ method: "POST" })
-  .validator((data: { mode?: unknown }) => {
-    if (!data || !isAutonomyMode(data.mode)) {
-      throw new Error("Choose Manual, Supervised or Autonomous mode.");
-    }
-    return { mode: data.mode };
-  })
+  .validator(autonomyModeInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ mode: import("@/lib/agent/autonomy").AutonomyMode }> => {
     const { getSql } = await import("@/lib/db");

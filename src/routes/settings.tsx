@@ -19,6 +19,7 @@ import { DeleteAccount } from "@/components/site/delete-account";
 import { BillingCard } from "@/components/site/billing-card";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AutonomySettings } from "@/components/site/autonomy-settings";
 
 type SettingsTab = "plan" | "models" | "limits" | "agents" | "appearance";
 
@@ -188,6 +189,7 @@ function SettingsPage() {
 
         {tab === "agents" && account && (
           <section className="mt-8 space-y-8">
+            <AutonomySettings />
             <AgentTokens />
             <ExternalAgents account={account} />
             <McpServersCard />

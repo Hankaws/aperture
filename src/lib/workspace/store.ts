@@ -73,6 +73,8 @@ type WorkspaceState = {
   runningMode: AgentMode | null;
   /** Saved-copy revision this workspace is in step with; null if never synced. */
   revision: number | null;
+  /** Stable server-side project ID for this workspace, when it has been synced. */
+  projectId: string | null;
   /** Content hash at that moment, so unsaved edits are detectable after a reload. */
   syncedHash: string | null;
   syncState: SyncState;
@@ -124,6 +126,7 @@ type WorkspaceState = {
   markSaved: (paths: string[]) => void;
   adoptRemote: (name: string, files: Record<string, string>, revision: number) => void;
   setSyncState: (state: SyncState) => void;
+  setProjectId: (projectId: string | null) => void;
   setGithub: (github: GithubOrigin | null) => void;
   syncStackMemory: () => void;
 };
@@ -143,6 +146,7 @@ type PersistShape = {
   copies?: RunCopy[];
   activeCopyId?: string | null;
   revision?: number | null;
+  projectId?: string | null;
   syncedHash?: string | null;
   github?: GithubOrigin | null;
   refusals?: string[];
@@ -171,6 +175,7 @@ function persist(state: WorkspaceState) {
     // Finished edits keep their counts, not two copies of the file: those grew the save past the quota.
     messages: trimHistory(state.messages.slice(-40), state.commits),
     revision: state.revision,
+    projectId: state.projectId,
     syncedHash: state.syncedHash,
     github: state.github,
   };
@@ -544,6 +549,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     refusals: [],
     kept: [],
     revision: null,
+    projectId: null,
     syncedHash: null,
     syncState: "idle",
     github: null,
@@ -583,6 +589,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
             set({
               revision: typeof parsed.revision === "number" ? parsed.revision : null,
+              projectId: typeof parsed.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(parsed.projectId) ? parsed.projectId : null,
               syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
               name:
                 typeof parsed.name === "string" && parsed.name.trim()
@@ -663,6 +670,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       set({
         indexing: true,
         revision: null,
+        projectId: null,
         syncedHash: null,
         syncState: "idle",
         name,
@@ -1195,7 +1203,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       schedulePersist();
     },
 
-    adoptRemote: (name, files, revision) => {
+    adoptRemote: (name, files, revision, projectId) => {
       const seeded = seedFiles({ ...withoutSecrets(files), ...keepSecrets(get().files) }, name);
       const tabs = Object.keys(seeded).slice(0, 1);
       set({
@@ -1209,6 +1217,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         dirtyPaths: [],
         chunks: buildIndex(seeded),
         revision,
+        projectId,
         syncedHash: workspaceHash(name, withoutSecrets(seeded)),
         syncState: "saved",
         github: null,
@@ -1217,6 +1226,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     setSyncState: (state) => set({ syncState: state }),
+
+    setProjectId: (projectId) => {
+      set({ projectId });
+      schedulePersist();
+    },
 
     setGithub: (github) => {
       set({ github });

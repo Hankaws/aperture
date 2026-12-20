@@ -1,5 +1,6 @@
 import type { Query } from "./retention.ts";
 import { sealText } from "../security/at-rest.ts";
+import type { AgentInput } from "../agent/types.ts";
 
 export type QueuedJob = {
   id: string;
@@ -7,6 +8,7 @@ export type QueuedJob = {
   kind: "acp" | "composer";
   agentId: string | null;
   instruction: string;
+  payload: AgentInput;
 };
 
 /**
@@ -28,13 +30,13 @@ export async function insertQueuedJob(query: Query, job: QueuedJob, cap: number)
          limit 1
        ),
        added as (
-         insert into user_jobs (id, user_id, kind, agent_id, instruction, status, slot)
-         select $1, $2, $3, $4, $5, 'queued', s from free
+         insert into user_jobs (id, user_id, kind, agent_id, instruction, status, slot, payload)
+         select $1, $2, $3, $4, $5, 'queued', s, $7 from free
          on conflict do nothing
          returning id
        )
        select (select count(*) from free)::int as free, (select count(*) from added)::int as added`,
-      [job.id, job.userId, job.kind, job.agentId, sealText(job.instruction), cap],
+      [job.id, job.userId, job.kind, job.agentId, sealText(job.instruction), cap, sealText(JSON.stringify(job.payload))],
     );
     if (Number(rows[0]?.added) > 0) return true;
     if (Number(rows[0]?.free) === 0) return false;

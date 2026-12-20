@@ -2251,7 +2251,7 @@ const MessageBlock = memo(function MessageBlock({
               }
               useIdeUi.getState().allowScript(ask.script, ask.hosts, result.approvalId);
               onAnswer(
-                `Run \\`npm run ${ask.script}\\`. It is approved for this exact workspace and command.`,
+                `Run \`npm run ${ask.script}\`. It is approved for this exact workspace and command.`,
               );
             } catch (error) {
               toast.error(

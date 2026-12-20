@@ -77,6 +77,71 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   };
 }
 
+/** The check as four counts: red, already failing, already fine, still waiting. */
+export type CheckPicture = {
+  red: number;
+  before: number;
+  fine: number;
+  waiting: number;
+};
+
+export type PictureTile = {
+  key: keyof CheckPicture;
+  label: string;
+  value: number;
+  detail: string;
+};
+
+export function pictureOf(
+  verdict: Pick<Verdict, "failed" | "alreadyFailing" | "passed" | "running">,
+): CheckPicture {
+  return {
+    red: verdict.failed,
+    before: verdict.alreadyFailing,
+    fine: verdict.passed,
+    waiting: verdict.running,
+  };
+}
+
+/** The tiles worth showing. A zero is left out: a picture of nothing is the headline's job. */
+export function pictureTiles(picture: CheckPicture): PictureTile[] {
+  const tiles: PictureTile[] = [];
+  if (picture.red > 0)
+    tiles.push({
+      key: "red",
+      label: "Red",
+      value: picture.red,
+      detail: "failing on this change",
+    });
+  if (picture.before > 0)
+    tiles.push({
+      key: "before",
+      label: "Already failing",
+      value: picture.before,
+      detail: "failing before this change",
+    });
+  if (picture.fine > 0)
+    tiles.push({
+      key: "fine",
+      label: "Already there",
+      value: picture.fine,
+      detail: "passing, left as they were",
+    });
+  if (picture.waiting > 0)
+    tiles.push({
+      key: "waiting",
+      label: "Waiting",
+      value: picture.waiting,
+      detail: "still checking",
+    });
+  return tiles;
+}
+
+export function pictureKey(picture: CheckPicture | null | undefined): string {
+  if (!picture) return "";
+  return `${picture.red}:${picture.before}:${picture.fine}:${picture.waiting}`;
+}
+
 /** The one Apply button's words: how many files it writes, or which copy it keeps. */
 export function applyLabel(files: number, copies: number): string {
   if (copies > 1) return "Keep this copy";

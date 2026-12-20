@@ -30,5 +30,7 @@ export type AgentStreamEvent =
       question?: AgentQuestion;
       sandboxApproval?: SandboxApproval;
       skills?: string[];
+      /** A slow turn, or a certificate that is about to expire. Not part of the answer. */
+      aside?: string;
     }
   | { type: "error"; error: string };

@@ -7,6 +7,12 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **The check is a picture, not only a sentence.** Under the verdict, and on the bot's hand-off, four tiles say what is red, what was already failing, what was already there, and what is still waiting. A zero is left out.
+- **A slow turn says so.** A connection test that takes 8 seconds, or a Composer or bot turn that takes 20, says to pick a smaller model or a closer endpoint. The sentence is under the answer, not inside it.
+- **A certificate is named before it expires.** A working connection whose certificate runs out within 14 days says so, on the test and on the next turn. One that has already expired says that too.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

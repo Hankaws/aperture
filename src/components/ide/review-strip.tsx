@@ -16,6 +16,7 @@ import {
   applyAnywayQuestion,
   applyBlockReason,
   applyLabel,
+  pictureOf,
   type Verdict,
 } from "@/lib/workspace/verdict";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
@@ -26,6 +27,7 @@ function verdictLook(verdict: Verdict): Verdict["state"] {
   return verdict.state === "held" && !verdict.settled ? "checking" : verdict.state;
 }
 import { ApplyDockContext } from "./apply-dock";
+import { CheckPictureRow } from "./check-picture";
 import { CheckResults, type HeldActions } from "./check-results";
 import { MoreBelowHint } from "./more-below-hint";
 import { useMoreBelow } from "./use-more-below";
@@ -169,7 +171,10 @@ function VerdictBar({
           />
           {verdict.headline}
         </p>
-        <p className="mt-0.5 text-[13px] leading-snug text-muted">{sub.join(" · ")}</p>
+        <p className={cn("mt-0.5 text-[13px] leading-snug text-muted", dock && "max-md:sr-only")}>
+          {sub.join(" · ")}
+        </p>
+        <CheckPictureRow picture={pictureOf(verdict)} className="mt-2" />
       </div>
       <Button size="sm" variant="ghost" className="h-8 px-2" onClick={onReport}>
         <FileDiff className="size-3.5" />

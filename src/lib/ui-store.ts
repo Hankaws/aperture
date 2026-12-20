@@ -18,6 +18,7 @@ import {
   type PreviewDock,
 } from "@/lib/layout-prefs";
 import type { ReferencesResult } from "@/lib/workspace/ts-service";
+import { pictureKey, type CheckPicture } from "@/lib/workspace/verdict";
 
 /** Real tsc on the staged change, for the margin: issues after and before, and parse errors after. */
 export type TscFindings = {
@@ -37,6 +38,8 @@ export type CheckHint = {
   headline?: string;
   /** Every check is in. A red row can arrive first; Composer waits for this before it repeats the verdict. */
   settled?: boolean;
+  /** The four counts, so the bot can show the same picture as the strip. */
+  picture?: CheckPicture;
 };
 
 const CREW_KEY = "aperture-crew";
@@ -381,7 +384,8 @@ export const useIdeUi = create<IdeUiState>((set) => ({
         s.checkHint?.prompt === hint?.prompt &&
         s.checkHint?.verificationId === hint?.verificationId &&
         s.checkHint?.headline === hint?.headline &&
-        s.checkHint?.settled === hint?.settled
+        s.checkHint?.settled === hint?.settled &&
+        pictureKey(s.checkHint?.picture) === pictureKey(hint?.picture)
       )
         return s;
       return { checkHint: hint };

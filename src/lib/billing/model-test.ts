@@ -5,6 +5,7 @@
  * server function is `model-test.api.ts`.
  */
 import type { ChatMessage } from "../agent/complete.server.ts";
+import { slowNote } from "../agent/turn-note.ts";
 
 /** What a test asks: as little as a model can answer. */
 export const TEST_MESSAGES: ChatMessage[] = [
@@ -15,13 +16,15 @@ export const TEST_MESSAGES: ChatMessage[] = [
 /** How long a test waits for an answer. */
 export const TEST_TIMEOUT_MS = 30_000;
 
-export type ModelTest = { ok: true; ms: number } | { ok: false; error: string };
+export type ModelTest = { ok: true; ms: number; note?: string } | { ok: false; error: string };
 
-/** A test's result, as Settings shows it under the key. */
+/** A test's result, as Settings shows it under the key. A slow answer adds what to change. */
 export function testLine(result: ModelTest): string {
   if (!result.ok) return result.error;
   const seconds = result.ms / 1000;
-  return `Works: it answered in ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s.`;
+  const worked = `Works: it answered in ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s.`;
+  const note = result.note ?? slowNote(result.ms, 8_000);
+  return note ? `${worked} ${note}` : worked;
 }
 
 /** An error from a test that ran out of time, said plainly. */

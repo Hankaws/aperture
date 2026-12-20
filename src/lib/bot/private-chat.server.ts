@@ -10,6 +10,8 @@ export type PrivateChatReply =
       reply: string;
       /** Lines the reply offers to remember, waiting for the person's yes. */
       memories: Memory[];
+      /** A slow answer, or a certificate about to expire. Not part of the reply. */
+      aside?: string;
     }
   | { ok: false; error: string };
 
@@ -80,6 +82,15 @@ export async function runPrivateChat(
     : await (await import("./memory.server")).memoryQuery().catch(() => null);
   const known = q ? await store.listMemories(q, userId, botId).catch(() => null) : null;
   const today = new Date().toISOString().slice(0, 10);
+  const { asideFrom, watchCert } = await import("@/lib/security/cert-left.server");
+  const { openaiCompatBase } = await import("@/lib/agent/complete.server");
+  const base =
+    resolved.base ||
+    (resolved.provider === "custom" || resolved.provider === "replay"
+      ? ""
+      : openaiCompatBase(resolved.provider));
+  const cert = watchCert(base || undefined);
+  const started = Date.now();
   const messages = privateMessages(
     turns,
     today,
@@ -101,7 +112,8 @@ export async function runPrivateChat(
       q && known && proposed.length
         ? await store.proposeMemories(q, userId, botId, proposed).catch(() => [])
         : [];
-    return { ok: true, reply: privateReply(text), memories };
+    const aside = await asideFrom(Date.now() - started, cert);
+    return { ok: true, reply: privateReply(text), memories, ...(aside ? { aside } : {}) };
   } catch (error) {
     // Stopped partway: the model worked until then, so it counts as a run.
     if (signal?.aborted)

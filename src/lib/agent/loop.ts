@@ -589,6 +589,7 @@ export async function runLoop(
         2000,
       );
   const refused = refusalsForPrompt(input.refusals ?? []).slice(0, 2000);
+  const kept = refusalsForPrompt(input.kept ?? []).slice(0, 2000);
   const here = formatSpot(input.spot);
   // Rules for some files only (.aperture/rules): those for the files this turn starts on now,
   // the rest when the agent reads or edits a file they are for.
@@ -623,6 +624,7 @@ export async function runLoop(
         standing ? `Rules for every project. Follow them:\n${standing}` : "",
         lessons ? `Lessons from earlier turns in this project. Follow them:\n${lessons}` : "",
         refused ? `The user already refused these. Do not propose them again:\n${refused}` : "",
+        kept ? `The user kept these. Prefer this shape of change:\n${kept}` : "",
         here,
       ]
         .filter(Boolean)

@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { checkCooldown, COOLDOWN_MS } from "@/lib/sandbox/check-cooldown";
 
 /**
- * One real run through the agent's sandbox path, for checking a deployment's
+ * GET performs one real run through the agent's sandbox path, for checking a deployment's
  * wiring: sign-in, file upload, the package-registry allowlist and the
- * command runner. Hidden (404) unless the deployment sets
+ * command runner. GET is hidden (404) unless the deployment sets
  * `APERTURE_SANDBOX_CHECK=1`. A real check starts a billed sandbox, so one
  * runs at most every ten minutes across every server copy; calls in between get
  * the last answer, with `cached: true`, or 429 on a copy that did not run it.
@@ -50,6 +50,98 @@ const throttled = checkCooldown(Date.now, async () => {
 export const Route = createFileRoute("/api/sandbox-check")({
   server: {
     handlers: {
+      POST: async ({ request }) => {
+        const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+        try {
+          assertSameSiteRequest();
+        } catch {
+          return new Response("Forbidden", { status: 403 });
+        }
+
+        const { agentCaller } = await import("@/lib/agent/public-demo.server");
+        const caller = await agentCaller(request);
+        if (!caller || caller.signedOut)
+          return Response.json({ error: "Sign in to approve sandbox access." }, { status: 401 });
+        const { overLimit } = await import("@/lib/security/rate-limit");
+        const busy = await overLimit("checks", caller.userId);
+        if (busy) return Response.json({ error: busy }, { status: 429 });
+
+        const raw = await request.text();
+        if (raw.length > 4_000_000)
+          return Response.json({ error: "Request is too large." }, { status: 413 });
+        let body: unknown;
+        try {
+          body = JSON.parse(raw) as unknown;
+        } catch {
+          return Response.json({ error: "Invalid request." }, { status: 400 });
+        }
+        if (!body || typeof body !== "object")
+          return Response.json({ error: "Invalid request." }, { status: 400 });
+        const input = body as {
+          script?: unknown;
+          workspaceHash?: unknown;
+          expectedBody?: unknown;
+          expectedHosts?: unknown;
+          files?: unknown;
+        };
+        if (
+          typeof input.script !== "string" ||
+          input.script.length > 100 ||
+          typeof input.expectedBody !== "string" ||
+          input.expectedBody.length > 500 ||
+          !Array.isArray(input.expectedHosts) ||
+          input.expectedHosts.length === 0 ||
+          input.expectedHosts.length > 8 ||
+          !input.expectedHosts.every(
+            (host) => typeof host === "string" && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host),
+          ) ||
+          !/^[a-f0-9]{64}$/.test(String(input.workspaceHash ?? ""))
+        ) {
+          return Response.json({ error: "Invalid approval scope." }, { status: 400 });
+        }
+        if (!input.files || typeof input.files !== "object" || Array.isArray(input.files))
+          return Response.json({ error: "Workspace snapshot is missing." }, { status: 400 });
+        const snapshot = input.files as Record<string, string>;
+        if (
+          Object.keys(snapshot).length > 5000 ||
+          Object.values(snapshot).some((value) => typeof value !== "string")
+        ) {
+          return Response.json({ error: "Workspace snapshot is invalid." }, { status: 400 });
+        }
+
+        const { sanitizeFileMap } = await import("@/lib/security/redact");
+        const sanitizedSnapshot = sanitizeFileMap(snapshot);
+        const { workspaceFingerprint } = await import("@/lib/sandbox/approval");
+        if ((await workspaceFingerprint(sanitizedSnapshot)) !== input.workspaceHash)
+          return Response.json(
+            { error: "Workspace changed. Review the approval card again." },
+            { status: 409 },
+          );
+        const { sandboxAsk } = await import("@/lib/sandbox/policy");
+        const currentAsk = sandboxAsk(snapshot, input.script);
+        const expectedHosts = [...(input.expectedHosts as string[])].sort();
+        if (
+          !currentAsk ||
+          currentAsk.body !== input.expectedBody ||
+          JSON.stringify([...currentAsk.hosts].sort()) !== JSON.stringify(expectedHosts)
+        ) {
+          return Response.json(
+            { error: "The script or network hosts changed. Review the approval card again." },
+            { status: 409 },
+          );
+        }
+
+        const { getSql } = await import("@/lib/db");
+        const { issueSandboxApproval } = await import("@/lib/sandbox/approval.server");
+        const result = await issueSandboxApproval(
+          await getSql(),
+          caller.userId,
+          sanitizedSnapshot,
+          input.script,
+        );
+        if ("error" in result) return Response.json(result, { status: 400 });
+        return Response.json(result, { headers: { "cache-control": "no-store" } });
+      },
       GET: async () => {
         const { env } = await import("@/lib/env.server");
         if (env("APERTURE_SANDBOX_CHECK") !== "1")

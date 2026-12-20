@@ -27,8 +27,8 @@ export type RunContext = {
   runner: SandboxRunner | null;
   files: WorkspaceFiles;
   signal?: AbortSignal;
-  /** A person approved a run that would otherwise be refused. The closed env never needs it. */
-  approved?: boolean;
+  /** One-time server-issued approval, bound to this exact workspace and command. */
+  approvalId?: string;
 };
 
 /**
@@ -46,7 +46,7 @@ export async function runScript(
   if (!plan.ok) return { text: plan.error, passed: false, counted: false, ran: false };
 
   const ask = sandboxAsk(ctx.files, script);
-  if (ask && !ctx.approved) {
+  if (ask && !ctx.approvalId) {
     return {
       text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
       passed: false,
@@ -54,11 +54,11 @@ export async function runScript(
       ran: false,
     };
   }
-  const network = [...SANDBOX_ALLOWED_DOMAINS, ...(ask && ctx.approved ? ask.hosts : [])];
+  const network = [...SANDBOX_ALLOWED_DOMAINS, ...(ask && ctx.approvalId ? ask.hosts : [])];
   const gateRun = approvalForRun({
     env: sandboxEnv(),
     network,
-    approved: ctx.approved,
+    approved: Boolean(ctx.approvalId),
   });
   if (!gateRun.ok) return { text: gateRun.reason, passed: false, counted: false, ran: false };
 
@@ -101,6 +101,35 @@ export async function runScript(
     };
   }
 
+  // Consume a scoped approval only after the quota slot is secured.
+  if (ask) {
+    if (!ctx.approvalId) {
+      return {
+        text: "Needs a fresh approval before this script can run.",
+        passed: false,
+        counted: false,
+        ran: false,
+      };
+    }
+    const { consumeScopedSandboxApproval } = await import("./approval.server");
+    const approved = await consumeScopedSandboxApproval(sql, {
+      approvalId: ctx.approvalId,
+      // Approvals belong to the actual caller, not the shared billing payer.
+      // Anonymous visitors share spend with dev-user but must not share approval identity.
+      userId: ctx.userId,
+      files: ctx.files,
+      script,
+    });
+    if (!approved) {
+      return {
+        text: "Approval expired or no longer matches this script and workspace. Review the card and approve again.",
+        passed: false,
+        counted: true,
+        ran: false,
+      };
+    }
+  }
+
   const outcome: RunOutcome = await ctx.runner.run({
     files: ctx.files,
     steps: plan.steps,
@@ -108,7 +137,7 @@ export async function runScript(
     timeoutMs: clampTimeout(timeoutMs),
     signal: ctx.signal,
     network,
-    approved: ctx.approved,
+    approved: Boolean(ctx.approvalId),
   });
   const text = formatOutcome(outcome);
   const full = formatOutcome(outcome, true);

@@ -191,8 +191,20 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
         .filter((host): host is string => typeof host === "string" && host.length > 0)
         .slice(0, 8)
     : [];
-  if (!script || !body || hosts.length === 0) return undefined;
-  return { script, body, hosts };
+  const workspaceHash =
+    typeof value.workspaceHash === "string" && /^[a-f0-9]{64}$/.test(value.workspaceHash)
+      ? value.workspaceHash
+      : "";
+  const workspacePaths = Array.isArray(value.workspacePaths)
+    ? value.workspacePaths
+        .filter((path): path is string => typeof path === "string")
+        .map(safeRelPath)
+        .filter((path): path is string => path !== null)
+        .slice(0, 520)
+    : [];
+  if (!script || !body || hosts.length === 0 || !workspaceHash || workspacePaths.length === 0)
+    return undefined;
+  return { script, body, hosts, workspaceHash, workspacePaths };
 }
 
 export function validCheckpoints(value: unknown): Checkpoint[] {

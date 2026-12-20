@@ -11,6 +11,7 @@ import { OutputStore, RepeatGuard, withTimeLimit } from "./guards";
 import { checkWebUrl, MAX_FETCHES, pastedHosts } from "./web";
 import { questionReply, type AgentQuestion } from "./ask";
 import type { AgentInput, AgentResult } from "./types";
+import type { SandboxApproval } from "@/lib/workspace/types";
 import { findRules } from "@/lib/workspace/rules";
 import { RuleLoader } from "@/lib/workspace/scoped-rules";
 import { isSkillPath, projectSkills, skillsIndex } from "@/lib/workspace/skills";
@@ -31,6 +32,7 @@ import { inTurnCheckPrompt } from "@/lib/workspace/checks";
 import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
 import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
+import { workspaceFingerprint } from "@/lib/sandbox/approval";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
 import type {
   AgentDebug,
@@ -306,7 +308,7 @@ export type LoopHost = {
     signal?: AbortSignal,
     maxMs?: number,
     /** The person allowed this script to reach hosts named in its body. */
-    approved?: boolean,
+    approvalId?: string,
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -337,17 +339,14 @@ export async function runLoop(
   // The agent works on the files as they will be once staged edits apply: a
   // follow-up (a test fix, answered notes) that edited the applied text
   // instead would silently drop the change it follows up on.
-  const fileMap = applyStackMemory(
-    sanitizeFileMap(
-      overlayEdits(
-        Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-        // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-        (input.pendingEdits ?? []).filter(
-          (e) => e.status === "pending" && e.newText.length < 20_000,
-        ),
-      ),
+  const baseFileMap = sanitizeFileMap(
+    overlayEdits(
+      Object.fromEntries(input.files.map((f) => [f.path, f.content])),
+      // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
+      (input.pendingEdits ?? []).filter((e) => e.status === "pending" && e.newText.length < 20_000),
     ),
   );
+  const fileMap = applyStackMemory(baseFileMap);
   const mentioned = parseMentions(input.instruction, fileMap);
   const auto = input.focusPaths?.length
     ? input.focusPaths
@@ -379,7 +378,7 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
+  let sandboxHold: SandboxApproval | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
@@ -481,7 +480,8 @@ export async function runLoop(
     runScript:
       cfg.userId && host.runScript
         ? async (script: string) => {
-            const ask = sandboxAsk(ctx.files, script);
+            const runFiles = sanitizeFileMap(overlayEdits(baseFileMap, ctx.edits));
+            const ask = sandboxAsk(runFiles, script);
             const granted =
               !!ask &&
               (input.approvedScripts ?? []).some(
@@ -490,7 +490,13 @@ export async function runLoop(
               );
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
             if (ask && !granted) {
-              if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+              if (!input.unattended) {
+                sandboxHold = sandboxHold ?? {
+                  ...ask,
+                  workspaceHash: await workspaceFingerprint(runFiles),
+                  workspacePaths: Object.keys(runFiles).sort(),
+                };
+              }
               return {
                 text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
                 passed: false,
@@ -502,13 +508,19 @@ export async function runLoop(
               emit({ type: "status", text: `Could not run ${script}` });
               return { text: noTimeToRunText(script), passed: false, ran: false };
             }
+            const approvedScript = granted
+              ? (input.approvedScripts ?? []).find(
+                  (row) =>
+                    row.script === script && ask?.hosts.every((host) => row.hosts.includes(host)),
+                )
+              : undefined;
             const result = await host.runScript!(
               cfg.userId!,
-              ctx.files,
+              runFiles,
               script,
               stepSignal,
               allowed ?? undefined,
-              granted,
+              approvedScript?.approvalId,
             );
             emit({
               type: "status",
@@ -675,7 +687,7 @@ export async function runLoop(
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: { script: string; body: string; hosts: string[] };
+      sandboxApproval?: SandboxApproval;
     },
     steps: number,
   ): Promise<AgentResult> => {

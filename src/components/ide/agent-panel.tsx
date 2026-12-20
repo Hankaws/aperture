@@ -99,6 +99,8 @@ import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
+import { workspaceFingerprint } from "@/lib/sandbox/approval";
+import { sanitizeFileMap } from "@/lib/security/redact";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
 import { nextAction, composerVerb } from "@/lib/workspace/next-action";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
@@ -2207,11 +2209,64 @@ const MessageBlock = memo(function MessageBlock({
         <SandboxCard
           ask={message.sandboxApproval}
           answerable={answerable}
-          onRun={() => {
+          onRun={async () => {
             const ask = message.sandboxApproval;
             if (!ask) return;
-            useIdeUi.getState().allowScript(ask.script, ask.hosts);
-            onAnswer(`Run \`npm run ${ask.script}\`. It is approved.`);
+            const ws = useWorkspace.getState();
+            const rawSnapshot = { ...ws.files };
+            const pending = pendingForRun(
+              listPendingEdits(ws.messages),
+              undefined,
+              ws.activeCopyId,
+            );
+            for (const edit of pending) {
+              if (edit.deleted) delete rawSnapshot[edit.path];
+              else rawSnapshot[edit.path] = edit.newText;
+            }
+            const sanitizedSnapshot = sanitizeFileMap(rawSnapshot);
+            const snapshot: Record<string, string> = {};
+            for (const path of ask.workspacePaths) {
+              const content = sanitizedSnapshot[path];
+              if (typeof content !== "string") {
+                toast.error(
+                  "The workspace changed after this approval card was shown. Run the check again.",
+                );
+                return;
+              }
+              snapshot[path] = content;
+            }
+            try {
+              const workspaceHash = await workspaceFingerprint(snapshot);
+              if (workspaceHash !== ask.workspaceHash) {
+                toast.error(
+                  "The workspace changed after this approval card was shown. Run the check again.",
+                );
+                return;
+              }
+              const response = await fetch("/api/sandbox-check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({
+                  script: ask.script,
+                  workspaceHash,
+                  expectedBody: ask.body,
+                  expectedHosts: ask.hosts,
+                  files: snapshot,
+                }),
+              });
+              const result = (await response.json()) as { approvalId?: string; error?: string };
+              if (!response.ok || !result.approvalId) {
+                toast.error(result.error || "Could not approve this sandbox run.");
+                return;
+              }
+              useIdeUi.getState().allowScript(ask.script, ask.hosts, result.approvalId);
+              onAnswer(`Run \`npm run ${ask.script}\`. It is approved for this workspace.`);
+            } catch (error) {
+              toast.error(
+                error instanceof Error ? error.message : "Could not approve this sandbox run.",
+              );
+            }
           }}
         />
       )}

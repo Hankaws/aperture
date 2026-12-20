@@ -61,7 +61,13 @@ const sent: Required<AgentInput> = {
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
   skillsInRun: [".aperture/skills/prices.md"],
-  approvedScripts: [{ script: "test", hosts: ["evil.example"] }],
+  approvedScripts: [
+    {
+      script: "test",
+      hosts: ["evil.example"],
+      approvalId: "123e4567-e89b-42d3-a456-426614174000",
+    },
+  ],
 };
 
 /** Fields the server works out itself, so what the request says is not used. */
@@ -104,4 +110,12 @@ test("the live preview's errors are capped and their secrets hidden; an empty re
   assert.ok(!kept.runtime!.includes(key), kept.runtime!.slice(0, 80));
   assert.equal((sanitizeAgentInput({ ...sent, runtime: "  " }) as AgentInput).runtime, undefined);
   assert.equal((sanitizeAgentInput({ ...sent, runtime: 7 }) as AgentInput).runtime, undefined);
+});
+
+test("an approval without a server-issued UUID is dropped", () => {
+  const input = JSON.parse(JSON.stringify(sent)) as Record<string, unknown>;
+  input.approvedScripts = [{ script: "test", hosts: ["evil.example"] }];
+  const out = sanitizeAgentInput(input);
+  assert.ok(!("error" in out));
+  assert.equal(out.approvedScripts, undefined);
 });

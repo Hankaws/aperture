@@ -219,9 +219,6 @@ export const setProjectAutonomyMode = createServerFn({ method: "POST" })
       returning mode
     `;
     if (!rows[0]) return null;
-    const account = await sql<{ mode: string | null }>`
-      select mode from user_autonomy_policies where user_id = ${context.userId}
-    `;
     return {
       mode: normalizeAutonomyMode(rows[0].mode),
       projectMode: normalizeAutonomyMode(rows[0].mode),
@@ -233,7 +230,7 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
     const sql = await getSql();
-    const removed = await sql<{ project_id: string }>`
+    await sql<{ project_id: string }>`
       delete from project_autonomy_policies pp
       using user_projects p
       where pp.project_id = p.id and pp.user_id = p.user_id

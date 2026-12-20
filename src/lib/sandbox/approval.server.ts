@@ -20,6 +20,8 @@ export async function issueSandboxApproval(
   const id = randomUUID();
   const workspaceSha = await workspaceFingerprint(files);
   const hosts = [...ask.hosts].sort();
+  // Each new approval also prunes expired rows so short-lived grants do not accumulate.
+  await sql.query("delete from sandbox_execution_approvals where expires_at <= now()");
   await sql.query(
     `insert into sandbox_execution_approvals
       (id, user_id, script, script_sha256, workspace_sha256, hosts, expires_at)

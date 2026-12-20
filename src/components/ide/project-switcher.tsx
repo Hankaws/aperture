@@ -52,7 +52,11 @@ export function ProjectSwitcher() {
         if (live && result) setProjectMode(result.projectMode ?? "inherit");
       })
       .catch((error) => {
-        if (live) toast.error(error instanceof Error ? error.message : "Could not load project policy.");
+        if (live) {
+          toast.error(
+            error instanceof Error ? error.message : "Could not load project policy.",
+          );
+        }
       });
     return () => {
       live = false;
@@ -117,7 +121,9 @@ export function ProjectSwitcher() {
           : await setProjectAutonomyMode({ data: { projectId, mode: value } });
       if (!result) throw new Error("Project not found.");
       setProjectMode(result.projectMode ?? "inherit");
-      toast.success(value === "inherit" ? "Using account autonomy default" : "Project autonomy saved");
+      toast.success(
+        value === "inherit" ? "Using account autonomy default" : "Project autonomy saved",
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save project autonomy.");
     } finally {

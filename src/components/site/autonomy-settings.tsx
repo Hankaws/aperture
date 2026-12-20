@@ -26,7 +26,7 @@ const OPTIONS: Array<{ mode: AutonomyMode; title: string; description: string }>
 
 export function AutonomySettings() {
   const [mode, setMode] = useState<AutonomyMode>("supervised");
-  const [savedMode, setSavedMode] = useState<AutonomyMode>("supervised");
+  const [savedMode, setSavedMode] = useState<AutonomyMode | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -112,10 +112,10 @@ export function AutonomySettings() {
           >
             {loading ? "Loading…" : saving ? "Saving…" : "Save autonomy mode"}
           </Button>
-          {mode !== savedMode && !loading && (
+          {savedMode !== null && mode !== savedMode && !loading && (
             <span className="text-xs text-subtle">Unsaved change</span>
           )}
-          {!loading && mode === savedMode && (
+          {savedMode !== null && !loading && mode === savedMode && (
             <span className="text-xs text-subtle">Saved: {savedMode}</span>
           )}
         </div>

@@ -10,13 +10,7 @@ import {
   saveProjectWorkspace,
 } from "@/lib/projects/api";
 import type { ProjectSummary } from "@/lib/projects/types";
-import {
-  checkSyncLimits,
-  decideSync,
-  isDisposable,
-  withoutSecrets,
-  workspaceHash,
-} from "./sync";
+import { checkSyncLimits, decideSync, isDisposable, withoutSecrets, workspaceHash } from "./sync";
 import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import type { SavedCopy } from "@/lib/agent/wire";
 
@@ -171,12 +165,9 @@ export function haltWorkspaceSync(): void {
 async function adoptProject(project: ProjectSummary): Promise<boolean> {
   const result = await loadProjectWorkspace({ data: { projectId: project.id } });
   if (!result) return false;
-  useWorkspace.getState().adoptRemote(
-    result.project.name,
-    result.files,
-    result.revision,
-    project.id,
-  );
+  useWorkspace
+    .getState()
+    .adoptRemote(result.project.name, result.files, result.revision, project.id);
   savedCopy = { revision: result.revision, files: result.files };
   halted = false;
   return true;
@@ -190,12 +181,9 @@ export async function createWorkspaceProject(name: string): Promise<ProjectSumma
   const project = await createProject({ data: { name } });
   const result = await loadProjectWorkspace({ data: { projectId: project.id } });
   if (!result) throw new Error("Could not open the new project.");
-  useWorkspace.getState().adoptRemote(
-    result.project.name,
-    result.files,
-    result.revision,
-    project.id,
-  );
+  useWorkspace
+    .getState()
+    .adoptRemote(result.project.name, result.files, result.revision, project.id);
   savedCopy = { revision: result.revision, files: result.files };
   halted = false;
   return project;
@@ -258,18 +246,19 @@ export function startWorkspaceSync(): () => void {
         } else {
           const remote = await loadProjectWorkspace({ data: { projectId: selected.id } });
           if (!remote) throw new Error("Could not load the saved project.");
-          const decision = decideSync(local, {
-            name: remote.project.name,
-            files: remote.files,
-            revision: remote.revision,
-          }, DEMO_SYNC_HASH);
+          const decision = decideSync(
+            local,
+            {
+              name: remote.project.name,
+              files: remote.files,
+              revision: remote.revision,
+            },
+            DEMO_SYNC_HASH,
+          );
           if (decision.kind === "adopt") {
-            useWorkspace.getState().adoptRemote(
-              remote.project.name,
-              remote.files,
-              remote.revision,
-              selected.id,
-            );
+            useWorkspace
+              .getState()
+              .adoptRemote(remote.project.name, remote.files, remote.revision, selected.id);
             savedCopy = { revision: remote.revision, files: remote.files };
           } else if (decision.kind === "push") {
             useWorkspace.setState({ projectId: selected.id, revision: remote.revision });
@@ -281,10 +270,9 @@ export function startWorkspaceSync(): () => void {
             );
           } else {
             useWorkspace.setState({ projectId: selected.id });
-            useWorkspace.getState().markSynced(
-              remote.revision,
-              workspaceHash(remote.project.name, remote.files),
-            );
+            useWorkspace
+              .getState()
+              .markSynced(remote.revision, workspaceHash(remote.project.name, remote.files));
             savedCopy = { revision: remote.revision, files: remote.files };
           }
         }

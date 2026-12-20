@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **A working bot looks alive.** While it thinks or works, the face looks from side to side and a ring breathes around it. Idle is unchanged: it still only blinks. The ring stops when motion is reduced.
+
 ## 0.54.5 - 2026-12-19
 
 ### Added

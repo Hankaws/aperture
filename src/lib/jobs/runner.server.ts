@@ -55,7 +55,21 @@ export async function runJob(id: string, userId: string) {
     return;
   }
   const agentId = row.agent_id;
-  const input: AgentInput = { ...clean, agentId, phase: clean.phase ?? "skip" };
+  const projectId = row.project_id;
+  if ((clean.projectId ?? null) !== projectId) {
+    const error = sealText("The queued project context no longer matches its job.");
+    await sql`
+      update user_jobs set status = 'failed', error = ${error}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const input: AgentInput = {
+    ...clean,
+    agentId,
+    projectId: projectId ?? undefined,
+    phase: clean.phase ?? "skip",
+  };
   // A start request and queue recovery can race in the same process. Only one
   // local runner may own this job's controller; the database claim handles other instances.
   const active = controllers();

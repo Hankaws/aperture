@@ -207,9 +207,7 @@ export const getProjectAutonomyMode = createServerFn({ method: "POST" })
     `;
     const row = rows[0];
     if (!row) return null;
-    const projectMode = row.project_mode
-      ? normalizeAutonomyMode(row.project_mode)
-      : null;
+    const projectMode = row.project_mode ? normalizeAutonomyMode(row.project_mode) : null;
     return {
       mode: projectMode ?? normalizeAutonomyMode(row.account_mode),
       projectMode,

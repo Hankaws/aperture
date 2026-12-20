@@ -1717,6 +1717,18 @@ async function chatTurn(
         tags.status === 200 && Array.isArray(tags.body) ? tags.body : [],
       );
     },
+    lessons: async () => {
+      const info = await get(base);
+      if (info.status !== 200) return "";
+      const branch = String((info.body as { default_branch?: string }).default_branch ?? "main");
+      const file = await get(
+        `${base}/contents/.aperture/lessons.md?ref=${encodeURIComponent(branch)}`,
+      );
+      if (file.status !== 200) return "";
+      const body = file.body as { content?: string };
+      if (typeof body.content !== "string") return "";
+      return Buffer.from(body.content.replace(/\n/g, ""), "base64").toString("utf8");
+    },
   };
   try {
     // A team bot of the person's own remembers what they kept: none for an unsaved one.
@@ -1726,6 +1738,15 @@ async function chatTurn(
       : null;
     const known =
       bot && store && q ? await store.listMemories(q, userId, bot.id).catch(() => null) : null;
+    const { teammateLine } = await import("@/lib/bot/chat");
+    const roster = bot
+      ? await (await import("@/lib/bot/team.server")).listBotsFor(userId).catch(() => [])
+      : [];
+    const teammates = roster
+      .filter((other) => other.id !== bot?.id && other.repo.toLowerCase() === repo.toLowerCase())
+      .map((other) => ({ name: other.name, line: teammateLine(other.personality) }))
+      .filter((other) => other.line)
+      .slice(0, 6);
     const out = await runBotChat(
       repo,
       data.turns,
@@ -1739,6 +1760,7 @@ async function chatTurn(
       known,
       live?.onLook,
       { images: images.images, files: files.files },
+      teammates,
     );
     await recordAgentRun(userId, resolved.hosted, resolved.cents);
     const { text, proposed } = replyMemories(out.reply);

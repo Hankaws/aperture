@@ -1,4 +1,5 @@
 import { applyFileDelta } from "../agent/wire.ts";
+import { openFiles } from "../security/at-rest.ts";
 
 /** Runs one parameterised statement and returns its rows. */
 export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -22,11 +23,11 @@ export async function expandAgentFiles(
   ]);
   const row = rows[0];
   if (!row || Number(row.revision) !== raw.base) return { ok: false };
-  const saved = typeof row.files === "string" ? (JSON.parse(row.files) as unknown) : row.files;
-  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return { ok: false };
+  const saved = openFiles(row.files);
+  if (!saved) return { ok: false };
   const whole: Record<string, unknown> = {
     ...raw,
-    files: applyFileDelta(saved as Record<string, string>, raw.files, raw.removed),
+    files: applyFileDelta(saved, raw.files, raw.removed),
   };
   delete whole.base;
   delete whole.removed;

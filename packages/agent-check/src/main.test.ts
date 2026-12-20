@@ -1053,6 +1053,20 @@ test("with pnpm, the same import says pnpm keeps it to expo, unless .npmrc hoist
     hoisted.detail,
     /It runs only because "expo" depends on it, so add it to package\.json$/,
   );
+  // Imported for its types only, nothing runs: it is the type check that cannot find it.
+  const typed = check(
+    options(
+      repo(base({}), {
+        "App.ts":
+          'import type { IconProps } from "@expo/vector-icons";\nexport type P = IconProps<string>;\n',
+      }),
+    ),
+  ).rows.find((row) => row.id === "imports")!;
+  assert.equal(typed.status, "fail");
+  assert.equal(
+    typed.detail,
+    'App.ts: imports "@expo/vector-icons" at line 1, which is not in package.json. "expo" depends on it, but pnpm installs it only for "expo", so the type check cannot find it: add it to package.json',
+  );
 });
 
 test("a test runner's typed globals are the project's own, not Agent Check's untyped stand-ins", () => {

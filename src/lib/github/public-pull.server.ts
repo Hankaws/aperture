@@ -11,15 +11,15 @@
  */
 import { getRequest } from "@tanstack/react-start/server";
 import type { CheckRow } from "@/lib/workspace/checks";
-import { agentOf } from "@/lib/bot/scorecard";
-import { addedDependencies, lookupPackages, skipReason } from "@/lib/workspace/package-registry";
-import { applyLookupsToSafety, replaceSafetyRow } from "@/lib/workspace/package-safety";
-import { safetyFindings } from "@/lib/workspace/safety";
-import { installOf, LOCKFILES, type Install } from "./agent-check-workflow";
-import { checksFromGithub } from "./ci";
-import { verdictOf, type Verdict } from "./check-summary";
-import { fetchOpenPulls, listOpenPulls } from "./open-pulls";
-import { claimsVsCi, headShaFromPage, prCiLine, prCiUnread, type PrCi } from "./pr-ci";
+import { agentOf } from "../bot/scorecard.ts";
+import { addedDependencies, lookupPackages, skipReason } from "../workspace/package-registry.ts";
+import { applyLookupsToSafety, replaceSafetyRow } from "../workspace/package-safety.ts";
+import { safetyFindings } from "../workspace/safety.ts";
+import { installOf, LOCKFILES, type Install } from "./agent-check-workflow.ts";
+import { checksFromGithub } from "./ci.ts";
+import { verdictOf, type Verdict } from "./check-summary.ts";
+import { fetchOpenPulls, listOpenPulls } from "./open-pulls.ts";
+import { claimsVsCi, headShaFromPage, prCiLine, prCiUnread, type PrCi } from "./pr-ci.ts";
 import {
   assemble,
   firstReads,
@@ -27,18 +27,18 @@ import {
   publicChange,
   PUBLIC_LIMITS,
   publicRows,
-} from "./public-check";
-import { parseDiff } from "./pull-diff";
-import { changeMap, type MappedFolder } from "./change-map";
-import { pullFileLink } from "./diff-link";
-import { pullPageFacts, type PullLink } from "./pull-link";
-import { tsParseCheck, type ParseCheck } from "@/lib/workspace/ts-parse";
+} from "./public-check.ts";
+import { parseDiff } from "./pull-diff.ts";
+import { changeMap, type MappedFolder } from "./change-map.ts";
+import { pullFileLink } from "./diff-link.ts";
+import { pullPageFacts, type PullLink } from "./pull-link.ts";
+import { tsParseCheck, type ParseCheck } from "../workspace/ts-parse.ts";
 import {
   parseMaintainerConfig,
   POLICY_PATHS,
   type NeighborPull,
-} from "@/lib/workspace/maintainer-checks";
-import { CHECKS_PATH } from "@/lib/workspace/project-checks";
+} from "../workspace/maintainer-checks.ts";
+import { CHECKS_PATH } from "../workspace/project-checks.ts";
 
 const API = "https://api.github.com";
 const RAW = "https://raw.githubusercontent.com";

@@ -200,6 +200,36 @@ export function standingForPrompt(rules: StandingRule[]): string {
   return rules.map((rule) => `- ${rule.line}`).join("\n");
 }
 
+/**
+ * A rule the person just stated, or null when the message is a task. Kept in
+ * this browser only (`saveStanding`). It is not written to the account.
+ */
+export function ruleFromUser(text: string): string | null {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length < 8 || line.length > 400) return null;
+  const remembered = /^(?:please\s+)?remember(?:\s+that)?\s*[:,]?\s+(.+)$/i.exec(line);
+  const body = remembered?.[1] ?? line;
+  const teaches =
+    remembered !== null ||
+    /^(?:always|never|do not|don't|from now on)\b/i.test(line) ||
+    /^(?:we|i) (?:always|never|prefer)\b/i.test(line);
+  if (!teaches) return null;
+  const clean = body
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!]+$/, "");
+  if (clean.length < 8) return null;
+  return clean.slice(0, 240);
+}
+
+/** Stable id for a rule, so saying it again replaces the same line. */
+export function ruleId(line: string): string {
+  let hash = 0;
+  const text = line.toLowerCase();
+  for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) >>> 0;
+  return `user_${hash.toString(16)}`;
+}
+
 const MAX_REFUSALS = 8;
 
 /** One line the next run must read: what was proposed, and that the user did not keep it. */

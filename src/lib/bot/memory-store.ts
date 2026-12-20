@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { cleanMemory, MEMORY_LIMITS, newLines, type Memory, type MemoryStatus } from "./memory.ts";
+import { openText, sealText } from "../security/at-rest.ts";
 
 export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
 
@@ -12,7 +13,7 @@ function memoryFrom(row: Record<string, unknown>): Memory | null {
   const status = row.status === "kept" ? "kept" : row.status === "pending" ? "pending" : null;
   if (typeof row.id !== "string" || typeof row.text !== "string" || !status) return null;
   const at = row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at));
-  return { id: row.id, text: row.text, status, at: at.toISOString() };
+  return { id: row.id, text: openText(row.text), status, at: at.toISOString() };
 }
 
 /** A bot's lines, oldest first: kept and waiting for the person's yes. */
@@ -46,7 +47,7 @@ export async function proposeMemories(
     const rows = await q(
       `insert into user_bot_memory (id, user_id, bot_id, text, status)
        values ($1, $2, $3, $4, 'pending') returning id, text, status, created_at`,
-      [id, userId, botId, text],
+      [id, userId, botId, sealText(text)],
     );
     const memory = rows[0] ? memoryFrom(rows[0]) : null;
     if (memory) added.push(memory);
@@ -76,7 +77,7 @@ export async function keepMemory(
   const rows = await q(
     `update user_bot_memory set status = 'kept', text = coalesce($3, text), updated_at = now()
      where id = $1 and user_id = $2 returning bot_id`,
-    [id, userId, text],
+    [id, userId, text ? sealText(text) : null],
   );
   const botId = rows[0]?.bot_id;
   if (typeof botId !== "string") return false;

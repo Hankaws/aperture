@@ -103,10 +103,29 @@ export async function runScript(
 
   // Consume a scoped approval only after the quota slot is secured.
   if (ask) {
-    if (!ctx.approvalId) return { text: "Needs a fresh approval before this script can run.", passed: false, counted: false, ran: false };
+    if (!ctx.approvalId) {
+      return {
+        text: "Needs a fresh approval before this script can run.",
+        passed: false,
+        counted: false,
+        ran: false,
+      };
+    }
     const { consumeScopedSandboxApproval } = await import("./approval.server");
-    const approved = await consumeScopedSandboxApproval(sql, { approvalId: ctx.approvalId, userId: payer, files: ctx.files, script });
-    if (!approved) return { text: "Approval expired or no longer matches this script and workspace. Review the card and approve again.", passed: false, counted: true, ran: false };
+    const approved = await consumeScopedSandboxApproval(sql, {
+      approvalId: ctx.approvalId,
+      userId: payer,
+      files: ctx.files,
+      script,
+    });
+    if (!approved) {
+      return {
+        text: "Approval expired or no longer matches this script and workspace. Review the card and approve again.",
+        passed: false,
+        counted: true,
+        ran: false,
+      };
+    }
   }
 
   const outcome: RunOutcome = await ctx.runner.run({

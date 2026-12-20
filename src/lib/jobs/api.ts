@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { AgentInput } from "@/lib/agent/types";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
@@ -163,13 +164,19 @@ export const startJob = createServerFn({ method: "POST" })
     }
 
     const id = `job_${crypto.randomUUID()}`;
+    const payload: AgentInput = {
+      ...clean,
+      agentId,
+      unattended: true,
+      approvedScripts: [],
+    };
     const job = {
       id,
       userId: context.userId,
       kind: agentId ? "acp" : "composer",
       agentId,
       instruction: clean.instruction,
-      payload: { ...clean, agentId, unattended: true, approvedScripts: [] },
+      payload,
     } as const;
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (

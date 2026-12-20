@@ -214,9 +214,12 @@ function readImports(path: string, text: string): ImportRef[] {
       if (node.name === "ExportDeclaration") {
         // Only a re-export reads another module. `export function f() { … from "x" … }`
         // spans the whole function, and its body can say `from "…"` in a string.
+        // `export type * from "x"` (TypeScript 5.0) is past the grammar: its node ends before the
+        // string, so the line is read from the text itself.
+        const typeStar = /^export\s+type\s*\*/.test(decl);
         const reexport =
-          /^export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"]+)\1/.exec(
-            decl,
+          /^export\s+(?:type\s*(?=[*{]))?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"]+)\1/.exec(
+            typeStar ? text.slice(node.from, node.from + 500) : decl,
           );
         if (!reexport?.[2]) return;
         const group = /^export\s+(?:type\s+)?(\{[^}]*\})/.exec(decl);
@@ -269,7 +272,8 @@ function readExports(path: string, text: string): ExportSet {
   if (text.length > MAX_PARSE_CHARS) return { names, unknown: true };
   // `export * from …` forwards names this file never spells, and an object
   // destructuring export binds names the grammar does not surface here.
-  const unknownShape = /export\s+\*/.test(text) || /export\s+(?:const|let|var)\s*\{/.test(text);
+  const unknownShape =
+    /export\s+(?:type\s*)?\*/.test(text) || /export\s+(?:const|let|var)\s*\{/.test(text);
   let tree;
   try {
     tree = jsParserFor(path).parse(text);

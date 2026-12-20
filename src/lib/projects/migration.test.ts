@@ -19,7 +19,7 @@ test("the multi-project migration preserves each existing saved workspace", asyn
   await pg.exec(
     readFileSync(new URL("0028_multi_project_foundation.sql", dir), "utf8"),
   );
-  const projects = await pg.query(
+  const projects = await pg.query<{ id: string; user_id: string; name: string }>(
     "select id, user_id, name from user_projects where user_id = $1",
     ["migration-user"],
   );
@@ -27,7 +27,7 @@ test("the multi-project migration preserves each existing saved workspace", asyn
   const hashes = await pg.query<{ hash: string }>("select md5($1) as hash", ["migration-user"]);
   assert.equal(projects.rows[0]?.id, `prj_legacy_${hashes.rows[0]?.hash}`);
   assert.equal(projects.rows[0]?.name, "encrypted-name");
-  const workspaces = await pg.query(
+  const workspaces = await pg.query<{ files: Record<string, string>; revision: number | bigint }>(
     "select files, revision from project_workspaces where project_id = $1",
     [projects.rows[0]?.id],
   );

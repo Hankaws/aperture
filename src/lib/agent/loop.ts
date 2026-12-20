@@ -306,7 +306,7 @@ export type LoopHost = {
     signal?: AbortSignal,
     maxMs?: number,
     /** The person allowed this script to reach hosts named in its body. */
-    approved?: boolean,
+    approvalId?: string,
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -508,7 +508,7 @@ export async function runLoop(
               script,
               stepSignal,
               allowed ?? undefined,
-              granted,
+              granted ? (input.approvedScripts ?? []).find((row) => row.script === script && ask?.hosts.every((host) => row.hosts.includes(host)))?.approvalId : undefined,
             );
             emit({
               type: "status",

@@ -1,5 +1,7 @@
 import type { AgentInput } from "@/lib/agent/types";
-import { sealText } from "@/lib/security/at-rest";
+import { openText, sealText } from "@/lib/security/at-rest";
+import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
+import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
@@ -17,20 +19,65 @@ export function abortJob(id: string) {
   controllers().delete(id);
 }
 
-export async function runJob(id: string, userId: string, raw: AgentInput, agentId: string | null) {
-  const input: AgentInput = { ...raw, phase: raw.phase ?? "skip" };
+export async function runJob(id: string, userId: string) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
+  const queued = await sql<{ payload: string | null; agent_id: string | null }>`
+    select payload, agent_id from user_jobs
+    where id = ${id} and user_id = ${userId} and status = 'queued'
+  `;
+  const row = queued[0];
+  if (!row) return;
+  if (!row.payload) {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText("This queued job predates durable job payloads and cannot be resumed. Start it again.")}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(openText(row.payload));
+  } catch {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText("The saved job payload could not be read. Start the task again.")}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const clean = sanitizeAgentInput(decoded);
+  if ("error" in clean) {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText(clean.error)}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const agentId = row.agent_id;
+  const input: AgentInput = { ...clean, agentId, phase: clean.phase ?? "skip" };
   const ctrl = new AbortController();
   controllers().set(id, ctrl);
 
-  // Only a job still queued starts: one stopped before this point stays
-  // stopped, and its agent never runs.
+  // Atomically claim only while the latest server-side policy permits it.
   const started = await sql<{ id: string }>`
-    update user_jobs set status = 'running' where id = ${id} and user_id = ${userId} and status = 'queued'
-    returning id
+    update user_jobs as j set status = 'running'
+    where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
+      and not exists (
+        select 1 from user_autonomy_policies p
+        where p.user_id = j.user_id and p.mode = 'manual'
+      )
+    returning j.id
   `;
   if (!started[0]) {
+    const modeRows = await sql<{ mode: string }>`
+      select mode from user_autonomy_policies where user_id = ${userId}
+    `;
+    if (!canStartBackgroundRun(normalizeAutonomyMode(modeRows[0]?.mode))) {
+      await sql`
+        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this workspace is now in Manual autonomy mode.")}, finished_at = now()
+        where id = ${id} and user_id = ${userId} and status = 'queued'
+      `;
+    }
     controllers().delete(id);
     return;
   }
@@ -105,4 +152,17 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
   } finally {
     controllers().delete(id);
   }
+}
+
+/** Resume jobs that were durably queued but never claimed by the previous server instance. */
+export async function resumeQueuedJobs(userId: string): Promise<void> {
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const queued = await sql<{ id: string }>`
+    select id from user_jobs where user_id = ${userId} and status = 'queued'
+    order by created_at asc limit 3
+  `;
+  if (queued.length === 0) return;
+  const { keepAlive } = await import("./keep-alive.server");
+  for (const job of queued) keepAlive(runJob(job.id, userId));
 }

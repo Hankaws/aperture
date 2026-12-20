@@ -61,14 +61,15 @@ const SERVER_HOST: LoopHost = {
 };
 
 /** `deadline`: when the turn must wrap up (turn-budget.ts); a turn starting now when not given. */
-type ServerLoopCfg = CompletionCfg & { userId?: string; deadline?: number };
+type ServerLoopCfg = CompletionCfg & { userId?: string; deadline?: number; signal?: AbortSignal };
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
+  const { signal, ...completionCfg } = cfg;
   return runLoop(
     input,
-    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
+    { ...completionCfg, deadline: cfg.deadline ?? turnDeadline() },
     () => undefined,
-    undefined,
+    signal,
     SERVER_HOST,
   );
 }

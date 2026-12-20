@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import test from "node:test";
+import { after, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { expandAgentFiles, type Query } from "./agent-base.ts";
 
@@ -88,7 +88,6 @@ test("a full request passes through untouched", async () => {
   };
   const out = await expandAgentFiles(query, full, null);
   assert.deepEqual(out, { ok: true, raw: full });
-  await pg.close();
 });
 test("a project-scoped compact request expands only that project's saved files", async () => {
   const { query } = await database();
@@ -102,4 +101,8 @@ test("a project-scoped compact request expands only that project's saved files",
   assert.ok(out.ok);
   assert.deepEqual(out.raw.files, [{ path: "src/project.ts", content: "project file\n" }]);
   assert.deepEqual(await expandAgentFiles(query, request, "b"), { ok: false });
+});
+
+after(async () => {
+  if (shared) (await shared).pg.close();
 });

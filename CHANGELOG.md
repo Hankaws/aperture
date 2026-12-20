@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **The agent learns a rule from what you say, and keeps it in the browser.** "Don't use floats for money" or "Remember: keep money in integer cents" is followed on the next turn. A task is not a rule. Nothing is written to the account or to the open-source repository. A rule for one project still goes in `.aperture/lessons.md` when you ask ([#524](https://github.com/Hankaws/aperture/pull/524)).
 
+### Changed
+
+- **A reply ends on the check, not on the model saying done.** When Composer stages a change, the last line is Aperture's: checked, not done because a check is red, or not checked at all. A trailing "Done" from the model is dropped. The empty chat and the front page say the same thing ([#525](https://github.com/Hankaws/aperture/pull/525)).
+
 ### Fixed
 
 - **Agent Check no longer says a type-only import runs.** For a package that is not in `package.json` and is imported only for its types (`import type`, `export type … from`), as `@lezer/common` was, it said the import "runs only because" another package depends on it. Types are erased and never run, so it now says the type check finds them only because of that package, or, under pnpm and Yarn, that the type check cannot find them ([#532](https://github.com/Hankaws/aperture/pull/532)).

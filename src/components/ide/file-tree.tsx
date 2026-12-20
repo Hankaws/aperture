@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { SearchPanel } from "./search-panel";
 import { ReferencesPanel } from "./references-panel";
 import { ProblemsPanel } from "./problems-panel";
+import { ProjectSwitcher } from "./project-switcher";
 
 type TreeNode = {
   name: string;
@@ -394,7 +395,7 @@ export function FileTree() {
       onDrop={() => setDropOver(false)}
     >
       <div className="ide-chrome-row flex min-w-0 items-center gap-0.5 overflow-hidden border-b border-border px-1.5">
-        <p className="min-w-0 flex-1 truncate px-1 text-xs font-medium text-subtle">Workspace</p>
+        <ProjectSwitcher />
         <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"

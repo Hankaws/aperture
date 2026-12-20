@@ -23,7 +23,11 @@ export function abortJob(id: string) {
 export async function runJob(id: string, userId: string) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  const queued = await sql<{ payload: string | null; agent_id: string | null; project_id: string | null }>`
+  const queued = await sql<{
+    payload: string | null;
+    agent_id: string | null;
+    project_id: string | null;
+  }>`
     select payload, agent_id, project_id from user_jobs
     where id = ${id} and user_id = ${userId} and status = 'queued'
   `;

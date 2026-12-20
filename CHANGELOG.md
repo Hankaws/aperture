@@ -9,6 +9,10 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project-scoped agent job history.** Background jobs, polling, and queued-job recovery are scoped to the active project; the editor can inspect recent completed jobs without mixing work across projects.
+
+### Added
+
 - **Project autonomy modes.** Configure Manual, Supervised or Autonomous workspace behaviour. Manual blocks background jobs; higher-risk capabilities remain subject to existing approval gates.
 - **Recoverable queued agent jobs.** Store sanitized execution inputs encrypted at rest and resume jobs that were queued but never claimed after a server restart. In-flight jobs are not replayed automatically.
 - **Multi-project storage foundation.** Add an owned project registry, isolated encrypted workspace snapshots, optimistic revisions and per-project autonomy overrides. Existing saved workspaces are migrated into a project without rewriting their encrypted contents.

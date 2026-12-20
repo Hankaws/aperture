@@ -56,17 +56,28 @@ export async function runJob(id: string, userId: string) {
   }
   const agentId = row.agent_id;
   const input: AgentInput = { ...clean, agentId, phase: clean.phase ?? "skip" };
-  // Atomically claim only while the latest server-side policy permits it.
-  const started = await sql<{ id: string }>`
-    update user_jobs as j set status = 'running'
-    where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
-      and not exists (
-        select 1 from user_autonomy_policies p
-        where p.user_id = j.user_id and p.mode = 'manual'
-      )
-    returning j.id
-  `;
+  // Register cancellation before claiming: cancelJob can then abort the narrow
+  // window between the database claim and the first model/tool request.
+  const ctrl = new AbortController();
+  controllers().set(id, ctrl);
+  let started: Array<{ id: string }>;
+  try {
+    // Atomically claim only while the latest server-side policy permits it.
+    started = await sql<{ id: string }>`
+      update user_jobs as j set status = 'running'
+      where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
+        and not exists (
+          select 1 from user_autonomy_policies p
+          where p.user_id = j.user_id and p.mode = 'manual'
+        )
+      returning j.id
+    `;
+  } catch (error) {
+    controllers().delete(id);
+    throw error;
+  }
   if (!started[0]) {
+    controllers().delete(id);
     const modeRows = await sql<{ mode: string }>`
       select mode from user_autonomy_policies where user_id = ${userId}
     `;
@@ -78,8 +89,10 @@ export async function runJob(id: string, userId: string) {
     }
     return;
   }
-  const ctrl = new AbortController();
-  controllers().set(id, ctrl);
+  if (ctrl.signal.aborted) {
+    controllers().delete(id);
+    return;
+  }
 
   try {
     if (agentId) {

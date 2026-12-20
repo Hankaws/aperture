@@ -34,6 +34,7 @@ function snapshot() {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
+let inFlightPromise: Promise<void> | null = null;
 let halted = false;
 let savedCopy: SavedCopy | null = null;
 
@@ -75,7 +76,11 @@ async function createAndSave(local: ReturnType<typeof snapshot>): Promise<void> 
 }
 
 async function pushNow(): Promise<void> {
-  if (inFlight || halted) return;
+  if (halted) return;
+  if (inFlight) {
+    await inFlightPromise;
+    return;
+  }
   const local = snapshot();
   if (Object.keys(local.files).length === 0) return;
   const limit = checkSyncLimits(local.files);
@@ -85,40 +90,45 @@ async function pushNow(): Promise<void> {
   }
   inFlight = true;
   useWorkspace.getState().setSyncState("saving");
-  try {
-    const projectId = useWorkspace.getState().projectId;
-    if (!projectId) {
-      await createAndSave(local);
-      return;
+  const operation = (async () => {
+    try {
+      const projectId = useWorkspace.getState().projectId;
+      if (!projectId) {
+        await createAndSave(local);
+        return;
+      }
+      const result = await saveProjectWorkspace({
+        data: {
+          projectId,
+          files: local.files,
+          baseRevision: local.revision ?? 1,
+        },
+      });
+      if (result.ok) {
+        useWorkspace.getState().markSynced(result.revision, workspaceHash(local.name, local.files));
+        savedCopy = { revision: result.revision, files: local.files };
+        return;
+      }
+      savedCopy = null;
+      if ("conflict" in result) {
+        stopForConflict(
+          "This project was saved from another device.",
+          "Your local copy is untouched. Reload to take the saved copy, or resolve the conflict before saving.",
+        );
+        return;
+      }
+      useWorkspace.getState().setSyncState("error");
+      if ("error" in result) toast.error(result.error);
+    } catch {
+      savedCopy = null;
+      useWorkspace.getState().setSyncState("error");
+    } finally {
+      inFlight = false;
+      inFlightPromise = null;
     }
-    const result = await saveProjectWorkspace({
-      data: {
-        projectId,
-        files: local.files,
-        baseRevision: local.revision ?? 1,
-      },
-    });
-    if (result.ok) {
-      useWorkspace.getState().markSynced(result.revision, workspaceHash(local.name, local.files));
-      savedCopy = { revision: result.revision, files: local.files };
-      return;
-    }
-    savedCopy = null;
-    if ("conflict" in result) {
-      stopForConflict(
-        "This project was saved from another device.",
-        "Your local copy is untouched. Reload to take the saved copy, or resolve the conflict before saving.",
-      );
-      return;
-    }
-    useWorkspace.getState().setSyncState("error");
-    if ("error" in result) toast.error(result.error);
-  } catch {
-    savedCopy = null;
-    useWorkspace.getState().setSyncState("error");
-  } finally {
-    inFlight = false;
-  }
+  })();
+  inFlightPromise = operation;
+  await operation;
 }
 
 function scheduleSave() {

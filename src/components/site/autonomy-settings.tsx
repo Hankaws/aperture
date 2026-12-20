@@ -87,7 +87,9 @@ export function AutonomySettings() {
                 key={option.mode}
                 className={cn(
                   "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
-                  selected ? "border-fg bg-elevated" : "border-border hover:bg-elevated/50",
+                  selected
+                    ? "border-fg bg-elevated"
+                    : "border-border hover:bg-elevated/50",
                 )}
               >
                 <input

@@ -116,7 +116,9 @@ test("a passing run reports every step", async () => {
 
 test("an external-network script cannot run without a server-issued approval", async () => {
   const files = {
-    "package.json": JSON.stringify({ scripts: { test: "node check.js && curl https://outside.example/data" } }),
+    "package.json": JSON.stringify({
+      scripts: { test: "node check.js && curl https://outside.example/data" },
+    }),
     "check.js": "console.log('check');",
   };
   const result = await runScript({ userId: "test-user", runner: null, files }, "test");

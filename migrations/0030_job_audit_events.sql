@@ -1,7 +1,7 @@
 -- Durable, privacy-preserving lifecycle history for background agent jobs.
 -- Event rows intentionally contain no prompts, source files, model output or secrets.
 create table if not exists user_job_events (
-  id text primary key,
+  id bigint generated always as identity primary key,
   job_id text not null,
   user_id text not null,
   project_id text,
@@ -46,9 +46,8 @@ begin
   end if;
 
   if event_name is not null then
-    insert into user_job_events (id, job_id, user_id, project_id, event)
+    insert into user_job_events (job_id, user_id, project_id, event)
     values (
-      md5(random()::text || clock_timestamp()::text),
       new.id,
       new.user_id,
       new.project_id,

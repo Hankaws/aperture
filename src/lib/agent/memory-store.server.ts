@@ -1,6 +1,7 @@
 import type { Query } from "../jobs/retention.ts";
 import { openText, sealText } from "../security/at-rest.ts";
-import { memoryNotes, activeContext, type ProjectMemory } from "./project-memory.ts";
+import { retrieveMemory } from "./memory-retrieval.ts";
+import { memoryNotes, type ProjectMemory } from "./project-memory.ts";
 
 type Owner = { userId: string; projectId: string };
 export async function readMemory(query: Query, scope: Owner): Promise<ProjectMemory> {
@@ -47,10 +48,11 @@ export async function loadProjectContext(
   userId: string | undefined,
   projectId: string | undefined,
   mode: string,
+  task = "",
 ) {
   if (!userId || !projectId || mode === "inline") return "";
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const memory = await readMemory((q, args) => sql.query(q, args), { userId, projectId });
-  return activeContext(memory.notes);
+  return retrieveMemory(memory.notes, task);
 }

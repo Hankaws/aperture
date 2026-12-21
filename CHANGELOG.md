@@ -9,8 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Project-isolated background jobs.** Keep job history, recovery, cancellation and stale-job cleanup within the active project.
 - Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+
 
 ### Added
 

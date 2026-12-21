@@ -6,6 +6,7 @@ import {
   normalizeExecutionPolicy,
 } from "./execution-policy.ts";
 
+// Defaults preserve existing behavior until a project owner saves an explicit override.
 test("a project without an override preserves existing capability defaults", () => {
   assert.deepEqual(normalizeExecutionPolicy(null), DEFAULT_PROJECT_EXECUTION_POLICY);
 });

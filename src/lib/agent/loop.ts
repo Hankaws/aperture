@@ -49,6 +49,7 @@ import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
 import { sandboxAsk } from "@/lib/sandbox/policy";
 import { hasScriptApproval } from "./approval-scope";
+import type { ProjectExecutionPolicy } from "./execution-policy";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
   chooseVerifyScript,
@@ -328,7 +329,11 @@ export type LoopHost = {
 
 export async function runLoop(
   input: AgentInput,
-  cfg: CompletionCfg & { userId?: string; deadline?: number },
+  cfg: CompletionCfg & {
+    userId?: string;
+    deadline?: number;
+    executionPolicy?: ProjectExecutionPolicy;
+  },
   emit: (event: AgentStreamEvent) => void,
   signal: AbortSignal | undefined,
   host: LoopHost,
@@ -465,8 +470,9 @@ export async function runLoop(
             all.indexOf(path) === i && isSkillPath(path) && fileMap[path] !== undefined,
         ),
     // Pages on the sites the person linked to in this thread, a few a turn.
-    webFetch: host.webFetch
-      ? async (url: string) => {
+    webFetch:
+      host.webFetch && cfg.executionPolicy?.allowExternalNetwork !== false
+        ? async (url: string) => {
           // A page it may not read costs nothing from the turn's few.
           const checked = checkWebUrl(url, linkedHosts);
           if ("error" in checked) return checked.error;
@@ -480,7 +486,7 @@ export async function runLoop(
     // Only a request with a known owner may run code: the allowance is per
     // account, and an unattributed run cannot be counted or capped.
     runScript:
-      cfg.userId && host.runScript
+      cfg.userId && host.runScript && cfg.executionPolicy?.allowScripts !== false
         ? async (script: string) => {
             const ask = sandboxAsk(ctx.files, script);
             const granted =
@@ -547,7 +553,7 @@ export async function runLoop(
   };
   const mcpPending: McpCall[] = [];
   let mcpNote = "";
-  if (!reviewing && host.mcp) {
+  if (!reviewing && host.mcp && cfg.executionPolicy?.allowMcp !== false) {
     try {
       const mcp = await host.mcp(cfg.userId, fileMap);
       const call = mcp.call;

@@ -98,8 +98,8 @@ export function AutonomySettings() {
         ))}
       </fieldset>
       <p className="text-xs text-muted">
-        Supervised and Autonomous currently share execution limits. More granular project policies
-        are next.
+        Supervised and Autonomous currently share the same autonomy limits. Configure project
+        capabilities separately below.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button

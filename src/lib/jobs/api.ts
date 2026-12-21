@@ -3,7 +3,7 @@ import type { AgentInput } from "@/lib/agent/types";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobRecord } from "./types";
-import { JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
+import { failStaleJobsForProject, JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob } from "./slots";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
@@ -77,14 +77,13 @@ export const STALE_JOB_ERROR =
 async function failStaleJobs(userId: string, projectId: string | null) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  await sql`
-    update user_jobs
-    set status = 'failed', error = ${sealText(STALE_JOB_ERROR)}, finished_at = now()
-    where user_id = ${userId}
-      and project_id is not distinct from ${projectId}
-      and (status = 'running' or (status = 'queued' and payload is null))
-      and created_at < now() - make_interval(mins => ${JOB_STALE_MINUTES})
-  `;
+  await failStaleJobsForProject(
+    (text, params) => sql.query(text, params),
+    userId,
+    projectId,
+    sealText(STALE_JOB_ERROR),
+    JOB_STALE_MINUTES,
+  );
 }
 
 async function loadJobs(userId: string, projectId: string | null): Promise<JobRecord[]> {

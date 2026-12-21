@@ -72,8 +72,7 @@ type ServerLoopCfg = CompletionCfg & {
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   return (
-    cfg.executionPolicy ??
-    (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
+    cfg.executionPolicy ?? (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
   );
 }
 

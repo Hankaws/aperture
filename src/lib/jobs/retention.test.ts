@@ -11,12 +11,14 @@ function database() {
   return shared;
 }
 
+const dir = new URL("../../../migrations/", import.meta.url);
+const migrations = readdirSync(dir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
+
 async function open() {
   const pg = new PGlite();
-  const dir = new URL("../../../migrations/", import.meta.url);
-  for (const file of readdirSync(dir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()) {
+  for (const file of migrations) {
     await pg.exec(readFileSync(new URL(file, dir), "utf8"));
   }
   const query: Query = async (text, params) =>
@@ -34,9 +36,12 @@ async function job(query: Query, id: string, userId: string, status: string, day
 }
 
 const ids = async (query: Query, userId: string) =>
-  (await query(`select id from user_jobs where user_id = $1`, [userId])).map((row) =>
-    String(row.id),
-  );
+  (
+    await query(
+      `select id from user_jobs where user_id = $1`,
+      [userId],
+    )
+  ).map((row) => String(row.id));
 
 test("finished jobs past 30 days go; running, queued and other people's jobs stay", async () => {
   const { query } = await database();

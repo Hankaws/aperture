@@ -62,8 +62,7 @@ export function ProjectExecutionSettings() {
         setProjectId(rows[0]?.id ?? "");
       })
       .catch((error: unknown) => {
-        if (active)
-          toast.error(error instanceof Error ? error.message : "Could not load projects");
+        if (active) toast.error(error instanceof Error ? error.message : "Could not load projects");
       })
       .finally(() => {
         if (active) setLoadingProjects(false);
@@ -131,8 +130,8 @@ export function ProjectExecutionSettings() {
           Project execution permissions
         </h2>
         <p className="mt-1 max-w-xl text-sm text-muted">
-          Choose which capabilities the agent may use in each project. These limits apply even
-          when the autonomy mode allows independent work.
+          Choose which capabilities the agent may use in each project. These limits apply even when
+          the autonomy mode allows independent work.
         </p>
         <p className="mt-2 max-w-xl text-xs text-subtle">
           Local model runs load these settings too; their scripts execute on this device.

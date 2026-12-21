@@ -19,14 +19,7 @@ export type JobRecord = {
 };
 
 export type JobEventName =
-  | "queued"
-  | "started"
-  | "paused"
-  | "resumed"
-  | "retried"
-  | "completed"
-  | "failed"
-  | "stopped";
+  "queued" | "started" | "paused" | "resumed" | "retried" | "completed" | "failed" | "stopped";
 
 export type JobEventRecord = {
   id: string;

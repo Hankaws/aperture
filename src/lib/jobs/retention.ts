@@ -30,3 +30,27 @@ export async function pruneFinishedJobs(
   );
   return rows.length;
 }
+
+/**
+ * Mark abandoned jobs failed only within the requested project. Null is the
+ * local/unassigned workspace and is deliberately matched with IS NOT DISTINCT FROM.
+ */
+export async function failStaleJobsForProject(
+  query: Query,
+  userId: string,
+  projectId: string | null,
+  sealedError: string,
+  staleMinutes: number,
+): Promise<number> {
+  const rows = await query(
+    `update user_jobs
+      set status = 'failed', error = $3, finished_at = now()
+      where user_id = $1
+        and project_id is not distinct from $2
+        and (status = 'running' or (status = 'queued' and payload is null))
+        and created_at < now() - make_interval(mins => $4::int)
+      returning id`,
+    [userId, projectId, sealedError, staleMinutes],
+  );
+  return rows.length;
+}

@@ -36,12 +36,9 @@ async function job(query: Query, id: string, userId: string, status: string, day
 }
 
 const ids = async (query: Query, userId: string) =>
-  (
-    await query(
-      `select id from user_jobs where user_id = $1`,
-      [userId],
-    )
-  ).map((row) => String(row.id));
+  (await query(`select id from user_jobs where user_id = $1`, [userId])).map((row) =>
+    String(row.id),
+  );
 
 test("finished jobs past 30 days go; running, queued and other people's jobs stay", async () => {
   const { query } = await database();
@@ -135,13 +132,14 @@ test("stale job cleanup is isolated to the requested project", async () => {
     await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error", 15),
     1,
   );
-  const rows = await query(
-    `select id, status from user_jobs where user_id = $1 order by id`,
-    ["stale-user"],
-  );
+  const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, ["stale-user"]);
   assert.deepEqual(
     rows.map((row) => [String(row.id), String(row.status)]),
-    [["fresh-a", "running"], ["stale-a", "failed"], ["stale-b", "running"]],
+    [
+      ["fresh-a", "running"],
+      ["stale-a", "failed"],
+      ["stale-b", "running"],
+    ],
   );
   await pg.close();
 });
@@ -159,21 +157,15 @@ test("stale job cleanup treats the local workspace as its own null project", asy
     `insert into user_projects (id, user_id, name) values ('prj_local_scope', 'local-user', 'Project')`,
     [],
   );
-  await query(
-    `update user_jobs set project_id = 'prj_local_scope' where id = 'project-stale'`,
-    [],
-  );
-  assert.equal(
-    await failStaleJobsForProject(query, "local-user", null, "sealed-error", 15),
-    1,
-  );
-  const rows = await query(
-    `select id, status from user_jobs where user_id = $1 order by id`,
-    ["local-user"],
-  );
+  await query(`update user_jobs set project_id = 'prj_local_scope' where id = 'project-stale'`, []);
+  assert.equal(await failStaleJobsForProject(query, "local-user", null, "sealed-error", 15), 1);
+  const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, ["local-user"]);
   assert.deepEqual(
     rows.map((row) => [String(row.id), String(row.status)]),
-    [["local-stale", "failed"], ["project-stale", "running"]],
+    [
+      ["local-stale", "failed"],
+      ["project-stale", "running"],
+    ],
   );
   await pg.close();
 });

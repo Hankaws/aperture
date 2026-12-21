@@ -199,8 +199,9 @@ export async function runJob(id: string, userId: string) {
 export async function resumeQueuedJobs(userId: string, projectId: string | null): Promise<void> {
   const global = globalThis as GlobalJobs;
   global.__apertureRecoveringUsers ??= new Set();
-  if (global.__apertureRecoveringUsers.has(userId)) return;
-  global.__apertureRecoveringUsers.add(userId);
+  const recoveryKey = JSON.stringify([userId, projectId]);
+  if (global.__apertureRecoveringUsers.has(recoveryKey)) return;
+  global.__apertureRecoveringUsers.add(recoveryKey);
   const work = (async () => {
     try {
       const { getSql } = await import("@/lib/db");
@@ -213,7 +214,7 @@ export async function resumeQueuedJobs(userId: string, projectId: string | null)
       `;
       await Promise.all(queued.map((job) => runJob(job.id, userId).catch(() => undefined)));
     } finally {
-      global.__apertureRecoveringUsers?.delete(userId);
+      global.__apertureRecoveringUsers?.delete(recoveryKey);
     }
   })();
   const { keepAlive } = await import("./keep-alive.server");

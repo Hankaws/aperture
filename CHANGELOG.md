@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Record background-agent job lifecycle transitions in a durable, project-scoped audit table. Events are written atomically with job status changes and exclude prompts, source files, execution payloads, and model output.
+- Record background-agent job lifecycle transitions in a durable, project-scoped audit table. Events are written atomically with job status changes, ordered by a database identity, and exclude prompts, source files, execution payloads, and model output.
 
 # Changelog
 

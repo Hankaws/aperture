@@ -441,3 +441,13 @@ export const projectBudgetInput = projectIdInput.extend({
   seconds: z.number().int().min(21).max(240).nullable(),
   parallel_jobs: z.number().int().min(1).max(1000).nullable(),
 });
+
+export const scheduleCreateInput = projectIdInput.extend({
+  instruction: z.string().trim().min(1).max(8000),
+  everyMinutes: z.number().int().min(15).max(525600),
+  firstRun: z.string().datetime(),
+});
+export const scheduleActionInput = projectIdInput.extend({
+  id: z.string().uuid(),
+  action: z.enum(["pause", "resume", "delete"]),
+});

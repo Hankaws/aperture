@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Recurring project tasks.** Schedule daily, weekly or custom Composer runs on saved files, with project permission and budget checks. Requires a server timer.
+
 - **Project agent recovery.** Retry busy model providers up to twice within the turn deadline, checking the budget again before each attempt.
 
 - **Project execution budgets.** Limit daily estimated tokens and cost, turn duration and simultaneous background jobs in project settings.

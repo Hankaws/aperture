@@ -1,3 +1,4 @@
+import { ProjectSchedules } from "./project-schedules";
 import { ProjectBudget } from "./project-budget";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -221,6 +222,7 @@ export function ProjectExecutionSettings() {
             )}
           </div>
           {projectId && <ProjectBudget key={projectId} projectId={projectId} />}
+          {projectId && <ProjectSchedules key={projectId} projectId={projectId} />}
           {events.length > 0 && (
             <section className="space-y-2" aria-labelledby="project-policy-history-heading">
               <h3 id="project-policy-history-heading" className="text-sm font-medium">

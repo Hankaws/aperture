@@ -24,15 +24,24 @@ export async function runJob(id: string, userId: string) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const queued = await sql<{
+    schedule_id: string | null;
     payload: string | null;
     agent_id: string | null;
     project_id: string | null;
   }>`
-    select payload, agent_id, project_id from user_jobs
+    select schedule_id, payload, agent_id, project_id from user_jobs
     where id = ${id} and user_id = ${userId} and status = 'queued'
   `;
   const row = queued[0];
   if (!row) return;
+  if (row.schedule_id) {
+    const { planFor } = await import("@/lib/billing/plan.server");
+    const plan = await planFor(userId);
+    if (plan.backgroundJobs <= 0) {
+      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("Scheduled jobs are no longer on this plan.")} where id=${id} and user_id=${userId} and status='queued'`;
+      return;
+    }
+  }
   if (!row.payload) {
     await sql`
       update user_jobs set status = 'failed', error = ${sealText("This queued job predates durable job payloads and cannot be resumed. Start it again.")}, finished_at = now()
@@ -85,7 +94,8 @@ export async function runJob(id: string, userId: string) {
   try {
     // Atomically claim only while the latest server-side policy permits it.
     started = await sql<{ id: string }>`
-      update user_jobs as j set status = 'running'
+      update user_jobs as j set status = 'running',
+        created_at = case when j.schedule_id is null then j.created_at else now() end
       where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
         and coalesce(
           (select pp.mode from project_autonomy_policies pp
@@ -93,6 +103,7 @@ export async function runJob(id: string, userId: string) {
           (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
           'supervised'
         ) <> 'manual'
+        and (j.schedule_id is null or schedule_allowed(j.user_id,j.project_id,j.schedule_id))
         and project_job_slot(j.user_id, j.project_id)
       returning j.id
     `;
@@ -102,6 +113,10 @@ export async function runJob(id: string, userId: string) {
   }
   if (!started[0]) {
     controllers().delete(id);
+    if (row.schedule_id) {
+      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id)`;
+      return;
+    }
     const modeRows = await sql<{ mode: string; allow_background_jobs: boolean }>`
       select coalesce(
         (select pp.mode from project_autonomy_policies pp

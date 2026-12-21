@@ -1,0 +1,80 @@
+import { getSql } from "@/lib/db";
+import { planFor } from "@/lib/billing/plan.server";
+import { openFiles, openText, sealText } from "@/lib/security/at-rest";
+import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
+import { enqueueOccurrence } from "./schedule";
+import { runJob } from "./runner.server";
+import { keepAlive } from "./keep-alive.server";
+
+export async function tickSchedules() {
+  const sql = await getSql();
+  // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.
+  const tasks = await sql<{ id: string; user_id: string; project_id: string; instruction: string }>`
+ with candidates as (
+ select s.id from project_schedules s where s.enabled and
+ (s.next_run<=now() or exists (select 1 from user_jobs j where j.schedule_id=s.id and j.status in ('queued','running')))
+ order by s.checked_at nulls first,s.next_run,s.id limit 10 for update skip locked
+ )
+ update project_schedules s set checked_at=now() from candidates c where s.id=c.id
+ returning s.id,s.user_id,s.project_id,s.instruction`;
+  let queued = 0,
+    failed = 0;
+  for (const task of tasks) {
+    try {
+      const { id, user_id: userId, project_id: projectId } = task;
+      await sql`update user_jobs set status='failed',finished_at=now(),error=${sealText("Scheduled run exceeded its recovery window.")}
+ where schedule_id=${id} and user_id=${userId} and status='running' and created_at<now()-interval '15 minutes'`;
+      const [active] = await sql<{
+        id: string;
+        status: string;
+      }>`select id,status from user_jobs where schedule_id=${id} and user_id=${userId} and status in ('queued','running','paused') limit 1`;
+      if (active) {
+        if (active.status === "queued") keepAlive(runJob(active.id, userId));
+        continue;
+      }
+      const cap = (await planFor(userId)).backgroundJobs;
+      if (cap <= 0) continue;
+      const [snapshot] = await sql<{
+        files: unknown;
+        revision: string;
+      }>`select files,revision::text as revision from project_workspaces
+ where user_id=${userId} and project_id=${projectId} and schedule_allowed(${userId},${projectId},${id})`;
+      if (!snapshot) continue;
+      const files = openFiles(snapshot.files);
+      if (!files) {
+        failed++;
+        continue;
+      }
+      const clean = sanitizeAgentInput({
+        projectId,
+        mode: "composer",
+        phase: "skip",
+        instruction: openText(task.instruction),
+        history: [],
+        files: Object.entries(files).map(([path, content]) => ({ path, content })),
+      });
+      if ("error" in clean) {
+        failed++;
+        continue;
+      }
+      const jobId = "job_" + crypto.randomUUID();
+      const added = await enqueueOccurrence((q, args) => sql.query(q, args), {
+        id,
+        userId,
+        projectId,
+        revision: snapshot.revision,
+        jobId,
+        cap,
+        instruction: sealText(clean.instruction),
+        payload: sealText(JSON.stringify({ ...clean, unattended: true, approvedScripts: [] })),
+      });
+      if (added) {
+        queued++;
+        keepAlive(runJob(jobId, userId));
+      }
+    } catch {
+      failed++;
+    }
+  }
+  return { checked: tasks.length, queued, failed };
+}

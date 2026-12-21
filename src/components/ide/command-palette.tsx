@@ -147,7 +147,7 @@ export function CommandPalette() {
             value={query}
             onValueChange={setQuery}
             placeholder="Go to file, # for a symbol, or run a command"
-            className="h-12 w-full bg-transparent text-sm text-fg outline-none placeholder:text-subtle md:h-12"
+            className="h-12 w-full bg-transparent text-sm text-fg placeholder:text-subtle md:h-12"
           />
         </div>
         {/* No taller than the window below the palette's top (12vh) and its search box: a phone on its side. */}

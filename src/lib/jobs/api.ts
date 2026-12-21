@@ -305,7 +305,8 @@ export const retryJob = createServerFn({ method: "POST" })
         and project_id is not distinct from ${data.projectId}
         and status in ('failed', 'stopped') and payload is not null
     `;
-    if (!rows[0]) {
+    const job = rows[0];
+    if (!job) {
       throw new Error(
         "This job cannot be retried. Its saved execution payload may be unavailable.",
       );
@@ -330,7 +331,7 @@ export const retryJob = createServerFn({ method: "POST" })
     if (policyRows[0]?.allow_background_jobs === false) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
     }
-    if (rows[0].agent_id) {
+    if (job.agent_id) {
       const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
       const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
       const executionPolicy = await loadProjectExecutionPolicy(context.userId, data.projectId);

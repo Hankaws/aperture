@@ -9,8 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Project activity dashboard.** Show per-project job totals, expose failure details, and retry eligible failed or stopped jobs.
 - Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+
 
 ### Added
 

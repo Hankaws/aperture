@@ -209,3 +209,31 @@ test("concurrent retries cannot claim the same account slot", async () => {
   assert.equal(results.filter(Boolean).length, 1);
   assert.deepEqual(await slots(query, "retry-race-user"), [0]);
 });
+
+test("a concurrent live-slot unique conflict is an unavailable retry slot", async () => {
+  const { retryQueuedJob } = await import("./slots.ts");
+  const conflict = Object.assign(new Error("duplicate key"), {
+    code: "23505",
+    constraint: "user_jobs_live_slot_idx",
+  });
+  const query: Query = async () => {
+    throw conflict;
+  };
+
+  assert.equal(
+    await retryQueuedJob(query, { id: "retry-race", userId: "retry-race-user", projectId: null }, 1),
+    false,
+  );
+});
+
+test("retry does not hide unrelated database errors", async () => {
+  const { retryQueuedJob } = await import("./slots.ts");
+  const query: Query = async () => {
+    throw new Error("database unavailable");
+  };
+
+  await assert.rejects(
+    retryQueuedJob(query, { id: "retry-error", userId: "retry-error-user", projectId: null }, 1),
+    /database unavailable/,
+  );
+});

@@ -345,6 +345,12 @@ export const projectWorkspaceSaveInput = projectIdInput.extend({
 export const projectAutonomyInput = projectIdInput.extend({
   mode: z.enum(["manual", "supervised", "autonomous"]),
 });
+export const projectExecutionPolicyInput = projectIdInput.extend({
+  allowScripts: z.boolean(),
+  allowExternalNetwork: z.boolean(),
+  allowMcp: z.boolean(),
+  allowBackgroundJobs: z.boolean(),
+});
 
 export const acpAddInput = z.object({
   name: text(100),

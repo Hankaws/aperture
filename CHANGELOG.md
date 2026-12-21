@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
+- Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts.
 
 
 ### Added

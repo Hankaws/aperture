@@ -204,6 +204,14 @@ export const startJob = createServerFn({ method: "POST" })
     let agentName: string | null = null;
     const agentId = typeof data.agentId === "string" && data.agentId ? data.agentId : null;
     if (agentId) {
+      const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+      const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+      const executionPolicy = await loadProjectExecutionPolicy(context.userId, projectId);
+      if (!allowsOpaqueAgent(executionPolicy)) {
+        throw new Error(
+          "This project's execution policy restricts one or more capabilities required by external agents.",
+        );
+      }
       if (!plan.acp) throw new Error("External agents are not on this plan.");
       if (isBuiltinAgentId(agentId)) {
         agentName = builtinById(agentId)?.name ?? "ACP";

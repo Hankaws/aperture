@@ -93,11 +93,6 @@ export async function runJob(id: string, userId: string) {
           (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
           'supervised'
         ) <> 'manual'
-        and coalesce(
-          (select ep.allow_background_jobs from project_execution_policies ep
-           where ep.user_id = j.user_id and ep.project_id = j.project_id),
-          true
-        ) is true
       returning j.id
     `;
   } catch (error) {

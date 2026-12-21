@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+- Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
 
 
 ### Added

@@ -38,12 +38,8 @@ export function useJobs(enabled: boolean, projectId: string | null) {
 
   // A project switch can render once before the clearing effect runs. Never expose
   // the previous project's rows during that render.
-  const visibleJobs = enabled
-    ? jobs.filter((job) => job.projectId === projectId)
-    : [];
-  const live = visibleJobs.some(
-    (j) => j.status === "queued" || j.status === "running",
-  );
+  const visibleJobs = enabled ? jobs.filter((job) => job.projectId === projectId) : [];
+  const live = visibleJobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {
     if (!enabled || !live) return;
     const id = window.setInterval(() => {

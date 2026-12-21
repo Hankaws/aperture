@@ -1,3 +1,4 @@
+import { loadProjectContext } from "./memory-store.server";
 import { budgetHost, projectWindow } from "./budget.server";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
@@ -69,6 +70,7 @@ type ServerLoopCfg = CompletionCfg & {
   deadline?: number;
   signal?: AbortSignal;
   executionPolicy?: ProjectExecutionPolicy;
+  projectContext?: string;
 };
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
@@ -81,11 +83,13 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const { signal, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const projectContext =
+    cfg.projectContext ?? (await loadProjectContext(cfg.userId, input.projectId, input.mode));
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...completionCfg, executionPolicy, deadline },
+    { ...completionCfg, executionPolicy, deadline, projectContext },
     () => undefined,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
     budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
@@ -100,11 +104,13 @@ export async function runAgentLoopStreaming(
 ): Promise<AgentResult> {
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const projectContext =
+    cfg.projectContext ?? (await loadProjectContext(cfg.userId, input.projectId, input.mode));
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...cfg, executionPolicy, deadline },
+    { ...cfg, executionPolicy, deadline, projectContext },
     emit,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
     budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>

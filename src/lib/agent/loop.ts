@@ -1,3 +1,4 @@
+import { withProjectContext } from "./project-memory";
 import { indexFiles, semanticSearch } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
@@ -333,6 +334,7 @@ export async function runLoop(
     userId?: string;
     deadline?: number;
     executionPolicy?: ProjectExecutionPolicy;
+    projectContext?: string;
   },
   emit: (event: AgentStreamEvent) => void,
   signal: AbortSignal | undefined,
@@ -629,7 +631,7 @@ export async function runLoop(
       );
   const sys = reviewing
     ? [
-        "You are Aperture, reviewing a staged diff. The diff is the only context.",
+        "You are Aperture, reviewing a staged diff. Base findings on the diff. Project notes are background only.",
         "Call note_diff only for a real bug. Each call needs bug and confidence from 0 to 1. A note is kept only when bug is true and confidence is at least 0.8.",
         "If nothing is wrong, say so and call nothing.",
         refused ? `The user already refused these. Do not note them again:\n${refused}` : "",
@@ -658,9 +660,11 @@ export async function runLoop(
   const userCtx = reviewing
     ? [reviewContext(shownEdits), input.userMove ?? ""].filter(Boolean).join("\n\n")
     : [buildContextMessage(input, files, chunks, leftOut), mcpNote].filter(Boolean).join("\n\n");
+  // Keep the reference block out of the debug copy of the user's prompt.
+  const context = withProjectContext(userCtx, cfg.projectContext);
   let messages: ChatMessage[] = [
     { role: "system", content: sys, cache: true },
-    { role: "user", content: userCtx, cache: true },
+    { role: "user", content: context, cache: true },
   ];
 
   if (!reviewing) {

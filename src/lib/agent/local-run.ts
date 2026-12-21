@@ -1,3 +1,5 @@
+import { getProjectMemory } from "./memory-api";
+import { activeContext } from "./project-memory";
 /**
  * One Composer turn on a model on the person's own machine, run in this tab.
  * The same loop the server runs, with this tab's model client: events go to
@@ -32,6 +34,10 @@ export async function runLocalResult(
       ? await getProjectExecutionPolicy({ data: { projectId: input.projectId } })
       : { projectId: null, ...DEFAULT_PROJECT_EXECUTION_POLICY };
     if (!executionPolicy) return { ok: false, error: "Project not found." };
+    const projectContext =
+      input.projectId && input.mode !== "inline"
+        ? activeContext((await getProjectMemory({ data: { projectId: input.projectId } })).notes)
+        : "";
     return await runLoop(
       { ...input, workers: undefined, agentId: null },
       {
@@ -40,6 +46,7 @@ export async function runLocalResult(
         base: model.base,
         model: model.model,
         executionPolicy,
+        projectContext,
       },
       emit,
       signal,

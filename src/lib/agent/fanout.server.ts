@@ -1,3 +1,4 @@
+import { loadProjectContext } from "./memory-store.server";
 import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
 import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
@@ -20,6 +21,7 @@ export type WorkerCfg = CompletionCfg & {
   cents: number;
   userId?: string;
   deadline?: number;
+  projectContext?: string;
 };
 
 function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[] {
@@ -63,7 +65,9 @@ export async function runComposerStreaming(
     input.projectId,
     given.deadline ?? turnDeadline(),
   );
-  const cfg: WorkerCfg = { ...given, deadline };
+  // All stages see the same project revision, even if settings change mid-run.
+  const projectContext = await loadProjectContext(given.userId, input.projectId, input.mode);
+  const cfg: WorkerCfg = { ...given, deadline, projectContext };
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)
     .slice(0, 3);
@@ -96,7 +100,7 @@ export async function runComposerStreaming(
   async function cfgOf(worker: WorkerSpec): Promise<WorkerCfg> {
     if (!resolveWorker) return cfg;
     const resolved = await resolveWorker(worker.source);
-    return { ...resolved, userId: cfg.userId, deadline };
+    return { ...resolved, userId: cfg.userId, deadline, projectContext };
   }
 
   function forward(tag: string, i: number) {

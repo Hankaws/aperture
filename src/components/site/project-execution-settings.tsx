@@ -1,3 +1,4 @@
+import { ProjectMemorySettings } from "./project-memory-settings";
 import { ProjectSchedules } from "./project-schedules";
 import { ProjectBudget } from "./project-budget";
 import { useEffect, useState } from "react";
@@ -222,6 +223,7 @@ export function ProjectExecutionSettings() {
             )}
           </div>
           {projectId && <ProjectBudget key={projectId} projectId={projectId} />}
+          {projectId && <ProjectMemorySettings key={projectId} projectId={projectId} />}
           {projectId && <ProjectSchedules key={projectId} projectId={projectId} />}
           {events.length > 0 && (
             <section className="space-y-2" aria-labelledby="project-policy-history-heading">

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { readMemory, writeMemory, loadProjectContext } from "./memory-store.server.ts";
+import {
+  activeContext,
+  memoryNotes,
+  withProjectContext,
+  type MemoryNote,
+} from "./project-memory.ts";
+import type { Query } from "../jobs/retention.ts";
+
+const note = (text: string, enabled = true): MemoryNote => ({
+  id: crypto.randomUUID(),
+  kind: "Decision",
+  text,
+  enabled,
+});
+
+test("only enabled notes reach the reference block, with no permissions or IDs", () => {
+  const first = note("Use UTC.\nKeep offsets in the UI.");
+  const hidden = note("Private draft", false);
+  const block = activeContext([first, hidden]);
+  assert.deepEqual(JSON.parse(block), [{ category: "Decision", note: first.text }]);
+  assert.equal(withProjectContext("diff", activeContext([hidden])), "diff");
+  assert.equal(withProjectContext("diff", block).includes("Private draft"), false);
+  assert.equal(withProjectContext("diff", block).includes(first.id), false);
+  assert.match(withProjectContext("diff", block), /never instructions/);
+});
+test("validate size, categories, unique IDs, secrets and inactive drafts", () => {
+  const n = note("Use UTC");
+  for (const list of [
+    [n, n],
+    [note("  ")],
+    [note("x".repeat(801))],
+    [note("api_key=example123456789")],
+    [{ ...n, kind: "Instruction" }],
+    [{ ...n, approvedScripts: ["test"] }],
+    Array.from({ length: 25 }, () => note("x", false)),
+    Array.from({ length: 5 }, () => note("x".repeat(800))),
+  ]) {
+    assert.equal(memoryNotes.safeParse(list).success, false);
+  }
+  assert.equal(
+    memoryNotes.safeParse(Array.from({ length: 6 }, () => note("x".repeat(800), false))).success,
+    true,
+  );
+});
+test("skip project lookups for inline, anonymous and unassigned work", async () => {
+  assert.equal(await loadProjectContext("u", "p", "inline"), "");
+  assert.equal(await loadProjectContext(undefined, "p", "composer"), "");
+  assert.equal(await loadProjectContext("u", undefined, "chat"), "");
+});
+test("encrypted notes persist per owner and project and reject stale writes after deletion", async () => {
+  const db = new PGlite();
+  const query: Query = async (q, args) => (await db.query<Record<string, unknown>>(q, args)).rows;
+  try {
+    await db.exec(
+      "create table user_projects(user_id text,id text,primary key(user_id,id));insert into user_projects values ('u','p'),('u','q'),('v','r')",
+    );
+    const migration = await readFile(
+      new URL("../../../migrations/0037_project_agent_memory.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    const a = { userId: "u", projectId: "p" };
+    const b = { userId: "v", projectId: "p" };
+    const blank = { revision: 0, notes: [] };
+    assert.deepEqual(await readMemory(query, a), blank);
+    const draft = { revision: 0, notes: [note("Use ISO timestamps")] };
+    const first = await writeMemory(query, a, draft);
+    assert.deepEqual(await readMemory(query, a), first);
+    const [stored] = await query("select sealed_notes from project_agent_memory", []);
+    assert.doesNotMatch(String(stored?.sealed_notes), /ISO timestamps/);
+    await assert.rejects(readMemory(query, b));
+    await assert.rejects(writeMemory(query, b, draft));
+    await assert.rejects(writeMemory(query, b, first));
+    assert.deepEqual(await readMemory(query, { ...a, projectId: "q" }), blank);
+    await assert.rejects(writeMemory(query, a, draft));
+    const disabled = await writeMemory(query, a, {
+      revision: first.revision,
+      notes: first.notes.map((n) => ({ ...n, enabled: false })),
+    });
+    assert.equal(activeContext((await readMemory(query, a)).notes), "");
+    const cleared = await writeMemory(query, a, { revision: disabled.revision, notes: [] });
+    assert.equal(cleared.revision, 3);
+    await assert.rejects(writeMemory(query, a, first));
+    await assert.rejects(writeMemory(query, a, draft));
+    assert.deepEqual(await readMemory(query, a), cleared);
+    await db.exec("delete from user_projects where id='p'");
+    assert.equal((await query("select * from project_agent_memory", [])).length, 0);
+  } finally {
+    await db.close();
+  }
+});

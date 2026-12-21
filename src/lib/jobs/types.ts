@@ -1,6 +1,12 @@
 import type { ProposedEdit } from "@/lib/workspace/types";
 
-export type JobStatus = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "paused"
+  | "done"
+  | "failed"
+  | "stopped";
 export type JobKind = "composer" | "acp";
 
 export type JobRecord = {

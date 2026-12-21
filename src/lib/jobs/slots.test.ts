@@ -220,10 +220,8 @@ test("a concurrent live-slot unique conflict is an unavailable retry slot", asyn
     throw conflict;
   };
 
-  assert.equal(
-    await retryQueuedJob(query, { id: "retry-race", userId: "retry-race-user", projectId: null }, 1),
-    false,
-  );
+  const job = { id: "retry-race", userId: "retry-race-user", projectId: null };
+  assert.equal(await retryQueuedJob(query, job, 1), false);
 });
 
 test("retry does not hide unrelated database errors", async () => {
@@ -232,8 +230,6 @@ test("retry does not hide unrelated database errors", async () => {
     throw new Error("database unavailable");
   };
 
-  await assert.rejects(
-    retryQueuedJob(query, { id: "retry-error", userId: "retry-error-user", projectId: null }, 1),
-    /database unavailable/,
-  );
+  const job = { id: "retry-error", userId: "retry-error-user", projectId: null };
+  await assert.rejects(retryQueuedJob(query, job, 1), /database unavailable/);
 });

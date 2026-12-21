@@ -299,8 +299,8 @@ export const retryJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const rows = await sql<{ id: string }>`
-      select id from user_jobs
+    const rows = await sql<{ id: string; agent_id: string | null }>`
+      select id, agent_id from user_jobs
       where id = ${data.id} and user_id = ${context.userId}
         and project_id is not distinct from ${data.projectId}
         and status in ('failed', 'stopped') and payload is not null
@@ -311,18 +311,35 @@ export const retryJob = createServerFn({ method: "POST" })
       );
     }
     const policyRows = data.projectId
-      ? await sql<{ mode: string }>`
-          select coalesce(pp.mode, up.mode, 'supervised') as mode
+      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select coalesce(pp.mode, up.mode, 'supervised') as mode,
+                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
           from user_projects p
           left join project_autonomy_policies pp
             on pp.user_id = p.user_id and pp.project_id = p.id
           left join user_autonomy_policies up on up.user_id = p.user_id
+          left join project_execution_policies ep
+            on ep.user_id = p.user_id and ep.project_id = p.id
           where p.id = ${data.projectId} and p.user_id = ${context.userId}
         `
-      : await sql<{ mode: string }>`
-          select mode from user_autonomy_policies where user_id = ${context.userId}
+      : await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select mode, true as allow_background_jobs
+          from user_autonomy_policies where user_id = ${context.userId}
         `;
     if (data.projectId && !policyRows[0]) throw new Error("Project not found.");
+    if (policyRows[0]?.allow_background_jobs === false) {
+      throw new Error("Background jobs are disabled by this project's execution policy.");
+    }
+    if (rows[0].agent_id) {
+      const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+      const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+      const executionPolicy = await loadProjectExecutionPolicy(context.userId, data.projectId);
+      if (!allowsOpaqueAgent(executionPolicy)) {
+        throw new Error(
+          "This project's execution policy restricts one or more capabilities required by external agents.",
+        );
+      }
+    }
     if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
       throw new Error("Background runs are disabled in Manual autonomy mode.");
     }
@@ -379,6 +396,29 @@ export const resumeJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    const policyRows = data.projectId
+      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select coalesce(pp.mode, up.mode, 'supervised') as mode,
+                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
+          from user_projects p
+          left join project_autonomy_policies pp
+            on pp.user_id = p.user_id and pp.project_id = p.id
+          left join user_autonomy_policies up on up.user_id = p.user_id
+          left join project_execution_policies ep
+            on ep.user_id = p.user_id and ep.project_id = p.id
+          where p.id = ${data.projectId} and p.user_id = ${context.userId}
+        `
+      : await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select mode, true as allow_background_jobs
+          from user_autonomy_policies where user_id = ${context.userId}
+        `;
+    if (data.projectId && !policyRows[0]) throw new Error("Project not found.");
+    if (policyRows[0]?.allow_background_jobs === false) {
+      throw new Error("Background jobs are disabled by this project's execution policy.");
+    }
+    if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
+      throw new Error("Background runs are disabled in Manual autonomy mode.");
+    }
     const resumed = await sql<{ id: string }>`
       update user_jobs
       set status = 'queued', error = null, finished_at = null

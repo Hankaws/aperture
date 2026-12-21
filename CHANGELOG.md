@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project memory review.** Flag duplicate enabled notes and explicit opposing conventions or decisions in project settings without automatically changing saved memory.
+
 - **Task-aware project memory.** Rank enabled project notes by task relevance in Composer while prioritizing decisions and conventions and preserving the existing context limit.
 
 - **Project memory suggestions.** Review, edit or dismiss lessons from verified fixes, repeated failed checks and design decisions in Composer. Only approved notes enter shared memory.

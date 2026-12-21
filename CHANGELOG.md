@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Agent notifications.** See unread job outcomes, budget warnings and pending approvals in Composer. Mark job alerts read across devices without dismissing live requests.
+
 - **Recurring project tasks.** Schedule daily, weekly or custom Composer runs on saved files, with project permission and budget checks. Requires a server timer.
 
 - **Project agent recovery.** Retry busy model providers up to twice within the turn deadline, checking the budget again before each attempt.

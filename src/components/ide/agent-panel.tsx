@@ -81,6 +81,7 @@ import {
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
 import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
+import { AgentNotifications } from "./agent-notifications";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
@@ -843,6 +844,14 @@ export function AgentPanel({
         </div>
       </div>
 
+      <AgentNotifications
+        key={activeProjectId ?? "local"}
+        projectId={activeProjectId}
+        enabled={Boolean(account)}
+        jobs={jobs}
+        refresh={refreshJobs}
+        running={agentRunning}
+      />
       <PlanChrome
         actDisabled={agentRunning || !canSend}
         account={account}
@@ -1670,7 +1679,7 @@ function MessageList({
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (
-            <div key={message.id} data-message-id={message.id}>
+            <div key={message.id} data-message-id={message.id} tabIndex={-1}>
               <MessageBlock
                 message={message}
                 running={running}

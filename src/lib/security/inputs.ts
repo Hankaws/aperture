@@ -451,3 +451,15 @@ export const scheduleActionInput = projectIdInput.extend({
   id: z.string().uuid(),
   action: z.enum(["pause", "resume", "delete"]),
 });
+
+export const jobNoticeReadInput = jobListInput.extend({
+  ids: z
+    .array(
+      z
+        .string()
+        .regex(/^[1-9][0-9]{0,18}$/)
+        .refine((value) => value.length < 19 || value <= "9223372036854775807"),
+    )
+    .min(1)
+    .max(30),
+});

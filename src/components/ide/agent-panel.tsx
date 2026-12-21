@@ -723,6 +723,7 @@ export function AgentPanel({
           ? "Iterate"
           : "Plan";
   // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const move = useComposerMove(account, source, crewIds, fileList);
   const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
   const verbKind = composerVerb(move.hint.kind, boxEmpty && mode !== "chat", move.hint.altKind);
@@ -740,7 +741,8 @@ export function AgentPanel({
   function runVerb() {
     if (!verbKind) return;
     if (verbKind === "build" && move.awaitingMsg) {
-      void buildPlan(move.awaitingMsg);
+      if (confirmRef.current?.dataset.teamActive === "yes") confirmRef.current.click();
+      else void buildPlan(move.awaitingMsg);
       return;
     }
     keepFocusInComposer();
@@ -853,6 +855,7 @@ export function AgentPanel({
         running={agentRunning}
       />
       <PlanChrome
+        confirmRef={confirmRef}
         actDisabled={agentRunning || !canSend}
         account={account}
         source={source}
@@ -1497,6 +1500,7 @@ function useComposerMove(
 }
 
 function PlanChrome({
+  confirmRef,
   actDisabled,
   account,
   source,
@@ -1507,6 +1511,7 @@ function PlanChrome({
   onSendNotes,
   onFocus,
 }: {
+  confirmRef: { current: HTMLButtonElement | null };
   actDisabled?: boolean;
   account: AccountSnapshot | null | undefined;
   source: Parameters<typeof quoteRuns>[1];
@@ -1524,9 +1529,11 @@ function PlanChrome({
     fileList,
   );
 
+  const projectId = useWorkspace((s) => s.projectId);
+
   function actOnHint() {
     if (hint.kind === "workers" && awaitingMsg) {
-      void onBuild(awaitingMsg, proposed);
+      confirmRef.current?.click();
       return;
     }
     if (hint.kind === "build" && awaitingMsg) {
@@ -1588,8 +1595,10 @@ function PlanChrome({
         onAlt={() => useWorkspace.getState().applyAllPending({ anyway: hint.kind === "fix" })}
         actDisabled={actDisabled}
       />
-      {awaitingMsg && !running && proposed.length > 0 && (
+      {awaitingMsg && !running && (proposed.length > 0 || (projectId && account)) && (
         <WorkerConfirm
+          key={JSON.stringify([projectId, awaitingMsg.id])}
+          confirmRef={confirmRef}
           plan={awaitingMsg.plan ?? []}
           account={account}
           quoteSource={source}

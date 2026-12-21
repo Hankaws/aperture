@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Saved project teams.** Reuse Composer builder and reviewer roles, preferred models, file assignments and build order across plans. Loading a team leaves execution up to you.
+
 - **Coordinated Composer crews.** Choose parallel or dependent builders, preview their order, and pass staged files to downstream workers. Conflicting assignments are blocked before launch and skipped workers do not incur turn charges.
 
 - **Agent notifications.** See unread job outcomes, budget warnings and pending approvals in Composer. Mark job alerts read across devices without dismissing live requests.

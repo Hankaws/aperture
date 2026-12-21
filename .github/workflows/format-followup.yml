@@ -1,0 +1,27 @@
+name: Format remaining Phase 2/3 files
+on:
+  push:
+    paths:
+      - ".github/workflows/format-followup.yml"
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prettier --write src/components/ide/agent-panel.tsx src/lib/agent/types.ts src/lib/ui-store.ts
+      - name: Commit formatting
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/components/ide/agent-panel.tsx src/lib/agent/types.ts src/lib/ui-store.ts
+            git commit -m "style: format Phase 2 and 3 files"
+            git push
+          fi

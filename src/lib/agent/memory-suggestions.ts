@@ -1,3 +1,4 @@
+import { assessMemory } from "./memory-intelligence.ts";
 import type { ChatMessage } from "../workspace/types.ts";
 import { isSecretPath, redactSecrets } from "../security/redact.ts";
 import { ruleFromFailure } from "../workspace/lessons.ts";
@@ -113,7 +114,10 @@ export function approvedMemory(
   draft: Pick<MemoryNote, "text" | "kind">,
 ): ProjectMemory {
   const normalized = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
-  if (current.notes.some((n) => normalized(n.text) === normalized(draft.text)))
+  if (
+    assessMemory(draft, current.notes).status === "duplicate" ||
+    current.notes.some((n) => normalized(n.text) === normalized(draft.text))
+  )
     throw new Error("This note already exists. Check project memory in Settings.");
   const result = memoryNotes.safeParse([
     ...current.notes,

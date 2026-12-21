@@ -130,10 +130,10 @@ export function ProjectSwitcher() {
   }
 
   return (
-    <div className="flex min-w-8 flex-1 shrink-0 flex-col items-start gap-1 overflow-visible">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 overflow-visible">
       <select
         aria-label="Switch project"
-        className="h-8 w-full min-w-6 truncate bg-transparent px-1 text-xs font-medium text-subtle disabled:opacity-50"
+        className="h-8 w-8 min-w-8 shrink-0 truncate bg-transparent px-1 text-xs font-medium text-subtle disabled:opacity-50 sm:w-auto sm:min-w-24 sm:flex-1"
         value={projectId ?? ""}
         disabled={busy}
         onChange={(event) => void selectProject(event.target.value)}
@@ -170,7 +170,7 @@ export function ProjectSwitcher() {
       {projectId && (
         <select
           aria-label="Project autonomy"
-          className="h-8 w-6 min-w-6 shrink-0 bg-transparent px-1 text-[11px] text-subtle disabled:opacity-50 w-28 min-w-24"
+          className="h-8 w-6 min-w-6 shrink-0 bg-transparent px-1 text-[11px] text-subtle disabled:opacity-50 sm:w-28 sm:min-w-24"
           value={projectMode}
           disabled={busy}
           onChange={(event) => void changeProjectMode(event.target.value as ProjectModeChoice)}

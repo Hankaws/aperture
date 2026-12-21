@@ -402,6 +402,10 @@ export const agentInput = z
         z.object({
           script: z.string().max(80),
           hosts: z.array(z.string().max(253)).max(8),
+          projectId: z
+            .string()
+            .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+            .nullable(),
           approvalId: z.string().min(1).max(64).optional(),
         }),
       )

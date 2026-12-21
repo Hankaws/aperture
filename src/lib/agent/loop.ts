@@ -48,6 +48,7 @@ import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
 import { sandboxAsk } from "@/lib/sandbox/policy";
+import { hasScriptApproval } from "./approval-scope";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
   chooseVerifyScript,
@@ -484,9 +485,11 @@ export async function runLoop(
             const ask = sandboxAsk(ctx.files, script);
             const granted =
               !!ask &&
-              (input.approvedScripts ?? []).some(
-                (row) =>
-                  row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
+              hasScriptApproval(
+                input.approvedScripts ?? [],
+                input.projectId ?? null,
+                script,
+                ask.hosts,
               );
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
             if (ask && !granted) {

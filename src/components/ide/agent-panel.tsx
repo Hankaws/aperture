@@ -2213,7 +2213,9 @@ const MessageBlock = memo(function MessageBlock({
           onRun={() => {
             const ask = message.sandboxApproval;
             if (!ask) return;
-            useIdeUi.getState().allowScript(ask.script, ask.hosts);
+            useIdeUi
+              .getState()
+              .allowScript(ask.script, ask.hosts, useWorkspace.getState().projectId);
             onAnswer(`Run \`npm run ${ask.script}\`. It is approved.`);
           }}
         />

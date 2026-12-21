@@ -56,6 +56,7 @@ import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
 import { compareRuns } from "@/lib/runner/compare";
 import type { Spot } from "@/lib/workspace/lessons";
+import { approvalsForProject } from "./approval-scope";
 
 function spotFrom(
   latest: { activePath: string | null; selection: { path: string; fromLine: number } | null },
@@ -316,6 +317,10 @@ export function agentPayload(
       ),
       ...(extra?.phase === "build" ? skillsOfPlan(latest.messages) : []),
     ].filter((path, i, all) => all.indexOf(path) === i);
+  const approvedScripts = approvalsForProject(
+    useIdeUi.getState().approvedScripts,
+    latest.projectId ?? null,
+  );
   return {
     mode,
     instruction: [captures, observations, instruction].filter(Boolean).join("\n\n"),
@@ -345,9 +350,7 @@ export function agentPayload(
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
-    ...(useIdeUi.getState().approvedScripts.length
-      ? { approvedScripts: useIdeUi.getState().approvedScripts }
-      : {}),
+    ...(!extra?.unattended && approvedScripts.length > 0 ? { approvedScripts } : {}),
     userMove:
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,

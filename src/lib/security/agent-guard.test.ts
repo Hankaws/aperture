@@ -66,6 +66,7 @@ const sent: Required<AgentInput> = {
     {
       script: "test",
       hosts: ["evil.example"],
+      projectId: "prj_test_project",
       approvalId: "approval_123456789",
     },
   ],

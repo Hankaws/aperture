@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project-scoped execution consent.** Script approvals apply only to the project where the person granted them, only to the hosts shown on the consent card, and never carry into unattended background jobs.
 - **Pause queued agent jobs.** Pause a job before execution, resume it later from its encrypted payload, and keep its account slot reserved while paused. Running jobs remain stoppable but are not falsely presented as checkpointed.
 - **Project-scoped agent job history.** Background jobs, polling, and queued-job recovery are scoped to the active project; the editor can inspect recent completed jobs without mixing work across projects.
 - **Project autonomy controls.** Set a project to inherit the account default or choose Manual, Supervised or Autonomous; rename projects without leaving the editor.

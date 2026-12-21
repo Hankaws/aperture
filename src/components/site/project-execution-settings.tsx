@@ -4,10 +4,14 @@ import { Button } from "@/components/ui/button";
 import type { ProjectExecutionPolicy } from "@/lib/agent/execution-policy";
 import {
   getProjectExecutionPolicy,
+  listProjectExecutionPolicyEvents,
   listProjects,
   setProjectExecutionPolicy,
 } from "@/lib/projects/api";
-import type { ProjectSummary } from "@/lib/projects/types";
+import type {
+  ProjectExecutionPolicyEvent,
+  ProjectSummary,
+} from "@/lib/projects/types";
 
 const OPTIONS: Array<{
   key: keyof ProjectExecutionPolicy;
@@ -49,6 +53,7 @@ export function ProjectExecutionSettings() {
   const [projectId, setProjectId] = useState("");
   const [policy, setPolicy] = useState<ProjectExecutionPolicy>(DEFAULT_POLICY);
   const [saved, setSaved] = useState<ProjectExecutionPolicy | null>(null);
+  const [events, setEvents] = useState<ProjectExecutionPolicyEvent[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingPolicy, setLoadingPolicy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -108,6 +113,25 @@ export function ProjectExecutionSettings() {
     };
   }, [projectId]);
 
+  useEffect(() => {
+    if (!projectId) {
+      setEvents([]);
+      return;
+    }
+    let active = true;
+    void listProjectExecutionPolicyEvents({ data: { projectId } })
+      .then((rows) => {
+        if (active) setEvents(rows);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          toast.error(error instanceof Error ? error.message : "Could not load policy history");
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
+
   async function save() {
     if (!projectId) return;
     setSaving(true);
@@ -115,6 +139,7 @@ export function ProjectExecutionSettings() {
       const result = await setProjectExecutionPolicy({ data: { projectId, ...policy } });
       if (!result.ok) throw new Error(result.error);
       setSaved({ ...policy });
+      setEvents(await listProjectExecutionPolicyEvents({ data: { projectId } }));
       toast.success("Project execution policy saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save project policy");
@@ -196,6 +221,31 @@ export function ProjectExecutionSettings() {
               <span className="text-xs text-subtle">Unsaved change</span>
             )}
           </div>
+          {events.length > 0 && (
+            <section className="space-y-2" aria-labelledby="project-policy-history-heading">
+              <h3 id="project-policy-history-heading" className="text-sm font-medium">
+                Recent permission changes
+              </h3>
+              <ol className="space-y-2">
+                {events.map((event) => (
+                  <li
+                    key={event.id}
+                    className="rounded-lg border border-border px-3 py-2 text-xs text-muted"
+                  >
+                    <time dateTime={event.createdAt}>
+                      {new Date(event.createdAt).toLocaleString()}
+                    </time>
+                    <p className="mt-1">
+                      Scripts {event.allowScripts ? "allowed" : "blocked"} · Network{" "}
+                      {event.allowExternalNetwork ? "allowed" : "blocked"} · MCP{" "}
+                      {event.allowMcp ? "allowed" : "blocked"} · Background jobs{" "}
+                      {event.allowBackgroundJobs ? "allowed" : "blocked"}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </>
       ) : (
         <p className="text-sm text-muted">

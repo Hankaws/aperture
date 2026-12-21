@@ -128,10 +128,7 @@ test("stale job cleanup is isolated to the requested project", async () => {
       ('fresh-a', 'stale-user', 'prj_stale_a', 'composer', 'x', 'running', now())`,
     [],
   );
-  assert.equal(
-    await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error", 15),
-    1,
-  );
+  assert.equal(await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error", 15), 1);
   const rows = await query(
     `select id, status from user_jobs where user_id = $1 order by id`,
     ["stale-user"],

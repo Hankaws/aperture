@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Columns2, LayoutGrid, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
+import { retryJob } from "@/lib/jobs/api";
 import {
   boardRuns,
   comparable,
@@ -59,6 +61,7 @@ function openJob(job: JobRecord) {
 
 function jobStage(job: JobRecord): RunStage {
   if (job.status === "queued" || job.status === "running") return "working";
+  if (job.status === "paused") return "needs-you";
   if (job.status === "done" && (job.edits?.length ?? 0) > 0) return "review";
   return "done";
 }
@@ -66,7 +69,8 @@ function jobStage(job: JobRecord): RunStage {
 function jobStatus(job: JobRecord): string {
   if (job.status === "queued") return "Queued in the background";
   if (job.status === "running") return "Running in the background";
-  if (job.status === "failed") return job.error ? `Failed: ${job.error}` : "Failed";
+  if (job.status === "paused") return "Paused — resume it from the Composer jobs tray";
+  if (job.status === "failed") return "Failed — retry available";
   if (job.status === "stopped") return "Stopped";
   const n = job.edits?.length ?? 0;
   return n > 0 ? `${n} ${n === 1 ? "file" : "files"} ready to open` : "Finished with no changes";
@@ -160,6 +164,11 @@ function JobCard({ job }: { job: JobRecord }) {
       <p className="mt-2 text-xs text-subtle">
         {job.agentName ?? "Aperture"} · background · {ago(Date.parse(job.createdAt))}
       </p>
+      {job.error && (
+        <p className="mt-2 line-clamp-3 whitespace-pre-wrap rounded-md bg-danger/5 px-2 py-1.5 text-xs text-danger">
+          {job.error}
+        </p>
+      )}
     </>
   );
   return (
@@ -173,7 +182,29 @@ function JobCard({ job }: { job: JobRecord }) {
           {body}
         </button>
       ) : (
-        <div className="rounded-xl border border-dashed border-border bg-bg p-3">{body}</div>
+        <div className="rounded-xl border border-dashed border-border bg-bg p-3">
+          {body}
+          {(job.status === "failed" || job.status === "stopped") && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2 h-7"
+              onClick={async () => {
+                try {
+                  const next = await retryJob({
+                    data: { id: job.id, projectId: job.projectId },
+                  });
+                  useIdeUi.getState().setBoardJobs(next);
+                  toast.success("Job queued again");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not retry job");
+                }
+              }}
+            >
+              Retry job
+            </Button>
+          )}
+        </div>
       )}
     </li>
   );
@@ -422,6 +453,12 @@ export function AgentBoard() {
   const checksFor = (run: BoardRun): CheckState =>
     staged.length === 1 || (run.copyId ?? null) === shownCopy ? checkState : null;
   const shownJobs = jobs.filter((job) => !(job.status === "done" && jobOpened(job, messages)));
+  const jobStats = {
+    active: jobs.filter((job) => job.status === "queued" || job.status === "running").length,
+    paused: jobs.filter((job) => job.status === "paused").length,
+    completed: jobs.filter((job) => job.status === "done").length,
+    attention: jobs.filter((job) => job.status === "failed" || job.status === "stopped").length,
+  };
   // A Best of 3 is one card; its attempts are not shown again on their own.
   const plain = background.filter((run) => !run.group);
   const groups = groupsOf(background);
@@ -495,6 +532,25 @@ export function AgentBoard() {
             <X className="size-4" />
           </Button>
         </div>
+        {!comparing && jobs.length > 0 && (
+          <section
+            aria-label="Project activity summary"
+            className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
+            {[
+              { label: "Active", value: jobStats.active, detail: "Queued or running" },
+              { label: "Paused", value: jobStats.paused, detail: "Waiting to resume" },
+              { label: "Completed", value: jobStats.completed, detail: "Finished jobs" },
+              { label: "Needs attention", value: jobStats.attention, detail: "Failed or stopped" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg border border-border bg-bg px-3 py-2">
+                <p className="text-[0.65rem] tracking-wide text-subtle uppercase">{item.label}</p>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums text-fg">{item.value}</p>
+                <p className="text-[0.65rem] text-muted">{item.detail}</p>
+              </div>
+            ))}
+          </section>
+        )}
         {comparingAttempts ? (
           <AttemptCompare group={attemptGroup!} pair={attemptPair!} onPair={setAttemptPair} />
         ) : comparing ? (

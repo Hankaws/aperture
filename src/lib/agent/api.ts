@@ -36,6 +36,17 @@ export const runAgent = createServerFn({ method: "POST" })
     if ("error" in input) return { ok: false, error: input.error };
     // Signed out (the replay demo): no external agents, as on /api/agent.
     if (context.signedOut && input.agentId) return { ok: false, error: "Unauthorized" };
+    if (input.agentId) {
+      const { loadProjectExecutionPolicy } = await import("./execution-policy.server");
+      const { allowsOpaqueAgent } = await import("./execution-policy");
+      const policy = await loadProjectExecutionPolicy(context.userId, input.projectId ?? null);
+      if (!allowsOpaqueAgent(policy)) {
+        return {
+          ok: false,
+          error: "This project's execution policy restricts one or more capabilities required by external agents.",
+        };
+      }
+    }
     const { resolveModel, recordAgentRun } = await import("@/lib/billing/api");
     const resolved = await resolveModel(context.userId, input.source);
     if (!resolved.ok) return { ok: false, error: resolved.error };

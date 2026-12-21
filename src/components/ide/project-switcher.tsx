@@ -130,10 +130,10 @@ export function ProjectSwitcher() {
   }
 
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_32px_32px] items-center gap-1 sm:flex sm:flex-wrap">
+    <div className="grid min-w-0 flex-1 grid-cols-[minmax(24px,1fr)_24px_24px] items-center gap-0 sm:flex sm:flex-wrap">
       <select
         aria-label="Switch project"
-        className="h-8 w-full min-w-0 truncate bg-transparent px-1 text-xs font-medium text-subtle disabled:opacity-50 sm:w-auto sm:min-w-24 sm:flex-1"
+        className="h-8 w-full min-w-6 truncate bg-transparent px-1 text-xs font-medium text-subtle disabled:opacity-50 sm:w-auto sm:min-w-24 sm:flex-1"
         value={projectId ?? ""}
         disabled={busy}
         onChange={(event) => void selectProject(event.target.value)}
@@ -148,7 +148,7 @@ export function ProjectSwitcher() {
       <Button
         variant="ghost"
         size="sm"
-        className="h-8 w-8 min-w-8 shrink-0 px-0"
+        className="h-6 w-6 min-w-6 shrink-0 px-0"
         aria-label="Create project"
         title="Create project"
         disabled={busy}

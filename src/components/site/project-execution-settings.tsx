@@ -137,6 +137,9 @@ export function ProjectExecutionSettings() {
           Choose which capabilities the agent may use in each project. These limits apply even
           when the autonomy mode allows independent work.
         </p>
+        <p className="mt-2 max-w-xl text-xs text-subtle">
+          Local model runs load these settings too; their scripts execute on this device.
+        </p>
       </div>
       {projects.length > 0 ? (
         <>

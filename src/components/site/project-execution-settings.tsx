@@ -8,10 +8,7 @@ import {
   listProjects,
   setProjectExecutionPolicy,
 } from "@/lib/projects/api";
-import type {
-  ProjectExecutionPolicyEvent,
-  ProjectSummary,
-} from "@/lib/projects/types";
+import type { ProjectExecutionPolicyEvent, ProjectSummary } from "@/lib/projects/types";
 
 const OPTIONS: Array<{
   key: keyof ProjectExecutionPolicy;

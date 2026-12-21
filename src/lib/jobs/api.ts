@@ -156,19 +156,26 @@ export const startJob = createServerFn({ method: "POST" })
     const sql = await getSql();
     const projectId = data.projectId ?? null;
     const policyRows = projectId
-      ? await sql<{ mode: string }>`
-          select coalesce(pp.mode, up.mode, 'supervised') as mode
+      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select coalesce(pp.mode, up.mode, 'supervised') as mode,
+                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
           from user_projects p
           left join project_autonomy_policies pp
             on pp.user_id = p.user_id and pp.project_id = p.id
           left join user_autonomy_policies up on up.user_id = p.user_id
+          left join project_execution_policies ep
+            on ep.user_id = p.user_id and ep.project_id = p.id
           where p.id = ${projectId} and p.user_id = ${context.userId}
         `
-      : await sql<{ mode: string }>`
-          select mode from user_autonomy_policies where user_id = ${context.userId}
+      : await sql<{ mode: string; allow_background_jobs: boolean }>`
+          select mode, true as allow_background_jobs
+          from user_autonomy_policies where user_id = ${context.userId}
         `;
     if (projectId && !policyRows[0]) throw new Error("Project not found.");
     const autonomyMode = normalizeAutonomyMode(policyRows[0]?.mode);
+    if (policyRows[0]?.allow_background_jobs === false) {
+      throw new Error("Background jobs are disabled by this project's execution policy.");
+    }
     if (!canStartBackgroundRun(autonomyMode)) {
       throw new Error(
         "Background runs are disabled in Manual autonomy mode. Switch this workspace to Supervised or Autonomous to start one.",

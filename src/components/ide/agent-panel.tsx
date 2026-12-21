@@ -1870,7 +1870,7 @@ function LessonBar({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="What should it do next time?"
-            className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg outline-none"
+            className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg"
           />
           <button
             type="submit"

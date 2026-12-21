@@ -78,7 +78,12 @@ export type AgentInput = {
    * Scripts the person already allowed to leave the registries, with the hosts
    * the card showed. A script whose body names a new host is not covered.
    */
-  approvedScripts?: Array<{ script: string; hosts: string[]; projectId: string | null; approvalId?: string }>;
+  approvedScripts?: Array<{
+    script: string;
+    hosts: string[];
+    projectId: string | null;
+    approvalId?: string;
+  }>;
 };
 
 export type AgentResult =

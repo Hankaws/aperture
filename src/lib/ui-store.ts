@@ -281,9 +281,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   allowScript: (script, hosts, projectId) =>
     set((s) => ({
       approvedScripts: [
-        ...s.approvedScripts.filter(
-          (row) => row.script !== script || row.projectId !== projectId,
-        ),
+        ...s.approvedScripts.filter((row) => row.script !== script || row.projectId !== projectId),
         { script, hosts, projectId },
       ].slice(-8),
     })),

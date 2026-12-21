@@ -1,53 +1,74 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { recordJobEvent, type JobEvent } from "./events.ts";
+import { PGlite } from "@electric-sql/pglite";
 
-test("records only the lifecycle event and scoped job identity", async () => {
-  let statement = "";
-  let params: unknown[] = [];
-  const event: JobEvent = {
-    jobId: "job_1",
-    userId: "user_1",
-    projectId: "prj_1",
-    event: "started",
-  };
+test("job status transitions are captured atomically without storing execution content", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create table user_jobs (
+        id text primary key,
+        user_id text not null,
+        project_id text,
+        status text not null
+      );
+    `);
+    const migration = await readFile(
+      new URL("../../../migrations/0030_job_audit_events.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(migration);
 
-  const recorded = await recordJobEvent(async (text, values) => {
-    statement = text;
-    params = values;
-    return [{ id: "event_1" }];
-  }, event);
+    await db.query(
+      "insert into user_jobs (id, user_id, project_id, status) values ($1, $2, $3, $4)",
+      ["job_1", "user_1", "prj_1", "queued"],
+    );
+    await db.query("update user_jobs set status = 'running' where id = $1", ["job_1"]);
+    await db.query("update user_jobs set status = 'done' where id = $1", ["job_1"]);
+    await db.query("update user_jobs set status = 'done' where id = $1", ["job_1"]);
 
-  assert.equal(recorded, true);
-  assert.match(statement, /insert into user_job_events/);
-  assert.match(statement, /project_id is not distinct from \$4/);
-  assert.deepEqual(params.slice(1), ["job_1", "user_1", "prj_1", "started"]);
-  assert.equal(params.length, 5);
+    const events = await db.query(
+      "select event, job_id, user_id, project_id from user_job_events order by created_at, event",
+    );
+    assert.deepEqual(events.rows, [
+      { event: "queued", job_id: "job_1", user_id: "user_1", project_id: "prj_1" },
+      { event: "started", job_id: "job_1", user_id: "user_1", project_id: "prj_1" },
+      { event: "completed", job_id: "job_1", user_id: "user_1", project_id: "prj_1" },
+    ]);
+  } finally {
+    await db.close();
+  }
 });
 
-test("records null-project jobs without crossing into project history", async () => {
-  let params: unknown[] = [];
-  const recorded = await recordJobEvent(async (_text, values) => {
-    params = values;
-    return [{ id: "event_2" }];
-  }, {
-    jobId: "job_local",
-    userId: "user_1",
-    projectId: null,
-    event: "queued",
-  });
-
-  assert.equal(recorded, true);
-  assert.equal(params[3], null);
-});
-
-test("returns false when the job does not belong to the supplied owner and project", async () => {
-  const recorded = await recordJobEvent(async () => [], {
-    jobId: "job_other",
-    userId: "user_1",
-    projectId: "prj_1",
-    event: "stopped",
-  });
-
-  assert.equal(recorded, false);
+test("pause, resume, retry, failure and stop transitions are distinguished", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create table user_jobs (
+        id text primary key,
+        user_id text not null,
+        project_id text,
+        status text not null
+      );
+    `);
+    const migration = await readFile(
+      new URL("../../../migrations/0030_job_audit_events.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.query(
+      "insert into user_jobs (id, user_id, project_id, status) values ('job_2', 'user_1', null, 'queued')",
+    );
+    for (const status of ["paused", "queued", "running", "failed", "queued", "running", "stopped"]) {
+      await db.query("update user_jobs set status = $1 where id = 'job_2'", [status]);
+    }
+    const events = await db.query("select event from user_job_events order by created_at, id");
+    assert.deepEqual(
+      events.rows.map((row) => row.event),
+      ["queued", "paused", "resumed", "started", "failed", "retried", "started", "stopped"],
+    );
+  } finally {
+    await db.close();
+  }
 });

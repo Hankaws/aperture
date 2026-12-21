@@ -131,10 +131,20 @@ export async function runJob(id: string, userId: string) {
   }
 
   try {
+    const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+    const executionPolicy = await loadProjectExecutionPolicy(userId, projectId);
+    if (!executionPolicy.allowBackgroundJobs) {
+      await sql`
+        update user_jobs
+        set status = 'stopped',
+            error = ${sealText("Stopped because this project's policy no longer permits background execution.")},
+            finished_at = now()
+        where id = ${id} and user_id = ${userId} and status = 'running'
+      `;
+      return;
+    }
     if (agentId) {
-      const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
       const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
-      const executionPolicy = await loadProjectExecutionPolicy(userId, projectId);
       if (!allowsOpaqueAgent(executionPolicy)) {
         await sql`
           update user_jobs
@@ -186,6 +196,7 @@ export async function runJob(id: string, userId: string) {
       model: resolved.model,
       userId,
       signal: ctrl.signal,
+      executionPolicy,
     });
     if (ctrl.signal.aborted) return;
     if (!result.ok) {

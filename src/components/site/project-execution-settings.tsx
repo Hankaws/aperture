@@ -62,7 +62,9 @@ export function ProjectExecutionSettings() {
       })
       .catch((error: unknown) => {
         if (active)
-          toast.error(error instanceof Error ? error.message : "Could not load projects");
+          toast.error(
+            error instanceof Error ? error.message : "Could not load projects",
+          );
       })
       .finally(() => {
         if (active) setLoadingProjects(false);
@@ -95,7 +97,9 @@ export function ProjectExecutionSettings() {
       })
       .catch((error: unknown) => {
         if (active)
-          toast.error(error instanceof Error ? error.message : "Could not load project policy");
+          toast.error(
+            error instanceof Error ? error.message : "Could not load project policy",
+          );
       })
       .finally(() => {
         if (active) setLoadingPolicy(false);
@@ -178,7 +182,11 @@ export function ProjectExecutionSettings() {
             <Button
               size="sm"
               onClick={() => void save()}
-              disabled={disabled || !saved || OPTIONS.every((option) => policy[option.key] === saved[option.key])}
+              disabled={
+                disabled ||
+                !saved ||
+                OPTIONS.every((option) => policy[option.key] === saved[option.key])
+              }
             >
               {saving ? "Saving…" : "Save project permissions"}
             </Button>
@@ -189,7 +197,9 @@ export function ProjectExecutionSettings() {
         </>
       ) : (
         <p className="text-sm text-muted">
-          {loadingProjects ? "Loading projects…" : "Create a project in the editor to configure its execution permissions."}
+          {loadingProjects
+            ? "Loading projects…"
+            : "Create a project in the editor to configure its execution permissions."}
         </p>
       )}
     </section>

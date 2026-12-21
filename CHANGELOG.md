@@ -1,3 +1,7 @@
+## Unreleased
+
+- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+
 # Changelog
 
 What changed in Aperture, newest first. Every pull request adds its line

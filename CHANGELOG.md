@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
+- Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts.
 
 - **Durable agent job audit events.** Record queued, started, paused, resumed, retried, completed, failed and stopped transitions atomically in database identity order, without storing prompts or execution content.
 

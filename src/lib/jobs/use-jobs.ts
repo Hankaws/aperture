@@ -36,7 +36,10 @@ export function useJobs(enabled: boolean, projectId: string | null) {
     void refresh();
   }, [enabled, refresh]);
 
-  const live = jobs.some((j) => j.status === "queued" || j.status === "running");
+  // A project switch can render once before the clearing effect runs. Never expose
+  // the previous project's rows during that render.
+  const visibleJobs = enabled ? jobs.filter((job) => job.projectId === projectId) : [];
+  const live = visibleJobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {
     if (!enabled || !live) return;
     const id = window.setInterval(() => {
@@ -46,7 +49,7 @@ export function useJobs(enabled: boolean, projectId: string | null) {
   }, [enabled, live, refresh]);
 
   return {
-    jobs,
+    jobs: visibleJobs,
     setJobs,
     loading,
     refresh,

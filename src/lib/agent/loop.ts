@@ -473,16 +473,16 @@ export async function runLoop(
     webFetch:
       host.webFetch && cfg.executionPolicy?.allowExternalNetwork !== false
         ? async (url: string) => {
-          // A page it may not read costs nothing from the turn's few.
-          const checked = checkWebUrl(url, linkedHosts);
-          if ("error" in checked) return checked.error;
-          if (fetches >= MAX_FETCHES)
-            return `This turn has read ${MAX_FETCHES} pages, as many as it may. Go on with what they said.`;
-          fetches += 1;
-          emit({ type: "status", text: `Reading ${url.slice(0, 80)}…` });
-          return host.webFetch!(url, linkedHosts, stepSignal);
-        }
-      : undefined,
+            // A page it may not read costs nothing from the turn's few.
+            const checked = checkWebUrl(url, linkedHosts);
+            if ("error" in checked) return checked.error;
+            if (fetches >= MAX_FETCHES)
+              return `This turn has read ${MAX_FETCHES} pages, as many as it may. Go on with what they said.`;
+            fetches += 1;
+            emit({ type: "status", text: `Reading ${url.slice(0, 80)}…` });
+            return host.webFetch!(url, linkedHosts, stepSignal);
+          }
+        : undefined,
     // Only a request with a known owner may run code: the allowance is per
     // account, and an unattributed run cannot be counted or capped.
     runScript:

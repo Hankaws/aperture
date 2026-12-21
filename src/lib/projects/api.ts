@@ -4,6 +4,7 @@ import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest
 import {
   projectAutonomyInput,
   projectCreateInput,
+  projectExecutionPolicyInput,
   projectIdInput,
   projectRenameInput,
   projectWorkspaceSaveInput,
@@ -190,6 +191,64 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     const current = await ownedWorkspace(context.userId, data.projectId);
     if (!current) return { ok: false, error: "Project not found." };
     return { ok: false, conflict: true, workspace: snapshot(current) };
+  });
+
+/** Project capabilities are independent from the autonomy mode. */
+export const getProjectExecutionPolicy = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{
+      id: string;
+      allow_scripts: boolean | null;
+      allow_external_network: boolean | null;
+      allow_mcp: boolean | null;
+      allow_background_jobs: boolean | null;
+    }>`
+      select p.id, ep.allow_scripts, ep.allow_external_network,
+             ep.allow_mcp, ep.allow_background_jobs
+      from user_projects p
+      left join project_execution_policies ep
+        on ep.user_id = p.user_id and ep.project_id = p.id
+      where p.id = ${data.projectId} and p.user_id = ${context.userId}
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      projectId: row.id,
+      allowScripts: row.allow_scripts ?? true,
+      allowExternalNetwork: row.allow_external_network ?? true,
+      allowMcp: row.allow_mcp ?? true,
+      allowBackgroundJobs: row.allow_background_jobs ?? true,
+    };
+  });
+
+export const setProjectExecutionPolicy = createServerFn({ method: "POST" })
+  .validator(projectExecutionPolicyInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{ project_id: string }>`
+      insert into project_execution_policies (
+        user_id, project_id, allow_scripts, allow_external_network,
+        allow_mcp, allow_background_jobs, updated_at
+      )
+      select p.user_id, p.id, ${data.allowScripts}, ${data.allowExternalNetwork},
+             ${data.allowMcp}, ${data.allowBackgroundJobs}, now()
+      from user_projects p
+      where p.id = ${data.projectId} and p.user_id = ${context.userId}
+      on conflict (user_id, project_id) do update
+        set allow_scripts = excluded.allow_scripts,
+            allow_external_network = excluded.allow_external_network,
+            allow_mcp = excluded.allow_mcp,
+            allow_background_jobs = excluded.allow_background_jobs,
+            updated_at = now()
+      returning project_id
+    `;
+    return rows[0] ? { ok: true as const } : { ok: false as const, error: "Project not found." };
   });
 
 /** A project override wins; otherwise inherit the account-wide default. */

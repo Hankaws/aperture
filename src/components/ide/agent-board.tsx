@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Columns2, LayoutGrid, X } from "lucide-react";
+import { ArrowLeft, Columns2, History, LayoutGrid, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
-import { retryJob } from "@/lib/jobs/api";
+import { listJobEvents, retryJob } from "@/lib/jobs/api";
+import type { JobEventRecord } from "@/lib/jobs/types";
 import {
   boardRuns,
   comparable,
@@ -423,9 +424,27 @@ export function AgentBoard() {
   const messages = useWorkspace((s) => s.messages);
   const running = useWorkspace((s) => s.agentRunning);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
+  const projectId = useWorkspace((s) => s.projectId);
   const [pair, setPair] = useState<[string, string] | null>(null);
   const [attemptPair, setAttemptPair] = useState<[string, string] | null>(null);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [events, setEvents] = useState<JobEventRecord[]>([]);
   const background = useVisibleBackgroundRuns();
+
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void listJobEvents({ data: { projectId } })
+      .then((rows) => {
+        if (current) setEvents(rows);
+      })
+      .catch(() => {
+        if (current) setEvents([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, projectId]);
 
   const runs = useMemo(() => {
     const liveId = running
@@ -514,6 +533,18 @@ export function AgentBoard() {
           {!comparing && (
             <Button
               size="sm"
+              variant="ghost"
+              onClick={() => setEventsOpen((value) => !value)}
+              aria-expanded={eventsOpen}
+              aria-label={eventsOpen ? "Hide activity history" : "Show activity history"}
+            >
+              <History className="size-3.5" />
+              Activity ({events.length})
+            </Button>
+          )}
+          {!comparing && (
+            <Button
+              size="sm"
               variant="outline"
               disabled={staged.length < 2}
               title={staged.length < 2 ? "Compare needs two runs with staged changes" : undefined}
@@ -549,6 +580,36 @@ export function AgentBoard() {
                 <p className="text-[0.65rem] text-muted">{item.detail}</p>
               </div>
             ))}
+          </section>
+        )}
+        {!comparing && eventsOpen && (
+          <section
+            aria-label="Recent job activity"
+            className="mb-3 max-h-44 overflow-y-auto rounded-xl border border-border bg-bg p-3"
+          >
+            <h3 className="mb-2 text-xs font-medium text-fg">Recent project activity</h3>
+            {events.length === 0 ? (
+              <p className="text-xs text-subtle">No recorded job activity in this project yet.</p>
+            ) : (
+              <ol className="space-y-2">
+                {events.map((event) => (
+                  <li key={event.id} className="flex min-w-0 items-center gap-2 text-xs">
+                    <span className="w-16 shrink-0 text-subtle">
+                      {new Date(event.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-muted">
+                      {event.event.charAt(0).toUpperCase() + event.event.slice(1)}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-subtle">
+                      {event.jobId.slice(-8)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         )}
         {comparingAttempts ? (

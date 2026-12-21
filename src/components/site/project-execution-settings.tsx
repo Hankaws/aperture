@@ -116,6 +116,7 @@ export function ProjectExecutionSettings() {
       return;
     }
     let active = true;
+    setEvents([]);
     void listProjectExecutionPolicyEvents({ data: { projectId } })
       .then((rows) => {
         if (active) setEvents(rows);

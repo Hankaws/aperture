@@ -1,4 +1,5 @@
 -- Durable, privacy-preserving lifecycle history for background agent jobs.
+-- Identity ordering gives consumers a deterministic event sequence even when timestamps tie.
 -- Event rows intentionally contain no prompts, source files, model output or secrets.
 create table if not exists user_job_events (
   id bigint generated always as identity primary key,

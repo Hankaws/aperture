@@ -1,3 +1,4 @@
+import { budgetHost, projectWindow } from "./budget.server";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
  * the account's MCP servers. The loop itself is `loop.ts`, shared with the
@@ -72,20 +73,22 @@ type ServerLoopCfg = CompletionCfg & {
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   return (
-    cfg.executionPolicy ??
-    (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
+    cfg.executionPolicy ?? (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
   );
 }
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
   const { signal, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
+  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const cutoff =
+    input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...completionCfg, executionPolicy, deadline: cfg.deadline ?? turnDeadline() },
+    { ...completionCfg, executionPolicy, deadline },
     () => undefined,
-    signal,
-    SERVER_HOST,
+    cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
+    budgetHost(SERVER_HOST, cfg.userId, input.projectId),
   );
 }
 
@@ -96,11 +99,14 @@ export async function runAgentLoopStreaming(
   signal?: AbortSignal,
 ): Promise<AgentResult> {
   const executionPolicy = await policyFor(input, cfg);
+  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const cutoff =
+    input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...cfg, executionPolicy, deadline: cfg.deadline ?? turnDeadline() },
+    { ...cfg, executionPolicy, deadline },
     emit,
-    signal,
-    SERVER_HOST,
+    cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
+    budgetHost(SERVER_HOST, cfg.userId, input.projectId),
   );
 }

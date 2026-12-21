@@ -1,3 +1,4 @@
+import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
 import { mergeFanoutResults, scopedWorkerInput } from "./fanout";
 import { runAgentLoopStreaming } from "./loop.server";
@@ -48,7 +49,11 @@ export async function runComposerStreaming(
   bills: Array<{ hosted: boolean; cents: number }>;
 }> {
   // One deadline for the turn: workers, then reviewers, all inside it.
-  const deadline = given.deadline ?? turnDeadline();
+  const deadline = await projectWindow(
+    given.userId,
+    input.projectId,
+    given.deadline ?? turnDeadline(),
+  );
   const cfg: WorkerCfg = { ...given, deadline };
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)

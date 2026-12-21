@@ -434,3 +434,10 @@ export const countEventInput = z.object({
 
 /** /changelog: the newest releases, or all of them. */
 export const changelogInput = z.object({ all: z.boolean().optional() });
+
+export const projectBudgetInput = projectIdInput.extend({
+  daily_tokens: z.number().int().min(1).max(2000000000).nullable(),
+  daily_cents: z.number().int().min(1).max(100000000).nullable(),
+  seconds: z.number().int().min(21).max(240).nullable(),
+  parallel_jobs: z.number().int().min(1).max(1000).nullable(),
+});

@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project execution budgets.** Limit daily estimated tokens and cost, turn duration and simultaneous background jobs in project settings.
+
 - **Agent board activity timeline.** Browse the latest 100 lifecycle events for the active project in newest-first order, with timestamps and job references, without exposing execution prompts or outputs.
 - **Project execution policies.** Add project-level controls for scripts, external network access, MCP tools and background jobs, enforced at server entry points and applied to local-model tool access, configurable in Settings ([#554](https://github.com/Hankaws/aperture/pull/554)).
 - **Project permission audit history.** Append a timestamped snapshot only when execution permissions change, and show the latest 50 changes in project settings without recording prompts, files or execution output.

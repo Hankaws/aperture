@@ -25,6 +25,7 @@ export async function runAcpSession(
     const { result, bills } = await runComposerStreaming(
       input,
       {
+        userId: opts.userId,
         provider: resolved.provider,
         apiKey: resolved.apiKey,
         base: resolved.base,
@@ -55,5 +56,15 @@ export async function runAcpSession(
   const { decryptSecret } = await import("@/lib/security/secrets.server");
   const token = decryptSecret(agent.token_enc);
   const { runRemoteAcp } = await import("./http");
-  return runRemoteAcp(agent.endpoint, token, agent.name, input, opts.emit, opts.signal);
+  const { projectWindow } = await import("@/lib/agent/budget.server");
+  const deadline = await projectWindow(opts.userId, input.projectId, opts.deadline, true);
+  const cutoff = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+  return runRemoteAcp(
+    agent.endpoint,
+    token,
+    agent.name,
+    input,
+    opts.emit,
+    opts.signal ? AbortSignal.any([opts.signal, cutoff]) : cutoff,
+  );
 }

@@ -93,6 +93,7 @@ export async function runJob(id: string, userId: string) {
           (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
           'supervised'
         ) <> 'manual'
+        and project_job_slot(j.user_id, j.project_id)
       returning j.id
     `;
   } catch (error) {

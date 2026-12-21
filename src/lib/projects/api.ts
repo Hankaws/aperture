@@ -4,6 +4,7 @@ import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest
 import {
   projectAutonomyInput,
   projectCreateInput,
+  projectBudgetInput,
   projectExecutionPolicyInput,
   projectIdInput,
   projectRenameInput,
@@ -386,4 +387,45 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
       mode: normalizeAutonomyMode(rows[0].mode),
       projectMode: null,
     };
+  });
+
+export const getProjectBudget = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const [row] = await sql<{
+      daily_tokens: number | null;
+      daily_cents: number | null;
+      seconds: number | null;
+      parallel_jobs: number | null;
+      tokens: string;
+      cents: string;
+      running: string;
+    }>`
+ select b.daily_tokens,b.daily_cents,b.seconds,b.parallel_jobs,
+ (case when b.usage_day=(now() at time zone 'UTC')::date then b.used_tokens else 0 end)::text as tokens,
+ (case when b.usage_day=(now() at time zone 'UTC')::date then b.used_cents else 0 end)::text as cents,
+ (select count(*) from user_jobs j where j.user_id=p.user_id and j.project_id=p.id and j.status='running')::text as running
+ from user_projects p left join project_budgets b on b.user_id=p.user_id and b.project_id=p.id
+ where p.id=${data.projectId} and p.user_id=${context.userId}`;
+    if (!row) throw new Error("Project not found.");
+    return row;
+  });
+
+export const saveProjectBudget = createServerFn({ method: "POST" })
+  .validator(projectBudgetInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows =
+      await sql`insert into project_budgets(user_id,project_id,daily_tokens,daily_cents,seconds,parallel_jobs)
+ select user_id,id,${data.daily_tokens},${data.daily_cents},${data.seconds},${data.parallel_jobs}
+ from user_projects where user_id=${context.userId} and id=${data.projectId}
+ on conflict(user_id,project_id) do update set daily_tokens=excluded.daily_tokens,daily_cents=excluded.daily_cents,
+ seconds=excluded.seconds,parallel_jobs=excluded.parallel_jobs returning project_id`;
+    if (!rows.length) throw new Error("Project not found.");
+    return { ok: true };
   });

@@ -1,11 +1,3 @@
-## Unreleased
-
-- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
-
-## Unreleased
-
-- Record background-agent job lifecycle transitions in a durable, project-scoped audit table. Events are written atomically with job status changes, ordered by a database identity, and exclude prompts, source files, execution payloads, and model output.
-
 # Changelog
 
 What changed in Aperture, newest first. Every pull request adds its line
@@ -14,6 +6,11 @@ with a version number is the day that version was released, and its
 release notes are every line from there down to the previous version.
 
 ## Unreleased
+
+### Fixed
+
+- **Durable agent job audit events.** Record queued, started, paused, resumed, retried, completed, failed and stopped transitions atomically without storing prompts or execution content.
+- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
 
 ### Added
 

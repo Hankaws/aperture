@@ -43,7 +43,8 @@ export const runAgent = createServerFn({ method: "POST" })
       if (!allowsOpaqueAgent(policy)) {
         return {
           ok: false,
-          error: "This project's execution policy restricts one or more capabilities required by external agents.",
+          error:
+            "This project's execution policy restricts one or more capabilities required by external agents.",
         };
       }
     }

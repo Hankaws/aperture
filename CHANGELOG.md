@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 - **Agent board activity timeline.** Browse the latest 100 lifecycle events for the active project in newest-first order, with timestamps and job references, without exposing execution prompts or outputs.
 - **Project execution policies.** Add project-level controls for scripts, external network access, MCP tools and background jobs, enforced at server entry points and applied to local-model tool access, configurable in Settings ([#554](https://github.com/Hankaws/aperture/pull/554)).
+- **Project permission audit history.** Append a timestamped snapshot only when execution permissions change, and show the latest 50 changes in project settings without recording prompts, files or execution output.
 - **Project activity dashboard.** Show per-project job totals, expose failure details, and retry failed or stopped jobs from their encrypted payloads when the project policy and plan allow it.
 - **Project-scoped execution consent.** Script approvals apply only to the project where the person granted them, only to the hosts shown on the consent card, and never carry into unattended background jobs.
 - **Pause queued agent jobs.** Pause a job before execution, resume it later from its encrypted payload, and keep its account slot reserved while paused. Running jobs remain stoppable but are not falsely presented as checkpointed.

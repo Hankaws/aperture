@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { reviewMemory } from "@/lib/agent/memory-review";
 import { Button } from "@/components/ui/button";
 import { getProjectMemory, saveProjectMemory } from "@/lib/agent/memory-api";
 import {
@@ -78,6 +79,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
   }
   const notes = data?.notes ?? [];
   const used = activeContext(notes).length;
+  const findings = reviewMemory(notes);
   return (
     <section aria-label="Shared project memory" className="space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium">Shared project memory</h3>
@@ -175,6 +177,19 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
               </div>
             </fieldset>
           </form>
+          {findings.length > 0 && (
+            <section aria-label="Memory review" className="space-y-2 rounded-lg border border-border p-3">
+              <h4 className="text-sm font-medium">Memory review</h4>
+              <p className="text-xs text-muted">Review possible conflicts or duplicates below. No notes are changed automatically.</p>
+              {findings.map((finding) => (
+                <div key={finding.first + ":" + finding.second} className="space-y-1 text-xs break-words">
+                  <p className="font-medium">{finding.kind === "duplicate" ? "Duplicate notes" : "Possible conflict"}</p>
+                  <p>{notes.find(n => n.id === finding.first)?.text}</p>
+                  <p>{notes.find(n => n.id === finding.second)?.text}</p>
+                </div>
+              ))}
+            </section>
+          )}
           {notes.map((note) => (
             <article key={note.id} className="space-y-2 rounded-lg border border-border p-3">
               <p className="text-xs font-medium">

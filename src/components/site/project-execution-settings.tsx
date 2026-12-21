@@ -98,9 +98,7 @@ export function ProjectExecutionSettings() {
       })
       .catch((error: unknown) => {
         if (active)
-          toast.error(
-            error instanceof Error ? error.message : "Could not load project policy",
-          );
+          toast.error(error instanceof Error ? error.message : "Could not load project policy");
       })
       .finally(() => {
         if (active) setLoadingPolicy(false);
@@ -189,9 +187,7 @@ export function ProjectExecutionSettings() {
               disabled={
                 disabled ||
                 !saved ||
-                OPTIONS.every(
-                  (option) => policy[option.key] === saved[option.key],
-                )
+                OPTIONS.every((option) => policy[option.key] === saved[option.key])
               }
             >
               {saving ? "Saving…" : "Save project permissions"}

@@ -74,20 +74,21 @@ export const STALE_JOB_ERROR =
   "Stopped: the server ended this job before it finished. Start it again.";
 
 /** Marks this account's abandoned jobs as failed, so they neither spin forever nor hold a queue slot. */
-async function failStaleJobs(userId: string) {
+async function failStaleJobs(userId: string, projectId: string | null) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   await sql`
     update user_jobs
     set status = 'failed', error = ${sealText(STALE_JOB_ERROR)}, finished_at = now()
     where user_id = ${userId}
+      and project_id is not distinct from ${projectId}
       and (status = 'running' or (status = 'queued' and payload is null))
       and created_at < now() - make_interval(mins => ${JOB_STALE_MINUTES})
   `;
 }
 
 async function loadJobs(userId: string, projectId: string | null): Promise<JobRecord[]> {
-  await failStaleJobs(userId);
+  await failStaleJobs(userId, projectId);
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
@@ -114,7 +115,7 @@ export const listJobs = createServerFn({ method: "POST" })
   .validator(jobListInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
-    await failStaleJobs(context.userId);
+    await failStaleJobs(context.userId, data.projectId ?? null);
     const { resumeQueuedJobs } = await import("./runner.server");
     await resumeQueuedJobs(context.userId, data.projectId);
     return loadJobs(context.userId, data.projectId);
@@ -150,7 +151,7 @@ export const startJob = createServerFn({ method: "POST" })
     if (plan.backgroundJobs <= 0) {
       throw new Error("Background jobs are not on this plan. Composer in the panel still runs.");
     }
-    await failStaleJobs(context.userId);
+    await failStaleJobs(context.userId, data.projectId ?? null);
     // A request may carry only what changed since the saved copy: make it whole first.
     const { expandAgentFiles } = await import("@/lib/workspace/agent-base");
     const whole = await expandAgentFiles(

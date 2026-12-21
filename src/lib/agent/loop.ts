@@ -489,6 +489,13 @@ export async function runLoop(
       cfg.userId && host.runScript && cfg.executionPolicy?.allowScripts !== false
         ? async (script: string) => {
             const ask = sandboxAsk(ctx.files, script);
+            if (ask && cfg.executionPolicy?.allowExternalNetwork === false) {
+              return {
+                text: "Blocked by this project's execution policy: external network access is disabled.",
+                passed: false,
+                ran: false,
+              };
+            }
             const granted =
               !!ask &&
               hasScriptApproval(
@@ -540,7 +547,10 @@ export async function runLoop(
     // Free and instant when the tab can run it; the sandbox (if any) takes what it cannot.
     // Not while planning: a plan turn ends waiting for Build it, not for a run.
     handOff:
-      input.browserRuns && phase !== "plan"
+      input.browserRuns &&
+      phase !== "plan" &&
+      cfg.executionPolicy?.allowScripts !== false &&
+      cfg.executionPolicy?.allowExternalNetwork !== false
         ? (script: string) => {
             if (browserRun)
               return browserRun.script === script ? alreadyScheduledText(script) : null;

@@ -36,7 +36,10 @@ export async function runLocalResult(
     if (!executionPolicy) return { ok: false, error: "Project not found." };
     const projectContext =
       input.projectId && input.mode !== "inline"
-        ? retrieveMemory((await getProjectMemory({ data: { projectId: input.projectId } })).notes, input.instruction)
+        ? retrieveMemory(
+            (await getProjectMemory({ data: { projectId: input.projectId } })).notes,
+            input.instruction,
+          )
         : "";
     return await runLoop(
       { ...input, workers: undefined, agentId: null },

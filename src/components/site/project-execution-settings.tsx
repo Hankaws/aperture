@@ -22,7 +22,8 @@ const OPTIONS: Array<{
   {
     key: "allowExternalNetwork",
     title: "External network access",
-    description: "Allow linked-page fetches and scripts to reach non-registry hosts. Package registries remain available for installs.",
+    description:
+      "Allow linked-page fetches and scripts to reach non-registry hosts. Package registries remain available for installs.",
   },
   {
     key: "allowMcp",

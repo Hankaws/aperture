@@ -72,8 +72,9 @@ test("only the newest 30 finished jobs are kept, even when all are recent", asyn
   assert.equal(await pruneFinishedJobs(query, "w", null), 5);
   const left = await ids(query, "w");
   assert.equal(left.length, 30);
-  for (const gone of ["w-30", "w-31", "w-32", "w-33", "w-34"])
+  for (const gone of ["w-30", "w-31", "w-32", "w-33", "w-34"]) {
     assert.ok(!left.includes(gone), gone);
+  }
   await pg.close();
 });
 

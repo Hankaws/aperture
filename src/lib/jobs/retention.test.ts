@@ -14,7 +14,9 @@ function database() {
 async function open() {
   const pg = new PGlite();
   const dir = new URL("../../../migrations/", import.meta.url);
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     await pg.exec(readFileSync(new URL(file, dir), "utf8"));
   }
   const query: Query = async (text, params) =>

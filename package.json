@@ -38,7 +38,7 @@
     "scoreboard": "node --experimental-strip-types scripts/agent-scoreboard.ts",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,css}\"",
-    "format:check": "prettier --write src/components/ide/project-switcher.tsx src/components/site/autonomy-settings.tsx src/components/site/project-execution-settings.tsx src/lib/agent/api.ts src/lib/agent/execution-policy-migration.test.ts src/lib/agent/execution-policy.server.ts src/lib/agent/execution-policy.test.ts src/lib/agent/execution-policy.ts src/lib/agent/local-run.ts src/lib/agent/loop.server.ts src/lib/agent/loop.ts src/lib/jobs/api.ts src/lib/jobs/events.test.ts src/lib/jobs/retention.test.ts src/lib/jobs/runner.server.ts src/lib/jobs/types.ts src/lib/projects/api.ts src/lib/security/inputs.ts src/routes/api/agent.ts src/routes/settings.tsx && git diff -- src/components/ide/project-switcher.tsx src/components/site/autonomy-settings.tsx src/components/site/project-execution-settings.tsx src/lib/agent/api.ts src/lib/agent/execution-policy-migration.test.ts src/lib/agent/execution-policy.server.ts src/lib/agent/execution-policy.test.ts src/lib/agent/execution-policy.ts src/lib/agent/local-run.ts src/lib/agent/loop.server.ts src/lib/agent/loop.ts src/lib/jobs/api.ts src/lib/jobs/events.test.ts src/lib/jobs/retention.test.ts src/lib/jobs/runner.server.ts src/lib/jobs/types.ts src/lib/projects/api.ts src/lib/security/inputs.ts src/routes/api/agent.ts src/routes/settings.tsx"
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,js,css}\""
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

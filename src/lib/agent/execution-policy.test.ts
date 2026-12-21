@@ -11,6 +11,7 @@ test("a project without an override preserves existing capability defaults", () 
   assert.deepEqual(normalizeExecutionPolicy(null), DEFAULT_PROJECT_EXECUTION_POLICY);
 });
 
+// A saved project override may deny one capability without affecting the others.
 test("persisted capability flags are normalized independently", () => {
   assert.deepEqual(
     normalizeExecutionPolicy({

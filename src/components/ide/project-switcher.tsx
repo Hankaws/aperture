@@ -170,7 +170,7 @@ export function ProjectSwitcher() {
       {projectId && (
         <select
           aria-label="Project autonomy"
-          className="h-8 min-w-24 max-w-28 shrink-0 bg-transparent px-1 text-[11px] text-subtle outline-none disabled:opacity-50"
+          className="h-8 min-w-24 max-w-28 shrink-0 bg-transparent px-1 text-[11px] text-subtle disabled:opacity-50"
           value={projectMode}
           disabled={busy}
           onChange={(event) => void changeProjectMode(event.target.value as ProjectModeChoice)}

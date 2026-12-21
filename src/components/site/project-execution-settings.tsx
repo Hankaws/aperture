@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import type { ProjectExecutionPolicy } from "@/lib/agent/execution-policy";
+import {
+  getProjectExecutionPolicy,
+  listProjects,
+  setProjectExecutionPolicy,
+} from "@/lib/projects/api";
+import type { ProjectSummary } from "@/lib/projects/types";
+
+const OPTIONS: Array<{
+  key: keyof ProjectExecutionPolicy;
+  title: string;
+  description: string;
+}> = [
+  {
+    key: "allowScripts",
+    title: "Run project scripts",
+    description: "Allow the agent to run package scripts and project checks in the sandbox.",
+  },
+  {
+    key: "allowExternalNetwork",
+    title: "External network access",
+    description: "Allow the agent to fetch pages from hosts linked in the conversation.",
+  },
+  {
+    key: "allowMcp",
+    title: "MCP integrations",
+    description: "Allow the agent to discover and call connected MCP tools.",
+  },
+  {
+    key: "allowBackgroundJobs",
+    title: "Background jobs",
+    description: "Allow this project to queue and resume unattended agent jobs.",
+  },
+];
+
+const DEFAULT_POLICY: ProjectExecutionPolicy = {
+  allowScripts: true,
+  allowExternalNetwork: true,
+  allowMcp: true,
+  allowBackgroundJobs: true,
+};
+
+export function ProjectExecutionSettings() {
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [policy, setPolicy] = useState<ProjectExecutionPolicy>(DEFAULT_POLICY);
+  const [saved, setSaved] = useState<ProjectExecutionPolicy | null>(null);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [loadingPolicy, setLoadingPolicy] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void listProjects()
+      .then((rows) => {
+        if (!active) return;
+        setProjects(rows);
+        setProjectId(rows[0]?.id ?? "");
+      })
+      .catch((error: unknown) => {
+        if (active)
+          toast.error(error instanceof Error ? error.message : "Could not load projects");
+      })
+      .finally(() => {
+        if (active) setLoadingProjects(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!projectId) {
+      setSaved(null);
+      setPolicy(DEFAULT_POLICY);
+      return;
+    }
+    let active = true;
+    setLoadingPolicy(true);
+    void getProjectExecutionPolicy({ data: { projectId } })
+      .then((result) => {
+        if (!active) return;
+        if (!result) throw new Error("Project not found.");
+        const next = {
+          allowScripts: result.allowScripts,
+          allowExternalNetwork: result.allowExternalNetwork,
+          allowMcp: result.allowMcp,
+          allowBackgroundJobs: result.allowBackgroundJobs,
+        };
+        setPolicy(next);
+        setSaved(next);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          toast.error(error instanceof Error ? error.message : "Could not load project policy");
+      })
+      .finally(() => {
+        if (active) setLoadingPolicy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
+
+  async function save() {
+    if (!projectId) return;
+    setSaving(true);
+    try {
+      const result = await setProjectExecutionPolicy({ data: { projectId, ...policy } });
+      if (!result.ok) throw new Error(result.error);
+      setSaved({ ...policy });
+      toast.success("Project execution policy saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save project policy");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const disabled = loadingProjects || loadingPolicy || saving || !projectId;
+  return (
+    <section className="space-y-4" aria-labelledby="project-execution-heading">
+      <div>
+        <h2 id="project-execution-heading" className="text-xl font-medium tracking-tight">
+          Project execution permissions
+        </h2>
+        <p className="mt-1 max-w-xl text-sm text-muted">
+          Choose which capabilities the agent may use in each project. These limits apply even
+          when the autonomy mode allows independent work.
+        </p>
+      </div>
+      {projects.length > 0 ? (
+        <>
+          <label className="block max-w-sm space-y-1.5">
+            <span className="text-sm font-medium">Project</span>
+            <select
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              disabled={loadingProjects || saving}
+              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-fg"
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset disabled={disabled} className="space-y-3">
+            <legend className="text-sm font-medium">Allowed capabilities</legend>
+            {OPTIONS.map((option) => (
+              <label
+                key={option.key}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3"
+              >
+                <input
+                  type="checkbox"
+                  checked={policy[option.key]}
+                  onChange={(event) =>
+                    setPolicy((current) => ({
+                      ...current,
+                      [option.key]: event.target.checked,
+                    }))
+                  }
+                  className="mt-1 accent-current"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{option.title}</span>
+                  <span className="mt-1 block text-sm text-muted">{option.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              size="sm"
+              onClick={() => void save()}
+              disabled={disabled || !saved || OPTIONS.every((option) => policy[option.key] === saved[option.key])}
+            >
+              {saving ? "Saving…" : "Save project permissions"}
+            </Button>
+            {saved && OPTIONS.some((option) => policy[option.key] !== saved[option.key]) && (
+              <span className="text-xs text-subtle">Unsaved change</span>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-muted">
+          {loadingProjects ? "Loading projects…" : "Create a project in the editor to configure its execution permissions."}
+        </p>
+      )}
+    </section>
+  );
+}

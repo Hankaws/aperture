@@ -394,7 +394,7 @@ export function FileTree() {
       }}
       onDrop={() => setDropOver(false)}
     >
-      <div className="ide-chrome-row flex min-w-0 items-center gap-0.5 overflow-hidden border-b border-border px-1.5">
+      <div className="ide-chrome-row flex min-w-0 flex-wrap items-center gap-0.5 border-b border-border px-1.5">
         <ProjectSwitcher />
         <div className="flex shrink-0 items-center">
           <Button

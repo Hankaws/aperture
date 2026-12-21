@@ -647,19 +647,20 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 
   .ide-chrome-row {
-    height: 2.75rem;
+    height: auto;
+    min-height: 2.75rem;
     min-width: 0;
     background: var(--color-surface);
   }
 
   @media (min-width: 768px) {
     .ide-chrome-row {
-      height: 2.25rem;
+      min-height: 2.25rem;
     }
   }
 
   html[data-density="comfortable"] .ide-chrome-row {
-    height: 2.75rem;
+    min-height: 2.75rem;
   }
 
   .tab-strip {

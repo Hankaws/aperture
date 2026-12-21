@@ -7,6 +7,12 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
+- Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts.
+
+
 ### Added
 
 - **Durable agent job events.** Record project-scoped queued, started, paused, resumed, retried, completed, failed and stopped transitions without copying prompts, payloads, results or errors into the event stream.

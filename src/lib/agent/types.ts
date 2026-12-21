@@ -94,6 +94,8 @@ export type AgentResult =
       edits: ProposedEdit[];
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
+      /** Partial output may be offered for review but cannot unblock a dependent builder. */
+      incomplete?: boolean;
       debug?: AgentDebug;
       verify?: VerifyReport;
       /** The script the tab should run in the browser now, then report back as the next turn. */

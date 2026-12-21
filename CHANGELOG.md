@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Coordinated Composer crews.** Choose parallel or dependent builders, preview their order, and pass staged files to downstream workers. Conflicting assignments are blocked before launch and skipped workers do not incur turn charges.
+
 - **Agent notifications.** See unread job outcomes, budget warnings and pending approvals in Composer. Mark job alerts read across devices without dismissing live requests.
 
 - **Recurring project tasks.** Schedule daily, weekly or custom Composer runs on saved files, with project permission and budget checks. Requires a server timer.

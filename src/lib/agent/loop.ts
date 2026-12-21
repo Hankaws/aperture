@@ -693,6 +693,7 @@ export async function runLoop(
       edits: ProposedEdit[];
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
+      incomplete?: boolean;
       question?: AgentQuestion;
       sandboxApproval?: { script: string; body: string; hosts: string[] };
     },
@@ -750,7 +751,14 @@ export async function runLoop(
           ? "Stopped after the tool-call limit. Review the staged edits."
           : "Stopped after the tool-call limit. Nothing was staged.";
     return await succeed(
-      { text, traces, edits: awaitingBuild ? [] : staged, plan: ctx.plan, awaitingBuild },
+      {
+        text,
+        traces,
+        edits: awaitingBuild ? [] : staged,
+        plan: ctx.plan,
+        awaitingBuild,
+        incomplete: true,
+      },
       steps,
     );
   };

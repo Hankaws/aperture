@@ -1,3 +1,4 @@
+import { planBuilders } from "@/lib/agent/coordinator";
 import { useEffect, useState } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
 import { Check, Plus, Users, X } from "lucide-react";
@@ -87,7 +88,9 @@ export function WorkerConfirm({
   }, [planKey, seatKey, inputs]);
 
   const quote = quoteRuns(account ?? null, quoteSource, Math.max(workers.length, 1));
-  const ok = canConfirm(workers);
+  const builders = workers.filter((w) => w.role !== "review");
+  const schedule = planBuilders(builders);
+  const ok = canConfirm(workers) && schedule.ok;
 
   return (
     <div className="mx-2 mb-2 rounded-xl border border-border bg-bg px-3 py-2">
@@ -104,7 +107,7 @@ export function WorkerConfirm({
         </button>
       </div>
       <p className="mt-0.5 text-xs text-muted">
-        Suggested from the plan. Toggle Build / Review. Nothing runs until you confirm.
+        Builders can run together or wait for another builder’s changes. Reviewers run last.
       </p>
       {workers.length === 0 ? (
         <p className="mt-2 text-xs text-subtle">
@@ -113,28 +116,71 @@ export function WorkerConfirm({
       ) : (
         <ul className="mt-2 space-y-1">
           {workers.map((worker, i) => (
-            <li key={`${worker.label}-${i}`} className="flex items-center gap-1">
-              <button
-                type="button"
-                className="h-6 shrink-0 rounded-md border border-border px-1.5 text-xs font-medium uppercase tracking-wide text-subtle hover:text-fg"
-                onClick={() => setWorkers((w) => toggleWorkerRole(w, i, seats))}
-              >
-                {worker.role === "review" ? "Review" : "Build"}
-              </button>
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">
-                {worker.label}
-              </span>
-              <button
-                type="button"
-                className="grid size-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"
-                aria-label="Remove worker"
-                onClick={() => setWorkers((w) => dropWorker(w, i))}
-              >
-                <X className="size-3" />
-              </button>
+            <li key={`${worker.label}-${i}`}>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="h-6 shrink-0 rounded-md border border-border px-1.5 text-xs font-medium uppercase tracking-wide text-subtle hover:text-fg"
+                  onClick={() => setWorkers((w) => toggleWorkerRole(w, i, seats))}
+                >
+                  {worker.role === "review" ? "Review" : "Build"}
+                </button>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">
+                  {i + 1}. {worker.label}
+                </span>
+                <button
+                  type="button"
+                  className="grid size-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-elevated hover:text-fg"
+                  aria-label="Remove worker"
+                  onClick={() => setWorkers((w) => dropWorker(w, i))}
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+              {worker.role !== "review" && (builders.length > 1 || worker.after) && (
+                <label className="flex min-w-0 items-center gap-2 py-1 text-xs text-muted">
+                  Start
+                  <select
+                    aria-label={`Start builder ${i + 1}`}
+                    className="min-h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-fg"
+                    value={worker.after ?? ""}
+                    onChange={(event) => {
+                      const after = event.target.value || undefined;
+                      setWorkers((current) =>
+                        current.map((entry, index) => (index === i ? { ...entry, after } : entry)),
+                      );
+                    }}
+                  >
+                    <option value="">Parallel</option>
+                    {worker.after && !builders.some((b) => b.files[0] === worker.after) && (
+                      <option value={worker.after}>Choose another builder</option>
+                    )}
+                    {workers.map((candidate, j) =>
+                      i !== j && candidate.role !== "review" && candidate.files[0] ? (
+                        <option key={j} value={candidate.files[0]}>
+                          After {j + 1} · {candidate.files[0]}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {!schedule.ok && (
+        <p role="alert" className="mt-2 text-xs text-fg">
+          {schedule.error}
+        </p>
+      )}
+      {schedule.ok && schedule.waves.length > 1 && (
+        <p className="mt-2 text-xs text-muted">
+          Build order{" "}
+          {schedule.waves
+            .map((w) => w.map((i) => workers.indexOf(builders[i]!) + 1).join(" + "))
+            .join(" → ")}
+        </p>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
         <Button

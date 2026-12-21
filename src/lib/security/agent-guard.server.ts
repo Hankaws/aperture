@@ -124,7 +124,11 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
       const wsource =
         typeof rec.source === "string" && isModelSource(rec.source) ? rec.source : undefined;
       const label = typeof rec.label === "string" ? rec.label.slice(0, 80) : paths[0]!;
+      const after = typeof rec.after === "string" ? safeRelPath(rec.after) : null;
+      if (rec.after !== undefined && (!after || !known.has(after)))
+        return { error: "Unknown builder dependency." };
       workers.push({
+        ...(after ? { after } : {}),
         files: paths,
         steps: normalizePlan(rec.steps),
         source: wsource,
@@ -174,6 +178,16 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     }
   }
 
+  if (
+    Array.isArray(input.workers) &&
+    input.workers.some(
+      (w) => w && typeof w === "object" && "after" in w && w.after !== undefined,
+    ) &&
+    workers.length !== input.workers.length
+  )
+    return { error: "A dependent worker is missing its project files." };
+  if (workers.length === 1 && workers[0]?.after)
+    return { error: "A dependent builder needs another builder." };
   const keepWorkers = workers.length >= 2 || workers.some((w) => w.role === "review");
   // Screenshots go with Composer and Ask; inline rewrites a selection and has no use for them.
   const attached = mode === "inline" ? { images: [] } : validImages(input.images);

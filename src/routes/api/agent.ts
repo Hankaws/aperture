@@ -67,6 +67,18 @@ export const Route = createFileRoute("/api/agent")({
         }
 
         if (input.agentId) {
+          const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+          const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+          const policy = await loadProjectExecutionPolicy(userId, input.projectId ?? null);
+          if (!allowsOpaqueAgent(policy)) {
+            return Response.json(
+              {
+                error:
+                  "This project's execution policy restricts one or more capabilities required by external agents.",
+              },
+              { status: 403 },
+            );
+          }
           const { planFor } = await import("@/lib/billing/plan.server");
           const { acpAgentNames } = await import("@/lib/acp/kinds");
           if (!(await planFor(userId)).acp) {

@@ -7,6 +7,8 @@ import { askCode, tsParse } from "@/lib/workspace/tsc";
 import type { AgentStreamEvent } from "./events";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
+import { getProjectExecutionPolicy } from "@/lib/projects/api";
+import { DEFAULT_PROJECT_EXECUTION_POLICY } from "./execution-policy";
 import type { AgentInput, AgentResult } from "./types";
 
 const NOT_SET = "Set up a model on this computer first: Settings → Models → This computer.";
@@ -26,9 +28,19 @@ export async function runLocalResult(
     });
   }
   try {
+    const executionPolicy = input.projectId
+      ? await getProjectExecutionPolicy({ data: { projectId: input.projectId } })
+      : { projectId: null, ...DEFAULT_PROJECT_EXECUTION_POLICY };
+    if (!executionPolicy) return { ok: false, error: "Project not found." };
     return await runLoop(
       { ...input, workers: undefined, agentId: null },
-      { provider: "custom", apiKey: "", base: model.base, model: model.model },
+      {
+        provider: "custom",
+        apiKey: "",
+        base: model.base,
+        model: model.model,
+        executionPolicy,
+      },
       emit,
       signal,
       // The agent's TypeScript tools ask this tab's compiler, the one the editor uses.

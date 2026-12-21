@@ -337,7 +337,7 @@ function OpenMenu() {
               type="button"
               role="menuitem"
               tabIndex={-1}
-              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg outline-none hover:bg-bg focus-visible:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
               onClick={() => {
                 // Focus back on the menu's button before the item runs, as a menu does: a dialog it opens
                 // then gives focus back there when it closes, not to the top of the page.

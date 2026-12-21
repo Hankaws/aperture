@@ -62,9 +62,7 @@ export function ProjectExecutionSettings() {
       })
       .catch((error: unknown) => {
         if (active)
-          toast.error(
-            error instanceof Error ? error.message : "Could not load projects",
-          );
+          toast.error(error instanceof Error ? error.message : "Could not load projects");
       })
       .finally(() => {
         if (active) setLoadingProjects(false);
@@ -190,7 +188,9 @@ export function ProjectExecutionSettings() {
               disabled={
                 disabled ||
                 !saved ||
-                OPTIONS.every((option) => policy[option.key] === saved[option.key])
+                OPTIONS.every(
+                  (option) => policy[option.key] === saved[option.key],
+                )
               }
             >
               {saving ? "Saving…" : "Save project permissions"}

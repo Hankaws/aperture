@@ -41,12 +41,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run format:check
 
-      - name: Show retention test formatter diff
-        if: ${{ !cancelled() }}
-        run: |
-          npx prettier --write src/lib/jobs/retention.test.ts
-          git diff -- src/lib/jobs/retention.test.ts
-
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test

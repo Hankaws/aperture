@@ -26,7 +26,13 @@ async function open() {
   return { pg, query };
 }
 
-async function job(query: Query, id: string, userId: string, status: string, daysAgo: number) {
+async function job(
+  query: Query,
+  id: string,
+  userId: string,
+  status: string,
+  daysAgo: number,
+) {
   await query(
     `insert into user_jobs (id, user_id, kind, instruction, status, created_at, finished_at)
      values ($1, $2, 'composer', 'x', $3, now() - make_interval(days => $4::int),
@@ -132,7 +138,10 @@ test("stale job cleanup is isolated to the requested project", async () => {
     await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error", 15),
     1,
   );
-  const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, ["stale-user"]);
+  const rows = await query(
+    `select id, status from user_jobs where user_id = $1 order by id`,
+    ["stale-user"],
+  );
   assert.deepEqual(
     rows.map((row) => [String(row.id), String(row.status)]),
     [
@@ -157,9 +166,15 @@ test("stale job cleanup treats the local workspace as its own null project", asy
     `insert into user_projects (id, user_id, name) values ('prj_local_scope', 'local-user', 'Project')`,
     [],
   );
-  await query(`update user_jobs set project_id = 'prj_local_scope' where id = 'project-stale'`, []);
+  await query(
+    `update user_jobs set project_id = 'prj_local_scope' where id = 'project-stale'`,
+    [],
+  );
   assert.equal(await failStaleJobsForProject(query, "local-user", null, "sealed-error", 15), 1);
-  const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, ["local-user"]);
+  const rows = await query(
+    `select id, status from user_jobs where user_id = $1 order by id`,
+    ["local-user"],
+  );
   assert.deepEqual(
     rows.map((row) => [String(row.id), String(row.status)]),
     [

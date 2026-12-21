@@ -50,6 +50,7 @@ export function ProjectExecutionSettings() {
   const [projectId, setProjectId] = useState("");
   const [policy, setPolicy] = useState<ProjectExecutionPolicy>(DEFAULT_POLICY);
   const [saved, setSaved] = useState<ProjectExecutionPolicy | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [events, setEvents] = useState<ProjectExecutionPolicyEvent[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingPolicy, setLoadingPolicy] = useState(false);
@@ -128,7 +129,7 @@ export function ProjectExecutionSettings() {
     return () => {
       active = false;
     };
-  }, [projectId]);
+  }, [projectId, historyRevision]);
 
   async function save() {
     if (!projectId) return;
@@ -137,7 +138,7 @@ export function ProjectExecutionSettings() {
       const result = await setProjectExecutionPolicy({ data: { projectId, ...policy } });
       if (!result.ok) throw new Error(result.error);
       setSaved({ ...policy });
-      setEvents(await listProjectExecutionPolicyEvents({ data: { projectId } }));
+      setHistoryRevision((revision) => revision + 1);
       toast.success("Project execution policy saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save project policy");

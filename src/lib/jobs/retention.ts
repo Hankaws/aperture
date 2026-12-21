@@ -48,7 +48,7 @@ export async function failStaleJobsForProject(
       where user_id = $1
         and project_id is not distinct from $2
         and (status = 'running' or (status = 'queued' and payload is null))
-        and created_at < now() - make_interval(mins => $4::int)
+        and coalesce(job_claimed_at, created_at) < now() - make_interval(mins => $4::int)
       returning id`,
     [userId, projectId, sealedError, staleMinutes],
   );

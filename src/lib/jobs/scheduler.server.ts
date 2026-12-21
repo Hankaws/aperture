@@ -23,7 +23,7 @@ export async function tickSchedules() {
     try {
       const { id, user_id: userId, project_id: projectId } = task;
       await sql`update user_jobs set status='failed',finished_at=now(),error=${sealText("Scheduled run exceeded its recovery window.")}
- where schedule_id=${id} and user_id=${userId} and status='running' and created_at<now()-interval '15 minutes'`;
+ where schedule_id=${id} and user_id=${userId} and status='running' and coalesce(job_claimed_at,created_at)<now()-interval '15 minutes'`;
       const [active] = await sql<{
         id: string;
         status: string;

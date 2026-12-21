@@ -14,6 +14,7 @@ create index if not exists project_schedules_due on project_schedules(checked_at
 create index if not exists project_schedules_owner on project_schedules(user_id,project_id);
 -- Retain the origin after deletion so an orphaned job never becomes a manual job.
 alter table user_jobs add column if not exists schedule_id text;
+alter table user_jobs add column if not exists job_claimed_at timestamptz;
 create index if not exists user_jobs_schedule on user_jobs(schedule_id) where schedule_id is not null;
 
 create or replace function schedule_allowed(owner_id text,pid text,sid text)

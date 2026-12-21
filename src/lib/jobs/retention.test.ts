@@ -173,3 +173,22 @@ test("stale job cleanup treats the local workspace as its own null project", asy
   );
   await pg.close();
 });
+
+test("a late claim preserves the queue timestamp without timing out a new run", async () => {
+  const { pg, query } = await open();
+  try {
+    await query(
+      `insert into user_jobs(id,user_id,kind,instruction,status,created_at,job_claimed_at)
+ values('late','late-user','composer','x','running',now()-interval '1 day',now())`,
+      [],
+    );
+    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error", 15), 0);
+    await query(
+      "update user_jobs set job_claimed_at=now()-interval '16 minutes' where id='late'",
+      [],
+    );
+    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error", 15), 1);
+  } finally {
+    await pg.close();
+  }
+});

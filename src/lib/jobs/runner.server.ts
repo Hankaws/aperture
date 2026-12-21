@@ -95,7 +95,7 @@ export async function runJob(id: string, userId: string) {
     // Atomically claim only while the latest server-side policy permits it.
     started = await sql<{ id: string }>`
       update user_jobs as j set status = 'running',
-        created_at = case when j.schedule_id is null then j.created_at else now() end
+        job_claimed_at = now()
       where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
         and coalesce(
           (select pp.mode from project_autonomy_policies pp

@@ -22,7 +22,7 @@ const OPTIONS: Array<{
   {
     key: "allowExternalNetwork",
     title: "External network access",
-    description: "Allow the agent to fetch pages from hosts linked in the conversation.",
+    description: "Allow linked-page fetches and scripts to reach non-registry hosts. Package registries remain available for installs.",
   },
   {
     key: "allowMcp",

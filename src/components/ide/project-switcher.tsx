@@ -130,7 +130,7 @@ export function ProjectSwitcher() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+    <div className="flex min-w-8 flex-1 shrink-0 flex-col items-start gap-1 overflow-visible">
       <select
         aria-label="Switch project"
         className="h-8 w-full min-w-6 truncate bg-transparent px-1 text-xs font-medium text-subtle disabled:opacity-50"

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { AgentInput } from "@/lib/agent/types";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
-import type { JobRecord } from "./types";
+import type { JobEventRecord, JobRecord } from "./types";
 import { failStaleJobsForProject, JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob, retryQueuedJob } from "./slots";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
@@ -118,6 +118,34 @@ export const listJobs = createServerFn({ method: "POST" })
     const { resumeQueuedJobs } = await import("./runner.server");
     await resumeQueuedJobs(context.userId, data.projectId);
     return loadJobs(context.userId, data.projectId);
+  });
+
+/** Recent lifecycle events for the authenticated user's active project. */
+export const listJobEvents = createServerFn({ method: "POST" })
+  .validator(jobListInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<JobEventRecord[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{
+      id: string | number;
+      job_id: string;
+      event: JobEventRecord["event"];
+      created_at: unknown;
+    }>`
+      select id, job_id, event, created_at
+      from user_job_events
+      where user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId}
+      order by id desc
+      limit 100
+    `;
+    return rows.map((row) => ({
+      id: String(row.id),
+      jobId: row.job_id,
+      event: row.event,
+      createdAt: asIso(row.created_at),
+    }));
   });
 
 export const startJob = createServerFn({ method: "POST" })

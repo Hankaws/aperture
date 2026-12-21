@@ -419,6 +419,21 @@ export const resumeJob = createServerFn({ method: "POST" })
     if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
       throw new Error("Background runs are disabled in Manual autonomy mode.");
     }
+    const pausedRows = await sql<{ agent_id: string | null }>`
+      select agent_id from user_jobs
+      where id = ${data.id} and user_id = ${context.userId}
+        and project_id is not distinct from ${data.projectId} and status = 'paused'
+    `;
+    if (pausedRows[0]?.agent_id) {
+      const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+      const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+      const executionPolicy = await loadProjectExecutionPolicy(context.userId, data.projectId);
+      if (!allowsOpaqueAgent(executionPolicy)) {
+        throw new Error(
+          "This project's execution policy restricts one or more capabilities required by external agents.",
+        );
+      }
+    }
     const resumed = await sql<{ id: string }>`
       update user_jobs
       set status = 'queued', error = null, finished_at = null

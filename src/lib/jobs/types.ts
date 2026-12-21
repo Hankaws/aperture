@@ -17,3 +17,20 @@ export type JobRecord = {
   createdAt: string;
   finishedAt: string | null;
 };
+
+export type JobEventName =
+  | "queued"
+  | "started"
+  | "paused"
+  | "resumed"
+  | "retried"
+  | "completed"
+  | "failed"
+  | "stopped";
+
+export type JobEventRecord = {
+  id: string;
+  jobId: string;
+  event: JobEventName;
+  createdAt: string;
+};

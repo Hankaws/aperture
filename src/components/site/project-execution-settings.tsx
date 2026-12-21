@@ -81,6 +81,8 @@ export function ProjectExecutionSettings() {
       return;
     }
     let active = true;
+    setSaved(null);
+    setPolicy(DEFAULT_POLICY);
     setLoadingPolicy(true);
     void getProjectExecutionPolicy({ data: { projectId } })
       .then((result) => {

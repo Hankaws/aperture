@@ -1,7 +1,3 @@
-## Unreleased
-
-- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
-
 # Changelog
 
 What changed in Aperture, newest first. Every pull request adds its line
@@ -10,6 +6,11 @@ with a version number is the day that version was released, and its
 release notes are every line from there down to the previous version.
 
 ## Unreleased
+
+### Fixed
+
+- **Pause and resume queued jobs.** Pause work before execution and resume it without releasing its reserved queue slot.
+- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
 
 ### Added
 

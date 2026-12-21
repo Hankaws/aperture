@@ -54,10 +54,7 @@ export function useJobs(enabled: boolean, projectId: string | null) {
     loading,
     refresh,
     liveCount: visibleJobs.filter(
-      (j) =>
-        j.status === "queued" ||
-        j.status === "running" ||
-        j.status === "paused",
+      (j) => j.status === "queued" || j.status === "running" || j.status === "paused",
     ).length,
   };
 }

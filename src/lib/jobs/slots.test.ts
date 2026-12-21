@@ -189,3 +189,31 @@ test("a failed job can be retried only when a live slot is available", async () 
     "a retry cannot exceed the account's live-job cap",
   );
 });
+
+test("concurrent retries cannot claim the same account slot", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "retry-race-a", "retry-race-user", 2), true);
+  assert.equal(await start(query, "retry-race-b", "retry-race-user", 2), true);
+  await query(
+    `update user_jobs set status = 'failed', error = 'failed', finished_at = now()
+     where id in ('retry-race-a', 'retry-race-b')`,
+    [],
+  );
+
+  const { retryQueuedJob } = await import("./slots.ts");
+  const results = await Promise.all([
+    retryQueuedJob(
+      query,
+      { id: "retry-race-a", userId: "retry-race-user", projectId: null },
+      1,
+    ),
+    retryQueuedJob(
+      query,
+      { id: "retry-race-b", userId: "retry-race-user", projectId: null },
+      1,
+    ),
+  ]);
+
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.deepEqual(await slots(query, "retry-race-user"), [0]);
+});

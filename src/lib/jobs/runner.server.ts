@@ -93,6 +93,11 @@ export async function runJob(id: string, userId: string) {
           (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
           'supervised'
         ) <> 'manual'
+        and coalesce(
+          (select ep.allow_background_jobs from project_execution_policies ep
+           where ep.user_id = j.user_id and ep.project_id = j.project_id),
+          true
+        ) is true
       returning j.id
     `;
   } catch (error) {
@@ -101,17 +106,25 @@ export async function runJob(id: string, userId: string) {
   }
   if (!started[0]) {
     controllers().delete(id);
-    const modeRows = await sql<{ mode: string }>`
+    const modeRows = await sql<{ mode: string; allow_background_jobs: boolean }>`
       select coalesce(
         (select pp.mode from project_autonomy_policies pp
          where pp.user_id = ${userId} and pp.project_id = ${row.project_id}),
         (select up.mode from user_autonomy_policies up where up.user_id = ${userId}),
         'supervised'
-      ) as mode
+      ) as mode,
+      coalesce(
+        (select ep.allow_background_jobs from project_execution_policies ep
+         where ep.user_id = ${userId} and ep.project_id = ${row.project_id}),
+        true
+      ) as allow_background_jobs
     `;
-    if (!canStartBackgroundRun(normalizeAutonomyMode(modeRows[0]?.mode))) {
+    if (
+      !canStartBackgroundRun(normalizeAutonomyMode(modeRows[0]?.mode)) ||
+      modeRows[0]?.allow_background_jobs === false
+    ) {
       await sql`
-        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this project is now in Manual autonomy mode.")}, finished_at = now()
+        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this project's policy no longer permits background execution.")}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'queued'
       `;
     }

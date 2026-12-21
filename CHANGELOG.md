@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Durable agent job events.** Record project-scoped queued, started, paused, resumed, retried, completed, failed and stopped transitions without copying prompts, payloads, results or errors into the event stream.
+
 - **Project activity dashboard.** Show per-project job totals, expose failure details, and retry failed or stopped jobs from their encrypted payloads when the project policy and plan allow it.
 - **Project-scoped execution consent.** Script approvals apply only to the project where the person granted them, only to the hosts shown on the consent card, and never carry into unattended background jobs.
 - **Pause queued agent jobs.** Pause a job before execution, resume it later from its encrypted payload, and keep its account slot reserved while paused. Running jobs remain stoppable but are not falsely presented as checkpointed.

@@ -60,10 +60,20 @@ test("pause, resume, retry, failure and stop transitions are distinguished", asy
     await db.query(
       "insert into user_jobs (id, user_id, project_id, status) values ('job_2', 'user_1', null, 'queued')",
     );
-    for (const status of ["paused", "queued", "running", "failed", "queued", "running", "stopped"]) {
+    for (const status of [
+      "paused",
+      "queued",
+      "running",
+      "failed",
+      "queued",
+      "running",
+      "stopped",
+    ]) {
       await db.query("update user_jobs set status = $1 where id = 'job_2'", [status]);
     }
-    const events = await db.query<{ event: string }>("select event from user_job_events order by id");
+    const events = await db.query<{ event: string }>(
+      "select event from user_job_events order by id",
+    );
     assert.deepEqual(
       events.rows.map((row) => row.event),
       ["queued", "paused", "resumed", "started", "failed", "retried", "started", "stopped"],

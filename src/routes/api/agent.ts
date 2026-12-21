@@ -67,7 +67,9 @@ export const Route = createFileRoute("/api/agent")({
         }
 
         if (input.agentId) {
-          const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+          const { loadProjectExecutionPolicy } = await import(
+            "@/lib/agent/execution-policy.server"
+          );
           const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
           const policy = await loadProjectExecutionPolicy(userId, input.projectId ?? null);
           if (!allowsOpaqueAgent(policy)) {

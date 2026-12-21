@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  allowsOpaqueAgent,
+  DEFAULT_PROJECT_EXECUTION_POLICY,
+  normalizeExecutionPolicy,
+} from "./execution-policy.ts";
+
+test("a project without an override preserves existing capability defaults", () => {
+  assert.deepEqual(normalizeExecutionPolicy(null), DEFAULT_PROJECT_EXECUTION_POLICY);
+});
+
+test("persisted capability flags are normalized independently", () => {
+  assert.deepEqual(
+    normalizeExecutionPolicy({
+      allowScripts: false,
+      allowExternalNetwork: true,
+      allowMcp: false,
+      allowBackgroundJobs: true,
+    }),
+    {
+      allowScripts: false,
+      allowExternalNetwork: true,
+      allowMcp: false,
+      allowBackgroundJobs: true,
+    },
+  );
+});
+
+test("malformed persisted values fail closed rather than enabling a capability", () => {
+  assert.deepEqual(
+    normalizeExecutionPolicy({ allowScripts: true, allowExternalNetwork: "yes" }),
+    {
+      allowScripts: true,
+      allowExternalNetwork: false,
+      allowMcp: false,
+      allowBackgroundJobs: false,
+    },
+  );
+});
+
+test("opaque external agents are allowed only when every capability remains enabled", () => {
+  assert.equal(allowsOpaqueAgent(DEFAULT_PROJECT_EXECUTION_POLICY), true);
+  assert.equal(
+    allowsOpaqueAgent({ ...DEFAULT_PROJECT_EXECUTION_POLICY, allowMcp: false }),
+    false,
+  );
+});

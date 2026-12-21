@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project memory suggestions.** Review, edit or dismiss lessons from verified fixes, repeated failed checks and design decisions in Composer. Only approved notes enter shared memory.
+
 - **Shared project memory.** Save decisions, conventions, past failures and solutions in project settings. Builders and reviewers use the same enabled notes for each Composer run.
 
 - **Saved project teams.** Reuse Composer builder and reviewer roles, preferred models, file assignments and build order across plans. Loading a team leaves execution up to you.

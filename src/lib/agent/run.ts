@@ -672,6 +672,9 @@ export async function submitAgent(
           !event.awaitingBuild &&
           (edits.length > 0 || Boolean(event.verify));
         ws.patchMessage(asstId, {
+          ...(input.projectId && !reviewing && !event.browserRun && !opts?.agentId
+            ? { memoryProjectId: input.projectId }
+            : {}),
           content: claimed
             ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
             : text,

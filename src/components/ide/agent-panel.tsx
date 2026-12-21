@@ -1,3 +1,5 @@
+import { MemorySuggestion } from "./memory-suggestion";
+import { suggestMemory } from "@/lib/agent/memory-suggestions";
 import {
   useEffect,
   useMemo,
@@ -1649,6 +1651,9 @@ function MessageList({
   answerRef.current = onAnswer;
   const answer = useCallback((text: string) => answerRef.current(text), []);
   const last = messages[messages.length - 1];
+  const memoryProject = useWorkspace((s) => s.projectId);
+  const suggestion =
+    memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
   const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${running ? "1" : "0"}`;
 
   useEffect(() => {
@@ -1709,6 +1714,22 @@ function MessageList({
                 answerable={!running && message.id === last?.id}
                 onAnswer={answer}
               />
+              {last === message && memoryProject && suggestion && (
+                <MemorySuggestion
+                  key={memoryProject}
+                  projectId={memoryProject}
+                  messageId={message.id}
+                  suggestion={suggestion}
+                />
+              )}
+              {last === message &&
+                memoryProject &&
+                memoryProject === message.memoryProjectId &&
+                message.memorySuggestionState === "saved" && (
+                  <p role="status" className="mt-2 text-xs text-muted">
+                    Saved to project memory.
+                  </p>
+                )}
             </div>
           ))}
         </div>

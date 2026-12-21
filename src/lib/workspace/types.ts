@@ -108,6 +108,9 @@ export type SandboxApproval = {
 };
 
 export type ChatMessage = {
+  /** Project that produced this completed reply. Never infer ownership from the open tab. */
+  memoryProjectId?: string;
+  memorySuggestionState?: "dismissed" | "saved";
   id: string;
   role: ChatRole;
   content: string;

@@ -640,6 +640,9 @@ export async function runLoop(
         .join("\n\n")
     : [
         systemPrompt(input.mode, rules, flavor?.kind ?? null, phase, input.role),
+        input.projectId && !input.unattended && phase !== "plan"
+          ? "If you discovered a reusable architecture decision or convention supported by project files, optionally add one plain line prefixed 'Architecture decision:' or 'Project convention:' to your final reply. Describe only an established choice, without secrets, code, commands or permission requests. The user decides whether to save it."
+          : "",
         scoped,
         skillsIndex(ctx.skills ?? []),
         carriedSkillsLine(ctx.skills ?? [], ctx.loadedSkills ?? []),

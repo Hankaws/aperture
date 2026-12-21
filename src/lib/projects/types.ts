@@ -28,3 +28,13 @@ export type ProjectAutonomyResult = {
   /** null means this project inherits the account default. */
   projectMode: AutonomyMode | null;
 };
+
+export type ProjectExecutionPolicyEvent = {
+  id: string;
+  projectId: string;
+  allowScripts: boolean;
+  allowExternalNetwork: boolean;
+  allowMcp: boolean;
+  allowBackgroundJobs: boolean;
+  createdAt: string;
+};

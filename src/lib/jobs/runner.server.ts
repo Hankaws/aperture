@@ -137,6 +137,19 @@ export async function runJob(id: string, userId: string) {
 
   try {
     if (agentId) {
+      const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+      const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+      const executionPolicy = await loadProjectExecutionPolicy(userId, projectId);
+      if (!allowsOpaqueAgent(executionPolicy)) {
+        await sql`
+          update user_jobs
+          set status = 'stopped',
+              error = ${sealText("Stopped because this project's policy no longer permits external agent execution.")},
+              finished_at = now()
+          where id = ${id} and user_id = ${userId} and status = 'running'
+        `;
+        return;
+      }
       const { runAcpSession } = await import("@/lib/acp/session.server");
       const result = await runAcpSession(
         { ...input, agentId },

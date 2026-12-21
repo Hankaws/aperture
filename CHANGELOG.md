@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Project agent recovery.** Retry busy model providers up to twice within the turn deadline, checking the budget again before each attempt.
+
 - **Project execution budgets.** Limit daily estimated tokens and cost, turn duration and simultaneous background jobs in project settings.
 
 - **Agent board activity timeline.** Browse the latest 100 lifecycle events for the active project in newest-first order, with timestamps and job references, without exposing execution prompts or outputs.

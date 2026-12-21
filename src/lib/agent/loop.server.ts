@@ -88,7 +88,7 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
     { ...completionCfg, executionPolicy, deadline },
     () => undefined,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
-    budgetHost(SERVER_HOST, cfg.userId, input.projectId),
+    budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
   );
 }
 
@@ -107,6 +107,8 @@ export async function runAgentLoopStreaming(
     { ...cfg, executionPolicy, deadline },
     emit,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
-    budgetHost(SERVER_HOST, cfg.userId, input.projectId),
+    budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>
+      emit({ type: "status", text }),
+    ),
   );
 }

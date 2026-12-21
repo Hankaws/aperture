@@ -1,3 +1,4 @@
+import { ProviderRefusal, withProviderRetry } from "./provider-retry";
 import { TURN_COST_CENTS } from "@/lib/billing/cost";
 import type { Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
@@ -27,6 +28,8 @@ export function budgetHost(
   host: LoopHost,
   userId: string | undefined,
   projectId: string | null | undefined,
+  deadline: number,
+  notify?: (message: string) => void,
 ): LoopHost {
   if (!userId || !projectId) return host;
   const owner = userId;
@@ -50,9 +53,19 @@ export function budgetHost(
       throw new Error(
         "Project budget cannot cover this step. Check daily token and cost limits or wait for midnight UTC.",
       );
+    let reply: Completion;
+    try {
+      reply = await send();
+    } catch (error) {
+      // Only an explicit refusal is safe to refund. Interrupted streams keep their reservation.
+      if (error instanceof ProviderRefusal) {
+        await sql`update project_budgets set used_tokens=used_tokens-${reserved}::bigint,
+      used_cents=used_cents-${cents ?? 0}::bigint
+      where user_id=${owner} and project_id=${pid} and usage_day=${ticket.day}::date`;
+      }
+      throw error;
+    }
     charged = true;
-    // On an interrupted stream the provider may still bill the full request.
-    const reply = await send();
     const used = reply.usage
       ? Math.ceil(reply.usage.input + reply.usage.output)
       : input + Math.ceil(JSON.stringify(reply).length / 4);
@@ -63,18 +76,30 @@ export function budgetHost(
   return {
     ...host,
     complete: (cfg, msg, use, signal, tools) =>
-      dispatch(
-        cfg.provider,
-        [msg, use ? tools : null],
-        cfg.provider === "anthropic" ? 16000 : 1800,
-        () => host.complete(cfg, msg, use, signal, tools),
+      withProviderRetry(
+        () =>
+          dispatch(
+            cfg.provider,
+            [msg, use ? tools : null],
+            cfg.provider === "anthropic" ? 16000 : 1800,
+            () => host.complete(cfg, msg, use, signal, tools),
+          ),
+        deadline,
+        signal,
+        notify,
       ),
     completeStreaming: (cfg, msg, use, onText, signal, tools) =>
-      dispatch(
-        cfg.provider,
-        [msg, use ? tools : null],
-        cfg.provider === "anthropic" ? 32000 : 1800,
-        () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
+      withProviderRetry(
+        () =>
+          dispatch(
+            cfg.provider,
+            [msg, use ? tools : null],
+            cfg.provider === "anthropic" ? 32000 : 1800,
+            () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
+          ),
+        deadline,
+        signal,
+        notify,
       ),
   };
 }

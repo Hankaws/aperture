@@ -9,8 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Project-scoped execution consent.** Keep session approvals limited to the active project, exact script and approved hosts.
 - Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+
 
 ### Added
 

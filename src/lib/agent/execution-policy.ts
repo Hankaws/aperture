@@ -34,10 +34,5 @@ export function normalizeExecutionPolicy(
 
 /** Opaque external agents cannot be safely restricted capability-by-capability. */
 export function allowsOpaqueAgent(policy: ProjectExecutionPolicy): boolean {
-  return (
-    policy.allowScripts &&
-    policy.allowExternalNetwork &&
-    policy.allowMcp &&
-    policy.allowBackgroundJobs
-  );
+  return policy.allowScripts && policy.allowExternalNetwork && policy.allowMcp;
 }

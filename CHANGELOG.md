@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Keep the project selector's interactive target at least 32px wide on narrow editor layouts.
+
+## Unreleased
+
 - Record background-agent job lifecycle transitions in a durable, project-scoped audit table. Events are written atomically with job status changes, ordered by a database identity, and exclude prompts, source files, execution payloads, and model output.
 
 # Changelog

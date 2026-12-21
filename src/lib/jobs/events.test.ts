@@ -29,7 +29,7 @@ test("job status transitions are captured atomically without storing execution c
     await db.query("update user_jobs set status = 'done' where id = $1", ["job_1"]);
 
     const events = await db.query(
-      "select event, job_id, user_id, project_id from user_job_events order by created_at, event",
+      "select event, job_id, user_id, project_id from user_job_events order by id",
     );
     assert.deepEqual(events.rows, [
       { event: "queued", job_id: "job_1", user_id: "user_1", project_id: "prj_1" },
@@ -63,7 +63,7 @@ test("pause, resume, retry, failure and stop transitions are distinguished", asy
     for (const status of ["paused", "queued", "running", "failed", "queued", "running", "stopped"]) {
       await db.query("update user_jobs set status = $1 where id = 'job_2'", [status]);
     }
-    const events = await db.query("select event from user_job_events order by created_at, id");
+    const events = await db.query("select event from user_job_events order by id");
     assert.deepEqual(
       events.rows.map((row) => row.event),
       ["queued", "paused", "resumed", "started", "failed", "retried", "started", "stopped"],

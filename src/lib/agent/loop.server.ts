@@ -10,6 +10,8 @@ import { tsParseCheck } from "@/lib/workspace/ts-parse";
 import { TSC_LIMITS } from "@/lib/workspace/tsc-core";
 import type { AgentInput, AgentResult } from "./types";
 import { turnDeadline } from "./turn-budget";
+import { loadProjectExecutionPolicy } from "./execution-policy.server";
+import type { ProjectExecutionPolicy } from "./execution-policy";
 
 const SERVER_HOST: LoopHost = {
   complete,
@@ -61,13 +63,26 @@ const SERVER_HOST: LoopHost = {
 };
 
 /** `deadline`: when the turn must wrap up (turn-budget.ts); a turn starting now when not given. */
-type ServerLoopCfg = CompletionCfg & { userId?: string; deadline?: number; signal?: AbortSignal };
+type ServerLoopCfg = CompletionCfg & {
+  userId?: string;
+  deadline?: number;
+  signal?: AbortSignal;
+  executionPolicy?: ProjectExecutionPolicy;
+};
+
+async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
+  return (
+    cfg.executionPolicy ??
+    (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
+  );
+}
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
   const { signal, ...completionCfg } = cfg;
+  const executionPolicy = await policyFor(input, cfg);
   return runLoop(
     input,
-    { ...completionCfg, deadline: cfg.deadline ?? turnDeadline() },
+    { ...completionCfg, executionPolicy, deadline: cfg.deadline ?? turnDeadline() },
     () => undefined,
     signal,
     SERVER_HOST,
@@ -80,9 +95,10 @@ export async function runAgentLoopStreaming(
   emit: (event: AgentStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<AgentResult> {
+  const executionPolicy = await policyFor(input, cfg);
   return runLoop(
     input,
-    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
+    { ...cfg, executionPolicy, deadline: cfg.deadline ?? turnDeadline() },
     emit,
     signal,
     SERVER_HOST,

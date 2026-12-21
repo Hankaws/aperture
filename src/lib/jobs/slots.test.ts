@@ -202,16 +202,8 @@ test("concurrent retries cannot claim the same account slot", async () => {
 
   const { retryQueuedJob } = await import("./slots.ts");
   const results = await Promise.all([
-    retryQueuedJob(
-      query,
-      { id: "retry-race-a", userId: "retry-race-user", projectId: null },
-      1,
-    ),
-    retryQueuedJob(
-      query,
-      { id: "retry-race-b", userId: "retry-race-user", projectId: null },
-      1,
-    ),
+    retryQueuedJob(query, { id: "retry-race-a", userId: "retry-race-user", projectId: null }, 1),
+    retryQueuedJob(query, { id: "retry-race-b", userId: "retry-race-user", projectId: null }, 1),
   ]);
 
   assert.equal(results.filter(Boolean).length, 1);

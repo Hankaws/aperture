@@ -15,6 +15,7 @@ import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import { cleanProjectName } from "./registry";
 import type {
   ProjectAutonomyResult,
+  ProjectExecutionPolicyEvent,
   ProjectSummary,
   ProjectWorkspace,
   ProjectWorkspaceSaveResult,
@@ -231,24 +232,85 @@ export const setProjectExecutionPolicy = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const rows = await sql<{ project_id: string }>`
-      insert into project_execution_policies (
-        user_id, project_id, allow_scripts, allow_external_network,
-        allow_mcp, allow_background_jobs, updated_at
+    const rows = await sql<{ project_id: string; changed: boolean }>`
+      with owned as (
+        select p.user_id, p.id
+        from user_projects p
+        where p.id = ${data.projectId} and p.user_id = ${context.userId}
+      ), saved as (
+        insert into project_execution_policies (
+          user_id, project_id, allow_scripts, allow_external_network,
+          allow_mcp, allow_background_jobs, updated_at
+        )
+        select p.user_id, p.id, ${data.allowScripts}, ${data.allowExternalNetwork},
+               ${data.allowMcp}, ${data.allowBackgroundJobs}, now()
+        from owned p
+        on conflict (user_id, project_id) do update
+          set allow_scripts = excluded.allow_scripts,
+              allow_external_network = excluded.allow_external_network,
+              allow_mcp = excluded.allow_mcp,
+              allow_background_jobs = excluded.allow_background_jobs,
+              updated_at = now()
+          where (project_execution_policies.allow_scripts,
+                 project_execution_policies.allow_external_network,
+                 project_execution_policies.allow_mcp,
+                 project_execution_policies.allow_background_jobs)
+            is distinct from
+                (excluded.allow_scripts, excluded.allow_external_network,
+                 excluded.allow_mcp, excluded.allow_background_jobs)
+        returning user_id, project_id, allow_scripts, allow_external_network,
+                  allow_mcp, allow_background_jobs
+      ), logged as (
+        insert into project_execution_policy_events (
+          user_id, project_id, allow_scripts, allow_external_network,
+          allow_mcp, allow_background_jobs
+        )
+        select user_id, project_id, allow_scripts, allow_external_network,
+               allow_mcp, allow_background_jobs
+        from saved
+        returning id
       )
-      select p.user_id, p.id, ${data.allowScripts}, ${data.allowExternalNetwork},
-             ${data.allowMcp}, ${data.allowBackgroundJobs}, now()
-      from user_projects p
-      where p.id = ${data.projectId} and p.user_id = ${context.userId}
-      on conflict (user_id, project_id) do update
-        set allow_scripts = excluded.allow_scripts,
-            allow_external_network = excluded.allow_external_network,
-            allow_mcp = excluded.allow_mcp,
-            allow_background_jobs = excluded.allow_background_jobs,
-            updated_at = now()
-      returning project_id
+      select owned.id as project_id, exists(select 1 from saved) as changed
+      from owned
     `;
-    return rows[0] ? { ok: true as const } : { ok: false as const, error: "Project not found." };
+    return rows[0]
+      ? { ok: true as const, changed: rows[0].changed }
+      : { ok: false as const, error: "Project not found." };
+  });
+
+/** Latest policy snapshots are private to the owning account and project. */
+export const listProjectExecutionPolicyEvents = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<ProjectExecutionPolicyEvent[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<{
+      id: string | number;
+      project_id: string;
+      allow_scripts: boolean;
+      allow_external_network: boolean;
+      allow_mcp: boolean;
+      allow_background_jobs: boolean;
+      created_at: unknown;
+    }>`
+      select e.id, e.project_id, e.allow_scripts, e.allow_external_network,
+             e.allow_mcp, e.allow_background_jobs, e.created_at
+      from project_execution_policy_events e
+      join user_projects p on p.id = e.project_id and p.user_id = e.user_id
+      where e.user_id = ${context.userId} and e.project_id = ${data.projectId}
+      order by e.id desc
+      limit 50
+    `;
+    return rows.map((row) => ({
+      id: String(row.id),
+      projectId: row.project_id,
+      allowScripts: row.allow_scripts,
+      allowExternalNetwork: row.allow_external_network,
+      allowMcp: row.allow_mcp,
+      allowBackgroundJobs: row.allow_background_jobs,
+      createdAt: iso(row.created_at),
+    }));
   });
 
 /** A project override wins; otherwise inherit the account-wide default. */

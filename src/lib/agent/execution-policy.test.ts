@@ -30,23 +30,17 @@ test("persisted capability flags are normalized independently", () => {
 });
 
 test("malformed persisted values fail closed rather than enabling a capability", () => {
-  assert.deepEqual(
-    normalizeExecutionPolicy({ allowScripts: true, allowExternalNetwork: "yes" }),
-    {
-      allowScripts: true,
-      allowExternalNetwork: false,
-      allowMcp: false,
-      allowBackgroundJobs: false,
-    },
-  );
+  assert.deepEqual(normalizeExecutionPolicy({ allowScripts: true, allowExternalNetwork: "yes" }), {
+    allowScripts: true,
+    allowExternalNetwork: false,
+    allowMcp: false,
+    allowBackgroundJobs: false,
+  });
 });
 
 test("opaque external agents require script, network and MCP capabilities", () => {
   assert.equal(allowsOpaqueAgent(DEFAULT_PROJECT_EXECUTION_POLICY), true);
-  assert.equal(
-    allowsOpaqueAgent({ ...DEFAULT_PROJECT_EXECUTION_POLICY, allowMcp: false }),
-    false,
-  );
+  assert.equal(allowsOpaqueAgent({ ...DEFAULT_PROJECT_EXECUTION_POLICY, allowMcp: false }), false);
   assert.equal(
     allowsOpaqueAgent({ ...DEFAULT_PROJECT_EXECUTION_POLICY, allowBackgroundJobs: false }),
     true,

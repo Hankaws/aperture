@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Clock, History, Square, Trash2 } from "lucide-react";
+import { Clock, History, Pause, Play, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelJob } from "@/lib/jobs/api";
+import { cancelJob, pauseJob, resumeJob } from "@/lib/jobs/api";
 import type { JobRecord } from "@/lib/jobs/types";
 import { parseUnifiedDiff } from "@/lib/acp/patch";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -31,6 +31,7 @@ export function JobsTray({
     (j) =>
       j.status === "queued" ||
       j.status === "running" ||
+      j.status === "paused" ||
       (j.status === "done" && (j.edits?.length ?? 0) > 0),
   );
   const visible = pending.slice(0, 4);
@@ -100,9 +101,11 @@ export function JobsTray({
                   "size-1.5 shrink-0 rounded-full",
                   job.status === "running" || job.status === "queued"
                     ? "bg-accent"
-                    : job.status === "done"
-                      ? "bg-ok"
-                      : "bg-danger",
+                    : job.status === "paused"
+                      ? "bg-muted"
+                      : job.status === "done"
+                        ? "bg-ok"
+                        : "bg-danger",
                 )}
               />
               <span className="min-w-0 flex-1 truncate text-xs text-muted">
@@ -119,7 +122,31 @@ export function JobsTray({
                   Open
                 </Button>
               )}
-              {(job.status === "queued" || job.status === "running") && (
+              {(job.status === "queued" || job.status === "paused") && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={job.status === "queued" ? "Pause job" : "Resume job"}
+                  onClick={async () => {
+                    try {
+                      onJobs(
+                        job.status === "queued"
+                          ? await pauseJob({ data: { id: job.id, projectId: job.projectId } })
+                          : await resumeJob({ data: { id: job.id, projectId: job.projectId } }),
+                      );
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not update job");
+                    }
+                  }}
+                >
+                  {job.status === "queued" ? (
+                    <Pause className="size-3" />
+                  ) : (
+                    <Play className="size-3 fill-current" />
+                  )}
+                </Button>
+              )}
+              {(job.status === "queued" || job.status === "running" || job.status === "paused") && (
                 <Button
                   size="icon-sm"
                   variant="ghost"

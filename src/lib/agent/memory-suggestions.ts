@@ -127,3 +127,35 @@ export function approvedMemory(
     throw new Error(result.error.issues[0]?.message ?? "Check the note before saving.");
   return { revision: current.revision, notes: result.data };
 }
+
+export type MemoryReview = {
+  revision: number;
+  draft: Pick<MemoryNote, "kind" | "text">;
+  related: MemoryNote[];
+};
+
+/** Recheck against freshly loaded memory before accepting a related note.
+ * A confirmation applies to one draft and one saved revision only.
+ */
+export function prepareMemoryApproval(
+  current: ProjectMemory,
+  draft: Pick<MemoryNote, "kind" | "text">,
+  confirmed?: MemoryReview | null,
+): { status: "review"; review: MemoryReview } | { status: "ready"; memory: ProjectMemory } {
+  const memory = approvedMemory(current, draft);
+  const assessment = assessMemory(draft, current.notes);
+  const related = current.notes.filter((note) => assessment.relatedIds.includes(note.id));
+  if (
+    assessment.status === "review" &&
+    (!confirmed ||
+      confirmed.revision !== current.revision ||
+      confirmed.draft.kind !== draft.kind ||
+      confirmed.draft.text !== draft.text)
+  ) {
+    return {
+      status: "review",
+      review: { revision: current.revision, draft: { ...draft }, related },
+    };
+  }
+  return { status: "ready", memory };
+}

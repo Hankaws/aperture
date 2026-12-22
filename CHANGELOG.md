@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Review related project memory.** Compare a proposed note with similar saved notes before approving it; editing the draft or changing the saved revision requires fresh review. Existing notes are never automatically replaced.
+
 - **Memory intelligence foundation.** Normalize Unicode when checking approved project memory for duplicates and add an advisory related-note classifier for future review workflows.
 
 - **Task-aware project memory.** Rank enabled project notes by task relevance in Composer while prioritizing decisions and conventions and preserving the existing context limit.

@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getProjectMemory, saveProjectMemory } from "@/lib/agent/memory-api";
-import { approvedMemory, type Suggestion } from "@/lib/agent/memory-suggestions";
+import {
+  prepareMemoryApproval,
+  type MemoryReview,
+  type Suggestion,
+} from "@/lib/agent/memory-suggestions";
 import { memoryKinds, NOTE_LENGTH } from "@/lib/agent/project-memory";
 import { useWorkspace } from "@/lib/workspace/store";
 
@@ -18,6 +22,7 @@ export function MemorySuggestion({
   const [kind, setKind] = useState(suggestion.kind);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [review, setReview] = useState<MemoryReview | null>(null);
   function current() {
     const ws = useWorkspace.getState();
     const last = ws.messages.at(-1);
@@ -42,8 +47,14 @@ export function MemorySuggestion({
       if (!current()) return;
       let next;
       try {
-        next = approvedMemory(memory, { kind, text });
+        const decision = prepareMemoryApproval(memory, { kind, text }, review);
+        if (decision.status === "review") {
+          setReview(decision.review);
+          return;
+        }
+        next = decision.memory;
       } catch (reason) {
+        setReview(null);
         setError(reason instanceof Error ? reason.message : "Check the proposed note.");
         return;
       }
@@ -73,7 +84,11 @@ export function MemorySuggestion({
           <select
             className="mt-1 block min-h-9 w-full rounded-md border border-border bg-bg px-2 text-sm"
             value={kind}
-            onChange={(e) => setKind(e.target.value as Suggestion["kind"])}
+            onChange={(e) => {
+              setKind(e.target.value as Suggestion["kind"]);
+              setReview(null);
+              setError("");
+            }}
           >
             {memoryKinds.map((k) => (
               <option key={k}>{k}</option>
@@ -88,11 +103,35 @@ export function MemorySuggestion({
             rows={3}
             onChange={(e) => {
               setText(e.target.value);
+              setReview(null);
               setError("");
             }}
             className="mt-1 block w-full rounded-md border border-border bg-transparent p-2 text-sm"
           />
         </label>
+        {review && (
+          <div role="status" className="space-y-2 rounded-md border border-border p-2">
+            <p className="text-sm font-medium">Review related project notes</p>
+            <p className="text-xs text-muted">
+              These notes use similar wording and may not agree. Keeping both leaves the existing
+              notes unchanged. Edit or dismiss your suggestion if it should not be saved.
+            </p>
+            <ul className="space-y-2">
+              {review.related.map((note) => (
+                <li
+                  key={note.id}
+                  className="break-words rounded-md border border-border p-2 text-xs"
+                >
+                  <span className="font-medium">
+                    {note.kind}
+                    {note.enabled ? "" : " · Disabled"}
+                  </span>
+                  <p className="mt-1 whitespace-pre-wrap">{note.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-xs text-danger">
             {error}
@@ -100,7 +139,7 @@ export function MemorySuggestion({
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" disabled={!text.trim()} onClick={() => void approve()}>
-            {busy ? "Saving…" : "Approve and save"}
+            {busy ? "Checking…" : review ? "Keep both and save" : "Approve and save"}
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => finish("dismissed")}>
             Dismiss

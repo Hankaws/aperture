@@ -53,6 +53,10 @@ The extra catalog checks cost round trips, and new connections/probes fail
 closed on unavailability; measure request latency, pool use and health
 polling load on representative staging before release.
 
+A connection lost while in use fails the statement using it with the same 503
+error and is discarded; the server process continues. Phase 5.16 rehearses that
+with two running servers, and prints the guard's cost per query in CI.
+
 Phase 5.14 adds what happens once access is allowed again: sessions, tokens and
 approvals from before the recovery stay refused. See
 [sessions and credentials after a recovery](credential-recovery.md), which also
@@ -73,8 +77,8 @@ and drain pre-guard versions before relying on this defense.
 
 After independent approval, exact journal verification and all cutover
 prerequisites are recorded, the approved DBA/operations change must arrange
-an ordinary runtime database name and non-recovery comment *while access is
-still externally isolated*. There is no application flag or operator replay
+an ordinary runtime database name and non-recovery comment _while access is
+still externally isolated_. There is no application flag or operator replay
 command to clear these barriers. Keep the reviewed destination and checkpoint
 identity recorded and freeze journal/source activity until cutover. Only a
 separately authorized privilege, traffic, credential and deployment change can

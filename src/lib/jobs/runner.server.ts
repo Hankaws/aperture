@@ -2,6 +2,7 @@ import type { AgentInput } from "@/lib/agent/types";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { completeComposerJob } from "./results.server";
+import { claimQueuedJob, holdsClaim } from "./claim";
 import { monitorClaim } from "./claim-monitor";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
 import { backgroundPolicy } from "@/lib/agent/restored-policy";
@@ -98,24 +99,16 @@ export async function runJob(id: string, userId: string) {
   const release = () => {
     if (active.get(id) === ctrl) active.delete(id);
   };
-  let started: Array<{ id: string; claimed_at: string }>;
+  const query = (text: string, params: unknown[]) =>
+    sql.query<Record<string, unknown>>(text, params);
+  let claimedAt: string | null;
   try {
-    // Atomically claim only while the latest server-side policy permits it.
-    started = await sql<{ id: string; claimed_at: string }>`
-      update user_jobs as j set status = 'running',
-        job_claimed_at = now()
-      where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
-        and aperture_autonomy_mode(j.user_id, j.project_id, ${floor}::timestamptz) <> 'manual'
-        and (j.schedule_id is null
-          or schedule_allowed(j.user_id, j.project_id, j.schedule_id, ${floor}::timestamptz))
-        and project_job_slot(j.user_id, j.project_id)
-      returning j.id,j.job_claimed_at::text as claimed_at
-    `;
+    claimedAt = await claimQueuedJob(query, { id, userId }, floor);
   } catch (error) {
     release();
     throw error;
   }
-  if (!started[0]) {
+  if (!claimedAt) {
     release();
     if (row.schedule_id) {
       await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id,${floor}::timestamptz)`;
@@ -134,16 +127,8 @@ export async function runJob(id: string, userId: string) {
     release();
     return;
   }
-  const claimedAt = started[0].claimed_at;
-  const monitor = monitorClaim(ctrl, async () => {
-    const [row] = await sql<{ current: boolean }>`
-      select exists (
-        select 1 from user_jobs where id=${id} and user_id=${userId}
-          and status='running' and job_claimed_at=${claimedAt}::timestamptz
-      ) and not aperture_account_deleted(${userId}) as current
-    `;
-    return row?.current === true;
-  });
+  const claim = { id, userId, claimedAt };
+  const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
 
   try {
     if (!(await monitor.check())) return;

@@ -237,6 +237,24 @@ The server decides this in one place, SQL functions in migration 0048, used when
 
 **Verified locally:** the complete Node suite, typecheck, lint and formatting; the recovery rehearsal and deletion-fence job on a real PostgreSQL 16 server; and the built app on PostgreSQL 16 in a browser at computer and phone width: no panel before a recovery, the panel and editor notice after it, a stale confirmation refused, and each mode applying again only once confirmed. **Not verified:** a real backup or deployment, and the cost of the extra lookups under load.
 
+## Phase 5.16 — Staging rehearsal for background work
+
+The owner's handover lists "real staging and release candidate" as its Phase 5.15. That number was already used for restored settings, so this work is 5.16. It covers the part of that plan that can run on disposable servers. The Node suite uses an embedded database with a single connection, so two workers could never overlap in it.
+
+Two rehearsals now run in CI on PostgreSQL 16, in the job "background work across servers":
+
+- `scripts/test-jobs-postgres.mjs` runs six workers with separate connection pools against the app's own claim, slot, schedule, budget and result code: one claim per job, the plan and project limits, the daily budget, overlapping timer calls, stop against claim, a stale worker against its replacement, account deletion, lost connections and a full pool. It also prints what the Phase 5.13 guard costs per query.
+- `scripts/test-servers-postgres.mjs` runs two copies of the built app on one database: both timers firing together, a job stopped while the other server runs it, and every database connection cut repeatedly under constant requests.
+
+They found two defects, both fixed here:
+
+- **A lost database connection ended the server process.** Nothing listened for errors on a connection while it was in use. Released versions have this for sign-in and session queries; the Phase 5.13 guard extended it to every query. A failover or restart at that moment took down every request and job on that server. Now only the request using the connection fails.
+- **A spent daily budget could be spent again around midnight UTC.** A model call that waited for the budget lock across midnight kept the old date, cleared the new day's usage and moved the day back. Migration 0049 reads the clock after the lock and never moves the day backwards.
+
+**Known behavior, unchanged:** a background job whose server cannot reach the database is abandoned rather than allowed to continue unverified, and shows as running until the 15-minute recovery window passes. Retrying an old scheduled run while a newer one is live runs both; only the timer avoids overlap. The guard adds one round trip to each statement, so its cost grows with the distance to the database.
+
+**Not covered:** a hosted staging deployment, a production-sized load or connection limit, real model providers and billing, and signed-in browser sessions spread over two servers.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

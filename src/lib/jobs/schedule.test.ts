@@ -25,6 +25,7 @@ test("scheduled jobs respect ownership, policy, budgets, capacity and cadence", 
       "0034_project_schedules",
       "0047_credential_recovery",
       "0048_restored_policy_review",
+      "0049_budget_day",
     ])
       await db.exec(
         await readFile(new URL("../../../migrations/" + file + ".sql", import.meta.url), "utf8"),

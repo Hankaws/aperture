@@ -49,7 +49,12 @@ type QueryResult = { rows: unknown[]; command?: string; rowCount?: number | null
 type RuntimeProbeClient = {
   query(text: string, params?: unknown[]): Promise<QueryResult>;
 };
-export type RuntimePoolClient = RuntimeProbeClient & { release(destroy?: boolean): void };
+type ErrorListener = (error: Error) => void;
+export type RuntimePoolClient = RuntimeProbeClient & {
+  release(destroy?: boolean): void;
+  on(event: "error", listener: ErrorListener): unknown;
+  removeListener(event: "error", listener: ErrorListener): unknown;
+};
 export type RuntimePool = { connect(): Promise<RuntimePoolClient> };
 
 // Shared object description is stored in pg_database, outside restored app
@@ -104,6 +109,14 @@ export async function checkoutRuntimeConnection(pool: RuntimePool) {
   let checked = false;
   let denied = false;
   let discard = false;
+  // The pool only listens for errors on idle connections. Without a listener
+  // here, a connection lost while checked out (a failover, a restart, a killed
+  // backend) is an unhandled "error" event, which ends the whole server process.
+  const onLost = () => {
+    denied = true;
+    discard = true;
+  };
+  client.on("error", onLost);
   async function assertAvailable() {
     if (released || denied) throw new RuntimeDatabaseUnavailableError();
     try {
@@ -136,7 +149,9 @@ export async function checkoutRuntimeConnection(pool: RuntimePool) {
     release() {
       if (released) return;
       released = true;
+      // The pool listens again as soon as it has the connection back.
       client.release(discard);
+      client.removeListener("error", onLost);
     },
   };
 }

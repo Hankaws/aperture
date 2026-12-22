@@ -21,6 +21,9 @@ test("project budgets reserve across workers, reset at UTC midnight and isolate 
     await db.exec(
       "insert into project_budgets(user_id,project_id,daily_tokens,daily_cents,parallel_jobs) values('u','a',100,10,1)",
     );
+    await db.exec(
+      await readFile(new URL("../../../migrations/0049_budget_day.sql", import.meta.url), "utf8"),
+    );
     const reserve = async (tokens: number, cents: number | null, project = "a", owner = "u") =>
       (
         await db.query<{ ok: boolean }>(
@@ -46,6 +49,21 @@ test("project budgets reserve across workers, reset at UTC midnight and isolate 
     assert.equal(await slot(), true);
     await db.exec("insert into user_jobs values ('u','a','running')");
     assert.equal(await slot(), false);
+    // A call that waited across midnight finds the row already on the next day.
+    // It must count against that day, not clear it and move the date back.
+    await db.exec(
+      "update user_jobs set status='done'; update project_budgets set usage_day=(now() at time zone 'UTC')::date+1,used_tokens=100,used_cents=0 where project_id='a'",
+    );
+    assert.equal(await reserve(1, 0), false);
+    assert.equal(await slot(), false);
+    assert.deepEqual(
+      (
+        await db.query(
+          "select usage_day-(now() at time zone 'UTC')::date as ahead,used_tokens::int as used from project_budgets where project_id='a'",
+        )
+      ).rows,
+      [{ ahead: 1, used: 100 }],
+    );
     await db.exec("delete from user_projects where id='a'");
     assert.equal(
       (await db.query("select * from project_budgets where project_id='a'")).rows.length,

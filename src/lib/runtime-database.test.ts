@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import {
   assertRuntimeDatabase,
   assertRuntimeDatabaseUrl,
@@ -61,7 +62,9 @@ function fixture() {
   const calls: string[] = [];
   const releases: boolean[] = [];
   let failSql = false;
+  const client = new EventEmitter();
   return {
+    client,
     calls,
     releases,
     mark() {
@@ -72,7 +75,7 @@ function fixture() {
     },
     pool: {
       async connect() {
-        return {
+        return Object.assign(client, {
           async query(text: string) {
             if (text.includes("pg_catalog.pg_database")) {
               calls.push("probe");
@@ -88,7 +91,7 @@ function fixture() {
           release(discard = false) {
             releases.push(discard);
           },
-        };
+        });
       },
     },
   };
@@ -173,4 +176,18 @@ test("connection and HTTP gates fail closed, without invoking cached auth or wor
     ),
     /unrelated/,
   );
+});
+
+test("a connection lost while in use fails that request without ending the process", async () => {
+  const f = fixture();
+  const conn = await checkoutRuntimeConnection(f.pool);
+  await conn.query("begin");
+  // An EventEmitter throws an "error" event nobody listens for.
+  assert.doesNotThrow(() => f.client.emit("error", new Error("private: connection terminated")));
+  await assert.rejects(conn.query("insert late"), denied);
+  await assert.rejects(conn.query("rollback"), denied);
+  conn.release();
+  assert.deepEqual(f.calls, ["probe", "begin"]);
+  assert.deepEqual(f.releases, [true]);
+  assert.equal(f.client.listenerCount("error"), 0, "the pool listens again after release");
 });

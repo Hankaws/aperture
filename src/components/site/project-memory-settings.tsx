@@ -1,5 +1,12 @@
 import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { ProjectMemoryReview } from "./project-memory-review";
+import {
+  DEFAULT_MEMORY_VIEW,
+  memoryEditChanged,
+  reviewMemory,
+  type MemoryView,
+} from "@/lib/agent/memory-review";
 import { getProjectMemory, saveProjectMemory } from "@/lib/agent/memory-api";
 import {
   activeContext,
@@ -29,12 +36,14 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ProjectMemoryOverview | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(true);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editingNote, setEditingNote] = useState<MemoryNote | null>(null);
+  const editing = editingNote?.id ?? null;
   const [kind, setKind] = useState<Kind>("Decision");
   const [text, setText] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [view, setView] = useState<MemoryView>({ ...DEFAULT_MEMORY_VIEW });
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -56,7 +65,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
     };
   }, [projectId, reload]);
   function reset() {
-    setEditing(null);
+    setEditingNote(null);
     setText("");
     setEnabled(true);
     setKind("Decision");
@@ -90,7 +99,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
   const notes = data?.notes ?? [];
   const used = activeContext(notes).length;
   const archivedCount = notes.filter((note) => note.archived).length;
-  const orderedNotes = [...notes].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
+  const visibleNotes = reviewMemory(notes, data?.usage ?? {}, view);
   return (
     <section aria-label="Shared project memory" className="space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium">Shared project memory</h3>
@@ -121,10 +130,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
           size="sm"
           variant="ghost"
           disabled={busy}
-          onClick={() => {
-            setEditing(null);
-            setReload((n) => n + 1);
-          }}
+          onClick={() => setReload((n) => n + 1)}
         >
           Reload notes
         </Button>
@@ -139,6 +145,12 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
               const previous = notes.find((n) => n.id === editing);
               if (editing && (!previous || previous.archived)) {
                 setError("Restore or reload the note before editing.");
+                return;
+              }
+              if (previous && editingNote && memoryEditChanged(editingNote, previous)) {
+                setError(
+                  "The saved note changed while you were editing. Copy your draft, cancel, and reopen the note to review the latest version.",
+                );
                 return;
               }
               const draft = { text, kind, enabled };
@@ -198,7 +210,13 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
               </div>
             </fieldset>
           </form>
-          {orderedNotes.map((note) => (
+          <ProjectMemoryReview
+            view={view}
+            onChange={setView}
+            shown={visibleNotes.length}
+            total={notes.length}
+          />
+          {visibleNotes.map((note) => (
             <article key={note.id} className="space-y-2 rounded-lg border border-border p-3">
               <p className="text-xs font-medium">
                 {note.kind} · {memoryNoteStatus(note)}
@@ -214,7 +232,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
                   disabled={busy || !!editing || !!text || !!note.archived}
                   onClick={() => {
                     editor.current?.focus();
-                    setEditing(note.id);
+                    setEditingNote(note);
                     setText(note.text);
                     setKind(note.kind);
                     setEnabled(note.enabled);

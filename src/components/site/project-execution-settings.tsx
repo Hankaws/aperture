@@ -1,7 +1,7 @@
 import { ProjectMemorySettings } from "./project-memory-settings";
 import { ProjectSchedules } from "./project-schedules";
 import { ProjectBudget } from "./project-budget";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ProjectExecutionPolicy } from "@/lib/agent/execution-policy";
@@ -49,6 +49,9 @@ const DEFAULT_POLICY: ProjectExecutionPolicy = {
 };
 
 export function ProjectExecutionSettings() {
+  const projectSelectId = useId();
+  const [projectLoadError, setProjectLoadError] = useState(false);
+  const [projectListRevision, setProjectListRevision] = useState(0);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [projectId, setProjectId] = useState("");
   const [policy, setPolicy] = useState<ProjectExecutionPolicy>(DEFAULT_POLICY);
@@ -61,6 +64,8 @@ export function ProjectExecutionSettings() {
 
   useEffect(() => {
     let active = true;
+    setLoadingProjects(true);
+    setProjectLoadError(false);
     void listProjects()
       .then((rows) => {
         if (!active) return;
@@ -68,7 +73,10 @@ export function ProjectExecutionSettings() {
         setProjectId(rows[0]?.id ?? "");
       })
       .catch((error: unknown) => {
-        if (active) toast.error(error instanceof Error ? error.message : "Could not load projects");
+        if (active) {
+          setProjectLoadError(true);
+          toast.error(error instanceof Error ? error.message : "Could not load projects");
+        }
       })
       .finally(() => {
         if (active) setLoadingProjects(false);
@@ -76,7 +84,7 @@ export function ProjectExecutionSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [projectListRevision]);
 
   useEffect(() => {
     if (!projectId) {
@@ -166,9 +174,12 @@ export function ProjectExecutionSettings() {
       </div>
       {projects.length > 0 ? (
         <>
-          <label className="block max-w-sm space-y-1.5">
-            <span className="text-sm font-medium">Project</span>
+          <div className="block max-w-sm space-y-1.5">
+            <label htmlFor={projectSelectId} className="block text-sm font-medium">
+              Project
+            </label>
             <select
+              id={projectSelectId}
               value={projectId}
               onChange={(event) => setProjectId(event.target.value)}
               disabled={loadingProjects || saving}
@@ -180,7 +191,7 @@ export function ProjectExecutionSettings() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <fieldset disabled={disabled} className="space-y-3">
             <legend className="text-sm font-medium">Allowed capabilities</legend>
             {OPTIONS.map((option) => (
@@ -251,6 +262,19 @@ export function ProjectExecutionSettings() {
             </section>
           )}
         </>
+      ) : projectLoadError ? (
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-muted">
+            Could not load saved projects.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setProjectListRevision((revision) => revision + 1)}
+          >
+            Retry loading projects
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-muted">
           {loadingProjects

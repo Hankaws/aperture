@@ -7,6 +7,11 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { readdir, readFile } from "node:fs/promises";
 import { withBillingOperation } from "../src/lib/billing/operation-lock.ts";
 import {
+  completePreparedDeletion,
+  planPreparedDeletion,
+  sampleDeletionRecovery,
+} from "../src/lib/account/deletion-recovery.ts";
+import {
   journaledAccountDeletion,
   readDeletionJournalSnapshot,
   remoteDeletionJournal,
@@ -325,7 +330,12 @@ async function verifySurvivor(db, owner, keys) {
 async function verifyQuarantine(db, keys, ledger) {
   assert.deepEqual(await tombstones(db), ledger);
   assert(!(await owners(db)).some(({ hash }) => ledger.includes(hash)));
-  for (const owner of ["deleted-before", "deleted-after", "created-deleted-after"]) {
+  for (const owner of [
+    "deleted-before",
+    "deleted-after",
+    "created-deleted-after",
+    "operator-repair",
+  ]) {
     assert.equal(await scalar(db, "select aperture_account_deleted($1)", [owner]), true);
     await assert.rejects(db.query("insert into user_settings(user_id) values ($1)", [owner]), {
       code: "PFD01",
@@ -462,6 +472,41 @@ export async function rehearseRecovery(driver) {
       'insert into "verification" ("id","identifier","value","expiresAt","updatedAt") values ($1,$2,$3,now()+interval \'1 day\',now())',
       ["fixture-verification", "survivor-a@example.test", "test-verification"],
     );
+    // Exercise the real operator gate on this disposable primary, before backup.
+    await seedOwner(source, "operator-repair", old);
+    const repairTarget = { ownerId: "operator-repair", operationId: "fixture-repair" };
+    await source.query("select aperture_claim_billing_operation($1,$2,'delete')", [
+      repairTarget.ownerId,
+      repairTarget.operationId,
+    ]);
+    await source.query("select * from aperture_prepare_claimed_account_deletion($1,$2)", [
+      repairTarget.ownerId,
+      repairTarget.operationId,
+    ]);
+    const sourceSql = { query: queryFor(source) };
+    const interrupted = await sampleDeletionRecovery(sourceSql, journalSql, ledgerId, "0", 300);
+    assert.equal(interrupted.report.counts.awaitingIndependentAppend, 1);
+    assert.equal(await planPreparedDeletion(sourceSql, interrupted, repairTarget), "eligible");
+    await assert.rejects(
+      completePreparedDeletion(sourceSql, writer, interrupted, repairTarget, {
+        settled: false,
+        operationId: repairTarget.operationId,
+      }),
+      /confirmation required/,
+    );
+    assert.equal(
+      await completePreparedDeletion(sourceSql, writer, interrupted, repairTarget, {
+        settled: true,
+        operationId: repairTarget.operationId,
+      }),
+      "completed",
+    );
+    const repaired = await sampleDeletionRecovery(sourceSql, journalSql, ledgerId, "1", 300);
+    assert.equal(
+      await planPreparedDeletion(sourceSql, repaired, repairTarget),
+      "already-completed",
+    );
+    driver.log?.("Operator monitor and single prepared-claim reconciliation passed.");
     await seedOwner(source, "deleted-before", old);
     await seedOwner(source, "deleted-after", old);
     assert.equal(
@@ -486,7 +531,7 @@ export async function rehearseRecovery(driver) {
     await authorizedPurge(source, writer, "created-deleted-after");
     // A trusted checkpoint is retained outside the lost source (fixture only).
     const minimum = (await writer.probe()).toString();
-    assert.equal(minimum, "3");
+    assert.equal(minimum, "4");
     const beforeLoss = await readDeletionJournalSnapshot(journalSql, ledgerId, minimum);
     assert.deepEqual([...beforeLoss.hashes].sort(), await tombstones(source));
     await destroy(source);
@@ -499,6 +544,11 @@ export async function rehearseRecovery(driver) {
 
     const recovery = await restored(archive);
     assert.deepEqual(await tableSnapshot(recovery), expected);
+    const recoverySql = { query: queryFor(recovery) };
+    const mismatch = await sampleDeletionRecovery(recoverySql, journalSql, ledgerId, minimum, 300);
+    assert.equal(mismatch.report.integrityBlocked, true);
+    assert.equal(mismatch.report.counts.journalMissingPrimaryFence, 2);
+
     assert.deepEqual(
       (await recovery.query("select name from _migrations order by name")).rows.map((r) => r.name),
       files,
@@ -525,6 +575,15 @@ export async function rehearseRecovery(driver) {
     const replayed = await tableSnapshot(recovery);
     await replayFences(recovery, ledger, checkpoint);
     assert.deepEqual(await tableSnapshot(recovery), replayed);
+    const reconciled = await sampleDeletionRecovery(
+      recoverySql,
+      journalSql,
+      ledgerId,
+      minimum,
+      300,
+    );
+    assert.equal(reconciled.report.healthy, true);
+
     const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
     await quarantine(recovery, both);
     assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);

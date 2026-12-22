@@ -128,6 +128,13 @@ a production purge command. A reviewed production recovery/reconciliation
 tooling and operator process must account for pending/unfinished operations,
 revocations, payment-provider state and runtime access before enabling traffic.
 
+## Operational inspection and prepared-claim reconciliation
+
+See [restricted deletion recovery operations](deletion-recovery-operations.md)
+for the read-only aggregate health check and explicit one-claim recovery
+command. These tools do not replace the independently verified checkpoint,
+provider settlement, provisioning or isolated restore/cutover process.
+
 ## Evidence and remaining limitations
 
 Local tests cover read/write configuration, writer-role denial of direct table

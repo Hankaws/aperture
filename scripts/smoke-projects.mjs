@@ -222,9 +222,16 @@ async function openSettings(page, base, id) {
 }
 
 async function pickSettings(section, id) {
-  const select = section.getByLabel("Project", { exact: true });
+  const select = section.getByRole("combobox", { name: "Project", exact: true });
+  let retriedList = false;
   await waitFor("Saved project not present in settings", async () => {
-    assert((await projectIds(select)).includes(id));
+    const retry = section.getByRole("button", { name: "Retry loading projects", exact: true });
+    if (!retriedList && (await retry.isVisible())) {
+      retriedList = true;
+      await retry.click();
+    }
+    const ids = await projectIds(select);
+    assert(ids.includes(id), `Expected saved project, found ${ids.length} selectable project(s)`);
   });
   if ((await select.inputValue()) !== id) await select.selectOption(id);
   await waitFor("Project settings did not finish loading", async () => {
@@ -382,7 +389,9 @@ async function journey(browser, base, [accountA, accountB]) {
     "Foreign projects listed in editor",
   );
   const bs = await openSettings(b, base, other);
-  const visibleInSettings = await projectIds(bs.getByLabel("Project", { exact: true }));
+  const visibleInSettings = await projectIds(
+    bs.getByRole("combobox", { name: "Project", exact: true }),
+  );
   assert(
     !visibleInSettings.includes(first) && !visibleInSettings.includes(second),
     "Foreign projects listed in settings",

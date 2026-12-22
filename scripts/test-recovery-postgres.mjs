@@ -7,6 +7,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
+import { readFile } from "node:fs/promises";
+import {
+  ownerDigest,
+  readDeletionJournalSnapshot,
+  remoteDeletionJournal,
+} from "../src/lib/account/deletion-journal.ts";
 import { recoveryTarget, rehearseRecovery } from "./recovery-fixture.mjs";
 
 const { url, container } = recoveryTarget(process.env);
@@ -55,11 +61,57 @@ async function destroy(db) {
   owned.delete(db.name);
 }
 
+async function verifyJournalConcurrency() {
+  const db = await disposable();
+  const target = new URL(url.href);
+  target.pathname = "/" + db.name;
+  const peer = new pg.Client({ connectionString: target.href, statement_timeout: 30000 });
+  try {
+    await db.exec(await readFile(new URL("../ops/deletion-ledger.sql", import.meta.url), "utf8"));
+    const ledgerId = (await db.query("select ledger_id::text from aperture_deletion_journal.state"))
+      .rows[0].ledger_id;
+    await peer.connect();
+    const q1 = { query: async (text, args) => (await db.query(text, args)).rows };
+    const q2 = { query: async (text, args) => (await peer.query(text, args)).rows };
+    const a = remoteDeletionJournal(q1, ledgerId, 0n);
+    const b = remoteDeletionJournal(q2, ledgerId, 0n);
+    const same = await Promise.all([a.append(ownerDigest("same")), b.append(ownerDigest("same"))]);
+    assert.deepEqual(
+      same.map((r) => r.sequence),
+      ["1", "1"],
+    );
+    const distinct = await Promise.all([
+      a.append(ownerDigest("left")),
+      b.append(ownerDigest("right")),
+    ]);
+    assert.deepEqual(distinct.map((r) => r.sequence).sort(), ["2", "3"]);
+    await peer.query("begin");
+    assert.equal((await b.append(ownerDigest("rolled-back"))).sequence, "4");
+    await peer.query("rollback");
+    assert.equal(await a.probe(), 3n);
+    const next = await a.append(ownerDigest("after-rollback"));
+    assert.equal(next.sequence, "4");
+    const snapshot = await readDeletionJournalSnapshot(q1, ledgerId, "4");
+    assert.equal(snapshot.hashes.length, 4);
+    assert(!snapshot.hashes.includes(ownerDigest("rolled-back")));
+    console.log(
+      "Independent journal: concurrent deduplication, rollback and contiguous checkpoint passed.",
+    );
+  } finally {
+    try {
+      await peer.end();
+    } finally {
+      await destroy(db);
+    }
+  }
+}
+
 async function main() {
   try {
     await admin.connect();
     assert.match((await admin.query("show server_version")).rows[0].server_version, /^16\./);
     assert.match(tool(["pg_dump", "--version"]).toString(), /PostgreSQL\) 16\./);
+    await verifyJournalConcurrency();
     await rehearseRecovery({
       create: disposable,
       export: async (db) => {

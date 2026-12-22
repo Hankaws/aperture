@@ -192,7 +192,7 @@ try {
   );
   assert.equal(await claim(deleter, "other", "change"), false);
   await assert.rejects(
-    deleter.query("select * from aperture_purge_claimed_account('billing','wrong')"),
+    deleter.query("select * from aperture_prepare_claimed_account_deletion('billing','wrong')"),
     /claim has changed/,
   );
   // Simulate reconciliation only in this test schema, not a production retry.
@@ -209,7 +209,21 @@ try {
     ).rowCount,
     0,
   );
-  await deleter.query("select * from aperture_purge_claimed_account('billing','settled-delete')");
+  await assert.rejects(
+    deleter.query("select * from aperture_purge_claimed_account('billing','settled-delete')"),
+    /journal authorization is required/,
+  );
+  await deleter.query(
+    "select * from aperture_prepare_claimed_account_deletion('billing','settled-delete')",
+  );
+  assert.equal(await deleted(late, "billing"), true);
+  await assert.rejects(
+    late.query("update user_settings set plan='hobby' where user_id='billing'"),
+    { code: "PFD01" },
+  );
+  await deleter.query(
+    "select * from aperture_complete_journaled_account_deletion('billing','settled-delete','local-preview',0,0)",
+  );
   assert.equal(await deleted(late, "billing"), true);
   console.log("Concurrent billing claims and claimed deletion passed.");
   console.log("Both writer/deletion orderings, rollback and owner isolation passed.");

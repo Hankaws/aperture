@@ -25,9 +25,18 @@ export const deleteAccount = createServerFn({ method: "POST" })
     // cannot start between the provider check and the account purge.
     const { withBillingOperation, BILLING_BUSY } = await import("@/lib/billing/operation-lock");
     const { settleBillingForDeletion } = await import("@/lib/billing/checkout-guard");
-    let activeJobs: { job_id: string }[];
+    const { openDeletionJournal } = await import("./deletion-journal.server");
+    const { journaledAccountDeletion } = await import("./deletion-journal");
+    let journal: Awaited<ReturnType<typeof openDeletionJournal>>;
     try {
-      activeJobs = await withBillingOperation(sql, userId, "delete", async (operation) => {
+      // Fail before billing cancellation if the independent journal isn't configured,
+      // correctly bound to this primary, or reachable.
+      journal = await openDeletionJournal(sql);
+    } catch {
+      return { ok: false, error: "Account deletion is temporarily unavailable. Contact support." };
+    }
+    try {
+      await withBillingOperation(sql, userId, "delete", async (operation) => {
         const [billing] = await sql<{
           billing_checkout_txn: string | null;
           billing_subscription_id: string | null;
@@ -54,9 +63,17 @@ export const deleteAccount = createServerFn({ method: "POST" })
             },
           });
         }
-        return sql<{
-          job_id: string;
-        }>`select * from aperture_purge_claimed_account(${userId},${operation.id})`;
+        await journaledAccountDeletion(sql, journal, userId, operation, async (jobs) => {
+          if (!jobs.length) return;
+          try {
+            const { abortJob } = await import("@/lib/jobs/runner.server");
+            for (const job of jobs) abortJob(job);
+          } catch {
+            console.warn(
+              "[account] local job cancellation unavailable after deletion authorization",
+            );
+          }
+        });
       });
     } catch (error) {
       return {
@@ -64,16 +81,10 @@ export const deleteAccount = createServerFn({ method: "POST" })
         error:
           error instanceof Error && error.message === BILLING_BUSY
             ? BILLING_BUSY
-            : "Could not confirm payment cancellation or delete the account. Try again or contact support.",
+            : "Could not confirm payment cancellation or finish account deletion. Access may already be locked; contact support for reconciliation.",
       };
-    }
-    if (activeJobs.length) {
-      try {
-        const { abortJob } = await import("@/lib/jobs/runner.server");
-        for (const { job_id } of activeJobs) abortJob(job_id);
-      } catch {
-        console.warn("[account] local job cancellation unavailable after deletion");
-      }
+    } finally {
+      await journal.close();
     }
     await expireSessionCookies();
     return { ok: true };

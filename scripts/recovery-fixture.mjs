@@ -5,6 +5,12 @@
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
+import { withBillingOperation } from "../src/lib/billing/operation-lock.ts";
+import {
+  journaledAccountDeletion,
+  readDeletionJournalSnapshot,
+  remoteDeletionJournal,
+} from "../src/lib/account/deletion-journal.ts";
 import { auditEncryptedStorage, reencryptStorage } from "../src/lib/security/reencrypt.ts";
 import { legacyKey, openSecret, sealSecret, secretsKey } from "../src/lib/security/secret-box.ts";
 
@@ -162,6 +168,12 @@ async function purge(db, owner) {
   // represents a completed deletion, not an attempted/ambiguous payment mutation.
   await db.query("select * from aperture_purge_account($1)", [owner]);
 }
+async function authorizedPurge(db, writer, owner) {
+  const primary = { query: queryFor(db) };
+  await withBillingOperation(primary, owner, "delete", (operation) =>
+    journaledAccountDeletion(primary, writer, owner, operation, async () => {}),
+  );
+}
 async function tombstones(db) {
   return (
     await db.query(
@@ -213,7 +225,7 @@ async function owners(db) {
  * rows, and keep even unmatched digests for identities not in the snapshot.
  * No app, workers, external billing or network running against this database.
  */
-async function replayFences(db, ledger) {
+async function replayFences(db, ledger, checkpoint) {
   assert(ledger.every((hash) => /^[0-9a-f]{64}$/.test(hash)));
   const hashes = new Set(ledger);
   await db.exec("begin");
@@ -230,6 +242,17 @@ async function replayFences(db, ledger) {
     assert(
       !(await owners(db)).some(({ hash }) => hashes.has(hash)),
       "A fenced owner still has restored data",
+    );
+    const [binding] = (
+      await db.query(
+        "update account_deletion_journal_binding set high_water=$2::bigint where singleton and ledger_id=$1::uuid and high_water<=$2::bigint returning high_water::text",
+        [checkpoint.ledgerId, checkpoint.head],
+      )
+    ).rows;
+    assert.equal(
+      binding?.high_water,
+      checkpoint.head,
+      "Restored primary bound to wrong/regressed journal",
     );
     await db.exec("commit");
   } catch (error) {
@@ -400,6 +423,21 @@ export async function rehearseRecovery(driver) {
     driver.log?.("Building synthetic source and applying ordered migrations.");
     const source = await create();
     const files = await applyMigrations(source);
+    // A separate database (not part of the primary archive) retains authorizations.
+    const journalDb = await create();
+    await journalDb.exec(
+      await readFile(new URL("../ops/deletion-ledger.sql", import.meta.url), "utf8"),
+    );
+    const ledgerId = await scalar(
+      journalDb,
+      "select ledger_id::text from aperture_deletion_journal.state",
+    );
+    const journalSql = { query: queryFor(journalDb) };
+    const writer = remoteDeletionJournal(journalSql, ledgerId, 0n);
+    await source.query(
+      "insert into account_deletion_journal_binding(ledger_id,high_water) values ($1,0)",
+      [ledgerId],
+    );
     await seedOwner(source, "survivor-a", old);
     await seedOwner(source, "survivor-b", { legacy, current: null, previous: null });
     // Cover every active status and preserve a completed result and its receipt.
@@ -433,7 +471,7 @@ export async function rehearseRecovery(driver) {
       ),
       true,
     );
-    await purge(source, "deleted-before");
+    await authorizedPurge(source, writer, "deleted-before");
     const expected = await tableSnapshot(source);
     const archive = sealArchive(await driver.export(source), archiveKey);
     assert.throws(() => openArchive(archive, randomBytes(32)));
@@ -441,15 +479,23 @@ export async function rehearseRecovery(driver) {
     tampered[tampered.length - 1] ^= 1;
     assert.throws(() => openArchive(tampered, archiveKey));
     // Simulate deletions AFTER the recovery point, including an identity
-    // whose entire lifetime is after it. The digest-only ledger is independent
-    // of the snapshot (in this rehearsal held in memory, not a real service).
-    await purge(source, "deleted-after");
+    // whose entire lifetime is after it. The append-only journal has its own
+    // independent disposable database, which is NOT included in either backup.
+    await authorizedPurge(source, writer, "deleted-after");
     await seedOwner(source, "created-deleted-after", old);
-    await purge(source, "created-deleted-after");
-    const ledger = await tombstones(source);
-    assert.equal(ledger.length, 3);
+    await authorizedPurge(source, writer, "created-deleted-after");
+    // A trusted checkpoint is retained outside the lost source (fixture only).
+    const minimum = (await writer.probe()).toString();
+    assert.equal(minimum, "3");
+    const beforeLoss = await readDeletionJournalSnapshot(journalSql, ledgerId, minimum);
+    assert.deepEqual([...beforeLoss.hashes].sort(), await tombstones(source));
     await destroy(source);
-    driver.log?.("Source removed; authenticated archive and independent fixture ledger retained.");
+    const checkpoint = await readDeletionJournalSnapshot(journalSql, ledgerId, minimum);
+    assert.deepEqual(checkpoint, beforeLoss);
+    const ledger = [...checkpoint.hashes].sort();
+    driver.log?.(
+      "Source removed; independent journal database retained its verified deletion prefix.",
+    );
 
     const recovery = await restored(archive);
     assert.deepEqual(await tableSnapshot(recovery), expected);
@@ -475,9 +521,9 @@ export async function rehearseRecovery(driver) {
 
     // Reconcile completed deletions twice (idempotent), quarantine stale work,
     // and require a fresh review of any unresolved billing operations.
-    await replayFences(recovery, ledger);
+    await replayFences(recovery, ledger, checkpoint);
     const replayed = await tableSnapshot(recovery);
-    await replayFences(recovery, ledger);
+    await replayFences(recovery, ledger, checkpoint);
     assert.deepEqual(await tableSnapshot(recovery), replayed);
     const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
     await quarantine(recovery, both);

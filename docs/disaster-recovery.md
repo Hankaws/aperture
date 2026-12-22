@@ -1,6 +1,6 @@
 # Disaster recovery release gate
 
-Phase 5.9 rehearses data loss and a restore twice on disposable databases. It
+Phase 5.9 rehearsed data loss and a restore twice on disposable databases. Phase 5.10 replaces its simulated ledger with a separate disposable journal database and the real claimed-deletion protocol; see [independent deletion journal](deletion-journal.md). It
 does **not** configure production backups, authorize a restore, or prove that
 any real backup can be recovered. Never point the fixture scripts at production.
 
@@ -19,8 +19,8 @@ any real backup can be recovered. Never point the fixture scripts at production.
   the current secrets key only. Old archives still need their historical keys.
 - A snapshot already containing a deletion fence retains it. A snapshot taken
   **before** deletion reintroduces the older account until missing fences are
-  reconciled. The fixture simulates an independent, complete, digest-only
-  deletion ledger and replays it (including identities absent from the archive)
+  reconciled. The fixture uses an independently retained test database with a digest-only
+  authorization journal and verified checkpoint and replays it (including identities absent from the archive)
   twice. Deleted owners have no restored owned rows; their identities remain
   fenced against future writes.
 - Stale running/queued/paused jobs are stopped, schedules disabled, and
@@ -94,7 +94,6 @@ backup compatibility evidence.
 
 **Remaining blockers:** no verified production backup inventory, independent
 durable deletion ledger or real isolated staging recovery evidence was
-available to this phase. The fixture's ledger is generated in memory from
-completed test deletions. A database-only restore cannot recover deletion,
+available to this phase. The fixture's ledger uses a separate disposable database. The actual deployment, independent failure domain, historical bootstrap and externally authenticated checkpoints are unverified. A database-only restore cannot recover deletion,
 revocation, payment or external-action history that occurred after its
 recovery point. Treat those as release blockers, not successful recovery.

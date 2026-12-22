@@ -55,7 +55,7 @@ test("durable billing claims exclude other mutations, preserve uncertainty, and 
     );
     await withBillingOperation(sql, "a", "delete", async ({ id }) => {
       await assert.rejects(
-        db.query("select * from aperture_purge_claimed_account($1,$2)", ["a", "wrong"]),
+        db.query("select * from aperture_prepare_claimed_account_deletion($1,$2)", ["a", "wrong"]),
         /claim has changed/,
       );
       // Webhooks use this guard to avoid changing billing mid-deletion.
@@ -63,7 +63,15 @@ test("durable billing claims exclude other mutations, preserve uncertainty, and 
         "update user_settings set billing_subscription_id='late' where user_id='a' and billing_operation_kind is distinct from 'delete' returning user_id",
       );
       assert.deepEqual(webhook, []);
-      await db.query("select * from aperture_purge_claimed_account($1,$2)", ["a", id]);
+      await assert.rejects(
+        db.query("select * from aperture_purge_claimed_account($1,$2)", ["a", id]),
+        /journal authorization is required/,
+      );
+      await db.query("select * from aperture_prepare_claimed_account_deletion($1,$2)", ["a", id]);
+      await db.query(
+        "select * from aperture_complete_journaled_account_deletion($1,$2,'local-preview',0,0)",
+        ["a", id],
+      );
     });
     assert.equal((await db.query("select * from user_settings where user_id='a'")).rows.length, 0);
     assert.deepEqual((await db.query("select aperture_account_deleted('a') as deleted")).rows, [

@@ -155,8 +155,13 @@ async function createProject(page, marker) {
   const select = switcher(page);
   const previousIds = await projectIds(select);
   const dialog = page.waitForEvent("dialog");
-  const click = page.getByRole("button", { name: "Create project" }).click();
-  const prompt = await dialog;
+  const click = page.getByRole("button", { name: "Create project", exact: true }).click();
+  const prompt = await Promise.race([
+    dialog,
+    click.then(() => {
+      throw new Error("Create project did not display its name prompt");
+    }),
+  ]);
   if (prompt.type() !== "prompt" || prompt.message() !== "Name your new project") {
     await prompt.dismiss();
     throw new Error("Unexpected project dialog");

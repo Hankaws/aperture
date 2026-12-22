@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { readFile } from "node:fs/promises";
 import {
@@ -14,6 +14,7 @@ import {
   remoteDeletionJournal,
 } from "../src/lib/account/deletion-journal.ts";
 import { recoveryTarget, rehearseRecovery } from "./recovery-fixture.mjs";
+import { assertRestoreIsolation } from "../src/lib/account/isolated-recovery.ts";
 
 const { url, container } = recoveryTarget(process.env);
 const suffix = randomBytes(12).toString("hex");
@@ -106,12 +107,83 @@ async function verifyJournalConcurrency() {
   }
 }
 
+// Exercise the live catalog/role/connection gate independently of the replay
+// fixture. Only generated databases/role names and synthetic credentials.
+async function verifyRestoreIsolation() {
+  const database = "aperture_recovery_" + suffix;
+  const role = "aperture_recovery_operator_" + suffix.slice(0, 16);
+  const other = "aperture_recovery_peer_" + suffix.slice(0, 16);
+  const marker = randomUUID();
+  const password = randomBytes(32).toString("hex");
+  const identity = { database, role, marker };
+  const target = new URL(url.href);
+  target.pathname = "/" + database;
+  target.username = role;
+  target.password = password;
+  const qid = (name) => '"' + name + '"'; // only generated names
+  let createdRole = false;
+  let createdOther = false;
+  let createdDatabase = false;
+  let client;
+  let peer;
+  try {
+    await admin.query("create role " + qid(role) + " login password '" + password + "'");
+    createdRole = true;
+    await admin.query("create role " + qid(other) + " login");
+    createdOther = true;
+    await admin.query(
+      "create database " + qid(database) + " owner " + qid(role) + " template template0",
+    );
+    createdDatabase = true;
+    client = new pg.Client({ connectionString: target.href, statement_timeout: 30000 });
+    await client.connect();
+    const sql = { query: async (text, args) => (await client.query(text, args)).rows };
+    await assert.rejects(assertRestoreIsolation(sql, identity), /not verified/);
+    await admin.query(
+      "comment on database " + qid(database) + " is 'aperture-isolated-recovery:" + marker + "'",
+    );
+    // Default PUBLIC CONNECT must still block.
+    await assert.rejects(assertRestoreIsolation(sql, identity), /not verified/);
+    await admin.query("revoke connect on database " + qid(database) + " from public");
+    await assertRestoreIsolation(sql, identity);
+    await client.query("begin read only");
+    try {
+      await assertRestoreIsolation(sql, identity);
+    } finally {
+      await client.query("rollback");
+    }
+    await assert.rejects(
+      assertRestoreIsolation(sql, { ...identity, marker: randomUUID() }),
+      /not verified/,
+    );
+    await admin.query("grant connect on database " + qid(database) + " to " + qid(other));
+    await assert.rejects(assertRestoreIsolation(sql, identity), /not verified/);
+    await admin.query("revoke connect on database " + qid(database) + " from " + qid(other));
+    peer = new pg.Client({ connectionString: target.href, statement_timeout: 30000 });
+    await peer.connect();
+    await assert.rejects(assertRestoreIsolation(sql, identity), /not verified/);
+    await peer.end();
+    peer = undefined;
+    await assertRestoreIsolation(sql, identity);
+    console.log(
+      "Isolated recovery gate: marker, ownership, CONNECT grants and second connection checked.",
+    );
+  } finally {
+    await peer?.end();
+    await client?.end();
+    if (createdDatabase) await admin.query("drop database " + qid(database) + " with (force)");
+    if (createdOther) await admin.query("drop role " + qid(other));
+    if (createdRole) await admin.query("drop role " + qid(role));
+  }
+}
+
 async function main() {
   try {
     await admin.connect();
     assert.match((await admin.query("show server_version")).rows[0].server_version, /^16\./);
     assert.match(tool(["pg_dump", "--version"]).toString(), /PostgreSQL\) 16\./);
     await verifyJournalConcurrency();
+    await verifyRestoreIsolation();
     await rehearseRecovery({
       create: disposable,
       export: async (db) => {

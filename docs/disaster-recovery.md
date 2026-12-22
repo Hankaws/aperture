@@ -3,6 +3,9 @@
 Phase 5.9 rehearsed data loss and a restore twice on disposable databases. Phase 5.10 replaces its simulated ledger with a separate disposable journal database and the real claimed-deletion protocol; see [independent deletion journal](deletion-journal.md). It
 does **not** configure production backups, authorize a restore, or prove that
 any real backup can be recovered. Never point the fixture scripts at production.
+Phase 5.12 extracts the replay and database quarantine logic into a guarded
+[isolated restore operator tool](isolated-restore-replay.md); the disposable
+fixtures exercise the same replay logic. No automated cutover is permitted.
 
 ## What the rehearsal verifies
 
@@ -67,9 +70,10 @@ backup compatibility evidence.
    orphans across all ownership-bearing tables, identity and rate counters.
    Reconcile post-snapshot deletions with authoritative billing outcomes;
    never use a database purge as a substitute for payment-provider settlement.
-   The fixture's replay function is **not** a production operator command. If
-   completeness of deletion records cannot be established, keep recovery
-   quarantined and escalate.
+   Use the [restricted isolated restore replay and verification](isolated-restore-replay.md)
+   only on an independently approved isolated destination with the exact verified
+   checkpoint. If completeness of deletion records cannot be established, keep
+   recovery quarantined and escalate.
 4. Validate encryption coverage. Retain historical keys for old snapshots
    and use the existing authenticated storage audit on the isolated target
    under explicit operator authorization. If rotating, stop old writers,

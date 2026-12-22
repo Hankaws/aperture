@@ -16,13 +16,16 @@ import {
   readDeletionJournalSnapshot,
   remoteDeletionJournal,
 } from "../src/lib/account/deletion-journal.ts";
+import {
+  inspectIsolatedRestore,
+  replayIsolatedRestore,
+} from "../src/lib/account/isolated-recovery.ts";
 import { auditEncryptedStorage, reencryptStorage } from "../src/lib/security/reencrypt.ts";
 import { legacyKey, openSecret, sealSecret, secretsKey } from "../src/lib/security/secret-box.ts";
 
 const MAGIC = Buffer.from("APERTURE-RECOVERY-TEST-v1\0");
 const MAX_ARCHIVE = 32 * 1024 * 1024;
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
-const ACTIVE = ["queued", "running", "paused"];
 const id = (name) => {
   assert.match(name, /^[a-z_][a-z0-9_]*$/);
   return '"' + name + '"';
@@ -168,11 +171,6 @@ async function seedOwner(db, owner, keyset) {
     "save:" + owner,
   ]);
 }
-async function purge(db, owner) {
-  // Fixtures have no charges, checkout, or provider credentials. The source
-  // represents a completed deletion, not an attempted/ambiguous payment mutation.
-  await db.query("select * from aperture_purge_account($1)", [owner]);
-}
 async function authorizedPurge(db, writer, owner) {
   const primary = { query: queryFor(db) };
   await withBillingOperation(primary, owner, "delete", (operation) =>
@@ -222,69 +220,6 @@ async function owners(db) {
       `select distinct owner,encode(aperture_owner_hash(owner),'hex') as hash from (${queries.join(" union all ")}) as owners where owner is not null`,
     )
   ).rows;
-}
-
-/**
- * Reconcile a synthetic, independently retained COMPLETE ledger of confirmed
- * deletions. Match digests against all restored owner scopes, purge matching
- * rows, and keep even unmatched digests for identities not in the snapshot.
- * No app, workers, external billing or network running against this database.
- */
-async function replayFences(db, ledger, checkpoint) {
-  assert(ledger.every((hash) => /^[0-9a-f]{64}$/.test(hash)));
-  const hashes = new Set(ledger);
-  await db.exec("begin");
-  try {
-    for (const { owner, hash } of await owners(db)) {
-      if (hashes.has(hash)) await purge(db, owner);
-    }
-    for (const hash of hashes) {
-      await db.query(
-        "insert into account_deletion_fences(owner_hash) values (decode($1,'hex')) on conflict do nothing",
-        [hash],
-      );
-    }
-    assert(
-      !(await owners(db)).some(({ hash }) => hashes.has(hash)),
-      "A fenced owner still has restored data",
-    );
-    const [binding] = (
-      await db.query(
-        "update account_deletion_journal_binding set high_water=$2::bigint where singleton and ledger_id=$1::uuid and high_water<=$2::bigint returning high_water::text",
-        [checkpoint.ledgerId, checkpoint.head],
-      )
-    ).rows;
-    assert.equal(
-      binding?.high_water,
-      checkpoint.head,
-      "Restored primary bound to wrong/regressed journal",
-    );
-    await db.exec("commit");
-  } catch (error) {
-    await db.exec("rollback");
-    throw error;
-  }
-}
-
-async function quarantine(db, keys) {
-  // Snapshot-era tasks/credentials might have been used or revoked after it.
-  // This is a test of data-level prerequisites, NOT proof that live cookies,
-  // provider tokens, external workers or scheduler runners are fenced.
-  await db.exec("begin");
-  try {
-    await db.query(
-      "update user_jobs set status='stopped', finished_at=now(), error=$1 where status=any($2::text[])",
-      [sealSecret("Stopped for disaster recovery review", keys), ACTIVE],
-    );
-    await db.exec("update project_schedules set enabled=false where enabled");
-    await db.exec(
-      'delete from "session"; delete from "verification"; delete from sandbox_execution_approvals; delete from agent_tokens',
-    );
-    await db.exec("commit");
-  } catch (error) {
-    await db.exec("rollback");
-    throw error;
-  }
 }
 
 async function verifySurvivor(db, owner, keys) {
@@ -569,11 +504,134 @@ export async function rehearseRecovery(driver) {
     assert(Object.values(initial.fields).every((field) => field.unreadable === 0));
     driver.log?.("All table rows and migration ledger restored; old-key dependency detected.");
 
-    // Reconcile completed deletions twice (idempotent), quarantine stale work,
-    // and require a fresh review of any unresolved billing operations.
-    await replayFences(recovery, ledger, checkpoint);
+    // The same isolated recovery replay library used by the operator CLI.
+    // The disposable driver creates and owns every target; it never connects
+    // to application databases. The PostgreSQL driver independently exercises
+    // the stricter online isolation guard with dedicated roles and connections.
+    const replayOptions = {
+      ledgerId,
+      exactHead: checkpoint.head,
+      expectedMigrations: files,
+      assertIsolated: async () => {
+        assert(dbs.has(recovery) && !dbs.has(source));
+      },
+    };
+    const confirmation = { exactHead: checkpoint.head, isolationAndExternalReview: true };
+    const plan = await inspectIsolatedRestore(recoverySql, journalSql, replayOptions);
+    assert.equal(plan.status, "replay-required");
+    assert.equal(plan.counts.missingFences, 2);
+    assert.equal(plan.counts.restoredAuthorizedOwners, 1);
+    assert.equal(plan.trafficAuthorized, false);
+    assert.deepEqual(await tableSnapshot(recovery), expected);
+    await assert.rejects(
+      inspectIsolatedRestore(recoverySql, journalSql, {
+        ...replayOptions,
+        exactHead: "3",
+      }),
+      /head changed/,
+    );
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, journalSql, replayOptions, {
+        ...confirmation,
+        isolationAndExternalReview: false,
+      }),
+      /approval required/,
+    );
+    await assert.rejects(
+      inspectIsolatedRestore(recoverySql, journalSql, {
+        ...replayOptions,
+        expectedMigrations: files.slice(0, -1),
+      }),
+      /migration ledger differs/,
+    );
+
+    // A local fence absent from the independent journal is not authorization.
+    const stray = createHash("sha256").update("fixture-unjournaled").digest("hex");
+    await recovery.query(
+      "insert into account_deletion_fences(owner_hash) values(decode($1,'hex'))",
+      [stray],
+    );
+    const blocked = await inspectIsolatedRestore(recoverySql, journalSql, replayOptions);
+    assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.counts.localFencesWithoutAuthorization, 1);
+    const blockedState = await tableSnapshot(recovery);
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, journalSql, replayOptions, confirmation),
+      /integrity checks/,
+    );
+    assert.deepEqual(await tableSnapshot(recovery), blockedState);
+    // Remove only our synthetic injected test fence, never a real fence.
+    await recovery.query("delete from account_deletion_fences where owner_hash=decode($1,'hex')", [
+      stray,
+    ]);
+
+    // Simulate loss of isolation just before commit; all local mutations must
+    // roll back, including fences, binding, jobs and credential removal.
+    let isolationChecks = 0;
+    const failing = {
+      ...replayOptions,
+      assertIsolated: async () => {
+        if (++isolationChecks === 3) throw new Error("fixture isolation lost");
+      },
+    };
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, journalSql, failing, confirmation),
+      /isolation lost/,
+    );
+    assert.deepEqual(await tableSnapshot(recovery), expected);
+
+    // A newly observed journal append during replay invalidates the exact
+    // approved checkpoint, even if all primary operations otherwise succeeded.
+    let reads = 0;
+    const advancingJournal = {
+      query: async (text, args) => {
+        const rows = await journalSql.query(text, args);
+        if (text.includes("from aperture_deletion_journal.state") && ++reads === 2)
+          return [{ ...rows[0], head: (BigInt(checkpoint.head) + 1n).toString() }];
+        if (
+          reads === 2 &&
+          text.includes("from aperture_deletion_journal.authorizations") &&
+          args[0] === checkpoint.head
+        )
+          return [{ sequence: (BigInt(checkpoint.head) + 1n).toString(), hash: stray }];
+        return rows;
+      },
+    };
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, advancingJournal, replayOptions, confirmation),
+      /head changed/,
+    );
+    assert.deepEqual(await tableSnapshot(recovery), expected);
+    // Simulate an unhandled owned table; the postcondition must roll back
+    // instead of reporting success with residual authorized-deletion data.
+    await recovery.exec("create table recovery_fixture_orphan(user_id text not null)");
+    await recovery.query("insert into recovery_fixture_orphan(user_id) values ('deleted-after')");
+    const orphaned = await tableSnapshot(recovery);
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, journalSql, replayOptions, confirmation),
+      /postconditions failed/,
+    );
+    assert.deepEqual(await tableSnapshot(recovery), orphaned);
+    await recovery.exec("drop table recovery_fixture_orphan");
+
+    const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
+    const replayReport = await replayIsolatedRestore(
+      recoverySql,
+      journalSql,
+      replayOptions,
+      confirmation,
+    );
+    assert.equal(replayReport.status, "database-quarantined");
+    assert.equal(replayReport.trafficAuthorized, false);
+    assert.equal(replayReport.counts.unresolvedBilling, 1);
+    assert.equal(replayReport.counts.missingFences, 0);
+    assert.equal(replayReport.counts.restoredAuthorizedOwners, 0);
+    assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);
     const replayed = await tableSnapshot(recovery);
-    await replayFences(recovery, ledger, checkpoint);
+    assert.deepEqual(
+      await replayIsolatedRestore(recoverySql, journalSql, replayOptions, confirmation),
+      replayReport,
+    );
     assert.deepEqual(await tableSnapshot(recovery), replayed);
     const reconciled = await sampleDeletionRecovery(
       recoverySql,
@@ -583,10 +641,6 @@ export async function rehearseRecovery(driver) {
       300,
     );
     assert.equal(reconciled.report.healthy, true);
-
-    const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
-    await quarantine(recovery, both);
-    assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);
     await verifyQuarantine(recovery, both, ledger);
     driver.log?.(
       "Later deletions replayed, stale work and credentials quarantined, billing claim preserved.",

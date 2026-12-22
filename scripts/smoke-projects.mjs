@@ -209,7 +209,10 @@ function settings(page) {
 }
 const scripts = (section) => section.getByRole("checkbox", { name: /^Run project scripts/ });
 const jobs = (section) => section.getByRole("checkbox", { name: /^Background jobs/ });
-const tokens = (section) => section.locator('input[name="daily_tokens"]');
+const budgetForm = (section) =>
+  section.getByRole("group", { name: "Server execution budget", exact: true });
+const tokens = (section) =>
+  budgetForm(section).getByRole("spinbutton", { name: "Tokens per day", exact: true });
 const memory = (section) => section.getByRole("region", { name: "Shared project memory" });
 const note = (section, marker) => memory(section).locator("article").filter({ hasText: marker });
 
@@ -238,7 +241,7 @@ async function pickSettings(section, id) {
     assert.equal(await select.inputValue(), id);
     assert(await scripts(section).isEnabled());
     assert(await jobs(section).isEnabled());
-    assert(await tokens(section).isVisible());
+    assert(await tokens(section).isEnabled());
     assert(await memory(section).getByLabel("Project note").isEnabled());
   });
 }
@@ -301,7 +304,7 @@ async function journey(browser, base, [accountA, accountB]) {
     .getByText(/Scripts blocked · Network allowed · MCP allowed · Background jobs blocked/)
     .waitFor();
   await tokens(s).fill("12000");
-  await s.getByRole("button", { name: "Save budget", exact: true }).click();
+  await budgetForm(s).getByRole("button", { name: "Save budget", exact: true }).click();
   await a.getByText("Project budget saved", { exact: true }).waitFor();
   await addNote(s, "first-private-note");
   await note(s, "first-private-note").getByRole("button", { name: "Archive", exact: true }).click();

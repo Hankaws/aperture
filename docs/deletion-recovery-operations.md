@@ -119,4 +119,6 @@ restored primary, unblock unfinished billing, revoke remote work already
 accepted by providers, certify a recovered production environment, or authorize
 a rollout. A missing fence blocks this command even when an independent
 authorization is present. Maintain isolation and follow the disaster recovery
-gate until a separately reviewed replay/cutover process is available.
+gate. The separate [isolated restore replay tool](isolated-restore-replay.md)
+can reconcile journal-only authorizations on an isolated restoration; it
+never enables traffic and requires additional independent approvals.

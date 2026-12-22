@@ -1,6 +1,7 @@
 import type { AgentInput } from "@/lib/agent/types";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
+import { completeComposerJob } from "./results.server";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 type GlobalJobs = typeof globalThis & {
@@ -90,10 +91,13 @@ export async function runJob(id: string, userId: string) {
   // Register cancellation before claiming so cancelJob can abort the claim window.
   const ctrl = new AbortController();
   active.set(id, ctrl);
-  let started: Array<{ id: string }>;
+  const release = () => {
+    if (active.get(id) === ctrl) active.delete(id);
+  };
+  let started: Array<{ id: string; claimed_at: string }>;
   try {
     // Atomically claim only while the latest server-side policy permits it.
-    started = await sql<{ id: string }>`
+    started = await sql<{ id: string; claimed_at: string }>`
       update user_jobs as j set status = 'running',
         job_claimed_at = now()
       where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
@@ -105,14 +109,14 @@ export async function runJob(id: string, userId: string) {
         ) <> 'manual'
         and (j.schedule_id is null or schedule_allowed(j.user_id,j.project_id,j.schedule_id))
         and project_job_slot(j.user_id, j.project_id)
-      returning j.id
+      returning j.id,j.job_claimed_at::text as claimed_at
     `;
   } catch (error) {
-    controllers().delete(id);
+    release();
     throw error;
   }
   if (!started[0]) {
-    controllers().delete(id);
+    release();
     if (row.schedule_id) {
       await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id)`;
       return;
@@ -142,9 +146,10 @@ export async function runJob(id: string, userId: string) {
     return;
   }
   if (ctrl.signal.aborted) {
-    controllers().delete(id);
+    release();
     return;
   }
+  const claimedAt = started[0].claimed_at;
 
   try {
     const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
@@ -156,6 +161,7 @@ export async function runJob(id: string, userId: string) {
             error = ${sealText("Stopped because this project's policy no longer permits background execution.")},
             finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
@@ -168,6 +174,7 @@ export async function runJob(id: string, userId: string) {
               error = ${sealText("Stopped because this project's policy no longer permits external agent execution.")},
               finished_at = now()
           where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
         `;
         return;
       }
@@ -182,6 +189,7 @@ export async function runJob(id: string, userId: string) {
           update user_jobs
           set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
           where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
         `;
         return;
       }
@@ -190,6 +198,7 @@ export async function runJob(id: string, userId: string) {
         update user_jobs
         set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
@@ -201,6 +210,7 @@ export async function runJob(id: string, userId: string) {
         update user_jobs
         set status = 'failed', error = ${sealText(resolved.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
@@ -220,16 +230,16 @@ export async function runJob(id: string, userId: string) {
         update user_jobs
         set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
     await recordAgentRun(userId, resolved.hosted, resolved.cents);
-    const edits = JSON.stringify(result.edits);
-    await sql`
-      update user_jobs
-      set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
-      where id = ${id} and user_id = ${userId} and status = 'running'
-    `;
+    await completeComposerJob(
+      (q, args) => sql.query(q, args),
+      { id, userId, projectId, claimedAt },
+      result,
+    );
   } catch (error) {
     if (ctrl.signal.aborted) return;
     const message = error instanceof Error ? error.message : "Job failed";
@@ -237,9 +247,10 @@ export async function runJob(id: string, userId: string) {
       update user_jobs
       set status = 'failed', error = ${sealText(message)}, finished_at = now()
       where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
     `;
   } finally {
-    controllers().delete(id);
+    release();
   }
 }
 

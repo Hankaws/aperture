@@ -211,3 +211,35 @@ test("memory receipts survive reload without leaking reference text into history
   ];
   assert.ok(validMessages(invalid).every((message) => message.memoryReceipt === undefined));
 });
+
+test("opened browser-background replies retain the separate receipts but never send them in later model history", () => {
+  const first = prepareMemoryContext({ revision: 0, notes: [] }, "prj_first", "", "server").receipt;
+  const fix = { ...first, revision: 2, source: "local" as const };
+  const receipts = [
+    { turn: "initial" as const, receipt: first },
+    { turn: "fix" as const, receipt: fix },
+  ];
+  const message: ChatMessage = {
+    id: "bg_reply",
+    role: "assistant",
+    content: "Finished background work",
+    createdAt: 1,
+    backgroundMemoryReceipts: receipts,
+  };
+  const persisted = JSON.parse(JSON.stringify(trimHistory([message], [])));
+  const loaded = validMessages(persisted);
+  assert.deepEqual(loaded[0]?.backgroundMemoryReceipts, receipts);
+  assert.deepEqual(compactHistory(loaded).history, [
+    { role: "assistant", content: message.content },
+  ]);
+  assert.ok(
+    validMessages([
+      { ...message, role: "user" },
+      { ...message, failed: true },
+      {
+        ...message,
+        backgroundMemoryReceipts: [{ turn: "fix", receipt: { ...fix, text: "private" } }],
+      },
+    ]).every((m) => m.backgroundMemoryReceipts === undefined),
+  );
+});

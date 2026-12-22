@@ -1,4 +1,4 @@
-import type { MemoryContextReceipt } from "../agent/memory-receipt.ts";
+import type { BackgroundMemoryReceipt, MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { AgentQuestion } from "../agent/ask.ts";
 import type { AgentImage } from "../agent/images.ts";
 import type { SkillCheckResult } from "../agent/skill-checks.ts";
@@ -113,6 +113,8 @@ export type ChatMessage = {
   memoryProjectId?: string;
   /** Historical selection metadata; no memory note text. */
   memoryReceipt?: MemoryContextReceipt;
+  /** Initial and automatic-fix snapshots when opened from a browser background run. */
+  backgroundMemoryReceipts?: BackgroundMemoryReceipt[];
   memorySuggestionState?: "dismissed" | "saved";
   id: string;
   role: ChatRole;

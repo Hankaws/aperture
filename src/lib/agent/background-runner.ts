@@ -29,6 +29,12 @@ import {
 } from "@/lib/workspace/checks";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
 import { agentPayload, openAgentStream } from "./run";
+import {
+  receiptForProject,
+  backgroundReceiptsForProject,
+  type MemoryContextReceipt,
+  type BackgroundMemoryReceipt,
+} from "./memory-receipt";
 import { BEST_OF, bestOfBlocked } from "./best-of";
 import {
   MAX_BACKGROUND_RUNS,
@@ -39,6 +45,7 @@ import {
   readyLine,
   rebaseEdits,
   restoreRuns,
+  runMatchesWorkspace,
   runsToKeep,
   startBlocked,
   type BackgroundRun,
@@ -84,8 +91,12 @@ export function hydrateBackgroundRuns() {
 }
 
 /** Runs for the workspace on screen. */
-export function runsFor(runs: BackgroundRun[], workspace: string): BackgroundRun[] {
-  return runs.filter((run) => run.workspace === workspace);
+export function runsFor(
+  runs: BackgroundRun[],
+  workspace: string,
+  projectId: string | null,
+): BackgroundRun[] {
+  return runs.filter((run) => runMatchesWorkspace(run, workspace, projectId));
 }
 
 function patch(id: string, next: Partial<BackgroundRun>, persist = true) {
@@ -105,6 +116,7 @@ type TurnResult = {
   verify?: VerifyReport;
   rules?: string[];
   skills?: string[];
+  memoryReceipt?: MemoryContextReceipt;
 };
 
 /** One agent turn on the run's snapshot. Null when it failed; the run then says why. */
@@ -117,6 +129,17 @@ async function turn(
   signal: AbortSignal,
   skillsInRun: string[] = [],
 ): Promise<TurnResult | null> {
+  const owner = get(id);
+  const ws = useWorkspace.getState();
+  if (!owner) return null;
+  if (!runMatchesWorkspace(owner, ws.name, ws.projectId)) {
+    patch(id, {
+      state: "stopped",
+      status: "Stopped because the project changed.",
+      finishedAt: Date.now(),
+    });
+    return null;
+  }
   const input = agentPayload(instruction, "composer", source, null, {
     phase: "skip",
     pendingEdits: staged,
@@ -157,6 +180,7 @@ async function turn(
         verify: event.verify,
         rules: event.rules,
         skills: event.skills,
+        memoryReceipt: receiptForProject(event.memoryReceipt, input.projectId),
       };
     else if (event.type === "error") error = event.error || "The agent stopped.";
   });
@@ -250,11 +274,16 @@ async function drive(
   controllers.set(id, controller);
   const signal = controller.signal;
   try {
+    const owner = get(id);
+    if (!owner) return;
     const first = await turn(id, snapshot, instruction, source, [], signal);
     if (!first) return;
     let edits = pendingEdits(first);
     let text = first.text;
     let verify = first.verify;
+    const receipts: BackgroundMemoryReceipt[] = [];
+    const initialReceipt = receiptForProject(first.memoryReceipt, owner.projectId);
+    if (initialReceipt) receipts.push({ turn: "initial", receipt: initialReceipt });
     const rules = new Set(first.rules ?? []);
     if (rules.size > 0) patch(id, { rules: [...rules] }, false);
     if (edits.length === 0) {
@@ -262,6 +291,7 @@ async function drive(
         state: "ready",
         text,
         edits: [],
+        ...(receipts.length ? { memoryReceipts: receipts } : {}),
         status: "Finished with no changes.",
         finishedAt: Date.now(),
       });
@@ -272,7 +302,10 @@ async function drive(
     if (signal.aborted) return;
     let fixed = false;
     // The same one look the foreground gets. A replay cannot write a new fix.
-    if (lookFailures(rows).length > 0 && !useIdeUi.getState().aiReplay) {
+    const ws = useWorkspace.getState();
+    const sameProject = runMatchesWorkspace(owner, ws.name, ws.projectId);
+    const needsFix = lookFailures(rows).length > 0 && !useIdeUi.getState().aiReplay;
+    if (needsFix && sameProject) {
       fixed = true;
       const attempt = {
         edits: edits.map((edit) => ({
@@ -301,6 +334,8 @@ async function drive(
         first.skills ?? [],
       );
       if (!second) return;
+      const fixReceipt = receiptForProject(second.memoryReceipt, owner.projectId);
+      if (fixReceipt) receipts.push({ turn: "fix", receipt: fixReceipt });
       const next = pendingEdits(second);
       if (next.length > 0) edits = next;
       text = second.text.trim() ? `${text}\n\n${second.text}` : text;
@@ -311,7 +346,17 @@ async function drive(
       if (signal.aborted) return;
     }
     const done = { edits, checks: rows, fixed, ...(rules.size > 0 ? { rules: [...rules] } : {}) };
-    patch(id, { state: "ready", text, ...done, status: readyLine(done), finishedAt: Date.now() });
+    patch(id, {
+      state: "ready",
+      text,
+      ...done,
+      ...(receipts.length ? { memoryReceipts: receipts } : {}),
+      status:
+        needsFix && !sameProject
+          ? readyLine(done) + " Automatic fix skipped because the project changed."
+          : readyLine(done),
+      finishedAt: Date.now(),
+    });
   } catch (error) {
     if (signal.aborted) return;
     const why = error instanceof Error ? error.message : "The run failed.";
@@ -330,9 +375,9 @@ export function startBackgroundRun(instruction: string, source: ModelSource): st
   if (!text) return "Say what the run should do.";
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
-  const blocked = startBlocked(runsFor(useBackgroundRuns.getState().runs, ws.name));
+  const blocked = startBlocked(runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId));
   if (blocked) return blocked;
-  launch([newRun(text, ws.name, source)], ws.files);
+  launch([newRun(text, ws.name, ws.projectId, source)], ws.files);
   return null;
 }
 
@@ -347,14 +392,14 @@ export function startBestOf(instruction: string, source: ModelSource): string | 
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
   const blocked = bestOfBlocked(
-    liveCount(runsFor(useBackgroundRuns.getState().runs, ws.name)),
+    liveCount(runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId)),
     MAX_BACKGROUND_RUNS,
   );
   if (blocked) return blocked;
   const group = `best_${crypto.randomUUID()}`;
   launch(
     Array.from({ length: BEST_OF }, (_, index) => ({
-      ...newRun(text, ws.name, source),
+      ...newRun(text, ws.name, ws.projectId, source),
       group: { id: group, index, of: BEST_OF },
     })),
     ws.files,
@@ -362,11 +407,17 @@ export function startBestOf(instruction: string, source: ModelSource): string | 
   return null;
 }
 
-function newRun(instruction: string, workspace: string, source: ModelSource): BackgroundRun {
+function newRun(
+  instruction: string,
+  workspace: string,
+  projectId: string | null,
+  source: ModelSource,
+): BackgroundRun {
   return {
     id: `bg_${crypto.randomUUID()}`,
     instruction,
     workspace,
+    projectId,
     source,
     createdAt: Date.now(),
     state: "working",
@@ -448,6 +499,10 @@ export function openBackgroundRun(id: string): OpenOutcome {
   if (useWorkspace.getState().agentRunning)
     return { ok: false, error: "Wait until the Composer turn finishes." };
   const ws = useWorkspace.getState();
+  if (run.state !== "ready") return { ok: false, error: "This run is not ready to open." };
+  if (!runMatchesWorkspace(run, ws.name, ws.projectId))
+    return { ok: false, error: "Open this run's project first." };
+  const memoryReceipts = backgroundReceiptsForProject(run.memoryReceipts, ws.projectId);
   const rebased = rebaseEdits(pendingEdits(run), ws.files);
   if (rebased.conflicts.length > 0) {
     const files = rebased.conflicts.join(", ");
@@ -490,6 +545,7 @@ export function openBackgroundRun(id: string): OpenOutcome {
     createdAt: stamp + 1,
     runId,
     modelSource: run.source,
+    ...(memoryReceipts ? { backgroundMemoryReceipts: memoryReceipts } : {}),
     ...(run.rules?.length ? { rules: run.rules } : {}),
     // Its one automatic fix was spent in the background.
     ...(run.fixed ? { autoFixed: true } : {}),

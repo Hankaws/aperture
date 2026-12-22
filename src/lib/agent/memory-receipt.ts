@@ -69,3 +69,30 @@ export function receiptForCompletedContext(
   const receipt = receiptForProject(value, projectId);
   return receipt?.characters === (context ?? "").length ? receipt : undefined;
 }
+
+const backgroundReceiptsSchema = z
+  .array(z.object({ turn: z.enum(["initial", "fix"]), receipt: receiptSchema }).strict())
+  .min(1)
+  .max(2)
+  .refine(
+    (rows) =>
+      rows.every((row) => row.receipt.projectId === rows[0]?.receipt.projectId) &&
+      (rows.length === 1 || (rows[0]?.turn === "initial" && rows[1]?.turn === "fix")),
+    "Background receipts must identify distinct, ordered turns of the same project.",
+  );
+
+export type BackgroundMemoryReceipt = z.infer<typeof backgroundReceiptsSchema>[number];
+
+/** One browser background run can contain two model turns (one automatic fix).
+ * Never conflate their memory snapshots, or assume a missing receipt was empty.
+ */
+export function parseBackgroundMemoryReceipts(value: unknown) {
+  const parsed = backgroundReceiptsSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function backgroundReceiptsForProject(value: unknown, projectId: string | null | undefined) {
+  if (!projectId) return undefined;
+  const parsed = parseBackgroundMemoryReceipts(value);
+  return parsed?.every((row) => row.receipt.projectId === projectId) ? parsed : undefined;
+}

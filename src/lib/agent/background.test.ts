@@ -1,3 +1,4 @@
+import { prepareMemoryContext } from "./memory-receipt.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -8,6 +9,7 @@ import {
   rebaseEdits,
   restoreRuns,
   runsToKeep,
+  runMatchesWorkspace,
   startBlocked,
   type BackgroundRun,
 } from "./background.ts";
@@ -164,4 +166,40 @@ test("rebaseEdits keeps a move away from an unchanged file, drops one already go
   assert.deepEqual(rebaseEdits([removal], { "src/a.ts": "export const a = 2;\n" }).conflicts, [
     "src/a.ts",
   ]);
+});
+
+test("background run identity is pinned to a saved project, not a reused workspace name", () => {
+  const scoped = run({ projectId: "prj_first" });
+  assert.equal(runMatchesWorkspace(scoped, "renamed", "prj_first"), true);
+  assert.equal(runMatchesWorkspace(scoped, scoped.workspace, "prj_other"), false);
+  assert.equal(runMatchesWorkspace(scoped, scoped.workspace, null), false);
+  assert.equal(runMatchesWorkspace(run({ projectId: null }), scoped.workspace, null), true);
+  assert.equal(runMatchesWorkspace(run({ projectId: null }), scoped.workspace, "prj_first"), false);
+  assert.equal(runMatchesWorkspace(run(), scoped.workspace, null), true);
+});
+
+test("reload keeps receipts only for ready, matching project runs and discards malformed or incomplete metadata", () => {
+  const receipt = prepareMemoryContext(
+    { revision: 0, notes: [] },
+    "prj_first",
+    "",
+    "server",
+  ).receipt;
+  const receipts = [{ turn: "initial" as const, receipt }];
+  const ready = run({ projectId: "prj_first", memoryReceipts: receipts });
+  const restored = restoreRuns([
+    ready,
+    { ...ready, id: "other", projectId: "prj_other" },
+    { ...ready, id: "working", state: "checking" },
+    { ...ready, id: "failed", state: "failed" },
+    { ...ready, id: "legacy", projectId: undefined },
+    {
+      ...ready,
+      id: "invalid",
+      memoryReceipts: [{ turn: "initial", receipt: { ...receipt, private: "text" } }],
+    },
+  ]);
+  assert.deepEqual(restored[0]?.memoryReceipts, receipts);
+  assert.ok(restored.slice(1).every((r) => r.memoryReceipts === undefined));
+  assert.equal(restored[2]?.state, "stopped");
 });

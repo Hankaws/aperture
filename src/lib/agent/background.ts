@@ -11,6 +11,7 @@
  *
  * Pure: the state and the rules. background-runner.ts does the work.
  */
+import { backgroundReceiptsForProject, type BackgroundMemoryReceipt } from "./memory-receipt.ts";
 import { mergeThree } from "../workspace/merge3.ts";
 import type { ModelSource } from "../billing/plans.ts";
 import type { AttemptSnap } from "../workspace/attempt.ts";
@@ -40,6 +41,8 @@ export type BackgroundRun = {
   instruction: string;
   /** The workspace it ran in; another project does not show it. */
   workspace: string;
+  /** The saved project at launch. Legacy rows predate this field. */
+  projectId?: string | null;
   source: ModelSource;
   createdAt: number;
   finishedAt?: number;
@@ -47,6 +50,8 @@ export type BackgroundRun = {
   /** One live line: what it is doing now, or how it ended. */
   status: string;
   text: string;
+  /** A ready run may have one receipt per completed model turn. */
+  memoryReceipts?: BackgroundMemoryReceipt[];
   /** Staged against the snapshot the run started from. */
   edits: ProposedEdit[];
   /** The checks on the change, once it was checked. */
@@ -65,6 +70,19 @@ export type BackgroundRun = {
   /** One attempt of a Best of 3 (best-of.ts): the group, and which attempt (0-based) of how many. */
   group?: { id: string; index: number; of: number };
 };
+
+/** Stable project identity for new runs. Truly unassigned and legacy local
+ * records retain their existing workspace-name matching behavior.
+ */
+export function runMatchesWorkspace(
+  run: Pick<BackgroundRun, "workspace" | "projectId">,
+  workspace: string,
+  projectId: string | null,
+): boolean {
+  if (run.projectId === undefined) return run.workspace === workspace;
+  if (run.projectId !== projectId) return false;
+  return projectId !== null || run.workspace === workspace;
+}
 
 export type BoardStage = "working" | "needs-you" | "review" | "done";
 
@@ -180,16 +198,21 @@ export function restoreRuns(raw: unknown, workspace?: string): BackgroundRun[] {
       );
     })
     .filter((run) => workspace === undefined || run.workspace === workspace)
-    .map((run) =>
-      isLive(run)
+    .map((run) => {
+      const restored = isLive(run)
         ? {
             ...run,
             state: "stopped" as const,
             status: "Stopped: the tab closed before it finished.",
             finishedAt: run.finishedAt ?? Date.now(),
           }
-        : run,
-    );
+        : run;
+      const memoryReceipts =
+        restored.state === "ready"
+          ? backgroundReceiptsForProject(restored.memoryReceipts, restored.projectId)
+          : undefined;
+      return { ...restored, memoryReceipts };
+    });
 }
 
 /** The runs worth saving: every live one, and the latest finished ones. */

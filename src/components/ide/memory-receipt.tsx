@@ -1,19 +1,21 @@
-import { receiptForProject } from "@/lib/agent/memory-receipt";
+import { backgroundReceiptsForProject, receiptForProject } from "@/lib/agent/memory-receipt";
 import { CONTEXT_LIMIT } from "@/lib/agent/project-memory";
 
 export function MemoryReceipt({
   receipt,
   projectId,
+  label,
 }: {
   receipt: unknown;
   projectId: string | null;
+  label?: string;
 }) {
   const saved = receiptForProject(receipt, projectId);
   if (!saved) return null;
   return (
     <details className="mt-2 min-w-0 rounded-lg border border-border bg-bg p-2 text-xs text-fg">
       <summary className="min-h-11 cursor-pointer py-3 font-medium">
-        Memory context receipt · {saved.entries.length}{" "}
+        Memory context receipt{label ? ` · ${label}` : ""} · {saved.entries.length}{" "}
         {saved.entries.length === 1 ? "note" : "notes"}
       </summary>
       <div className="space-y-2 px-1 pt-2 pb-1">
@@ -41,5 +43,29 @@ export function MemoryReceipt({
         </p>
       </div>
     </details>
+  );
+}
+
+/** The browser may have selected a different saved revision for its automatic fix. */
+export function BackgroundMemoryReceipts({
+  receipts,
+  projectId,
+}: {
+  receipts: unknown;
+  projectId: string | null;
+}) {
+  const saved = backgroundReceiptsForProject(receipts, projectId);
+  if (!saved) return null;
+  return (
+    <div role="group" aria-label="Background model turn memory receipts">
+      {saved.map(({ turn, receipt }) => (
+        <MemoryReceipt
+          key={turn}
+          receipt={receipt}
+          projectId={projectId}
+          label={turn === "initial" ? "Initial turn" : "Automatic fix"}
+        />
+      ))}
+    </div>
   );
 }

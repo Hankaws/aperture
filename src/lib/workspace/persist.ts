@@ -1,4 +1,4 @@
-import { parseMemoryReceipt } from "../agent/memory-receipt.ts";
+import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
 import { editsAfterRevert } from "./commits.ts";
@@ -181,6 +181,10 @@ export function validMessages(value: unknown): ChatMessage[] {
       memoryReceipt:
         message.role === "assistant" && !message.failed
           ? parseMemoryReceipt(message.memoryReceipt)
+          : undefined,
+      backgroundMemoryReceipts:
+        message.role === "assistant" && !message.failed
+          ? parseBackgroundMemoryReceipts(message.backgroundMemoryReceipts)
           : undefined,
     });
   }

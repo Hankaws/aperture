@@ -9,10 +9,12 @@ import { parseUnifiedDiff } from "@/lib/acp/patch";
 import { useWorkspace } from "@/lib/workspace/store";
 import { openJobInComposer } from "@/lib/jobs/open-job";
 import { cn } from "@/lib/utils";
+import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
+import { MemoryReceipt } from "./memory-receipt";
 import { acpAgentNames } from "@/lib/acp/kinds";
 
 export function JobsTray({
-  jobs,
+  jobs: allJobs,
   cap,
   liveCount,
   acp,
@@ -24,6 +26,8 @@ export function JobsTray({
   acp: boolean;
   onJobs: (next: JobRecord[]) => void;
 }) {
+  const projectId = useWorkspace((s) => s.projectId);
+  const jobs = allJobs.filter((job) => job.projectId === projectId);
   const [patchOpen, setPatchOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [patch, setPatch] = useState("");
@@ -40,8 +44,8 @@ export function JobsTray({
     .slice(0, 8);
 
   function importJob(job: JobRecord) {
-    openJobInComposer(job);
-    toast.success("Opened in Composer");
+    if (openJobInComposer(job)) toast.success("Opened in Composer");
+    else toast.error("Open this finished job's project first.");
   }
 
   function applyPatch() {
@@ -174,23 +178,27 @@ export function JobsTray({
           ) : (
             <ul className="space-y-1">
               {history.map((job) => (
-                <li key={job.id} className="flex min-w-0 items-center gap-2 text-xs">
-                  <span
-                    className={cn("shrink-0", job.status === "done" ? "text-ok" : "text-muted")}
-                  >
-                    {job.status}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
-                  {job.status === "done" && (job.edits?.length ?? 0) > 0 && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      onClick={() => importJob(job)}
+                <li key={job.id} className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <span
+                      className={cn("shrink-0", job.status === "done" ? "text-ok" : "text-muted")}
                     >
-                      Open
-                    </Button>
-                  )}
+                      {job.status}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
+                    {job.status === "done" &&
+                      ((job.edits?.length ?? 0) > 0 || jobMemoryReceipt(job, projectId)) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-xs"
+                          onClick={() => importJob(job)}
+                        >
+                          Open
+                        </Button>
+                      )}
+                  </div>
+                  <MemoryReceipt receipt={jobMemoryReceipt(job, projectId)} projectId={projectId} />
                 </li>
               ))}
             </ul>

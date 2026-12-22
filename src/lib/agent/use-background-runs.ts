@@ -7,6 +7,7 @@ import { hydrateBackgroundRuns, runsFor, useBackgroundRuns } from "./background-
 export function useVisibleBackgroundRuns(): BackgroundRun[] {
   const runs = useBackgroundRuns((s) => s.runs);
   const name = useWorkspace((s) => s.name);
+  const projectId = useWorkspace((s) => s.projectId);
   useEffect(() => hydrateBackgroundRuns(), []);
-  return runsFor(runs, name);
+  return runsFor(runs, name, projectId);
 }

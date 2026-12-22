@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  backgroundReceiptsForProject,
+  parseBackgroundMemoryReceipts,
   prepareMemoryContext,
   receiptForCompletedContext,
   receiptForProject,
@@ -96,4 +98,38 @@ test("only a completed model step with matching project and context size can att
   assert.equal(receiptForCompletedContext(receipt, "prj_other", context, true), undefined);
   assert.equal(receiptForCompletedContext(receipt, "prj_first", "", true), undefined);
   assert.equal(receiptForCompletedContext(undefined, "prj_first", context, true), undefined);
+});
+
+test("background receipts preserve ordered initial and fix snapshots without confusing missing turns", () => {
+  const first = prepareMemoryContext(
+    { revision: 4, notes: [note("private initial")] },
+    "prj_first",
+    "",
+    "server",
+  ).receipt;
+  const fix = prepareMemoryContext(
+    { revision: 5, notes: [note("private fix")] },
+    "prj_first",
+    "",
+    "local",
+  ).receipt;
+  const receipts = [
+    { turn: "initial", receipt: first },
+    { turn: "fix", receipt: fix },
+  ];
+  assert.deepEqual(backgroundReceiptsForProject(receipts, "prj_first"), receipts);
+  assert.deepEqual(backgroundReceiptsForProject([receipts[1]], "prj_first"), [receipts[1]]);
+  assert.equal(backgroundReceiptsForProject(receipts, "prj_other"), undefined);
+  assert.equal(backgroundReceiptsForProject(receipts, null), undefined);
+  for (const bad of [
+    [],
+    [receipts[1], receipts[0]],
+    [receipts[0], receipts[0]],
+    [...receipts, receipts[0]],
+    [receipts[0], { turn: "fix", receipt: { ...fix, projectId: "prj_other" } }],
+    [{ ...receipts[0], privateText: "private" }],
+    [{ turn: "initial", receipt: { ...first, noteText: "private" } }],
+  ])
+    assert.equal(parseBackgroundMemoryReceipts(bad), undefined);
+  assert.doesNotMatch(JSON.stringify(receipts), /private initial|private fix/);
 });

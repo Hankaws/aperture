@@ -1,3 +1,4 @@
+import type { MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { ProposedEdit } from "@/lib/workspace/types";
 
 export type JobStatus = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
@@ -13,6 +14,7 @@ export type JobRecord = {
   status: JobStatus;
   text: string | null;
   edits: ProposedEdit[] | null;
+  memoryReceipt?: MemoryContextReceipt;
   error: string | null;
   createdAt: string;
   finishedAt: string | null;

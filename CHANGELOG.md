@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Background memory context receipts.** Keep sealed, project-scoped memory selection metadata on completed scheduled and server jobs, and retain separate initial and automatic-fix receipts for browser runs.
+
 - **Portable project memory backups.** Download saved notes as versioned JSON, review a non-destructive import or explicitly restore a whole backup, and protect against concurrent changes using the destination revision. ([#577](https://github.com/Hankaws/aperture/pull/577))
 
 - **Memory context receipts.** Inspect the saved memory revision, ordered note references and context size for completed Aperture model turns without copying note text into the chat. ([#576](https://github.com/Hankaws/aperture/pull/576))

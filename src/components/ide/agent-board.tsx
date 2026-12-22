@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
+import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
+import { MemoryReceipt } from "./memory-receipt";
 import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
 import { listJobEvents, retryJob } from "@/lib/jobs/api";
@@ -55,7 +57,10 @@ function openRun(run: BoardRun) {
 }
 
 function openJob(job: JobRecord) {
-  if (!jobOpened(job, useWorkspace.getState().messages)) openJobInComposer(job);
+  if (!openJobInComposer(job)) {
+    toast.error("Open this finished job's project first.");
+    return;
+  }
   useIdeUi.getState().setBoardOpen(false);
   useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
 }
@@ -150,6 +155,8 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
 }
 
 function JobCard({ job }: { job: JobRecord }) {
+  const projectId = useWorkspace((s) => s.projectId);
+  const receipt = jobMemoryReceipt(job, projectId);
   const stage = jobStage(job);
   const body = (
     <>
@@ -185,6 +192,17 @@ function JobCard({ job }: { job: JobRecord }) {
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-bg p-3">
           {body}
+          {receipt && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => openJob(job)}
+            >
+              Open
+            </Button>
+          )}
           {(job.status === "failed" || job.status === "stopped") && (
             <Button
               size="sm"
@@ -207,6 +225,7 @@ function JobCard({ job }: { job: JobRecord }) {
           )}
         </div>
       )}
+      <MemoryReceipt receipt={receipt} projectId={projectId} />
     </li>
   );
 }
@@ -419,12 +438,13 @@ export function AgentBoard() {
   const open = useIdeUi((s) => s.boardOpen);
   const focusId = useIdeUi((s) => s.boardFocusId);
   const setOpen = useIdeUi((s) => s.setBoardOpen);
-  const jobs = useIdeUi((s) => s.boardJobs);
+  const boardJobs = useIdeUi((s) => s.boardJobs);
   const checkState = useIdeUi((s) => s.checkHint?.state);
   const messages = useWorkspace((s) => s.messages);
   const running = useWorkspace((s) => s.agentRunning);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const projectId = useWorkspace((s) => s.projectId);
+  const jobs = boardJobs.filter((job) => job.projectId === projectId);
   const [pair, setPair] = useState<[string, string] | null>(null);
   const [attemptPair, setAttemptPair] = useState<[string, string] | null>(null);
   const [eventsOpen, setEventsOpen] = useState(false);

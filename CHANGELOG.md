@@ -16,7 +16,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Review project memory.** Search saved notes, filter by category, lifecycle status or recorded server retrievals, sort by usage, and reload an open edit without losing its identity or overwriting a changed note.
+- **Review project memory.** Search saved notes, filter by category, lifecycle status or recorded server retrievals, sort by usage, and reload an open edit without losing its identity or overwriting a changed note. ([#574](https://github.com/Hankaws/aperture/pull/574))
 
 - **Project memory retrieval statistics.** See each note’s server context retrieval count and last recorded retrieval in project settings, with no prompt logging or automatic archiving. ([#573](https://github.com/Hankaws/aperture/pull/573))
 

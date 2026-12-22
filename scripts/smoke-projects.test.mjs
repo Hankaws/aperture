@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fixtureAccounts, previewEnvironment } from "./smoke-projects.mjs";
+import { fixtureAccounts, previewEnvironment, previewAnnounced } from "./smoke-projects.mjs";
 
 test("project acceptance uses only newly generated local account credentials", () => {
   const first = fixtureAccounts();
@@ -59,4 +59,13 @@ test("disposable preview does not inherit real database, provider, auth or billi
   assert.match(env.BETTER_AUTH_SECRET, /^[0-9a-f]{64}$/);
   assert.deepEqual(JSON.parse(env.APERTURE_TEST_PASSWORD_ACCOUNTS), accounts);
   assert.throws(() => previewEnvironment(0, "/tmp/disposable", accounts));
+});
+
+test("preview readiness accepts ANSI-colored Vite output only for the chosen exact port", () => {
+  const log = "\u001b[36mhttp://127.0.0.1:\u001b[1m45685\u001b[22m/\u001b[39m";
+  assert(previewAnnounced(log, 45685));
+  assert(previewAnnounced("Local: http://127.0.0.1:45685/", 45685));
+  assert(!previewAnnounced(log, 4568));
+  assert(!previewAnnounced(log, 45686));
+  assert(!previewAnnounced("http://another.test:45685/", 45685));
 });

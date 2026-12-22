@@ -1,0 +1,517 @@
+/**
+ * Disposable recovery rehearsal only. All identities, keys and archives are
+ * synthetic. This is not a production backup or destructive maintenance tool.
+ */
+import assert from "node:assert/strict";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { auditEncryptedStorage, reencryptStorage } from "../src/lib/security/reencrypt.ts";
+import { legacyKey, openSecret, sealSecret, secretsKey } from "../src/lib/security/secret-box.ts";
+
+const MAGIC = Buffer.from("APERTURE-RECOVERY-TEST-v1\0");
+const MAX_ARCHIVE = 32 * 1024 * 1024;
+const MIGRATIONS = new URL("../migrations/", import.meta.url);
+const ACTIVE = ["queued", "running", "paused"];
+const id = (name) => {
+  assert.match(name, /^[a-z_][a-z0-9_]*$/);
+  return '"' + name + '"';
+};
+
+// Bounded, authenticated archive wrapper for fixtures, not an operational format.
+// Never write the plaintext archive or its encryption keys to disk.
+export function sealArchive(bytes, key) {
+  assert(Buffer.isBuffer(key) && key.length === 32);
+  assert(Buffer.isBuffer(bytes) && bytes.length > 0 && bytes.length <= MAX_ARCHIVE);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(MAGIC);
+  const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
+  return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), ciphertext]);
+}
+export function openArchive(bytes, key) {
+  assert(Buffer.isBuffer(key) && key.length === 32);
+  const offset = MAGIC.length + 28;
+  assert(Buffer.isBuffer(bytes) && bytes.length > offset && bytes.length <= offset + MAX_ARCHIVE);
+  assert(bytes.subarray(0, MAGIC.length).equals(MAGIC));
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    bytes.subarray(MAGIC.length, MAGIC.length + 12),
+  );
+  decipher.setAAD(MAGIC);
+  decipher.setAuthTag(bytes.subarray(MAGIC.length + 12, offset));
+  // Do not return any plaintext unless the whole archive authenticates.
+  return Buffer.concat([decipher.update(bytes.subarray(offset)), decipher.final()]);
+}
+
+export function recoveryTarget(env) {
+  const url = new URL(env.APERTURE_RECOVERY_TEST_DATABASE_URL ?? "postgresql://invalid");
+  assert(
+    ["postgresql:", "postgres:"].includes(url.protocol) &&
+      url.hostname === "127.0.0.1" &&
+      url.port === "5432" &&
+      url.pathname === "/aperture_recovery_test" &&
+      url.username === "aperture_test" &&
+      url.password === "local_ci_only" &&
+      !url.search &&
+      !url.hash,
+    "Recovery requires the dedicated disposable loopback database and fixture credentials",
+  );
+  const container = env.APERTURE_RECOVERY_TEST_CONTAINER_ID;
+  assert.match(
+    container ?? "",
+    /^[a-f0-9]{64}$/,
+    "Recovery requires the dedicated CI service container",
+  );
+  return { url, container };
+}
+
+async function applyMigrations(db) {
+  const files = (await readdir(MIGRATIONS)).filter((f) => f.endsWith(".sql")).sort();
+  await db.exec("create table _migrations(name text primary key)");
+  for (const file of files) {
+    await db.exec("begin");
+    try {
+      await db.exec(await readFile(new URL(file, MIGRATIONS), "utf8"));
+      await db.query("insert into _migrations(name) values ($1)", [file]);
+      await db.exec("commit");
+    } catch (error) {
+      await db.exec("rollback");
+      throw new Error("Migration failed: " + file, { cause: error });
+    }
+  }
+  return files;
+}
+const queryFor = (db) => async (sql, params) => (await db.query(sql, params)).rows;
+const scalar = async (db, sql, params = []) =>
+  Object.values((await db.query(sql, params)).rows[0])[0];
+
+async function seedOwner(db, owner, keyset) {
+  const seal = (text) => sealSecret(text, keyset);
+  const project = "project-" + owner;
+  const files = JSON.stringify({ "private.txt": owner + " file body" });
+  const notes = JSON.stringify([
+    { id: "note-" + owner, kind: "Decision", text: owner + " note", enabled: true },
+  ]);
+  await db.query(
+    'insert into "user" ("id","name","email","emailVerified") values ($1,$1,$2,true)',
+    [owner, owner + "@example.test"],
+  );
+  await db.query("insert into user_settings(user_id,grok_key) values ($1,$2)", [
+    owner,
+    seal(owner + " credential"),
+  ]);
+  await db.query("insert into user_projects(id,user_id,name) values ($1,$2,$3)", [
+    project,
+    owner,
+    seal("Same project"),
+  ]);
+  await db.query(
+    "insert into project_workspaces(project_id,user_id,files,revision) values ($1,$2,$3::jsonb,7)",
+    [project, owner, JSON.stringify({ _sealed: seal(files) })],
+  );
+  await db.query(
+    "insert into project_agent_memory(user_id,project_id,sealed_notes,revision,retrieval_stats) values ($1,$2,$3,5,$4::jsonb)",
+    [
+      owner,
+      project,
+      seal(notes),
+      JSON.stringify({
+        ["note-" + owner]: { retrievals: 2, lastRetrievedAt: "2026-01-01T00:00:00Z" },
+      }),
+    ],
+  );
+  await db.query(
+    "insert into project_autonomy_policies(user_id,project_id,mode) values ($1,$2,'autonomous')",
+    [owner, project],
+  );
+  await db.query(
+    "insert into project_execution_policies(user_id,project_id,allow_scripts,allow_external_network,allow_mcp,allow_background_jobs) values ($1,$2,false,false,false,true)",
+    [owner, project],
+  );
+  await db.query(
+    "insert into project_budgets(user_id,project_id,daily_tokens,used_tokens) values ($1,$2,12000,4500)",
+    [owner, project],
+  );
+  await db.query(
+    "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now())",
+    ["schedule-" + owner, owner, project, seal(owner + " task")],
+  );
+  await db.query(
+    "insert into user_jobs(id,user_id,project_id,kind,instruction,status,payload,slot) values ($1,$2,$3,'composer',$4,'running',$5,0)",
+    ["job-" + owner, owner, project, seal(owner + " instruction"), seal(owner + " payload")],
+  );
+  await db.query(
+    'insert into "session" ("id","expiresAt","token","userId","updatedAt") values ($1,now()+interval \'1 day\',$2,$3,now())',
+    ["session-" + owner, "fixture-session-" + owner, owner],
+  );
+  await db.query(
+    "insert into agent_tokens(id,user_id,name,token_hash,hint) values ($1,$2,'Smoke',$3,'test')",
+    ["token-" + owner, owner, createHash("sha256").update(owner).digest("hex")],
+  );
+  await db.query(
+    "insert into sandbox_execution_approvals(id,user_id,project_id,script,script_sha256,workspace_sha256,hosts,expires_at) values ($1,$2,$3,'test','script','files',array['example.test'],now()+interval '1 day')",
+    ["approval-" + owner, owner, project],
+  );
+  await db.query("insert into rate_limit_counts(key,window_start,hits) values ($1,1,1)", [
+    "save:" + owner,
+  ]);
+}
+async function purge(db, owner) {
+  // Fixtures have no charges, checkout, or provider credentials. The source
+  // represents a completed deletion, not an attempted/ambiguous payment mutation.
+  await db.query("select * from aperture_purge_account($1)", [owner]);
+}
+async function tombstones(db) {
+  return (
+    await db.query(
+      "select encode(owner_hash,'hex') as hash from account_deletion_fences order by hash",
+    )
+  ).rows.map((r) => r.hash);
+}
+
+async function tableSnapshot(db) {
+  const tables = (
+    await db.query("select tablename from pg_tables where schemaname='public' order by tablename")
+  ).rows;
+  const result = {};
+  for (const { tablename } of tables) {
+    const rows = (
+      await db.query(
+        `select to_jsonb(t)::text as row from public.${id(tablename)} t order by to_jsonb(t)::text`,
+      )
+    ).rows;
+    result[tablename] = {
+      count: rows.length,
+      digest: createHash("sha256").update(JSON.stringify(rows)).digest("hex"),
+    };
+  }
+  return result;
+}
+
+async function owners(db) {
+  const tables = (
+    await db.query(
+      "select table_name from information_schema.columns where table_schema='public' and column_name='user_id' order by table_name",
+    )
+  ).rows;
+  const queries = [
+    'select "id" as owner from "user"',
+    "select substr(key,strpos(key,':')+1) as owner from rate_limit_counts where strpos(key,':')>0",
+    ...tables.map(({ table_name }) => `select user_id as owner from public.${id(table_name)}`),
+  ];
+  return (
+    await db.query(
+      `select distinct owner,encode(aperture_owner_hash(owner),'hex') as hash from (${queries.join(" union all ")}) as owners where owner is not null`,
+    )
+  ).rows;
+}
+
+/**
+ * Reconcile a synthetic, independently retained COMPLETE ledger of confirmed
+ * deletions. Match digests against all restored owner scopes, purge matching
+ * rows, and keep even unmatched digests for identities not in the snapshot.
+ * No app, workers, external billing or network running against this database.
+ */
+async function replayFences(db, ledger) {
+  assert(ledger.every((hash) => /^[0-9a-f]{64}$/.test(hash)));
+  const hashes = new Set(ledger);
+  await db.exec("begin");
+  try {
+    for (const { owner, hash } of await owners(db)) {
+      if (hashes.has(hash)) await purge(db, owner);
+    }
+    for (const hash of hashes) {
+      await db.query(
+        "insert into account_deletion_fences(owner_hash) values (decode($1,'hex')) on conflict do nothing",
+        [hash],
+      );
+    }
+    assert(
+      !(await owners(db)).some(({ hash }) => hashes.has(hash)),
+      "A fenced owner still has restored data",
+    );
+    await db.exec("commit");
+  } catch (error) {
+    await db.exec("rollback");
+    throw error;
+  }
+}
+
+async function quarantine(db, keys) {
+  // Snapshot-era tasks/credentials might have been used or revoked after it.
+  // This is a test of data-level prerequisites, NOT proof that live cookies,
+  // provider tokens, external workers or scheduler runners are fenced.
+  await db.exec("begin");
+  try {
+    await db.query(
+      "update user_jobs set status='stopped', finished_at=now(), error=$1 where status=any($2::text[])",
+      [sealSecret("Stopped for disaster recovery review", keys), ACTIVE],
+    );
+    await db.exec("update project_schedules set enabled=false where enabled");
+    await db.exec(
+      'delete from "session"; delete from "verification"; delete from sandbox_execution_approvals; delete from agent_tokens',
+    );
+    await db.exec("commit");
+  } catch (error) {
+    await db.exec("rollback");
+    throw error;
+  }
+}
+
+async function verifySurvivor(db, owner, keys) {
+  const project = "project-" + owner;
+  const [row] = (
+    await db.query(
+      `select p.name,w.files,w.revision,m.sealed_notes,m.revision as memory_revision,
+      b.used_tokens,b.daily_tokens,s.grok_key,ep.allow_scripts,ap.mode
+    from user_projects p join project_workspaces w on w.project_id=p.id and w.user_id=p.user_id
+    join project_agent_memory m on m.project_id=p.id and m.user_id=p.user_id
+    join project_budgets b on b.project_id=p.id and b.user_id=p.user_id
+    join user_settings s on s.user_id=p.user_id
+    join project_execution_policies ep on ep.project_id=p.id and ep.user_id=p.user_id
+    join project_autonomy_policies ap on ap.project_id=p.id and ap.user_id=p.user_id
+    where p.id=$1 and p.user_id=$2`,
+      [project, owner],
+    )
+  ).rows;
+  assert.equal(openSecret(row.name, keys), "Same project");
+  assert.deepEqual(JSON.parse(openSecret(row.files._sealed, keys)), {
+    "private.txt": owner + " file body",
+  });
+  assert.equal(JSON.parse(openSecret(row.sealed_notes, keys))[0].text, owner + " note");
+  assert.equal(openSecret(row.grok_key, keys), owner + " credential");
+  assert.equal(Number(row.revision), 7);
+  assert.equal(Number(row.memory_revision), 5);
+  assert.equal(Number(row.used_tokens), 4500);
+  assert.equal(row.daily_tokens, 12000);
+  assert.equal(row.allow_scripts, false);
+  assert.equal(row.mode, "autonomous");
+  assert.equal(
+    Number(
+      await scalar(
+        db,
+        "select count(*) from project_workspaces where project_id=$1 and user_id<>$2",
+        [project, owner],
+      ),
+    ),
+    0,
+  );
+}
+
+async function verifyQuarantine(db, keys, ledger) {
+  assert.deepEqual(await tombstones(db), ledger);
+  assert(!(await owners(db)).some(({ hash }) => ledger.includes(hash)));
+  for (const owner of ["deleted-before", "deleted-after", "created-deleted-after"]) {
+    assert.equal(await scalar(db, "select aperture_account_deleted($1)", [owner]), true);
+    await assert.rejects(db.query("insert into user_settings(user_id) values ($1)", [owner]), {
+      code: "PFD01",
+    });
+  }
+  for (const table of [
+    '"session"',
+    '"verification"',
+    "sandbox_execution_approvals",
+    "agent_tokens",
+  ])
+    assert.equal(Number(await scalar(db, "select count(*) from " + table)), 0);
+  assert.equal(
+    Number(
+      await scalar(
+        db,
+        "select count(*) from user_jobs where status in ('queued','running','paused')",
+      ),
+    ),
+    0,
+  );
+  assert.equal(Number(await scalar(db, "select count(*) from project_schedules where enabled")), 0);
+  assert.equal(
+    Number(
+      await scalar(
+        db,
+        "select count(*) from user_jobs where id in ('job-survivor-a','job-survivor-b','recovery-queued','recovery-paused') and status='stopped'",
+      ),
+    ),
+    4,
+  );
+  assert.equal(
+    Number(await scalar(db, "select count(*) from user_job_events where event='stopped'")),
+    4,
+  );
+  const [completed] = (
+    await db.query(
+      "select status,result_text,result_memory_receipt from user_jobs where id='completed-fixture'",
+    )
+  ).rows;
+  assert.equal(completed.status, "done");
+  assert.equal(openSecret(completed.result_text, keys), "completed output");
+  assert.deepEqual(JSON.parse(openSecret(completed.result_memory_receipt, keys)), {
+    projectId: "project-survivor-a",
+    selected: [],
+  });
+  assert.equal(
+    await scalar(db, "select billing_operation_id from user_settings where user_id='survivor-a'"),
+    "unresolved-checkout",
+  );
+  assert.equal(
+    await scalar(
+      db,
+      "select aperture_claim_billing_operation('survivor-a','another-checkout','checkout')",
+    ),
+    false,
+  );
+  for (const owner of ["survivor-a", "survivor-b"]) await verifySurvivor(db, owner, keys);
+}
+
+/**
+ * Driver contract: create() opens an empty database; export() yields its backup;
+ * restore(bytes) opens a distinct database; destroy() closes and removes it.
+ * No dependency on a live app or actual accounts. All checks run identically
+ * in PGlite and the PostgreSQL 16 custom-format dump/restore CI driver.
+ */
+export async function rehearseRecovery(driver) {
+  const archiveKey = randomBytes(32);
+  const legacy = legacyKey(randomBytes(32).toString("hex"));
+  const previous = secretsKey(randomBytes(32).toString("hex"));
+  const current = secretsKey(randomBytes(32).toString("hex"));
+  const old = { legacy, current: previous, previous: null };
+  const both = { legacy, current, previous };
+  const currentOnly = {
+    legacy: legacyKey(randomBytes(32).toString("hex")),
+    current,
+    previous: null,
+  };
+  const dbs = new Set();
+  async function create() {
+    const db = await driver.create();
+    dbs.add(db);
+    return db;
+  }
+  async function destroy(db) {
+    await driver.destroy(db);
+    dbs.delete(db);
+  }
+  async function restored(archive) {
+    const db = await driver.restore(openArchive(archive, archiveKey));
+    dbs.add(db);
+    return db;
+  }
+  try {
+    driver.log?.("Building synthetic source and applying ordered migrations.");
+    const source = await create();
+    const files = await applyMigrations(source);
+    await seedOwner(source, "survivor-a", old);
+    await seedOwner(source, "survivor-b", { legacy, current: null, previous: null });
+    // Cover every active status and preserve a completed result and its receipt.
+    for (const [status, slot] of [
+      ["queued", 1],
+      ["paused", 2],
+    ]) {
+      await source.query(
+        "insert into user_jobs(id,user_id,project_id,kind,instruction,status,slot) values ($1,'survivor-a','project-survivor-a','composer',$2,$3,$4)",
+        ["recovery-" + status, sealSecret("fixture " + status, old), status, slot],
+      );
+    }
+    await source.query(
+      "insert into user_jobs(id,user_id,project_id,kind,instruction,status,result_text,result_memory_receipt) values ('completed-fixture','survivor-a','project-survivor-a','composer',$1,'done',$2,$3)",
+      [
+        sealSecret("finished fixture", old),
+        sealSecret("completed output", old),
+        sealSecret(JSON.stringify({ projectId: "project-survivor-a", selected: [] }), old),
+      ],
+    );
+    await source.query(
+      'insert into "verification" ("id","identifier","value","expiresAt","updatedAt") values ($1,$2,$3,now()+interval \'1 day\',now())',
+      ["fixture-verification", "survivor-a@example.test", "test-verification"],
+    );
+    await seedOwner(source, "deleted-before", old);
+    await seedOwner(source, "deleted-after", old);
+    assert.equal(
+      await scalar(
+        source,
+        "select aperture_claim_billing_operation('survivor-a','unresolved-checkout','checkout')",
+      ),
+      true,
+    );
+    await purge(source, "deleted-before");
+    const expected = await tableSnapshot(source);
+    const archive = sealArchive(await driver.export(source), archiveKey);
+    assert.throws(() => openArchive(archive, randomBytes(32)));
+    const tampered = Buffer.from(archive);
+    tampered[tampered.length - 1] ^= 1;
+    assert.throws(() => openArchive(tampered, archiveKey));
+    // Simulate deletions AFTER the recovery point, including an identity
+    // whose entire lifetime is after it. The digest-only ledger is independent
+    // of the snapshot (in this rehearsal held in memory, not a real service).
+    await purge(source, "deleted-after");
+    await seedOwner(source, "created-deleted-after", old);
+    await purge(source, "created-deleted-after");
+    const ledger = await tombstones(source);
+    assert.equal(ledger.length, 3);
+    await destroy(source);
+    driver.log?.("Source removed; authenticated archive and independent fixture ledger retained.");
+
+    const recovery = await restored(archive);
+    assert.deepEqual(await tableSnapshot(recovery), expected);
+    assert.deepEqual(
+      (await recovery.query("select name from _migrations order by name")).rows.map((r) => r.name),
+      files,
+    );
+    assert.equal(await scalar(recovery, "select aperture_account_deleted('deleted-before')"), true);
+    assert.equal(await scalar(recovery, "select aperture_account_deleted('deleted-after')"), false);
+    assert.equal(
+      Number(await scalar(recovery, 'select count(*) from "user" where "id"=\'deleted-after\'')),
+      1,
+    );
+    assert.equal(
+      (await auditEncryptedStorage(queryFor(recovery), currentOnly)).retirementBlocked,
+      true,
+    );
+    const initial = await auditEncryptedStorage(queryFor(recovery), both);
+    assert(initial.retirementBlocked);
+    assert(Object.values(initial.fields).some((field) => field.old > 0));
+    assert(Object.values(initial.fields).every((field) => field.unreadable === 0));
+    driver.log?.("All table rows and migration ledger restored; old-key dependency detected.");
+
+    // Reconcile completed deletions twice (idempotent), quarantine stale work,
+    // and require a fresh review of any unresolved billing operations.
+    await replayFences(recovery, ledger);
+    const replayed = await tableSnapshot(recovery);
+    await replayFences(recovery, ledger);
+    assert.deepEqual(await tableSnapshot(recovery), replayed);
+    const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
+    await quarantine(recovery, both);
+    assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);
+    await verifyQuarantine(recovery, both, ledger);
+    driver.log?.(
+      "Later deletions replayed, stale work and credentials quarantined, billing claim preserved.",
+    );
+
+    const rotation = await reencryptStorage(queryFor(recovery), both);
+    assert(rotation.changed > 0);
+    assert.equal(rotation.conflicted, 0);
+    assert.equal(rotation.unreadable, 0);
+    assert.equal(
+      (await auditEncryptedStorage(queryFor(recovery), currentOnly)).retirementBlocked,
+      false,
+    );
+    const rotated = await tableSnapshot(recovery);
+    const newArchive = sealArchive(await driver.export(recovery), archiveKey);
+    await destroy(recovery);
+    const recoveredAgain = await restored(newArchive);
+    assert.deepEqual(await tableSnapshot(recoveredAgain), rotated);
+    assert.equal(
+      (await auditEncryptedStorage(queryFor(recoveredAgain), currentOnly)).retirementBlocked,
+      false,
+    );
+    await verifyQuarantine(recoveredAgain, currentOnly, ledger);
+    driver.log?.("Re-keyed archive independently restored and audited with the current key only.");
+  } finally {
+    // Attempt every cleanup even when one database failed to close.
+    const cleanup = await Promise.allSettled([...dbs].map((db) => driver.destroy(db)));
+    assert(
+      cleanup.every((result) => result.status === "fulfilled"),
+      "Disposable recovery cleanup failed",
+    );
+  }
+}

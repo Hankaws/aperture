@@ -269,3 +269,39 @@ jobs:
         run: node scripts/test-account-fence-postgres.mjs
         env:
           APERTURE_FENCE_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_fence_test
+
+  recovery-postgres:
+    name: encrypted backup and restore (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_recovery_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_recovery_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # pg_dump/pg_restore run inside the same PostgreSQL 16 service. No
+      # production credentials, archive uploads, or external provider calls.
+      - name: Disposable encrypted dump, recovery, deletion replay and re-keyed recovery
+        run: node --experimental-strip-types scripts/test-recovery-postgres.mjs
+        env:
+          APERTURE_RECOVERY_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_recovery_test
+          APERTURE_RECOVERY_TEST_CONTAINER_ID: ${{ job.services.postgres.id }}

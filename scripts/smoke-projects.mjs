@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { stripVTControlCharacters } from "node:util";
 import { chromium } from "playwright";
 
 const NAME = "Same name";
@@ -44,6 +45,10 @@ export function previewEnvironment(port, home, accounts, parent = process.env) {
     GROK_AUTH_ISSUER: `http://127.0.0.1:${port}`,
     APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
   };
+}
+
+export function previewAnnounced(log, port) {
+  return stripVTControlCharacters(log).includes(`http://127.0.0.1:${port}/`);
 }
 
 async function localPort() {
@@ -463,7 +468,7 @@ async function main() {
       async () => {
         assert(!launchError && server.exitCode === null && server.signalCode === null);
         // The wrapper/Vite must announce our selected port before any fixture login.
-        assert(log.includes(`127.0.0.1:${port}`));
+        assert(previewAnnounced(log, port));
         const response = await fetch(base + "/", {
           signal: AbortSignal.timeout(3000),
           redirect: "error",

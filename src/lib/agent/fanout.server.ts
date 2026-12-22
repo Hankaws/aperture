@@ -1,4 +1,5 @@
-import { loadProjectContext } from "./memory-store.server";
+import { loadProjectMemorySnapshot } from "./memory-store.server";
+import type { MemoryContextReceipt } from "./memory-receipt";
 import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
 import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
@@ -22,6 +23,7 @@ export type WorkerCfg = CompletionCfg & {
   userId?: string;
   deadline?: number;
   projectContext?: string;
+  memoryReceipt?: MemoryContextReceipt;
 };
 
 function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[] {
@@ -66,13 +68,15 @@ export async function runComposerStreaming(
     given.deadline ?? turnDeadline(),
   );
   // All stages see the same project revision, even if settings change mid-run.
-  const projectContext = await loadProjectContext(
+  const snapshot = await loadProjectMemorySnapshot(
     given.userId,
     input.projectId,
     input.mode,
     input.instruction,
   );
-  const cfg: WorkerCfg = { ...given, deadline, projectContext };
+  const projectContext = snapshot?.context ?? "";
+  const memoryReceipt = snapshot?.receipt;
+  const cfg: WorkerCfg = { ...given, deadline, projectContext, memoryReceipt };
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)
     .slice(0, 3);
@@ -105,7 +109,7 @@ export async function runComposerStreaming(
   async function cfgOf(worker: WorkerSpec): Promise<WorkerCfg> {
     if (!resolveWorker) return cfg;
     const resolved = await resolveWorker(worker.source);
-    return { ...resolved, userId: cfg.userId, deadline, projectContext };
+    return { ...resolved, userId: cfg.userId, deadline, projectContext, memoryReceipt };
   }
 
   function forward(tag: string, i: number) {
@@ -182,6 +186,9 @@ export async function runComposerStreaming(
     return { result: merged, turns: settled.size, bills: charges() };
   }
 
+  let sharedReceipt: MemoryContextReceipt | undefined = results.flatMap((r) =>
+    r.ok && r.memoryReceipt ? [r.memoryReceipt] : [],
+  )[0];
   let edits = merged.edits;
   let traces = merged.traces;
   let text = merged.text;
@@ -233,6 +240,7 @@ export async function runComposerStreaming(
           signal,
         );
         if (reviewed.ok) {
+          sharedReceipt ??= reviewed.memoryReceipt;
           settled.set(worker, { hosted: workerCfg.hosted, cents: workerCfg.cents });
           edits = applyNotes(
             edits,
@@ -269,6 +277,7 @@ export async function runComposerStreaming(
     edits,
     plan: "plan" in merged ? merged.plan : input.approvedPlan,
     awaitingBuild: false,
+    ...(sharedReceipt ? { memoryReceipt: sharedReceipt } : {}),
     // One builder checked every edit here; parallel builders each checked only their own.
     ...("verify" in merged && merged.verify && builders.length === 1
       ? { verify: merged.verify }
@@ -282,6 +291,7 @@ export async function runComposerStreaming(
     plan: result.plan,
     awaitingBuild: false,
     ...(result.verify ? { verify: result.verify } : {}),
+    ...(result.memoryReceipt ? { memoryReceipt: result.memoryReceipt } : {}),
   });
   if (result.edits.length) emit({ type: "edits", edits: result.edits });
   return { result, turns: settled.size, bills: charges() };

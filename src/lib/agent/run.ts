@@ -1,4 +1,5 @@
 import { runAgent } from "./api";
+import { receiptForProject } from "./memory-receipt";
 import type { AgentImage } from "./images";
 import { getBearerToken } from "@/lib/auth/client";
 import { useIdeUi } from "@/lib/ui-store";
@@ -671,7 +672,12 @@ export async function submitAgent(
           mode === "composer" &&
           !event.awaitingBuild &&
           (edits.length > 0 || Boolean(event.verify));
+        const memoryReceipt =
+          !opts?.agentId && ws.projectId === input.projectId
+            ? receiptForProject(event.memoryReceipt, input.projectId)
+            : undefined;
         ws.patchMessage(asstId, {
+          ...(memoryReceipt ? { memoryReceipt } : {}),
           ...(input.projectId && !reviewing && !event.browserRun && !opts?.agentId
             ? { memoryProjectId: input.projectId }
             : {}),

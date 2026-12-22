@@ -1,3 +1,4 @@
+import { MemoryReceipt } from "./memory-receipt";
 import { MemorySuggestion } from "./memory-suggestion";
 import { MemoryContextPreview } from "./memory-context-preview";
 import { suggestMemory } from "@/lib/agent/memory-suggestions";
@@ -1722,6 +1723,9 @@ function MessageList({
                 answerable={!running && message.id === last?.id}
                 onAnswer={answer}
               />
+              {message.role === "assistant" && message.memoryReceipt && (
+                <MemoryReceipt receipt={message.memoryReceipt} projectId={memoryProject} />
+              )}
               {last === message && memoryProject && suggestion && (
                 <MemorySuggestion
                   key={memoryProject}

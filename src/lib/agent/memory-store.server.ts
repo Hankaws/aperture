@@ -1,6 +1,6 @@
 import type { Query } from "../jobs/retention.ts";
 import { openText, sealText } from "../security/at-rest.ts";
-import { selectMemory } from "./memory-retrieval.ts";
+import { prepareMemoryContext } from "./memory-receipt.ts";
 import {
   memoryNotes,
   type MemoryNote,
@@ -82,9 +82,10 @@ export async function writeMemory(
  * attention or successful completion. A revision check prevents a stale load
  * from restoring analytics for a removed note. The edit revision is unchanged.
  */
-export async function retrieveProjectMemory(query: Query, scope: Owner, task: string) {
+export async function retrieveProjectMemorySnapshot(query: Query, scope: Owner, task: string) {
   const memory = await readMemory(query, scope);
-  const { context, noteIds } = selectMemory(memory.notes, task);
+  const snapshot = prepareMemoryContext(memory, scope.projectId, task, "server");
+  const noteIds = snapshot.receipt.entries.map((entry) => entry.id);
   if (noteIds.length) {
     try {
       await query(
@@ -102,7 +103,27 @@ export async function retrieveProjectMemory(query: Query, scope: Owner, task: st
       console.warn("[memory] Could not record project memory retrieval statistics.");
     }
   }
-  return context;
+  return snapshot;
+}
+
+export async function retrieveProjectMemory(query: Query, scope: Owner, task: string) {
+  return (await retrieveProjectMemorySnapshot(query, scope, task)).context;
+}
+
+export async function loadProjectMemorySnapshot(
+  userId: string | undefined,
+  projectId: string | undefined,
+  mode: string,
+  task = "",
+) {
+  if (!userId || !projectId || mode === "inline") return undefined;
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  return retrieveProjectMemorySnapshot(
+    (q, args) => sql.query(q, args),
+    { userId, projectId },
+    task,
+  );
 }
 
 export async function loadProjectContext(
@@ -111,8 +132,5 @@ export async function loadProjectContext(
   mode: string,
   task = "",
 ) {
-  if (!userId || !projectId || mode === "inline") return "";
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  return retrieveProjectMemory((q, args) => sql.query(q, args), { userId, projectId }, task);
+  return (await loadProjectMemorySnapshot(userId, projectId, mode, task))?.context ?? "";
 }

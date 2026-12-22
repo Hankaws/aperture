@@ -1,4 +1,5 @@
 import { withProjectContext } from "./project-memory";
+import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
 import { indexFiles, semanticSearch } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
@@ -330,16 +331,18 @@ export type LoopHost = {
 
 export async function runLoop(
   input: AgentInput,
-  cfg: CompletionCfg & {
+  config: CompletionCfg & {
     userId?: string;
     deadline?: number;
     executionPolicy?: ProjectExecutionPolicy;
     projectContext?: string;
+    memoryReceipt?: MemoryContextReceipt;
   },
   emit: (event: AgentStreamEvent) => void,
   signal: AbortSignal | undefined,
   host: LoopHost,
 ): Promise<AgentResult> {
+  const { memoryReceipt, ...cfg } = config;
   const flavor = flavorOf(input);
   const reviewing = input.role === "review";
   // The agent works on the files as they will be once staged edits apply: a
@@ -693,6 +696,7 @@ export async function runLoop(
   const maxSteps = reviewing ? 1 : phase === "build" ? MAX_BUILD_STEPS : MAX_PLAN_STEPS;
   const userBlob = `${userCtx}\n\n${input.instruction}`;
 
+  let completedModelStep = false;
   const succeed = async (
     body: {
       text: string;
@@ -732,7 +736,17 @@ export async function runLoop(
         skills: skillResults,
       };
     const debug = packDebug(input, cfg.provider, sys, userBlob, verifiedText, steps);
+    const receipt =
+      !input.agentId && !signal?.aborted
+        ? receiptForCompletedContext(
+            memoryReceipt,
+            input.projectId,
+            cfg.projectContext,
+            completedModelStep,
+          )
+        : undefined;
     const extra = {
+      ...(receipt ? { memoryReceipt: receipt } : {}),
       ...(debug ? { debug } : {}),
       ...(verify ? { verify } : {}),
       ...(browserRun ? { browserRun } : {}),
@@ -893,6 +907,7 @@ export async function runLoop(
         stepSignal,
         toolsForStep(kind),
       );
+      completedModelStep = true;
       const calls = completion.tool_calls ?? [];
       const callNames = calls.map((c) => c.function.name);
 

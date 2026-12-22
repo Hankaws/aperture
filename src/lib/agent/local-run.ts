@@ -1,5 +1,5 @@
 import { getProjectMemory } from "./memory-api";
-import { retrieveMemory } from "./memory-retrieval";
+import { prepareMemoryContext } from "./memory-receipt";
 /**
  * One Composer turn on a model on the person's own machine, run in this tab.
  * The same loop the server runs, with this tab's model client: events go to
@@ -34,13 +34,15 @@ export async function runLocalResult(
       ? await getProjectExecutionPolicy({ data: { projectId: input.projectId } })
       : { projectId: null, ...DEFAULT_PROJECT_EXECUTION_POLICY };
     if (!executionPolicy) return { ok: false, error: "Project not found." };
-    const projectContext =
+    const snapshot =
       input.projectId && input.mode !== "inline"
-        ? retrieveMemory(
-            (await getProjectMemory({ data: { projectId: input.projectId } })).notes,
+        ? prepareMemoryContext(
+            await getProjectMemory({ data: { projectId: input.projectId } }),
+            input.projectId,
             input.instruction,
+            "local",
           )
-        : "";
+        : undefined;
     return await runLoop(
       { ...input, workers: undefined, agentId: null },
       {
@@ -49,7 +51,8 @@ export async function runLocalResult(
         base: model.base,
         model: model.model,
         executionPolicy,
-        projectContext,
+        projectContext: snapshot?.context ?? "",
+        memoryReceipt: snapshot?.receipt,
       },
       emit,
       signal,

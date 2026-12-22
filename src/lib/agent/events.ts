@@ -9,6 +9,8 @@ import type {
   VerifyReport,
 } from "../workspace/types.ts";
 
+import type { MemoryContextReceipt } from "./memory-receipt.ts";
+
 export type AgentStreamEvent =
   | { type: "status"; text: string }
   | { type: "trace"; trace: ToolTrace }
@@ -30,6 +32,8 @@ export type AgentStreamEvent =
       question?: AgentQuestion;
       sandboxApproval?: SandboxApproval;
       skills?: string[];
+      /** Metadata only: reference selection for this completed turn. */
+      memoryReceipt?: MemoryContextReceipt;
       /** A slow turn, or a certificate that is about to expire. Not part of the answer. */
       aside?: string;
     }

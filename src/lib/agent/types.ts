@@ -86,6 +86,8 @@ export type AgentInput = {
   }>;
 };
 
+import type { MemoryContextReceipt } from "./memory-receipt.ts";
+
 export type AgentResult =
   | {
       ok: true;
@@ -109,6 +111,8 @@ export type AgentResult =
       sandboxApproval?: SandboxApproval;
       /** Skills from .aperture/skills this turn loaded, by path. */
       skills?: string[];
+      /** Metadata only: reference selection for this completed turn. */
+      memoryReceipt?: MemoryContextReceipt;
     }
   | {
       ok: false;

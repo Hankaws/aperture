@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { readMemory, retrieveProjectMemory, writeMemory } from "./memory-store.server.ts";
+import {
+  readMemory,
+  retrieveProjectMemory,
+  retrieveProjectMemorySnapshot,
+  writeMemory,
+} from "./memory-store.server.ts";
 import { selectMemory } from "./memory-retrieval.ts";
 import { previewMemoryContext } from "./memory-context-preview.ts";
 import type { Query } from "../jobs/retention.ts";
@@ -55,10 +60,19 @@ test("server retrieval statistics are scoped, bounded by saved notes and do not 
     assert.deepEqual((await readMemory(query, a)).usage, {});
     assert.equal((await readMemory(query, a)).revision, first.revision);
 
-    const [context] = await Promise.all([
-      retrieveProjectMemory(query, a, "private task"),
+    const [snapshot] = await Promise.all([
+      retrieveProjectMemorySnapshot(query, a, "private task"),
       retrieveProjectMemory(query, a, "another private task"),
     ]);
+    const { context, receipt } = snapshot;
+    assert.deepEqual(receipt, {
+      projectId: a.projectId,
+      revision: first.revision,
+      source: "server",
+      entries: [{ id: active.id, category: active.kind }],
+      characters: context.length,
+    });
+    assert.doesNotMatch(JSON.stringify(receipt), /private|retrievals|lastRetrievedAt/);
     assert.deepEqual(JSON.parse(context), [{ category: active.kind, note: active.text }]);
     assert.doesNotMatch(context, /retrievals|lastRetrievedAt/);
     const counted = await readMemory(query, a);

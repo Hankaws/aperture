@@ -222,7 +222,9 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
                 {note.kind} · {memoryNoteStatus(note)}
               </p>
               <p className="text-xs text-muted">{memoryNoteOrigin(note)}</p>
-              <p className="text-xs text-muted">{usageLabel(data.usage[note.id])}</p>
+              <p className="text-xs text-muted" title={note.id}>
+                Reference {note.id.slice(0, 8)} · {usageLabel(data.usage[note.id])}
+              </p>
               <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
               <div className="flex flex-wrap gap-2">
                 <Button

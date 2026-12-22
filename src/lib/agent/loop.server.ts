@@ -1,4 +1,5 @@
-import { loadProjectContext } from "./memory-store.server";
+import { loadProjectMemorySnapshot } from "./memory-store.server";
+import type { MemoryContextReceipt } from "./memory-receipt";
 import { budgetHost, projectWindow } from "./budget.server";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
@@ -71,6 +72,7 @@ type ServerLoopCfg = CompletionCfg & {
   signal?: AbortSignal;
   executionPolicy?: ProjectExecutionPolicy;
   projectContext?: string;
+  memoryReceipt?: MemoryContextReceipt;
 };
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
@@ -83,14 +85,17 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const { signal, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
-  const projectContext =
-    cfg.projectContext ??
-    (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
+  const snapshot =
+    cfg.projectContext === undefined
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      : undefined;
+  const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...completionCfg, executionPolicy, deadline, projectContext },
+    { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
     () => undefined,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
     budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
@@ -105,14 +110,17 @@ export async function runAgentLoopStreaming(
 ): Promise<AgentResult> {
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
-  const projectContext =
-    cfg.projectContext ??
-    (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
+  const snapshot =
+    cfg.projectContext === undefined
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      : undefined;
+  const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
     input,
-    { ...cfg, executionPolicy, deadline, projectContext },
+    { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
     emit,
     cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
     budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>

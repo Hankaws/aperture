@@ -1,3 +1,5 @@
+import { prepareMemoryContext } from "../agent/memory-receipt.ts";
+import { compactHistory } from "../agent/compact.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -173,4 +175,39 @@ test("only the newest images are saved whole; older ones keep their names", () =
       .data,
     "",
   );
+});
+
+test("memory receipts survive reload without leaking reference text into history", () => {
+  const { receipt } = prepareMemoryContext(
+    {
+      revision: 1,
+      notes: [
+        { id: crypto.randomUUID(), text: "Private note text", kind: "Decision", enabled: true },
+      ],
+    },
+    "prj_first",
+    "private task",
+    "server",
+  );
+  const reply: ChatMessage = {
+    id: "reply",
+    role: "assistant",
+    content: "Model reply",
+    createdAt: 1,
+    memoryReceipt: receipt,
+  };
+  const saved = JSON.parse(JSON.stringify(trimHistory([reply], [])));
+  const loaded = validMessages(saved);
+  assert.deepEqual(loaded[0]?.memoryReceipt, receipt);
+  assert.deepEqual(compactHistory(loaded).history, [{ role: "assistant", content: "Model reply" }]);
+  assert.doesNotMatch(JSON.stringify(saved), /Private note text|private task/);
+  const invalid = [
+    {
+      ...reply,
+      memoryReceipt: { ...receipt, entries: [{ ...receipt.entries[0], note: "private" }] },
+    },
+    { ...reply, role: "user" },
+    { ...reply, failed: true },
+  ];
+  assert.ok(validMessages(invalid).every((message) => message.memoryReceipt === undefined));
 });

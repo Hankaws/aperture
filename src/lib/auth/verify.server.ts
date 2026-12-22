@@ -98,6 +98,14 @@ export async function getSessionUser(bearerToken?: string): Promise<VerifiedUser
   }
   const session = await auth.api.getSession({ headers });
   if (!session?.user) return null;
+  // Better Auth's signed session cache may outlive a deleted identity. Check
+  // the persistent fence rather than treating the cached cookie as authority.
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const [fence] = await sql<{ deleted: boolean }>`
+    select aperture_account_deleted(${session.user.id}) as deleted
+  `;
+  if (!fence || fence.deleted) return null;
   return { id: session.user.id, email: session.user.email ?? null };
 }
 

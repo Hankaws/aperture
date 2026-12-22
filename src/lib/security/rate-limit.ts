@@ -131,6 +131,14 @@ export async function withinLimit(
   try {
     return await count(key, max, windowMs, now);
   } catch (error) {
+    // A deleted/deleting owner is an explicit rejection, not a DB outage.
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error.code === "PFD01" || error.code === "PFD02")
+    )
+      return false;
     console.warn("[rate-limit] shared count failed; counting on this copy only", error);
     return true;
   }

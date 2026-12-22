@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { ANONYMOUS_POOL_ID } from "@/lib/auth/visitor";
+import { ANONYMOUS_POOL_ID, isVisitorUserId } from "@/lib/auth/visitor";
 
 export type DeleteAccountResult = { ok: true } | { ok: false; error: string };
 
@@ -16,7 +16,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<DeleteAccountResult> => {
     const userId = context.userId;
-    if (!userId || userId === ANONYMOUS_POOL_ID) {
+    if (!userId || userId === ANONYMOUS_POOL_ID || isVisitorUserId(userId)) {
       return { ok: false, error: "This account cannot be deleted." };
     }
     const { getSql } = await import("@/lib/db");

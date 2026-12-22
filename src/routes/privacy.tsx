@@ -97,7 +97,10 @@ function PrivacyPage() {
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
           is stored. A session records the IP address and the browser, and is removed when you sign
           out or delete the account. A memory line you keep for a bot is saved until you forget it,
-          remove the bot, or delete the account.
+          remove the bot, or delete the account. When an account is deleted, a SHA-256 hash of its
+          internal account ID is retained indefinitely to prevent stale sessions and workers from
+          creating its data again. The deletion record stores no raw account ID, email, project
+          data, or credentials. A new account needs a new internal ID.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>

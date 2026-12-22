@@ -140,3 +140,16 @@ test("a call this copy refuses never reaches the shared count", async () => {
     setSharedCount(null);
   }
 });
+
+test("a deleted or deleting account's shared-count rejection never falls open", async () => {
+  for (const code of ["PFD01", "PFD02"]) {
+    setSharedCount(async () => {
+      throw Object.assign(new Error("account fence"), { code });
+    });
+    try {
+      assert.equal(await withinLimit("account-fence:" + code, 5), false);
+    } finally {
+      setSharedCount(null);
+    }
+  }
+});

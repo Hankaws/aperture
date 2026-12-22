@@ -18,7 +18,8 @@ export function DeleteAccount() {
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
         This removes all saved projects, jobs, project memory, teams, policies, keys, tokens and the
         account. It also removes the project in this browser, so it is not saved again the next time
-        you sign in. It cannot be undone.
+        you sign in. A hash of the deleted account ID remains to prevent old requests from restoring
+        your data. Deletion cannot be undone.
       </p>
       <label className="mt-4 block text-sm text-muted" htmlFor="delete-account">
         Type <span className="text-fg">delete</span> to confirm

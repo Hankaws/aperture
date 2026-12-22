@@ -2,6 +2,7 @@ import type { AgentInput } from "@/lib/agent/types";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { completeComposerJob } from "./results.server";
+import { monitorClaim } from "./claim-monitor";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 
 type GlobalJobs = typeof globalThis & {
@@ -150,8 +151,18 @@ export async function runJob(id: string, userId: string) {
     return;
   }
   const claimedAt = started[0].claimed_at;
+  const monitor = monitorClaim(ctrl, async () => {
+    const [row] = await sql<{ current: boolean }>`
+      select exists (
+        select 1 from user_jobs where id=${id} and user_id=${userId}
+          and status='running' and job_claimed_at=${claimedAt}::timestamptz
+      ) and not aperture_account_deleted(${userId}) as current
+    `;
+    return row?.current === true;
+  });
 
   try {
+    if (!(await monitor.check())) return;
     const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
     const executionPolicy = await loadProjectExecutionPolicy(userId, projectId);
     if (!executionPolicy.allowBackgroundJobs) {
@@ -179,11 +190,12 @@ export async function runJob(id: string, userId: string) {
         return;
       }
       const { runAcpSession } = await import("@/lib/acp/session.server");
+      if (!(await monitor.check())) return;
       const result = await runAcpSession(
         { ...input, agentId },
         { userId, emit: () => undefined, signal: ctrl.signal },
       );
-      if (ctrl.signal.aborted) return;
+      if (!(await monitor.check())) return;
       if (!result.ok) {
         await sql`
           update user_jobs
@@ -215,6 +227,7 @@ export async function runJob(id: string, userId: string) {
       return;
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
+    if (!(await monitor.check())) return;
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
@@ -224,7 +237,7 @@ export async function runJob(id: string, userId: string) {
       signal: ctrl.signal,
       executionPolicy,
     });
-    if (ctrl.signal.aborted) return;
+    if (!(await monitor.check())) return;
     if (!result.ok) {
       await sql`
         update user_jobs
@@ -250,6 +263,7 @@ export async function runJob(id: string, userId: string) {
           and job_claimed_at = ${claimedAt}::timestamptz
     `;
   } finally {
+    monitor.release();
     release();
   }
 }

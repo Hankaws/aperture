@@ -91,6 +91,10 @@ test("account purge is atomic, covers the complete schema, and preserves another
       db.query("select * from aperture_purge_account($1)", ["a"]),
       /test rollback/,
     );
+    assert.equal(
+      (await db.query("select aperture_account_deleted('a') as deleted")).rows[0]!.deleted,
+      false,
+    );
     for (const [table, [a, b]] of before) {
       assert.equal(await ownerCount(table, "a"), a, `rollback ${table}`);
       assert.equal(await ownerCount(table, "b"), b);
@@ -121,10 +125,60 @@ test("account purge is atomic, covers the complete schema, and preserves another
     assert.equal((await db.query("select * from billing_orgs")).rows.length, 1);
     assert.equal((await db.query("select * from event_counts")).rows.length, 1);
     assert.deepEqual((await db.query("select * from aperture_purge_account($1)", ["a"])).rows, []);
+    assert.deepEqual(
+      (
+        await db.query(
+          "select aperture_account_deleted('a') as a, aperture_account_deleted('b') as b",
+        )
+      ).rows,
+      [{ a: true, b: false }],
+    );
+    const guarded = (
+      await db.query<{ event_object_table: string }>(
+        "select distinct event_object_table from information_schema.triggers where trigger_name='account_owner_write_fence' and event_object_schema='public' order by event_object_table",
+      )
+    ).rows.map((r) => r.event_object_table);
+    assert.deepEqual(guarded, tables, "all current user_id tables need an account fence");
+
+    // Direct late requests and an old worker's upsert cannot resurrect an
+    // account even if they missed the HTTP session check.
+    for (const attempt of [
+      "insert into user_settings(user_id) values ('a') on conflict (user_id) do nothing",
+      "insert into user_projects(id,user_id,name) values ('late','a','Late')",
+      "insert into user_jobs(id,user_id,kind,instruction,status) values ('late','a','composer','test','queued')",
+      "insert into sandbox_execution_approvals(id,user_id,script,script_sha256,workspace_sha256,hosts,expires_at) values ('late','a','test','hash','hash',array['outside.test'],now())",
+      "insert into rate_limit_counts(key,window_start,hits) values ('save:a',2,1)",
+      "update user_settings set user_id='a' where user_id='b'",
+      "update rate_limit_counts set key='save:a' where key='save:b'",
+      `insert into "user" ("id","name","email","emailVerified") values ('a','Late','new@example.test',true)`,
+    ])
+      await assert.rejects(db.exec(attempt), /Account has been deleted/);
+    assert.deepEqual((await db.query("select user_id from user_settings")).rows, [
+      { user_id: "b" },
+    ]);
+    // Only the one-way digest is retained; a new account ID can sign up.
+    const ledger = await db.query(
+      "select encode(owner_hash,'hex') as hash from account_deletion_fences",
+    );
+    assert.deepEqual(ledger.rows, [
+      { hash: "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb" },
+    ]);
+    await db.exec(`
+      insert into "user" ("id","name","email","emailVerified") values ('new-id','New','a@example.test',true);
+      insert into user_settings(user_id) values ('new-id'),('dev-user'),('visitor:00000000-0000-4000-8000-000000000000');
+    `);
+    assert.equal((await db.query("select * from user_settings")).rows.length, 4);
     await assert.rejects(
       db.query("select * from aperture_purge_account($1)", ["dev-user"]),
       /cannot be deleted/,
     );
+    await assert.rejects(
+      db.query("select * from aperture_purge_account($1)", [
+        "visitor:00000000-0000-4000-8000-000000000000",
+      ]),
+      /cannot be deleted/,
+    );
+    assert.equal((await db.query("select * from account_deletion_fences")).rows.length, 1);
   } finally {
     await db.close();
   }

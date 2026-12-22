@@ -233,3 +233,36 @@ jobs:
       # then the Action on a comment, with a fake GitHub and the Docker sandbox.
       - name: The bundle finishes a clear change, refuses a red one, and opens a pull request
         run: node packages/aperture-bot/smoke.mjs packages/aperture-bot/dist/index.cjs
+
+  account-fence-postgres:
+    name: account deletion fence (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_fence_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_fence_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Fresh and upgrade migrations, concurrent writer and deletion races
+        run: node scripts/test-account-fence-postgres.mjs
+        env:
+          APERTURE_FENCE_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_fence_test

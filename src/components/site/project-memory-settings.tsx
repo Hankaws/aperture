@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { ProjectMemoryBackup } from "./project-memory-backup";
 import { ProjectMemoryReview } from "./project-memory-review";
 import {
   DEFAULT_MEMORY_VIEW,
@@ -32,6 +33,11 @@ function usageLabel(usage: MemoryUsage | undefined) {
   ).toLocaleString()}`;
 }
 export function ProjectMemorySettings({ projectId }: { projectId: string }) {
+  // Remount drafts and in-flight file reads when switching projects, even if the caller does not key the panel.
+  return <ProjectMemorySettingsPanel key={projectId} projectId={projectId} />;
+}
+
+function ProjectMemorySettingsPanel({ projectId }: { projectId: string }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const [data, setData] = useState<ProjectMemoryOverview | null>(null);
   const [reload, setReload] = useState(0);
@@ -71,8 +77,8 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
     setKind("Decision");
     setError("");
   }
-  async function save(notes: MemoryNote[], message: string) {
-    if (!data || busy) return;
+  async function save(notes: MemoryNote[], message: string, expectedRevision = data?.revision) {
+    if (!data || busy || data.revision !== expectedRevision) return;
     const parsed = memoryNotes.safeParse(notes);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check the note.");
@@ -130,13 +136,28 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
           size="sm"
           variant="ghost"
           disabled={busy}
-          onClick={() => setReload((n) => n + 1)}
+          onClick={() => {
+            setBusy(true);
+            setReload((n) => n + 1);
+          }}
         >
           Reload notes
         </Button>
       </div>
       {data && (
         <>
+          <ProjectMemoryBackup
+            memory={data}
+            busy={busy}
+            draftOpen={!!editing || !!text}
+            onApply={(next, revision, mode) =>
+              save(
+                next,
+                mode === "merge" ? "Missing notes imported, disabled." : "Memory backup restored.",
+                revision,
+              )
+            }
+          />
           <form
             className="space-y-2"
             onSubmit={async (e) => {

@@ -1,8 +1,14 @@
+import { exportMemoryBackup, parseMemoryBackup, planMemoryImport } from "./memory-backup.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { readMemory, writeMemory, loadProjectContext } from "./memory-store.server.ts";
+import {
+  readMemory,
+  writeMemory,
+  loadProjectContext,
+  retrieveProjectMemory,
+} from "./memory-store.server.ts";
 import {
   activeContext,
   memoryNotes,
@@ -114,6 +120,62 @@ test("encrypted notes persist per owner and project and reject stale writes afte
     assert.deepEqual(await readMemory(query, a), cleared);
     await db.exec("delete from user_projects where id='p'");
     assert.equal((await query("select * from project_agent_memory", [])).length, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("backup restoration uses destination revision and never transfers usage or ownership", async () => {
+  const db = new PGlite();
+  const query: Query = async (q, args) => (await db.query<Record<string, unknown>>(q, args)).rows;
+  try {
+    await db.exec(
+      "create table user_projects(user_id text,id text,primary key(user_id,id));insert into user_projects values ('u','source'),('u','target')",
+    );
+    for (const file of [
+      "0037_project_agent_memory.sql",
+      "0038_project_memory_retrieval_stats.sql",
+    ]) {
+      await db.exec(
+        await readFile(new URL(`../../../migrations/${file}`, import.meta.url), "utf8"),
+      );
+    }
+    const source = { userId: "u", projectId: "source" };
+    const target = { userId: "u", projectId: "target" };
+    const a = note("Use UTC");
+    const first = await writeMemory(query, source, { revision: 0, notes: [a] });
+    await retrieveProjectMemory(query, source, "UTC");
+    const file = parseMemoryBackup(exportMemoryBackup(await readMemory(query, source)));
+    const existing = await writeMemory(query, target, {
+      revision: 0,
+      notes: [note("Target only")],
+    });
+    const plan = planMemoryImport(existing, file, "restore");
+    const remote = await writeMemory(query, target, {
+      revision: existing.revision,
+      notes: [note("Remote update")],
+    });
+    await assert.rejects(
+      writeMemory(query, target, { revision: plan.baseRevision, notes: plan.next }),
+      /changed/,
+    );
+    assert.deepEqual(await readMemory(query, target), remote);
+    const reviewed = planMemoryImport(remote, file, "restore");
+    const saved = await writeMemory(query, target, {
+      revision: reviewed.baseRevision,
+      notes: reviewed.next,
+    });
+    assert.equal(saved.revision, remote.revision + 1);
+    assert.deepEqual(saved.notes, first.notes);
+    assert.deepEqual(saved.usage, {});
+    assert.equal((await readMemory(query, source)).usage[a.id]?.retrievals, 1);
+    await assert.rejects(
+      writeMemory(
+        query,
+        { ...target, userId: "v" },
+        { revision: saved.revision, notes: reviewed.next },
+      ),
+    );
   } finally {
     await db.close();
   }

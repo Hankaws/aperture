@@ -21,7 +21,9 @@ export function rankMemory(notes: MemoryNote[], task: string): MemoryNote[] {
 
 /** Keep decisions and conventions even when their vocabulary differs from the task. */
 export function retrieveMemory(notes: MemoryNote[], task: string, limit = CONTEXT_LIMIT): string {
-  const budget = Number.isFinite(limit) ? Math.max(0, Math.min(CONTEXT_LIMIT, Math.floor(limit))) : 0;
+  const budget = Number.isFinite(limit)
+    ? Math.max(0, Math.min(CONTEXT_LIMIT, Math.floor(limit)))
+    : 0;
   const ranked = rankMemory(notes, task);
   const mandatory = ranked.filter((n) => n.kind === "Decision" || n.kind === "Convention");
   const optional = ranked.filter((n) => n.kind !== "Decision" && n.kind !== "Convention");

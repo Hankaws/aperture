@@ -141,8 +141,8 @@ test("a call this copy refuses never reaches the shared count", async () => {
   }
 });
 
-test("a deleted or deleting account's shared-count rejection never falls open", async () => {
-  for (const code of ["PFD01", "PFD02"]) {
+test("a deleted/deleting account or unavailable runtime database never falls open", async () => {
+  for (const code of ["PFD01", "PFD02", "PFR01"]) {
     setSharedCount(async () => {
       throw Object.assign(new Error("account fence"), { code });
     });

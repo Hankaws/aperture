@@ -151,6 +151,12 @@ normal and not a committed data mutation.
 
 ## Cutover remains a separate operator decision
 
+Phase 5.13's [runtime recovery guard](runtime-recovery-guard.md) refuses
+ordinary application and deploy migration access to a marked or reserved-name
+recovery target. Keep both barriers and independent external isolation during
+verification; there is no application bypass. Approved promotion remains a
+separately controlled operations change.
+
 Record the verified checkpoint and independent evidence. Keep journal writers
 and source/destination traffic frozen until authorized cutover; if the journal
 advances, reauthenticate the new exact head, review and reverify. Check

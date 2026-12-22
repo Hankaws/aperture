@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getProjectBudget, saveProjectBudget } from "@/lib/projects/api";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ const fields = [
 ] as const;
 
 export function ProjectBudget({ projectId }: { projectId: string }) {
+  const fieldId = useId();
   const [row, setRow] = useState<Awaited<ReturnType<typeof getProjectBudget>> | null>(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -41,10 +42,20 @@ export function ProjectBudget({ projectId }: { projectId: string }) {
   );
   return (
     <form
+      data-project-budget={projectId}
+      aria-label="Server execution budget"
       className="space-y-3 border-t border-border pt-4"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
+        // Never silently take the first value if a stale or duplicated DOM
+        // form contains multiple inputs with the same budget field name.
+        if (fields.some(([key]) => form.getAll(key).length !== 1)) {
+          toast.error(
+            "Could not identify the budget fields. Reload the saved budget and try again.",
+          );
+          return;
+        }
         const value = (key: string) => (form.get(key) ? Number(form.get(key)) : null);
         setBusy(true);
         try {
@@ -81,9 +92,10 @@ export function ProjectBudget({ projectId }: { projectId: string }) {
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map(([key, label, min, max]) => (
-            <label key={key} className="space-y-1 text-sm">
-              <span>{label}</span>
+            <div key={key} className="space-y-1 text-sm">
+              <label htmlFor={fieldId + "-" + key}>{label}</label>
               <input
+                id={fieldId + "-" + key}
                 name={key}
                 type="number"
                 min={min}
@@ -92,7 +104,7 @@ export function ProjectBudget({ projectId }: { projectId: string }) {
                 placeholder={key === "seconds" ? "21–240" : "No project limit"}
                 className="block min-h-10 w-full rounded-lg border border-border bg-transparent px-3"
               />
-            </label>
+            </div>
           ))}
         </div>
         <p className="text-xs text-muted">

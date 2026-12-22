@@ -34,8 +34,8 @@ import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
-import { Pool } from "pg";
-import { ensureDbReady, getPglite } from "../db";
+import { dbSource, ensureDbReady, getPglite } from "../db";
+import { runtimeAuthDialect } from "../runtime-postgres.server";
 import { accountLinkingPolicy } from "./account-linking";
 import { EmailPassword } from "./email-password";
 import { OAuthState } from "./oauth-state";
@@ -51,7 +51,7 @@ import {
 } from "./preview";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
-void ensureDbReady();
+if (dbSource === "pglite") void ensureDbReady();
 
 // Lives as long as PGLite's session rows, so HMR doesn't sign everyone out.
 function previewAuthSecret(): string {
@@ -137,7 +137,7 @@ const grokUserInfoUrl = `${issuerBase}/api/auth/oauth2/userinfo`;
 // schema from `migrations/auth/0001_auth.sql`, copied into `migrations/` when
 // the app turns sign-in on.
 const database = databaseUrl
-  ? new Pool({ connectionString: databaseUrl })
+  ? { dialect: runtimeAuthDialect(databaseUrl), type: "postgres" as const }
   : { dialect: pgliteDialect(() => getPglite()), type: "postgres" as const };
 
 /** Session token cookie name — also read by the live-preview popup completion page. */

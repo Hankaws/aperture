@@ -88,6 +88,11 @@ export type VerifiedUser = { id: string; email: string | null };
  * plugin resolves it). When deployed no token is passed and the cookie is used.
  */
 export async function getSessionUser(bearerToken?: string): Promise<VerifiedUser | null> {
+  // Even the cookie-cache/no-session path must refuse an isolated real DB.
+  if (databaseConfigured) {
+    const { assertRuntimeDatabaseAvailable } = await import("@/lib/db");
+    await assertRuntimeDatabaseAvailable();
+  }
   if (!authConfigured && !gateIdentityEnabled()) return null;
   const request = getRequest();
   if (!request) return null;

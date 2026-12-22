@@ -6,7 +6,10 @@ export async function withAccountRunFence<T>(
   signal: AbortSignal | undefined,
   work: (signal: AbortSignal | undefined, revoked?: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  // These are non-account preview/replay paths; deletion does not apply.
+  // Runtime recovery isolation applies even to non-account replay paths.
+  const { assertRuntimeDatabaseAvailable } = await import("@/lib/db");
+  await assertRuntimeDatabaseAvailable();
+  // These are non-account preview/replay paths; account deletion does not apply.
   if (!userId || userId === ANONYMOUS_POOL_ID || isVisitorUserId(userId)) return work(signal);
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();

@@ -7,6 +7,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
+import { Kysely, sql as kyselySql } from "kysely";
+import { assertRuntimeDatabase, checkoutRuntimeConnection } from "../src/lib/runtime-database.ts";
+import {
+  createRuntimePostgresPool,
+  runtimeAuthDialect,
+} from "../src/lib/runtime-postgres.server.ts";
 import { readFile } from "node:fs/promises";
 import {
   ownerDigest,
@@ -138,6 +144,7 @@ async function verifyRestoreIsolation() {
     client = new pg.Client({ connectionString: target.href, statement_timeout: 30000 });
     await client.connect();
     const sql = { query: async (text, args) => (await client.query(text, args)).rows };
+    await assert.rejects(assertRuntimeDatabase(client), { code: "PFR01" });
     await assert.rejects(assertRestoreIsolation(sql, identity), /not verified/);
     await admin.query(
       "comment on database " + qid(database) + " is 'aperture-isolated-recovery:" + marker + "'",
@@ -177,6 +184,90 @@ async function verifyRestoreIsolation() {
   }
 }
 
+/** Real PostgreSQL verifies both pool adapters, a warm client, atomic auth
+ * transactions, and the deploy migrator. Fixtures own the DB/credentials. */
+async function verifyRuntimeDatabaseGuard() {
+  const db = await disposable();
+  const target = new URL(url.href);
+  target.pathname = "/" + db.name; // normal generated name, not recovery namespace
+  const pool = createRuntimePostgresPool(target.href);
+  const authDb = new Kysely({ dialect: runtimeAuthDialect(target.href) });
+  let warm;
+  try {
+    await db.exec("create table fixture_runtime_guard(value int not null)");
+    warm = await checkoutRuntimeConnection(pool);
+    await warm.query("insert into fixture_runtime_guard values(1)");
+    await authDb.transaction().execute(async (trx) => {
+      await kyselySql`insert into fixture_runtime_guard values(2)`.execute(trx);
+    });
+    await assert.rejects(
+      authDb.transaction().execute(async (trx) => {
+        await kyselySql`insert into fixture_runtime_guard values(3)`.execute(trx);
+        throw new Error("fixture rollback");
+      }),
+      /fixture rollback/,
+    );
+    const before = (await db.query("select value from fixture_runtime_guard order by value")).rows;
+    assert.deepEqual(before, [{ value: 1 }, { value: 2 }]);
+    // Simulate a mistakenly routed/marked restore even without the reserved
+    // database name. This comment is on our disposable DB, never a live DB.
+    await admin.query(
+      'comment on database "' + db.name + "\" is 'aperture-isolated-recovery:" + randomUUID() + "'",
+    );
+    await assert.rejects(warm.query("insert into fixture_runtime_guard values(4)"), {
+      code: "PFR01",
+    });
+    warm.release();
+    warm = undefined;
+    const connection = await checkoutRuntimeConnection(pool);
+    try {
+      await assert.rejects(connection.query("select * from fixture_runtime_guard"), {
+        code: "PFR01",
+      });
+    } finally {
+      connection.release();
+    }
+    await assert.rejects(kyselySql`insert into fixture_runtime_guard values(5)`.execute(authDb), {
+      code: "PFR01",
+    });
+
+    // The actual deploy-time migrator must refuse before creating the
+    // migration ledger. Child gets only fixture credentials and path, not
+    // inherited app/provider configuration.
+    const migration = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "scripts/migrate.mjs"],
+      {
+        env: { PATH: process.env.PATH, DATABASE_URL: target.href },
+        encoding: "utf8",
+        timeout: 30_000,
+        maxBuffer: 64 * 1024,
+      },
+    );
+    assert(
+      !migration.error && migration.status === 1,
+      "Marked database did not refuse deployment migration",
+    );
+    assert(migration.stderr.includes("Application database is unavailable for runtime access."));
+    assert(!migration.stderr.includes(target.password));
+    assert.equal(
+      (await db.query("select to_regclass('public._migrations') as migration")).rows[0].migration,
+      null,
+    );
+    assert.deepEqual(
+      (await db.query("select value from fixture_runtime_guard order by value")).rows,
+      before,
+    );
+    console.log(
+      "Runtime guard: normal app/auth transactions, warm and new connection denial, and deploy migration refusal passed.",
+    );
+  } finally {
+    warm?.release();
+    await Promise.all([pool.end(), authDb.destroy()]);
+    await destroy(db);
+  }
+}
+
 async function main() {
   try {
     await admin.connect();
@@ -184,6 +275,7 @@ async function main() {
     assert.match(tool(["pg_dump", "--version"]).toString(), /PostgreSQL\) 16\./);
     await verifyJournalConcurrency();
     await verifyRestoreIsolation();
+    await verifyRuntimeDatabaseGuard();
     await rehearseRecovery({
       create: disposable,
       export: async (db) => {

@@ -11,8 +11,12 @@ export const Route = createFileRoute("/api/schedules")({
         const supplied = new TextEncoder().encode(request.headers.get("authorization") ?? "");
         if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied))
           return new Response(null, { status: 401 });
-        const { tickSchedules } = await import("@/lib/jobs/scheduler.server");
-        return Response.json(await tickSchedules(), { headers: { "Cache-Control": "no-store" } });
+        const { withRuntimeHttpGate } = await import("@/lib/runtime-database");
+        const { assertRuntimeDatabaseAvailable } = await import("@/lib/db");
+        return withRuntimeHttpGate(assertRuntimeDatabaseAvailable, async () => {
+          const { tickSchedules } = await import("@/lib/jobs/scheduler.server");
+          return Response.json(await tickSchedules(), { headers: { "Cache-Control": "no-store" } });
+        });
       },
     },
   },

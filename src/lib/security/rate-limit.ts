@@ -9,6 +9,8 @@
  * count. Tests swap the shared count with `setSharedCount`.
  */
 
+import { isRuntimeDatabaseUnavailable } from "../runtime-database.ts";
+
 /** Calls per user per minute. Normal use, for scale: autosave is at most 24 a minute, the PR poll 2. */
 export const LIMITS = {
   composer: 24,
@@ -131,6 +133,10 @@ export async function withinLimit(
   try {
     return await count(key, max, windowMs, now);
   } catch (error) {
+    // Runtime database refusal is never a locally counted allowance. A
+    // recovery target, failed catalog probe, or unverified connection must
+    // not permit an external/model operation through the fail-open path.
+    if (isRuntimeDatabaseUnavailable(error)) return false;
     // A deleted/deleting owner is an explicit rejection, not a DB outage.
     if (
       typeof error === "object" &&

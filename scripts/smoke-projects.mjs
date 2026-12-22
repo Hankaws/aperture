@@ -209,10 +209,26 @@ function settings(page) {
 }
 const scripts = (section) => section.getByRole("checkbox", { name: /^Run project scripts/ });
 const jobs = (section) => section.getByRole("checkbox", { name: /^Background jobs/ });
-const budgetForm = (section) =>
-  section.getByRole("group", { name: "Server execution budget", exact: true });
-const tokens = (section) =>
-  budgetForm(section).getByRole("spinbutton", { name: "Tokens per day", exact: true });
+const projectSelect = (section) => section.getByRole("combobox", { name: "Project", exact: true });
+async function budgetForm(section, expectedId) {
+  const id = await projectSelect(section).inputValue();
+  assert(id && /^[a-zA-Z0-9_-]+$/.test(id), "Invalid selected project");
+  if (expectedId !== undefined) assert.equal(id, expectedId);
+  const form = section.locator('form[data-project-budget="' + id + '"]');
+  assert.equal(
+    await form.count(),
+    1,
+    "Expected exactly one budget form for the selected project; total scoped forms: " +
+      (await section.locator("form[data-project-budget]").count()),
+  );
+  return form;
+}
+async function tokens(section, expectedId) {
+  const form = await budgetForm(section, expectedId);
+  const field = form.getByRole("spinbutton", { name: "Tokens per day", exact: true });
+  assert.equal(await field.count(), 1, "Ambiguous daily-token field in selected budget form");
+  return field;
+}
 const memory = (section) => section.getByRole("region", { name: "Shared project memory" });
 const note = (section, marker) => memory(section).locator("article").filter({ hasText: marker });
 
@@ -241,7 +257,7 @@ async function pickSettings(section, id) {
     assert.equal(await select.inputValue(), id);
     assert(await scripts(section).isEnabled());
     assert(await jobs(section).isEnabled());
-    assert(await tokens(section).isEnabled());
+    assert(await (await tokens(section, id)).isEnabled());
     assert(await memory(section).getByLabel("Project note").isEnabled());
   });
 }
@@ -256,7 +272,7 @@ async function assertSettings(section, { allow, budget, present, absent, status 
   await waitFor("Incorrect project permissions, budget or memory", async () => {
     assert.equal(await scripts(section).isChecked(), allow);
     assert.equal(await jobs(section).isChecked(), allow);
-    assert.equal(await tokens(section).inputValue(), budget);
+    assert.equal(await (await tokens(section)).inputValue(), budget);
     for (const marker of absent) assert.equal(await note(section, marker).count(), 0);
     if (present) {
       const article = note(section, present);
@@ -303,8 +319,12 @@ async function journey(browser, base, [accountA, accountB]) {
   await s
     .getByText(/Scripts blocked · Network allowed · MCP allowed · Background jobs blocked/)
     .waitFor();
-  await tokens(s).fill("12000");
-  await budgetForm(s).getByRole("button", { name: "Save budget", exact: true }).click();
+  await (await tokens(s, first)).fill("12000");
+  await (
+    await budgetForm(s, first)
+  )
+    .getByRole("button", { name: "Save budget", exact: true })
+    .click();
   await a.getByText("Project budget saved", { exact: true }).waitFor();
   await addNote(s, "first-private-note");
   await note(s, "first-private-note").getByRole("button", { name: "Archive", exact: true }).click();

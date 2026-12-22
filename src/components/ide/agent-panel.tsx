@@ -799,7 +799,7 @@ export function AgentPanel({
   }, [handoff, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
 
   return (
-    // Four rows: tabs, plan chrome, the thread (the only part that scrolls), composer.
+    // Four rows: tabs, notices and plan chrome, the thread (the only part that scrolls), composer.
     <div className="ide-stack bg-surface [grid-template-rows:auto_auto_minmax(0,1fr)_auto]">
       <div className="flex h-8 items-center gap-1.5 border-b border-border px-2">
         {/* Ask, Plan or Edit is chosen in the box, as Grok's (`composer-menu.tsx`). */}
@@ -852,26 +852,29 @@ export function AgentPanel({
         </div>
       </div>
 
-      <AgentNotifications
-        key={activeProjectId ?? "local"}
-        projectId={activeProjectId}
-        enabled={Boolean(account)}
-        jobs={jobs}
-        refresh={refreshJobs}
-        running={agentRunning}
-      />
-      <PlanChrome
-        confirmRef={confirmRef}
-        actDisabled={agentRunning || !canSend}
-        account={account}
-        source={source}
-        crewIds={crewIds}
-        fileList={fileList}
-        canRun={canSend && !agentRunning}
-        onBuild={buildPlan}
-        onSendNotes={sendNotes}
-        onFocus={() => composerRef.current?.focus()}
-      />
+      {/* One row for both: a fifth would push the thread out of the row that scrolls. */}
+      <div className="min-w-0">
+        <AgentNotifications
+          key={activeProjectId ?? "local"}
+          projectId={activeProjectId}
+          enabled={Boolean(account)}
+          jobs={jobs}
+          refresh={refreshJobs}
+          running={agentRunning}
+        />
+        <PlanChrome
+          confirmRef={confirmRef}
+          actDisabled={agentRunning || !canSend}
+          account={account}
+          source={source}
+          crewIds={crewIds}
+          fileList={fileList}
+          canRun={canSend && !agentRunning}
+          onBuild={buildPlan}
+          onSendNotes={sendNotes}
+          onFocus={() => composerRef.current?.focus()}
+        />
+      </div>
       <MessageList
         planFirst={planFirst}
         running={agentRunning}

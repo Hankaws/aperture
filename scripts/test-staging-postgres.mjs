@@ -19,6 +19,7 @@ const CA = process.env.APERTURE_STAGING_TEST_CA;
 const run = promisify(execFile);
 const base = stagingUrl();
 const tag = randomBytes(4).toString("hex");
+const SCHEDULE_SECRET = randomBytes(24).toString("hex");
 const made = [];
 const servers = [];
 
@@ -67,6 +68,7 @@ async function site(port, url, journal = {}) {
         APERTURE_SECRETS_KEY: randomBytes(32).toString("hex"),
         VITE_AUTH_ENABLED: "true",
         APERTURE_MODEL: "replay",
+        APERTURE_SCHEDULE_SECRET: SCHEDULE_SECRET,
         ...journal,
       },
     },
@@ -148,11 +150,19 @@ try {
 
   const [refused, deleted] = await Promise.all([
     unbound("staging-acceptance"),
-    journaled("staging-acceptance"),
+    journaled("staging-acceptance", { APERTURE_STAGING_SCHEDULE_SECRET: SCHEDULE_SECRET }),
   ]);
-  passes(refused, /refused deletion and kept whole/, /NOT TESTED: account deletion/, /passed\./);
+  passes(
+    refused,
+    /refused deletion and kept whole/,
+    /NOT TESTED: account deletion/,
+    /NOT TESTED: schedules/,
+    /passed\./,
+  );
   console.log("Without a journal, the app refused to delete the account and the run said so.");
   passes(deleted, /left no rows, and the independent journal recorded it/, /passed\./);
+  assert(!/NOT TESTED/.test(deleted.out), deleted.out);
+  console.log("Schedules, jobs, teams and memory passed, and that deletion removed them too.");
   const { rows } = await query(
     journalDb,
     "select count(*)::int n from aperture_deletion_journal.authorizations",

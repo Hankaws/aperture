@@ -123,7 +123,7 @@ export async function signIn(page, base, account) {
 }
 
 export const switcher = (page) => page.getByRole("combobox", { name: "Switch project" });
-const mode = (page) => page.getByRole("combobox", { name: "Project autonomy" });
+export const mode = (page) => page.getByRole("combobox", { name: "Project autonomy" });
 export const editor = (page) => page.locator(".cm-content").first();
 const saved = (page) =>
   page.locator('[title="This project is saved to your account."]', { hasText: /^Saved$/ });
@@ -153,7 +153,7 @@ async function projectIds(select) {
     .evaluateAll((options) => options.map((option) => option.value).filter(Boolean));
 }
 
-async function createProject(page, marker) {
+export async function createProject(page, marker) {
   const select = switcher(page);
   const previousIds = await projectIds(select);
   const dialog = page.waitForEvent("dialog");
@@ -210,13 +210,13 @@ async function switchTo(page, id, marker, expectedMode) {
   });
 }
 
-function settings(page) {
+export function settings(page) {
   return page.locator('section[aria-labelledby="project-execution-heading"]');
 }
 const scripts = (section) => section.getByRole("checkbox", { name: /^Run project scripts/ });
 const jobs = (section) => section.getByRole("checkbox", { name: /^Background jobs/ });
 const projectSelect = (section) => section.getByRole("combobox", { name: "Project", exact: true });
-async function budgetForm(section, expectedId) {
+export async function budgetForm(section, expectedId) {
   const id = await projectSelect(section).inputValue();
   assert(id && /^[a-zA-Z0-9_-]+$/.test(id), "Invalid selected project");
   if (expectedId !== undefined) assert.equal(id, expectedId);
@@ -235,10 +235,11 @@ async function tokens(section, expectedId) {
   assert.equal(await field.count(), 1, "Ambiguous daily-token field in selected budget form");
   return field;
 }
-const memory = (section) => section.getByRole("region", { name: "Shared project memory" });
-const note = (section, marker) => memory(section).locator("article").filter({ hasText: marker });
+export const memory = (section) => section.getByRole("region", { name: "Shared project memory" });
+export const note = (section, marker) =>
+  memory(section).locator("article").filter({ hasText: marker });
 
-async function openSettings(page, base, id) {
+export async function openSettings(page, base, id) {
   await page.goto(base + "/settings?tab=agents", { waitUntil: "networkidle" });
   const section = settings(page);
   await section.waitFor({ state: "visible" });
@@ -246,7 +247,7 @@ async function openSettings(page, base, id) {
   return section;
 }
 
-async function pickSettings(section, id) {
+export async function pickSettings(section, id) {
   const select = section.getByRole("combobox", { name: "Project", exact: true });
   let retriedList = false;
   await waitFor("Saved project not present in settings", async () => {
@@ -268,7 +269,7 @@ async function pickSettings(section, id) {
   });
 }
 
-async function addNote(section, marker) {
+export async function addNote(section, marker) {
   await memory(section).getByLabel("Project note").fill(marker);
   await memory(section).getByRole("button", { name: "Add note", exact: true }).click();
   await note(section, marker).waitFor({ state: "visible" });
@@ -304,17 +305,18 @@ async function backup(page, section, present, absent) {
 
 /**
  * `headers` reach only the site under test. With `deletion` false the site has no
- * deletion journal, and has to refuse to delete the account.
+ * deletion journal, and has to refuse to delete the account. With `existing`, the
+ * first account already has a project.
  */
 export async function journey(
   browser,
   base,
   [accountA, accountB],
-  { headers: extra = {}, deletion = true } = {},
+  { headers: extra = {}, deletion = true, existing = false } = {},
 ) {
   const a = await profile(browser, base, extra);
   await signIn(a, base, accountA);
-  await showProjectTree(a);
+  await showProjectTree(a, { existing });
   const first = await createProject(a, "first-project-file");
   await mode(a).selectOption("manual");
   await waitFor("Autonomy override was not saved", async () => {

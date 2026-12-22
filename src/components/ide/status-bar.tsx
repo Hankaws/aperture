@@ -174,7 +174,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           className="hidden shrink-0 text-subtle md:inline"
           title="Composer waits for Build it, and a background run for you to open it. Nothing is applied until you Apply."
         >
-          Manual
+          You apply
         </span>
         {/* Signed out, the header and Composer already say where to sign in; a third link says nothing new. */}
         {aiLabel !== "Sign in" && (

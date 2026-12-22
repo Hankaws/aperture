@@ -20,6 +20,7 @@ test("staging settings are explicit, and DATABASE_URL is never used", () => {
   assert.equal(config.base, "https://aperture-staging.example.app");
   assert(!JSON.stringify(config).includes("real"));
   assert.deepEqual(config.headers, {});
+  assert.equal(config.scheduleSecret, null);
   assert.deepEqual(stagingConfiguration({ ...good, APERTURE_STAGING_BYPASS: "b" }).headers, {
     "x-vercel-protection-bypass": "b",
   });

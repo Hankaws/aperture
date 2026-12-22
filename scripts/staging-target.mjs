@@ -52,6 +52,7 @@ export function stagingConfiguration(env) {
     database: database.href,
     id,
     commit: env.APERTURE_STAGING_COMMIT || null,
+    scheduleSecret: env.APERTURE_STAGING_SCHEDULE_SECRET || null,
     headers: bypass ? { "x-vercel-protection-bypass": bypass } : {},
   };
 }
@@ -102,6 +103,21 @@ export async function createStagingAccounts(client) {
   return accounts;
 }
 
+/** Signs in without a browser, for requests made as that person. */
+export async function sessionCookie({ base, headers }, { email, password }) {
+  const reply = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json", origin: base },
+    body: JSON.stringify({ email, password }),
+  });
+  if (reply.status !== 200)
+    throw new Error(`Could not sign in (${reply.status}): is this the site's own database?`);
+  return reply.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
 /** Waits for the site to be healthy, on a real database and on the expected commit. */
 export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) {
   let last = "no answer";
@@ -128,19 +144,28 @@ export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) 
   }
 }
 
-/** Connects, claims the database and hands over a client that is always closed. */
+/**
+ * Connects, claims the database and hands over a client, and a way to open more
+ * for holding a lock. All are closed afterwards.
+ */
 export async function withStagingDatabase({ database, id }, run) {
-  const client = new pg.Client({
-    connectionString: database,
-    connectionTimeoutMillis: 15_000,
-    statement_timeout: 30_000,
-  });
-  client.on("error", () => {});
-  await client.connect();
+  const clients = [];
+  const connect = async () => {
+    const client = new pg.Client({
+      connectionString: database,
+      connectionTimeoutMillis: 15_000,
+      statement_timeout: 30_000,
+    });
+    client.on("error", () => {});
+    clients.push(client);
+    await client.connect();
+    return client;
+  };
   try {
+    const client = await connect();
     await claimStagingDatabase(client, id);
-    return await run(client);
+    return await run(client, connect);
   } finally {
-    await client.end();
+    await Promise.all(clients.map((client) => client.end().catch(() => {})));
   }
 }

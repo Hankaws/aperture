@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   createStagingAccounts,
+  sessionCookie,
   stagingConfiguration,
   stagingReady,
   withStagingDatabase,
@@ -30,21 +31,8 @@ await stagingReady(config);
 
 const cookies = await withStagingDatabase(config, async (client) => {
   const signedIn = [];
-  for (const { email, password } of await createStagingAccounts(client)) {
-    const reply = await fetch(`${config.base}/api/auth/sign-in/email`, {
-      method: "POST",
-      headers: { ...config.headers, "content-type": "application/json", origin: config.base },
-      body: JSON.stringify({ email, password }),
-    });
-    assert.equal(reply.status, 200, "Could not sign in: is this the site's own database?");
-    signedIn.push({
-      email,
-      cookie: reply.headers
-        .getSetCookie()
-        .map((line) => line.split(";")[0])
-        .join("; "),
-    });
-  }
+  for (const account of await createStagingAccounts(client))
+    signedIn.push({ email: account.email, cookie: await sessionCookie(config, account) });
   return signedIn;
 });
 

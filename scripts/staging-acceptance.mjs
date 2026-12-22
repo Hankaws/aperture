@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { journey } from "./smoke-projects.mjs";
+import { workJourney } from "./work-journey.mjs";
 import {
   createStagingAccounts,
   stagingConfiguration,
@@ -17,7 +18,7 @@ const config = stagingConfiguration(process.env);
 const health = await stagingReady(config);
 console.log(`Staging is healthy: ${health.version}, commit ${health.commit ?? "unknown"}.`);
 
-await withStagingDatabase(config, async (client) => {
+await withStagingDatabase(config, async (client, connect) => {
   const rows = async (text, params) => (await client.query(text, params)).rows;
   const journal = async () =>
     (await rows("select high_water::int as head from account_deletion_journal_binding"))[0]?.head;
@@ -27,10 +28,23 @@ await withStagingDatabase(config, async (client) => {
     ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
   });
   try {
+    // First, so that deleting this account later has all of it to clean up.
+    if (config.scheduleSecret)
+      await workJourney(browser, config.base, accounts, {
+        client,
+        connect,
+        secret: config.scheduleSecret,
+        headers: config.headers,
+      });
+    else
+      console.log(
+        "NOT TESTED: schedules and server jobs. APERTURE_STAGING_SCHEDULE_SECRET is unset.",
+      );
     // Without a bound journal the app must refuse to delete an account at all.
     await journey(browser, config.base, accounts, {
       headers: config.headers,
       deletion: before !== undefined,
+      existing: Boolean(config.scheduleSecret),
     });
   } finally {
     await browser.close();

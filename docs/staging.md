@@ -23,13 +23,14 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
 4. **Keep strangers out** with the host's own sign-in on every address of the project, and create its bypass secret for the tests.
 5. **A GitHub environment named `staging`**, limited to the `staging` branch, with:
 
-   | Kind     | Name                            | Value                                        |
-   | -------- | ------------------------------- | -------------------------------------------- |
-   | Variable | `APERTURE_STAGING_URL`          | the staging address, with no path            |
-   | Variable | `APERTURE_STAGING_ID`           | a new random UUID in lowercase               |
-   | Variable | `APERTURE_STAGING_LOAD`         | `true` only while load testing               |
-   | Secret   | `APERTURE_STAGING_DATABASE_URL` | the app database, with `sslmode=verify-full` |
-   | Secret   | `APERTURE_STAGING_BYPASS`       | the host's bypass secret                     |
+   | Kind     | Name                               | Value                                        |
+   | -------- | ---------------------------------- | -------------------------------------------- |
+   | Variable | `APERTURE_STAGING_URL`             | the staging address, with no path            |
+   | Variable | `APERTURE_STAGING_ID`              | a new random UUID in lowercase               |
+   | Variable | `APERTURE_STAGING_LOAD`            | `true` only while load testing               |
+   | Secret   | `APERTURE_STAGING_DATABASE_URL`    | the app database, with `sslmode=verify-full` |
+   | Secret   | `APERTURE_STAGING_BYPASS`          | the host's bypass secret                     |
+   | Secret   | `APERTURE_STAGING_SCHEDULE_SECRET` | the project's `APERTURE_SCHEDULE_SECRET`     |
 
 6. **The deletion journal**, once the first deploy has migrated the app database: follow [deletion-journal.md](deletion-journal.md) for the roles, the binding and the two `APERTURE_DELETION_LEDGER_*` settings. Until then the acceptance run reports deletion as **not tested**.
 

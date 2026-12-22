@@ -284,6 +284,20 @@ The journey now also sends one owner's exact, previously successful request with
 
 The rehearsal is the first time a signed-in person deletes their account through the app on a real database, with a journal bound over verified TLS and a role that can only append. The journal shares the test server, so this shows the protocol and not independence. Without a journal, the app refuses the deletion and leaves the account whole.
 
+## Phase 5.19 — Unattended work, through the real screens
+
+`scripts/work-journey.mjs` covers parts of the Execution and Memory rows of the staging matrix that had only been tested below the screen. The staging run does it first, so the account deletion that follows has to clean up all of it. CI rehearses it on real PostgreSQL.
+
+- **Schedules:** one waits until its project allows it, runs once when two schedulers fire together, and its change waits for Apply. Pausing it cancels a waiting run.
+- **Server jobs:** Pause, Resume, Stop and Retry on a job that is held in the queue. A paused or stopped job does not start when its claim is released.
+- **Teams:** files and build order come back after a reload.
+- **Memory:** a backup restores exactly, and joins another project switched off.
+- **Isolation:** each request that showed the owner this work is replayed with another owner's valid session.
+
+It found one fault in this candidate, never released: with a notification showing, a signed-in person's plan was drawn over the worker list, whose buttons could not be clicked.
+
+Not covered: stopping a job that is already running, daily limits on a paid model (the replay model is free and is not metered), and external agents.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

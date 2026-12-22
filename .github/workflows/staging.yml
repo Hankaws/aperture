@@ -43,6 +43,7 @@ jobs:
         env:
           APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
           APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_STAGING_BYPASS }}
+          APERTURE_STAGING_SCHEDULE_SECRET: ${{ secrets.APERTURE_STAGING_SCHEDULE_SECRET }}
 
       # Off unless the owner sets the variable: it uses the hosting allowance.
       - name: Load steps

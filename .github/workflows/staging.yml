@@ -1,0 +1,53 @@
+# Tests the staging site: docs/staging.md. Runs only on a push to `staging`, a
+# branch the owner creates, and reads its secrets from the `staging` environment,
+# which should allow that branch alone. Never deploys anything.
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    name: two owners on the staging site
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    env:
+      APERTURE_STAGING_URL: ${{ vars.APERTURE_STAGING_URL }}
+      APERTURE_STAGING_ID: ${{ vars.APERTURE_STAGING_ID }}
+      # The run waits until the site serves this commit.
+      APERTURE_STAGING_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      - name: Signed-in acceptance
+        run: node scripts/staging-acceptance.mjs
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
+          APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_STAGING_BYPASS }}
+
+      # Off unless the owner sets the variable: it uses the hosting allowance.
+      - name: Load steps
+        if: vars.APERTURE_STAGING_LOAD == 'true'
+        run: node scripts/staging-load.mjs
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
+          APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_STAGING_BYPASS }}

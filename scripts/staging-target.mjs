@@ -1,0 +1,146 @@
+/**
+ * What the staging tools may touch. They write test accounts and delete one, so
+ * they accept only a database marked as staging that holds no real person, and
+ * never read DATABASE_URL, which on a developer's machine could be any database.
+ */
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import pg from "pg";
+import { fixtureAccounts } from "./smoke-projects.mjs";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const MARKER = "aperture-staging:";
+const ACCOUNT = "staging_";
+
+const parse = (value) => {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+};
+
+export function stagingConfiguration(env) {
+  const site = parse(env.APERTURE_STAGING_URL);
+  const local = LOOPBACK.has(site?.hostname);
+  if (
+    !site ||
+    site.origin !== env.APERTURE_STAGING_URL ||
+    !(site.protocol === "https:" || (local && site.protocol === "http:"))
+  )
+    throw new Error("APERTURE_STAGING_URL must be the staging site's https origin, with no path.");
+  if (/(^|\.)grok\.me$/i.test(site.hostname))
+    throw new Error("APERTURE_STAGING_URL is on the live site's host.");
+
+  // Never put the URL in an error: it holds the password.
+  const database = parse(env.APERTURE_STAGING_DATABASE_URL);
+  if (
+    !database ||
+    !["postgres:", "postgresql:"].includes(database.protocol) ||
+    !database.username ||
+    !/^\/[a-zA-Z0-9_-]+$/.test(database.pathname) ||
+    !(database.searchParams.get("sslmode") === "verify-full" || LOOPBACK.has(database.hostname))
+  )
+    throw new Error("APERTURE_STAGING_DATABASE_URL needs a database name and sslmode=verify-full.");
+
+  const id = env.APERTURE_STAGING_ID;
+  if (!UUID.test(id ?? "")) throw new Error("APERTURE_STAGING_ID must be a lowercase UUID.");
+  const bypass = env.APERTURE_STAGING_BYPASS;
+  return {
+    base: site.origin,
+    database: database.href,
+    id,
+    commit: env.APERTURE_STAGING_COMMIT || null,
+    headers: bypass ? { "x-vercel-protection-bypass": bypass } : {},
+  };
+}
+
+/** Marks an empty database; after that, requires the same mark and only test accounts. */
+export async function claimStagingDatabase(client, id) {
+  const [{ name, marker }] = (
+    await client.query(
+      `select current_database() as name, shobj_description(d.oid, 'pg_database') as marker
+       from pg_database d where d.datname = current_database()`,
+    )
+  ).rows;
+  const [{ people }] = (
+    await client.query(
+      `select exists (select 1 from "user" where not starts_with("id", $1)) as people`,
+      [ACCOUNT],
+    )
+  ).rows;
+  if (people) throw new Error("This database has accounts the staging tools did not make.");
+  if (marker === MARKER + id) return "marked";
+  if (marker !== null)
+    throw new Error("This database already carries another mark or comment. Use a new one.");
+  const [{ used }] = (await client.query(`select exists (select 1 from "user") as used`)).rows;
+  if (used) throw new Error("This database has accounts but no staging mark.");
+  await client.query(
+    `comment on database ${pg.escapeIdentifier(name)} is ${pg.escapeLiteral(MARKER + id)}`,
+  );
+  return "new";
+}
+
+/** Password accounts, which the app itself never creates: sign-up by email is closed. */
+export async function createStagingAccounts(client) {
+  const accounts = fixtureAccounts().map((account) => ({
+    ...account,
+    id: ACCOUNT + randomBytes(12).toString("hex"),
+  }));
+  for (const { id, name, email, password } of accounts) {
+    await client.query(
+      `insert into "user"("id","name","email","emailVerified") values ($1,$2,$3,true)`,
+      [id, name, email],
+    );
+    await client.query(
+      `insert into "account"("id","accountId","providerId","userId","password","createdAt","updatedAt")
+       values ($1,$2,'credential',$2,$3,now(),now())`,
+      [`cred_${id}`, id, await hashPassword(password)],
+    );
+  }
+  return accounts;
+}
+
+/** Waits for the site to be healthy, on a real database and on the expected commit. */
+export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) {
+  let last = "no answer";
+  for (const end = Date.now() + ms; ;) {
+    try {
+      const reply = await fetch(`${base}/api/health`, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+      const body = await reply.json().catch(() => null);
+      const current = !commit || (body?.commit && commit.startsWith(body.commit));
+      if (reply.status === 200 && body?.ok && body.database.source === "neon" && current)
+        return body;
+      last = !body
+        ? `HTTP ${reply.status}, not the app (check APERTURE_STAGING_BYPASS)`
+        : body.problems?.join(" ") ||
+          `source ${body.database?.source}, commit ${body.commit}, version ${body.version}`;
+    } catch (error) {
+      last = error.name;
+    }
+    if (Date.now() > end) throw new Error(`The staging site is not ready: ${last}`);
+    await new Promise((resolve) => setTimeout(resolve, Math.min(10_000, ms / 10)));
+  }
+}
+
+/** Connects, claims the database and hands over a client that is always closed. */
+export async function withStagingDatabase({ database, id }, run) {
+  const client = new pg.Client({
+    connectionString: database,
+    connectionTimeoutMillis: 15_000,
+    statement_timeout: 30_000,
+  });
+  client.on("error", () => {});
+  await client.connect();
+  try {
+    await claimStagingDatabase(client, id);
+    return await run(client);
+  } finally {
+    await client.end();
+  }
+}

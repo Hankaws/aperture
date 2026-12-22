@@ -271,6 +271,19 @@ It found three defects in the candidate, all fixed here. None is in a released v
 
 **Still open:** an account deleted by the released version during the switch is fenced in this database but not in the independent journal. Bind the journal after the released version has stopped, so these are included when the historical fences are checked. The rehearsal uses one server at a time on loopback, small projects and no hosted platform.
 
+## Phase 5.18 — Tools for a hosted staging site
+
+No staging site exists yet: creating one needs the owner's approval. This adds what will run against it, described in [staging.md](staging.md), and rehearses it in CI on real PostgreSQL databases.
+
+- `scripts/staging-acceptance.mjs` runs the signed-in two-owner journey from Phase 5.8 against a web address, then checks the database itself: the deleted account has no row in any owned table, and the other owner's work is intact.
+- `scripts/staging-load.mjs` raises the number of people in steps and stops at the first step with more than 1% failures or a p95 over three seconds.
+- `scripts/staging-target.mjs` decides what they may touch: a database marked for staging that holds only their own accounts, never the live host.
+- `.github/workflows/staging.yml` runs them on a push to a `staging` branch, which does not exist yet.
+
+The journey now also sends one owner's exact, previously successful request with the other owner's valid session, and requires a refusal that is not merely "signed out".
+
+The rehearsal is the first time a signed-in person deletes their account through the app on a real database, with a journal bound over verified TLS and a role that can only append. The journal shares the test server, so this shows the protocol and not independence. Without a journal, the app refuses the deletion and leaves the account whole.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

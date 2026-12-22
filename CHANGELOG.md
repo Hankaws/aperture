@@ -9,6 +9,10 @@ release notes are every line from there down to the previous version.
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))
 
+### Added
+
+- **A rehearsal for a staging site.** One run signs two test people in to a copy of Aperture and checks that their projects, settings and notes stay apart and that a deleted account leaves nothing behind; another raises the number of users step by step. Both refuse any database with a real account in it. ([#596](https://github.com/Hankaws/aperture/pull/596))
+
 ### Fixed
 
 - **Work saved while a new version rolls out is kept.** Edits made in the old version during the switch now appear in your project, an account deleted then leaves nothing behind, and coming back in the same browser no longer makes a second copy of the project. ([#595](https://github.com/Hankaws/aperture/pull/595))

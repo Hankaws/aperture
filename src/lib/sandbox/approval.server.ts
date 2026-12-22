@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { sandboxApprovalFor, validApprovalId, validApprovalProject } from "./approval.ts";
 import { scriptBody } from "./policy.ts";
+import { operatorCredentialFloor } from "../security/credential-floor.ts";
 import { sanitizeFileMap } from "../security/redact.ts";
 
 function sha256(value: string): string {
@@ -73,7 +74,8 @@ export async function consumeScopedSandboxApproval(
     delete from sandbox_execution_approvals
     where id=$1 and user_id=$2 and project_id is not distinct from $3::text
       and script=$4 and script_sha256=$5 and workspace_sha256=$6 and hosts=$7::text[]
-      and expires_at>now() and revoked_at is null and ${projectPermits}
+      and expires_at>now() and revoked_at is null
+      and aperture_credential_current(created_at,$8::timestamptz) and ${projectPermits}
     returning id`,
     [
       input.approvalId,
@@ -83,6 +85,7 @@ export async function consumeScopedSandboxApproval(
       sha256(body),
       ask.workspaceHash,
       [...ask.hosts].sort(),
+      operatorCredentialFloor(),
     ],
   );
   return rows.length === 1;

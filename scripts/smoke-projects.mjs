@@ -197,7 +197,11 @@ async function switchTo(page, id, marker, expectedMode) {
     assert.equal(await select.inputValue(), id);
     assert(await select.isEnabled());
   });
-  await page.locator(".file-tree").getByRole("button", { name: FILE, exact: true }).click();
+  // The browser that typed the file marks its row "Unsaved" until Ctrl+S; another does not.
+  await page
+    .locator(".file-tree")
+    .getByRole("button", { name: /^isolation-marker\.txt(?: Unsaved)?$/ })
+    .click();
   await waitFor("Saved file did not match the exact project", async () => {
     assert.equal(await editor(page).innerText(), marker);
     assert.equal(await mode(page).inputValue(), expectedMode);
@@ -440,12 +444,22 @@ async function journey(browser, base, [accountA, accountB]) {
   await a.getByLabel("Type delete to confirm").fill("delete");
   await a.getByRole("button", { name: "Delete account", exact: true }).click();
   await a.waitForURL(base + "/", { timeout: WAIT });
-  const refusal = await fetch(base + "/api/auth/sign-in/email", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: base },
-    body: JSON.stringify({ email: accountA.email, password: accountA.password }),
-    redirect: "error",
-  });
+  const signInAgain = () =>
+    fetch(base + "/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ email: accountA.email, password: accountA.password }),
+      redirect: "error",
+    });
+  let refusal = await signInAgain();
+  // A fast run reaches the sign-in rate limit here. That refusal says nothing
+  // about the credentials, so wait it out once and ask again.
+  if (refusal.status === 429) {
+    const seconds = Number(refusal.headers.get("x-retry-after"));
+    assert(seconds > 0 && seconds <= 60, "Rate limit without a usable retry time");
+    await delay((seconds + 1) * 1000);
+    refusal = await signInAgain();
+  }
   assert.equal(refusal.status, 401, "Deleted credentials must not sign in again");
   // Replay the previously successful read with the exact old session, not an empty cookie.
   // This cannot succeed merely because the UI is loading or its selection disappeared.

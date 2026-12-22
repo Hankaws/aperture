@@ -84,7 +84,8 @@ the complete contiguous independent journal prefix and exact approved head,
 the restored migration-name ledger/binding and public application ownership
 inventory, all local fences and owned rows whose digest matches the journal.
 It also checks active jobs, enabled schedules, sessions, verification rows,
-sandbox approvals, agent tokens and unresolved billing claims. It re-reads the
+sandbox approvals, agent tokens, saved credentials, OAuth tokens, password
+sign-ins and unresolved billing claims. It re-reads the
 journal prefix and checks isolation before returning. Only redacted aggregate
 counts/status are output, not raw IDs, hashes, payment state, credentials or
 SQL errors.
@@ -119,9 +120,15 @@ data. It keeps every external digest, including those with no restored
 identity, advances the correctly bound high-water mark, stops stale
 queued/running/paused jobs (retaining audit events), disables schedules and
 deletes old sessions/verification/sandbox approvals/agent tokens. Surviving
-billing claims and budget reservations remain intact; surviving linked OAuth
-accounts, model/integration keys and other credentials are **not** certified
-or automatically rotated.
+billing claims and budget reservations remain intact.
+
+Since Phase 5.14 it also clears every saved model, GitHub, MCP and external agent
+credential and every linked OAuth token, and records this recovery so that any
+session, agent token or approval issued earlier is refused even if its row comes
+back. Password sign-ins need `APERTURE_RESTORE_PASSWORDS` set to `keep` or
+`revoke`. The linked sign-ins themselves stay and are **not** certified; nothing
+is revoked at a provider. See
+[sessions and credentials after a recovery](credential-recovery.md).
 
 The command checks for remaining authorized owner scopes, missing/extra fences,
 remaining active work, stale artifacts, checkpoint changes and isolation prior

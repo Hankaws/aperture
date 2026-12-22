@@ -63,6 +63,16 @@ test("durable scoped approvals on the complete migration stack are single-use an
     ]);
     assert.deepEqual(concurrent.sort(), [false, true]);
     assert.equal(await consumeScopedSandboxApproval(sql, attempt), false);
+    // An approval given before a database recovery is refused, though its row and expiry are good.
+    const beforeRecovery = await issue();
+    await pg.exec(
+      "insert into credential_recovery(recovery_id,not_before) values (gen_random_uuid(),clock_timestamp())",
+    );
+    const restored = { ...scope, approvalId: beforeRecovery };
+    assert.equal(await consumeScopedSandboxApproval(sql, restored), false);
+    const afterRecovery = { ...scope, approvalId: await issue() };
+    assert.equal(await consumeScopedSandboxApproval(sql, afterRecovery), true);
+    await pg.exec("delete from credential_recovery");
     // Exercise the actual quota/authorization/runner boundary on a disposable database.
     await pg.exec(
       "insert into user_settings(user_id,plan,usage_month) values ('owner','pro','2026-12')",

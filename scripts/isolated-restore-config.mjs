@@ -43,5 +43,8 @@ export function restoreConfiguration(env, args) {
   )
     mode = "apply";
   else throw new Error("Exact target, checkpoint and external review confirmation required.");
-  return { primary, journal, identity, id, exactHead, mode };
+  const passwords = env.APERTURE_RESTORE_PASSWORDS?.trim() || undefined;
+  if (passwords !== undefined && passwords !== "keep" && passwords !== "revoke")
+    throw new Error("Restored password sign-ins are either kept or revoked.");
+  return { primary, journal, identity, id, exactHead, mode, passwords };
 }

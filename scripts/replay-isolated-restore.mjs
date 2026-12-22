@@ -21,6 +21,7 @@ async function main() {
     const options = {
       ledgerId: config.id,
       exactHead: config.exactHead,
+      recoveryId: config.identity.marker,
       expectedMigrations,
       assertIsolated: () => assertRestoreIsolation(primary, config.identity),
     };
@@ -37,6 +38,7 @@ async function main() {
     const result = await replayIsolatedRestore(primary, journal, options, {
       exactHead: config.exactHead,
       isolationAndExternalReview: true,
+      passwords: config.passwords,
     });
     console.log(JSON.stringify({ mode: "apply", ...result }));
   } finally {

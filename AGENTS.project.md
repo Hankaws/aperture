@@ -1210,6 +1210,13 @@ Values are written under `APERTURE_SECRETS_KEY` when it is set (`aperture.v2:<ki
 otherwise under a key derived from `BETTER_AUTH_SECRET` (`aperture.v1:…`, read
 forever). `src/lib/security/reencrypt.ts` inventories credential and user-content
 columns: add every new encrypted column there, or a rotation leaves it behind.
+`SECRET_COLUMNS` is also what an isolated restore clears, so a credential missing
+from it comes back to life in a recovered database.
+
+A session, agent token or other grant that is looked up by its row must also pass
+`aperture_credential_current(<issued at>, <operatorCredentialFloor()>)`. Never
+authorize from Better Auth's signed session cookie alone
+(`src/lib/auth/session-revocation.ts`, `docs/credential-recovery.md`).
 
 - Re-encryption runs in the new deployment, once per server instance, started
   from account loading (`reencrypt.server.ts`). Never move it to build time:

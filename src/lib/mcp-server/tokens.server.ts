@@ -1,4 +1,4 @@
-import { hashAgentToken, looksLikeAgentToken } from "./tokens";
+import { findAgentToken, looksLikeAgentToken } from "./tokens";
 
 /**
  * The account an agent token belongs to, or null when it is not a live token.
@@ -8,11 +8,7 @@ export async function userForAgentToken(token: string): Promise<string | null> {
   if (!looksLikeAgentToken(token)) return null;
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  const hash = hashAgentToken(token);
-  const rows = await sql<{ id: string; user_id: string }>`
-    select id, user_id from agent_tokens where token_hash = ${hash}
-  `;
-  const row = rows[0];
+  const row = await findAgentToken(sql, token);
   if (!row) return null;
   await sql`
     update agent_tokens set last_used_at = now()

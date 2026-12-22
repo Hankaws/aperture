@@ -48,9 +48,16 @@ test("known app, auth cache/HTTP, scheduler, health and deploy paths retain runt
   const checks = {
     "src/lib/db.ts": [/checkoutRuntimeConnection\(pool\)/, /createRuntimePostgresPool\(/],
     "src/lib/auth/server.ts": [/runtimeAuthDialect\(databaseUrl\)/],
-    "src/lib/auth/verify.server.ts": [/await assertRuntimeDatabaseAvailable\(\)/],
+    "src/lib/auth/verify.server.ts": [
+      /await assertRuntimeDatabaseAvailable\(\)/,
+      /if \(!\(await sessionIsLive\(/,
+    ],
     "src/lib/auth/popup.server.ts": [/withRuntimeHttpGate\(assertRuntimeDatabaseAvailable,/],
-    "src/routes/api/auth/$.ts": [/withRuntimeHttpGate\(assertRuntimeDatabaseAvailable,/],
+    "src/routes/api/auth/$.ts": [
+      /withRuntimeHttpGate\(assertRuntimeDatabaseAvailable,/,
+      /auth\.handler\(await withoutStaleSession\(/,
+    ],
+    "src/lib/mcp-server/tokens.server.ts": [/await findAgentToken\(sql, token\)/],
     "src/routes/api/schedules.ts": [/withRuntimeHttpGate\(assertRuntimeDatabaseAvailable,/],
     "src/routes/api/health.ts": [/dbSource\s*!==\s*"pglite"\s*\|\|/],
     "src/lib/agent/account-run-fence.server.ts": [/await assertRuntimeDatabaseAvailable\(\)/],

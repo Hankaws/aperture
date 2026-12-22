@@ -43,7 +43,10 @@ export function guardedAuthPool(pool: RuntimePool & { end(): Promise<void> }) {
         params: ReadonlyArray<unknown>,
       ): Promise<PostgresQueryResult<R>>;
       function query<R>(cursor: PostgresCursor<R>): PostgresCursor<R>;
-      function query<R>(text: string | PostgresCursor<R>, params: ReadonlyArray<unknown> = []) {
+      function query<R>(
+        text: string | PostgresCursor<R>,
+        params: ReadonlyArray<unknown> = [],
+      ): Promise<PostgresQueryResult<R>> | PostgresCursor<R> {
         if (typeof text !== "string") throw new Error("Runtime database cursors are not enabled.");
         return checked.query(text, [...params]) as Promise<PostgresQueryResult<R>>;
       }

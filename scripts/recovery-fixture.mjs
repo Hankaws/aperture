@@ -3,7 +3,7 @@
  * synthetic. This is not a production backup or destructive maintenance tool.
  */
 import assert from "node:assert/strict";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { withBillingOperation } from "../src/lib/billing/operation-lock.ts";
 import {
@@ -20,7 +20,13 @@ import {
   inspectIsolatedRestore,
   replayIsolatedRestore,
 } from "../src/lib/account/isolated-recovery.ts";
-import { auditEncryptedStorage, reencryptStorage } from "../src/lib/security/reencrypt.ts";
+import { sessionIsLive } from "../src/lib/auth/session-revocation.ts";
+import { findAgentToken, newAgentToken } from "../src/lib/mcp-server/tokens.ts";
+import {
+  auditEncryptedStorage,
+  reencryptStorage,
+  SECRET_COLUMNS,
+} from "../src/lib/security/reencrypt.ts";
 import { legacyKey, openSecret, sealSecret, secretsKey } from "../src/lib/security/secret-box.ts";
 
 const MAGIC = Buffer.from("APERTURE-RECOVERY-TEST-v1\0");
@@ -111,10 +117,20 @@ async function seedOwner(db, owner, keyset) {
     'insert into "user" ("id","name","email","emailVerified") values ($1,$1,$2,true)',
     [owner, owner + "@example.test"],
   );
-  await db.query("insert into user_settings(user_id,grok_key) values ($1,$2)", [
-    owner,
-    seal(owner + " credential"),
-  ]);
+  // Every kind of credential a snapshot can bring back after it was revoked.
+  await db.query(
+    "insert into user_settings(user_id,grok_key,github_token,github_login,mcp_json) values ($1,$2,$3,'fixture-login',$4)",
+    [owner, seal(owner + " credential"), seal(owner + " github"), seal(owner + " mcp")],
+  );
+  await db.query(
+    "insert into user_agents(id,user_id,name,kind,endpoint,token_enc) values ($1,$2,'Agent','acp','https://agent.example.test',$3)",
+    ["agent-" + owner, owner, seal(owner + " agent")],
+  );
+  await db.query(
+    `insert into "account" ("id","accountId","providerId","userId","accessToken","refreshToken","idToken","password","updatedAt")
+     values ($1,$2,'grok-google',$2,'access','refresh','identity',null,now()),($3,$2,'credential',$2,null,null,null,'fixture-hash',now())`,
+    ["oauth-" + owner, owner, "password-" + owner],
+  );
   await db.query("insert into user_projects(id,user_id,name) values ($1,$2,$3)", [
     project,
     owner,
@@ -227,7 +243,7 @@ async function verifySurvivor(db, owner, keys) {
   const [row] = (
     await db.query(
       `select p.name,w.files,w.revision,m.sealed_notes,m.revision as memory_revision,
-      b.used_tokens,b.daily_tokens,s.grok_key,ep.allow_scripts,ap.mode
+      b.used_tokens,b.daily_tokens,ep.allow_scripts,ap.mode
     from user_projects p join project_workspaces w on w.project_id=p.id and w.user_id=p.user_id
     join project_agent_memory m on m.project_id=p.id and m.user_id=p.user_id
     join project_budgets b on b.project_id=p.id and b.user_id=p.user_id
@@ -243,7 +259,6 @@ async function verifySurvivor(db, owner, keys) {
     "private.txt": owner + " file body",
   });
   assert.equal(JSON.parse(openSecret(row.sealed_notes, keys))[0].text, owner + " note");
-  assert.equal(openSecret(row.grok_key, keys), owner + " credential");
   assert.equal(Number(row.revision), 7);
   assert.equal(Number(row.memory_revision), 5);
   assert.equal(Number(row.used_tokens), 4500);
@@ -329,6 +344,64 @@ async function verifyQuarantine(db, keys, ledger) {
     false,
   );
   for (const owner of ["survivor-a", "survivor-b"]) await verifySurvivor(db, owner, keys);
+  await verifyCredentialsRevoked(db);
+}
+
+/** Nothing the snapshot authorized still works, and putting the old rows back
+ * (a second import, a late writer) does not bring it back either. The people
+ * and their linked sign-ins stay, so they can sign in again. */
+async function verifyCredentialsRevoked(db) {
+  const [settings] = (
+    await db.query("select * from user_settings where user_id='survivor-a' limit 1")
+  ).rows;
+  for (const { table, column } of SECRET_COLUMNS)
+    if (table === "user_settings") assert.equal(settings[column], null, column);
+  assert.equal(settings.github_login, null);
+  assert.equal(
+    Number(await scalar(db, "select count(*) from user_agents where token_enc is not null")),
+    0,
+  );
+  assert.equal(Number(await scalar(db, "select count(*) from user_agents")), 2);
+  assert.deepEqual(
+    (
+      await db.query(
+        'select "providerId","accessToken","refreshToken","idToken","password" from "account" where "userId"=\'survivor-a\' order by "providerId"',
+      )
+    ).rows,
+    ["credential", "grok-google"].map((providerId) => ({
+      providerId,
+      accessToken: null,
+      refreshToken: null,
+      idToken: null,
+      password: null,
+    })),
+  );
+
+  const sql = { query: queryFor(db) };
+  const session = { id: "session-late", userId: "survivor-a" };
+  const token = newAgentToken();
+  await db.exec("begin");
+  try {
+    for (const [issued, live] of [
+      ["now()-interval '1 day'", false],
+      ["now()+interval '1 second'", true],
+    ]) {
+      await db.query(
+        `insert into "session" ("id","expiresAt","token","userId","createdAt","updatedAt") values ($1,now()+interval '1 day',$1,$2,${issued},now())`,
+        [session.id, session.userId],
+      );
+      await db.query(
+        `insert into agent_tokens(id,user_id,name,token_hash,hint,created_at) values ('late','survivor-a','Late',$1,'hint',${issued})`,
+        [token.hash],
+      );
+      assert.equal(await sessionIsLive(sql, session), live, "session issued " + issued);
+      assert.equal((await findAgentToken(sql, token.token)) !== null, live, "token " + issued);
+      await db.query('delete from "session"');
+      await db.query("delete from agent_tokens");
+    }
+  } finally {
+    await db.exec("rollback");
+  }
 }
 
 /**
@@ -511,17 +584,27 @@ export async function rehearseRecovery(driver) {
     const replayOptions = {
       ledgerId,
       exactHead: checkpoint.head,
+      recoveryId: randomUUID(),
       expectedMigrations: files,
       assertIsolated: async () => {
         assert(dbs.has(recovery) && !dbs.has(source));
       },
     };
-    const confirmation = { exactHead: checkpoint.head, isolationAndExternalReview: true };
+    const confirmation = {
+      exactHead: checkpoint.head,
+      isolationAndExternalReview: true,
+      passwords: "keep",
+    };
     const plan = await inspectIsolatedRestore(recoverySql, journalSql, replayOptions);
     assert.equal(plan.status, "replay-required");
     assert.equal(plan.counts.missingFences, 2);
     assert.equal(plan.counts.restoredAuthorizedOwners, 1);
     assert.equal(plan.trafficAuthorized, false);
+    assert.equal(plan.credentialsRevoked, false);
+    // Three owners, "deleted-after" among them: settings and agent, OAuth, password.
+    assert.equal(plan.counts.storedCredentials, 6);
+    assert.equal(plan.counts.oauthTokens, 3);
+    assert.equal(plan.counts.passwordSignIns, 3);
     assert.deepEqual(await tableSnapshot(recovery), expected);
     await assert.rejects(
       inspectIsolatedRestore(recoverySql, journalSql, {
@@ -544,6 +627,16 @@ export async function rehearseRecovery(driver) {
       }),
       /migration ledger differs/,
     );
+
+    // A snapshot with password sign-ins needs a decision about them first.
+    await assert.rejects(
+      replayIsolatedRestore(recoverySql, journalSql, replayOptions, {
+        ...confirmation,
+        passwords: undefined,
+      }),
+      /keep or revoke/,
+    );
+    assert.deepEqual(await tableSnapshot(recovery), expected);
 
     // A local fence absent from the independent journal is not authorization.
     const stray = createHash("sha256").update("fixture-unjournaled").digest("hex");
@@ -614,6 +707,10 @@ export async function rehearseRecovery(driver) {
     assert.deepEqual(await tableSnapshot(recovery), orphaned);
     await recovery.exec("drop table recovery_fixture_orphan");
 
+    // Before the replay the snapshot's own session and token would be accepted.
+    const restoredSession = { id: "session-survivor-a", userId: "survivor-a" };
+    assert.equal(await sessionIsLive(recoverySql, restoredSession), true);
+
     const lastEvent = Number(await scalar(recovery, "select max(id) from user_job_events"));
     const replayReport = await replayIsolatedRestore(
       recoverySql,
@@ -627,11 +724,35 @@ export async function rehearseRecovery(driver) {
     assert.equal(replayReport.counts.missingFences, 0);
     assert.equal(replayReport.counts.restoredAuthorizedOwners, 0);
     assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);
+    assert.equal(replayReport.credentialsRevoked, true);
+    assert.equal(replayReport.counts.storedCredentials, 0);
+    assert.equal(replayReport.counts.oauthTokens, 0);
+    assert.equal(replayReport.counts.passwordSignIns, 2);
+    assert.equal(await sessionIsLive(recoverySql, restoredSession), false);
+    // The stricter password decision may follow, and changes nothing else.
+    const strict = { ...confirmation, passwords: "revoke" };
+    const revokedReport = await replayIsolatedRestore(
+      recoverySql,
+      journalSql,
+      replayOptions,
+      strict,
+    );
+    assert.deepEqual(revokedReport, {
+      ...replayReport,
+      counts: { ...replayReport.counts, passwordSignIns: 0 },
+    });
     const replayed = await tableSnapshot(recovery);
     assert.deepEqual(
-      await replayIsolatedRestore(recoverySql, journalSql, replayOptions, confirmation),
-      replayReport,
+      await replayIsolatedRestore(recoverySql, journalSql, replayOptions, strict),
+      revokedReport,
     );
+    // Another recovery of the same rows is not covered by this one.
+    const nextRecovery = await inspectIsolatedRestore(recoverySql, journalSql, {
+      ...replayOptions,
+      recoveryId: randomUUID(),
+    });
+    assert.equal(nextRecovery.status, "replay-required");
+    assert.equal(nextRecovery.credentialsRevoked, false);
     assert.deepEqual(await tableSnapshot(recovery), replayed);
     const reconciled = await sampleDeletionRecovery(
       recoverySql,

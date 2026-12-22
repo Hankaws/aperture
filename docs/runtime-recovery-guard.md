@@ -53,6 +53,11 @@ The extra catalog checks cost round trips, and new connections/probes fail
 closed on unavailability; measure request latency, pool use and health
 polling load on representative staging before release.
 
+Phase 5.14 adds what happens once access is allowed again: sessions, tokens and
+approvals from before the recovery stay refused. See
+[sessions and credentials after a recovery](credential-recovery.md), which also
+covers a restore under an ordinary name, the case this guard cannot detect.
+
 ## Approved cutover is still external
 
 **Always** name and mark a fresh restore per the isolated replay runbook,

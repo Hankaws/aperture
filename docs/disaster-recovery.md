@@ -28,7 +28,9 @@ fixtures exercise the same replay logic. No automated cutover is permitted.
   fenced against future writes.
 - Stale running/queued/paused jobs are stopped, schedules disabled, and
   stored sessions, verification rows, sandbox approvals and agent tokens
-  removed. Existing job event identity sequences continue correctly; budget
+  removed, along with saved provider keys and linked OAuth tokens. Anything
+  issued before the recovery is refused even if its row returns
+  ([details](credential-recovery.md)). Existing job event identity sequences continue correctly; budget
   reservations and unresolved billing claims are not automatically refunded or
   cleared.
 
@@ -82,8 +84,9 @@ backup compatibility evidence.
    by retained historical backups.
 5. Prevent stale work execution: quarantine historical active jobs and
    schedules; preserve audit history and reservations. Invalidate restored
-   authorization artifacts and stale session cookies (deleting session rows
-   alone may leave signed session caches valid). Plan any sign-in secret
+   authorization artifacts, saved credentials and stale session cookies; the
+   replay does this, except at providers and for passwords the operator keeps
+   ([what it covers](credential-recovery.md)). Plan any sign-in secret
    changes together with legacy-key recovery. Reconcile independently revoked
    credentials or require reauthorization/rotation. Keep ambiguous billing
    claims held until provider reconciliation; do not retry just because a

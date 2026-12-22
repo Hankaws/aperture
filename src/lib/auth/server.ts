@@ -143,6 +143,12 @@ const database = databaseUrl
 /** Session token cookie name — also read by the live-preview popup completion page. */
 export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
+/** The session token cookie and the signed cache of the session it names. */
+export const SESSION_COOKIES = {
+  token: SESSION_TOKEN_COOKIE,
+  data: "__Host-grok-auth.session_data",
+};
+
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
 const grokOAuthPlugin = authConfigured
@@ -193,18 +199,19 @@ export const auth = betterAuth({
     ]),
   },
 
-  // Cache the session in the short-lived signed `session_data` cookie so reads
-  // (incl. the client's `/get-session`) skip the DB — this shrinks the "loading"
-  // window and reduces auth flicker. See the `auth` skill for the full
-  // flicker-prevention guidance (gate on `isPending`; SSR the session).
+  // Cache the session in the short-lived signed `session_data` cookie, so a
+  // server function resolves who is asking without looking the session up. The
+  // cache is never authority on its own: `getSessionUser` checks the session's
+  // row in the query that checks the account, and `/api/auth/*` drops the cache
+  // before Better Auth sees it. See `./session-revocation`.
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
   // Reading the session is not rate-limited. Better Auth's limiter only resets
   // its count after a full quiet window, so a steady trickle of page loads from
   // one IP (one person browsing, or an office behind one address) reaches the
   // cap and every page then loads signed out until it pauses. `/get-session`
-  // is a read, served from the cookie cache above, and no password is guessed
-  // through it; sign-in and sign-up keep their stricter limits.
+  // is a read, and no password is guessed through it; sign-in and sign-up keep
+  // their stricter limits.
   rateLimit: { customRules: { "/get-session": false } },
 
   // A failed sign-in goes to /login with the error code, never to the bare error page.
@@ -225,8 +232,8 @@ export const auth = betterAuth({
     useSecureCookies: false,
     defaultCookieAttributes: { secure: true, sameSite: "lax", path: "/" },
     cookies: {
-      session_token: { name: SESSION_TOKEN_COOKIE },
-      session_data: { name: "__Host-grok-auth.session_data" },
+      session_token: { name: SESSION_COOKIES.token },
+      session_data: { name: SESSION_COOKIES.data },
       account_data: { name: "__Host-grok-auth.account_data" },
       dont_remember: { name: "__Host-grok-auth.dont_remember" },
     },

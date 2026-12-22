@@ -11,6 +11,9 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A revoked session stops at once, and stays revoked after a database recovery.** Signing out or losing a session now takes effect on the next request instead of up to five minutes later. Sessions, agent tokens, approvals and saved keys from an older backup no longer work after a restore: sign in and connect your keys again. ([#592](https://github.com/Hankaws/aperture/pull/592))
+- **Project settings show only the project you picked.** Changing project left the previous one's budget and notes on the page beside the new ones. ([#592](https://github.com/Hankaws/aperture/pull/592))
+
 - **Keep isolated recovery databases off the live application path.** Refuse marked restoration targets across application queries, sign-in, automation and deployment migrations; prevent ambiguous project budget saves. ([#591](https://github.com/Hankaws/aperture/pull/591))
 
 - **Coordinate payments and account cancellation safely.** Verify checkout and subscription status before replacement or deletion, prevent conflicting billing operations, and stop foreground agents when the account is revoked. ([#585](https://github.com/Hankaws/aperture/pull/585))

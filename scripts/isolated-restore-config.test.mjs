@@ -72,4 +72,14 @@ test("apply requires both exact confirmations with explicit external review", ()
       args,
     ),
   );
+  // Only an exact decision about restored password sign-ins is passed on.
+  assert.equal(restoreConfiguration(confirmed, args).passwords, undefined);
+  for (const passwords of ["keep", "revoke"])
+    assert.equal(
+      restoreConfiguration({ ...confirmed, APERTURE_RESTORE_PASSWORDS: passwords }, args).passwords,
+      passwords,
+    );
+  assert.throws(() =>
+    restoreConfiguration({ ...confirmed, APERTURE_RESTORE_PASSWORDS: "yes" }, args),
+  );
 });

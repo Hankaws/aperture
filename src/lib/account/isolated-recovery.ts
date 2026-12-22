@@ -5,6 +5,7 @@ import {
   readDeletionJournalSnapshot,
   type JournalQuery,
 } from "./deletion-journal.ts";
+import { SECRET_COLUMNS } from "../security/reencrypt.ts";
 
 // No application callers. The caller must use one dedicated connection to an
 // externally isolated restored DB and recheck isolation inside transactions.
@@ -68,6 +69,8 @@ export async function assertRestoreIsolation(sql: JournalQuery, identity: Restor
 type Options = {
   ledgerId: string;
   exactHead: string;
+  /** The fresh UUID in the database marker. Names this recovery, and no other. */
+  recoveryId: string;
   expectedMigrations: readonly string[];
   // CLI uses assertRestoreIsolation. Fixture drivers supply their own
   // disposable-database guard and never use real recovery credentials.
@@ -83,8 +86,29 @@ type Counts = {
   verification: number;
   sandboxApprovals: number;
   agentTokens: number;
+  storedCredentials: number;
+  oauthTokens: number;
+  passwordSignIns: number;
   unresolvedBilling: number;
 };
+
+/** What to do with password sign-ins, which the snapshot may hold in an older version. */
+export type PasswordDecision = "keep" | "revoke";
+
+/** Every column holding a customer's saved key or token, grouped by table. New
+ * ones are covered by being listed for re-encryption, which is required. */
+const CREDENTIALS = [...new Set(SECRET_COLUMNS.map((c) => c.table))].map((table) => {
+  const columns: string[] = SECRET_COLUMNS.filter((c) => c.table === table).map((c) => c.column);
+  // Shown as "connected as <login>", so it goes with the token.
+  if (table === "user_settings") columns.push("github_login");
+  return {
+    table: "public." + quote(table),
+    held: columns.map((c) => quote(c) + " is not null").join(" or "),
+    clear: columns.map((c) => quote(c) + "=null").join(","),
+  };
+});
+const OAUTH_HELD =
+  '"accessToken" is not null or "refreshToken" is not null or "idToken" is not null';
 
 async function exactSnapshot(journal: JournalQuery, options: Options) {
   const snapshot = await readDeletionJournalSnapshot(journal, options.ledgerId, options.exactHead);
@@ -196,6 +220,9 @@ async function quarantineCounts(db: JournalQuery): Promise<Counts> {
       (select count(*) from public."verification")::text as verification,
       (select count(*) from public.sandbox_execution_approvals)::text as "sandboxApprovals",
       (select count(*) from public.agent_tokens)::text as "agentTokens",
+      (${CREDENTIALS.map((c) => `(select count(*) from ${c.table} where ${c.held})`).join("+")})::text as "storedCredentials",
+      (select count(*) from public."account" where ${OAUTH_HELD})::text as "oauthTokens",
+      (select count(*) from public."account" where "password" is not null)::text as "passwordSignIns",
       (select count(*) from public.user_settings where billing_operation_id is not null)::text as "unresolvedBilling"`);
   const keys: Array<keyof Counts> = [
     "activeJobs",
@@ -204,6 +231,9 @@ async function quarantineCounts(db: JournalQuery): Promise<Counts> {
     "verification",
     "sandboxApprovals",
     "agentTokens",
+    "storedCredentials",
+    "oauthTokens",
+    "passwordSignIns",
     "unresolvedBilling",
   ];
   if (!row) throw new Error("Missing quarantine inventory.");
@@ -216,8 +246,8 @@ async function quarantineCounts(db: JournalQuery): Promise<Counts> {
   ) as Counts;
 }
 
-async function inspect(db: JournalQuery, snapshot: Snapshot, expected: readonly string[]) {
-  await validateMigrations(db, expected);
+async function inspect(db: JournalQuery, snapshot: Snapshot, options: Options) {
+  await validateMigrations(db, options.expectedMigrations);
   await tables(db);
   const [binding] = await db.query<Binding>(
     "select ledger_id::text,high_water::text as head from public.account_deletion_journal_binding where singleton",
@@ -243,6 +273,11 @@ async function inspect(db: JournalQuery, snapshot: Snapshot, expected: readonly 
     journal.has(ownerDigest("dev-user")) ||
     matches.some(({ owner }) => owner === "dev-user" || owner.startsWith("visitor:"));
   const counts = await quarantineCounts(db);
+  const [recovery] = await db.query<{ current: boolean }>(
+    "select exists(select 1 from public.credential_recovery where singleton and recovery_id=$1::uuid) as current",
+    [ledgerId(options.recoveryId)],
+  );
+  const credentialsRevoked = recovery?.current === true;
   const blockers: string[] = [];
   if (unjournaled) blockers.push("local-fence-missing-independent-authorization");
   if (forbidden) blockers.push("ineligible-owner-in-journal");
@@ -257,7 +292,10 @@ async function inspect(db: JournalQuery, snapshot: Snapshot, expected: readonly 
     !counts.sessions &&
     !counts.verification &&
     !counts.sandboxApprovals &&
-    !counts.agentTokens;
+    !counts.agentTokens &&
+    !counts.storedCredentials &&
+    !counts.oauthTokens &&
+    credentialsRevoked;
   return {
     matches,
     report: {
@@ -270,6 +308,8 @@ async function inspect(db: JournalQuery, snapshot: Snapshot, expected: readonly 
       trafficAuthorized: false as const,
       verifiedJournalHead: snapshot.head,
       primaryHighWater: binding.head,
+      // Whether this recovery has cut off everything issued before it.
+      credentialsRevoked,
       counts: {
         ...counts,
         missingFences: missing,
@@ -290,7 +330,7 @@ export async function inspectIsolatedRestore(
   return transaction(db, true, async () => {
     await options.assertIsolated();
     const initial = await exactSnapshot(journal, options);
-    const result = await inspect(db, initial, options.expectedMigrations);
+    const result = await inspect(db, initial, options);
     await unchangedJournal(journal, options, initial);
     await options.assertIsolated();
     return result.report;
@@ -304,7 +344,12 @@ export async function replayIsolatedRestore(
   db: JournalQuery,
   journal: JournalQuery,
   options: Options,
-  confirmation: { exactHead: string; isolationAndExternalReview: boolean },
+  confirmation: {
+    exactHead: string;
+    isolationAndExternalReview: boolean;
+    /** Required only when the snapshot holds password sign-ins. */
+    passwords?: PasswordDecision;
+  },
 ) {
   if (!confirmation.isolationAndExternalReview || confirmation.exactHead !== options.exactHead)
     throw new Error("Explicit recovery and verified checkpoint approval required.");
@@ -318,9 +363,13 @@ export async function replayIsolatedRestore(
     await options.assertIsolated();
     if (JSON.stringify(locked) !== JSON.stringify(await tables(db)))
       throw new Error("Recovery schema changed during inspection.");
-    const planned = await inspect(db, initial, options.expectedMigrations);
+    const planned = await inspect(db, initial, options);
     if (planned.report.blockers.length)
       throw new Error("Restore replay blocked by integrity checks.");
+    // Nothing here can tell a password changed since the snapshot from one that
+    // was not, and revoking locks out anyone with no other way in. Ask.
+    if (planned.report.counts.passwordSignIns && !confirmation.passwords)
+      throw new Error("Decide whether to keep or revoke restored password sign-ins.");
     for (const { owner } of planned.matches)
       await db.query("select * from public.aperture_purge_account($1)", [owner]);
     for (let i = 0; i < initial.hashes.length; i += 500)
@@ -336,12 +385,29 @@ export async function replayIsolatedRestore(
     await db.query('delete from public."verification"');
     await db.query("delete from public.sandbox_execution_approvals");
     await db.query("delete from public.agent_tokens");
+    // A saved key or token may have been replaced or revoked since the snapshot.
+    // Clear them all: their owners connect again. The archive is unchanged.
+    for (const { table, clear, held } of CREDENTIALS)
+      await db.query(`update ${table} set ${clear} where ${held}`);
+    await db.query(`update public."account" set "accessToken"=null,"refreshToken"=null,"idToken"=null,
+      "accessTokenExpiresAt"=null,"refreshTokenExpiresAt"=null where ${OAUTH_HELD}`);
+    if (confirmation.passwords === "revoke")
+      await db.query('update public."account" set "password"=null where "password" is not null');
+    // Refuse anything issued before now, should an old row or cookie come back.
+    // Written once per recovery, and never moved to an earlier time.
+    await db.query(
+      `insert into public.credential_recovery as r(recovery_id,not_before) values ($1::uuid,clock_timestamp())
+       on conflict (singleton) do update set recovery_id=excluded.recovery_id,
+         not_before=greatest(r.not_before,excluded.not_before)
+       where r.recovery_id<>excluded.recovery_id`,
+      [ledgerId(options.recoveryId)],
+    );
     const [binding] = await db.query<{ head: string }>(
       "update public.account_deletion_journal_binding set high_water=$2::bigint where singleton and ledger_id=$1::uuid and high_water<=$2::bigint returning high_water::text as head",
       [initial.ledgerId, initial.head],
     );
     if (binding?.head !== initial.head) throw new Error("Restore binding changed.");
-    const verified = await inspect(db, initial, options.expectedMigrations);
+    const verified = await inspect(db, initial, options);
     if (verified.report.status !== "database-quarantined")
       throw new Error("Restore replay postconditions failed.");
     await unchangedJournal(journal, options, initial);

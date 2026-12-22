@@ -1,7 +1,7 @@
 import { ProjectMemorySettings } from "./project-memory-settings";
 import { ProjectSchedules } from "./project-schedules";
 import { ProjectBudget } from "./project-budget";
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ProjectExecutionPolicy } from "@/lib/agent/execution-policy";
@@ -233,9 +233,15 @@ export function ProjectExecutionSettings() {
               <span className="text-xs text-subtle">Unsaved change</span>
             )}
           </div>
-          {projectId && <ProjectBudget key={projectId} projectId={projectId} />}
-          {projectId && <ProjectMemorySettings key={projectId} projectId={projectId} />}
-          {projectId && <ProjectSchedules key={projectId} projectId={projectId} />}
+          {/* One key for the group. Siblings that share a key are not all removed
+              when it changes: React left the last project's panels on the page. */}
+          {projectId && (
+            <Fragment key={projectId}>
+              <ProjectBudget projectId={projectId} />
+              <ProjectMemorySettings projectId={projectId} />
+              <ProjectSchedules projectId={projectId} />
+            </Fragment>
+          )}
           {events.length > 0 && (
             <section className="space-y-2" aria-labelledby="project-policy-history-heading">
               <h3 id="project-policy-history-heading" className="text-sm font-medium">

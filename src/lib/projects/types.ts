@@ -27,6 +27,8 @@ export type ProjectAutonomyResult = {
   mode: AutonomyMode;
   /** null means this project inherits the account default. */
   projectMode: AutonomyMode | null;
+  /** Restored from a backup and not confirmed yet: it runs as Manual. */
+  held: boolean;
 };
 
 export type ProjectExecutionPolicyEvent = {

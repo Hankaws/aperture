@@ -1,8 +1,10 @@
 import {
   DEFAULT_PROJECT_EXECUTION_POLICY,
+  HELD_EXECUTION_POLICY,
   normalizeExecutionPolicy,
   type ProjectExecutionPolicy,
 } from "./execution-policy";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 
 /** Resolve a project's capabilities on the server for every execution entry point. */
 export async function loadProjectExecutionPolicy(
@@ -18,8 +20,10 @@ export async function loadProjectExecutionPolicy(
     allow_external_network: boolean | null;
     allow_mcp: boolean | null;
     allow_background_jobs: boolean | null;
+    held: boolean;
   }>`
     select p.id,
+           aperture_project_held(p.user_id, p.id, ${operatorCredentialFloor()}::timestamptz) as held,
            ep.allow_scripts,
            ep.allow_external_network,
            ep.allow_mcp,
@@ -31,6 +35,8 @@ export async function loadProjectExecutionPolicy(
   `;
   const row = rows[0];
   if (!row) throw new Error("Project not found.");
+  // From a restored snapshot, and its owner has not confirmed these settings.
+  if (row.held) return { ...HELD_EXECUTION_POLICY };
   return row.allow_scripts === null &&
     row.allow_external_network === null &&
     row.allow_mcp === null &&

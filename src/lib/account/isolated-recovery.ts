@@ -89,6 +89,8 @@ type Counts = {
   storedCredentials: number;
   oauthTokens: number;
   passwordSignIns: number;
+  /** Projects whose owners must confirm their settings. Zero before the replay. */
+  heldProjects: number;
   unresolvedBilling: number;
 };
 
@@ -223,6 +225,7 @@ async function quarantineCounts(db: JournalQuery): Promise<Counts> {
       (${CREDENTIALS.map((c) => `(select count(*) from ${c.table} where ${c.held})`).join("+")})::text as "storedCredentials",
       (select count(*) from public."account" where ${OAUTH_HELD})::text as "oauthTokens",
       (select count(*) from public."account" where "password" is not null)::text as "passwordSignIns",
+      (select count(*) from public.user_projects p where public.aperture_project_held(p.user_id,p.id,null))::text as "heldProjects",
       (select count(*) from public.user_settings where billing_operation_id is not null)::text as "unresolvedBilling"`);
   const keys: Array<keyof Counts> = [
     "activeJobs",
@@ -234,6 +237,7 @@ async function quarantineCounts(db: JournalQuery): Promise<Counts> {
     "storedCredentials",
     "oauthTokens",
     "passwordSignIns",
+    "heldProjects",
     "unresolvedBilling",
   ];
   if (!row) throw new Error("Missing quarantine inventory.");

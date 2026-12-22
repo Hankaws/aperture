@@ -19,6 +19,7 @@ import { DeleteAccount } from "@/components/site/delete-account";
 import { BillingCard } from "@/components/site/billing-card";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RestoredSettings } from "@/components/site/restored-settings";
 import { AutonomySettings } from "@/components/site/autonomy-settings";
 import { ProjectExecutionSettings } from "@/components/site/project-execution-settings";
 
@@ -190,6 +191,7 @@ function SettingsPage() {
 
         {tab === "agents" && account && (
           <section className="mt-8 space-y-8">
+            <RestoredSettings />
             <AutonomySettings />
             <ProjectExecutionSettings />
             <AgentTokens />

@@ -8,10 +8,11 @@ test("scheduled jobs respect ownership, policy, budgets, capacity and cadence", 
   const db = new PGlite();
   try {
     await db.exec(`
- create table user_projects(user_id text,id text,primary key(user_id,id));
+ create table "user"("id" text,"createdAt" timestamptz);
+ create table user_projects(user_id text,id text,created_at timestamptz default now(),primary key(user_id,id));
  create table project_workspaces(user_id text,project_id text,revision bigint);
  create table project_autonomy_policies(user_id text,project_id text,mode text);
- create table user_autonomy_policies(user_id text,mode text);
+ create table user_autonomy_policies(user_id text,mode text,updated_at timestamptz default now());
  create table project_execution_policies(user_id text,project_id text,allow_background_jobs boolean);
  create table user_jobs(id text primary key,user_id text,project_id text,status text,slot integer,kind text,instruction text,payload text);
  insert into user_projects values('u','p');
@@ -19,7 +20,12 @@ test("scheduled jobs respect ownership, policy, budgets, capacity and cadence", 
  insert into user_autonomy_policies values('u','autonomous');
  insert into project_autonomy_policies values('u','p','supervised');
  insert into project_execution_policies values('u','p',false);`);
-    for (const file of ["0033_project_budgets", "0034_project_schedules"])
+    for (const file of [
+      "0033_project_budgets",
+      "0034_project_schedules",
+      "0047_credential_recovery",
+      "0048_restored_policy_review",
+    ])
       await db.exec(
         await readFile(new URL("../../../migrations/" + file + ".sql", import.meta.url), "utf8"),
       );

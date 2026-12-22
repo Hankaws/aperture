@@ -227,6 +227,16 @@ The [Phase 5.13 hosted run](https://github.com/Hankaws/aperture/actions/runs/511
 
 **Verified locally:** the complete Node suite, typecheck, lint and formatting; the disposable restore rehearsal and the deletion-fence job on a real PostgreSQL 16 server; the signed-in multi-project journey, to its end; and the built app on PostgreSQL 16, refusing a revoked session's cached cookie, a pre-recovery session and a pre-recovery agent token. **Not verified:** a real backup, provider or deployment, and the added cost on real traffic (one more query for each `/api/auth/*` request that carries a session).
 
+The [Phase 5.14 hosted run](https://github.com/Hankaws/aperture/pull/592/checks) passed every check: Node tests, typecheck and lint, both PostgreSQL jobs, end to end, the launch and multi-project smokes, accessibility and both bundles.
+
+## Phase 5.15 — Restored settings need their owner
+
+Phase 5.14 left one gap: a project that its owner had moved from Autonomous to Manual after the snapshot was Autonomous again in the copy, with its old permissions and budget. Projects older than the recovery cutoff are now held. They run as Manual with every capability off until their owner confirms the restored settings under Settings → Agents. The account default is confirmed separately. Saved settings are shown and kept, never rewritten. The cutoff is the one from Phase 5.14, so rows that return later are held as well, and a database that was never recovered behaves as before.
+
+The server decides this in one place, SQL functions in migration 0048, used when a job is started, retried, resumed or claimed, when a schedule comes due, when a sandbox script is approved or run, and when an agent's permissions are loaded. The three-argument `schedule_allowed` stays for the previous version during a rollout and applies the stored cutoff. See [settings owners confirm again](credential-recovery.md).
+
+**Verified locally:** the complete Node suite, typecheck, lint and formatting; the recovery rehearsal and deletion-fence job on a real PostgreSQL 16 server; and the built app on PostgreSQL 16 in a browser at computer and phone width: no panel before a recovery, the panel and editor notice after it, a stale confirmation refused, and each mode applying again only once confirmed. **Not verified:** a real backup or deployment, and the cost of the extra lookups under load.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

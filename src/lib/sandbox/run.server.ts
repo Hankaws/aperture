@@ -20,6 +20,7 @@ import { checkAllowance, consumeSandboxRun, loadSandboxQuota } from "./quota.ts"
 import { formatOutcome, type RunOutcome, type SandboxRunner } from "./runner.ts";
 import type { Sql } from "@/lib/db";
 import type { WorkspaceFiles } from "../workspace/sync.ts";
+import { operatorCredentialFloor } from "../security/credential-floor.ts";
 import { sanitizeFileMap } from "../security/redact.ts";
 import { APPROVAL_EXPIRED, validApprovalId } from "./approval.ts";
 
@@ -80,8 +81,9 @@ export async function runScript(
     const allowed = await sql.query(
       `select p.id from user_projects p
         left join project_execution_policies ep on ep.user_id=p.user_id and ep.project_id=p.id
-        where p.id=$1 and p.user_id=$2 and coalesce(ep.allow_scripts,true)`,
-      [ctx.projectId, ctx.userId],
+        where p.id=$1 and p.user_id=$2 and coalesce(ep.allow_scripts,true)
+          and not aperture_project_held(p.user_id,p.id,$3::timestamptz)`,
+      [ctx.projectId, ctx.userId, operatorCredentialFloor()],
     );
     if (!allowed.length)
       return {

@@ -67,6 +67,31 @@ new agent tokens.
 - Leave it set. Removing it brings back any old row that is still there.
 - It does not clear saved provider keys, linked sign-in tokens or passwords.
 
+## Settings owners confirm again
+
+An autonomy mode, permission or budget that an owner tightened after the snapshot
+is loose again in the copy, and nothing in the database shows it. So Phase 5.15
+(migration 0048) holds every project that existed before the cutoff, whether the
+replay stored it or `APERTURE_CREDENTIALS_NOT_BEFORE` sets it:
+
+- A held project runs as Manual, with scripts, external network, MCP and
+  background jobs off. Schedules do not run, even if switched back on. The owner
+  can still chat, plan and edit.
+- The saved settings are not changed. **Settings → Agents** lists them, and the
+  owner confirms each project. Only exactly what was shown can be confirmed: if a
+  setting changed in between, the page asks again.
+- The account default is confirmed on its own, or by saving a different one. Until then,
+  projects that follow it run as Manual, new ones included.
+- Projects and accounts made after the cutoff have nothing to confirm. A later
+  recovery asks for everything again.
+
+The replay reports `heldProjects`. There is no way to confirm for someone else, or
+for everyone at once.
+
+A held project still spends within its restored budget, because work its owner
+starts by hand is not blocked. Runs on a model on the owner's own computer are
+held by the page, not the server, as their other limits are.
+
 ## What this does not do
 
 - **Providers.** Clearing a saved key does not revoke it at the provider. A key
@@ -74,10 +99,8 @@ new agent tokens.
 - **Identity changes.** A Google or X sign-in unlinked after the snapshot is
   linked again in the copy, and an email address changed since then goes back.
   Neither is recorded outside the database, so compare them with support records.
-- **Settings that narrow access.** Autonomy modes, execution policies and budgets
-  go back to the snapshot, so one an owner tightened since then is loose again.
-  The replay stops jobs and disables schedules, so nothing starts by itself, but
-  owners should review these before starting work.
+- **Usage counters.** What a project had spent today goes back to the snapshot, so
+  a daily budget can be spent again for that part of the day.
 - **Signing keys.** `BETTER_AUTH_SECRET`, `APERTURE_SCHEDULE_SECRET` and the
   webhook secret are not rotated. A new `BETTER_AUTH_SECRET` also changes the key
   of any value still stored in the `aperture.v1` format.

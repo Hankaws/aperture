@@ -16,6 +16,7 @@ const projectPermits = `($3::text is null or exists (
   left join project_execution_policies ep on ep.user_id=p.user_id and ep.project_id=p.id
   where p.user_id=$2 and p.id=$3
     and coalesce(ep.allow_scripts,true) and coalesce(ep.allow_external_network,true)
+    and not aperture_project_held(p.user_id,p.id,$8::timestamptz)
 ))`;
 
 type Scope = {
@@ -51,6 +52,7 @@ export async function issueSandboxApproval(
       sha256(ask.body),
       ask.workspaceHash,
       [...ask.hosts].sort(),
+      operatorCredentialFloor(),
     ],
   );
   return rows.length === 1

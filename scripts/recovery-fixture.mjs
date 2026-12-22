@@ -21,6 +21,11 @@ import {
   replayIsolatedRestore,
 } from "../src/lib/account/isolated-recovery.ts";
 import { sessionIsLive } from "../src/lib/auth/session-revocation.ts";
+import {
+  backgroundPolicy,
+  confirmHeldSettings,
+  heldSettings,
+} from "../src/lib/agent/restored-policy.ts";
 import { findAgentToken, newAgentToken } from "../src/lib/mcp-server/tokens.ts";
 import {
   auditEncryptedStorage,
@@ -345,6 +350,32 @@ async function verifyQuarantine(db, keys, ledger) {
   );
   for (const owner of ["survivor-a", "survivor-b"]) await verifySurvivor(db, owner, keys);
   await verifyCredentialsRevoked(db);
+  await verifyProjectsHeld(db);
+}
+
+/** Restored settings are kept as they were, and do not apply until each owner
+ * confirms their own. */
+async function verifyProjectsHeld(db) {
+  const sql = { query: queryFor(db) };
+  const applies = async (owner) => (await backgroundPolicy(sql, owner, "project-" + owner)).mode;
+  await db.exec("begin");
+  try {
+    for (const owner of ["survivor-a", "survivor-b"]) {
+      assert.equal(await applies(owner), "manual");
+      const { projects } = await heldSettings(sql, owner);
+      assert.deepEqual(
+        projects.map((p) => [p.id, p.mode, p.allowScripts, p.dailyTokens]),
+        [["project-" + owner, "autonomous", false, 12000]],
+      );
+    }
+    const [mine] = (await heldSettings(sql, "survivor-a")).projects;
+    assert.equal(await confirmHeldSettings(sql, "survivor-b", mine.id, mine.version), false);
+    assert.equal(await confirmHeldSettings(sql, "survivor-a", mine.id, mine.version), true);
+    assert.equal(await applies("survivor-a"), "autonomous");
+    assert.equal(await applies("survivor-b"), "manual");
+  } finally {
+    await db.exec("rollback");
+  }
 }
 
 /** Nothing the snapshot authorized still works, and putting the old rows back
@@ -605,6 +636,7 @@ export async function rehearseRecovery(driver) {
     assert.equal(plan.counts.storedCredentials, 6);
     assert.equal(plan.counts.oauthTokens, 3);
     assert.equal(plan.counts.passwordSignIns, 3);
+    assert.equal(plan.counts.heldProjects, 0);
     assert.deepEqual(await tableSnapshot(recovery), expected);
     await assert.rejects(
       inspectIsolatedRestore(recoverySql, journalSql, {
@@ -725,6 +757,7 @@ export async function rehearseRecovery(driver) {
     assert.equal(replayReport.counts.restoredAuthorizedOwners, 0);
     assert(Number(await scalar(recovery, "select max(id) from user_job_events")) > lastEvent);
     assert.equal(replayReport.credentialsRevoked, true);
+    assert.equal(replayReport.counts.heldProjects, 2);
     assert.equal(replayReport.counts.storedCredentials, 0);
     assert.equal(replayReport.counts.oauthTokens, 0);
     assert.equal(replayReport.counts.passwordSignIns, 2);

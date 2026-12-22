@@ -2,6 +2,7 @@ import { getSql } from "@/lib/db";
 import { planFor } from "@/lib/billing/plan.server";
 import { openFiles, openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { enqueueOccurrence } from "./schedule";
 import { runJob } from "./runner.server";
 import { keepAlive } from "./keep-alive.server";
@@ -38,7 +39,7 @@ export async function tickSchedules() {
         files: unknown;
         revision: string;
       }>`select files,revision::text as revision from project_workspaces
- where user_id=${userId} and project_id=${projectId} and schedule_allowed(${userId},${projectId},${id})`;
+ where user_id=${userId} and project_id=${projectId} and schedule_allowed(${userId},${projectId},${id},${operatorCredentialFloor()}::timestamptz)`;
       if (!snapshot) continue;
       const files = openFiles(snapshot.files);
       if (!files) {

@@ -85,7 +85,7 @@ the restored migration-name ledger/binding and public application ownership
 inventory, all local fences and owned rows whose digest matches the journal.
 It also checks active jobs, enabled schedules, sessions, verification rows,
 sandbox approvals, agent tokens, saved credentials, OAuth tokens, password
-sign-ins and unresolved billing claims. It re-reads the
+sign-ins, held projects and unresolved billing claims. It re-reads the
 journal prefix and checks isolation before returning. Only redacted aggregate
 counts/status are output, not raw IDs, hashes, payment state, credentials or
 SQL errors.

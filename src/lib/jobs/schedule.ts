@@ -1,4 +1,5 @@
 import type { Query } from "./retention.ts";
+import { operatorCredentialFloor } from "../security/credential-floor.ts";
 
 // Lock one schedule and advance only alongside a successful slot insert.
 // Coalesce missed runs, keeping the original UTC cadence.
@@ -20,7 +21,7 @@ export async function enqueueOccurrence(
  with due as (
  select s.* from project_schedules s
  where s.id=$1 and s.user_id=$2 and s.project_id=$3 and s.next_run<=now()
- and schedule_allowed($2,$3,$1)
+ and schedule_allowed($2,$3,$1,$9::timestamptz)
  and exists (select 1 from project_workspaces w where w.user_id=$2 and w.project_id=$3 and w.revision=$4::bigint)
  and not exists(select 1 from user_jobs where schedule_id=$1 and status in ('queued','running','paused'))
  and project_job_slot($2,$3)
@@ -46,6 +47,7 @@ export async function enqueueOccurrence(
       task.jobId,
       task.instruction,
       task.payload,
+      operatorCredentialFloor(),
     ],
   );
   return rows.length === 1;

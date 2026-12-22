@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { openText, sealFiles, sealText } from "@/lib/security/at-rest";
 import {
+  heldSettingsConfirmInput,
   projectAutonomyInput,
   projectCreateInput,
   projectBudgetInput,
@@ -13,6 +14,8 @@ import {
 import { overLimit } from "@/lib/security/rate-limit";
 import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
 import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
+import { confirmHeldSettings, heldSettings, type HeldSettings } from "@/lib/agent/restored-policy";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { cleanProjectName } from "./registry";
 import { readSavedFiles } from "./workspace-content";
 import type {
@@ -198,6 +201,28 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     return { ok: false, conflict: true, workspace: snapshot(current) };
   });
 
+async function readHeldSettings(userId: string): Promise<HeldSettings> {
+  const { getSql } = await import("@/lib/db");
+  const held = await heldSettings(await getSql(), userId);
+  return { ...held, projects: held.projects.map((p) => ({ ...p, name: openText(p.name) })) };
+}
+
+/** Settings restored from a backup that this owner has not confirmed yet. */
+export const listHeldSettings = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<HeldSettings> => readHeldSettings(context.userId));
+
+/** Confirms exactly the settings shown, and returns what is still left to confirm. */
+export const confirmRestoredSettings = createServerFn({ method: "POST" })
+  .validator(heldSettingsConfirmInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ confirmed: boolean; left: HeldSettings }> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const confirmed = await confirmHeldSettings(sql, context.userId, data.projectId, data.version);
+    return { confirmed, left: await readHeldSettings(context.userId) };
+  });
+
 /** Project capabilities are independent from the autonomy mode. */
 export const getProjectExecutionPolicy = createServerFn({ method: "POST" })
   .validator(projectIdInput)
@@ -211,9 +236,11 @@ export const getProjectExecutionPolicy = createServerFn({ method: "POST" })
       allow_external_network: boolean | null;
       allow_mcp: boolean | null;
       allow_background_jobs: boolean | null;
+      held: boolean;
     }>`
       select p.id, ep.allow_scripts, ep.allow_external_network,
-             ep.allow_mcp, ep.allow_background_jobs
+             ep.allow_mcp, ep.allow_background_jobs,
+             aperture_project_held(p.user_id, p.id, ${operatorCredentialFloor()}::timestamptz) as held
       from user_projects p
       left join project_execution_policies ep
         on ep.user_id = p.user_id and ep.project_id = p.id
@@ -227,6 +254,8 @@ export const getProjectExecutionPolicy = createServerFn({ method: "POST" })
       allowExternalNetwork: row.allow_external_network ?? true,
       allowMcp: row.allow_mcp ?? true,
       allowBackgroundJobs: row.allow_background_jobs ?? true,
+      // The saved settings, for the settings page. Held, none of them apply yet.
+      held: row.held,
     };
   });
 
@@ -317,79 +346,68 @@ export const listProjectExecutionPolicyEvents = createServerFn({ method: "POST" 
     }));
   });
 
+async function readAutonomy(
+  userId: string,
+  projectId: string,
+): Promise<ProjectAutonomyResult | null> {
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const floor = operatorCredentialFloor();
+  const [row] = await sql<{ mode: string; project_mode: string | null; held: boolean }>`
+    select aperture_autonomy_mode(p.user_id, p.id, ${floor}::timestamptz) as mode,
+           pp.mode as project_mode,
+           aperture_project_held(p.user_id, p.id, ${floor}::timestamptz)
+             or (pp.mode is null
+               and aperture_account_policy_held(p.user_id, ${floor}::timestamptz)) as held
+    from user_projects p
+    left join project_autonomy_policies pp
+      on pp.project_id = p.id and pp.user_id = p.user_id
+    where p.id = ${projectId} and p.user_id = ${userId}
+  `;
+  if (!row) return null;
+  return {
+    mode: normalizeAutonomyMode(row.mode),
+    projectMode: row.project_mode ? normalizeAutonomyMode(row.project_mode) : null,
+    held: row.held,
+  };
+}
+
 /** A project override wins; otherwise inherit the account-wide default. */
 export const getProjectAutonomyMode = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    const rows = await sql<{
-      project_mode: string | null;
-      account_mode: string | null;
-    }>`
-      select pp.mode as project_mode, up.mode as account_mode
-      from user_projects p
-      left join project_autonomy_policies pp
-        on pp.project_id = p.id and pp.user_id = p.user_id
-      left join user_autonomy_policies up on up.user_id = p.user_id
-      where p.id = ${data.projectId} and p.user_id = ${context.userId}
-    `;
-    const row = rows[0];
-    if (!row) return null;
-    const projectMode = row.project_mode ? normalizeAutonomyMode(row.project_mode) : null;
-    return {
-      mode: projectMode ?? normalizeAutonomyMode(row.account_mode),
-      projectMode,
-    };
-  });
+  .handler(({ context, data }) => readAutonomy(context.userId, data.projectId));
 
 export const setProjectAutonomyMode = createServerFn({ method: "POST" })
   .validator(projectAutonomyInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+  .handler(async ({ context, data }) => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const rows = await sql<{ mode: string }>`
+    await sql`
       insert into project_autonomy_policies (user_id, project_id, mode, updated_at)
       select p.user_id, p.id, ${data.mode}, now()
       from user_projects p
       where p.id = ${data.projectId} and p.user_id = ${context.userId}
       on conflict (user_id, project_id) do update
         set mode = excluded.mode, updated_at = now()
-      returning mode
     `;
-    if (!rows[0]) return null;
-    return {
-      mode: normalizeAutonomyMode(rows[0].mode),
-      projectMode: normalizeAutonomyMode(rows[0].mode),
-    };
+    return readAutonomy(context.userId, data.projectId);
   });
 
 export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<ProjectAutonomyResult | null> => {
+  .handler(async ({ context, data }) => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    await sql<{ project_id: string }>`
+    await sql`
       delete from project_autonomy_policies pp
       using user_projects p
       where pp.project_id = p.id and pp.user_id = p.user_id
         and p.id = ${data.projectId} and p.user_id = ${context.userId}
-      returning pp.project_id
     `;
-    const rows = await sql<{ mode: string | null }>`
-      select up.mode
-      from user_projects p
-      left join user_autonomy_policies up on up.user_id = p.user_id
-      where p.id = ${data.projectId} and p.user_id = ${context.userId}
-    `;
-    if (!rows[0]) return null;
-    return {
-      mode: normalizeAutonomyMode(rows[0].mode),
-      projectMode: null,
-    };
+    return readAutonomy(context.userId, data.projectId);
   });
 
 export const getProjectBudget = createServerFn({ method: "POST" })

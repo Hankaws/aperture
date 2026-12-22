@@ -352,6 +352,12 @@ export const projectExecutionPolicyInput = projectIdInput.extend({
   allowBackgroundJobs: z.boolean(),
 });
 
+/** Confirms settings restored from a backup. A null project is the account default. */
+export const heldSettingsConfirmInput = z.object({
+  projectId: projectIdInput.shape.projectId.nullable(),
+  version: text(64),
+});
+
 export const acpAddInput = z.object({
   name: text(100),
   kind: z.enum(["claude-code", "codex", "opencode", "grok-build", "custom"]),

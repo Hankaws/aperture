@@ -17,6 +17,14 @@ export const DEFAULT_PROJECT_EXECUTION_POLICY: ProjectExecutionPolicy = {
   allowBackgroundJobs: true,
 };
 
+/** A project restored from a backup, until its owner confirms its settings. */
+export const HELD_EXECUTION_POLICY: ProjectExecutionPolicy = {
+  allowScripts: false,
+  allowExternalNetwork: false,
+  allowMcp: false,
+  allowBackgroundJobs: false,
+};
+
 /** Missing policy rows preserve existing behavior; malformed values fail closed. */
 export function normalizeExecutionPolicy(
   value: Partial<Record<keyof ProjectExecutionPolicy, unknown>> | null | undefined,

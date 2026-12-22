@@ -70,6 +70,9 @@ test("durable scoped approvals on the complete migration stack are single-use an
     );
     const restored = { ...scope, approvalId: beforeRecovery };
     assert.equal(await consumeScopedSandboxApproval(sql, restored), false);
+    // Its project is held as well, until the owner confirms the restored settings.
+    assert.ok("error" in (await issueSandboxApproval(sql, scope)));
+    await pg.exec("update user_projects set policies_confirmed_at=now() where id='prj_first'");
     const afterRecovery = { ...scope, approvalId: await issue() };
     assert.equal(await consumeScopedSandboxApproval(sql, afterRecovery), true);
     await pg.exec("delete from credential_recovery");
@@ -100,6 +103,15 @@ test("durable scoped approvals on the complete migration stack are single-use an
     assert.equal(replay.counted, false);
     assert.equal(seen.length, 1);
     const registryFiles = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
+    // A project held after a recovery runs nothing, not even a script that needs no approval.
+    await pg.exec(
+      "insert into credential_recovery(recovery_id,not_before) values (gen_random_uuid(),clock_timestamp())",
+    );
+    const held = await runScript({ ...run, files: registryFiles }, "test", undefined, sql);
+    assert.equal(held.ran, false);
+    assert.match(held.text, /execution policy/);
+    assert.equal(seen.length, 1);
+    await pg.exec("delete from credential_recovery");
     await pg.exec(
       "insert into project_execution_policies(user_id,project_id,allow_scripts) values ('owner','prj_second',false)",
     );

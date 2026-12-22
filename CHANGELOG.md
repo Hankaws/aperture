@@ -11,6 +11,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Restored projects wait for you to confirm their settings.** After a database restore, a project you had since tightened could run with its old, looser settings. Each one now runs as Manual until you confirm it under Settings → Agents. ([#593](https://github.com/Hankaws/aperture/pull/593))
 - **A revoked session stops at once, and stays revoked after a database recovery.** Signing out or losing a session now takes effect on the next request instead of up to five minutes later. Sessions, agent tokens, approvals and saved keys from an older backup no longer work after a restore: sign in and connect your keys again. ([#592](https://github.com/Hankaws/aperture/pull/592))
 - **Project settings show only the project you picked.** Changing project left the previous one's budget and notes on the page beside the new ones. ([#592](https://github.com/Hankaws/aperture/pull/592))
 

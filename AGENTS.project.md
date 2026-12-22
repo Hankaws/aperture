@@ -1218,6 +1218,11 @@ A session, agent token or other grant that is looked up by its row must also pas
 authorize from Better Auth's signed session cookie alone
 (`src/lib/auth/session-revocation.ts`, `docs/credential-recovery.md`).
 
+Never read a project's autonomy mode or permissions straight from their tables to
+decide what may run: after a database recovery the saved values do not apply until
+the owner confirms them. Use `backgroundPolicy`, `loadProjectExecutionPolicy`, or
+`aperture_autonomy_mode` and `aperture_project_held` in SQL.
+
 - Re-encryption runs in the new deployment, once per server instance, started
   from account loading (`reencrypt.server.ts`). Never move it to build time:
   the old deployment still serves during a build, cannot read `v2`, and would

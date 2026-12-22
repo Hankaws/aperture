@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { projectIdInput, scheduleActionInput, scheduleCreateInput } from "@/lib/security/inputs";
 import { openText, sealText } from "@/lib/security/at-rest";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { isVisitorUserId } from "@/lib/auth/visitor";
 
 export const listSchedules = createServerFn({ method: "POST" })
@@ -19,7 +20,7 @@ export const listSchedules = createServerFn({ method: "POST" })
       enabled: boolean;
       allowed: boolean;
     }>`
- select id,instruction,every_minutes,next_run,last_run,enabled,schedule_allowed(user_id,project_id,id) as allowed
+ select id,instruction,every_minutes,next_run,last_run,enabled,schedule_allowed(user_id,project_id,id,${operatorCredentialFloor()}::timestamptz) as allowed
  from project_schedules where user_id=${context.userId} and project_id=${data.projectId} order by next_run,id`;
     return {
       configured: (process.env.APERTURE_SCHEDULE_SECRET?.length ?? 0) >= 32,

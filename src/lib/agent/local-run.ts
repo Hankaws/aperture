@@ -10,7 +10,7 @@ import type { AgentStreamEvent } from "./events";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
 import { getProjectExecutionPolicy } from "@/lib/projects/api";
-import { DEFAULT_PROJECT_EXECUTION_POLICY } from "./execution-policy";
+import { DEFAULT_PROJECT_EXECUTION_POLICY, HELD_EXECUTION_POLICY } from "./execution-policy";
 import type { AgentInput, AgentResult } from "./types";
 
 const NOT_SET = "Set up a model on this computer first: Settings → Models → This computer.";
@@ -30,9 +30,10 @@ export async function runLocalResult(
     });
   }
   try {
-    const executionPolicy = input.projectId
+    const saved = input.projectId
       ? await getProjectExecutionPolicy({ data: { projectId: input.projectId } })
-      : { projectId: null, ...DEFAULT_PROJECT_EXECUTION_POLICY };
+      : { held: false, ...DEFAULT_PROJECT_EXECUTION_POLICY };
+    const executionPolicy = saved?.held ? HELD_EXECUTION_POLICY : saved;
     if (!executionPolicy) return { ok: false, error: "Project not found." };
     const snapshot =
       input.projectId && input.mode !== "inline"

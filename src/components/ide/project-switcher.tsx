@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export function ProjectSwitcher() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [projectMode, setProjectMode] = useState<ProjectModeChoice>("inherit");
+  const [held, setHeld] = useState(false);
 
   async function refreshProjects() {
     const rows = await listProjects();
@@ -46,10 +48,13 @@ export function ProjectSwitcher() {
   useEffect(() => {
     let live = true;
     setProjectMode("inherit");
+    setHeld(false);
     if (!projectId) return;
     void getProjectAutonomyMode({ data: { projectId } })
       .then((result) => {
-        if (live && result) setProjectMode(result.projectMode ?? "inherit");
+        if (!live || !result) return;
+        setProjectMode(result.projectMode ?? "inherit");
+        setHeld(result.held);
       })
       .catch((error) => {
         if (live) {
@@ -123,8 +128,10 @@ export function ProjectSwitcher() {
           : await setProjectAutonomyMode({ data: { projectId, mode: value } });
       if (!result) throw new Error("Project not found.");
       const current = useWorkspace.getState();
-      if (current.projectId === projectId && current.workspaceInstanceId === instance)
+      if (current.projectId === projectId && current.workspaceInstanceId === instance) {
         setProjectMode(result.projectMode ?? "inherit");
+        setHeld(result.held);
+      }
       toast.success(
         value === "inherit" ? "Using account autonomy default" : "Project autonomy saved",
       );
@@ -187,6 +194,15 @@ export function ProjectSwitcher() {
           <option value="supervised">Supervised</option>
           <option value="autonomous">Autonomous</option>
         </select>
+      )}
+      {projectId && held && (
+        <Link
+          to="/settings"
+          search={{ tab: "agents" }}
+          className="basis-full px-1 py-1 text-xs text-fg underline underline-offset-2"
+        >
+          Restored from a backup and running as Manual. Confirm its settings.
+        </Link>
       )}
     </div>
   );

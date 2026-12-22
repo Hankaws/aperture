@@ -10,6 +10,7 @@ import { readJobMemoryReceipt } from "./results.server";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
+import { backgroundPolicy, HELD_MESSAGE } from "@/lib/agent/restored-policy";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -159,28 +160,13 @@ export const startJob = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const projectId = data.projectId ?? null;
-    const policyRows = projectId
-      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select coalesce(pp.mode, up.mode, 'supervised') as mode,
-                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
-          from user_projects p
-          left join project_autonomy_policies pp
-            on pp.user_id = p.user_id and pp.project_id = p.id
-          left join user_autonomy_policies up on up.user_id = p.user_id
-          left join project_execution_policies ep
-            on ep.user_id = p.user_id and ep.project_id = p.id
-          where p.id = ${projectId} and p.user_id = ${context.userId}
-        `
-      : await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select mode, true as allow_background_jobs
-          from user_autonomy_policies where user_id = ${context.userId}
-        `;
-    if (projectId && !policyRows[0]) throw new Error("Project not found.");
-    const autonomyMode = normalizeAutonomyMode(policyRows[0]?.mode);
-    if (policyRows[0]?.allow_background_jobs === false) {
+    const policy = await backgroundPolicy(sql, context.userId, projectId ?? null);
+    if (!policy) throw new Error("Project not found.");
+    if (policy.held) throw new Error(HELD_MESSAGE);
+    if (!policy.allowBackgroundJobs) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
     }
-    if (!canStartBackgroundRun(autonomyMode)) {
+    if (!canStartBackgroundRun(policy.mode)) {
       throw new Error(
         "Background runs are disabled in Manual autonomy mode. Switch this workspace to Supervised or Autonomous to start one.",
       );
@@ -315,24 +301,10 @@ export const retryJob = createServerFn({ method: "POST" })
         "This job cannot be retried. Its saved execution payload may be unavailable.",
       );
     }
-    const policyRows = data.projectId
-      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select coalesce(pp.mode, up.mode, 'supervised') as mode,
-                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
-          from user_projects p
-          left join project_autonomy_policies pp
-            on pp.user_id = p.user_id and pp.project_id = p.id
-          left join user_autonomy_policies up on up.user_id = p.user_id
-          left join project_execution_policies ep
-            on ep.user_id = p.user_id and ep.project_id = p.id
-          where p.id = ${data.projectId} and p.user_id = ${context.userId}
-        `
-      : await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select mode, true as allow_background_jobs
-          from user_autonomy_policies where user_id = ${context.userId}
-        `;
-    if (data.projectId && !policyRows[0]) throw new Error("Project not found.");
-    if (policyRows[0]?.allow_background_jobs === false) {
+    const policy = await backgroundPolicy(sql, context.userId, data.projectId ?? null);
+    if (!policy) throw new Error("Project not found.");
+    if (policy.held) throw new Error(HELD_MESSAGE);
+    if (!policy.allowBackgroundJobs) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
     }
     if (job.agent_id) {
@@ -345,7 +317,7 @@ export const retryJob = createServerFn({ method: "POST" })
         );
       }
     }
-    if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
+    if (!canStartBackgroundRun(policy.mode)) {
       throw new Error("Background runs are disabled in Manual autonomy mode.");
     }
     const plan = await planOf(context.userId);
@@ -401,27 +373,13 @@ export const resumeJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const policyRows = data.projectId
-      ? await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select coalesce(pp.mode, up.mode, 'supervised') as mode,
-                 coalesce(ep.allow_background_jobs, true) as allow_background_jobs
-          from user_projects p
-          left join project_autonomy_policies pp
-            on pp.user_id = p.user_id and pp.project_id = p.id
-          left join user_autonomy_policies up on up.user_id = p.user_id
-          left join project_execution_policies ep
-            on ep.user_id = p.user_id and ep.project_id = p.id
-          where p.id = ${data.projectId} and p.user_id = ${context.userId}
-        `
-      : await sql<{ mode: string; allow_background_jobs: boolean }>`
-          select mode, true as allow_background_jobs
-          from user_autonomy_policies where user_id = ${context.userId}
-        `;
-    if (data.projectId && !policyRows[0]) throw new Error("Project not found.");
-    if (policyRows[0]?.allow_background_jobs === false) {
+    const policy = await backgroundPolicy(sql, context.userId, data.projectId ?? null);
+    if (!policy) throw new Error("Project not found.");
+    if (policy.held) throw new Error(HELD_MESSAGE);
+    if (!policy.allowBackgroundJobs) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
     }
-    if (!canStartBackgroundRun(normalizeAutonomyMode(policyRows[0]?.mode))) {
+    if (!canStartBackgroundRun(policy.mode)) {
       throw new Error("Background runs are disabled in Manual autonomy mode.");
     }
     const pausedRows = await sql<{ agent_id: string | null }>`

@@ -3,7 +3,9 @@ import { openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { completeComposerJob } from "./results.server";
 import { monitorClaim } from "./claim-monitor";
-import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
+import { canStartBackgroundRun } from "@/lib/agent/autonomy";
+import { backgroundPolicy } from "@/lib/agent/restored-policy";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
@@ -89,6 +91,7 @@ export async function runJob(id: string, userId: string) {
   // local runner may own this job's controller; the database claim handles other instances.
   const active = controllers();
   if (active.has(id)) return;
+  const floor = operatorCredentialFloor();
   // Register cancellation before claiming so cancelJob can abort the claim window.
   const ctrl = new AbortController();
   active.set(id, ctrl);
@@ -102,13 +105,9 @@ export async function runJob(id: string, userId: string) {
       update user_jobs as j set status = 'running',
         job_claimed_at = now()
       where j.id = ${id} and j.user_id = ${userId} and j.status = 'queued'
-        and coalesce(
-          (select pp.mode from project_autonomy_policies pp
-           where pp.user_id = j.user_id and pp.project_id = j.project_id),
-          (select up.mode from user_autonomy_policies up where up.user_id = j.user_id),
-          'supervised'
-        ) <> 'manual'
-        and (j.schedule_id is null or schedule_allowed(j.user_id,j.project_id,j.schedule_id))
+        and aperture_autonomy_mode(j.user_id, j.project_id, ${floor}::timestamptz) <> 'manual'
+        and (j.schedule_id is null
+          or schedule_allowed(j.user_id, j.project_id, j.schedule_id, ${floor}::timestamptz))
         and project_job_slot(j.user_id, j.project_id)
       returning j.id,j.job_claimed_at::text as claimed_at
     `;
@@ -119,26 +118,11 @@ export async function runJob(id: string, userId: string) {
   if (!started[0]) {
     release();
     if (row.schedule_id) {
-      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id)`;
+      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id,${floor}::timestamptz)`;
       return;
     }
-    const modeRows = await sql<{ mode: string; allow_background_jobs: boolean }>`
-      select coalesce(
-        (select pp.mode from project_autonomy_policies pp
-         where pp.user_id = ${userId} and pp.project_id = ${row.project_id}),
-        (select up.mode from user_autonomy_policies up where up.user_id = ${userId}),
-        'supervised'
-      ) as mode,
-      coalesce(
-        (select ep.allow_background_jobs from project_execution_policies ep
-         where ep.user_id = ${userId} and ep.project_id = ${row.project_id}),
-        true
-      ) as allow_background_jobs
-    `;
-    if (
-      !canStartBackgroundRun(normalizeAutonomyMode(modeRows[0]?.mode)) ||
-      modeRows[0]?.allow_background_jobs === false
-    ) {
+    const policy = await backgroundPolicy(sql, userId, row.project_id);
+    if (!policy || !canStartBackgroundRun(policy.mode) || !policy.allowBackgroundJobs) {
       await sql`
         update user_jobs set status = 'stopped', error = ${sealText("Stopped because this project's policy no longer permits background execution.")}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'queued'

@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Coordinate payments and account cancellation safely.** Verify checkout and subscription status before replacement or deletion, prevent conflicting billing operations, and stop foreground agents when the account is revoked. ([#585](https://github.com/Hankaws/aperture/pull/585))
 - **Prevent deleted account data from returning.** Reject stale account writes and cached sessions, cancel background workers on lost claims, and test database concurrency before release. ([#584](https://github.com/Hankaws/aperture/pull/584))
 - **Keep project and account deletion scoped to saved data.** Retain job audit history through ordinary pruning, remove it with its owning project, and show advisory memory conflicts without editing notes. ([#583](https://github.com/Hankaws/aperture/pull/583))
 - **Switch projects without stale saves or cross-project local data.** Wait for the outgoing save, keep newer edits and review state safe from delayed responses, and keep secret files and browser-only history out of other projects. ([#582](https://github.com/Hankaws/aperture/pull/582))

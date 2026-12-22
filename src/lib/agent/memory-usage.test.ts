@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { readMemory, retrieveProjectMemory, writeMemory } from "./memory-store.server.ts";
+import { selectMemory } from "./memory-retrieval.ts";
+import type { Query } from "../jobs/retention.ts";
+import { setMemoryArchived, type MemoryNote } from "./project-memory.ts";
+
+function note(text: string, kind: MemoryNote["kind"] = "Decision"): MemoryNote {
+  return { id: crypto.randomUUID(), kind, text, enabled: true };
+}
+
+test("selection identifies only notes that fit the context budget", () => {
+  const mandatory = note("Use UTC");
+  const tooLong = note("database ".repeat(70), "Solution");
+  const archived = setMemoryArchived(note("archived"), true);
+  const selected = selectMemory([tooLong, archived, mandatory], "database", 100);
+  assert.deepEqual(selected.noteIds, [mandatory.id]);
+  assert.deepEqual(JSON.parse(selected.context), [{ category: "Decision", note: "Use UTC" }]);
+  assert.deepEqual(selectMemory([mandatory], "task", 0), { context: "", noteIds: [] });
+});
+
+test("server retrieval statistics are scoped, bounded by saved notes and do not change edit revision", async () => {
+  const db = new PGlite();
+  const query: Query = async (q, args) => (await db.query<Record<string, unknown>>(q, args)).rows;
+  try {
+    await db.exec(
+      "create table user_projects(user_id text,id text,primary key(user_id,id));insert into user_projects values ('u','p'),('u','q'),('v','p')",
+    );
+    for (const file of [
+      "0037_project_agent_memory.sql",
+      "0038_project_memory_retrieval_stats.sql",
+    ]) {
+      const sql = await readFile(new URL(`../../../migrations/${file}`, import.meta.url), "utf8");
+      await db.exec(sql);
+    }
+    const a = { userId: "u", projectId: "p" };
+    const b = { userId: "v", projectId: "p" };
+    const c = { userId: "u", projectId: "q" };
+    const active = note("Use private database timestamps");
+    const disabled = { ...note("disabled"), enabled: false };
+    const archived = setMemoryArchived(note("archived"), true);
+    const draft = { revision: 0, notes: [active, disabled, archived] };
+    const first = await writeMemory(query, a, draft);
+    await writeMemory(query, b, draft);
+    await writeMemory(query, c, draft);
+    assert.deepEqual(first.usage, {});
+
+    const [context] = await Promise.all([
+      retrieveProjectMemory(query, a, "private task"),
+      retrieveProjectMemory(query, a, "another private task"),
+    ]);
+    assert.deepEqual(JSON.parse(context), [{ category: active.kind, note: active.text }]);
+    assert.doesNotMatch(context, /retrievals|lastRetrievedAt/);
+    const counted = await readMemory(query, a);
+    assert.equal(counted.revision, first.revision);
+    assert.equal(counted.usage[active.id]?.retrievals, 2);
+    assert.ok(counted.usage[active.id]!.lastRetrievedAt > 0);
+    assert.deepEqual(Object.keys(counted.usage), [active.id]);
+    assert.deepEqual((await readMemory(query, b)).usage, {});
+    assert.deepEqual((await readMemory(query, c)).usage, {});
+    await assert.rejects(retrieveProjectMemory(query, { ...a, userId: "not-an-owner" }, "task"));
+    const [raw] = await query(
+      "select retrieval_stats from project_agent_memory where user_id=$1 and project_id=$2",
+      ["u", "p"],
+    );
+    assert.doesNotMatch(JSON.stringify(raw), /private database|private task|disabled|archived/);
+
+    // A failed analytics update must not block otherwise valid context.
+    const unavailable: Query = (q, args) =>
+      q.startsWith("update project_agent_memory set retrieval_stats")
+        ? Promise.reject(new Error("analytics unavailable"))
+        : query(q, args);
+    assert.equal(await retrieveProjectMemory(unavailable, a, "task"), context);
+    assert.equal((await readMemory(query, a)).usage[active.id]?.retrievals, 2);
+
+    // A normal edit based on the pre-retrieval revision still succeeds.
+    const suspended = await writeMemory(query, a, {
+      revision: first.revision,
+      notes: [setMemoryArchived(active, true), disabled, archived],
+    });
+    assert.equal(suspended.usage[active.id]?.retrievals, 2);
+    assert.equal(await retrieveProjectMemory(query, a, "task"), "");
+    const restored = await writeMemory(query, a, {
+      revision: suspended.revision,
+      notes: [setMemoryArchived(suspended.notes[0]!, false), disabled, archived],
+    });
+    assert.equal(restored.usage[active.id]?.retrievals, 2);
+    assert.equal(await retrieveProjectMemory(query, a, "task"), "");
+    const updated = await writeMemory(query, a, {
+      revision: restored.revision,
+      notes: [active, disabled, archived],
+    });
+    assert.equal(updated.usage[active.id]?.retrievals, 2);
+
+    // Deletion racing an already loaded context must not recreate a statistic.
+    let raced = false;
+    const race: Query = async (q, args) => {
+      if (q.startsWith("update project_agent_memory set retrieval_stats")) {
+        raced = true;
+        await writeMemory(query, a, { revision: updated.revision, notes: [disabled, archived] });
+      }
+      return query(q, args);
+    };
+    assert.equal(await retrieveProjectMemory(race, a, "task"), context);
+    assert.equal(raced, true);
+    assert.deepEqual((await readMemory(query, a)).usage, {});
+    assert.equal(await retrieveProjectMemory(query, a, "task"), "");
+    assert.deepEqual((await readMemory(query, a)).usage, {});
+    const [pruned] = await query(
+      "select retrieval_stats from project_agent_memory where user_id=$1 and project_id=$2",
+      ["u", "p"],
+    );
+    assert.deepEqual(pruned?.retrieval_stats, {});
+    await db.exec("delete from user_projects where user_id='u' and id='p'");
+    const rows = await query(
+      "select * from project_agent_memory where user_id=$1 and project_id=$2",
+      ["u", "p"],
+    );
+    assert.equal(rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});

@@ -66,9 +66,15 @@ test("encrypted notes persist per owner and project and reject stale writes afte
     );
     await db.exec(migration);
     await db.exec(migration);
+    const analytics = await readFile(
+      new URL("../../../migrations/0038_project_memory_retrieval_stats.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(analytics);
+    await db.exec(analytics);
     const a = { userId: "u", projectId: "p" };
     const b = { userId: "v", projectId: "p" };
-    const blank = { revision: 0, notes: [] };
+    const blank = { revision: 0, notes: [], usage: {} };
     assert.deepEqual(await readMemory(query, a), blank);
     const draft = { revision: 0, notes: [note("Use ISO timestamps")] };
     const first = await writeMemory(query, a, draft);

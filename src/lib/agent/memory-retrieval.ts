@@ -20,7 +20,7 @@ export function rankMemory(notes: MemoryNote[], task: string): MemoryNote[] {
 }
 
 /** Keep decisions and conventions even when their vocabulary differs from the task. */
-export function retrieveMemory(notes: MemoryNote[], task: string, limit = CONTEXT_LIMIT): string {
+export function selectMemory(notes: MemoryNote[], task: string, limit = CONTEXT_LIMIT) {
   const budget = Number.isFinite(limit)
     ? Math.max(0, Math.min(CONTEXT_LIMIT, Math.floor(limit)))
     : 0;
@@ -31,5 +31,9 @@ export function retrieveMemory(notes: MemoryNote[], task: string, limit = CONTEX
   for (const note of [...mandatory, ...optional]) {
     if (activeContext([...selected, note]).length <= budget) selected.push(note);
   }
-  return activeContext(selected);
+  return { context: activeContext(selected), noteIds: selected.map((note) => note.id) };
+}
+
+export function retrieveMemory(notes: MemoryNote[], task: string, limit = CONTEXT_LIMIT): string {
+  return selectMemory(notes, task, limit).context;
 }

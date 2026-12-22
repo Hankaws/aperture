@@ -24,6 +24,8 @@ const note = z
   .refine((n) => !n.archived || !n.enabled, "Restore an archived note before enabling it.");
 export type MemoryNote = z.infer<typeof note>;
 export type ProjectMemory = { revision: number; notes: MemoryNote[] };
+export type MemoryUsage = { retrievals: number; lastRetrievedAt: number };
+export type ProjectMemoryOverview = ProjectMemory & { usage: Partial<Record<string, MemoryUsage>> };
 
 /** Archive and restore are explicit user actions. Restoring never enables a note. */
 export function setMemoryArchived(note: MemoryNote, archived: boolean): MemoryNote {

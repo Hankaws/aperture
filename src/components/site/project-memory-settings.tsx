@@ -12,13 +12,21 @@ import {
   memoryNotes,
   NOTE_LENGTH,
   type MemoryNote,
-  type ProjectMemory,
+  type MemoryUsage,
+  type ProjectMemoryOverview,
 } from "@/lib/agent/project-memory";
 
 type Kind = MemoryNote["kind"];
+
+function usageLabel(usage: MemoryUsage | undefined) {
+  if (!usage) return "No recorded server retrievals";
+  return `${usage.retrievals} server retrieval${usage.retrievals === 1 ? "" : "s"} · Last retrieved ${new Date(
+    usage.lastRetrievedAt,
+  ).toLocaleString()}`;
+}
 export function ProjectMemorySettings({ projectId }: { projectId: string }) {
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [data, setData] = useState<ProjectMemory | null>(null);
+  const [data, setData] = useState<ProjectMemoryOverview | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(true);
   const [editing, setEditing] = useState<string | null>(null);
@@ -90,6 +98,10 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
         Enabled notes go to this project’s Composer models, including reviewers and scheduled runs.
         Archive notes to keep them out of future runs without deleting them. Archived notes still
         count toward the note limit. Keep secrets out. Changes apply on the next run.
+      </p>
+      <p className="text-xs text-muted">
+        Server retrievals count context selections, not successful runs or model attention. Local
+        model retrievals are not counted. Reload notes to refresh these statistics.
       </p>
       {error && (
         <p className="text-sm text-danger" role="alert">
@@ -192,6 +204,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
                 {note.kind} · {memoryNoteStatus(note)}
               </p>
               <p className="text-xs text-muted">{memoryNoteOrigin(note)}</p>
+              <p className="text-xs text-muted">{usageLabel(data.usage[note.id])}</p>
               <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
               <div className="flex flex-wrap gap-2">
                 <Button

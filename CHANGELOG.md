@@ -27,6 +27,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Expand release checks for saved projects and account privacy.** Verify that same-name projects keep their own files, settings and memory, including across devices, and that deleting one test account cannot expose its data or damage another account. ([#586](https://github.com/Hankaws/aperture/pull/586))
+
 - **Background memory context receipts.** Keep sealed, project-scoped memory selection metadata on completed scheduled and server jobs, and retain separate initial and automatic-fix receipts for browser runs. ([#578](https://github.com/Hankaws/aperture/pull/578))
 
 - **Portable project memory backups.** Download saved notes as versioned JSON, review a non-destructive import or explicitly restore a whole backup, and protect against concurrent changes using the destination revision. ([#577](https://github.com/Hankaws/aperture/pull/577))

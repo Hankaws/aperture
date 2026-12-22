@@ -92,7 +92,8 @@ test("account purge is atomic, covers the complete schema, and preserves another
       /test rollback/,
     );
     assert.equal(
-      (await db.query("select aperture_account_deleted('a') as deleted")).rows[0]!.deleted,
+      (await db.query<{ deleted: boolean }>("select aperture_account_deleted('a') as deleted"))
+        .rows[0]!.deleted,
       false,
     );
     for (const [table, [a, b]] of before) {

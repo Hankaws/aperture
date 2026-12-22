@@ -176,6 +176,42 @@ try {
   );
   assert.equal(await scalar(late, "select count(*) from user_projects where user_id='other'"), "1");
   assert.equal(await scalar(late, "select count(*) from rate_limit_counts"), "1");
+  // Two separate app instances compete for a durable payment operation.
+  // Exactly one wins; even very old claims never self-expire.
+  await seed(writer, "billing");
+  const claim = (client, id, kind) =>
+    scalar(client, "select aperture_claim_billing_operation($1,$2,$3)", ["billing", id, kind]);
+  const winners = await Promise.all([
+    claim(writer, "checkout", "checkout"),
+    claim(late, "delete", "delete"),
+  ]);
+  assert.equal(winners.filter(Boolean).length, 1, "exactly one billing claim wins");
+  const winner = winners[0] ? "checkout" : "delete";
+  await writer.query(
+    "update user_settings set billing_operation_started_at=now()-interval '1 day' where user_id='billing'",
+  );
+  assert.equal(await claim(deleter, "other", "change"), false);
+  await assert.rejects(
+    deleter.query("select * from aperture_purge_claimed_account('billing','wrong')"),
+    /claim has changed/,
+  );
+  // Simulate reconciliation only in this test schema, not a production retry.
+  await writer.query(
+    "update user_settings set billing_operation_id=null,billing_operation_kind=null,billing_operation_started_at=null where user_id='billing' and billing_operation_id=$1",
+    [winner],
+  );
+  assert.equal(await claim(deleter, "settled-delete", "delete"), true);
+  assert.equal(
+    (
+      await late.query(
+        "update user_settings set billing_subscription_id='late' where user_id='billing' and billing_operation_kind is distinct from 'delete'",
+      )
+    ).rowCount,
+    0,
+  );
+  await deleter.query("select * from aperture_purge_claimed_account('billing','settled-delete')");
+  assert.equal(await deleted(late, "billing"), true);
+  console.log("Concurrent billing claims and claimed deletion passed.");
   console.log("Both writer/deletion orderings, rollback and owner isolation passed.");
 } finally {
   // Only our randomly named schemas, in the explicitly dedicated database.

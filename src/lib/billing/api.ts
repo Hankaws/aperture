@@ -27,7 +27,6 @@ import {
 import { quotaFromRow } from "@/lib/sandbox/quota";
 import {
   billingView,
-  checkoutVerdict,
   effectivePlan,
   recentCheckout,
   switchRefusal,
@@ -531,47 +530,65 @@ export const startCheckout = createServerFn({ method: "POST" })
     const signInOff =
       process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
     if (signInOff) throw new Error("Paid plans need an account. Sign in first.");
-    const { checkoutOpen, checkoutState, createCheckout, paddleConfig } =
+    const { checkoutOpen, ownedCheckoutState, cancelOwnedCheckout, createCheckout, paddleConfig } =
       await import("./paddle.server");
     const config = paddleConfig();
     if (!config || !checkoutOpen())
       throw new Error("Paid plans are not available on this deployment yet.");
-    const row = await loadSettings(context.userId);
-    if (effectivePlan(row) !== "hobby" && row.billing_subscription_id) {
-      throw new Error(
-        "This account already has a subscription. Switch plans on the pricing table in Settings → Plan.",
-      );
-    }
-    const price = config.prices[data.plan][data.period];
-    // One checkout at a time: a second tab, or Back and buy again, must not make a second payment possible.
-    const recent = recentCheckout(row);
-    if (recent) {
-      const state = await checkoutState(config, recent.txn).catch(() => null);
-      const verdict = checkoutVerdict(state?.status ?? null, recent.price === price);
-      if (verdict === "paid") {
+    const { withBillingOperation } = await import("./operation-lock");
+    const { checkoutDecision } = await import("./checkout-guard");
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const userId = context.userId;
+    return withBillingOperation(sql, userId, "checkout", async (operation) => {
+      const row = await loadSettings(userId);
+      // A lapsed local plan is not proof that the provider stopped charging.
+      if (row.billing_subscription_id && row.billing_status !== "canceled") {
         throw new Error(
-          "Your payment went through. Your plan changes as soon as Paddle confirms it: check Settings → Plan in a minute, and do not pay again.",
+          "This account already has a subscription. Manage it in Settings → Plan before buying again.",
         );
       }
-      if (verdict === "reuse" && state?.url) return { url: state.url };
-    }
-    const checkout = await createCheckout(config, {
-      userId: context.userId,
-      plan: data.plan,
-      period: data.period,
-      customerId: row.billing_customer_id,
-    });
-    if (checkout.id) {
-      const { getSql } = await import("@/lib/db");
-      const sql = await getSql();
-      await sql`
+      const price = config.prices[data.plan][data.period];
+      if (row.billing_checkout_txn) {
+        const state = await ownedCheckoutState(config, row.billing_checkout_txn, userId);
+        const recent = recentCheckout(row);
+        const verdict = checkoutDecision(
+          state,
+          recent?.price === price,
+          row.billing_status === "canceled" ? row.billing_subscription_id : null,
+        );
+        if (verdict === "reuse" && state.url) return { url: state.url };
+        if (verdict === "wait")
+          throw new Error(
+            "Your previous checkout has not settled. Check Settings → Plan or contact support before paying again.",
+          );
+        if (verdict === "cancel")
+          await cancelOwnedCheckout(config, row.billing_checkout_txn, userId);
+      }
+      operation.uncertain();
+      const checkout = await createCheckout(config, {
+        userId,
+        plan: data.plan,
+        period: data.period,
+        customerId: row.billing_customer_id,
+        operationId: operation.id,
+      });
+      if (!checkout.id)
+        throw new Error(
+          "The payment provider did not confirm a transaction ID. Contact support before paying again.",
+        );
+      const recorded = await sql<{ user_id: string }>`
         update user_settings
         set billing_checkout_txn = ${checkout.id}, billing_checkout_price = ${price}, billing_checkout_at = now(),
             updated_at = now()
-        where user_id = ${context.userId}
+        where user_id = ${userId} and billing_operation_id = ${operation.id}
+        returning user_id
       `;
-    }
-    return { url: checkout.url };
+      if (!recorded.length)
+        throw new Error("Could not record checkout. Contact support before paying again.");
+      operation.resolved();
+      return { url: checkout.url };
+    });
   });
 
 /** The subscription a plan change applies to, or why there is none to change. */
@@ -611,10 +628,18 @@ export const changePlan = createServerFn({ method: "POST" })
   .validator(checkoutInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<{ ok: true }> => {
-    const { config, subscriptionId } = await changeTarget(context.userId, data);
-    const { changeSubscription } = await import("./paddle.server");
-    await changeSubscription(config, subscriptionId, data.plan, data.period);
-    return { ok: true };
+    const { withBillingOperation } = await import("./operation-lock");
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    return withBillingOperation<{ ok: true }>(sql, context.userId, "change", async (operation) => {
+      const { config, subscriptionId } = await changeTarget(context.userId, data);
+      const { changeSubscription, assertOwnedPlanChange } = await import("./paddle.server");
+      await assertOwnedPlanChange(config, subscriptionId, context.userId, data.plan, data.period);
+      operation.uncertain();
+      await changeSubscription(config, subscriptionId, data.plan, data.period);
+      operation.resolved();
+      return { ok: true };
+    });
   });
 
 /** Paddle's billing page for this account's subscription: payment method, invoices, cancel. */

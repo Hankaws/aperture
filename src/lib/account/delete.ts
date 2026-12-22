@@ -21,36 +21,51 @@ export const deleteAccount = createServerFn({ method: "POST" })
     }
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    // A live subscription is cancelled at Paddle first: deleting the account must not
-    // leave Paddle charging for it. If that fails, nothing is deleted.
-    const billing = await sql<{
-      billing_subscription_id: string | null;
-      billing_status: string | null;
-    }>`
-      select billing_subscription_id, billing_status from user_settings where user_id = ${userId}
-    `;
-    const subscription = billing[0]?.billing_subscription_id;
-    if (subscription && billing[0]?.billing_status !== "canceled") {
-      const { cancelNow, paddleConfig } = await import("@/lib/billing/paddle.server");
-      const config = paddleConfig();
-      try {
-        if (!config) throw new Error("Billing is not configured.");
-        await cancelNow(config, subscription);
-      } catch {
-        return {
-          ok: false,
-          error:
-            "Could not cancel the subscription. Cancel it in Settings → Plan → Manage billing, then delete the account.",
-        };
-      }
-    }
+    // Claim before inspecting billing so a concurrent checkout or plan change
+    // cannot start between the provider check and the account purge.
+    const { withBillingOperation, BILLING_BUSY } = await import("@/lib/billing/operation-lock");
+    const { settleBillingForDeletion } = await import("@/lib/billing/checkout-guard");
     let activeJobs: { job_id: string }[];
     try {
-      // One database statement: if any part fails, no partial deletion is
-      // committed. The identity comes only from authenticated context.
-      activeJobs = await sql<{ job_id: string }>`select * from aperture_purge_account(${userId})`;
-    } catch {
-      return { ok: false, error: "Could not delete the account. Try again." };
+      activeJobs = await withBillingOperation(sql, userId, "delete", async (operation) => {
+        const [billing] = await sql<{
+          billing_checkout_txn: string | null;
+          billing_subscription_id: string | null;
+        }>`
+          select billing_checkout_txn,billing_subscription_id from user_settings where user_id=${userId}
+        `;
+        if (billing?.billing_checkout_txn || billing?.billing_subscription_id) {
+          const { paddleConfig, ownedCheckoutState, cancelOwnedCheckout, cancelOwnedSubscription } =
+            await import("@/lib/billing/paddle.server");
+          const config = paddleConfig();
+          if (!config)
+            throw new Error(
+              "Billing is not configured. Contact support to resolve your payment before deleting the account.",
+            );
+          await settleBillingForDeletion(billing, {
+            checkout: (id) => ownedCheckoutState(config, id, userId),
+            cancelCheckout: async (id) => {
+              await cancelOwnedCheckout(config, id, userId, operation.uncertain);
+              operation.resolved();
+            },
+            cancelSubscription: async (id) => {
+              await cancelOwnedSubscription(config, id, userId, operation.uncertain);
+              operation.resolved();
+            },
+          });
+        }
+        return sql<{
+          job_id: string;
+        }>`select * from aperture_purge_claimed_account(${userId},${operation.id})`;
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error && error.message === BILLING_BUSY
+            ? BILLING_BUSY
+            : "Could not confirm payment cancellation or delete the account. Try again or contact support.",
+      };
     }
     if (activeJobs.length) {
       try {

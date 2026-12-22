@@ -59,12 +59,20 @@ export async function runAcpSession(
   const { projectWindow } = await import("@/lib/agent/budget.server");
   const deadline = await projectWindow(opts.userId, input.projectId, opts.deadline, true);
   const cutoff = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
-  return runRemoteAcp(
-    agent.endpoint,
-    token,
-    agent.name,
-    input,
-    opts.emit,
+  const { withAccountRunFence } = await import("@/lib/agent/account-run-fence.server");
+  return withAccountRunFence(
+    opts.userId,
     opts.signal ? AbortSignal.any([opts.signal, cutoff]) : cutoff,
+    (signal, revoked) =>
+      runRemoteAcp(
+        agent.endpoint,
+        token,
+        agent.name,
+        input,
+        (event) => {
+          if (!revoked?.aborted) opts.emit(event);
+        },
+        signal,
+      ),
   );
 }

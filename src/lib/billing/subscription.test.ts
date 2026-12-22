@@ -5,7 +5,6 @@ import {
   billingView,
   changeFromEvent,
   effectivePlan,
-  checkoutVerdict,
   CHECKOUT_REUSE_MS,
   PAST_DUE_GRACE_MS,
   planForPrice,
@@ -312,7 +311,7 @@ test("a plan switch needs a paid-up subscription that is not set to end", () => 
   );
 });
 
-test("one checkout at a time: a recent one is reopened, or refused once paid", () => {
+test("recent checkout is a link-reuse hint, not proof of provider cancellation", () => {
   const started = {
     billing_checkout_txn: "txn_1",
     billing_checkout_price: "pri_pm",
@@ -325,13 +324,4 @@ test("one checkout at a time: a recent one is reopened, or refused once paid", (
   );
   assert.equal(recentCheckout({ ...started, billing_checkout_txn: null }, now), null);
   assert.equal(recentCheckout(null, now), null);
-  for (const status of ["billed", "paid", "completed"]) {
-    assert.equal(checkoutVerdict(status, false), "paid", status);
-  }
-  assert.equal(checkoutVerdict("ready", true), "reuse");
-  assert.equal(checkoutVerdict("draft", true), "reuse");
-  // Another plan, or a checkout that was cancelled or could not be read: a new one.
-  assert.equal(checkoutVerdict("ready", false), "new");
-  assert.equal(checkoutVerdict("canceled", true), "new");
-  assert.equal(checkoutVerdict(null, true), "new");
 });

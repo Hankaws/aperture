@@ -1,5 +1,6 @@
 import { loadProjectMemorySnapshot } from "./memory-store.server";
 import type { MemoryContextReceipt } from "./memory-receipt";
+import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
@@ -97,12 +98,15 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
-  return runLoop(
-    input,
-    { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
-    () => undefined,
-    cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
-    budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
+  const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
+  return withAccountRunFence(cfg.userId, combined, (runSignal) =>
+    runLoop(
+      input,
+      { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      () => undefined,
+      runSignal,
+      budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
+    ),
   );
 }
 
@@ -122,13 +126,19 @@ export async function runAgentLoopStreaming(
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
-  return runLoop(
-    input,
-    { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
-    emit,
-    cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal,
-    budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>
-      emit({ type: "status", text }),
-    ),
-  );
+  const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
+  return withAccountRunFence(cfg.userId, combined, (runSignal, revoked) => {
+    const guardedEmit = (event: AgentStreamEvent) => {
+      if (!revoked?.aborted) emit(event);
+    };
+    return runLoop(
+      input,
+      { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      guardedEmit,
+      runSignal,
+      budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>
+        guardedEmit({ type: "status", text }),
+      ),
+    );
+  });
 }

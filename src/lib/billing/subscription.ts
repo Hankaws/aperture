@@ -317,17 +317,3 @@ export function recentCheckout(
   }
   return { txn: row.billing_checkout_txn, price: row.billing_checkout_price ?? null };
 }
-
-/**
- * What a recent checkout means for a new one: `paid` (wait for it, never pay
- * twice), `reuse` (still open, for the same price: open it again), or `new`.
- * Statuses are Paddle's transaction statuses.
- */
-export function checkoutVerdict(
-  status: string | null,
-  samePrice: boolean,
-): "paid" | "reuse" | "new" {
-  if (status === "billed" || status === "paid" || status === "completed") return "paid";
-  if ((status === "ready" || status === "draft") && samePrice) return "reuse";
-  return "new";
-}

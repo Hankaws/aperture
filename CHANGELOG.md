@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))
+
 ### Fixed
 
 - **Coordinate payments and account cancellation safely.** Verify checkout and subscription status before replacement or deletion, prevent conflicting billing operations, and stop foreground agents when the account is revoked. ([#585](https://github.com/Hankaws/aperture/pull/585))

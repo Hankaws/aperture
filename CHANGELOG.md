@@ -29,6 +29,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Verify isolated restored databases before cutover.** Replay existing independent deletion authorizations on explicitly approved isolated targets, quarantine stale jobs and local authorization artifacts, and fail closed on recovery inconsistencies. ([#590](https://github.com/Hankaws/aperture/pull/590))
+
 - **Protect account deletions across disaster recovery.** Require independently recorded deletion authorization before completing a real account purge, keep interrupted requests fenced, and verify the journal before restoring older backups. ([#588](https://github.com/Hankaws/aperture/pull/588))
 
 - **Rehearse recovery before releasing saved account data.** Test authenticated backups, independent database restoration, deletion-fence reconciliation, stale work quarantine and a second restore after encryption-key rotation. ([#587](https://github.com/Hankaws/aperture/pull/587))

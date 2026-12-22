@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Keep project and account deletion scoped to saved data.** Retain job audit history through ordinary pruning, remove it with its owning project, and show advisory memory conflicts without editing notes. ([#583](https://github.com/Hankaws/aperture/pull/583))
 - **Switch projects without stale saves or cross-project local data.** Wait for the outgoing save, keep newer edits and review state safe from delayed responses, and keep secret files and browser-only history out of other projects. ([#582](https://github.com/Hankaws/aperture/pull/582))
 
 - **Rotate saved encrypted project and bot content safely.** Move workspace files, chat, memory, schedules and job results under the current key without overwriting concurrent edits; verify all encrypted storage before retiring an old key. ([#581](https://github.com/Hankaws/aperture/pull/581))

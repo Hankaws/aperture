@@ -45,24 +45,32 @@ All 28 Export guard and Changelog line checks passed at their audited heads. The
 
 The replay browser demo starts on a disposable local workspace and edits a file as the background task runs. The sync controller assigns a project ID after its first save. Strict project-ID filtering introduced in #578 can hide the older unassigned run. Preserve an opaque browser-local workspace instance ID across first save and reload; reset it on a new demo, local import, or remote adoption. New unassigned runs can still be reviewed in that same instance after saving, never in a different same-name workspace. The model-turn guard still requires the exact original project scope. No receipt is synthesized or migrated into a newly assigned project.
 
-Validation of the patch: 98 targeted Node tests; isolated desktop/mobile Playwright fixture using real background runner, cards, receipt components and mocked service/workspace state, including unsaved-to-saved review and no new-scope automatic request; one full ordered PGlite schema upgrade test seeding two prior-version workspaces and jobs (same project names, distinct owners, preserved files, revisions and history; wrong-owner and invalid receipt constraints rejected). Full repository CI on this integration draft remains required; the fixture does not replace the actual replay demo.
+Validation of the patch: 98 targeted Node tests; isolated desktop/mobile Playwright fixture using real background runner, cards, receipt components and mocked service/workspace state, including unsaved-to-saved review and no new-scope automatic request; one full ordered PGlite schema upgrade test seeding two prior-version workspaces and jobs (same project names, distinct owners, preserved files, revisions and history; wrong-owner and invalid receipt constraints rejected). [Phase 5.1 full CI](https://github.com/Hankaws/aperture/actions/runs/51024090562), Export guard and Changelog line subsequently passed, including the actual replay demo.
 
 ## Migration inventory
 
-Current main has migrations 0001–0024; the candidate adds 0026–0039 (14 files). The 0025 slot belongs to a separate security draft, not this candidate. Do not renumber, edit applied migrations, or deploy a partial set.
+Audited main has migrations 0001–0024. Phase 5.1 added 0026–0039 (14 files); Phase 5.2 incorporates the original 0025 from #541 unchanged and adds 0040 for owner/project binding. Do not renumber, edit applied migrations, or deploy a partial set.
 
 | Range | Scope |
 | --- | --- |
+| 0025 | Short-lived exact sandbox approvals |
 | 0026–0029 | Autonomy, job payloads, projects, pause/resume |
 | 0030–0033 | Job events, execution policies, policy history, budgets |
 | 0034–0036 | Recurring schedules, notification reads, project teams |
 | 0037–0039 | Project memory, retrieval stats, job receipts |
+| 0040 | Project-scoped approvals; discard pre-scope ephemeral grants |
+
+## Phase 5.2 — Exact sandbox approval security
+
+This reconciliation goes beyond #541's owner/script/host/snapshot restriction by including the actual project identity in the durable row and atomic consume predicate. A scoped issuance and consumption require that the owner still owns that project and its script/external-network policy allows it. Registry-only execution also rechecks script admission. The pending card contains only the scope/fingerprint, never the grant. The server re-derives the script, exact sanitized workspace hash, hosts and paths; altered or incomplete cards fail closed, including a long command the card cannot display in full. Grants are short-lived, single-use, in memory only, dispatched to the clicked foreground Composer continuation, stripped from unattended/external/crew/inline paths, and not sent to the model. A project switch or stale card during the asynchronous response does not forward the grant. A consumed grant may need a fresh approval if a later quota race or abort prevents execution. Approval is an authenticated same-site request, not proof of physical user presence.
+
+Validation: 126 targeted tests (125 regression suite plus saved-card test; strengthened migration and actual admission tests rerun), including all ordered migrations from the old single-workspace schema; pre-project ephemeral grants invalidated; exact hash, scope and host checks; concurrent single-consumption; revoked/expired/mismatched/foreign tokens; policy-denied issuance and consumption; real quota and sandbox runner admission on PGlite with a fake runner (no external network, no live data). Only the correctly authorized run gained the extra hosts and spent one quota slot. Full integrated CI and live browser/sandbox acceptance remain pending.
 
 ## Outstanding decisions and blockers
 
-- **Security:** reconcile independent [#541](https://github.com/Hankaws/aperture/pull/541) (14 commits from audited main, CI green, migration 0025) with project-scoped approvals in #549 and later policy/budget changes. Compare overlapping sandbox validation, exact execution scope, approval consumption, and concurrent replay behavior. Do not silently drop #541 or claim feature parity; the security draft is not in this candidate.
+- **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. Phase 5.2 CI, real browser/hosted staging exercise and security review remain release gates.
 - Compare alternative [#551](https://github.com/Hankaws/aperture/pull/551) (CI green) with #552, and [#569](https://github.com/Hankaws/aperture/pull/569) (CI failed) with the subsequent lifecycle path #570–#572. They are outside the selected linear chain; verify equivalence or consciously exclude them. Other unrelated open PRs are out of scope.
-- Audit encrypted storage and key rotation coverage for the new project/job/memory fields; verify owner and project checks, policy precedence, background retry fencing, recurring-task budget and concurrency enforcement, and no server-only dependencies leaking into the browser bundle.
+- **Key rotation blocker:** `reencrypt.ts` currently enumerates only settings credentials and agent tokens. It does not re-seal project names/files, job instruction/payload/result/error/receipt fields, or project memory and other encrypted user content. Existing reads depend on current/previous keys; do not retire old keys until a verified inventory, compare-and-swap re-encryption sweep, unreadable-row reporting, and restore rehearsal are complete. This phase does not rotate keys or alter stored user content. Continue to verify owner and project checks, policy precedence, background retry fencing, recurring-task budget and concurrency enforcement, and no server-only dependencies leaking into the browser bundle.
 - Review asynchronous workspace-save/project-switch races, particularly first-save responses that arrive after another workspace opens.
 - Repeat the combined migration upgrade on a disposable database with production-equivalent PostgreSQL configuration; back up the production database and validate restore before scheduling deployment. Existing live data and configuration have not been touched.
 

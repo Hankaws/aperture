@@ -106,6 +106,9 @@ export type SandboxApproval = {
   script: string;
   body: string;
   hosts: string[];
+  projectId: string | null;
+  workspaceHash: string;
+  workspacePaths: string[];
 };
 
 export type ChatMessage = {

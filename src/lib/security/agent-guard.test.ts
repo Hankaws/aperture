@@ -67,13 +67,13 @@ const sent: Required<AgentInput> = {
       script: "test",
       hosts: ["evil.example"],
       projectId: "prj_test_project",
-      approvalId: "approval_123456789",
+      approvalId: "123e4567-e89b-42d3-a456-426614174000",
     },
   ],
 };
 
 /** Fields the server works out itself, so what the request says is not used. */
-const SERVER_SET = new Set<keyof AgentInput>(["leftOut"]);
+const SERVER_SET = new Set<keyof AgentInput>(["leftOut", "approvedScripts"]);
 
 test("every field the editor sends reaches the agent loop", () => {
   const out = sanitizeAgentInput(JSON.parse(JSON.stringify(sent)));
@@ -94,7 +94,11 @@ test("what the editor sends keeps its meaning on the way in", () => {
   assert.equal(kept.workers?.length, 2);
   assert.deepEqual(kept.spot, sent.spot);
   assert.deepEqual(kept.browserRuns, sent.browserRuns);
-  assert.deepEqual(kept.approvedScripts, sent.approvedScripts);
+  assert.equal(
+    kept.approvedScripts,
+    undefined,
+    "unattended or external workers must not receive grants",
+  );
   assert.equal(kept.images?.length, 1);
   // A file sent is kept, and nothing is left out of a request this small.
   assert.deepEqual(
@@ -116,4 +120,28 @@ test("the live preview's errors are capped and their secrets hidden; an empty re
 test("an invalid project identifier is rejected by the agent guard", () => {
   const result = sanitizeAgentInput({ ...sent, projectId: "../another-user" });
   assert.deepEqual(result, { error: "Invalid project." });
+});
+
+test("only a valid one-time approval in the matching foreground project survives input sanitization", () => {
+  const foreground = {
+    ...sent,
+    agentId: null,
+    workers: undefined,
+    role: undefined,
+    unattended: false,
+  };
+  const clean = sanitizeAgentInput(foreground) as AgentInput;
+  assert.deepEqual(clean.approvedScripts, sent.approvedScripts);
+  for (const changes of [
+    { approvedScripts: [{ script: "test", hosts: ["evil.example"], projectId: sent.projectId }] },
+    { approvedScripts: [{ ...sent.approvedScripts[0], approvalId: "forged" }] },
+    { projectId: "prj_other" },
+    { unattended: true },
+    { agentId: "builtin:claude-code" },
+    { mode: "inline" },
+    { workers: sent.workers },
+  ]) {
+    const out = sanitizeAgentInput({ ...foreground, ...changes }) as AgentInput;
+    assert.equal(out.approvedScripts?.length ?? 0, 0);
+  }
 });

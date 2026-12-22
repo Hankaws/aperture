@@ -101,6 +101,8 @@ import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
+import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
+import type { ScriptApproval } from "@/lib/agent/approval-scope";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
@@ -894,8 +896,28 @@ export function AgentPanel({
         }}
         onTryDemo={() => tryDemo()}
         onSendNotes={sendNotes}
-        onAnswer={(text) => {
-          if (canSend && !blocked && !acpBlocked) void send(text);
+        onAnswer={(text, grant, copyId) => {
+          if (!grant) {
+            if (canSend && !blocked && !acpBlocked) void send(text);
+            return;
+          }
+          if (
+            !canSend ||
+            blocked ||
+            acpBlocked ||
+            target.kind !== "model" ||
+            source === "local" ||
+            useWorkspace.getState().agentRunning ||
+            useWorkspace.getState().projectId !== grant.projectId
+          ) {
+            toast.error("Select a hosted Aperture model and review the approval card again.");
+            return;
+          }
+          void submitAgent(text, "composer", source, {
+            phase: "skip",
+            copyId,
+            scriptApproval: grant,
+          }).then(() => refresh());
         }}
       />
 
@@ -1648,7 +1670,7 @@ function MessageList({
   planFirst: boolean;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   /** Sends an answer to the agent's question as the next message. */
-  onAnswer: (text: string) => void;
+  onAnswer: (text: string, grant?: ScriptApproval, copyId?: string) => void;
 }) {
   const messages = useWorkspace((s) => s.messages);
   const listRef = useRef<HTMLDivElement>(null);
@@ -1658,7 +1680,11 @@ function MessageList({
   const answerRef = useRef(onAnswer);
   notesRef.current = onSendNotes;
   answerRef.current = onAnswer;
-  const answer = useCallback((text: string) => answerRef.current(text), []);
+  const answer = useCallback(
+    (text: string, grant?: ScriptApproval, copyId?: string) =>
+      answerRef.current(text, grant, copyId),
+    [],
+  );
   const last = messages[messages.length - 1];
   const memoryProject = useWorkspace((s) => s.projectId);
   const suggestion =
@@ -2119,9 +2145,11 @@ const MessageBlock = memo(function MessageBlock({
   onSendNotes: (id: string) => void;
   /** The latest reply, and nothing running: its question's answers can be clicked. */
   answerable?: boolean;
-  onAnswer?: (text: string) => void;
+  onAnswer?: (text: string, grant?: ScriptApproval, copyId?: string) => void;
 }) {
   const runningMode = useWorkspace((s) => s.runningMode);
+  const approving = useRef(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   // The staged change's verdict, said here too, so the answer is where you are reading.
   const verdictState = useIdeUi((s) => s.checkHint?.state);
   const verdictHeadline = useIdeUi((s) => s.checkHint?.headline);
@@ -2268,14 +2296,72 @@ const MessageBlock = memo(function MessageBlock({
       {message.sandboxApproval && onAnswer && (
         <SandboxCard
           ask={message.sandboxApproval}
-          answerable={answerable}
-          onRun={() => {
-            const ask = message.sandboxApproval;
-            if (!ask) return;
-            useIdeUi
-              .getState()
-              .allowScript(ask.script, ask.hosts, useWorkspace.getState().projectId);
-            onAnswer(`Run \`npm run ${ask.script}\`. It is approved.`);
+          answerable={answerable && !approvalBusy}
+          onRun={async () => {
+            const ask = parseSandboxApproval(message.sandboxApproval);
+            if (!ask) {
+              toast.error("This approval is no longer valid. Ask Composer to check again.");
+              return;
+            }
+            if (approving.current) return;
+            const ws = useWorkspace.getState();
+            const copyId = message.copyId ?? ws.activeCopyId ?? undefined;
+            const pending = (state: typeof ws) =>
+              pendingForRun(listPendingEdits(state.messages), copyId, state.activeCopyId);
+            const stillCurrent = (state: typeof ws) =>
+              state.projectId === ask.projectId &&
+              state.workspaceInstanceId === ws.workspaceInstanceId &&
+              state.activeCopyId === ws.activeCopyId &&
+              state.messages.at(-1)?.id === message.id &&
+              !state.agentRunning;
+            if (!stillCurrent(ws)) {
+              toast.error("Open the original project and request a fresh approval.");
+              return;
+            }
+            approving.current = true;
+            setApprovalBusy(true);
+            try {
+              const files = await approvalSnapshot(ws.files, pending(ws), ask);
+              if (!files || !stillCurrent(useWorkspace.getState())) {
+                toast.error("The workspace changed. Ask Composer to check again.");
+                return;
+              }
+              const response = await fetch("/api/sandbox-check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ card: ask, files }),
+              });
+              const result = (await response.json()) as { approvalId?: string; error?: string };
+              if (!response.ok || !validApprovalId(result.approvalId)) {
+                toast.error(result.error || "Could not approve this sandbox run.");
+                return;
+              }
+              const current = useWorkspace.getState();
+              if (
+                !stillCurrent(current) ||
+                !(await approvalSnapshot(current.files, pending(current), ask)) ||
+                !stillCurrent(useWorkspace.getState())
+              ) {
+                toast.error("The workspace changed. Ask Composer to check again.");
+                return;
+              }
+              onAnswer(
+                `Run \`npm run ${ask.script}\`. It is approved for this exact workspace.`,
+                {
+                  script: ask.script,
+                  hosts: ask.hosts,
+                  projectId: ask.projectId,
+                  approvalId: result.approvalId,
+                },
+                copyId,
+              );
+            } catch {
+              toast.error("Could not approve this sandbox run. Review the card and try again.");
+            } finally {
+              approving.current = false;
+              setApprovalBusy(false);
+            }
           }}
         />
       )}

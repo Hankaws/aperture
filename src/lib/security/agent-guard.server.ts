@@ -1,3 +1,4 @@
+import { validApprovalId } from "../sandbox/approval.ts";
 import type { AgentInput } from "../agent/types.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { parseWorkerRole } from "../agent/crew.ts";
@@ -233,7 +234,16 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
     skillsInRun: skillPaths(input.skillsInRun),
     // Scripts a card already allowed, and the hosts that card named. A new host is not covered.
-    approvedScripts: parseApprovedScripts(input.approvedScripts),
+    approvedScripts:
+      mode === "composer" &&
+      !agentId &&
+      !keepWorkers &&
+      input.unattended !== true &&
+      input.role !== "review"
+        ? parseApprovedScripts(input.approvedScripts)?.filter(
+            (approval) => approval.projectId === (projectId ?? null),
+          )
+        : undefined,
   };
 }
 
@@ -299,11 +309,8 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
           ? rec.projectId
           : undefined;
     if (projectId === undefined) continue;
-    const approvalId =
-      typeof rec.approvalId === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(rec.approvalId)
-        ? rec.approvalId
-        : undefined;
-    out.push({ script, hosts, projectId, ...(approvalId ? { approvalId } : {}) });
+    if (!validApprovalId(rec.approvalId)) continue;
+    out.push({ script, hosts, projectId, approvalId: rec.approvalId });
     if (out.length >= 8) break;
   }
   return out.length ? out : undefined;

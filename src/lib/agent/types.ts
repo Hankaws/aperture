@@ -75,8 +75,8 @@ export type AgentInput = {
   /** Skills an earlier turn of this change loaded, by path: their checks still have to pass (`skill-checks.ts`). */
   skillsInRun?: string[];
   /**
-   * Scripts the person already allowed to leave the registries, with the hosts
-   * the card showed. A script whose body names a new host is not covered.
+   * One-time server-issued sandbox approvals for the exact project and snapshot.
+   * Legacy rows without a token are accepted by the wire schema but never grant access.
    */
   approvedScripts?: Array<{
     script: string;

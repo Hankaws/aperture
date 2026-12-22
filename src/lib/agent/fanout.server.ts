@@ -46,7 +46,11 @@ function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[
  * merged into one reply, and a run belongs to the reply, not to one worker.
  */
 function workerInput(input: AgentInput, worker: WorkerSpec): AgentInput {
-  return { ...scopedWorkerInput(input, worker), browserRuns: undefined };
+  return {
+    ...scopedWorkerInput(input, worker),
+    browserRuns: undefined,
+    approvedScripts: undefined,
+  };
 }
 
 export async function runComposerStreaming(

@@ -11,6 +11,8 @@ test("the ordered migration stack upgrades existing workspaces and jobs without 
     const apply = async (name: string) => pg.exec(await readFile(new URL(name, dir), "utf8"));
     for (const file of files.filter((name) => name < "0026_")) await apply(file);
     // Seed the previous single-workspace schema before the project migration.
+    await pg.exec(`insert into sandbox_execution_approvals(id,user_id,script,script_sha256,workspace_sha256,hosts,expires_at)
+      values ('old-grant','owner-a','test','old','old',array['outside.example'],now()+interval '5 minutes')`);
     await pg.exec(`
       insert into user_workspaces(user_id,name,files,revision)
       values ('owner-a','Same name','{"a.ts":"A"}',7), ('owner-b','Same name','{"b.ts":"B"}',11);
@@ -19,6 +21,8 @@ test("the ordered migration stack upgrades existing workspaces and jobs without 
              ('old-b','owner-b','composer','legacy','queued',null);
     `);
     for (const file of files.filter((name) => name >= "0026_")) await apply(file);
+    const grants = (await pg.query("select id from sandbox_execution_approvals")).rows;
+    assert.deepEqual(grants, [], "pre-project approvals require fresh consent");
     const projects = (
       await pg.query(`
       select p.user_id,p.name,w.files,w.revision

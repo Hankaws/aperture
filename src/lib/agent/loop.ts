@@ -39,6 +39,7 @@ import type {
   McpCall,
   PlanEntry,
   ProposedEdit,
+  SandboxApproval,
   ToolTrace,
   VerifyReport,
 } from "@/lib/workspace/types";
@@ -50,7 +51,8 @@ import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
 import { sandboxAsk } from "@/lib/sandbox/policy";
-import { hasScriptApproval } from "./approval-scope";
+import { scriptApprovalFor } from "./approval-scope";
+import { APPROVAL_EXPIRED, sandboxApprovalFor } from "@/lib/sandbox/approval";
 import type { ProjectExecutionPolicy } from "./execution-policy";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
@@ -310,7 +312,8 @@ export type LoopHost = {
     signal?: AbortSignal,
     maxMs?: number,
     /** The person allowed this script to reach hosts named in its body. */
-    approved?: boolean,
+    approvalId?: string,
+    projectId?: string | null,
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -348,17 +351,14 @@ export async function runLoop(
   // The agent works on the files as they will be once staged edits apply: a
   // follow-up (a test fix, answered notes) that edited the applied text
   // instead would silently drop the change it follows up on.
-  const fileMap = applyStackMemory(
-    sanitizeFileMap(
-      overlayEdits(
-        Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-        // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-        (input.pendingEdits ?? []).filter(
-          (e) => e.status === "pending" && e.newText.length < 20_000,
-        ),
-      ),
+  const baseFileMap = sanitizeFileMap(
+    overlayEdits(
+      Object.fromEntries(input.files.map((f) => [f.path, f.content])),
+      // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
+      (input.pendingEdits ?? []).filter((e) => e.status === "pending" && e.newText.length < 20_000),
     ),
   );
+  const fileMap = applyStackMemory(baseFileMap);
   const mentioned = parseMentions(input.instruction, fileMap);
   const auto = input.focusPaths?.length
     ? input.focusPaths
@@ -390,7 +390,7 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
+  let sandboxHold: SandboxApproval | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
@@ -493,7 +493,8 @@ export async function runLoop(
     runScript:
       cfg.userId && host.runScript && cfg.executionPolicy?.allowScripts !== false
         ? async (script: string) => {
-            const ask = sandboxAsk(ctx.files, script);
+            const runFiles = sanitizeFileMap(overlayEdits(baseFileMap, ctx.edits));
+            const ask = sandboxAsk(runFiles, script);
             if (ask && cfg.executionPolicy?.allowExternalNetwork === false) {
               return {
                 text: "Blocked by this project's execution policy: external network access is disabled.",
@@ -501,17 +502,22 @@ export async function runLoop(
                 ran: false,
               };
             }
-            const granted =
-              !!ask &&
-              hasScriptApproval(
-                input.approvedScripts ?? [],
-                input.projectId ?? null,
-                script,
-                ask.hosts,
-              );
+            const approvalId = ask ? scriptApprovalFor(input, script, ask.hosts) : undefined;
+            const hold = async () => {
+              if (
+                !input.unattended &&
+                !input.agentId &&
+                !input.role &&
+                !input.workers?.length &&
+                input.mode === "composer"
+              )
+                sandboxHold ??=
+                  (await sandboxApprovalFor(runFiles, script, input.projectId ?? null)) ??
+                  undefined;
+            };
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
-            if (ask && !granted) {
-              if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+            if (ask && !approvalId) {
+              await hold();
               return {
                 text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
                 passed: false,
@@ -525,12 +531,15 @@ export async function runLoop(
             }
             const result = await host.runScript!(
               cfg.userId!,
-              ctx.files,
+              runFiles,
               script,
               stepSignal,
               allowed ?? undefined,
-              granted,
+              approvalId,
+              input.projectId ?? null,
             );
+            if (ask && approvalId && !result.ran && result.text.includes(APPROVAL_EXPIRED))
+              await hold();
             emit({
               type: "status",
               text: !result.ran
@@ -706,7 +715,7 @@ export async function runLoop(
       awaitingBuild?: boolean;
       incomplete?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: { script: string; body: string; hosts: string[] };
+      sandboxApproval?: SandboxApproval;
     },
     steps: number,
   ): Promise<AgentResult> => {
@@ -746,6 +755,7 @@ export async function runLoop(
           )
         : undefined;
     const extra = {
+      ...(sandboxHold ? { sandboxApproval: sandboxHold } : {}),
       ...(receipt ? { memoryReceipt: receipt } : {}),
       ...(debug ? { debug } : {}),
       ...(verify ? { verify } : {}),
@@ -814,6 +824,7 @@ export async function runLoop(
       const result = skillCheckResult(check, run);
       results.push(result);
       if (result.status === "failed" && !fix) fix = skillFixPrompt(check, run.text);
+      if (sandboxHold) break;
     }
     skillResults = [...results, ...checks.missing.map(missingResult)];
     return fix;
@@ -868,12 +879,13 @@ export async function runLoop(
       // A run that never started is reported, not "fixed".
       if (verify.status === "failed") fix = fixPrompt(verifyScript, check.text);
     }
+    if (sandboxHold) return null;
     if (wantsSkillChecks) {
       const skillFix = await runSkillChecks(fromSkills, editsKey);
       if (skillFix === undefined) return undefined;
       fix ??= skillFix;
     }
-    return fix && verifyRuns === 1 ? fix : null;
+    return fix && verifyRuns === 1 && !sandboxHold ? fix : null;
   };
 
   try {

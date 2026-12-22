@@ -243,3 +243,25 @@ test("opened browser-background replies retain the separate receipts but never s
     ]).every((m) => m.backgroundMemoryReceipts === undefined),
   );
 });
+
+test("only a complete scoped approval card is restored, and a grant is never part of the saved card", () => {
+  const message = { id: "approval", role: "assistant", content: "Review run", createdAt: 1 };
+  const card = {
+    script: "test",
+    body: "curl https://outside.example/data",
+    hosts: ["outside.example"],
+    projectId: "prj_first",
+    workspaceHash: "a".repeat(64),
+    workspacePaths: ["package.json"],
+  };
+  const restored = validMessages([
+    { ...message, sandboxApproval: { ...card, approvalId: "not-persisted" } },
+  ]);
+  assert.deepEqual(restored[0]?.sandboxApproval, card);
+  assert.equal(
+    validMessages([
+      { ...message, sandboxApproval: { script: card.script, body: card.body, hosts: card.hosts } },
+    ])[0]?.sandboxApproval,
+    undefined,
+  );
+});

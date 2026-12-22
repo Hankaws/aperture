@@ -86,6 +86,10 @@ export function SandboxCard({
           {ask.body}
         </pre>
       )}
+      <p className="mt-2 text-xs text-subtle">
+        This approves the exact current workspace and listed hosts for one run, expiring in five
+        minutes.
+      </p>
       <Button type="button" size="sm" className="mt-2" disabled={!answerable} onClick={onRun}>
         Run it
       </Button>

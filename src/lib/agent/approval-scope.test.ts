@@ -1,23 +1,50 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvalsForProject, hasScriptApproval } from "./approval-scope.ts";
+import { scriptApprovalFor } from "./approval-scope.ts";
+import type { AgentInput } from "./types.ts";
+const approvalId = "123e4567-e89b-42d3-a456-426614174000";
+const input: AgentInput = {
+  mode: "composer",
+  instruction: "Check",
+  history: [],
+  files: [],
+  projectId: "prj_alpha",
+  approvedScripts: [
+    { script: "test", hosts: ["api.example", "cdn.example"], projectId: "prj_alpha", approvalId },
+  ],
+};
 
-const approvals = [
-  { script: "test", hosts: ["api.example"], projectId: "prj_alpha" },
-  { script: "test", hosts: ["api.example", "cdn.example"], projectId: "prj_beta" },
-  { script: "lint", hosts: [], projectId: null },
-];
-
-test("session approvals are visible only in the project that granted them", () => {
-  assert.deepEqual(approvalsForProject(approvals, "prj_alpha"), [approvals[0]]);
-  assert.deepEqual(approvalsForProject(approvals, "prj_beta"), [approvals[1]]);
-  assert.deepEqual(approvalsForProject(approvals, null), [approvals[2]]);
+test("only a matching token, script, exact hosts and project can request escalation", () => {
+  assert.equal(scriptApprovalFor(input, "test", ["cdn.example", "api.example"]), approvalId);
+  assert.equal(scriptApprovalFor(input, "test", ["api.example"]), undefined);
+  assert.equal(scriptApprovalFor(input, "lint", ["cdn.example", "api.example"]), undefined);
+  assert.equal(
+    scriptApprovalFor({ ...input, projectId: "prj_beta" }, "test", ["cdn.example", "api.example"]),
+    undefined,
+  );
+  assert.equal(
+    scriptApprovalFor(
+      { ...input, approvedScripts: [{ ...input.approvedScripts![0]!, approvalId: undefined }] },
+      "test",
+      ["cdn.example", "api.example"],
+    ),
+    undefined,
+  );
 });
 
-test("an approval covers only the exact script and hosts it granted", () => {
-  assert.equal(hasScriptApproval(approvals, "prj_alpha", "test", ["api.example"]), true);
-  assert.equal(hasScriptApproval(approvals, "prj_alpha", "test", ["cdn.example"]), false);
-  assert.equal(hasScriptApproval(approvals, "prj_beta", "test", ["api.example"]), true);
-  assert.equal(hasScriptApproval(approvals, "prj_alpha", "lint", []), false);
-  assert.equal(hasScriptApproval(approvals, null, "lint", []), true);
+test("unattended, inline, external and crew runs cannot request escalation", () => {
+  for (const extra of [
+    { unattended: true },
+    { agentId: "builtin:claude-code" },
+    { mode: "inline" as const },
+    { role: "review" as const },
+    { role: "build" as const },
+    {
+      workers: [{ label: "A", files: ["a.ts"], steps: [], agentId: null, role: "build" as const }],
+    },
+  ])
+    assert.equal(
+      scriptApprovalFor({ ...input, ...extra }, "test", ["cdn.example", "api.example"]),
+      undefined,
+    );
 });

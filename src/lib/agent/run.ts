@@ -57,7 +57,7 @@ import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
 import { compareRuns } from "@/lib/runner/compare";
 import type { Spot } from "@/lib/workspace/lessons";
-import { approvalsForProject } from "./approval-scope";
+import type { ScriptApproval } from "./approval-scope";
 
 function spotFrom(
   latest: { activePath: string | null; selection: { path: string; fromLine: number } | null },
@@ -256,6 +256,8 @@ export function agentPayload(
     fresh?: boolean;
     /** Images the person attached to this turn. */
     images?: AgentImage[];
+    /** An in-memory, single-use grant supplied only by the approved card's next turn. */
+    scriptApproval?: ScriptApproval;
     /** Nobody is watching (a background run): the agent decides instead of asking. */
     unattended?: boolean;
     /** Skills an earlier turn of this change loaded. Default: those of the turns that staged the pending edits. */
@@ -318,10 +320,18 @@ export function agentPayload(
       ),
       ...(extra?.phase === "build" ? skillsOfPlan(latest.messages) : []),
     ].filter((path, i, all) => all.indexOf(path) === i);
-  const approvedScripts = approvalsForProject(
-    useIdeUi.getState().approvedScripts,
-    latest.projectId ?? null,
-  );
+  const grant = extra?.scriptApproval;
+  const approvedScripts =
+    grant &&
+    grant.projectId === latest.projectId &&
+    mode === "composer" &&
+    source !== "local" &&
+    !agentId &&
+    !extra?.unattended &&
+    !extra?.role &&
+    !extra?.workers?.length
+      ? [grant]
+      : [];
   return {
     mode,
     instruction: [captures, observations, instruction].filter(Boolean).join("\n\n"),
@@ -351,7 +361,7 @@ export function agentPayload(
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
-    ...(!extra?.unattended && approvedScripts.length > 0 ? { approvedScripts } : {}),
+    ...(approvedScripts.length ? { approvedScripts } : {}),
     userMove:
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,
@@ -382,6 +392,8 @@ export async function submitAgent(
     browserRuns?: BrowserRuns;
     /** Stay on this copy. A new plan or build while another run is pending forks instead. */
     copyId?: string;
+    /** Present for just the explicitly approved foreground continuation, never retries. */
+    scriptApproval?: ScriptApproval;
     /** Sent by the editor itself, not typed by the person: the message says so. */
     automatic?: boolean;
     /** Images the person attached to this message (`images.ts`). */
@@ -410,7 +422,8 @@ export async function submitAgent(
     opts?.messageExtra ||
     opts?.browserRuns ||
     opts?.copyId ||
-    opts?.automatic,
+    opts?.automatic ||
+    opts?.scriptApproval,
   );
   const retry: RetrySend | undefined = chained
     ? undefined
@@ -507,7 +520,7 @@ export async function submitAgent(
 
   // Composer's own agent can hand a run to this tab; external agents run their own way.
   const browserRuns: BrowserRuns | undefined =
-    mode === "composer" && !opts?.agentId
+    mode === "composer" && !opts?.agentId && !opts?.scriptApproval
       ? (opts?.browserRuns ?? { used: 0, unsupported: [] })
       : undefined;
   const input = agentPayload(apiInstruction, mode, source, opts?.agentId, {
@@ -518,6 +531,7 @@ export async function submitAgent(
     pendingEdits: opts?.pendingEdits,
     browserRuns,
     copyId,
+    scriptApproval: opts?.scriptApproval,
     images: opts?.images,
     ...(opts?.withSkills?.length ? { withSkills: opts.withSkills } : {}),
   });

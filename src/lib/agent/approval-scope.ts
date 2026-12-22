@@ -1,27 +1,33 @@
-/** Session approvals are valid only in the project where the person granted them. */
+import { exactHosts, validApprovalId } from "../sandbox/approval.ts";
+import type { AgentInput } from "./types.ts";
+
+/** Only an explicitly forwarded server-issued token may request escalation.
+ * This client-side/loop check is not authorization; the runner consumes it. */
 export type ScriptApproval = {
   script: string;
   hosts: string[];
   projectId: string | null;
+  approvalId: string;
 };
 
-export function approvalsForProject(
-  approvals: readonly ScriptApproval[],
-  projectId: string | null,
-): ScriptApproval[] {
-  return approvals.filter((approval) => approval.projectId === projectId);
-}
-
-export function hasScriptApproval(
-  approvals: readonly ScriptApproval[],
-  projectId: string | null,
+export function scriptApprovalFor(
+  input: AgentInput,
   script: string,
   hosts: readonly string[],
-): boolean {
-  return approvals.some(
-    (approval) =>
-      approval.projectId === projectId &&
-      approval.script === script &&
-      hosts.every((host) => approval.hosts.includes(host)),
-  );
+): string | undefined {
+  if (
+    input.unattended ||
+    input.mode !== "composer" ||
+    input.agentId ||
+    input.role ||
+    input.workers?.length
+  )
+    return undefined;
+  return input.approvedScripts?.find(
+    (row) =>
+      row.projectId === (input.projectId ?? null) &&
+      row.script === script &&
+      validApprovalId(row.approvalId) &&
+      exactHosts(row.hosts, hosts),
+  )?.approvalId;
 }

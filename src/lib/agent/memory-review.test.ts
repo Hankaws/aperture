@@ -4,6 +4,7 @@ import {
   DEFAULT_MEMORY_VIEW,
   isDefaultMemoryView,
   memoryEditChanged,
+  memoryAdvisories,
   reviewMemory,
   type MemoryView,
 } from "./memory-review.ts";
@@ -85,4 +86,35 @@ test("edit guard detects a remotely changed note after reload but ignores equiva
   ]) {
     assert.equal(memoryEditChanged(original, latest), true);
   }
+});
+
+test("active saved-note advisories find normalized duplicates and literal opposing conventions", () => {
+  const source: MemoryNote[] = [
+    { id: "a", kind: "Convention", text: "Use UTC.", enabled: true },
+    { id: "b", kind: "Convention", text: "Never use UTC", enabled: true },
+    { id: "c", kind: "Decision", text: "  ＵＳＥ   UTC. ", enabled: true },
+    { id: "d", kind: "Convention", text: "Do not use UTC", enabled: false },
+    { id: "e", kind: "Convention", text: "Use UTC.", enabled: false, archived: true },
+    { id: "f", kind: "Solution", text: "Do not use UTC", enabled: true },
+    { id: "g", kind: "Convention", text: "Use ISO dates", enabled: true },
+  ];
+  const before = structuredClone(source);
+  assert.deepEqual(memoryAdvisories(Object.freeze(source)), [
+    { first: "a", second: "b", kind: "possible-conflict" },
+    { first: "a", second: "c", kind: "duplicate" },
+  ]);
+  assert.deepEqual(source, before);
+});
+
+test("advisories do not infer semantic opposition, cross-category conflict or nested negation", () => {
+  const source: MemoryNote[] = [
+    { id: "a", kind: "Decision", text: "Do not use UTC", enabled: true },
+    { id: "b", kind: "Decision", text: "Never do not use UTC", enabled: true },
+    { id: "c", kind: "Decision", text: "Prefer an alternate timezone", enabled: true },
+    { id: "d", kind: "Convention", text: "Use UTC", enabled: true },
+    { id: "e", kind: "Decision", text: "Use UTC?", enabled: true },
+    { id: "f", kind: "Decision", text: "Never use UTC?", enabled: true },
+  ];
+  assert.deepEqual(memoryAdvisories(source), []);
+  assert.deepEqual(memoryAdvisories([]), []);
 });

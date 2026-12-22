@@ -11,7 +11,7 @@ const SESSION_COOKIES = [
   "__Host-grok-auth.dont_remember",
 ];
 
-/** Deletes the account, the saved project, and the session cookies. */
+/** Deletes the account, every saved project and app-owned record, and session cookies. */
 export const deleteAccount = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<DeleteAccountResult> => {
@@ -44,23 +44,22 @@ export const deleteAccount = createServerFn({ method: "POST" })
         };
       }
     }
-    const rows = await sql<{
-      email: string;
-    }>`select "email" as email from "user" where "id" = ${userId}`;
-    const email = rows[0]?.email ?? "";
-    await sql`delete from user_jobs where user_id = ${userId}`;
-    await sql`delete from user_agents where user_id = ${userId}`;
-    await sql`delete from agent_tokens where user_id = ${userId}`;
-    await sql`delete from user_bot_chats where user_id = ${userId}`;
-    await sql`delete from user_bot_memory where user_id = ${userId}`;
-    await sql`delete from user_my_bot where user_id = ${userId}`;
-    await sql`delete from user_bots where user_id = ${userId}`;
-    await sql`delete from user_workspaces where user_id = ${userId}`;
-    await sql`delete from user_settings where user_id = ${userId}`;
-    if (email) await sql`delete from "verification" where "identifier" = ${email}`;
-    await sql`delete from "session" where "userId" = ${userId}`;
-    await sql`delete from "account" where "userId" = ${userId}`;
-    await sql`delete from "user" where "id" = ${userId}`;
+    let activeJobs: { job_id: string }[];
+    try {
+      // One database statement: if any part fails, no partial deletion is
+      // committed. The identity comes only from authenticated context.
+      activeJobs = await sql<{ job_id: string }>`select * from aperture_purge_account(${userId})`;
+    } catch {
+      return { ok: false, error: "Could not delete the account. Try again." };
+    }
+    if (activeJobs.length) {
+      try {
+        const { abortJob } = await import("@/lib/jobs/runner.server");
+        for (const { job_id } of activeJobs) abortJob(job_id);
+      } catch {
+        console.warn("[account] local job cancellation unavailable after deletion");
+      }
+    }
     await expireSessionCookies();
     return { ok: true };
   });

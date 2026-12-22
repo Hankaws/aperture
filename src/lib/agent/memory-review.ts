@@ -74,3 +74,52 @@ export function reviewMemory(
     }
   });
 }
+
+export type MemoryAdvisory = {
+  first: string;
+  second: string;
+  kind: "duplicate" | "possible-conflict";
+};
+
+/** Compatibility normalization is advisory only; it never changes save/dedup rules. */
+function advisoryText(text: string): string {
+  return text.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
+}
+
+/**
+ * Inspect active saved notes, independent of UI filters. An opposition is only
+ * a literal matching Decision or Convention with an explicit "do not"/"never"
+ * prefix, not a semantic judgment. No notes are changed or disabled.
+ */
+export function memoryAdvisories(notes: readonly MemoryNote[]): MemoryAdvisory[] {
+  const active = notes.filter((note) => note.enabled && !note.archived);
+  const findings: MemoryAdvisory[] = [];
+  const phrase = (text: string) => text.replace(/[.!]+$/u, "").trim();
+  const negative = (text: string) => /^(?:do not|never) (.+)$/u.exec(phrase(text))?.[1];
+  for (let i = 0; i < active.length; i += 1) {
+    const a = active[i]!;
+    const left = advisoryText(a.text);
+    for (const b of active.slice(i + 1)) {
+      const right = advisoryText(b.text);
+      if (left === right) {
+        findings.push({ first: a.id, second: b.id, kind: "duplicate" });
+      } else if (
+        !left.endsWith("?") &&
+        !right.endsWith("?") &&
+        a.kind === b.kind &&
+        (a.kind === "Decision" || a.kind === "Convention")
+      ) {
+        const leftNegative = negative(left);
+        const rightNegative = negative(right);
+        // Two negative statements are not opposing instructions.
+        if (
+          (leftNegative && !rightNegative && leftNegative === phrase(right)) ||
+          (rightNegative && !leftNegative && rightNegative === phrase(left))
+        ) {
+          findings.push({ first: a.id, second: b.id, kind: "possible-conflict" });
+        }
+      }
+    }
+  }
+  return findings;
+}

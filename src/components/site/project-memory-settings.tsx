@@ -5,6 +5,7 @@ import { ProjectMemoryReview } from "./project-memory-review";
 import {
   DEFAULT_MEMORY_VIEW,
   memoryEditChanged,
+  memoryAdvisories,
   reviewMemory,
   type MemoryView,
 } from "@/lib/agent/memory-review";
@@ -106,6 +107,8 @@ function ProjectMemorySettingsPanel({ projectId }: { projectId: string }) {
   const used = activeContext(notes).length;
   const archivedCount = notes.filter((note) => note.archived).length;
   const visibleNotes = reviewMemory(notes, data?.usage ?? {}, view);
+  const advisories = memoryAdvisories(notes);
+  const notesById = new Map(notes.map((note) => [note.id, note]));
   return (
     <section aria-label="Shared project memory" className="space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium">Shared project memory</h3>
@@ -231,6 +234,36 @@ function ProjectMemorySettingsPanel({ projectId }: { projectId: string }) {
               </div>
             </fieldset>
           </form>
+          {advisories.length > 0 && (
+            <details className="space-y-2 rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Review {advisories.length} memory{" "}
+                {advisories.length === 1 ? "advisory" : "advisories"}
+              </summary>
+              <p className="text-xs text-muted">
+                Literal duplicates or possible opposing wording among enabled notes. These are
+                suggestions for review, not proof of conflict. No notes are changed.
+              </p>
+              <ul className="max-h-64 space-y-2 overflow-y-auto">
+                {advisories.map((finding) => (
+                  <li
+                    key={finding.first + ":" + finding.second}
+                    className="space-y-1 rounded border border-border p-2 text-xs"
+                  >
+                    <p className="font-medium">
+                      {finding.kind === "duplicate" ? "Normalized duplicate" : "Possible conflict"}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {notesById.get(finding.first)?.text}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {notesById.get(finding.second)?.text}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <ProjectMemoryReview
             view={view}
             onChange={setView}

@@ -66,11 +66,39 @@ This reconciliation goes beyond #541's owner/script/host/snapshot restriction by
 
 Validation: 126 targeted tests (125 regression suite plus saved-card test; strengthened migration and actual admission tests rerun), including all ordered migrations from the old single-workspace schema; pre-project ephemeral grants invalidated; exact hash, scope and host checks; concurrent single-consumption; revoked/expired/mismatched/foreign tokens; policy-denied issuance and consumption; real quota and sandbox runner admission on PGlite with a fake runner (no external network, no live data). Only the correctly authorized run gained the extra hosts and spent one quota slot. Full integrated CI and live browser/sandbox acceptance remain pending.
 
+## Phase 5.3 — Content key rotation and verification
+
+The sweep now covers all nine credential and twenty user-content columns identified in the app's encryption writers: legacy/current workspaces and project names, bot names/instructions/chat entries/titles/last lines/memory, job instructions/payloads/results/errors/receipts, schedule instructions, team definitions and per-project sealed memory. Credential plaintext is still migrated; historical plaintext content remains untouched and is reported by the audit (the existing next-save encryption policy remains). JSONB workspaces preserve their original envelope; rotation compares the complete original cell and primary key, including both keys of project memory. Revisions, ownership, job status, retrieval statistics and timestamps are unchanged. Pages use the primary key rather than offsets, with smaller pages for large workspace/payload values.
+
+The background sweep remains deployment-time, once per server instance after account loading, not build-time. It skips current-key values for efficiency; its counts are **not** a retirement gate. The explicit audit authenticates current and old ciphertext, counts plaintext and unreadable data per field, and verifies sealed workspace documents can be decoded. Unexpected nested files envelopes block retirement rather than being silently treated as plaintext. No ciphertext, user IDs, key material, plaintext or driver error text is printed. This is an inventory of Aperture app-level encryption, not Better Auth's independently managed tokens, hashes or other unencrypted database metadata. The existing secret box format still exposes its last-four hint; removing content hints and migrating existing hints is separate work.
+
+### Operator runbook (not executed against live data)
+
+1. Rehearse on a restored copy of the intended production database with the matching migration set and key material. Back up the database and securely retain all original key material separately; prove the backup can be restored. Use a secured shell/secret manager, never paste secrets into commands or logs.
+2. Keep the existing sign-in secret (needed for v1). If there is already a previous key, finish its rotation before starting another. Set the previous secrets key to the existing current value and configure a new strong current key. Deploy a compatible candidate; stop traffic to all old deployment writers, background workers and schedulers. Do not roll back to a writer that cannot read the new boxes.
+3. With explicit DATABASE_URL and the exact same sign-in/current/previous key environment as the candidate, first check the target and run the read-only command:
+
+   ```sh
+   npm run audit:encryption
+   ```
+
+4. Only on the approved target and after old writers are drained, explicitly run the resumable compare-and-swap sweep and audit:
+
+   ```sh
+   npm run audit:encryption -- --rotate
+   npm run audit:encryption
+   ```
+
+   Exit 0 means the inventoried snapshot contains no old or unreadable boxes and no plaintext credential; 1 means blocked, 2 means the command did not complete or configuration was invalid. Check every field and resolve unreadable boxes from backups or the correct keys; never delete them to make the report pass. Conflicts are not overwritten: repeat after settling concurrent writes. Legacy plaintext content counts are a separate at-rest coverage gap, not key dependence.
+5. Rehearse opening data and restoring the backup using the intended retained key set. Keep old keys for backup recovery. Only after a fresh read-only audit, writer fencing, staging acceptance and explicit operator approval may the previous key be removed from the active environment or the sign-in secret be changed. Re-audit after deployment. A clean snapshot cannot prove a different deployment will not write old ciphertext later, and the command never modifies environment keys.
+
+Validation: 147 targeted Node tests passed (the Phase 5.2 regression suite plus at-rest, secret-box and expanded sweep tests). The final focused encryption suite exercised all 40 migrations on disposable PGlite, both workspace encodings, two owners, multi-page queries, concurrent project-memory modification, legacy plaintext, missing keys, current-tag corruption, repeat rotation and current-key-only verification. Full hosted CI, production-equivalent PostgreSQL rehearsal and backup restore remain release gates.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. Phase 5.2 CI, real browser/hosted staging exercise and security review remain release gates.
 - Compare alternative [#551](https://github.com/Hankaws/aperture/pull/551) (CI green) with #552, and [#569](https://github.com/Hankaws/aperture/pull/569) (CI failed) with the subsequent lifecycle path #570–#572. They are outside the selected linear chain; verify equivalence or consciously exclude them. Other unrelated open PRs are out of scope.
-- **Key rotation blocker:** `reencrypt.ts` currently enumerates only settings credentials and agent tokens. It does not re-seal project names/files, job instruction/payload/result/error/receipt fields, or project memory and other encrypted user content. Existing reads depend on current/previous keys; do not retire old keys until a verified inventory, compare-and-swap re-encryption sweep, unreadable-row reporting, and restore rehearsal are complete. This phase does not rotate keys or alter stored user content. Continue to verify owner and project checks, policy precedence, background retry fencing, recurring-task budget and concurrency enforcement, and no server-only dependencies leaking into the browser bundle.
+- **Key rotation blocker:** Phase 5.3 provides the inventory, compare-and-swap sweep and operator audit. Hosted CI, production-equivalent PostgreSQL rehearsal, restore verification and explicit approval are still required; no production key or stored user content has been changed. Review legacy plaintext and the content last-four hint separately. Continue to verify owner and project checks, policy precedence, background retry fencing, recurring-task budget and concurrency enforcement, and no server-only dependencies leaking into the browser bundle.
 - Review asynchronous workspace-save/project-switch races, particularly first-save responses that arrive after another workspace opens.
 - Repeat the combined migration upgrade on a disposable database with production-equivalent PostgreSQL configuration; back up the production database and validate restore before scheduling deployment. Existing live data and configuration have not been touched.
 

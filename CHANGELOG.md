@@ -16,7 +16,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Project memory retrieval statistics.** See each note’s server context retrieval count and last recorded retrieval in project settings, with no prompt logging or automatic archiving.
+- **Project memory retrieval statistics.** See each note’s server context retrieval count and last recorded retrieval in project settings, with no prompt logging or automatic archiving. ([#573](https://github.com/Hankaws/aperture/pull/573))
 
 - **Archive and restore project memory.** See whether notes came from manual entry or an approved suggestion, archive them without deleting them, and restore them without automatically enabling them. ([#572](https://github.com/Hankaws/aperture/pull/572))
 

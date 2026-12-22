@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Keep local background runs reviewable after their first project save.** Continue reviewing the original result without letting an automatic fix inherit a newly assigned project's memory.
+- **Keep local background runs reviewable after their first project save.** Continue reviewing the original result without letting an automatic fix inherit a newly assigned project's memory. ([#579](https://github.com/Hankaws/aperture/pull/579))
 
 - Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
 - Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts.

@@ -33,7 +33,7 @@ beforeEach(async () => {
   delete process.env[CREDENTIAL_FLOOR_ENV];
   await pg.exec(`
     delete from credential_recovery; delete from user_projects;
-    delete from user_autonomy_policies; delete from "user";
+    delete from user_autonomy_policies; delete from "user"; delete from account_deletion_fences;
     insert into "user"("id","name","email","emailVerified","createdAt") values
       ('ann','Ann','ann@example.test',true,now()-interval '9 days'),
       ('bob','Bob','bob@example.test',true,now()-interval '9 days');

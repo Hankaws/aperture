@@ -22,7 +22,8 @@ export function stagingUrl(env = process.env) {
   return url;
 }
 
-export async function stagingSchema() {
+/** `through` stops at a migration number, to leave the schema as an earlier release had it. */
+export async function stagingSchema({ through = "9999" } = {}) {
   const base = stagingUrl();
   const admin = new pg.Client({ connectionString: base.href, statement_timeout: 15_000 });
   await admin.connect();
@@ -38,7 +39,9 @@ export async function stagingSchema() {
     await admin.query(
       "create table _migrations(name text primary key, applied_at timestamptz not null default now())",
     );
-    for (const file of (await readdir(MIGRATIONS)).filter((f) => f.endsWith(".sql")).sort()) {
+    for (const file of (await readdir(MIGRATIONS))
+      .filter((f) => f.endsWith(".sql") && f.slice(0, 4) <= through)
+      .sort()) {
       await admin.query("begin");
       await admin.query(await readFile(new URL(file, MIGRATIONS), "utf8"));
       await admin.query("insert into _migrations(name) values ($1)", [file]);

@@ -310,6 +310,60 @@ jobs:
       - name: Two servers sharing one database
         run: node scripts/test-servers-postgres.mjs
 
+  upgrade-postgres:
+    name: upgrade from the released version (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_staging_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_staging_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # The version people are running now, 0.54.7. Move this and RELEASED in
+      # scripts/test-upgrade-postgres.mjs when a newer one has been released.
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+          path: released
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm ci
+        working-directory: released
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      # No DATABASE_URL here, so neither build's migrate step does anything.
+      - name: Build
+        run: npm run build
+
+      - name: Build the released version
+        run: npm run build
+        working-directory: released
+
+      - name: Upgrade in place, with people using it
+        run: node scripts/test-upgrade-postgres.mjs released
+        env:
+          APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
+
   recovery-postgres:
     name: encrypted backup and restore (PostgreSQL 16)
     runs-on: ubuntu-latest

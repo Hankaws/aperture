@@ -11,6 +11,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Work saved while a new version rolls out is kept.** Edits made in the old version during the switch now appear in your project, an account deleted then leaves nothing behind, and coming back in the same browser no longer makes a second copy of the project. ([#595](https://github.com/Hankaws/aperture/pull/595))
 - **A dropped database connection no longer takes the server down.** If the database restarted or failed over during a request, the whole server could stop with it. Now only that request fails. ([#594](https://github.com/Hankaws/aperture/pull/594))
 - **A project's daily budget holds across midnight UTC.** An agent step that was waiting as the day changed could clear the new day's usage, so a spent budget could be spent again. ([#594](https://github.com/Hankaws/aperture/pull/594))
 - **Restored projects wait for you to confirm their settings.** After a database restore, a project you had since tightened could run with its old, looser settings. Each one now runs as Manual until you confirm it under Settings → Agents. ([#593](https://github.com/Hankaws/aperture/pull/593))

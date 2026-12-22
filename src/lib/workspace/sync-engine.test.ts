@@ -434,3 +434,67 @@ test("failed startup read of a bound project blocks writes, even during off-rout
   assert.equal(f.writes.length, 0);
   assert.deepEqual(f.read().files, { "app.ts": "local changes" });
 });
+
+/** What a browser holds from the version before projects: a revision, but no project. */
+function releasedView(files = { "app.ts": "saved" }, saved = files): SyncView {
+  return {
+    ...localView("released", files),
+    revision: 7,
+    syncedHash: workspaceHash("same name", saved),
+  };
+}
+
+test("a browser from before projects reopens its own saved project instead of uploading a copy", async () => {
+  const f = fixture(releasedView(), {
+    list: async () => [summary("newer"), summary("prj_legacy_1")],
+    load: async (id) => remote(id, 9, { "app.ts": id === "newer" ? "other" : "saved" }),
+  });
+  const stop = f.engine.start();
+  await tick();
+  assert.equal(f.read().projectId, "prj_legacy_1");
+  assert.equal(f.read().revision, 9);
+  assert.equal(f.state(), "saved");
+  assert.deepEqual([f.creates, f.writes], [[], []]);
+  stop();
+});
+
+test("its unsaved edits go on top only when the project is exactly what they started from", async () => {
+  for (const [saved, expected] of [
+    ["saved", { creates: 0, projectId: "prj_legacy_1", baseRevision: 9 }],
+    ["changed elsewhere", { creates: 1, projectId: "created-1", baseRevision: 1 }],
+  ] as const) {
+    const f = fixture(releasedView({ "app.ts": "edited" }, { "app.ts": "saved" }), {
+      list: async () => [summary("prj_legacy_1")],
+      load: async (id) => remote(id, 9, { "app.ts": saved }),
+    });
+    const stop = f.engine.start();
+    await tick();
+    assert.equal(f.creates.length, expected.creates);
+    assert.deepEqual(f.writes, [
+      {
+        projectId: expected.projectId,
+        files: { "app.ts": "edited" },
+        baseRevision: expected.baseRevision,
+      },
+    ]);
+    stop();
+  }
+});
+
+test("typing while that project is being looked up is kept and saved on top of it", async () => {
+  const lookup = deferred<ProjectWorkspace>();
+  const f = fixture(releasedView(), {
+    list: async () => [summary("prj_legacy_1")],
+    load: () => lookup.promise,
+  });
+  const stop = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  lookup.resolve(remote("prj_legacy_1", 9, { "app.ts": "saved" }));
+  await tick();
+  assert.deepEqual(f.writes, [
+    { projectId: "prj_legacy_1", files: { "app.ts": "typed" }, baseRevision: 9 },
+  ]);
+  assert.equal(f.creates.length, 0);
+  stop();
+});

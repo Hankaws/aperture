@@ -311,6 +311,24 @@ export function createWorkspaceSync(ports: Ports) {
         );
         return;
       }
+      if (!selected && now.syncedHash && !isDisposable(local(now), ports.demoHash)) {
+        // Work from the version before projects, whose saved copy is now one. Its
+        // revision proves nothing, but identical content does: that project is
+        // exactly what these files were last saved as, so edits go on top of it.
+        for (const project of projects.filter((p) => p.id.startsWith("prj_legacy_"))) {
+          const remote = await ports.load(project.id);
+          if (!stillCurrent()) return;
+          if (!remote || remote.project.id !== project.id) continue;
+          const files = withoutSecrets(remote.files);
+          if (workspaceHash(remote.project.name, files) !== now.syncedHash) continue;
+          ports.bind(project.id, remote.revision, now.syncedHash);
+          remember(ports.read(), token, { revision: remote.revision, files });
+          ready = true;
+          if (clean(ports.read())) ports.markSynced(remote.revision, now.syncedHash);
+          else await saveOnce();
+          return;
+        }
+      }
       if (!selected && !isDisposable(local(now), ports.demoHash)) {
         if (now.revision !== null) ports.bind(null, null, null);
         ready = true;

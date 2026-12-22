@@ -62,7 +62,7 @@ async function localPort() {
   return port;
 }
 
-async function stop(server) {
+export async function stop(server) {
   if (!server?.pid) return;
   // Kill the preview process group (npm -> wrapper -> Vite), not an unrelated listener.
   try {
@@ -80,7 +80,7 @@ async function stop(server) {
   }
 }
 
-async function waitFor(description, assertion, timeout = WAIT) {
+export async function waitFor(description, assertion, timeout = WAIT) {
   const until = Date.now() + timeout;
   let last;
   while (Date.now() < until) {
@@ -95,7 +95,7 @@ async function waitFor(description, assertion, timeout = WAIT) {
   throw new Error(description, { cause: last });
 }
 
-async function profile(browser, base) {
+export async function profile(browser, base) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
@@ -111,7 +111,7 @@ async function profile(browser, base) {
   return page;
 }
 
-async function signIn(page, base, account) {
+export async function signIn(page, base, account) {
   await page.goto(base + "/login?next=%2Fapp", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Have an Aperture password? Sign in with email" }).click();
   await page.getByPlaceholder("you@studio.dev").fill(account.email);
@@ -120,9 +120,9 @@ async function signIn(page, base, account) {
   await page.waitForURL(/\/app$/, { timeout: WAIT });
 }
 
-const switcher = (page) => page.getByRole("combobox", { name: "Switch project" });
+export const switcher = (page) => page.getByRole("combobox", { name: "Switch project" });
 const mode = (page) => page.getByRole("combobox", { name: "Project autonomy" });
-const editor = (page) => page.locator(".cm-content").first();
+export const editor = (page) => page.locator(".cm-content").first();
 const saved = (page) =>
   page.locator('[title="This project is saved to your account."]', { hasText: /^Saved$/ });
 

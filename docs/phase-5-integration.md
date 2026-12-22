@@ -255,6 +255,22 @@ They found two defects, both fixed here:
 
 **Not covered:** a hosted staging deployment, a production-sized load or connection limit, real model providers and billing, and signed-in browser sessions spread over two servers.
 
+## Phase 5.17 — Upgrading while people use the app
+
+Every production build migrates the database before the new version takes traffic, so the released version (0.54.7, one saved workspace per account) keeps running on the new schema until the switch. `scripts/test-upgrade-postgres.mjs` rehearses that with both real builds on PostgreSQL 16, in the CI job "upgrade from the released version": two people work in the released app, the database is migrated under them, one keeps editing and the other deletes their account, and then the new version takes over the same address.
+
+It found three defects in the candidate, all fixed here. None is in a released version.
+
+- **Work saved during the switch did not appear.** Migration 0028 copied each workspace into a project once. The released app went on saving to the old table and showed "Saved", but the new version opened the older copy on any other device. Migration 0050 makes each such save follow into the project. If the project was edited in the new version meanwhile, neither side is overwritten: the save becomes its own project.
+- **An account deleted during the switch left its files.** The released app deletes table by table and does not know the project tables. Migration 0050 finishes the deletion, and records the deletion fence, when the identity is removed.
+- **Everybody returning in the same browser got a second copy of their project.** The browser held a revision but no project. It now reopens the project whose content is exactly what it last saved, and puts unsaved edits on top. If the content differs, it still saves its own project, as before.
+
+**A tab left open across the switch** cannot save any more. It says "Not saved", keeps the work, and saves it to the same project after a reload.
+
+**Going back** to the released version works on the migrated schema, and what it saves then is kept beside the newer work. It shows each account's last work from before the switch, not projects edited in the new version, so treat going back as an emergency step and prefer a fix forward.
+
+**Still open:** an account deleted by the released version during the switch is fenced in this database but not in the independent journal. Bind the journal after the released version has stopped, so these are included when the historical fences are checked. The rehearsal uses one server at a time on loopback, small projects and no hosted platform.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

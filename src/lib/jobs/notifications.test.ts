@@ -12,7 +12,14 @@ test("only active consent requests are surfaced, without script contents", () =>
     role: "assistant",
     createdAt: 0,
     content: "",
-    sandboxApproval: { script: "check", body: "private", hosts: [] },
+    sandboxApproval: {
+      script: "check",
+      body: "private",
+      hosts: [],
+      projectId: null,
+      workspaceHash: "a".repeat(64),
+      workspacePaths: [],
+    },
   };
   assert.deepEqual(pendingApprovals([msg], false), [{ id: "1", label: "Review script request" }]);
   assert.deepEqual(pendingApprovals([msg], true), []);

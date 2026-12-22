@@ -6,6 +6,7 @@ import {
   trimHistory,
   validCheckpoints,
   validFiles,
+  validWorkspaceFiles,
   validMessages,
   withoutOldImages,
 } from "./persist.ts";
@@ -264,4 +265,10 @@ test("only a complete scoped approval card is restored, and a grant is never par
     ])[0]?.sandboxApproval,
     undefined,
   );
+});
+
+test("hydrating an intentionally empty bound project never substitutes the demo", () => {
+  assert.deepEqual(validWorkspaceFiles({}, "prj_empty"), {});
+  assert.equal(validWorkspaceFiles({}, null), null);
+  assert.equal(validWorkspaceFiles({ bad: 4 }, "prj_empty"), null);
 });

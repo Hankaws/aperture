@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { openFiles, openText, sealFiles, sealText } from "@/lib/security/at-rest";
+import { openText, sealFiles, sealText } from "@/lib/security/at-rest";
 import {
   projectAutonomyInput,
   projectCreateInput,
@@ -14,6 +14,7 @@ import { overLimit } from "@/lib/security/rate-limit";
 import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
 import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import { cleanProjectName } from "./registry";
+import { readSavedFiles } from "./workspace-content";
 import type {
   ProjectAutonomyResult,
   ProjectExecutionPolicyEvent,
@@ -50,9 +51,11 @@ function summary(row: ProjectRow): ProjectSummary {
 }
 
 function snapshot(row: WorkspaceRow): ProjectWorkspace {
+  const project = summary(row);
+  const files = readSavedFiles(project.name, row.files);
   return {
-    project: summary(row),
-    files: withoutSecrets(openFiles(row.files) ?? {}),
+    project,
+    files,
     revision: Number(row.revision),
   };
 }

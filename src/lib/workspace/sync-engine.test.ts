@@ -1,0 +1,436 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type {
+  ProjectSummary,
+  ProjectWorkspace,
+  ProjectWorkspaceSaveResult,
+} from "../projects/types.ts";
+import { createWorkspaceSync, type SyncView } from "./sync-engine.ts";
+import { workspaceHash, type SyncState } from "./sync.ts";
+
+const summary = (id: string): ProjectSummary => ({
+  id,
+  name: "same name",
+  createdAt: "",
+  updatedAt: "",
+});
+const remote = (
+  id: string,
+  revision = 1,
+  files: Record<string, string> = { "app.ts": id },
+): ProjectWorkspace => ({
+  project: summary(id),
+  revision,
+  files,
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+const ok = (revision: number): ProjectWorkspaceSaveResult => ({ ok: true, revision });
+function savedView(id: string, instance = id): SyncView {
+  const r = remote(id);
+  return {
+    workspaceInstanceId: instance,
+    projectId: id,
+    name: r.project.name,
+    files: r.files,
+    revision: r.revision,
+    syncedHash: workspaceHash(r.project.name, r.files),
+    agentRunning: false,
+  };
+}
+function localView(
+  instance: string,
+  files: Record<string, string> = { "app.ts": instance },
+): SyncView {
+  return { ...savedView("", instance), files, projectId: null, revision: null, syncedHash: null };
+}
+type Ports = Parameters<typeof createWorkspaceSync>[0];
+function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
+  let view = initial;
+  let state: SyncState = "idle";
+  let counter = 0;
+  const listeners = new Set<(next: SyncView, prev: SyncView) => void>();
+  const writes: Parameters<Ports["save"]>[0][] = [];
+  const loads: string[] = [];
+  const creates: string[] = [];
+  const notices: string[] = [];
+  function change(patch: Partial<SyncView>) {
+    const before = view;
+    view = { ...view, ...patch };
+    for (const cb of listeners) cb(view, before);
+  }
+  const engine = createWorkspaceSync({
+    read: () => view,
+    subscribe(cb) {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
+    bind(projectId, revision, syncedHash) {
+      change({ projectId, revision, syncedHash });
+    },
+    markSynced(revision, syncedHash) {
+      state = "saved";
+      change({ revision, syncedHash });
+    },
+    state(next) {
+      state = next;
+    },
+    adopt(r) {
+      state = "saved";
+      change({
+        ...savedView(r.project.id, "opened-" + ++counter),
+        name: r.project.name,
+        files: r.files,
+        revision: r.revision,
+        syncedHash: workspaceHash(r.project.name, r.files),
+      });
+    },
+    confirmDeparture: overrides.confirmDeparture ?? (() => true),
+    list: overrides.list ?? (async () => [summary("a"), summary("b"), summary("c")]),
+    create: async (name) => {
+      creates.push(name);
+      return overrides.create ? overrides.create(name) : summary("created-" + creates.length);
+    },
+    load: async (id) => {
+      loads.push(id);
+      return overrides.load ? overrides.load(id) : remote(id);
+    },
+    save: async (request) => {
+      writes.push(request);
+      return overrides.save ? overrides.save(request) : ok(request.baseRevision + 1);
+    },
+    notify: (message) => notices.push(message),
+    demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
+    debounceMs: 60_000,
+  });
+  return { engine, change, read: () => view, state: () => state, writes, loads, creates, notices };
+}
+
+test("a late first create response saves the captured project, never binds the imported same-name workspace", async () => {
+  const creation = deferred<ProjectSummary>();
+  const f = fixture(localView("first"), { create: () => creation.promise });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    assert.equal(f.creates.length, 1);
+    f.change(localView("second"));
+    creation.resolve(summary("old-project"));
+    await tick();
+    assert.deepEqual(f.writes, [
+      { projectId: "old-project", files: { "app.ts": "first" }, baseRevision: 1 },
+    ]);
+    assert.equal(f.read().projectId, null);
+    assert.equal(f.read().workspaceInstanceId, "second");
+    assert.equal(f.read().revision, null);
+    assert.equal(f.engine.savedBaseline(), null);
+  } finally {
+    stop();
+  }
+});
+
+test("a first save flush catches later edits with the newly assigned revision, excluding secrets", async () => {
+  const pending = deferred<ProjectWorkspaceSaveResult>();
+  let n = 0;
+  const f = fixture(localView("draft"), {
+    save: (data) => (++n === 1 ? pending.promise : Promise.resolve(ok(data.baseRevision + 1))),
+  });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    assert.equal(f.read().projectId, "created-1");
+    f.change({ files: { "app.ts": "edited", ".env": "private" } });
+    const flushing = f.engine.flush();
+    pending.resolve(ok(2));
+    assert.equal(await flushing, true);
+    assert.deepEqual(
+      f.writes.map((w) => ({ ...w })),
+      [
+        { projectId: "created-1", files: { "app.ts": "draft" }, baseRevision: 1 },
+        { projectId: "created-1", files: { "app.ts": "edited" }, baseRevision: 2 },
+      ],
+    );
+    assert.equal(f.read().revision, 3);
+    assert.deepEqual(f.engine.savedBaseline(), { revision: 3, files: { "app.ts": "edited" } });
+    assert.equal(f.creates.length, 1);
+  } finally {
+    stop();
+  }
+});
+
+test("a delayed save conflict cannot poison a different workspace or a reopened instance of the same project", async () => {
+  for (const id of ["a", "b"]) {
+    const pending = deferred<ProjectWorkspaceSaveResult>();
+    const f = fixture(savedView("a"), { save: () => pending.promise });
+    const stop = f.engine.start();
+    try {
+      await tick();
+      f.change({ files: { "app.ts": "new-a" } });
+      const flushing = f.engine.flush();
+      f.change(savedView(id, "reopened-" + id));
+      pending.resolve({ ok: false, conflict: true, workspace: remote("a", 8) });
+      assert.equal(await flushing, false);
+      assert.equal(f.read().revision, 1);
+      assert.equal(f.read().projectId, id);
+      assert.notEqual(f.state(), "conflict");
+      assert.equal(f.engine.savedBaseline(), null);
+      assert.equal(f.notices.length, 0);
+    } finally {
+      stop();
+    }
+  }
+});
+
+test("startup load cannot adopt an older workspace after import or typing into the starter", async () => {
+  for (const replace of [false, true]) {
+    const pending = deferred<ProjectWorkspace | null>();
+    const f = fixture(localView("demo", { "demo.ts": "demo" }), { load: () => pending.promise });
+    const stop = f.engine.start();
+    try {
+      await tick();
+      if (replace) f.change(localView("imported"));
+      else f.change({ files: { "app.ts": "typed" } });
+      pending.resolve(remote("a"));
+      await tick();
+      assert.notEqual(f.read().projectId, "a");
+      assert.equal(await f.engine.flush(), true);
+      assert.equal(f.writes.at(-1)?.projectId, "created-1");
+      assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": replace ? "imported" : "typed" });
+    } finally {
+      stop();
+    }
+  }
+});
+
+test("a failed outgoing save blocks project switching instead of discarding the local copy", async () => {
+  for (const failure of [
+    { ok: false, error: "network unavailable" } as const,
+    { ok: false, conflict: true, workspace: remote("a", 3) } as const,
+  ]) {
+    const f = fixture(savedView("a"), { save: async () => failure });
+    const stop = f.engine.start();
+    try {
+      await tick();
+      f.change({ files: { "app.ts": "unsaved" } });
+      await assert.rejects(f.engine.switchProject("b"), /not saved/);
+      assert.equal(f.read().projectId, "a");
+      assert.deepEqual(f.read().files, { "app.ts": "unsaved" });
+      assert.deepEqual(f.loads, ["a"]);
+      assert.equal(f.writes.length, 1);
+    } finally {
+      stop();
+    }
+  }
+});
+
+test("edits during a destination load prevent adoption, even if both projects have the same name", async () => {
+  const pending = deferred<ProjectWorkspace | null>();
+  const f = fixture(savedView("a"), {
+    load: (id) => (id === "a" ? Promise.resolve(remote(id)) : pending.promise),
+  });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    const switching = f.engine.switchProject("b");
+    await tick();
+    f.change({ files: { "app.ts": "do not lose" } });
+    pending.resolve(remote("b"));
+    await assert.rejects(switching, /workspace changed/);
+    assert.equal(f.read().projectId, "a");
+    assert.deepEqual(f.read().files, { "app.ts": "do not lose" });
+  } finally {
+    stop();
+  }
+});
+
+test("out-of-order project loads honor the latest transition, and old baselines never leak", async () => {
+  const slow = deferred<ProjectWorkspace | null>();
+  const f = fixture(savedView("a"), {
+    load: (id) => (id === "b" ? slow.promise : Promise.resolve(remote(id))),
+  });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    const first = f.engine.switchProject("b");
+    await tick();
+    await f.engine.switchProject("c");
+    slow.resolve(remote("b"));
+    await assert.rejects(first, /workspace changed/);
+    assert.equal(f.read().projectId, "c");
+    assert.deepEqual(f.engine.savedBaseline()?.files, { "app.ts": "c" });
+  } finally {
+    stop();
+  }
+});
+
+test("stopping the lifecycle prevents late creates from scheduling another authenticated write", async () => {
+  const pending = deferred<ProjectSummary>();
+  const f = fixture(localView("old"), { create: () => pending.promise });
+  const stop = f.engine.start();
+  await tick();
+  stop();
+  pending.resolve(summary("old-created"));
+  await tick();
+  assert.equal(f.writes.length, 0);
+  assert.equal(f.read().projectId, null);
+  assert.equal(await f.engine.flush(), false);
+});
+
+test("conflict resolution uses only the exact current project and rejects stale loads", async () => {
+  const pending = deferred<ProjectWorkspace | null>();
+  let reads = 0;
+  const f = fixture(savedView("a"), {
+    load: (id) => (++reads === 1 ? Promise.resolve(remote(id)) : pending.promise),
+    save: async () => ({ ok: false, conflict: true, workspace: remote("a", 2) }),
+  });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    f.change({ files: { "app.ts": "mine" } });
+    assert.equal(await f.engine.flush(), false);
+    assert.equal(f.state(), "conflict");
+    const resolution = f.engine.resolveConflict(true);
+    await tick();
+    f.change(localView("new-local"));
+    pending.resolve(remote("a", 3));
+    await assert.rejects(resolution, /workspace changed/);
+    await assert.rejects(f.engine.resolveConflict(true), /No current/);
+    assert.equal(f.read().projectId, null);
+    assert.equal(f.writes.length, 1);
+    assert.deepEqual(f.loads, ["a", "a"]);
+  } finally {
+    stop();
+  }
+});
+
+test("deleting all files from an assigned project is saved; missing project IDs never fall back", async () => {
+  const f = fixture(savedView("a"));
+  const stop = f.engine.start();
+  try {
+    await tick();
+    f.change({ files: {} });
+    assert.equal(await f.engine.flush(), true);
+    assert.deepEqual(f.writes, [{ projectId: "a", files: {}, baseRevision: 1 }]);
+  } finally {
+    stop();
+  }
+
+  const missing = fixture(savedView("missing"));
+  const stopMissing = missing.engine.start();
+  try {
+    await tick();
+    assert.equal(await missing.engine.flush(), false);
+    assert.equal(missing.state(), "error");
+    assert.equal(missing.read().projectId, "missing");
+    assert.equal(missing.writes.length, 0);
+    assert.equal(missing.creates.length, 0);
+    assert.equal(missing.loads.length, 0);
+  } finally {
+    stopMissing();
+  }
+});
+
+test("foreground work and declined local-data confirmation block switching", async () => {
+  const f = fixture(savedView("a"), { confirmDeparture: () => false });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    f.change({ agentRunning: true });
+    await assert.rejects(f.engine.switchProject("b"), /foreground agent/);
+    f.change({ agentRunning: false });
+    await f.engine.switchProject("b");
+    assert.equal(f.read().projectId, "a");
+  } finally {
+    stop();
+  }
+});
+
+test("successful stale save never marks the new workspace synced", async () => {
+  const pending = deferred<ProjectWorkspaceSaveResult>();
+  const f = fixture(savedView("a"), { save: () => pending.promise });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    f.change({ files: { "app.ts": "save A" } });
+    const flushing = f.engine.flush();
+    f.change(localView("new B"));
+    pending.resolve(ok(99));
+    assert.equal(await flushing, false);
+    assert.equal(f.read().revision, null);
+    assert.equal(f.read().syncedHash, null);
+    assert.equal(f.engine.savedBaseline(), null);
+  } finally {
+    stop();
+  }
+});
+
+test("keep mine uses the exact conflict revision and verifies the retry", async () => {
+  let reads = 0;
+  let saves = 0;
+  const f = fixture(savedView("a"), {
+    load: async (id) => remote(id, ++reads === 1 ? 1 : 7),
+    save: async (request) =>
+      ++saves === 1
+        ? { ok: false, conflict: true, workspace: remote("a", 7) }
+        : ok(request.baseRevision + 1),
+  });
+  const stop = f.engine.start();
+  try {
+    await tick();
+    f.change({ files: { "app.ts": "mine" } });
+    assert.equal(await f.engine.flush(), false);
+    await f.engine.resolveConflict(true);
+    assert.equal(f.read().revision, 8);
+    assert.deepEqual(
+      f.writes.map((w) => [w.projectId, w.baseRevision]),
+      [
+        ["a", 1],
+        ["a", 7],
+      ],
+    );
+    assert.equal(f.state(), "saved");
+  } finally {
+    stop();
+  }
+});
+
+test("explicit sign-out can flush an unmounted editor, but not an explicitly halted one", async () => {
+  const f = fixture(savedView("a"));
+  const stop = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "pending" } });
+  stop();
+  assert.equal(await f.engine.flushForSignOut(), true);
+  assert.equal(f.writes.length, 1);
+  const stopAgain = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "do not upload after halt" } });
+  f.engine.halt();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  assert.equal(f.writes.length, 1);
+  stopAgain();
+});
+
+test("failed startup read of a bound project blocks writes, even during off-route sign-out", async () => {
+  const f = fixture(savedView("a"), {
+    load: async () => {
+      throw new Error("unreadable ciphertext");
+    },
+  });
+  const stop = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "local changes" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.state(), "error");
+  stop();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual(f.read().files, { "app.ts": "local changes" });
+});

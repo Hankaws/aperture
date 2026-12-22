@@ -22,6 +22,23 @@ export function validFiles(value: unknown): Record<string, string> | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** An intentionally empty account project is not an invalid import. */
+export function validWorkspaceFiles(
+  value: unknown,
+  projectId: unknown,
+): Record<string, string> | null {
+  if (
+    typeof projectId === "string" &&
+    /^prj_[a-zA-Z0-9_-]{1,64}$/.test(projectId) &&
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 0
+  )
+    return {};
+  return validFiles(value);
+}
+
 function validNote(value: unknown): DiffNote | null {
   if (!value || typeof value !== "object") return null;
   const note = value as DiffNote;

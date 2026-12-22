@@ -17,7 +17,7 @@ import {
 } from "./lessons";
 import { useIdeUi } from "@/lib/ui-store";
 import { markProjectStarted } from "./project";
-import { trimHistory, validCheckpoints, validFiles, validMessages } from "./persist";
+import { trimHistory, validCheckpoints, validWorkspaceFiles, validMessages } from "./persist";
 import { toast } from "sonner";
 import { copyLabel, keepSet, type RunCopy } from "./copies";
 import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
@@ -27,7 +27,7 @@ import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
 import { editsUnderCheck } from "./edits";
-import { keepSecrets, withoutSecrets, workspaceHash, type SyncState } from "./sync";
+import { projectAdoption, withoutSecrets, workspaceHash, type SyncState } from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -570,20 +570,18 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PersistShape;
-          const storedFiles = validFiles(parsed.files);
-          const nextFiles = seedFiles(
-            storedFiles ?? get().files,
-            parsed.name || DEMO_WORKSPACE_NAME,
-          );
-          if (nextFiles && Object.keys(nextFiles).length > 0) {
+          const storedFiles = validWorkspaceFiles(parsed.files, parsed.projectId);
+          if (storedFiles) {
+            const nextFiles = seedFiles(storedFiles, parsed.name || DEMO_WORKSPACE_NAME);
+            const fallbackTabs = Object.keys(nextFiles).slice(0, 1);
             const nextTabs = Array.isArray(parsed.openTabs)
               ? parsed.openTabs.filter((p) => typeof p === "string" && nextFiles[p] !== undefined)
-              : [Object.keys(nextFiles)[0]!];
-            const tabs = nextTabs.length > 0 ? nextTabs : [Object.keys(nextFiles)[0]!];
+              : fallbackTabs;
+            const tabs = nextTabs.length > 0 ? nextTabs : fallbackTabs;
             const nextActive =
               typeof parsed.activePath === "string" && nextFiles[parsed.activePath] !== undefined
                 ? parsed.activePath
-                : tabs[0]!;
+                : (tabs[0] ?? null);
             const nextPreview =
               typeof parsed.previewPath === "string" && nextFiles[parsed.previewPath] !== undefined
                 ? parsed.previewPath
@@ -1231,11 +1229,28 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     adoptRemote: (name, files, revision, projectId) => {
-      const seeded = seedFiles({ ...withoutSecrets(files), ...keepSecrets(get().files) }, name);
+      const previous = get();
+      const adoption = projectAdoption(previous.projectId, projectId, previous.files, files);
+      const { sameProject } = adoption;
+      const seeded = seedFiles(adoption.files, name);
       const tabs = Object.keys(seeded).slice(0, 1);
       set({
         name,
-        ...withFiles(seeded, get().fileList),
+        ...withFiles(seeded, sameProject ? previous.fileList : []),
+        ...(sameProject
+          ? {}
+          : {
+              messages: [],
+              checkpoints: [],
+              commits: [],
+              copies: [],
+              activeCopyId: null,
+              refusals: [],
+              kept: [],
+              selection: null,
+              agentRunning: false,
+              runningMode: null,
+            }),
         openTabs: tabs,
         recentPaths: tabs,
         activePath: tabs[0] ?? null,

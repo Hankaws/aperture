@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -218,9 +219,16 @@ function SyncBadge() {
           className="underline underline-offset-2 hover:text-fg disabled:opacity-60"
           onClick={async () => {
             setResolving(true);
-            const { adoptSavedCopy } = await import("@/lib/workspace/sync-controller");
-            await adoptSavedCopy();
-            setResolving(false);
+            try {
+              const { adoptSavedCopy } = await import("@/lib/workspace/sync-controller");
+              await adoptSavedCopy();
+            } catch (error) {
+              toast.error(
+                error instanceof Error ? error.message : "Could not resolve the conflict.",
+              );
+            } finally {
+              setResolving(false);
+            }
           }}
         >
           Take saved
@@ -231,9 +239,16 @@ function SyncBadge() {
           className="underline underline-offset-2 hover:text-fg disabled:opacity-60"
           onClick={async () => {
             setResolving(true);
-            const { overwriteSavedCopy } = await import("@/lib/workspace/sync-controller");
-            await overwriteSavedCopy();
-            setResolving(false);
+            try {
+              const { overwriteSavedCopy } = await import("@/lib/workspace/sync-controller");
+              await overwriteSavedCopy();
+            } catch (error) {
+              toast.error(
+                error instanceof Error ? error.message : "Could not resolve the conflict.",
+              );
+            } finally {
+              setResolving(false);
+            }
           }}
         >
           Keep mine

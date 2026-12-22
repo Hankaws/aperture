@@ -99,7 +99,8 @@ export function decideSync(
     return { kind: "push", reason: "nothing saved yet" };
   }
 
-  if (disposable) return { kind: "adopt", reason: "local copy is the untouched starter" };
+  if (disposable && local.revision === null)
+    return { kind: "adopt", reason: "local copy is the untouched starter" };
 
   const dirty = hasUnsavedEdits(local);
 
@@ -165,4 +166,18 @@ export function keepSecrets(files: WorkspaceFiles): WorkspaceFiles {
     if (isSecretPath(path)) out[path] = content;
   }
   return out;
+}
+
+/** Local secret files belong to a specific saved project, not its display name. */
+export function projectAdoption(
+  currentId: string | null,
+  targetId: string,
+  currentFiles: WorkspaceFiles,
+  remoteFiles: WorkspaceFiles,
+): { sameProject: boolean; files: WorkspaceFiles } {
+  const sameProject = currentId === targetId;
+  return {
+    sameProject,
+    files: { ...withoutSecrets(remoteFiles), ...(sameProject ? keepSecrets(currentFiles) : {}) },
+  };
 }

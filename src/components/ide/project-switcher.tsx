@@ -97,10 +97,13 @@ export function ProjectSwitcher() {
     if (!name?.trim()) return;
     setBusy(true);
     try {
+      const instance = useWorkspace.getState().workspaceInstanceId;
       const renamed = await renameProject({ data: { projectId, name } });
       if (!renamed) throw new Error("Project not found.");
       setProjects((rows) => rows.map((row) => (row.id === projectId ? renamed : row)));
-      useWorkspace.setState({ name: renamed.name });
+      const current = useWorkspace.getState();
+      if (current.projectId === projectId && current.workspaceInstanceId === instance)
+        useWorkspace.setState({ name: renamed.name });
       toast.success(`Renamed to ${renamed.name}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not rename project.");
@@ -113,12 +116,15 @@ export function ProjectSwitcher() {
     if (!projectId || busy) return;
     setBusy(true);
     try {
+      const instance = useWorkspace.getState().workspaceInstanceId;
       const result =
         value === "inherit"
           ? await clearProjectAutonomyOverride({ data: { projectId } })
           : await setProjectAutonomyMode({ data: { projectId, mode: value } });
       if (!result) throw new Error("Project not found.");
-      setProjectMode(result.projectMode ?? "inherit");
+      const current = useWorkspace.getState();
+      if (current.projectId === projectId && current.workspaceInstanceId === instance)
+        setProjectMode(result.projectMode ?? "inherit");
       toast.success(
         value === "inherit" ? "Using account autonomy default" : "Project autonomy saved",
       );

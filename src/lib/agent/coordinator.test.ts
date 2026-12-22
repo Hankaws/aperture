@@ -78,7 +78,17 @@ test("budget denial, partial work, consent and conflicts block descendants only"
   const cases: AgentResult[] = [
     { ok: false, error: "Budget exhausted" },
     { ...success(), incomplete: true },
-    { ...success(), sandboxApproval: { script: "check", body: "", hosts: [] } },
+    {
+      ...success(),
+      sandboxApproval: {
+        script: "check",
+        body: "",
+        hosts: [],
+        projectId: null,
+        workspaceHash: "a".repeat(64),
+        workspacePaths: [],
+      },
+    },
     {
       ...success(),
       verify: { script: "check", status: "failed", detail: "failed", rechecked: false },

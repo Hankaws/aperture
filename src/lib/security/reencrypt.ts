@@ -247,7 +247,7 @@ export async function auditEncryptedStorage(query: Query, keys: ActiveKeys) {
             counts.unreadable += 1;
             continue;
           }
-          if (c.storage === "files") {
+          if ("storage" in c && c.storage === "files") {
             try {
               if (!plainFiles(JSON.parse(plain), true)) throw new Error("Invalid sealed files");
             } catch {

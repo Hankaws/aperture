@@ -1,4 +1,5 @@
 import { MemorySuggestion } from "./memory-suggestion";
+import { MemoryContextPreview } from "./memory-context-preview";
 import { suggestMemory } from "@/lib/agent/memory-suggestions";
 import {
   useEffect,
@@ -1251,6 +1252,13 @@ export function AgentPanel({
                   : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
               </p>
             </div>
+            {user && activeProjectId && !agentRunning && target.kind === "model" && (
+              <MemoryContextPreview
+                key={`${user.id}:${activeProjectId}`}
+                projectId={activeProjectId}
+                draft={draft}
+              />
+            )}
             {quote.blocked && quote.blockReason && !(target.kind === "acp" && target.remote) && (
               <p className="mt-1 px-1 text-xs leading-snug text-warn">
                 {quote.blockReason}{" "}

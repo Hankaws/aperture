@@ -4,6 +4,7 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { readMemory, retrieveProjectMemory, writeMemory } from "./memory-store.server.ts";
 import { selectMemory } from "./memory-retrieval.ts";
+import { previewMemoryContext } from "./memory-context-preview.ts";
 import type { Query } from "../jobs/retention.ts";
 import { setMemoryArchived, type MemoryNote } from "./project-memory.ts";
 
@@ -46,6 +47,13 @@ test("server retrieval statistics are scoped, bounded by saved notes and do not 
     await writeMemory(query, b, draft);
     await writeMemory(query, c, draft);
     assert.deepEqual(first.usage, {});
+    const preview = previewMemoryContext((await readMemory(query, a)).notes, "private draft");
+    assert.deepEqual(
+      preview.entries.map((entry) => entry.id),
+      [active.id],
+    );
+    assert.deepEqual((await readMemory(query, a)).usage, {});
+    assert.equal((await readMemory(query, a)).revision, first.revision);
 
     const [context] = await Promise.all([
       retrieveProjectMemory(query, a, "private task"),

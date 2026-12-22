@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Preview project memory in Composer.** Inspect the ordered reference notes for the current draft, excluded-note counts and memory character budget without starting a model run or recording retrievals.
+
 - **Review project memory.** Search saved notes, filter by category, lifecycle status or recorded server retrievals, sort by usage, and reload an open edit without losing its identity or overwriting a changed note. ([#574](https://github.com/Hankaws/aperture/pull/574))
 
 - **Project memory retrieval statistics.** See each note’s server context retrieval count and last recorded retrieval in project settings, with no prompt logging or automatic archiving. ([#573](https://github.com/Hankaws/aperture/pull/573))

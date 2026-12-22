@@ -16,7 +16,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Memory context receipts.** Inspect the saved memory revision, ordered note references and context size for completed Aperture model turns without copying note text into the chat.
+- **Memory context receipts.** Inspect the saved memory revision, ordered note references and context size for completed Aperture model turns without copying note text into the chat. ([#576](https://github.com/Hankaws/aperture/pull/576))
 
 - **Preview project memory in Composer.** Inspect the ordered reference notes for the current draft, excluded-note counts and memory character budget without starting a model run or recording retrievals. ([#575](https://github.com/Hankaws/aperture/pull/575))
 

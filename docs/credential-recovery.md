@@ -8,16 +8,16 @@ traffic.
 
 ## What is refused, and by what
 
-| Credential | After an isolated restore replay | After any other restore |
-| --- | --- | --- |
-| Browser and preview sessions | Rows deleted, and anything issued before the replay is refused | Refused if issued before `APERTURE_CREDENTIALS_NOT_BEFORE` |
-| Signed session cookies (five-minute cache) | Count only while the session's own row is live | The same |
-| Agent tokens (`apt_…`) | Rows deleted, earlier ones refused | Refused if made before the cutoff |
-| Sandbox approvals | Rows deleted, earlier ones refused | Refused if given before the cutoff |
-| Model, custom endpoint, GitHub, MCP and external agent credentials | Cleared; owners connect again | **Not covered** |
-| Google and X tokens held for a linked sign-in | Cleared; the link itself stays | **Not covered** |
-| Email passwords | Kept or revoked, as the operator decides | **Not covered** |
-| Agent runs in progress | Stopped when the recovery mark changes | Not covered |
+| Credential                                                         | After an isolated restore replay                               | After any other restore                                    |
+| ------------------------------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| Browser and preview sessions                                       | Rows deleted, and anything issued before the replay is refused | Refused if issued before `APERTURE_CREDENTIALS_NOT_BEFORE` |
+| Signed session cookies (five-minute cache)                         | Count only while the session's own row is live                 | The same                                                   |
+| Agent tokens (`apt_…`)                                             | Rows deleted, earlier ones refused                             | Refused if made before the cutoff                          |
+| Sandbox approvals                                                  | Rows deleted, earlier ones refused                             | Refused if given before the cutoff                         |
+| Model, custom endpoint, GitHub, MCP and external agent credentials | Cleared; owners connect again                                  | **Not covered**                                            |
+| Google and X tokens held for a linked sign-in                      | Cleared; the link itself stays                                 | **Not covered**                                            |
+| Email passwords                                                    | Kept or revoked, as the operator decides                       | **Not covered**                                            |
+| Agent runs in progress                                             | Stopped when the recovery mark changes                         | Not covered                                                |
 
 The replay writes one row to `credential_recovery` (migration 0047): the UUID of
 this recovery and the time it ran. The function `aperture_credential_current`

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   boardStage,
+  canContinueBackgroundTurn,
   KEEP_FINISHED,
   MAX_BACKGROUND_RUNS,
   readyLine,
@@ -202,4 +203,17 @@ test("reload keeps receipts only for ready, matching project runs and discards m
   assert.deepEqual(restored[0]?.memoryReceipts, receipts);
   assert.ok(restored.slice(1).every((r) => r.memoryReceipts === undefined));
   assert.equal(restored[2]?.state, "stopped");
+});
+
+test("a local run stays visible through its first save but cannot automatically use the new project's memory", () => {
+  const local = run({ projectId: null, workspaceInstanceId: "local-a" });
+  assert.equal(runMatchesWorkspace(local, local.workspace, null, "local-a"), true);
+  assert.equal(runMatchesWorkspace(local, local.workspace, "prj_saved", "local-a"), true);
+  assert.equal(runMatchesWorkspace(local, local.workspace, "prj_other", "local-b"), false);
+  assert.equal(runMatchesWorkspace(local, local.workspace, null, "local-b"), false);
+  assert.equal(canContinueBackgroundTurn(local, local.workspace, null, "local-a"), true);
+  assert.equal(canContinueBackgroundTurn(local, local.workspace, "prj_saved", "local-a"), false);
+  const restored = restoreRuns(JSON.parse(JSON.stringify([local])))[0]!;
+  assert.equal(runMatchesWorkspace(restored, local.workspace, "prj_saved", "local-a"), true);
+  assert.equal(runMatchesWorkspace(restored, local.workspace, "prj_saved", "local-b"), false);
 });

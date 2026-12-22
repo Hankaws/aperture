@@ -43,6 +43,8 @@ export type BackgroundRun = {
   workspace: string;
   /** The saved project at launch. Legacy rows predate this field. */
   projectId?: string | null;
+  /** Local lineage for a run launched before the first project save. */
+  workspaceInstanceId?: string;
   source: ModelSource;
   createdAt: number;
   finishedAt?: number;
@@ -71,17 +73,37 @@ export type BackgroundRun = {
   group?: { id: string; index: number; of: number };
 };
 
-/** Stable project identity for new runs. Truly unassigned and legacy local
- * records retain their existing workspace-name matching behavior.
+/** Saved runs use the project ID; unsaved runs use the local workspace's
+ * identity, which survives its first save and reload, not another open or import.
+ * Old records without a lineage retain their prior (more limited) matching.
  */
 export function runMatchesWorkspace(
-  run: Pick<BackgroundRun, "workspace" | "projectId">,
+  run: Pick<BackgroundRun, "workspace" | "projectId" | "workspaceInstanceId">,
   workspace: string,
   projectId: string | null,
+  workspaceInstanceId?: string,
 ): boolean {
   if (run.projectId === undefined) return run.workspace === workspace;
+  if (run.projectId === null && run.workspaceInstanceId)
+    return run.workspaceInstanceId === workspaceInstanceId;
   if (run.projectId !== projectId) return false;
   return projectId !== null || run.workspace === workspace;
+}
+
+/** Visibility is not consent to make a new model request in a different scope.
+ * An unassigned run may be reviewed after the first save, but cannot use the
+ * newly assigned project's context for an automatic fix.
+ */
+export function canContinueBackgroundTurn(
+  run: Pick<BackgroundRun, "workspace" | "projectId" | "workspaceInstanceId">,
+  workspace: string,
+  projectId: string | null,
+  workspaceInstanceId: string,
+): boolean {
+  return (
+    run.projectId === projectId &&
+    runMatchesWorkspace(run, workspace, projectId, workspaceInstanceId)
+  );
 }
 
 export type BoardStage = "working" | "needs-you" | "review" | "done";

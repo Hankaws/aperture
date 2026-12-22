@@ -8,7 +8,7 @@
 import { create } from "zustand";
 import type { ModelSource } from "@/lib/billing/plans";
 import { useIdeUi } from "@/lib/ui-store";
-import { useWorkspace } from "@/lib/workspace/store";
+import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { runIdFor } from "@/lib/workspace/board";
 import { mergeEdits } from "@/lib/workspace/preview-check";
@@ -38,6 +38,7 @@ import {
 import { BEST_OF, bestOfBlocked } from "./best-of";
 import {
   MAX_BACKGROUND_RUNS,
+  canContinueBackgroundTurn,
   fixInstruction,
   isLive,
   liveCount,
@@ -95,8 +96,9 @@ export function runsFor(
   runs: BackgroundRun[],
   workspace: string,
   projectId: string | null,
+  workspaceInstanceId: string,
 ): BackgroundRun[] {
-  return runs.filter((run) => runMatchesWorkspace(run, workspace, projectId));
+  return runs.filter((run) => runMatchesWorkspace(run, workspace, projectId, workspaceInstanceId));
 }
 
 function patch(id: string, next: Partial<BackgroundRun>, persist = true) {
@@ -132,7 +134,7 @@ async function turn(
   const owner = get(id);
   const ws = useWorkspace.getState();
   if (!owner) return null;
-  if (!runMatchesWorkspace(owner, ws.name, ws.projectId)) {
+  if (!canContinueBackgroundTurn(owner, ws.name, ws.projectId, ws.workspaceInstanceId)) {
     patch(id, {
       state: "stopped",
       status: "Stopped because the project changed.",
@@ -303,7 +305,12 @@ async function drive(
     let fixed = false;
     // The same one look the foreground gets. A replay cannot write a new fix.
     const ws = useWorkspace.getState();
-    const sameProject = runMatchesWorkspace(owner, ws.name, ws.projectId);
+    const sameProject = canContinueBackgroundTurn(
+      owner,
+      ws.name,
+      ws.projectId,
+      ws.workspaceInstanceId,
+    );
     const needsFix = lookFailures(rows).length > 0 && !useIdeUi.getState().aiReplay;
     if (needsFix && sameProject) {
       fixed = true;
@@ -375,9 +382,11 @@ export function startBackgroundRun(instruction: string, source: ModelSource): st
   if (!text) return "Say what the run should do.";
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
-  const blocked = startBlocked(runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId));
+  const blocked = startBlocked(
+    runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId, ws.workspaceInstanceId),
+  );
   if (blocked) return blocked;
-  launch([newRun(text, ws.name, ws.projectId, source)], ws.files);
+  launch([newRun(text, ws.name, ws.projectId, ws.workspaceInstanceId, source)], ws.files);
   return null;
 }
 
@@ -392,14 +401,16 @@ export function startBestOf(instruction: string, source: ModelSource): string | 
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
   const blocked = bestOfBlocked(
-    liveCount(runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId)),
+    liveCount(
+      runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId, ws.workspaceInstanceId),
+    ),
     MAX_BACKGROUND_RUNS,
   );
   if (blocked) return blocked;
   const group = `best_${crypto.randomUUID()}`;
   launch(
     Array.from({ length: BEST_OF }, (_, index) => ({
-      ...newRun(text, ws.name, ws.projectId, source),
+      ...newRun(text, ws.name, ws.projectId, ws.workspaceInstanceId, source),
       group: { id: group, index, of: BEST_OF },
     })),
     ws.files,
@@ -411,6 +422,7 @@ function newRun(
   instruction: string,
   workspace: string,
   projectId: string | null,
+  workspaceInstanceId: string,
   source: ModelSource,
 ): BackgroundRun {
   return {
@@ -418,6 +430,7 @@ function newRun(
     instruction,
     workspace,
     projectId,
+    ...(projectId === null ? { workspaceInstanceId } : {}),
     source,
     createdAt: Date.now(),
     state: "working",
@@ -432,6 +445,8 @@ function newRun(
 
 /** Every run starts from the same snapshot of the files: the ones as they are now. */
 function launch(runs: BackgroundRun[], files: Record<string, string>) {
+  // Persist local identity with the run, even before the first server save.
+  if (runs.some((run) => run.projectId === null)) flushWorkspacePersist();
   useBackgroundRuns.setState((state) => ({ runs: [...runs, ...state.runs] }));
   save();
   void import("@/lib/workspace/tsc").then((tsc) => tsc.warmTypecheck(files)).catch(() => undefined);
@@ -500,9 +515,9 @@ export function openBackgroundRun(id: string): OpenOutcome {
     return { ok: false, error: "Wait until the Composer turn finishes." };
   const ws = useWorkspace.getState();
   if (run.state !== "ready") return { ok: false, error: "This run is not ready to open." };
-  if (!runMatchesWorkspace(run, ws.name, ws.projectId))
+  if (!runMatchesWorkspace(run, ws.name, ws.projectId, ws.workspaceInstanceId))
     return { ok: false, error: "Open this run's project first." };
-  const memoryReceipts = backgroundReceiptsForProject(run.memoryReceipts, ws.projectId);
+  const memoryReceipts = backgroundReceiptsForProject(run.memoryReceipts, run.projectId);
   const rebased = rebaseEdits(pendingEdits(run), ws.files);
   if (rebased.conflicts.length > 0) {
     const files = rebased.conflicts.join(", ");

@@ -73,6 +73,8 @@ type WorkspaceState = {
   runningMode: AgentMode | null;
   /** Saved-copy revision this workspace is in step with; null if never synced. */
   revision: number | null;
+  /** Browser-local identity of this opened workspace, unchanged by its first save. */
+  workspaceInstanceId: string;
   /** Stable server-side project ID for this workspace, when it has been synced. */
   projectId: string | null;
   /** Content hash at that moment, so unsaved edits are detectable after a reload. */
@@ -152,6 +154,7 @@ type PersistShape = {
   activeCopyId?: string | null;
   revision?: number | null;
   projectId?: string | null;
+  workspaceInstanceId?: string;
   syncedHash?: string | null;
   github?: GithubOrigin | null;
   refusals?: string[];
@@ -181,6 +184,7 @@ function persist(state: WorkspaceState) {
     messages: trimHistory(state.messages.slice(-40), state.commits),
     revision: state.revision,
     projectId: state.projectId,
+    workspaceInstanceId: state.workspaceInstanceId,
     syncedHash: state.syncedHash,
     github: state.github,
   };
@@ -554,6 +558,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     refusals: [],
     kept: [],
     revision: null,
+    workspaceInstanceId: crypto.randomUUID(),
     projectId: null,
     syncedHash: null,
     syncState: "idle",
@@ -593,6 +598,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
             set({
+              workspaceInstanceId:
+                typeof parsed.workspaceInstanceId === "string" &&
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  parsed.workspaceInstanceId,
+                )
+                  ? parsed.workspaceInstanceId
+                  : crypto.randomUUID(),
               revision: typeof parsed.revision === "number" ? parsed.revision : null,
               projectId:
                 typeof parsed.projectId === "string" &&
@@ -656,6 +668,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         activeCopyId: null,
         selection: null,
         revision: null,
+        workspaceInstanceId: crypto.randomUUID(),
         projectId: null,
         syncedHash: null,
         syncState: "idle",
@@ -683,6 +696,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       set({
         indexing: true,
         revision: null,
+        workspaceInstanceId: crypto.randomUUID(),
         projectId: null,
         syncedHash: null,
         syncState: "idle",
@@ -1230,6 +1244,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         dirtyPaths: [],
         chunks: buildIndex(seeded),
         revision,
+        workspaceInstanceId: crypto.randomUUID(),
         projectId,
         syncedHash: workspaceHash(name, withoutSecrets(seeded)),
         syncState: "saved",

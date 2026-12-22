@@ -27,6 +27,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Rehearse recovery before releasing saved account data.** Test authenticated backups, independent database restoration, deletion-fence reconciliation, stale work quarantine and a second restore after encryption-key rotation. ([#587](https://github.com/Hankaws/aperture/pull/587))
+
 - **Expand release checks for saved projects and account privacy.** Verify that same-name projects keep their own files, settings and memory, including across devices, and that deleting one test account cannot expose its data or damage another account. ([#586](https://github.com/Hankaws/aperture/pull/586))
 
 - **Background memory context receipts.** Keep sealed, project-scoped memory selection metadata on completed scheduled and server jobs, and retain separate initial and automatic-fix receipts for browser runs. ([#578](https://github.com/Hankaws/aperture/pull/578))

@@ -88,6 +88,7 @@ test("approval preserves existing notes and revision, rejects duplicates and inv
   );
   assert.equal(first.revision, 7);
   assert.equal(first.notes[0]?.enabled, true);
+  assert.equal(first.notes[0]?.origin, "suggestion");
   assert.throws(
     () => approvedMemory(first, { kind: "Convention", text: " KEEP time in   UTC. " }),
     /already exists/,

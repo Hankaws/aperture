@@ -6,6 +6,7 @@ import { readMemory, writeMemory, loadProjectContext } from "./memory-store.serv
 import {
   activeContext,
   memoryNotes,
+  setMemoryArchived,
   withProjectContext,
   type MemoryNote,
 } from "./project-memory.ts";
@@ -84,8 +85,24 @@ test("encrypted notes persist per owner and project and reject stale writes afte
       notes: first.notes.map((n) => ({ ...n, enabled: false })),
     });
     assert.equal(activeContext((await readMemory(query, a)).notes), "");
-    const cleared = await writeMemory(query, a, { revision: disabled.revision, notes: [] });
-    assert.equal(cleared.revision, 3);
+    const archived = await writeMemory(query, a, {
+      revision: disabled.revision,
+      notes: disabled.notes.map((n) => setMemoryArchived({ ...n, origin: "manual" }, true)),
+    });
+    assert.deepEqual(await readMemory(query, a), archived);
+    assert.equal(archived.notes[0]?.archived, true);
+    assert.equal(archived.notes[0]?.origin, "manual");
+    assert.equal(activeContext(archived.notes), "");
+    await assert.rejects(writeMemory(query, a, disabled));
+    const restored = await writeMemory(query, a, {
+      revision: archived.revision,
+      notes: archived.notes.map((n) => setMemoryArchived(n, false)),
+    });
+    assert.deepEqual(await readMemory(query, a), restored);
+    assert.equal(restored.notes[0]?.enabled, false);
+    assert.equal(restored.notes[0]?.origin, "manual");
+    const cleared = await writeMemory(query, a, { revision: restored.revision, notes: [] });
+    assert.equal(cleared.revision, 5);
     await assert.rejects(writeMemory(query, a, first));
     await assert.rejects(writeMemory(query, a, draft));
     assert.deepEqual(await readMemory(query, a), cleared);

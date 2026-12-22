@@ -6,7 +6,7 @@ import {
   type MemoryReview,
   type Suggestion,
 } from "@/lib/agent/memory-suggestions";
-import { memoryKinds, NOTE_LENGTH } from "@/lib/agent/project-memory";
+import { memoryKinds, memoryNoteStatus, NOTE_LENGTH } from "@/lib/agent/project-memory";
 import { useWorkspace } from "@/lib/workspace/store";
 
 export function MemorySuggestion({
@@ -124,7 +124,7 @@ export function MemorySuggestion({
                 >
                   <span className="font-medium">
                     {note.kind}
-                    {note.enabled ? "" : " · Disabled"}
+                    {" · " + memoryNoteStatus(note)}
                   </span>
                   <p className="mt-1 whitespace-pre-wrap">{note.text}</p>
                 </li>

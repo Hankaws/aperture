@@ -16,14 +16,35 @@ const note = z
       .max(NOTE_LENGTH)
       .refine((text) => redactSecrets(text) === text, "Remove potential secrets before saving."),
     enabled: z.boolean(),
+    // Optional for legacy notes. Informational origin, never authorization.
+    origin: z.enum(["manual", "suggestion"]).optional(),
+    archived: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine((n) => !n.archived || !n.enabled, "Restore an archived note before enabling it.");
 export type MemoryNote = z.infer<typeof note>;
 export type ProjectMemory = { revision: number; notes: MemoryNote[] };
 
+/** Archive and restore are explicit user actions. Restoring never enables a note. */
+export function setMemoryArchived(note: MemoryNote, archived: boolean): MemoryNote {
+  return { ...note, archived, enabled: false };
+}
+
+export function memoryNoteStatus(note: MemoryNote) {
+  return note.archived ? "Archived" : note.enabled ? "Enabled" : "Disabled";
+}
+
+export function memoryNoteOrigin(note: MemoryNote) {
+  return note.origin === "manual"
+    ? "Added manually"
+    : note.origin === "suggestion"
+      ? "Approved suggestion"
+      : "Origin not recorded";
+}
+
 export function activeContext(notes: MemoryNote[]) {
   const active = notes
-    .filter((n) => n.enabled)
+    .filter((n) => n.enabled && !n.archived)
     .map((n) => ({ category: n.kind, note: redactSecrets(n.text) }));
   return active.length ? JSON.stringify(active) : "";
 }

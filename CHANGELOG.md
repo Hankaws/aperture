@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Archive and restore project memory.** See whether notes came from manual entry or an approved suggestion, archive them without deleting them, and restore them without automatically enabling them.
+
 - **Review related project memory.** Compare a proposed note with similar saved notes before approving it; editing the draft or changing the saved revision requires fresh review. Existing notes are never automatically replaced.
 
 - **Memory intelligence foundation.** Normalize Unicode when checking approved project memory for duplicates and add an advisory related-note classifier for future review workflows.

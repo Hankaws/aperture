@@ -121,7 +121,13 @@ export function approvedMemory(
     throw new Error("This note already exists. Check project memory in Settings.");
   const result = memoryNotes.safeParse([
     ...current.notes,
-    { id: crypto.randomUUID(), kind: draft.kind, text: draft.text, enabled: true },
+    {
+      id: crypto.randomUUID(),
+      kind: draft.kind,
+      text: draft.text,
+      enabled: true,
+      origin: "suggestion",
+    },
   ]);
   if (!result.success)
     throw new Error(result.error.issues[0]?.message ?? "Check the note before saving.");

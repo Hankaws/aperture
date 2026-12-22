@@ -8,7 +8,7 @@ function tokens(text: string): Set<string> {
 export function rankMemory(notes: MemoryNote[], task: string): MemoryNote[] {
   const query = tokens(task);
   return notes
-    .filter((n) => n.enabled)
+    .filter((n) => n.enabled && !n.archived)
     .map((note, index) => {
       const words = tokens(note.text);
       let score = 0;

@@ -6,6 +6,9 @@ import {
   CONTEXT_LIMIT,
   MAX_NOTES,
   memoryKinds,
+  memoryNoteOrigin,
+  memoryNoteStatus,
+  setMemoryArchived,
   memoryNotes,
   NOTE_LENGTH,
   type MemoryNote,
@@ -78,12 +81,15 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
   }
   const notes = data?.notes ?? [];
   const used = activeContext(notes).length;
+  const archivedCount = notes.filter((note) => note.archived).length;
+  const orderedNotes = [...notes].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
   return (
     <section aria-label="Shared project memory" className="space-y-3 border-t border-border pt-4">
       <h3 className="text-sm font-medium">Shared project memory</h3>
       <p className="text-xs text-muted">
         Enabled notes go to this project’s Composer models, including reviewers and scheduled runs.
-        Keep secrets out. Changes apply on the next run.
+        Archive notes to keep them out of future runs without deleting them. Archived notes still
+        count toward the note limit. Keep secrets out. Changes apply on the next run.
       </p>
       {error && (
         <p className="text-sm text-danger" role="alert">
@@ -95,7 +101,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
           {busy
             ? "Loading or saving…"
             : data
-              ? `${status} ${notes.length}/${MAX_NOTES} notes · ${used}/${CONTEXT_LIMIT} context characters`
+              ? `${status} ${notes.length}/${MAX_NOTES} notes (${archivedCount} archived) · ${used}/${CONTEXT_LIMIT} context characters`
               : ""}
         </p>
         <Button
@@ -118,10 +124,15 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
             onSubmit={async (e) => {
               e.preventDefault();
               if (!text.trim()) return;
-              const note = { id: editing ?? crypto.randomUUID(), text, kind, enabled };
-              const next = editing
-                ? notes.map((n) => (n.id === editing ? note : n))
-                : [...notes, note];
+              const previous = notes.find((n) => n.id === editing);
+              if (editing && (!previous || previous.archived)) {
+                setError("Restore or reload the note before editing.");
+                return;
+              }
+              const draft = { text, kind, enabled };
+              const next: MemoryNote[] = previous
+                ? notes.map((n) => (n.id === previous.id ? { ...n, ...draft } : n))
+                : [...notes, { id: crypto.randomUUID(), ...draft, origin: "manual" }];
               if (await save(next, editing ? "Note updated." : "Note saved.")) reset();
             }}
           >
@@ -175,18 +186,19 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
               </div>
             </fieldset>
           </form>
-          {notes.map((note) => (
+          {orderedNotes.map((note) => (
             <article key={note.id} className="space-y-2 rounded-lg border border-border p-3">
               <p className="text-xs font-medium">
-                {note.kind} · {note.enabled ? "Enabled" : "Disabled"}
+                {note.kind} · {memoryNoteStatus(note)}
               </p>
+              <p className="text-xs text-muted">{memoryNoteOrigin(note)}</p>
               <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy || !!editing || !!text}
+                  disabled={busy || !!editing || !!text || !!note.archived}
                   onClick={() => {
                     editor.current?.focus();
                     setEditing(note.id);
@@ -203,7 +215,7 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={busy || !!editing}
+                  disabled={busy || !!editing || !!note.archived}
                   onClick={() =>
                     void save(
                       notes.map((n) => (n.id === note.id ? { ...n, enabled: !n.enabled } : n)),
@@ -212,6 +224,20 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
                   }
                 >
                   {note.enabled ? "Disable" : "Enable"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !!editing}
+                  onClick={() =>
+                    void save(
+                      notes.map((n) => (n.id === note.id ? setMemoryArchived(n, !n.archived) : n)),
+                      note.archived ? "Note restored, still disabled." : "Note archived.",
+                    )
+                  }
+                >
+                  {note.archived ? "Restore" : "Archive"}
                 </Button>
                 <Button
                   type="button"

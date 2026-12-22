@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Rotate saved encrypted project and bot content safely.** Move workspace files, chat, memory, schedules and job results under the current key without overwriting concurrent edits; verify all encrypted storage before retiring an old key. ([#581](https://github.com/Hankaws/aperture/pull/581))
+
 - **Sandbox approval is limited to one exact project, command, file snapshot and host list.** Approve a fresh five-minute grant; stale, reused or policy-blocked grants no longer extend sandbox access. ([#580](https://github.com/Hankaws/aperture/pull/580))
 
 - **Keep local background runs reviewable after their first project save.** Continue reviewing the original result without letting an automatic fix inherit a newly assigned project's memory. ([#579](https://github.com/Hankaws/aperture/pull/579))

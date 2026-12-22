@@ -84,7 +84,8 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
   const projectContext =
-    cfg.projectContext ?? (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
+    cfg.projectContext ??
+    (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(
@@ -105,7 +106,8 @@ export async function runAgentLoopStreaming(
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
   const projectContext =
-    cfg.projectContext ?? (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
+    cfg.projectContext ??
+    (await loadProjectContext(cfg.userId, input.projectId, input.mode, input.instruction));
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   return runLoop(

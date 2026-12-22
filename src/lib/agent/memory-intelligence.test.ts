@@ -29,10 +29,7 @@ test("keeps unrelated notes and distinct categories separate", () => {
     assessMemory({ kind: "Decision", text: "Prefer compact navigation" }, [existing]).status,
     "new",
   );
-  assert.equal(
-    assessMemory({ kind: "Convention", text: existing.text }, [existing]).status,
-    "new",
-  );
+  assert.equal(assessMemory({ kind: "Convention", text: existing.text }, [existing]).status, "new");
 });
 
 test("includes disabled notes in duplicate review without mutating them", () => {

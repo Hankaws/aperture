@@ -17,6 +17,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A new account's first page has its model menu.** That page asks for the account several times at once. When two of the requests made the account's settings row at the same moment, one failed, and the editor stayed without its model menu and background jobs until it was reloaded. Now one makes the row and the others read it ([#604](https://github.com/Hankaws/aperture/pull/604)).
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You see a connected tool's whole request before you allow it, and a long one can be sent.** The card showed one cut-off line, and a request over 2,000 characters always failed. It now lists every argument in full and sends exactly that. It checks the project's settings again when you confirm, says whether anything was sent, and does not offer the same change twice after a reload. The agent is told what you decided. ([#602](https://github.com/Hankaws/aperture/pull/602))
 - **A background job says which tool changes it did not send.** Nobody is there to allow them, and they used to disappear without a word. ([#602](https://github.com/Hankaws/aperture/pull/602))

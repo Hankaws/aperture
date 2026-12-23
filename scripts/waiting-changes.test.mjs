@@ -959,6 +959,51 @@ test("after a reload Undo still tells what was typed since, and the change waits
   assert.equal(text("other.txt"), "other\ntyped\n");
 });
 
+const said = () => ws().messages.map((message) => message.content);
+
+test("clearing the chat leaves the run whose change still waits, until that is applied", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  applyAll();
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+  await say("And three", [[edit("notes.txt", "three", "THREE")]]);
+  await say("What is in there?", [], {}, "chat");
+  const run = ws().messages.slice(2, 6);
+  ws().clearChat();
+  assert.deepEqual(ws().messages, run);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\nTWO\nTHREE\n");
+  ws().clearChat();
+  assert.deepEqual(ws().messages, []);
+});
+
+test("clearing the chat while the agent works leaves that run, also when a finished job was opened since", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  applyAll();
+  const cleared = () => {
+    app.openJobInComposer({ id: "job_1", text: "Nothing to change." });
+    ws().clearChat();
+    return [edit("notes.txt", "two", "TWO")];
+  };
+  await say("Raise two", [cleared]);
+  assert.equal(ws().messages.length, 2);
+  assert.equal(said()[0], "Raise two");
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\nTWO\nthree\n");
+});
+
+test("a change that waits is still there after a reload, however long the chat grew since", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  for (let i = 1; i <= 21; i += 1) await say(`Question ${i}`, [], {}, "chat");
+  reload();
+  assert.deepEqual(said().slice(0, 4), ["Raise one", said()[1], "Question 2", "Done."]);
+  assert.equal(said().length, 42);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nthree\n");
+  // Nothing waits in it any more: it goes with the other old ones.
+  reload();
+  assert.equal(said()[0], "Question 2");
+});
+
 test("a test run in the browser gets the files as typed, with the change", async () => {
   const runs = [];
   globalThis.runInTab = (files) => {

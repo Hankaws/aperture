@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { testBrowserOptions } from "./test-browser.mjs";
 
 /** axe-core, injected into each page for the contrast step (9). */
 const AXE_SOURCE = readFileSync(
@@ -84,9 +85,7 @@ async function eventually(page, ready, ms = 3_000) {
   }
 }
 
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-);
+const browser = await chromium.launch(testBrowserOptions());
 try {
   // 1. The landing page: renders, stays small, and is clean.
   {
@@ -1120,6 +1119,7 @@ try {
   }
 
   // 13. Undo takes out one change and keeps what was typed since. Where that is in the way, it asks first.
+  // Clear chat leaves the run whose change waits.
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
@@ -1171,6 +1171,12 @@ try {
         (await waitForText(page, /Newer changes to src\/store\.ts stay\./, 5_000)),
       "Undo takes the run's change out of the file and keeps what was typed since",
     );
+    const clearChat = () => page.getByRole("button", { name: "Clear chat" }).click();
+    await clearChat();
+    check(
+      await waitForText(page, /Not cleared yet: src\/store\.ts has a staged change\./, 5_000),
+      "Clear chat says that a change still waits, and leaves its run",
+    );
     await apply();
     check(
       await reads([fix, "// typed since"], [bug]),
@@ -1194,6 +1200,14 @@ try {
     check(
       await reads([bug, "// typed since"], [fix, "// mine"]),
       "Undo anyway puts that line back, and nothing else",
+    );
+    await page.getByRole("button", { name: "Reject src/store.ts" }).click();
+    await clearChat();
+    check(
+      await eventually(page, () =>
+        page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).isVisible(),
+      ),
+      "with that change rejected, Clear chat empties the chat",
     );
 
     await page

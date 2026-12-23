@@ -56,6 +56,8 @@ import { ModelPicker, type RunTarget } from "./model-picker";
 import { CrewBar, WorkerConfirm } from "./crew-bar";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
+import { PermissionCard } from "@/components/ide/permission-card";
+import { isWaiting } from "@/lib/acp/permission";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
@@ -1692,7 +1694,7 @@ function MessageList({
   const memoryProject = useWorkspace((s) => s.projectId);
   const suggestion =
     memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
-  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${running ? "1" : "0"}`;
+  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
 
   useEffect(() => {
     const grew = messages.length > messageCount.current;
@@ -2247,6 +2249,9 @@ const MessageBlock = memo(function MessageBlock({
       {Array.isArray(message.mcpCalls) && message.mcpCalls.length > 0 && (
         <McpCallList messageId={message.id} calls={message.mcpCalls} />
       )}
+      {message.permissions?.map((ask) => (
+        <PermissionCard key={ask.id} messageId={message.id} ask={ask} />
+      ))}
       {Array.isArray(message.skills) && message.skills.length > 0 && (
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-subtle">
           <span>Used {message.skills.length === 1 ? "skill" : "skills"}</span>
@@ -2287,7 +2292,9 @@ const MessageBlock = memo(function MessageBlock({
       {analyzing && <AnalyzingCard status={message.status} />}
       {live && !analyzing && (
         <p className="shimmer-text mt-2 text-sm text-muted">
-          {message.status || traces[traces.length - 1]?.name || "Planning…"}
+          {message.permissions?.some(isWaiting)
+            ? "Waiting for your answer…"
+            : message.status || traces[traces.length - 1]?.name || "Planning…"}
         </p>
       )}
       {running && empty && plan.length > 0 && message.status && (

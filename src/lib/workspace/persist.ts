@@ -1,3 +1,4 @@
+import { closedPermissions } from "../acp/permission.ts";
 import { parseSandboxApproval } from "../sandbox/approval.ts";
 import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
@@ -125,14 +126,17 @@ function countsOf(edit: ProposedEdit): { added: number; removed: number } {
  * Messages as this browser saves them: a finished edit keeps its line counts
  * but not its two copies of the file, which grew the save past the storage
  * quota. Pending edits, and the ones reverting the latest commit would stage
- * again, stay whole.
+ * again, stay whole. An outside agent's request keeps no way to answer it.
  */
 export function trimHistory(
   messages: ChatMessage[],
   commits: Array<Pick<LocalCommit, "paths" | "messageId" | "editIds" | "rejectedIds">>,
 ): ChatMessage[] {
   const last = commits[commits.length - 1];
-  return withoutOldImages(messages).map((message) => {
+  return withoutOldImages(messages).map((saved) => {
+    const message = saved.permissions
+      ? { ...saved, permissions: closedPermissions(saved.permissions) }
+      : saved;
     const edits = message.edits;
     if (!edits?.length) return message;
     const back = last ? editsAfterRevert(edits, last, message.id) : edits;
@@ -195,6 +199,7 @@ export function validMessages(value: unknown): ChatMessage[] {
       edits,
       traces: Array.isArray(message.traces) ? message.traces : undefined,
       plan: Array.isArray(message.plan) ? message.plan : undefined,
+      permissions: closedPermissions(message.permissions),
       sandboxApproval,
       memoryReceipt:
         message.role === "assistant" && !message.failed

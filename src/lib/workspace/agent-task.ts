@@ -1,3 +1,4 @@
+import { isWaiting } from "../acp/permission.ts";
 import type { ChatMessage, PlanEntry } from "./types";
 
 export type AgentTaskKind = "ready" | "indexing" | "running" | "awaiting" | "preview";
@@ -42,6 +43,9 @@ export function resolveAgentTask(input: {
 
   if (input.running) {
     const last = [...input.messages].reverse().find((m) => m.role === "assistant");
+    const ask = last?.permissions?.find(isWaiting);
+    if (ask)
+      return { kind: "awaiting", label: "Needs you", detail: `Answer ${ask.agent}`, done, total };
     const status = last?.status ?? "";
     const label = /Build/i.test(status)
       ? "Building"

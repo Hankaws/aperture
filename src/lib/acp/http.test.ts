@@ -53,23 +53,19 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
   const heard = async (text: string) => {
     while (!said.includes(text)) await new Promise((resolve) => setTimeout(resolve, 5));
   };
-  const run = (
-    signal?: AbortSignal,
-    revoked?: AbortSignal,
+  const run = ({
     files = [{ path: "a.ts", content: "one\ntwo\n" }],
-  ) =>
+    ...opts
+  }: { files?: AgentInput["files"] } & Parameters<typeof runRemoteAcp>[3] = {}) =>
     runRemoteAcp(
-      url,
-      "secret-token",
-      "Helper",
+      { endpoint: url, token: "secret-token", name: "Helper" },
       { instruction: "Fix it", mode: "composer", files } as unknown as AgentInput,
       (event) => {
         events.push(event.type);
         if (event.type === "text") said.push(event.delta);
         if (event.type === "status") said.push(event.text);
       },
-      signal,
-      revoked,
+      opts,
     );
   return { calls, bodies, events, said, heard, run };
 }
@@ -97,7 +93,7 @@ test("a streamed run stages the change and sends every file whole", async (t) =>
     { path: "a.ts", content: "one\ntwo\n" },
     ...Array.from({ length: 99 }, (_, i) => ({ path: `f${i}.ts`, content: i ? "" : big })),
   ];
-  const result = await a.run(undefined, undefined, files);
+  const result = await a.run({ files });
   assert(result.ok);
   assert.equal(result.text, "Done.");
   assert.deepEqual(
@@ -242,7 +238,7 @@ test("Stop and the time limit tell the agent to stop, unless the account is gone
   };
   const stopped = await working();
   const stop = new AbortController();
-  const run = stopped.a.run(stop.signal);
+  const run = stopped.a.run({ signal: stop.signal });
   await stopped.started;
   stop.abort();
   assert.deepEqual(await run, { ok: false, error: "Stopped." });
@@ -251,7 +247,7 @@ test("Stop and the time limit tell the agent to stop, unless the account is gone
   assert(!("id" in stopped.a.bodies.at(-1)!), "a notification has no id");
 
   const late = await working();
-  assert.deepEqual(await late.a.run(AbortSignal.timeout(300)), {
+  assert.deepEqual(await late.a.run({ signal: AbortSignal.timeout(300) }), {
     ok: false,
     error: "Helper did not finish in the time a run may take.",
   });
@@ -259,7 +255,7 @@ test("Stop and the time limit tell the agent to stop, unless the account is gone
 
   const gone = await working();
   const revoked = new AbortController();
-  const cut = gone.a.run(revoked.signal, revoked.signal);
+  const cut = gone.a.run({ signal: revoked.signal, revoked: revoked.signal });
   await gone.started;
   revoked.abort();
   assert.equal((await cut).ok, false);
@@ -268,9 +264,7 @@ test("Stop and the time limit tell the agent to stop, unless the account is gone
 
 test("an agent that is not there says so", async () => {
   const result = await runRemoteAcp(
-    "http://127.0.0.1:9/acp",
-    null,
-    "Helper",
+    { endpoint: "http://127.0.0.1:9/acp", token: null, name: "Helper" },
     { instruction: "x", mode: "composer", files: [] } as unknown as AgentInput,
     () => {},
   );
@@ -332,27 +326,4 @@ test("a run that fails halfway keeps what it had said, and offers no change", as
   });
   assert(a.said.includes("Half"));
   assert(!a.events.includes("edits") && !a.events.includes("done"));
-});
-
-test("an agent waiting for permission is named as waiting, not as working", async (t) => {
-  const ask = JSON.stringify({ jsonrpc: "2.0", id: 9, method: "session/request_permission" });
-  const waits = "which Aperture cannot give.";
-  const a = await agent(t, (_, res) => {
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write(`data: ${ask}\n\n`);
-  });
-  assert.deepEqual(await a.run(AbortSignal.timeout(300)), {
-    ok: false,
-    error: `Helper did not finish in the time a run may take. It was waiting for an answer, ${waits}`,
-  });
-  assert(a.said.includes(`Helper is waiting for an answer, ${waits}`));
-  // One that carried on by itself was not held up.
-  const b = await agent(t, (_, res) => {
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write(`data: ${ask}\n\ndata: ${says("Went on")}\n\n`);
-  });
-  assert.deepEqual(await b.run(AbortSignal.timeout(300)), {
-    ok: false,
-    error: "Helper did not finish in the time a run may take.",
-  });
 });

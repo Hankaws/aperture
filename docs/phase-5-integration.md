@@ -331,7 +331,7 @@ The test also covers what already worked: the token is stored encrypted, another
 
 **Must be checked on the hosted site:** the Vercel question in Phase 5.20 applies to an external agent's Composer runs too.
 
-Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. An agent that asks for permission or for a file partway through gets no answer.
+Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. An agent that asked for permission or for a file partway through got no answer (see Phase 5.23).
 
 ## Phase 5.22 — Live progress from an outside agent
 
@@ -339,13 +339,38 @@ An outside agent's reply was read to the end before any of it was shown, so a ru
 
 - **Changes still wait for the end.** Until then the agent may replace a change or report that it failed. A run that fails halfway keeps what the agent had said and offers no change.
 - **A failed step says "(failed)".** Every finished step is drawn with a tick, a failed one included.
-- **An agent that asks for permission, or for anything else, is shown as waiting.** Aperture still cannot answer it. If the time limit then ends the run, the message says that was the reason.
+- **An agent that asks for permission is shown as waiting.** Phase 5.23 lets you answer it.
 
 The live test in Phase 5.21 now has its agent hold its reply halfway, and checks that its first words are on the screen and no change is offered. The Phase 5.21 build fails it.
 
 **Must be checked on the hosted site:** that Vercel passes the progress on as it arrives. Nothing here has run there.
 
 Not covered: background jobs, which show their result when they finish, as every job does.
+
+## Phase 5.23 — Answering an agent that asks first
+
+Agents such as Claude Code and Gemini CLI ask before they run a command or change a file. Aperture could not answer, so the run waited until its time was up. The Composer now shows what the agent wants to do, with the choices the agent gave, and sends the answer back.
+
+- **The card shows the whole step.** That is the full command, or every line a change takes out or puts in, above the buttons. Characters that hide or reorder text are spelled out, and anything that looks like a key is hidden. A step of more than 100,000 characters is not offered for a yes: the agent is told no.
+- **Only the person who was asked can answer.** The answer may reach another server than the one doing the run, so the card carries what is needed to pass it on, encrypted. It works for one account, one request and the choices on the card, until the run ends. It stops working if the agent is removed, the project or plan no longer allows outside agents, or the database is recovered. It is never saved with the chat.
+- **With nobody there, the answer is no.** A background job turns the step down this once, never for good, and names it in its reply. A finished job can now always be opened. Before, one that changed no files had no way to show its reply.
+- **Stop and the time limit** tell the agent that its open requests are cancelled, as the protocol asks.
+- **A change the agent asked about is offered for review only after it says the change is made.**
+- **Requests for files or a terminal** are refused at once instead of being left waiting.
+- **The protocol's own connection works.** An agent built with the official kit refused Aperture before, because it says everything on streams beside the requests. The simpler ways still work. This part of the protocol is a draft and may change.
+
+`scripts/agent-permission-journey.mjs` runs all of this through the screens as part of the external agent test, on both kinds of connection. The Phase 5.22 build fails it. The same code was also run by hand against an agent built with the official kit (`@agentclientprotocol/sdk` 2.16.0), with the answer sent from a separate process.
+
+**Know before you use it:**
+
+- An answer has to come within the run's time, at most four minutes.
+- An "always" answer is kept by the agent. Aperture cannot show it or take it back, and the card says so.
+- A yes lets the agent act on its own server. Its changes to your project still wait for Apply.
+- An agent built with the official kit does not get the project's files yet, because the kit drops the field Aperture sends them in. Letting it read and write them through the protocol is the next step.
+
+**Must be checked on the hosted site:** that an answer taken by another server reaches the agent, and that the line stays open while a person decides. Aperture sends a beat every 15 seconds for that.
+
+Not covered: a real Claude Code or Gemini CLI, and agents that take only WebSocket or HTTP/2.
 
 ## Outstanding decisions and blockers
 

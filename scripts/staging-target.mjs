@@ -4,6 +4,7 @@
  * never read DATABASE_URL, which on a developer's machine could be any database.
  */
 import { randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
 import { fixtureAccounts } from "./smoke-projects.mjs";
@@ -103,13 +104,20 @@ export async function createStagingAccounts(client) {
   return accounts;
 }
 
-/** Signs in without a browser, for requests made as that person. */
+/** Signs in without a browser, for requests made as that person. Waits its turn if told to. */
 export async function sessionCookie({ base, headers }, { email, password }) {
-  const reply = await fetch(`${base}/api/auth/sign-in/email`, {
-    method: "POST",
-    headers: { ...headers, "content-type": "application/json", origin: base },
-    body: JSON.stringify({ email, password }),
-  });
+  const signIn = () =>
+    fetch(`${base}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json", origin: base },
+      body: JSON.stringify({ email, password }),
+    });
+  let reply = await signIn();
+  if (reply.status === 429) {
+    // Few sign-ins are taken in ten seconds, from everyone at this address together.
+    await delay(1000 * Number(reply.headers.get("x-retry-after") ?? 10));
+    reply = await signIn();
+  }
   if (reply.status !== 200)
     throw new Error(`Could not sign in (${reply.status}): is this the site's own database?`);
   return reply.headers

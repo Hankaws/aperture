@@ -192,7 +192,7 @@ function JobCard({ job }: { job: JobRecord }) {
       ) : (
         <div className="rounded-xl border border-dashed border-border bg-bg p-3">
           {body}
-          {receipt && (
+          {job.status === "done" && (
             <Button
               type="button"
               size="sm"

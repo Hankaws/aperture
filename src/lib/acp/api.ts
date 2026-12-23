@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { acpAgentNames, isAcpKind, type AcpKind } from "./kinds";
-import { acpAddInput, idInput } from "@/lib/security/inputs";
+import { acpAddInput, acpAnswerInput, idInput } from "@/lib/security/inputs";
 
 export type AgentConnection = {
   id: string;
@@ -112,4 +112,33 @@ export const deleteAgent = createServerFn({ method: "POST" })
     const sql = await getSql();
     await sql`delete from user_agents where id = ${id} and user_id = ${context.userId}`;
     return listAgents();
+  });
+
+const ANSWER_MS = 10_000;
+
+/** A person's yes or no to an agent that asked first. Checked as a new run would be. */
+export const answerAgent = createServerFn({ method: "POST" })
+  .validator(acpAnswerInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const { userId } = context;
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("agentAnswers", userId);
+    if (busy) return { ok: false, error: busy };
+    const { openTicket, sendAnswer, ticketAgent } = await import("./answer.server");
+    const ticket = openTicket(data.ticket, { userId, optionId: data.optionId });
+    if ("error" in ticket) return { ok: false, error: ticket.error };
+    const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+    const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+    const { planFor } = await import("@/lib/billing/plan.server");
+    const policy = await loadProjectExecutionPolicy(userId, ticket.projectId);
+    if (!allowsOpaqueAgent(policy) || !(await planFor(userId)).acp)
+      return { ok: false, error: "External agents are no longer allowed here. Nothing was sent." };
+    const { getSql } = await import("@/lib/db");
+    const agent = await ticketAgent(await getSql(), ticket);
+    if (!agent) return { ok: false, error: "Agent not found." };
+    const { withAccountRunFence } = await import("@/lib/agent/account-run-fence.server");
+    return withAccountRunFence(userId, AbortSignal.timeout(ANSWER_MS), (signal) =>
+      sendAnswer(agent, ticket, data.optionId, signal),
+    );
   });

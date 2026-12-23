@@ -11,11 +11,13 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **You can answer an outside agent that asks first.** Agents such as Claude Code ask before they run a command or change a file, and Aperture had no way to reply. Composer now shows the whole step with the agent's choices and passes on your answer. In a background job nobody is there to ask, so the agent is told no and the job's reply says so. Agents built with the Agent Client Protocol's own kit can now connect too. ([#601](https://github.com/Hankaws/aperture/pull/601))
 - **A rehearsal for a staging site.** One run signs two test people in to a copy of Aperture and checks that their projects, settings and notes stay apart and that a deleted account leaves nothing behind; another raises the number of users step by step. Both refuse any database with a real account in it. ([#596](https://github.com/Hankaws/aperture/pull/596))
 
 ### Fixed
 
-- **An outside agent shows its progress while it works.** Its words, plan and steps now appear in Composer as they arrive, instead of all at the end. Its changes still wait until it has finished. If it stops to ask for permission, which Aperture cannot give, Composer says so. ([#600](https://github.com/Hankaws/aperture/pull/600))
+- **You can read the reply of every finished background job.** One that changed no files had no button to open it. ([#601](https://github.com/Hankaws/aperture/pull/601))
+- **An outside agent shows its progress while it works.** Its words, plan and steps now appear in Composer as they arrive, instead of all at the end. Its changes still wait until it has finished. ([#600](https://github.com/Hankaws/aperture/pull/600))
 - **An outside agent's small edit no longer replaces the whole file.** Agents such as Claude Code send only the lines they changed, and Aperture took those lines for the whole file. They now go in their place. A change that does not fit, or touches a secrets file, is refused and named. Long files are sent whole, and a key hidden from the agent keeps its value. ([#599](https://github.com/Hankaws/aperture/pull/599))
 - **An outside agent's error says what went wrong.** It could show as finished, and the task was sent twice. Stop now tells the agent to stop. Access tokens over 256 characters never worked: if you saved a longer one, add the agent again under Settings → Agents. ([#599](https://github.com/Hankaws/aperture/pull/599))
 - **Stopped and failed runs count toward your session cap.** Your provider charges for a run you stop partway, but the cap only counted runs that finished, so stopping and trying again could go past it. A call your provider refuses still counts for nothing. ([#598](https://github.com/Hankaws/aperture/pull/598))

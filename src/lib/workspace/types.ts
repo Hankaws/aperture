@@ -1,3 +1,4 @@
+import type { AgentPermission } from "../acp/permission.ts";
 import type { BackgroundMemoryReceipt, MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { AgentQuestion } from "../agent/ask.ts";
 import type { AgentImage } from "../agent/images.ts";
@@ -144,6 +145,8 @@ export type ChatMessage = {
   automatic?: boolean;
   /** MCP calls from this turn. Writes stay pending until the user confirms. */
   mcpCalls?: McpCall[];
+  /** What an outside agent asked to be allowed, and the answers (`acp/permission.ts`). */
+  permissions?: AgentPermission[];
   /** Rules from .aperture/rules this turn was given, by path. */
   rules?: string[];
   /** The composer copy this turn is working in, when a second run is open. */

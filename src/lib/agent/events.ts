@@ -1,3 +1,4 @@
+import type { AgentPermission } from "../acp/permission.ts";
 import type { AgentQuestion } from "./ask.ts";
 import type {
   AgentDebug,
@@ -17,6 +18,8 @@ export type AgentStreamEvent =
   | { type: "text"; delta: string }
   | { type: "plan"; entries: PlanEntry[] }
   | { type: "edits"; edits: ProposedEdit[] }
+  /** An outside agent waits for a yes or no. Sent again without its ticket once it no longer does. */
+  | { type: "permission"; ask: AgentPermission; waitMs?: number }
   | {
       type: "done";
       text: string;

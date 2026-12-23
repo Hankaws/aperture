@@ -22,6 +22,8 @@ export const LIMITS = {
   save: 60,
   checks: 30,
   mcp: 30,
+  /** Yes or no to an outside agent that asked first. */
+  agentAnswers: 30,
   agentChecks: 20,
   tokens: 10,
   bot: 30,
@@ -53,6 +55,7 @@ const WHAT: Record<LimitName, string> = {
   save: "saves",
   checks: "CI checks",
   mcp: "MCP tool calls",
+  agentAnswers: "answers to an agent",
   agentChecks: "checks from an agent",
   tokens: "new agent tokens",
   bot: "Bot page refreshes",

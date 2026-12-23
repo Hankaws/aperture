@@ -128,6 +128,10 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
   const traces = new Map<string, ToolTrace>();
   /** Each tool call's own changes: a later update replaces them, a failed call has none. */
   const changes = new Map<string, AgentDiff[]>();
+  /** All that was said of each tool call: an update names only what is new. */
+  const calls = new Map<string, AcpToolCallUpdate>();
+  /** Calls the agent asked about first, and has not said are done. */
+  const asked = new Set<string>();
 
   function add(update: AcpSessionUpdate) {
     if (update.sessionUpdate === "agent_message_chunk") {
@@ -150,6 +154,9 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
     if (!isTool(update)) return;
 
     const id = update.toolCallId;
+    const news = Object.fromEntries(Object.entries(update).filter(([, value]) => value != null));
+    calls.set(id, { ...calls.get(id), ...news } as AcpToolCallUpdate);
+    if (update.status === "completed") asked.delete(id);
     const failed = update.status === "failed";
     const path = update.locations?.[0]?.path;
     let trace = traces.get(id);
@@ -172,7 +179,22 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
     else if (next.length > 0) changes.set(id, next);
   }
 
+  /**
+   * The agent asks before it takes this step. All that is known of the step comes back. What
+   * it would change counts only once the agent says that it is done.
+   */
+  function ask(call: AcpToolCallUpdate): AcpToolCallUpdate {
+    const id = call.toolCallId;
+    add({ ...call, sessionUpdate: traces.has(id) ? "tool_call_update" : "tool_call" });
+    asked.add(id);
+    return calls.get(id)!;
+  }
+
   function end(): AcpMapped {
+    const undone = [...asked].flatMap((id) => changes.get(id) ?? []);
+    for (const id of asked) changes.delete(id);
+    const { edits, refused } = stageDiffs([...changes.values()].flat(), project);
+    const paths = new Set(undone.map(({ path }) => safeRelPath(path) ?? path.slice(0, 120)));
     return {
       text,
       plan,
@@ -180,11 +202,17 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
       traces: [...traces.values()].map((trace) =>
         trace.resultPreview === "failed" ? { ...trace, name: `${trace.name} (failed)` } : trace,
       ),
-      ...stageDiffs([...changes.values()].flat(), project),
+      edits,
+      refused: [
+        ...[...paths].map(
+          (path) => `Not staged: ${path}. The agent asked, then never said it was done.`,
+        ),
+        ...refused,
+      ],
     };
   }
 
-  return { add, end };
+  return { add, ask, end };
 }
 
 /** The whole files a bridge may answer with instead: `{ text, edits: [{ path, newText }] }`. */

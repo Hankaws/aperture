@@ -186,17 +186,16 @@ export function JobsTray({
                       {job.status}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
-                    {job.status === "done" &&
-                      ((job.edits?.length ?? 0) > 0 || jobMemoryReceipt(job, projectId)) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-xs"
-                          onClick={() => importJob(job)}
-                        >
-                          Open
-                        </Button>
-                      )}
+                    {job.status === "done" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => importJob(job)}
+                      >
+                        Open
+                      </Button>
+                    )}
                   </div>
                   <MemoryReceipt receipt={jobMemoryReceipt(job, projectId)} projectId={projectId} />
                 </li>

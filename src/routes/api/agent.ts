@@ -98,6 +98,15 @@ export const Route = createFileRoute("/api/agent")({
             const started = Date.now();
             let certNote: string | null = null;
             let noteTurn = false;
+            const send = (text: string) => {
+              try {
+                controller.enqueue(encoder.encode(text));
+              } catch {
+                // stream already closed
+              }
+            };
+            // Nothing is said while a person decides, and a proxy may cut a line that is silent.
+            const pulse = setInterval(() => send(": \n\n"), 15_000);
             const emit = (event: AgentStreamEvent) => {
               const next =
                 event.type === "done" && noteTurn
@@ -106,11 +115,7 @@ export const Route = createFileRoute("/api/agent")({
                       aside: joinNotes(slowNote(Date.now() - started), certNote) ?? undefined,
                     }
                   : event;
-              try {
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify(next)}\n\n`));
-              } catch {
-                // stream already closed
-              }
+              send(`data: ${JSON.stringify(next)}\n\n`);
             };
             try {
               if (input.agentId) {
@@ -120,6 +125,7 @@ export const Route = createFileRoute("/api/agent")({
                   emit,
                   signal: request.signal,
                   deadline,
+                  canAsk: true,
                 });
                 // A refusal before the session started (no key, no agent) has emitted nothing yet.
                 if (!result.ok && !request.signal.aborted)
@@ -193,6 +199,7 @@ export const Route = createFileRoute("/api/agent")({
               const message = failureLine(error, "Agent failed");
               emit({ type: "error", error: message });
             } finally {
+              clearInterval(pulse);
               try {
                 controller.close();
               } catch {

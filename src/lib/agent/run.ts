@@ -52,6 +52,7 @@ import {
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { restoreRedacted } from "./unredact";
 import { skillsForEdits, skillsOfPlan } from "./skill-checks";
+import { closedPermissions, withPermission } from "@/lib/acp/permission";
 import { cutOffLine, describeSendError } from "./send-error";
 import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
@@ -621,6 +622,12 @@ export async function submitAgent(
         });
         return;
       }
+      if (event.type === "permission") {
+        const ask = { ...event.ask, until: event.waitMs && Date.now() + event.waitMs };
+        const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+        ws.patchMessage(asstId, { permissions: withPermission(asks, ask) });
+        return;
+      }
       if (event.type === "edits") {
         edits = tagCopy(unredact(event.edits));
         ws.patchMessage(asstId, { content: text, traces, edits, plan });
@@ -755,7 +762,11 @@ export async function submitAgent(
     keepReply(asstId, describeSendError(error, Boolean(retry)), retry);
   } finally {
     if (currentAbort === abort) currentAbort = null;
-    useWorkspace.getState().setAgentRunning(false);
+    const ws = useWorkspace.getState();
+    const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+    // The agent hears nothing more from this run, so nothing is left to answer.
+    if (asks) ws.patchMessage(asstId, { permissions: closedPermissions(asks) });
+    ws.setAgentRunning(false);
   }
 
   if (handoff && browserRuns && !abort.signal.aborted) {

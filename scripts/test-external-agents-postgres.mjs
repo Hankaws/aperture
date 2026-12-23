@@ -4,12 +4,13 @@
  */
 import { chromium } from "playwright";
 import pg from "pg";
+import { agentPermissionJourney } from "./agent-permission-journey.mjs";
 import { startAgentStandIn } from "./agent-stand-in.mjs";
 import { externalAgentJourney } from "./external-agent-journey.mjs";
 import { admin, cleanUp, database, serve } from "./rehearsal.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
 
-const agent = await startAgentStandIn();
+const agents = await Promise.all([startAgentStandIn(), startAgentStandIn()]);
 let browser;
 let client;
 let site;
@@ -19,16 +20,20 @@ try {
   site = await serve(8164, url, { APERTURE_LOCAL_ENDPOINTS: "1" });
   client = new pg.Client({ connectionString: url.href });
   await client.connect();
-  const accounts = await createStagingAccounts(client);
+  const [first, second] = await createStagingAccounts(client);
   browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
-  await externalAgentJourney(browser, site.at, accounts, { client, agent });
+  // Side by side: each account has its own project and agent, and is the other's stranger.
+  await Promise.all([
+    externalAgentJourney(browser, site.at, [first, second], { client, agent: agents[0] }),
+    agentPermissionJourney(browser, site.at, [second, first], { client, agent: agents[1] }),
+  ]);
 } catch (error) {
   console.error(site?.log());
   throw error;
 } finally {
   await browser?.close();
   await client?.end();
-  agent.close();
+  for (const agent of agents) agent.close();
   await cleanUp();
   await admin.end();
 }

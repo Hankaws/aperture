@@ -1,3 +1,4 @@
+import { isWaiting } from "../acp/permission.ts";
 import type { Query } from "./retention.ts";
 import type { ChatMessage } from "../workspace/types.ts";
 
@@ -83,6 +84,8 @@ export function pendingApprovals(messages: ChatMessage[], running: boolean) {
     if (message.role !== "assistant" || message.failed) continue;
     if (message.mcpCalls?.some((call) => call.status === "pending"))
       result.push({ id: message.id, label: "Review tool request" });
+    if (message.permissions?.some(isWaiting))
+      result.push({ id: message.id, label: "Answer permission request" });
     if (running || message !== messages[messages.length - 1]) continue;
     if (message.sandboxApproval) result.push({ id: message.id, label: "Review script request" });
     if (message.awaitingBuild && message.plan?.length)

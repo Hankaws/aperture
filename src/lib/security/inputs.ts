@@ -9,6 +9,7 @@
  * the right kind of container, not re-described field by field.
  */
 import { z } from "zod";
+import { MAX_OPTION, MAX_TICKET } from "../acp/permission.ts";
 import type { BrowserRuns } from "../agent/browser-handoff.ts";
 import { EVENTS, type CountEvent } from "../event-counts.ts";
 import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "../bot/mascot.ts";
@@ -364,6 +365,12 @@ export const acpAddInput = z.object({
   endpoint: text(500),
   // Signed tokens run to a couple of thousand characters. Kept whole or refused: a cut one never works.
   token: text(4000),
+});
+
+/** An answer to an outside agent: the sealed ticket from the card, and the option picked on it. */
+export const acpAnswerInput = z.object({
+  ticket: text(MAX_TICKET),
+  optionId: text(MAX_OPTION),
 });
 
 export const workspaceSaveInput = z.object({

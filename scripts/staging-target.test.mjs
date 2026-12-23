@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
   claimStagingDatabase,
   createStagingAccounts,
+  sessionCookie,
   stagingConfiguration,
 } from "./staging-target.mjs";
 
@@ -97,4 +99,20 @@ test("only an empty or matching database is claimed, and never one with a real p
   } finally {
     await db.close();
   }
+});
+
+test("signing in waits its turn once, and says when it is refused", async (t) => {
+  const replies = [429, 200, 429, 429];
+  const site = createServer((_, response) => {
+    const status = replies.shift();
+    const headers = status === 429 ? { "x-retry-after": "0" } : { "set-cookie": "s=1; Path=/" };
+    response.writeHead(status, headers).end();
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  t.after(() => site.close());
+  const at = { base: `http://127.0.0.1:${site.address().port}`, headers: {} };
+  const someone = { email: "a@example.com", password: "p" };
+  assert.equal(await sessionCookie(at, someone), "s=1");
+  await assert.rejects(sessionCookie(at, someone), /Could not sign in \(429\)/);
+  assert.deepEqual(replies, []);
 });

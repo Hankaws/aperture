@@ -86,12 +86,13 @@ export async function agentPermissionJourney(browser, base, [owner, stranger], {
       assert(!saved.includes("ticket"));
     },
   );
-  // Someone else sends the owner's own answer, word for word, before it gets there.
+  // Someone else sends the owner's own answer, word for word, before it gets there. The
+  // filter stays: taken away while the app saves, it breaks that request for the profile's own.
   let theirs = "";
   await page.route("**/_serverFn/**", async (route) => {
     const request = route.request();
     const body = request.postData();
-    if (body?.includes("optionId")) {
+    if (!theirs && body?.includes("optionId")) {
       const { authorization: _, "content-length": __, ...headers } = request.headers();
       const cookie = await sessionCookie({ base, headers: {} }, stranger);
       const reply = await fetch(request.url(), {
@@ -107,7 +108,6 @@ export async function agentPermissionJourney(browser, base, [owner, stranger], {
   await pick("Allow");
   await page.getByText("The answer was yes.").waitFor();
   assert.match(theirs, /This request cannot be answered from here\./);
-  await page.unroute("**/_serverFn/**");
   await card.getByText("You answered: Allow").waitFor();
   assert.deepEqual(told(), picked("yes"));
   await page.getByText("Staged 1 file").first().waitFor();

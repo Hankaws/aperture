@@ -11,15 +11,66 @@ export function listPendingEdits(messages: ChatMessage[]): ProposedEdit[] {
   return out;
 }
 
+/** A staged edit that came back from a turn as it was sent. */
+function sentBack(edit: ProposedEdit, sent: ProposedEdit[]): boolean {
+  return sent.some((s) => s.id === edit.id && s.path === edit.path && s.newText === edit.newText);
+}
+
 /**
  * A follow-up reply's edits, minus those already pending, unchanged, on an
  * earlier message: a follow-up turn is sent the staged edits and returns them.
  */
 export function withoutUnchanged(edits: ProposedEdit[], earlier: ChatMessage[]): ProposedEdit[] {
   const pending = listPendingEdits(earlier);
-  return edits.filter(
-    (e) => !pending.some((p) => p.id === e.id && p.path === e.path && p.newText === e.newText),
+  return edits.filter((edit) => !sentBack(edit, pending));
+}
+
+/**
+ * Names a reply's edits, so no two in a chat share an id: every turn numbers its
+ * own from one, and a second change to a file came back under the id of the first,
+ * decided long ago, so its Apply and Reject did nothing. An edit that was sent and
+ * comes back unchanged keeps its id. Make one per turn: it gives an edit the same
+ * name in every update of that turn.
+ */
+export function ownEditIds(
+  turnId: string,
+  sent: ProposedEdit[] = [],
+): (edits: ProposedEdit[]) => ProposedEdit[] {
+  const names = new Map<string, string>();
+  return (edits) =>
+    edits.map((edit) => {
+      if (sentBack(edit, sent)) return edit;
+      const id = names.get(edit.id) ?? `${turnId}_${names.size + 1}`;
+      names.set(edit.id, id);
+      return { ...edit, id };
+    });
+}
+
+/**
+ * One edit per file, as the next turn is sent them: the last one, from the text
+ * the first one started on. A follow-up's edit to a file holds the ones that
+ * waited before it, so they say nothing it does not.
+ */
+export function lastEdits(edits: ProposedEdit[]): ProposedEdit[] {
+  const byPath = new Map<string, ProposedEdit>();
+  for (const edit of edits) {
+    const first = byPath.get(edit.path);
+    byPath.set(edit.path, first ? { ...edit, oldText: first.oldText } : edit);
+  }
+  return [...byPath.values()];
+}
+
+/**
+ * The ids applying `edit` decides: its own, and those of the edits to the same
+ * file that waited before it on its copy. Left waiting, an earlier one came back
+ * once this was applied, and applying that took this one out again.
+ */
+export function settledBy(messages: ChatMessage[], edit: ProposedEdit): string[] {
+  const waiting = listPendingEdits(messages).filter(
+    (row) => row.path === edit.path && (row.copyId ?? null) === (edit.copyId ?? null),
   );
+  const at = waiting.findIndex((row) => row.id === edit.id);
+  return at < 0 ? [edit.id] : waiting.slice(0, at + 1).map((row) => row.id);
 }
 
 /** The review pass is done, whether or not it left a note. */
@@ -84,8 +135,9 @@ export function attachNotesToPending(
   messages: ChatMessage[],
   incoming: ProposedEdit[],
 ): Array<{ id: string; edits: ProposedEdit[] }> {
+  // Latest first: a file with more than one waiting edit shows the last, and that is the one reviewed.
   const byMessage = new Map<string, ProposedEdit[]>();
-  for (const message of messages) {
+  for (const message of [...messages].reverse()) {
     if (message.edits?.length) {
       byMessage.set(
         message.id,
@@ -101,7 +153,7 @@ export function attachNotesToPending(
         (e) =>
           e.path === inc.path &&
           e.status === "pending" &&
-          (!inc.copyId || !e.copyId || e.copyId === inc.copyId),
+          (e.copyId ?? null) === (inc.copyId ?? null),
       );
       if (idx < 0) continue;
       const current = edits[idx]!;

@@ -53,6 +53,10 @@ test("folderTarget: a clean folder path, or why not", () => {
     error: "That path is outside the workspace.",
   });
   assert.deepEqual(folderTarget(tree, "gone", "else"), { error: "gone has no files any more." });
+  // The folder's own path fits, a file's under it does not.
+  assert.deepEqual(folderTarget(tree, "src/lib", "x".repeat(238)), {
+    error: "The path of src/lib/c.ts would get too long.",
+  });
   assert.deepEqual(filesIn(tree, "src"), ["src/a.ts", "src/b.ts", "src/lib/c.ts"]);
 });
 

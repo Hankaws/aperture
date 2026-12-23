@@ -1,6 +1,8 @@
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
 import { editsAfterRevert } from "./commits.ts";
+import { changesIn, withChanges, type Hunk } from "./merge3.ts";
+import type { Step } from "./take-back.ts";
 import type { ChatMessage, Checkpoint, DiffNote, LocalCommit, ProposedEdit } from "./types";
 
 const EDIT_STATUS = new Set(["pending", "applied", "rejected"]);
@@ -195,7 +197,74 @@ function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandb
   return { script, body, hosts };
 }
 
-export function validCheckpoints(value: unknown): Checkpoint[] {
+/** The lines a step changed, found once for each of its files: a save runs at every pause. */
+const changesOf = new WeakMap<object, Map<string, Hunk[] | string>>();
+
+/**
+ * A checkpoint or commit as this browser saves it. What it left in a file is `true`
+ * where the file still is like that, else the lines it changed: one more copy of
+ * every file would fill the storage.
+ */
+export function savedStep<T extends Step>(step: T, files: Record<string, string>): object {
+  const { before, left } = step;
+  if (!left) return step;
+  const known = changesOf.get(left) ?? new Map<string, Hunk[] | string>();
+  changesOf.set(left, known);
+  const saved = Object.entries(left).map(([path, text]) => {
+    if (text === null || text === files[path]) return [path, text === null ? null : true];
+    const was = before[path];
+    if (!known.has(path))
+      known.set(path, (typeof was === "string" && changesIn(was, text)) || text);
+    return [path, known.get(path)];
+  });
+  return { ...step, left: Object.fromEntries(saved) };
+}
+
+/** Changes that fit a text of `count` lines, one after the other. */
+function validChanges(value: unknown, count: number): value is Hunk[] {
+  if (!Array.isArray(value)) return false;
+  let at = 0;
+  return value.every((hunk) => {
+    if (!hunk || !Number.isInteger(hunk.start) || !Number.isInteger(hunk.end)) return false;
+    const fits = at <= hunk.start && hunk.start <= hunk.end && hunk.end <= count;
+    at = hunk.end;
+    return (
+      fits &&
+      Array.isArray(hunk.lines) &&
+      hunk.lines.every((line: unknown) => typeof line === "string")
+    );
+  });
+}
+
+/** What `savedStep` made of `left`, as texts again. A file it cannot say it for is left out. */
+export function validLeft(
+  value: unknown,
+  before: Step["before"],
+  files: Record<string, string>,
+): Step["left"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const left: Record<string, string | null> = {};
+  for (const [path, saved] of Object.entries(value)) {
+    if (!Object.hasOwn(before, path)) continue;
+    const was = before[path] ?? null;
+    if (saved === null || typeof saved === "string") left[path] = saved;
+    else if (saved === true && Object.hasOwn(files, path)) left[path] = files[path]!;
+    else if (was !== null && validChanges(saved, was.split("\n").length))
+      left[path] = withChanges(was, saved);
+  }
+  return Object.keys(left).length > 0 ? left : undefined;
+}
+
+function validMoved(value: unknown, before: Step["before"]): Step["moved"] {
+  if (!Array.isArray(value)) return undefined;
+  const known = (path: unknown) => typeof path === "string" && Object.hasOwn(before, path);
+  const moved = value.filter(
+    (row): row is [string, string] => Array.isArray(row) && known(row[0]) && known(row[1]),
+  );
+  return moved.length > 0 ? moved.map(([from, to]) => [from, to]) : undefined;
+}
+
+export function validCheckpoints(value: unknown, files: Record<string, string>): Checkpoint[] {
   if (!Array.isArray(value)) return [];
   const out: Checkpoint[] = [];
   for (const row of value) {
@@ -211,12 +280,16 @@ export function validCheckpoints(value: unknown): Checkpoint[] {
       if (!path) continue;
       if (typeof content === "string" || content === null) before[path] = content;
     }
+    const left = validLeft(checkpoint.left, before, files);
+    const moved = validMoved(checkpoint.moved, before);
     out.push({
       id: checkpoint.id,
       createdAt: checkpoint.createdAt,
       label: checkpoint.label,
       messageId: typeof checkpoint.messageId === "string" ? checkpoint.messageId : null,
       before,
+      ...(left ? { left } : {}),
+      ...(moved ? { moved } : {}),
     });
   }
   return out.slice(-6);

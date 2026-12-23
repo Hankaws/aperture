@@ -569,7 +569,7 @@ F2 renames (`rename` in `ts-service.ts`, `RenameBox`): every use in the
 project, started from the declaration when F2 is on an import, so the name
 changes everywhere instead of gaining an alias. `applyRename` refuses when a
 file no longer holds the name where it was found, and the box refuses files
-with a staged change; it writes like Replace, after one checkpoint. Comments,
+with a staged change; it writes like Replace, as one step for Undo. Comments,
 strings and docs keep the old name. Completions (`completions`) come from the
 language service in TypeScript files once it has answered once; until then
 the word list (`workspace-complete.ts`) answers, and after that it steps
@@ -587,8 +587,8 @@ since the check strip speaks for it.
 Quick fixes: `problems` carries TypeScript's code fixes for the first 20
 problems (`fixesFor`), shown as buttons on the underline's hover and in the
 problems list (Ctrl/⌘+., `openLintPanel`). `applyQuickFix` (`quick-fix.ts`)
-writes one after a checkpoint, with Undo, and refuses when a file changed
-since the fix was worked out or holds a staged change. Fixes that create a
+writes one with Undo, and refuses when a file changed since the fix was
+worked out or holds a staged change. Fixes that create a
 file are left out. An added import follows the project's own style
 (`importsKeepExtension`: `./store.ts` when most relative imports keep the
 extension). Shift+F12 (`references`) lists every place a name is declared or
@@ -707,10 +707,10 @@ a TypeScript file, asks the worker for `fileRename`: TypeScript's
 `getEditsForFileRename`, which edits every importer (re-exports included) and
 the moved file's own relative imports, in the project's import style
 (`.ts` extensions kept). It refuses when the file or an importer has a staged
-change, or when the code changed while TypeScript worked; otherwise it takes
-one checkpoint over the old path, the new path and the importers, moves the
-file with the store's `moveFile` (tabs, pins and the recent list follow), and
-writes the edits (`movedTexts`). Undo puts all of it back.
+change, or when the code changed while TypeScript worked; otherwise it moves
+the file with the store's `moveFile` (tabs, pins and the recent list follow)
+and writes the edits (`movedTexts`), one step for Undo over the old path, the
+new path and the importers. Undo puts all of it back.
 
 - Only TypeScript files get their imports updated: the worker holds only
   those, so moving a `.css` or `.json` file leaves its imports as they were.
@@ -775,10 +775,29 @@ one call.
   "new file", and the recap lists the old path as removed.
 
 Deleting from the tree goes through `deleteFileWithUndo`
-(`src/lib/workspace/delete-file.ts`): one checkpoint, then the store's
-`deleteFile`, then a toast with Undo (which reopens the tab if it was open).
-It refuses a file with a staged change. The store's `deleteFile` itself takes
-no checkpoint: call it directly only for files Aperture manages itself.
+(`src/lib/workspace/delete-file.ts`): the store's `deleteFile` as one step,
+then a toast with Undo (which reopens the tab if it was open). It refuses a
+file with a staged change. `deleteFile` alone keeps nothing for Undo: call it
+directly only for files Aperture manages itself.
+
+## Undo takes out one change
+
+A checkpoint is one step for Undo: what a reply applied, or a direct change
+(a replace, a rename, a quick fix, a delete, a design session), which goes
+through the store's `changeFiles`. It has each file as it was `before` and as
+the change `left` it, and so has a commit, for Revert. `takeBack`
+(`src/lib/workspace/take-back.ts`) merges that change out of the file as it is
+now: what was typed or applied since stays. Where something newer is in the
+way, nothing is written. `undoChange` (`undo.ts`), which every Undo button
+calls, names it and offers Undo anyway; Revert only names it.
+
+- A step is gone once it is undone, and `withoutWrites` takes it out of what
+  the later ones were made on.
+- The reply's edits wait again (`waitAgain` in `edits.ts`). Apply gives back
+  exactly what was there before the undo.
+- `savedStep` (`persist.ts`) saves `left` as `true` or as the changed lines: a
+  second copy of every file would fill the browser's storage. A step saved by
+  0.54.7 or before has none, and its files are put back whole.
 
 ## The editor tour
 

@@ -188,6 +188,11 @@ export type Checkpoint = {
   label: string;
   messageId: string | null;
   before: Record<string, string | null>;
+  /**
+   * The same files as the change left them. Where one differs now, that is newer, and Undo
+   * keeps it. Missing on a checkpoint saved before this was: Undo writes `before` over it.
+   */
+  left?: Record<string, string | null>;
   /** Files it renamed or moved, so undoing it gives the old name back to the same file. */
   moved?: [from: string, to: string][];
 };
@@ -205,7 +210,9 @@ export type LocalCommit = {
   editIds?: string[];
   /** The other copy's edits that Keep dropped. Revert puts these back too. */
   rejectedIds?: string[];
-  /** Stamps of what the commit left in each path, so Revert can see later edits. */
+  /** The same files as the commit left them, as in a checkpoint. */
+  left?: Record<string, string | null>;
+  /** Stamps of `left`. On a commit saved without it, Revert refuses when one no longer fits. */
   after?: Record<string, string | null>;
 };
 

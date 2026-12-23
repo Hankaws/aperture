@@ -33,6 +33,7 @@ import { useSummon } from "@/lib/bot/summon-store";
 import { useWorkspace } from "@/lib/workspace/store";
 import { pickFolder, pickZip } from "@/lib/workspace/import-bridge";
 import { downloadCurrentWorkspace } from "@/lib/workspace/download";
+import { undoChange } from "@/lib/workspace/undo";
 import { abortAgent } from "@/lib/agent/run";
 import { RULES_DIR, RULE_TEMPLATE } from "@/lib/workspace/scoped-rules";
 import { SKILLS_DIR, skillName, skillTemplate } from "@/lib/workspace/skills";
@@ -401,9 +402,7 @@ export function CommandPalette() {
                 <Command.Item
                   onSelect={() => {
                     close();
-                    const ck = useWorkspace.getState().undoLast();
-                    if (ck) toast.success(`Undid “${ck.label}”`);
-                    else toast.error("Nothing to undo");
+                    undoChange(checkpoints.at(-1)?.id);
                   }}
                   className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
                 >

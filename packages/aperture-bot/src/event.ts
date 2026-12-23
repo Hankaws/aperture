@@ -22,6 +22,7 @@
  * that GitHub username every time the bot is asked for something.
  */
 import { isQuestion } from "./question.ts";
+import { routineOf } from "./routine.ts";
 import { noteOf, type Note } from "./note.ts";
 import { tickedTask } from "./suggestions.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
@@ -57,6 +58,8 @@ export type Command = {
   review?: boolean;
   /** Look the repository over and report how it stands, changing nothing (`jobs.ts`). */
   look?: boolean;
+  /** A routine in the person's words: the morning look-over, or a watch for a green pull request. */
+  routine?: { kind: "morning" } | { kind: "green"; number: number };
   /** A note to raise later, not a task (`note.ts`). */
   note?: Note;
   /** A merged pull request: raise the notes waiting on it, and check nothing. */
@@ -241,8 +244,9 @@ export function parseEvent(
   const check = isCheck(task);
   const review = !check && isReview(task);
   const look = !check && !review && isLook(task);
-  const note = !check && !review && !look ? noteOf(task) : null;
-  const asked = !check && !review && !look && !note && isQuestion(task);
+  const routine = !check && !review && !look ? routineOf(task) : null;
+  const note = !check && !review && !look && !routine ? noteOf(task) : null;
+  const asked = !check && !review && !look && !routine && !note && isQuestion(task);
   return {
     command: {
       number: issue.number,
@@ -255,15 +259,20 @@ export function parseEvent(
           ? "Review this pull request"
           : look
             ? "Look this repository over"
-            : note
-              ? `Remind me about ${note.about} when it merges`
-              : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
+            : routine?.kind === "morning"
+              ? "Look this repository over every morning"
+              : routine?.kind === "green"
+                ? `Tell me when #${routine.number} is green`
+                : note
+                  ? `Remind me about ${note.about} when it merges`
+                  : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
       commentId: event.comment.id,
       author: user.login,
       via: "comment",
       ...(check ? { check: true } : {}),
       ...(review ? { review: true } : {}),
       ...(look ? { look: true } : {}),
+      ...(routine ? { routine } : {}),
       ...(note ? { note } : {}),
       ...(asked ? { ask: true } : {}),
       owner: repo.owner.login,

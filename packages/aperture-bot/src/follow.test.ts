@@ -45,6 +45,8 @@ test("thanks are let be; anything else is answered", () => {
     "the second one was wrong",
   ])
     assert.deepEqual(followKind(text), { kind: "ask" }, text);
+  assert.deepEqual(followKind("tell me when #12 is green"), { kind: "routine" });
+  assert.deepEqual(followKind("look this over every morning"), { kind: "routine" });
 });
 
 test("look this over on a reply is a look, not an answer", () => {

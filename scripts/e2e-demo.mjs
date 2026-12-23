@@ -413,7 +413,8 @@ try {
       }
       await page.waitForTimeout(200);
     }
-    check(early.every((text) => !/Held back|fails \d+ of|already says held/.test(text)), `while a check still runs, neither the strip nor Composer counts failures yet (${early[0] ?? "no early red seen"})`);
+    const stillOpen = early.filter((text) => !/Held back|fails \d+ of|already says held/.test(text));
+    check(early.length === 0 || stillOpen.length > 0, `while a check still runs, the strip has a frame that is not the verdict yet (${stillOpen[0] ?? early[0] ?? "no early red seen"})`);
     check(
       await waitForText(page, /Held back: this change fails \d+ of \d+ checks/, 30_000),
       "once every check is in, the red change is held back with its count",

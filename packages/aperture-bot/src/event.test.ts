@@ -3,6 +3,25 @@ import { test } from "node:test";
 import { threadContext } from "./context.ts";
 import { isCheck, isLook, isReview, parseEvent, taskFrom } from "./event.ts";
 
+test("a routine is not a task to code", () => {
+  const parsed = (body: string) => {
+    const p = parseEvent(
+      "issue_comment",
+      payload({ comment: { id: 9, body, user: { login: "ada", type: "User" } } }),
+    );
+    assert.ok("command" in p);
+    return p.command;
+  };
+  const morning = parsed("/aperture look this over every morning");
+  assert.deepEqual(morning.routine, { kind: "morning" });
+  assert.equal(morning.ask, undefined);
+  const green = parsed("/aperture tell me when #12 is green");
+  assert.deepEqual(green.routine, { kind: "green", number: 12 });
+  const work = parsed("/aperture look at the login every morning and fix the banner");
+  assert.equal(work.routine, undefined);
+  assert.equal(work.task, "look at the login every morning and fix the banner");
+});
+
 test("only a comment that starts with the trigger is a task", () => {
   assert.equal(taskFrom("/aperture fix the cart"), "fix the cart");
   assert.equal(taskFrom("  /Aperture   fix it\nwith care"), "fix it\nwith care");

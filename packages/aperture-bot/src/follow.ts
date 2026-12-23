@@ -8,12 +8,14 @@
  * same way. "look this over" runs a look-over. Pure, for tests.
  */
 import type { BotSummary } from "../../../src/lib/bot/summary.ts";
+import { routineOf } from "./routine.ts";
 import { isLook } from "./event.ts";
 import { noteOf } from "./note.ts";
 
 export type FollowKind =
   | { kind: "thanks" }
   | { kind: "do"; index: number }
+  | { kind: "routine" }
   | { kind: "look" }
   | { kind: "note" }
   | { kind: "ask" };
@@ -53,6 +55,7 @@ export function followKind(text: string): FollowKind {
     return { kind: "do", index: ORDINALS[word] ?? Number(word) - 1 };
   }
   if (isLook(line)) return { kind: "look" };
+  if (routineOf(line)) return { kind: "routine" };
   if (noteOf(line)) return { kind: "note" };
   return { kind: "ask" };
 }

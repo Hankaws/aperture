@@ -8,14 +8,16 @@ export type JobProgress = {
   steps: Map<string, unknown>;
   /** Seconds earlier servers ran this attempt. */
   ranSeconds: number;
-  /** This attempt was already counted as a run on the account. */
+  /** This attempt was already counted as a run on the account, for its own model. */
   counted: boolean;
+  /** And for the project's second model. */
+  secondCounted: boolean;
 };
 
 /** What earlier servers finished of a job this worker has just claimed. */
 export async function loadProgress(query: Query, claim: Claim): Promise<JobProgress> {
   const [job] = await query(
-    `select ran_seconds, run_counted from user_jobs
+    `select ran_seconds, run_counted, second_counted from user_jobs
       where id=$1 and user_id=$2 and status='running' and job_claimed_at=$3::timestamptz`,
     [claim.id, claim.userId, claim.claimedAt],
   );
@@ -35,6 +37,7 @@ export async function loadProgress(query: Query, claim: Claim): Promise<JobProgr
     steps,
     ranSeconds: Number(job?.ran_seconds ?? 0),
     counted: job?.run_counted === true,
+    secondCounted: job?.second_counted === true,
   };
 }
 
@@ -71,10 +74,14 @@ export async function dropSteps(query: Query, claim: Claim): Promise<void> {
   );
 }
 
-/** Remembers that this attempt was counted on the account, for the server after this one. */
-export async function markCounted(query: Query, claim: Claim): Promise<void> {
+/** Remembers that a model of this attempt was counted on the account, for the server after this one. */
+export async function markCounted(
+  query: Query,
+  claim: Claim,
+  model: "first" | "second",
+): Promise<void> {
   await query(
-    `update user_jobs set run_counted=true
+    `update user_jobs set ${model === "first" ? "run_counted" : "second_counted"}=true
       where id=$1 and user_id=$2 and status='running' and job_claimed_at=$3::timestamptz`,
     [claim.id, claim.userId, claim.claimedAt],
   );

@@ -7,6 +7,7 @@ import {
   idInput,
   mcpConfirmInput,
   modelSourceInput,
+  projectSecondModelInput,
   sessionCapInput,
   workspaceSaveInput,
 } from "./inputs.ts";
@@ -146,4 +147,12 @@ test("nested input validation preserves server-issued grants for the guard, not 
     }).success,
     true,
   );
+});
+
+test("a second model is a provider or an endpoint, or none, for one project", () => {
+  const ok = (source: unknown) =>
+    projectSecondModelInput.safeParse({ projectId: "prj_1", source }).success;
+  for (const source of ["openai", "custom", null]) assert.equal(ok(source), true);
+  // Not left out: that would not say whether to take it away.
+  for (const source of ["local", "hosted", "", undefined]) assert.equal(ok(source), false);
 });

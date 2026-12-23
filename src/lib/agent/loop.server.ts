@@ -2,8 +2,10 @@ import { loadProjectMemorySnapshot } from "./memory-store.server";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
-import { spendingHost } from "./spending";
+import { spendingHost, type Bill } from "./spending";
 import { retryingHost } from "./provider-retry";
+import { secondModelHost } from "./second-model";
+import { currentSecondModel } from "./second-model-store";
 import { journaledHost, sameMemory, type StepJournal } from "./journal";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
@@ -81,22 +83,71 @@ type ServerLoopCfg = CompletionCfg & {
   executionPolicy?: ProjectExecutionPolicy;
   projectContext?: string;
   memoryReceipt?: MemoryContextReceipt;
-  /** Called when the run has cost something, even if it then fails or is stopped. */
-  onSpend?: () => void;
+  /**
+   * Called when the run has cost something, even if it then fails or is stopped: without
+   * a bill for the model it was started with, with one for the project's second model.
+   */
+  onSpend?: (second?: Bill) => void;
+  /** Cents this request has spent that its account does not show yet. */
+  owed?: () => number;
   /** For a job that another server may have to finish, or that one already started. */
-  resume?: { journal: StepJournal; ranSeconds: number; charged: boolean };
+  resume?: {
+    journal: StepJournal;
+    ranSeconds: number;
+    /** What an earlier server already counted: the job's own model, and the second one. */
+    charged: boolean;
+    secondCharged: boolean;
+  };
 };
 
-/** The run's model: what it costs, the project's budget for it, and another try when it is busy. */
+/**
+ * The run's models. Each has its price, the project's budget and its own retries; the
+ * project's second one, if there is one, goes on where the first cannot.
+ */
 function modelHost(
   cfg: ServerLoopCfg,
   projectId: string | undefined,
   deadline: number,
-  notify?: (message: string) => void,
+  emit: (event: AgentStreamEvent) => void = () => undefined,
 ): LoopHost {
-  const counted = cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
-  const budgeted = budgetHost(counted, cfg.userId, projectId, cfg.resume?.charged);
-  return retryingHost(budgeted, deadline, notify);
+  const { userId, resume } = cfg;
+  const paid = (host: LoopHost, spent: () => void, charged?: boolean) =>
+    retryingHost(
+      budgetHost(spendingHost(host, spent), userId, projectId, charged),
+      deadline,
+      (text) => emit({ type: "status", text }),
+    );
+  const first = paid(SERVER_HOST, () => cfg.onSpend?.(), resume?.charged);
+  if (!userId || !projectId) return first;
+  return secondModelHost(
+    first,
+    {
+      chosen: async () => {
+        const { getSql } = await import("@/lib/db");
+        return currentSecondModel(await getSql(), userId, projectId);
+      },
+      open: async (source, sending) => {
+        const { resolveModel } = await import("@/lib/billing/api");
+        const model = await resolveModel(userId, source, {
+          counted: resume?.secondCharged,
+          owed: cfg.owed?.(),
+        });
+        if (!model.ok) return { error: model.error };
+        const { provider, apiKey, base, hosted, cents } = model;
+        const host: LoopHost = {
+          ...SERVER_HOST,
+          complete: (...args) => (sending(), complete(...args)),
+          completeStreaming: (...args) => (sending(), completeStreaming(...args)),
+        };
+        return {
+          cfg: { provider, apiKey, base, model: model.model },
+          host: paid(host, () => cfg.onSpend?.({ hosted, cents }), resume?.secondCharged),
+        };
+      },
+    },
+    deadline,
+    (text) => emit({ type: "note", text }),
+  );
 }
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
@@ -170,7 +221,7 @@ export async function runAgentLoopStreaming(
       { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
       guardedEmit,
       runSignal,
-      modelHost(cfg, input.projectId, deadline, (text) => guardedEmit({ type: "status", text })),
+      modelHost(cfg, input.projectId, deadline, guardedEmit),
     );
   });
 }

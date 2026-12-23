@@ -171,6 +171,10 @@ async function turn(
     else if (event.type === "text") {
       text += event.delta;
       patch(id, { text }, false);
+    } else if (event.type === "note") {
+      // The final text has it too. A run stopped before that keeps it here.
+      text += `${text && "\n\n"}${event.text}\n\n`;
+      patch(id, { text });
     } else if (event.type === "trace") {
       const path = typeof event.trace.args?.path === "string" ? ` · ${event.trace.args.path}` : "";
       patch(id, { steps: run.steps + 1, status: `${event.trace.name}${path}` }, false);

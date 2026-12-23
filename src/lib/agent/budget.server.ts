@@ -3,6 +3,7 @@ import { TURN_COST_CENTS } from "@/lib/billing/cost";
 import type { Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { turnDeadline } from "./turn-budget";
+import { isRecord } from "@/lib/guards";
 
 export async function projectWindow(
   userId: string | undefined,
@@ -49,7 +50,14 @@ export function budgetHost(
     const reserved = input + maxOutput;
     const cents = charged ? 0 : provider === "custom" ? null : TURN_COST_CENTS[provider];
     const [ticket] = await sql<{ day: string | null }>`
-     select reserve_project_call(${owner},${pid},${reserved},${cents})::text as day`;
+     select reserve_project_call(${owner},${pid},${reserved},${cents})::text as day`.catch(
+      (error: unknown) => {
+        // The function's own words: this budget cannot price that model.
+        if (isRecord(error) && error.code === "P0001")
+          throw new ProviderFailure("limit", String(error.message));
+        throw error;
+      },
+    );
     if (!ticket?.day)
       throw new ProviderFailure(
         "limit",

@@ -67,7 +67,7 @@ test("a silent job is queued again with its steps, and the lost worker can no lo
   await start("job");
   const old = await silent("job", 61, 30);
   assert.equal(await saveStep(query, old, "model#1", { content: "secret reply" }), true);
-  await markCounted(query, old);
+  await markCounted(query, old, "first");
   const [saved] = await query("select result from user_job_steps", []);
   assert(!String(saved!.result).includes("secret"), "A step was saved in the clear");
 
@@ -82,6 +82,7 @@ test("a silent job is queued again with its steps, and the lost worker can no lo
     steps: new Map([["model#1", { content: "secret reply" }]]),
     ranSeconds: 30,
     counted: true,
+    secondCounted: false,
   });
   assert.equal(modelSteps(progress.steps), 1);
   assert.equal(await saveStep(query, old, "model#2", {}), false);
@@ -174,7 +175,8 @@ test("Retry goes on after a failure and starts over after a stop", async () => {
     const id = `job-${status}`;
     const mine = await start(id);
     await saveStep(query, mine, "model#1", {});
-    await markCounted(query, mine);
+    await markCounted(query, mine, "first");
+    await markCounted(query, mine, "second");
     await query(
       "update user_jobs set status=$2, recoveries=2, ran_seconds=50, finished_at=now() where id=$1",
       [id, status],
@@ -182,7 +184,10 @@ test("Retry goes on after a failure and starts over after a stop", async () => {
     assert.deepEqual(await steps(id), kept);
     assert.equal(await retryQueuedJob(query, { id, ...HERE }, 9), true);
     const next = await row(id);
-    assert.deepEqual([next.recoveries, next.ran_seconds, next.run_counted], [0, 0, false]);
+    assert.deepEqual(
+      [next.recoveries, next.ran_seconds, next.run_counted, next.second_counted],
+      [0, 0, false, false],
+    );
   }
 });
 

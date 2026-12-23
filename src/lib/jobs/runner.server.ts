@@ -9,6 +9,8 @@ import { MODEL_STEP, type StepJournal } from "@/lib/agent/journal";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
 import { backgroundPolicy } from "@/lib/agent/restored-policy";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
+import type { Bill } from "@/lib/agent/spending";
+import type { FailureKind } from "@/lib/agent/provider-failure";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
@@ -200,15 +202,19 @@ export async function runJob(id: string, userId: string) {
     if (!(await monitor.check())) return;
     // Until the run gets a step further than the servers before it.
     let stuck = modelSteps(progress.steps) > 0;
-    let spent = false;
-    let counted = progress.counted;
-    // Once for this attempt, however many servers it takes. Marked first: a server that
-    // ends in between leaves the run uncounted rather than counted twice.
+    const { hosted, cents } = resolved;
+    const bills: { first?: Bill; second?: Bill } = {};
+    const counted = { first: progress.counted, second: progress.secondCounted };
+    // Each model once for this attempt, however many servers it takes. Marked first: a server
+    // that ends in between leaves the run uncounted rather than counted twice.
     const count = async () => {
-      if (counted) return;
-      counted = true;
-      await markCounted(query, claim);
-      await recordAgentRun(userId, resolved.hosted, resolved.cents);
+      for (const model of ["first", "second"] as const) {
+        const bill = bills[model];
+        if (!bill || counted[model]) continue;
+        counted[model] = true;
+        await markCounted(query, claim, model);
+        await recordAgentRun(userId, bill.hosted, bill.cents);
+      }
     };
     const journal: StepJournal = {
       saved: progress.steps,
@@ -234,17 +240,25 @@ export async function runJob(id: string, userId: string) {
       userId,
       signal: ctrl.signal,
       executionPolicy,
-      onSpend: () => {
-        spent = true;
+      onSpend: (second) => {
+        if (second) bills.second = second;
+        else bills.first = { hosted, cents };
       },
-      resume: { journal, ranSeconds: progress.ranSeconds, charged: progress.counted },
+      resume: {
+        journal,
+        ranSeconds: progress.ranSeconds,
+        charged: progress.counted,
+        secondCharged: progress.secondCounted,
+      },
     });
     // Before the claim is checked: a job that failed or was stopped has cost something too.
-    if (spent) await count();
+    await count();
     if (!(await monitor.check())) return;
     if (!result.ok) {
-      // The saved steps led straight to this failure, and would again: Retry starts over.
-      if (stuck) await dropSteps(query, claim);
+      // The saved steps led straight to this failure, and would again: Retry starts over. A
+      // provider's bad moment or a limit is not their doing, and Retry goes on from them.
+      const theirs: FailureKind[] = ["request", "declined", "other"];
+      if (stuck && theirs.includes(result.failure ?? "other")) await dropSteps(query, claim);
       await failRun(result.error);
       return;
     }

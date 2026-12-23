@@ -588,6 +588,7 @@ export async function submitAgent(
     }
 
     let text = "";
+    let note = "";
     /** Set by the turn's last word, "done" or "error". A stream that closes without one was cut off. */
     let ended = false;
     let traces: ToolTrace[] = [];
@@ -603,6 +604,12 @@ export async function submitAgent(
       if (event.type === "text") {
         text += event.delta;
         ws.patchMessage(asstId, { content: text, traces, edits, plan, status: undefined });
+        return;
+      }
+      if (event.type === "note") {
+        // Under the reply until the turn's last word, which says it too. A stopped turn has none.
+        note = event.text;
+        ws.patchMessage(asstId, { aside: note });
         return;
       }
       if (event.type === "plan") {
@@ -714,7 +721,7 @@ export async function submitAgent(
           ...(event.question ? { question: event.question } : {}),
           ...(event.sandboxApproval ? { sandboxApproval: event.sandboxApproval } : {}),
           ...(event.skills?.length ? { skills: event.skills } : {}),
-          ...(event.aside ? { aside: event.aside } : {}),
+          aside: event.aside,
         });
         const firstPending = edits.find((e) => e.status === "pending");
         if (firstPending?.path) ws.openFile(firstPending.path);
@@ -731,7 +738,14 @@ export async function submitAgent(
           : current.trim().endsWith(why)
             ? current
             : `${current}\n\n${why}`;
-        ws.patchMessage(asstId, { content, traces, edits, plan, status: undefined });
+        ws.patchMessage(asstId, {
+          content,
+          traces,
+          edits,
+          plan,
+          status: undefined,
+          ...(why.includes(note) ? { aside: undefined } : {}),
+        });
       }
     };
     await opened.run(onEvent);

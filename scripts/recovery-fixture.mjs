@@ -169,6 +169,10 @@ async function seedOwner(db, owner, keyset) {
     [owner, project],
   );
   await db.query(
+    "insert into project_second_models(user_id,project_id,source) values ($1,$2,'openai')",
+    [owner, project],
+  );
+  await db.query(
     "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now())",
     ["schedule-" + owner, owner, project, seal(owner + " task")],
   );
@@ -248,13 +252,14 @@ async function verifySurvivor(db, owner, keys) {
   const [row] = (
     await db.query(
       `select p.name,w.files,w.revision,m.sealed_notes,m.revision as memory_revision,
-      b.used_tokens,b.daily_tokens,ep.allow_scripts,ap.mode
+      b.used_tokens,b.daily_tokens,ep.allow_scripts,ap.mode,sm.source
     from user_projects p join project_workspaces w on w.project_id=p.id and w.user_id=p.user_id
     join project_agent_memory m on m.project_id=p.id and m.user_id=p.user_id
     join project_budgets b on b.project_id=p.id and b.user_id=p.user_id
     join user_settings s on s.user_id=p.user_id
     join project_execution_policies ep on ep.project_id=p.id and ep.user_id=p.user_id
     join project_autonomy_policies ap on ap.project_id=p.id and ap.user_id=p.user_id
+    join project_second_models sm on sm.project_id=p.id and sm.user_id=p.user_id
     where p.id=$1 and p.user_id=$2`,
       [project, owner],
     )
@@ -270,6 +275,7 @@ async function verifySurvivor(db, owner, keys) {
   assert.equal(row.daily_tokens, 12000);
   assert.equal(row.allow_scripts, false);
   assert.equal(row.mode, "autonomous");
+  assert.equal(row.source, "openai");
   assert.equal(
     Number(
       await scalar(

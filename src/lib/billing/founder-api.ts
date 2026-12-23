@@ -15,7 +15,11 @@ export const readFounderDashboard = createServerFn({ method: "POST" })
       return null;
     const { getSql } = await import("@/lib/db");
     try {
-      return { snapshot: await founderSnapshot(await getSql()) };
+      const db = await getSql();
+      const { founderHistory } = await import("./founder-history.server");
+      const snapshot = await founderSnapshot(db);
+      const history = await founderHistory(db).catch(() => null);
+      return { snapshot: { ...snapshot, history } };
     } catch {
       return { snapshot: null };
     }

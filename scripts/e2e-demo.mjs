@@ -10,8 +10,10 @@
  * editor), so CI runs this too. Set PW_CHROMIUM to use a browser binary that
  * is already installed.
  */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
 
 /** axe-core, injected into each page for the contrast step (9). */
@@ -1008,6 +1010,217 @@ try {
       "F2 on a file in the tree opens Rename",
     );
     await page.keyboard.press("Escape");
+    await context.close();
+  }
+
+  // 12. Ctrl+Z takes back what was typed in the file on screen, and never writes another file's text into it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const folder = mkdtempSync(join(tmpdir(), "another-project-"));
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const code = page.locator(".cm-content").first();
+    // A changed file's name in the tree ends with a mark.
+    const file = (name) =>
+      page
+        .locator(".file-tree")
+        .getByRole("button", { name: new RegExp(`^${name.replace(".", "\\.")}`) })
+        .first();
+    /** The file on screen once it starts with this. */
+    const starts = (text) =>
+      eventually(page, async () => (await code.innerText()).trimStart().startsWith(text), 5_000);
+    const type = async (text) => {
+      await code.click();
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.insertText(text);
+    };
+    const undo = async () => {
+      await code.click();
+      await page.keyboard.press("Control+z");
+      await page.waitForTimeout(150);
+    };
+
+    await file("README.md").click();
+    await starts("# harbor-api");
+    await type("TYPED IN THE README ");
+    await file("types.ts").click();
+    await eventually(page, async () => !(await code.innerText()).includes("harbor-api"), 5_000);
+    const types = await code.innerText();
+    await undo();
+    check(
+      (await code.innerText()) === types,
+      "Ctrl+Z after opening another file leaves that file as it is",
+    );
+    await file("README.md").click();
+    const back = await starts("TYPED IN THE README # harbor-api");
+    await undo();
+    check(
+      back && (await starts("# harbor-api")),
+      "back in the first file, Ctrl+Z takes back what was typed there",
+    );
+
+    // A search hit in a file that was open before: its line is shown, not the place the file was left at.
+    await type(Array.from({ length: 300 }, (_, i) => `row ${i + 1}\n`).join(""));
+    await page.keyboard.press("Control+Home");
+    await file("types.ts").click();
+    await eventually(page, async () => !(await code.innerText()).includes("row 1"), 5_000);
+    await page.keyboard.press("Control+Shift+F");
+    await page.getByRole("textbox", { name: "Search in files" }).fill("row 287");
+    await page.getByRole("list", { name: "Search results" }).getByText("row 287").click();
+    // The editor renders the cursor's line even off screen, so its place is what counts, once the view is at rest.
+    await page.waitForTimeout(500);
+    const onScreen = () =>
+      page.evaluate(() => {
+        const view = document.querySelector(".cm-scroller").getBoundingClientRect();
+        const line = [...document.querySelectorAll(".cm-line")]
+          .find((el) => el.textContent === "row 287")
+          ?.getBoundingClientRect();
+        return Boolean(line && line.top >= view.top && line.bottom <= view.bottom);
+      });
+    check(
+      await eventually(page, onScreen, 3_000),
+      "a search hit in a file that was open before scrolls to its line",
+    );
+    await page.getByRole("button", { name: "Back to files" }).click();
+    await undo();
+    check(await starts("# harbor-api"), "and Ctrl+Z takes the pasted lines back in one go");
+
+    await type("BEFORE THE RENAME ");
+    await file("README.md").focus();
+    await page.keyboard.press("F2");
+    await page.getByLabel("New path").fill("INTRO.md");
+    await page.keyboard.press("Enter");
+    await file("INTRO.md").waitFor({ timeout: 10_000 });
+    await page.getByRole("dialog", { name: "Rename file" }).waitFor({ state: "detached" });
+    await undo();
+    check(await starts("# harbor-api"), "a renamed file keeps its Ctrl+Z");
+
+    await type("BEFORE THE PREVIEW ");
+    await page.getByRole("button", { name: "Preview", exact: true }).first().click();
+    await page.getByRole("button", { name: "Close preview" }).first().waitFor({ timeout: 10_000 });
+    await undo();
+    check(await starts("# harbor-api"), "so does a file when the preview opens beside it");
+
+    // A folder with a file of the same name as the one on screen.
+    writeFileSync(join(folder, "INTRO.md"), "# Another project\n");
+    await type("IN THE FIRST PROJECT ");
+    await page.locator("input[webkitdirectory]").setInputFiles(folder);
+    await page.getByRole("button", { name: "Replace it", exact: true }).click();
+    const other = await starts("# Another project");
+    await undo();
+    check(
+      other && (await starts("# Another project")),
+      "in another project, Ctrl+Z does not bring the last project's text",
+    );
+    check(errors.length === 0, `Ctrl+Z console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    rmSync(folder, { recursive: true, force: true });
+    await context.close();
+  }
+
+  // 13. Undo takes out one change and keeps what was typed since. Where that is in the way, it asks first.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const code = page.locator(".cm-content").first();
+    const [bug, fix] = [
+      "tasks.slice(start + 1, start + pageSize + 1)",
+      "tasks.slice(start, start + pageSize)",
+    ];
+    /** Whether the open file comes to have all of these, and none of those. A waiting change is drawn between its lines. */
+    const reads = (these, those) =>
+      eventually(
+        page,
+        async () => {
+          const now = (await code.locator(".cm-line").allInnerTexts()).join("\n");
+          return these.every((text) => now.includes(text)) && !those.some((t) => now.includes(t));
+        },
+        5_000,
+      );
+    const apply = async () => {
+      await waitForText(page, /Safe to apply/, 90_000);
+      await page
+        .getByRole("button", { name: /^(Apply \d+ files?|Apply anyway|Apply)$/ })
+        .first()
+        .click();
+    };
+    const undo = () => page.getByRole("button", { name: "Undo last" }).click();
+
+    await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
+    await page
+      .getByRole("button", { name: /Build it/ })
+      .first()
+      .click({ timeout: 60_000 });
+    await apply();
+    await page
+      .locator(".file-tree")
+      .getByRole("button", { name: /^store\.ts/ })
+      .first()
+      .click();
+    await reads([fix], [bug]);
+    await code.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText("// typed since\n");
+    await undo();
+    check(
+      (await reads([bug, "// typed since"], [fix])) &&
+        (await waitForText(page, /Newer changes to src\/store\.ts stay\./, 5_000)),
+      "Undo takes the run's change out of the file and keeps what was typed since",
+    );
+    await apply();
+    check(
+      await reads([fix, "// typed since"], [bug]),
+      "the change waits again, and Apply puts the file back as it was",
+    );
+
+    // The run's own line, written on by hand.
+    await page.locator(".cm-line", { hasText: fix }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(" // mine");
+    await undo();
+    check(
+      (await waitForText(page, /src\/store\.ts was changed again at line \d+, and/, 5_000)) &&
+        (await reads([`${fix}; // mine`, "// typed since"], [bug])),
+      "where the run's own line was changed since, Undo names it and leaves the file alone",
+    );
+    await page
+      .getByRole("button", { name: "Undo anyway" })
+      .click({ timeout: 5_000 })
+      .catch(() => {});
+    check(
+      await reads([bug, "// typed since"], [fix, "// mine"]),
+      "Undo anyway puts that line back, and nothing else",
+    );
+
+    await page
+      .locator(".file-tree")
+      .getByRole("button", { name: /^README\.md/ })
+      .click();
+    await reads(["# harbor-api"], [bug]);
+    await page
+      .locator(".file-tree")
+      .getByRole("button", { name: /^README\.md/ })
+      .focus();
+    await page.keyboard.press("F2");
+    await page.getByLabel("New path").fill("INTRO.md");
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog", { name: "Rename file" }).waitFor({ state: "detached" });
+    await code.click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.insertText("TYPED IN THE RENAMED FILE ");
+    await undo();
+    const old = page.locator(".file-tree").getByRole("button", { name: /^README\.md/ });
+    await old.waitFor({ timeout: 5_000 }).catch(() => {});
+    await old.click().catch(() => {});
+    check(
+      await reads(["TYPED IN THE RENAMED FILE # harbor-api"], []),
+      "undoing a rename brings the file back under its old name with what was typed in it",
+    );
+    check(errors.length === 0, `Undo console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await context.close();
   }
 } finally {

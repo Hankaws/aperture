@@ -100,17 +100,17 @@ before(async () => {
   });
   for (const path of [
     "lib/db",
-    "lib/security/at-rest",
     "lib/security/secrets.server",
+    "lib/security/at-rest",
     "lib/jobs/runner.server",
   ])
     Object.assign(app, await vite.ssrLoadModule(`/src/${path}.ts`));
   app.route = (await vite.ssrLoadModule("/src/routes/api/agent.ts")).Route;
   sql = await app.getSql();
-  // A run stops once its account is gone.
+  // Nothing runs for an account that is gone.
   await sql`
     insert into "user" ("id", "name", "email", "emailVerified")
-    values (${USER}, 'Test', 'test@example.invalid', true)
+    values (${USER}, 'Owner', 'owner@example.test', true)
   `;
 });
 

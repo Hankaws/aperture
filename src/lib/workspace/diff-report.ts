@@ -46,10 +46,11 @@ export function filesFromCheckpoint(
     ? messages.find((m) => m.id === checkpoint.messageId)
     : undefined;
   if (message?.edits?.length) return filesFromEdits(message.edits);
-  return Object.entries(checkpoint.before).map(([path, oldText]) => ({
+  const { before, left = {} } = checkpoint;
+  return Object.entries(before).map(([path, oldText]) => ({
     path,
     oldText: oldText ?? "",
-    newText: current[path] ?? "",
+    newText: (left[path] === undefined ? current[path] : left[path]) ?? "",
   }));
 }
 

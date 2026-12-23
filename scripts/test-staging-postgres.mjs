@@ -112,6 +112,32 @@ try {
   assert.deepEqual(rows, [{ n: 1 }]);
   console.log("With one, a signed-in deletion was journaled over TLS and left nothing behind.");
 
+  // Unmarked, then into a database in use, then for real.
+  const [unmarked, used, empty] = [
+    await database("unmarked"),
+    await database("used"),
+    await database("restored"),
+  ];
+  await query(unmarked, 'create table "user"("id" text)');
+  await query(used, "create table keep(value int)");
+  const restoreTo = (url) => ({ APERTURE_STAGING_RESTORE_DATABASE_URL: url.href });
+  for (const [result, reason] of [
+    [
+      await journaled("staging-backup", {
+        ...restoreTo(empty),
+        APERTURE_STAGING_DATABASE_URL: unmarked.href,
+      }),
+      /no matching staging mark/,
+    ],
+    [await journaled("staging-backup", restoreTo(used)), /not empty/],
+  ]) {
+    assert(!result.ok, "The backup tool accepted a database it must refuse");
+    assert.match(result.out, reason);
+  }
+  const backup = await journaled("staging-backup", restoreTo(empty));
+  passes(backup, /tables, their rows, .* match\./, /Staging backup and restore passed\./);
+  console.log(backup.out.trim());
+
   const load = await unbound("staging-load", {
     APERTURE_STAGING_STEPS: "5,15",
     APERTURE_STAGING_SECONDS: "5",

@@ -28,7 +28,7 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
    | Variable | `APERTURE_STAGING_URL`             | the staging address, with no path            |
    | Variable | `APERTURE_STAGING_ID`              | a new random UUID in lowercase               |
    | Variable | `APERTURE_STAGING_LOAD`            | `true` only while load testing               |
-   | Secret   | `APERTURE_STAGING_DATABASE_URL`    | the app database, with `sslmode=verify-full` |
+   | Secret   | `APERTURE_STAGING_DATABASE_URL`    | the app database, with `sslmode=verify-full`. Its direct address: a pooled one cannot be backed up |
    | Secret   | `APERTURE_STAGING_BYPASS`          | the host's bypass secret                     |
    | Secret   | `APERTURE_STAGING_SCHEDULE_SECRET` | the project's `APERTURE_SCHEDULE_SECRET`     |
 
@@ -36,7 +36,7 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
 
 ## Running the tests
 
-Push the candidate to `staging`. The "Staging" workflow waits until the site is healthy on that commit, then runs the acceptance test, and the load steps if they are switched on.
+Push the candidate to `staging`. The "Staging" workflow waits until the site is healthy on that commit, then runs the acceptance test, a backup and restore, and the load steps if they are switched on.
 
 - The first run marks the empty database with `APERTURE_STAGING_ID`. Later runs require that mark.
 - Every run makes two accounts of its own and deletes one. It stops before writing anything if the database holds an account it did not make.
@@ -45,6 +45,7 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 ## What counts as a pass
 
 - **Acceptance:** the workflow is green _and_ its log does not say `NOT TESTED`.
+- **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL 16 on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
 - **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
 
 ## Check by hand

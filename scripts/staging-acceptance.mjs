@@ -23,6 +23,8 @@ await withStagingDatabase(config, async (client, connect) => {
   const journal = async () =>
     (await rows("select high_water::int as head from account_deletion_journal_binding"))[0]?.head;
   const before = await journal();
+  // Set by the rehearsal of a host that can have no journal: deletion still has to work.
+  const journalless = process.env.APERTURE_STAGING_NO_JOURNAL === "true";
   const accounts = await createStagingAccounts(client);
   const browser = await chromium.launch({
     ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
@@ -43,7 +45,7 @@ await withStagingDatabase(config, async (client, connect) => {
     // Without a bound journal the app must refuse to delete an account at all.
     await journey(browser, config.base, accounts, {
       headers: config.headers,
-      deletion: before !== undefined,
+      deletion: before !== undefined || journalless,
       existing: Boolean(config.scheduleSecret),
     });
   } finally {
@@ -66,7 +68,13 @@ await withStagingDatabase(config, async (client, connect) => {
   };
   const [first, second] = accounts;
   assert((await owned(second.id)).includes("project_workspaces"), "The other owner lost data");
-  if (before === undefined) {
+  if (journalless) {
+    assert.equal(before, undefined, "This database has a journal");
+    assert.deepEqual(await owned(first.id), [], "Deletion left rows behind");
+    const [{ fenced }] = await rows("select aperture_account_deleted($1) as fenced", [first.id]);
+    assert(fenced, "Old requests could bring the account back");
+    console.log("Without a journal, the deleted account left no rows and stays deleted.");
+  } else if (before === undefined) {
     assert((await owned(first.id)).includes("user"), "A refused deletion removed the account");
     console.log("NOT TESTED: account deletion. No journal is bound, so the app refused it.");
   } else {

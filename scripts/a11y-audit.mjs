@@ -45,6 +45,7 @@ import {
   parseArgs,
   report,
 } from "./a11y-rules.mjs";
+import { testBrowserOptions } from "./test-browser.mjs";
 
 const opts = parseArgs(process.argv.slice(2), process.env);
 if (opts.error) {
@@ -274,9 +275,7 @@ async function auditOverlay(page, overlay) {
   return [...overlayFindings({ opened: true, ...place, closesOnEscape, focusBack }), ...inside];
 }
 
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-);
+const browser = await chromium.launch(testBrowserOptions());
 const results = [];
 
 /**

@@ -48,6 +48,9 @@ test("monthly founding prices use 12 recurring per-unit reductions on one USD pr
 });
 test("founding inventory is independent, owner-bound and released only for matching cancellations", async () => {
   const pg = new PGlite();
+  await pg.exec(
+    "create function aperture_account_deleted(text) returns boolean language sql as 'select false'",
+  );
   try {
     await pg.exec(
       "create table user_settings(user_id text primary key,billing_operation_id text); insert into user_settings select 'u'||n,'op'||n from generate_series(1,51) n;",

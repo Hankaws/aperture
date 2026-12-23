@@ -2,6 +2,7 @@ import { loadProjectMemorySnapshot } from "./memory-store.server";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
+import { spendingHost } from "./spending";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
  * the account's MCP servers. The loop itself is `loop.ts`, shared with the
@@ -78,7 +79,12 @@ type ServerLoopCfg = CompletionCfg & {
   executionPolicy?: ProjectExecutionPolicy;
   projectContext?: string;
   memoryReceipt?: MemoryContextReceipt;
+  /** Called when the run has cost something, even if it then fails or is stopped. */
+  onSpend?: () => void;
 };
+
+const serverHost = (cfg: ServerLoopCfg) =>
+  cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   return (
@@ -105,7 +111,7 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
       { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
       () => undefined,
       runSignal,
-      budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline),
+      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline),
     ),
   );
 }
@@ -136,7 +142,7 @@ export async function runAgentLoopStreaming(
       { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
       guardedEmit,
       runSignal,
-      budgetHost(SERVER_HOST, cfg.userId, input.projectId, deadline, (text) =>
+      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline, (text) =>
         guardedEmit({ type: "status", text }),
       ),
     );

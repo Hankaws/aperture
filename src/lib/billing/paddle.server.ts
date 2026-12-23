@@ -5,6 +5,7 @@
  * subscription. Keys come from the deployment's secrets, never the browser.
  */
 import type { OwnedCheckout } from "./checkout-guard.ts";
+import { checkoutPolicyAllowsSales } from "./plans.ts";
 import { env } from "../env.server.ts";
 import { sandboxMode } from "../sandbox/vercel.server.ts";
 import {
@@ -26,7 +27,7 @@ export function paddleConfig(): BillingConfig | null {
  * deployment cannot deliver.
  */
 export function checkoutOpen(): boolean {
-  return paddleConfig() !== null && sandboxMode() !== null;
+  return checkoutPolicyAllowsSales() && paddleConfig() !== null && sandboxMode() !== null;
 }
 
 async function call<T>(

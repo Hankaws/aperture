@@ -37,10 +37,8 @@ export async function runAcpSession(
       opts.signal,
       (n) => canAffordRuns(opts.userId, resolved.source, n),
     );
-    if (result.ok) {
-      for (const bill of bills) {
-        await recordAgentRun(opts.userId, bill.hosted, bill.cents);
-      }
+    for (const bill of bills) {
+      await recordAgentRun(opts.userId, bill.hosted, bill.cents);
     }
     return { ...result, hosted: resolved.hosted, cents: resolved.cents };
   }

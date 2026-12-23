@@ -6,6 +6,7 @@
 import { complete, completeStreaming, type CompletionCfg } from "./complete.server";
 import type { AgentStreamEvent } from "./events";
 import { runLoop, type LoopHost } from "./loop";
+import { spendingHost } from "./spending";
 import { tsParseCheck } from "@/lib/workspace/ts-parse";
 import { TSC_LIMITS } from "@/lib/workspace/tsc-core";
 import type { AgentInput, AgentResult } from "./types";
@@ -61,15 +62,27 @@ const SERVER_HOST: LoopHost = {
 };
 
 /** `deadline`: when the turn must wrap up (turn-budget.ts); a turn starting now when not given. */
-type ServerLoopCfg = CompletionCfg & { userId?: string; deadline?: number };
+type ServerLoopCfg = CompletionCfg & {
+  userId?: string;
+  deadline?: number;
+  /** Called when the run has cost something, even if it then fails or is stopped. */
+  onSpend?: () => void;
+};
 
-export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
+const serverHost = (cfg: ServerLoopCfg) =>
+  cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
+
+export async function runAgentLoop(
+  input: AgentInput,
+  cfg: ServerLoopCfg,
+  signal?: AbortSignal,
+): Promise<AgentResult> {
   return runLoop(
     input,
     { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
     () => undefined,
-    undefined,
-    SERVER_HOST,
+    signal,
+    serverHost(cfg),
   );
 }
 
@@ -84,6 +97,6 @@ export async function runAgentLoopStreaming(
     { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
     emit,
     signal,
-    SERVER_HOST,
+    serverHost(cfg),
   );
 }

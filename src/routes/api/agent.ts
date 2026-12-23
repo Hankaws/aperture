@@ -136,7 +136,7 @@ export const Route = createFileRoute("/api/agent")({
                     .catch(() => undefined);
                 }
                 const { runComposerStreaming } = await import("@/lib/agent/fanout.server");
-                const { result, bills } = await runComposerStreaming(
+                const { bills } = await runComposerStreaming(
                   input,
                   {
                     provider: resolved.provider,
@@ -165,7 +165,7 @@ export const Route = createFileRoute("/api/agent")({
                     };
                   },
                 );
-                if (result.ok && !signedOut) {
+                if (!signedOut) {
                   for (const bill of bills) {
                     await recordAgentRun(userId, bill.hosted, bill.cents);
                   }

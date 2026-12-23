@@ -7,6 +7,20 @@ A physical independent instance, credential provisioning, historical bootstrap,
 external checkpoints, backups and operational approval remain prerequisites
 before deploying this release.
 
+## Grok's hosting has no journal
+
+Grok's hosting takes no settings of ours, so it can never name a journal. There
+(`DATABASE_URL` and the deployer's `GROK_PROJECT_ID` set, neither
+`APERTURE_DELETION_LEDGER_*` setting present) an account is deleted without one:
+the same billing claim, fence and purge, in the primary database alone.
+
+What that gives up: if the database is ever restored from an older backup, an
+account deleted after that backup comes back, and nothing outside the database
+says so. The owner of a site on Grok can neither make nor restore a backup, so
+only the host could do that. Every other host still refuses a deletion without a
+journal, and so does a database that has ever been bound to one. When a site
+moves off Grok, its fences are the historical hashes of step 3 below.
+
 ## Protocol and failure behavior
 
 1. With a real primary, connect to the configured TLS-verified journal, check

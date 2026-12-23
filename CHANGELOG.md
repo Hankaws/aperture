@@ -18,7 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Clear chat keeps a change that still waits for Apply.** The change went away with the chat, without a question or a way back, and so did an answer Composer was still writing. The run it belongs to now stays, and a message says why, until you apply or reject the change. A change that had waited for more than 40 messages was also gone after a reload; now it is still there ([#619](https://github.com/Hankaws/aperture/pull/619)).
+- **Clear chat keeps a change that still waits for Apply.** The change went away with the chat, without a question or a way back, and so did an answer Composer was still writing. The run it belongs to now stays, and a message says why, until you apply or reject the change. A change that had waited for more than 40 messages was also gone after a reload; now it is still there ([#632](https://github.com/Hankaws/aperture/pull/632)).
 - **Stop in Composer ends the work, not just the display.** Hosted on Vercel, a stopped run could go on out of sight until its time was up, and a paid model could go on charging. Stop now reaches it, in Composer and in your bot's private chat. ([#608](https://github.com/Hankaws/aperture/pull/608))
 - **An outside agent's follow-up builds on the change that still waits for Apply.** It was sent your files without that change, so its next change to the same file replaced the first. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))

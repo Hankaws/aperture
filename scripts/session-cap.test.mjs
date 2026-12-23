@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { figuresLine } from "../src/lib/agent/figures-text.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const cacheDir = mkdtempSync(join(tmpdir(), "session-cap-"));
@@ -29,14 +30,15 @@ let plan = [];
 let onCall = () => {};
 let calls = [];
 
-const line = (delta) =>
-  new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+const data = (value) => new TextEncoder().encode(`data: ${JSON.stringify(value)}\n\n`);
+const line = (delta) => data({ choices: [{ delta }] });
+const usage = data({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 40 } });
 const over = new TextEncoder().encode("data: [DONE]\n\n");
 
 const refuses = () =>
   Response.json({ error: { message: "Incorrect API key provided" } }, { status: 401 });
 const answers = () =>
-  new Response(new Blob([line({ content: "Done." }), over]), {
+  new Response(new Blob([line({ content: "Done." }), usage, over]), {
     headers: { "content-type": "text/event-stream" },
   });
 /** Begins to answer, then the connection breaks. */
@@ -207,6 +209,25 @@ test("a background job counts when it finishes, fails partway or is stopped", as
   app.abortJob(stopped.id);
   await stopped.ended;
   assert.equal(await counted(), 3);
+});
+
+test("a background job keeps what it used, also when it fails partway or is stopped", async () => {
+  const used = async ({ id, ended }) => {
+    await ended;
+    const [{ figures }] = await sql`select figures from user_jobs where id = ${id}`;
+    return figuresLine({ models: figures.models });
+  };
+  plan = [answers];
+  assert.equal(await used(await job()), "grok-4.5 · 940 tokens · under $0.01");
+  plan = [breaks];
+  assert.equal(await used(await job()), "grok-4.5 · tokens and cost not reported");
+  plan = [refuses];
+  assert.equal(await used(await job()), "grok-4.5 · no tokens used");
+  plan = [works];
+  const stopped = await job();
+  await working(4);
+  app.abortJob(stopped.id);
+  assert.equal(await used(stopped), "grok-4.5 · tokens and cost not reported");
 });
 
 test("stopping a background job ends the call to the model", async () => {

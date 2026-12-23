@@ -1,11 +1,12 @@
 /**
- * Signed-in checks of stopping work that costs money, of the limits on it, and of a
- * project's second model, against a site whose paid models are model-stand-in.mjs. What
- * each model saw is the evidence: a stop counts when it hangs up, a limit when no call is
- * made, and code has only gone to a provider the owner picked when no other was called.
+ * Signed-in checks of stopping work that costs money, of the limits on it, of a project's
+ * second model, and of what each run says it used, against a site whose paid models are
+ * model-stand-in.mjs. What each model saw is the evidence: a stop counts when it hangs up,
+ * a limit when no call is made, and code has only gone to a provider the owner picked when
+ * no other was called.
  */
 import assert from "node:assert/strict";
-import { answer, keepWorking, refuse, callTool } from "./model-stand-in.mjs";
+import { answer, callTool, keepWorking, refuse, told, USED } from "./model-stand-in.mjs";
 import {
   budgetForm,
   mode,
@@ -125,11 +126,19 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
     return tick();
   };
   // Notifications can show the same text.
+  const done = page.getByRole("region", { name: "Done" });
   const boardSays = async (text) => {
     await openEditor();
     await page.keyboard.press("Control+Shift+B");
-    await page.getByRole("region", { name: "Done" }).getByText(text).waitFor();
+    await done.getByText(text).waitFor();
   };
+  /** The figures on the card with this text, once the board is open. */
+  const cardSays = (text, figures) =>
+    done
+      .getByRole("listitem")
+      .filter({ has: page.getByText(text) })
+      .getByText(figures)
+      .waitFor();
   const hungUp = (workers = 1) =>
     waitFor(
       "The model was left working after Stop",
@@ -190,6 +199,15 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   console.log("Stop in the Composer did the same.");
   const request = (await sent).postDataJSON();
 
+  // One that fails halfway has used its first step.
+  before = await spent();
+  model.will(
+    told(callTool("read_file", { path: "src/store.ts" })),
+    refuse(401, "Incorrect API key provided"),
+  );
+  await send();
+  await costs(before, RUN_CENTS, RUN_CENTS, "A send that failed halfway was not counted");
+
   // The same request for a team of two: each worker that had started counts.
   before = await spent();
   model.will(keepWorking, keepWorking);
@@ -226,7 +244,7 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
     await page.getByText("Session cap saved").waitFor();
   };
   await saveCap("0.25");
-  await page.getByText(/^This session: \d+ turns, \$0\.40 on your keys/).waitFor();
+  await page.getByText(/^This session: \d+ turns, \$0\.48 on your keys/).waitFor();
   assert.equal(await run(), 1);
   await latest("failed", "The session cap did not stop the job");
   assert.equal(model.calls.length, 0, "A job over the session cap called the model");
@@ -242,14 +260,21 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
     "Tokens per day": String(before.tokens + step + REPLY_TOKENS + Math.floor(step / 2)),
   });
   assert.equal(
-    await run(callTool("read_file", { path: "src/store.ts" }), answer("Never asked for.")),
+    await run(told(callTool("read_file", { path: "src/store.ts" })), answer("Never asked for.")),
     1,
   );
   await latest("failed", "The token budget did not stop the job");
   assert.equal(model.calls.length, 1, "The job went on past its token budget");
   await costs(before, RUN_CENTS, RUN_CENTS, "A job stopped by its budget was not counted");
-  await boardSays(/^Project budget cannot cover this step/);
+  assert.equal((await spent()).tokens - before.tokens, USED.total_tokens);
+  const overBudget = /^Project budget cannot cover this step/;
+  await boardSays(overBudget);
   console.log("A daily token budget stopped a job between two steps, and said why.");
+
+  await cardSays(overBudget, "grok-4.5 · 9.2K tokens · about $0.02");
+  await cardSays(/Incorrect API key provided/, "grok-4.5 · no tokens used");
+  await cardSays("Stopped", "grok-4.5 · tokens and cost not reported");
+  console.log("Failed and stopped jobs said what they had used, after a reload.");
 
   // Spent exactly, the daily cost budget keeps the due task back until it is raised.
   const { project: cents } = await spent();
@@ -296,7 +321,7 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   await saveCap("5");
   const went = "went on with this run. Your code was sent to OpenAI GPT too.";
   before = await spent();
-  second.will(answer("Nothing to change."));
+  second.will(told(answer("Nothing to change.")));
   assert.equal(await run(broke), 1);
   await latest("done", "The second model did not go on with the job");
   assert.deepEqual(
@@ -306,14 +331,13 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   await costs(before, SECOND_CENTS, SECOND_CENTS, "Only the model that answered should count");
   await openEditor();
   await page.keyboard.press("Control+Shift+B");
-  const done = page.getByRole("region", { name: "Done" });
   await done.getByRole("button", { name: "Open", exact: true }).first().click();
   await page.getByText(went).waitFor();
 
   // In the middle of a run someone is watching: it goes on from what the first model did.
   before = await spent();
-  model.will(callTool("read_file", { path: "src/store.ts" }), broke);
-  second.will(callTool("set_plan", { entries: [{ content: "Show every task" }] }));
+  model.will(told(callTool("read_file", { path: "src/store.ts" })), broke);
+  second.will(told(callTool("set_plan", { entries: [{ content: "Show every task" }] })));
   second.calls.length = 0;
   await send();
   await waitFor("The run did not say who went on with it", async () =>
@@ -329,6 +353,27 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   const both = RUN_CENTS + SECOND_CENTS;
   await costs(before, both, both, "A run by two models was not counted once for each");
   console.log("The second model the owner picked went on with a run, and both said so.");
+
+  // Every reply above, in order: stopped, failed, a finished job that was opened, finished.
+  await openEditor();
+  const figures = page.locator("[data-message-id] [data-run-figures]");
+  await waitFor("The replies do not say what their runs used", async () =>
+    assert.deepEqual(
+      (await figures.locator("summary").allInnerTexts()).map((text) =>
+        text.replace(/^This run used:\s*| · [\d.]+s$/g, ""),
+      ),
+      [
+        "grok-4.5 · tokens and cost not reported",
+        "grok-4.5 · 9.2K tokens · about $0.02",
+        "grok-4.5 + gpt-6-sol · 9.2K tokens · about $0.02",
+        "grok-4.5 + gpt-6-sol · 18.4K tokens · about $0.04",
+      ],
+    ),
+  );
+  await figures.last().locator("summary").click();
+  await figures.last().getByText("9,000 tokens").first().waitFor();
+  await figures.last().getByText("gpt-6-sol · OpenAI GPT").waitFor();
+  console.log("So did the replies in Composer, for each model.");
 
   // What the first provider turned down is not shown to another.
   assert.equal(await run(refuse(400, "This request breaks our rules")), 1);

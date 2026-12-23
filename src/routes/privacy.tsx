@@ -96,13 +96,14 @@ function PrivacyPage() {
           the account in Settings to remove it, with your keys and your GitHub token. That also
           removes the copy in this browser, so the next sign-in does not save it again. If a secret
           file was saved earlier, the next save removes it and does not load it back. A background
-          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest. While it
-          runs, what each finished step returned is saved too, so that another server can go on with
-          it. That goes when the job is done or stopped, and with the job if it failed. Chats with
-          your bots are kept until you remove the bot. The project, those chats, a memory line, and
-          a job's instruction, steps and reply are encrypted at rest. A copy of the database without
-          the key cannot be read. The account's name and email are not encrypted, so sign-in can
-          find them.
+          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest, with the
+          models it asked, how many tokens they used, an estimate of the cost and the time it took.
+          While it runs, what each finished step returned is saved too, so that another server can
+          go on with it. That goes when the job is done or stopped, and with the job if it failed.
+          Chats with your bots are kept until you remove the bot. The project, those chats, a memory
+          line, and a job's instruction, steps and reply are encrypted at rest. A copy of the
+          database without the key cannot be read. The account's name and email are not encrypted,
+          so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If

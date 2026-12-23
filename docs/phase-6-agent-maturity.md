@@ -1,6 +1,6 @@
 # Phase 6 — Agent maturity
 
-Phase 6 makes the agent more reliable and easier to measure. The owner accepted the order below on 23 December 2026. Everything here is a draft on top of Phase 5.26 (#606): building it is not a reason to merge or deploy, and the release checks in [phase-5-integration.md](phase-5-integration.md) still come first.
+Phase 6 makes the agent more reliable and easier to measure. The owner accepted the order below on 23 December 2026. Everything here is a draft on top of `main`, which has Phase 5 since #608: building it is not a reason to merge or deploy, and the release checks in [phase-5-integration.md](phase-5-integration.md) still come first.
 
 | Slice | What | State |
 | --- | --- | --- |
@@ -8,8 +8,8 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | 6.2 | Jobs that survive a server restart | Draft |
 | 6.3 | Provider failures | Draft |
 | 6.4 | Finding the right code and notes | Draft |
-| 6.5 | Show what a run did and cost | Next |
-| 6.6 | Outside agents and other computers | Planned |
+| 6.5 | Show what a run used and cost | Draft |
+| 6.6 | Outside agents and other computers | Next |
 
 ## Phase 6.1 — Measure the agent
 
@@ -107,3 +107,33 @@ The agent's search read only the first 220,000 characters of a project and often
 - A version of this stack from before 6.4 cannot read a project with more than 24 notes, or with more than 4,000 characters of them enabled. Before going back to one, take notes out. No released version has project notes.
 
 **Evidence:** `search.test.ts`, `chunk.test.ts`, `repo-map.test.ts`, `memory-retrieval.test.ts` and `subject.test.ts` cover the rules, and `memory-usage.test.ts` a full memory in a real database. `scripts/test-project-notes-postgres.mjs` uses the built app, signed in, with 60 notes of which 37 fit: the preview shows the note the task needs, and the model gets it with the plan and again with "Build it.". Indexing this repository takes about an eighth of a second, a quarter of what it took, and a few milliseconds after an edit.
+
+## Phase 6.5 — What a run used and cost
+
+Before a run Aperture shows a fixed price, such as "~$0.08". Nothing said afterwards what the run had really used. Now one line does, under the reply in Composer and on a job: `grok-4.5 · 12.4K tokens · about $0.03 · 1 retry · 42s`. Opened, it gives the figures of each model and what to know about them. Runs on the agent board, background runs in the browser and Best of 3 have it too.
+
+| Model | Tokens | Cost |
+| --- | --- | --- |
+| xAI | Reported at the end of each reply | Its own price, sent with the reply |
+| OpenAI, Google, DeepSeek | Reported at the end of each reply | Its list price |
+| Anthropic | Reported from the start of each reply | Its list price |
+| OpenRouter | Reported at the end of each reply | Its own price, sent with the reply |
+| Another endpoint of yours | If it reports them | Not known |
+| A model on your computer | If it reports them | Free |
+| An outside agent | Not reported | If the agent says it, in dollars |
+
+- **The numbers are the provider's own.** They are read from every reply, streamed ones too, which used to be measured by their length. What a model thought counts, and so does what came from the provider's cache, at its lower price.
+- **What is missing is said to be missing.** A reply that broke off or was stopped may have used more than was reported, so the line says "at least", or "not reported" when there is no number at all. A cost that nobody states is "not known". Nothing is guessed.
+- **Every call counts**: a retry, the project's second model, each worker of a crew, the automatic fix, and a request that Claude declined and another Claude model answered. A call that the provider refused before it began counts as nothing used.
+- **They stay with the run.** In Composer they are saved with the reply. On a job they are saved before each call leaves and after it ends (`user_jobs.figures`, migration 0055), so a server that takes over counts on, and so does Retry.
+- **A project's daily token limit uses the same numbers.** Before a step it still sets aside an estimate, and afterwards it counts what the provider reported. An estimate stays only where nothing was reported.
+
+**Know before you use it:**
+
+- The cost is an estimate, and the provider's bill is what counts. List prices are in `src/lib/agent/prices.ts`, read on 23 December 2026, and somebody has to change them there when a provider does. Discounts and taxes are not in them.
+- The session cap and a project's daily cost limit still count the fixed price of each run, because a limit has to be checked before the money is spent.
+- Only Anthropic says what a reply has used before it ends. When you stop a run on another provider, its last call is not reported.
+- The figures of a job are model names and numbers. Unlike its text they are not encrypted, and they go with the job after 30 days at most.
+- Tab, the Chat page and the bots do not show figures.
+
+**Evidence:** `complete-providers.test.ts`, `openai-stream.test.ts` and `usage.test.ts` read replies in each provider's documented format, whole, broken off and declined. No real provider was asked. `figures.test.ts`, `figures-text.test.ts` and `src/lib/jobs/figures.test.ts` cover the sums, the words and a job that changes servers. `scripts/session-cap.test.mjs` runs jobs that finish, fail halfway, are refused and are stopped. `scripts/test-spending-postgres.mjs` uses the built app, signed in: after a reload, finished, failed and stopped runs show their figures in Composer and on the agent board, also when two models shared a run.

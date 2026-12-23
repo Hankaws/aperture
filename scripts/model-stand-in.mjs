@@ -46,7 +46,7 @@ if (APERTURE_TEST_MODEL_URL) {
   syncBuiltinESMExports();
 }
 
-const chunk = (delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`;
+const line = (data) => `data: ${JSON.stringify(data)}\n\n`;
 
 /** What the model does with a call. */
 export const answer = (content) => ({ delta: { content } });
@@ -58,6 +58,9 @@ export const callTool = (name, args) => ({
 /** Starts to answer, then works until the caller hangs up. */
 export const keepWorking = { delta: { content: "Working on it" }, open: true };
 export const refuse = (status, message) => ({ status, message });
+/** What a call used, said after its answer. Without it the model keeps that to itself. */
+export const USED = { prompt_tokens: 9_000, completion_tokens: 200, total_tokens: 9_200 };
+export const told = (next) => ({ ...next, usage: USED });
 
 /** `calls` lists every request: its key, its body, and whether the caller hung up before the end. */
 export async function startModelStandIn(port = 0) {
@@ -76,7 +79,8 @@ export async function startModelStandIn(port = 0) {
         return response.end(JSON.stringify({ error: { message: next.message } }));
       }
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.write(chunk(next.delta));
+      response.write(line({ choices: [{ delta: next.delta }] }));
+      if (next.usage) response.write(line({ choices: [], usage: next.usage }));
       if (!next.open) response.end("data: [DONE]\n\n");
     });
   });

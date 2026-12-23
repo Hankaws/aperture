@@ -2,8 +2,9 @@ import { z } from "zod";
 import { redactSecrets } from "../security/redact.ts";
 
 export const memoryKinds = ["Decision", "Convention", "Failure", "Solution"] as const;
-export const MAX_NOTES = 24;
+export const MAX_NOTES = 100;
 export const NOTE_LENGTH = 800;
+/** Characters of notes that go with one run. When more are enabled, the run gets those closest to its task. */
 export const CONTEXT_LIMIT = 4000;
 const note = z
   .object({
@@ -57,11 +58,6 @@ export const memoryNotes = z
   .superRefine((notes, ctx) => {
     if (new Set(notes.map((n) => n.id)).size !== notes.length)
       ctx.addIssue({ code: "custom", message: "Each note needs a distinct ID." });
-    if (activeContext(notes).length > CONTEXT_LIMIT)
-      ctx.addIssue({
-        code: "custom",
-        message: "Disable or shorten notes to fit the shared context.",
-      });
   });
 
 export function withProjectContext(context: string, memory?: string) {

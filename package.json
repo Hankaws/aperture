@@ -34,6 +34,7 @@
     "bench": "node --experimental-strip-types scripts/bench.ts",
     "bench:agent": "node scripts/agent-bench.mjs",
     "bench:search": "node --experimental-strip-types scripts/retrieval-bench.ts --check",
+    "bench:memory": "node --experimental-strip-types scripts/memory-bench.ts --check",
     "release-notes": "node --experimental-strip-types scripts/release-notes.ts",
     "release-url": "node --experimental-strip-types scripts/release-url.ts",
     "release:publish": "node --experimental-strip-types scripts/release-publish.ts",

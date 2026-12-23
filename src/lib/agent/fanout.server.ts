@@ -1,4 +1,5 @@
 import { loadProjectMemorySnapshot } from "./memory-store.server";
+import { memoryTask } from "./subject";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
 import { projectWindow } from "./budget.server";
@@ -78,7 +79,7 @@ export async function runComposerStreaming(
     given.userId,
     input.projectId,
     input.mode,
-    input.instruction,
+    memoryTask(input),
   );
   const projectContext = snapshot?.context ?? "";
   const memoryReceipt = snapshot?.receipt;

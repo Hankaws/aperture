@@ -153,7 +153,7 @@ const searched = (path: string, bytes: number) =>
   bytes < 200_000 &&
   !/lock\.json$|routeTree\.gen|\.test\.|retrieval-b/.test(path);
 
-function loadCommit(commit: string): Record<string, string> {
+export function loadCommit(commit: string): Record<string, string> {
   const paths = filesAt(commit, ROOT)
     .filter((file) => searched(file.path, file.bytes))
     .map((file) => file.path)
@@ -231,7 +231,7 @@ export function score(files: Record<string, string>, cases: Case[]) {
  * to find a file it changed. In the words people use here, and far more of them than anyone
  * would write. The set grows with the project, so compare two runs on the same checkout.
  */
-function pastChanges(limit = 150): Array<Case & { before: string }> {
+export function pastChanges(limit = 150): Array<Case & { before: string }> {
   // Housekeeping has no place in the code to find, and a subject with a file's name gives it away.
   const skip =
     /\.(tsx?|mjs|md|ya?ml)\b|^(style|chore|docs?|test|ci|merge|revert|wip)\b|prettier|format|release \d|changelog|lint|typo|type import/i;

@@ -50,11 +50,14 @@ export const AGENT_TOOLS = [
     function: {
       name: "semantic_search",
       description:
-        "Search the indexed workspace by meaning. Use this first when you do not know which file holds the answer.",
+        "Find the files that fit a question, each with its best place: ranked by the words they share with it, rare ones first, and by the names of functions and files. Other forms of a word match, synonyms do not, so add the words the code may use. Use this first when you do not know which file holds the answer.",
       parameters: {
         type: "object",
         properties: {
-          query: { type: "string", description: "Natural-language or keyword query" },
+          query: {
+            type: "string",
+            description: "A question, words, or an exact name from the code",
+          },
         },
         required: ["query"],
       },

@@ -1,4 +1,5 @@
 import { loadProjectMemorySnapshot } from "./memory-store.server";
+import { memoryTask } from "./subject";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
@@ -168,7 +169,7 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   );
   const snapshot =
     cfg.projectContext === undefined
-      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
@@ -205,7 +206,7 @@ export async function runAgentLoopStreaming(
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
   const snapshot =
     cfg.projectContext === undefined
-      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;

@@ -3,7 +3,7 @@ import { tokenize } from "./embed.ts";
 import type { ProjectSymbol } from "@/lib/workspace/types";
 
 /** How often each word is in a text, and how many words the text has. */
-type Words = { counts: Map<string, number>; length: number };
+export type Words = { counts: Map<string, number>; length: number };
 
 /** A function, a section or the code between them, counted with its name and the file's path. */
 type Part = Passage & Words & { nameWords: string[] };
@@ -90,6 +90,26 @@ function countWords(words: string[], counts = new Map<string, number>()) {
   return counts;
 }
 
+export function wordsOf(text: string): Words {
+  const words = tokenize(text);
+  return { counts: countWords(words), length: words.length };
+}
+
+export function averageLength(texts: Words[]): number {
+  return texts.reduce((sum, { length }) => sum + length, 0) / Math.max(1, texts.length);
+}
+
+/** How much a word says: more, the fewer of the texts have it; 0 when none has. */
+export function rarity(texts: Words[]): (word: string) => number {
+  const holders = new Map<string, number>();
+  for (const { counts } of texts)
+    for (const word of counts.keys()) holders.set(word, (holders.get(word) ?? 0) + 1);
+  return (word) => {
+    const n = holders.get(word);
+    return n ? Math.log((texts.length + 1) / (n + 0.5)) : 0;
+  };
+}
+
 function readFile(path: string, content: string): FileEntry {
   const lines = content.split("\n");
   const pathWords = tokenize(path);
@@ -122,7 +142,7 @@ function readFile(path: string, content: string): FileEntry {
 
 export type CodeIndex = {
   files: FileEntry[];
-  /** How much a word says: more, the fewer parts have it; 0 when none has. */
+  /** How much a word says, by how many parts have it. */
   weight: (word: string) => number;
   /** The average number of words in a file, and in a part of one. */
   fileLength: number;
@@ -131,44 +151,28 @@ export type CodeIndex = {
 
 /** The project, ready to be searched. Built again after an edit: only the changed file is read again. */
 export function indexFiles(files: Record<string, string>): CodeIndex {
-  const entries: FileEntry[] = [];
-  const holders = new Map<string, number>();
-  let parts = 0;
-  let fileWords = 0;
-  let partWords = 0;
-  for (const [path, content] of Object.entries(files)) {
-    if (GENERATED.test(path)) continue;
-    const file = cached(path, content);
-    const entry = (file.entry ??= readFile(path, content));
-    entries.push(entry);
-    fileWords += entry.length;
-    parts += entry.parts.length;
-    for (const part of entry.parts) {
-      partWords += part.length;
-      for (const word of part.counts.keys()) holders.set(word, (holders.get(word) ?? 0) + 1);
-    }
-  }
+  const entries = Object.entries(files)
+    .filter(([path]) => !GENERATED.test(path))
+    .map(([path, content]) => (cached(path, content).entry ??= readFile(path, content)));
+  const parts = entries.flatMap((entry) => entry.parts);
   return {
     files: entries,
-    weight: (word) => {
-      const n = holders.get(word);
-      return n ? Math.log((parts + 1) / (n + 0.5)) : 0;
-    },
-    fileLength: fileWords / Math.max(1, entries.length),
-    partLength: partWords / Math.max(1, parts),
+    weight: rarity(parts),
+    fileLength: averageLength(entries),
+    partLength: averageLength(parts),
   };
 }
 
-/** The words of a question that the project has, each with its weight. */
-type Asked = Map<string, number>;
+/** The words of a question that say something, each with how much. */
+export type Asked = Map<string, number>;
 
 /** A pasted log can bring thousands of words. The rarest say the most. */
 const MAX_WORDS = 100;
 
-function askedWords(index: CodeIndex, question: string): Asked {
+export function askedWords(question: string, weight: (word: string) => number): Asked {
   const words = distinct(question)
-    .map((word): [string, number] => [word, index.weight(word)])
-    .filter(([, weight]) => weight > 0)
+    .map((word): [string, number] => [word, weight(word)])
+    .filter(([, says]) => says > 0)
     .sort((a, b) => b[1] - a[1]);
   return new Map(words.slice(0, MAX_WORDS));
 }
@@ -308,7 +312,7 @@ export function semanticSearch(
   limit = 8,
   lines = EXCERPT_LINES,
 ): SearchHit[] {
-  const asked = askedWords(index, question);
+  const asked = askedWords(question, index.weight);
   return rank(index, question, asked)
     .slice(0, limit)
     .map((hit) => ({
@@ -333,7 +337,7 @@ export function showHits(hits: SearchHit[]): string {
 
 /** The paths of the files that share a word with the question, best first. */
 export function filesAbout(index: CodeIndex, question: string): string[] {
-  return rank(index, question, askedWords(index, question)).map(({ file }) => file.path);
+  return rank(index, question, askedWords(question, index.weight)).map(({ file }) => file.path);
 }
 
 /** A regex runs on at most this much of each line, so a long line cannot make one slow. */

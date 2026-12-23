@@ -57,6 +57,10 @@ jobs:
           git fetch --depth=1 origin "$(node -p 'require("./scripts/retrieval-baseline.json").commit')"
           npm run bench:search
 
+      - name: Runs get as many of the project notes they need as before
+        if: ${{ !cancelled() }}
+        run: npm run bench:memory
+
       - name: The Chromium install script retries and skips apt
         if: ${{ !cancelled() }}
         run: bash scripts/ci-install-chromium.test.sh

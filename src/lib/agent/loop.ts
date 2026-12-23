@@ -1,5 +1,6 @@
 import { withProjectContext } from "./project-memory";
 import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
+import { subjectOf } from "./subject";
 import { filesAbout, indexFiles, semanticSearch, showHits } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
@@ -206,14 +207,6 @@ function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
     });
   }
   return [...byPath.values()];
-}
-
-/** What a turn is about, for finding files. "Build it." says nothing: the plan and the messages before it do. */
-function subjectOf({ instruction, approvedPlan = [], history }: AgentInput): string {
-  const asked = history.filter((turn) => turn.role === "user").slice(-2);
-  return [instruction, ...approvedPlan, ...asked]
-    .map((it) => (typeof it === "string" ? it : it.content))
-    .join("\n");
 }
 
 function buildContextMessage(

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { assessMemory } from "./memory-intelligence.ts";
 import { MAX_NOTES, memoryNotes, type MemoryNote, type ProjectMemory } from "./project-memory.ts";
 
-export const MEMORY_BACKUP_MAX_BYTES = 128 * 1024;
+/** Room for the most notes a project may have, also when every character of them is escaped. */
+export const MEMORY_BACKUP_MAX_BYTES = 512 * 1024;
 const backupSchema = z
   .object({
     format: z.literal("aperture.project-memory"),
@@ -32,7 +33,7 @@ export function parseMemoryBackup(text: string): MemoryBackup {
     text.length > MEMORY_BACKUP_MAX_BYTES ||
     new TextEncoder().encode(text).length > MEMORY_BACKUP_MAX_BYTES
   )
-    throw new Error("Backup exceeds the 128 KiB file limit.");
+    throw new Error("Backup exceeds the 512 KiB file limit.");
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -126,7 +127,7 @@ export function planMemoryImport(
     next.length > MAX_NOTES
       ? `Combined notes exceed the ${MAX_NOTES}-note limit. Remove notes or choose a smaller backup.`
       : !valid.success
-        ? "The resulting memory is invalid or exceeds the context limit."
+        ? "The resulting memory is invalid."
         : undefined;
   return { baseRevision: current.revision, mode, next, rows, changed, error };
 }

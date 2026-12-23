@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { selectMemory } from "./memory-retrieval.ts";
+import { selectMemory, type MemoryTask } from "./memory-retrieval.ts";
 import { CONTEXT_LIMIT, MAX_NOTES, memoryKinds, type ProjectMemory } from "./project-memory.ts";
 
 const receiptSchema = z
@@ -27,7 +27,7 @@ export type MemoryContextReceipt = z.infer<typeof receiptSchema>;
 export function prepareMemoryContext(
   memory: ProjectMemory,
   projectId: string,
-  task: string,
+  task: MemoryTask,
   source: MemoryContextReceipt["source"],
   limit = CONTEXT_LIMIT,
 ): { context: string; receipt: MemoryContextReceipt } {

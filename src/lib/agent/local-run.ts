@@ -1,5 +1,6 @@
 import { getProjectMemory } from "./memory-api";
 import { prepareMemoryContext } from "./memory-receipt";
+import { memoryTask } from "./subject";
 /**
  * One Composer turn on a model on the person's own machine, run in this tab.
  * The same loop the server runs, with this tab's model client: events go to
@@ -41,7 +42,7 @@ export async function runLocalResult(
         ? prepareMemoryContext(
             await getProjectMemory({ data: { projectId: input.projectId } }),
             input.projectId,
-            input.instruction,
+            memoryTask(input),
             "local",
           )
         : undefined;

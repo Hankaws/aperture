@@ -22,6 +22,7 @@
  * that GitHub username every time the bot is asked for something.
  */
 import { isQuestion } from "./question.ts";
+import { noteOf, type Note } from "./note.ts";
 import { tickedTask } from "./suggestions.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 
@@ -56,6 +57,10 @@ export type Command = {
   review?: boolean;
   /** Look the repository over and report how it stands, changing nothing (`jobs.ts`). */
   look?: boolean;
+  /** A note to raise later, not a task (`note.ts`). */
+  note?: Note;
+  /** A merged pull request: raise the notes waiting on it, and check nothing. */
+  raise?: "merge";
   /**
    * An idea from the daily brief, done at once without a tick
    * (`always-allow: brief`): its pull request leaves the brief's issue open.
@@ -116,7 +121,13 @@ export type Parsed =
 type PullRequestEvent = {
   action?: string;
   sender?: { login?: string; type?: string };
-  pull_request?: { number?: number; title?: string; body?: string | null; draft?: boolean };
+  pull_request?: {
+    number?: number;
+    title?: string;
+    body?: string | null;
+    draft?: boolean;
+    merged?: boolean;
+  };
   repository?: { name?: string; owner?: { login?: string }; default_branch?: string };
 };
 
@@ -230,7 +241,8 @@ export function parseEvent(
   const check = isCheck(task);
   const review = !check && isReview(task);
   const look = !check && !review && isLook(task);
-  const asked = !check && !review && !look && isQuestion(task);
+  const note = !check && !review && !look ? noteOf(task) : null;
+  const asked = !check && !review && !look && !note && isQuestion(task);
   return {
     command: {
       number: issue.number,
@@ -243,13 +255,16 @@ export function parseEvent(
           ? "Review this pull request"
           : look
             ? "Look this repository over"
-            : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
+            : note
+              ? `Remind me about ${note.about} when it merges`
+              : task || `Do what this ${issue.pull_request ? "pull request" : "issue"} asks: ${title}`,
       commentId: event.comment.id,
       author: user.login,
       via: "comment",
       ...(check ? { check: true } : {}),
       ...(review ? { review: true } : {}),
       ...(look ? { look: true } : {}),
+      ...(note ? { note } : {}),
       ...(asked ? { ask: true } : {}),
       owner: repo.owner.login,
       repo: repo.name,
@@ -306,11 +321,33 @@ const PULL_ACTIONS = new Set(["opened", "synchronize", "reopened", "ready_for_re
 /** A pull request opened or pushed to: check it, as the "check every pull request" job. */
 function pushed(payload: unknown): Parsed {
   const event = (payload ?? {}) as PullRequestEvent;
+  const pull = event.pull_request;
+  const repo = event.repository;
+  if (event.action === "closed") {
+    if (!pull?.merged)
+      return { ignored: "a pull request that closed without merging has nothing to raise." };
+    if (!pull.number || !event.sender?.login || !repo?.name || !repo.owner?.login)
+      return { ignored: "the event is missing the pull request, sender or repository." };
+    return {
+      command: {
+        number: pull.number,
+        isPull: true,
+        title: pull.title ?? "",
+        body: pull.body ?? "",
+        task: "Raise notes",
+        commentId: null,
+        author: event.sender.login,
+        via: "pull",
+        raise: "merge",
+        owner: repo.owner.login,
+        repo: repo.name,
+        defaultBranch: repo.default_branch ?? "main",
+      },
+    };
+  }
   if (!PULL_ACTIONS.has(event.action ?? ""))
     return { ignored: `a pull request ${event.action ?? "event"} changes no code to check.` };
   if (event.sender?.type === "Bot") return { ignored: "pushes by bots are not checked." };
-  const pull = event.pull_request;
-  const repo = event.repository;
   if (!pull?.number || !event.sender?.login || !repo?.name || !repo.owner?.login)
     return { ignored: "the event is missing the pull request, sender or repository." };
   if (pull.draft) return { ignored: "drafts are checked once they are ready for review." };

@@ -9,11 +9,13 @@
  */
 import type { BotSummary } from "../../../src/lib/bot/summary.ts";
 import { isLook } from "./event.ts";
+import { noteOf } from "./note.ts";
 
 export type FollowKind =
   | { kind: "thanks" }
   | { kind: "do"; index: number }
   | { kind: "look" }
+  | { kind: "note" }
   | { kind: "ask" };
 
 const THANKS =
@@ -51,6 +53,7 @@ export function followKind(text: string): FollowKind {
     return { kind: "do", index: ORDINALS[word] ?? Number(word) - 1 };
   }
   if (isLook(line)) return { kind: "look" };
+  if (noteOf(line)) return { kind: "note" };
   return { kind: "ask" };
 }
 

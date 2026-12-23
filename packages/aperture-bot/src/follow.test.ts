@@ -52,6 +52,7 @@ test("look this over on a reply is a look, not an answer", () => {
   assert.deepEqual(followKind("please look"), { kind: "look" });
   assert.deepEqual(followKind("look-over"), { kind: "look" });
   assert.deepEqual(followKind("look at the login and fix it"), { kind: "ask" });
+  assert.deepEqual(followKind("when this merges, remind me about the tests"), { kind: "note" });
 });
 
 test("a comment that @mentions someone is addressed to them", () => {

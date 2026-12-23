@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- Added a sandbox check for Polar founding prices. It verifies Pro and single-seat Team checkout totals without enabling paid plans.
+
 - **Opening a finished background job no longer drops the change that waits for Apply.** Where both changed the same file, Apply wrote only the newer one and called the other applied as well. Now it writes both. Where both changed the same lines, the job's change gets its own copy and you keep one of the two. A patch you import works the same way, and one made of several commits no longer loses the earlier ones. Neither can be opened while Composer is still working. A background run opens even if you changed its lines since, and asks whose to keep: before, you had to run it again. ([#641](https://github.com/Hankaws/aperture/pull/641))
 
 - Add 7-day and 30-day founder trends for subscriptions, seat counts, estimated monthly revenue, conversion and churn. Recording starts with the first configured schedule tick.

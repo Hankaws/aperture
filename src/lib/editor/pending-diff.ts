@@ -2,9 +2,11 @@ import { Prec, StateField, type EditorState, type Extension } from "@codemirror/
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap } from "@codemirror/view";
 import { hunksFromDiff } from "@/lib/agent/apply-edit";
 import { placeMark, type LineMark } from "./marks.ts";
+import type { FittedEdit } from "@/lib/workspace/fit";
 import type { ProposedEdit } from "@/lib/workspace/types";
 
 const MAX_ADD_LINES = 80;
+const DEL_LINE = "cm-aperture-del";
 
 class AddBlockWidget extends WidgetType {
   constructor(
@@ -105,7 +107,7 @@ function buildDecorations(state: EditorState, edit: ProposedEdit, marks: LineMar
   for (const hunk of hunks) {
     for (const n of hunk.deleted) {
       if (n < 1 || n > state.doc.lines) continue;
-      ranges.push(Decoration.line({ class: "cm-aperture-del" }).range(state.doc.line(n).from));
+      ranges.push(Decoration.line({ class: DEL_LINE }).range(state.doc.line(n).from));
     }
     if (hunk.added.length === 0) continue;
     const pos =
@@ -139,9 +141,9 @@ export function firstHunkPos(
 }
 
 export function pendingDiff(
-  edit: ProposedEdit | null,
+  edit: FittedEdit | null,
   handlers: {
-    apply: (edit: ProposedEdit) => void;
+    apply: (edit: FittedEdit) => void;
     reject: (id: string) => void;
     keep: () => void;
     drop: (line: number) => void;
@@ -150,33 +152,25 @@ export function pendingDiff(
 ): Extension {
   if (!edit) return [];
 
-  const deleted = new Set(
-    hunksFromDiff(edit.oldText, edit.newText).flatMap((hunk) => hunk.deleted),
-  );
-
   const decoField = StateField.define({
     create: (state) => buildDecorations(state, edit, notes),
     update(value, tr) {
-      if (tr.docChanged) return buildDecorations(tr.state, edit, notes);
-      return value;
+      if (!tr.docChanged) return value;
+      if (tr.state.doc.toString() === edit.oldText) return buildDecorations(tr.state, edit, notes);
+      // Typed in: the marks go along with the text until the edit is back, fitted to it.
+      return value.map(tr.changes);
     },
     provide: (field) => EditorView.decorations.from(field),
-  });
-
-  const matchField = StateField.define({
-    create: (state) => state.doc.toString() === edit.oldText,
-    update(value, tr) {
-      if (tr.docChanged) return tr.state.doc.toString() === edit.oldText;
-      return value;
-    },
   });
 
   const marks = gutter({
     class: "cm-aperture-diffGutter",
     lineMarker(view, line) {
-      if (!view.state.field(matchField)) return null;
-      const number = view.state.doc.lineAt(line.from).number;
-      return deleted.has(number) ? delMarker : null;
+      let removed = false;
+      view.state.field(decoField).between(line.from, line.from, (_from, _to, mark) => {
+        if (mark.spec.class === DEL_LINE) removed = true;
+      });
+      return removed ? delMarker : null;
     },
   });
 
@@ -185,7 +179,6 @@ export function pendingDiff(
       {
         key: "Mod-Enter",
         run: () => {
-          if (edit.notes?.length) return false;
           handlers.apply(edit);
           return true;
         },
@@ -200,5 +193,5 @@ export function pendingDiff(
     ]),
   );
 
-  return [decoField, matchField, marks, keys];
+  return [decoField, marks, keys];
 }

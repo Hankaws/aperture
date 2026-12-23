@@ -1,5 +1,7 @@
 import type { ChatMessage, ProposedEdit } from "./types";
 import { pendingForRun } from "./copies.ts";
+import { fitEdits, type FittedEdit } from "./fit.ts";
+import { mergeThree } from "./merge3.ts";
 
 export function listPendingEdits(messages: ChatMessage[]): ProposedEdit[] {
   const out: ProposedEdit[] = [];
@@ -17,12 +19,12 @@ function sentBack(edit: ProposedEdit, sent: ProposedEdit[]): boolean {
 }
 
 /**
- * A follow-up reply's edits, minus those already pending, unchanged, on an
- * earlier message: a follow-up turn is sent the staged edits and returns them.
+ * A follow-up reply's edits, minus those that came back as they were sent: a
+ * follow-up turn is sent the staged edits and returns them. Each is on an earlier
+ * reply, where it may have been applied or rejected since.
  */
-export function withoutUnchanged(edits: ProposedEdit[], earlier: ChatMessage[]): ProposedEdit[] {
-  const pending = listPendingEdits(earlier);
-  return edits.filter((edit) => !sentBack(edit, pending));
+export function withoutUnchanged(edits: ProposedEdit[], sent: ProposedEdit[]): ProposedEdit[] {
+  return edits.filter((edit) => !sentBack(edit, sent));
 }
 
 /**
@@ -47,20 +49,6 @@ export function ownEditIds(
 }
 
 /**
- * One edit per file, as the next turn is sent them: the last one, from the text
- * the first one started on. A follow-up's edit to a file holds the ones that
- * waited before it, so they say nothing it does not.
- */
-export function lastEdits(edits: ProposedEdit[]): ProposedEdit[] {
-  const byPath = new Map<string, ProposedEdit>();
-  for (const edit of edits) {
-    const first = byPath.get(edit.path);
-    byPath.set(edit.path, first ? { ...edit, oldText: first.oldText } : edit);
-  }
-  return [...byPath.values()];
-}
-
-/**
  * The ids applying `edit` decides: its own, and those of the edits to the same
  * file that waited before it on its copy. Left waiting, an earlier one came back
  * once this was applied, and applying that took this one out again.
@@ -71,6 +59,31 @@ export function settledBy(messages: ChatMessage[], edit: ProposedEdit): string[]
   );
   const at = waiting.findIndex((row) => row.id === edit.id);
   return at < 0 ? [edit.id] : waiting.slice(0, at + 1).map((row) => row.id);
+}
+
+/**
+ * The messages after an undo, `was` as they were before it. An edit that waited all along was made
+ * on top of the one that now waits again: they are one change, from what the first was made on.
+ */
+export function waitAgain(was: ChatMessage[], messages: ChatMessage[]): ChatMessage[] {
+  const applied = new Set(
+    was.flatMap((m) => m.edits ?? []).flatMap((e) => (e.status === "applied" ? [e.id] : [])),
+  );
+  const undone = new Map<string, ProposedEdit>();
+  return messages.map((message) => {
+    const edits = message.edits?.map((edit) => {
+      if (edit.status !== "pending") return edit;
+      const place = `${edit.copyId ?? ""}\n${edit.path}`;
+      if (applied.has(edit.id)) {
+        undone.set(place, edit);
+        return edit;
+      }
+      const under = undone.get(place);
+      const without = under && mergeThree(under.newText, edit.oldText, under.oldText);
+      return without?.ok ? { ...edit, oldText: without.text } : edit;
+    });
+    return edits ? { ...message, edits } : message;
+  });
 }
 
 /** The review pass is done, whether or not it left a note. */
@@ -90,15 +103,6 @@ export function markReviewed(
   return out;
 }
 
-export function pendingEditFor(messages: ChatMessage[], path: string | null): ProposedEdit | null {
-  if (!path) return null;
-  let found: ProposedEdit | null = null;
-  for (const edit of listPendingEdits(messages)) {
-    if (edit.path === path) found = edit;
-  }
-  return found;
-}
-
 export function pendingPathKey(
   messages: ChatMessage[],
   activeCopyId: string | null = null,
@@ -109,26 +113,20 @@ export function pendingPathKey(
   return [...paths].sort().join("|");
 }
 
-export function pendingByPath(messages: ChatMessage[]): ProposedEdit[] {
-  const map = new Map<string, ProposedEdit>();
-  for (const edit of listPendingEdits(messages)) map.set(edit.path, edit);
-  return [...map.values()];
-}
-
-/** The edits the check strip is judging: one per path, on the copy on screen. */
-export function editsUnderCheck(
-  messages: ChatMessage[],
-  activeCopyId: string | null,
-): ProposedEdit[] {
-  const visible = pendingForRun(listPendingEdits(messages), undefined, activeCopyId);
-  const ids = new Set(visible.map((edit) => edit.id));
-  const map = new Map<string, ProposedEdit>();
-  for (const message of messages) {
-    for (const edit of message.edits ?? []) {
-      if (ids.has(edit.id)) map.set(edit.path, edit);
-    }
-  }
-  return [...map.values()];
+/**
+ * The edits the check strip is judging and Apply writes: one per path, on the
+ * copy on screen, and on the files as they are now.
+ */
+export function editsUnderCheck({
+  messages,
+  activeCopyId,
+  files,
+}: {
+  messages: ChatMessage[];
+  activeCopyId: string | null;
+  files: Record<string, string>;
+}): FittedEdit[] {
+  return fitEdits(pendingForRun(listPendingEdits(messages), undefined, activeCopyId), files);
 }
 
 export function attachNotesToPending(

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   attachNotesToPending,
-  lastEdits,
   ownEditIds,
   settledBy,
+  waitAgain,
   withoutUnchanged,
 } from "./edits.ts";
 import type { ChatMessage, ProposedEdit } from "./types.ts";
@@ -71,14 +71,6 @@ test("ownEditIds leaves an edit that comes back as it was sent, and renames a re
   assert.notEqual(names([{ ...pending, newText: "c" }])[0]!.id, pending.id);
 });
 
-test("lastEdits is one edit a file: the last text, from the one the first started on", () => {
-  const second = { ...pending, id: "e2", oldText: "b", newText: "c", description: "y" };
-  const other = { ...pending, id: "e3", path: "src/b.ts" };
-  assert.deepEqual(lastEdits([pending, other, second]), [{ ...second, oldText: "a" }, other]);
-  const removed = { ...pending, id: "e4", newText: "", deleted: true };
-  assert.deepEqual(lastEdits([pending, removed]), [removed]);
-});
-
 test("applying an edit settles those to the same file that waited before it on its copy", () => {
   const messages = chat(
     { ...pending, id: "decided", status: "rejected" },
@@ -93,17 +85,33 @@ test("applying an edit settles those to the same file that waited before it on i
   assert.deepEqual(settledBy(messages, { ...pending, id: "copy", copyId: "cp_b" }), ["copy"]);
 });
 
-test("withoutUnchanged drops a follow-up's copy of an edit already pending, keeps a revised one", () => {
-  const earlier: ChatMessage[] = [
-    { id: "m1", role: "assistant", content: "", createdAt: 1, edits: [pending] },
-  ];
-  assert.deepEqual(withoutUnchanged([pending], earlier), []);
-  const revised = { ...pending, newText: "c" };
-  assert.deepEqual(withoutUnchanged([revised], earlier), [revised]);
-  const applied: ChatMessage[] = [{ ...earlier[0]!, edits: [{ ...pending, status: "applied" }] }];
+test("an edit made on one that is undone holds it, from what that one was made on", () => {
+  const first = { ...pending, id: "first", oldText: "one\ntwo\nthree", newText: "ONE\ntwo\nthree" };
+  // Made once the first was applied, and "two" typed in.
+  const later = {
+    ...pending,
+    id: "later",
+    oldText: "ONE\ntwo, typed\nthree",
+    newText: "ONE\ntwo, typed\nTHREE",
+  };
+  const elsewhere = { ...later, id: "elsewhere", path: "src/b.ts" };
+  const copy = { ...later, id: "copy", copyId: "cp_b" };
+  const undo = (applied: ProposedEdit, ...waiting: ProposedEdit[]) =>
+    waitAgain(chat({ ...applied, status: "applied" }, ...waiting), chat(applied, ...waiting));
   assert.deepEqual(
-    withoutUnchanged([pending], applied),
-    [pending],
-    "an applied edit is not pending",
+    undo(first, later, elsewhere, copy),
+    chat(first, { ...later, oldText: "one\ntwo, typed\nthree" }, elsewhere, copy),
   );
+  // Typed over since: what is the first's is no longer to be told.
+  const over = { ...later, oldText: "ONE, typed\ntwo\nthree" };
+  assert.deepEqual(undo(first, over), chat(first, over));
+  // Waiting all along: it was not made on the first, though it is in the same file.
+  assert.deepEqual(waitAgain(chat(first, later), chat(first, later)), chat(first, later));
+});
+
+test("withoutUnchanged drops what came back as it was sent, and keeps a revised one", () => {
+  assert.deepEqual(withoutUnchanged([pending], [pending]), []);
+  const revised = { ...pending, newText: "c" };
+  assert.deepEqual(withoutUnchanged([revised], [pending]), [revised]);
+  assert.deepEqual(withoutUnchanged([pending], []), [pending]);
 });

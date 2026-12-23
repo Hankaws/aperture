@@ -35,8 +35,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { languageFromPath } from "@/lib/parser/language";
 import { useWorkspace } from "@/lib/workspace/store";
-import { hasCodeRange, pendingEditFor } from "@/lib/workspace/edits";
-import { pendingForRun } from "@/lib/workspace/copies";
+import type { FittedEdit } from "@/lib/workspace/fit";
+import { editsUnderCheck, hasCodeRange } from "@/lib/workspace/edits";
 import { useAccount } from "@/lib/billing/use-account";
 import { ghostText } from "@/lib/editor/ghost-text";
 import { workspaceComplete } from "@/lib/editor/workspace-complete";
@@ -263,13 +263,6 @@ function languageKey(path: string) {
   return `${lang}:${path.endsWith("x") ? "x" : ""}`;
 }
 
-function pendingKeyOf(
-  edit: { id: string; newText: string; oldText: string; notes?: unknown[] } | null,
-) {
-  if (!edit) return "";
-  return `${edit.id}:${edit.oldText.length}:${edit.newText.length}:${edit.notes?.length ?? 0}`;
-}
-
 const syncAnn = Annotation.define<boolean>();
 
 export function CodePane() {
@@ -298,24 +291,17 @@ export function CodePane() {
   const jumpedFor = useRef<string | null>(null);
   const langKeyRef = useRef("");
   const ghostOnRef = useRef(false);
-  const diffKeyRef = useRef("");
+  /** The path that was open when a waiting change was last looked at. */
+  const openedRef = useRef<string | null>(null);
+  const drawnRef = useRef({ edit: null as FittedEdit | null, marks: "" });
 
   const activePath = useWorkspace((s) => s.activePath);
   const ranged = useWorkspace((s) => hasCodeRange(s.selection));
   const chunks = useWorkspace((s) => s.chunks);
   const value = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
-  const pendingEdit = useWorkspace((s) => {
-    const visible = pendingForRun(
-      s.messages.flatMap((m) => m.edits ?? []),
-      undefined,
-      s.activeCopyId,
-    );
-    const ids = new Set(visible.map((edit) => edit.id));
-    return pendingEditFor(
-      s.messages.map((m) => ({ ...m, edits: m.edits?.filter((edit) => ids.has(edit.id)) })),
-      s.activePath,
-    );
-  });
+  const pendingEdit = useWorkspace(
+    (s) => editsUnderCheck(s).find((edit) => edit.path === s.activePath) ?? null,
+  );
   const writeFile = useWorkspace((s) => s.writeFile);
   const files = useWorkspace((s) => s.files);
   const setSelection = useWorkspace((s) => s.setSelection);
@@ -608,20 +594,27 @@ export function CodePane() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const key = `${pendingKeyOf(pendingEdit)}:${lintMarks.map((mark) => `${mark.line}:${mark.message}`).join("|")}`;
-    if (diffKeyRef.current === key) return;
-    diffKeyRef.current = key;
+    const marks = lintMarks.map((mark) => `${mark.line}:${mark.message}`).join("|");
+    const drawn = drawnRef.current;
+    if (drawn.edit === pendingEdit && drawn.marks === marks) return;
+    drawnRef.current = { edit: pendingEdit, marks };
     view.dispatch({
       effects: diffConf.reconfigure(
         pendingDiff(
           pendingEdit,
           {
             apply: (edit) => {
-              const held = applyHeldBecause(
-                useIdeUi.getState().checkHint?.state,
-                useWorkspace.getState().agentRunning,
-                overrideRef.current,
-              );
+              const held =
+                applyHeldBecause(
+                  useIdeUi.getState().checkHint?.state,
+                  useWorkspace.getState().agentRunning,
+                  overrideRef.current,
+                ) ??
+                (edit.clash
+                  ? "Choose which lines to keep first."
+                  : edit.notes?.length
+                    ? "Send or dismiss notes first."
+                    : null);
               if (held) {
                 toast(held);
                 return;
@@ -683,23 +676,23 @@ export function CodePane() {
   }, [activePath, value]);
 
   useEffect(() => {
+    const wasOpen = openedRef.current === activePath;
+    openedRef.current = activePath;
     if (!pendingEdit) {
       scrolledFor.current = null;
       return;
     }
     if (pendingEdit.id === scrolledFor.current) return;
-    if (value !== pendingEdit.oldText) return;
     const id = pendingEdit.id;
+    // It came for the file the person is typing in: the cursor stays where they are.
+    if (wasOpen && pendingEdit.carried) {
+      scrolledFor.current = id;
+      return;
+    }
     const timer = window.setTimeout(() => {
       const live = viewRef.current;
       if (!live) return;
-      const ws = useWorkspace.getState();
-      const visible = pendingForRun(
-        ws.messages.flatMap((m) => m.edits ?? []),
-        undefined,
-        ws.activeCopyId,
-      );
-      const still = visible.find((edit) => edit.id === id);
+      const still = editsUnderCheck(useWorkspace.getState()).find((edit) => edit.id === id);
       if (!still) return;
       const pos = firstHunkPos(still, live.state.doc.lines, (n) => live.state.doc.line(n).from);
       if (pos == null) return;
@@ -711,7 +704,7 @@ export function CodePane() {
       });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [pendingEdit, value]);
+  }, [pendingEdit, activePath]);
 
   useEffect(() => {
     const view = viewRef.current;

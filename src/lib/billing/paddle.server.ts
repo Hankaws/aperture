@@ -26,8 +26,12 @@ export function paddleConfig(): BillingConfig | null {
  * stays closed until the sandbox is configured too: nothing is sold that this
  * deployment cannot deliver.
  */
+export function checkoutReady(): boolean {
+  return paddleConfig() !== null && sandboxMode() !== null;
+}
+
 export function checkoutOpen(): boolean {
-  return checkoutPolicyAllowsSales() && paddleConfig() !== null && sandboxMode() !== null;
+  return checkoutPolicyAllowsSales() && checkoutReady();
 }
 
 async function call<T>(

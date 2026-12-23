@@ -71,13 +71,23 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
       return;
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
-    const result = await runAgentLoop(input, {
-      provider: resolved.provider,
-      apiKey: resolved.apiKey,
-      base: resolved.base,
-      model: resolved.model,
-      userId,
-    });
+    let spent = false;
+    const result = await runAgentLoop(
+      input,
+      {
+        provider: resolved.provider,
+        apiKey: resolved.apiKey,
+        base: resolved.base,
+        model: resolved.model,
+        userId,
+        onSpend: () => {
+          spent = true;
+        },
+      },
+      ctrl.signal,
+    );
+    // Before anything else: a job that failed or was stopped has cost something too.
+    if (spent) await recordAgentRun(userId, resolved.hosted, resolved.cents);
     if (ctrl.signal.aborted) return;
     if (!result.ok) {
       await sql`
@@ -87,7 +97,6 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
       `;
       return;
     }
-    await recordAgentRun(userId, resolved.hosted, resolved.cents);
     const edits = JSON.stringify(result.edits);
     await sql`
       update user_jobs

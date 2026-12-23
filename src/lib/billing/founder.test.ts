@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { captureFounderDay, founderHistory } from "./founder-history.server.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -36,9 +38,10 @@ test("forecast counts unique renewing monthly seats and returns only aggregates"
  insert into founding_slots values ('pro',null,null,null),('pro','a','private-op',null),
  ('team','private-owner','o','private-id'),('team','manual','x','private-txn');
  `);
-    const result = await founderSnapshot({
+    const db = {
       query: async <T>(sql: string, args: unknown[]) => (await pg.query<T>(sql, args)).rows,
-    });
+    };
+    const result = await founderSnapshot(db);
     const [pro, team] = result.plans;
     assert.deepEqual(
       [pro!.active, pro!.lower, pro!.upper, pro!.due, pro!.ending, pro!.excluded],
@@ -53,6 +56,34 @@ test("forecast counts unique renewing monthly seats and returns only aggregates"
       [1, 1, 1, 1, 1, 1],
     );
     assert.ok(!JSON.stringify(result).includes("private-"));
+    await pg.exec(
+      await readFile(
+        new URL("../../../migrations/0054_founder_history.sql", import.meta.url),
+        "utf8",
+      ),
+    );
+    await pg.exec(`insert into user_settings(user_id,plan) values ('new','hobby'),('other','hobby');
+    create table "user" as select user_id as id from user_settings;`);
+    await captureFounderDay(db);
+    await pg.exec(
+      "update user_settings set plan='pro',billing_subscription_id='fresh',billing_status='active' where user_id='new'",
+    );
+    await captureFounderDay(db);
+    const first = await founderHistory(db);
+    assert.equal(first.length, 1);
+    assert.deepEqual(
+      [first[0]!.low, first[0]!.high, first[0]!.conversion, first[0]!.churn],
+      [69, 99, null, null],
+    );
+    await pg.exec("update founder_daily set day=day-1;delete from user_settings where user_id='p'");
+    await captureFounderDay(db);
+    const [latest] = await founderHistory(db);
+    assert.deepEqual([latest!.growth, latest!.conversion, latest!.churn], [0, 0.5, 0.5]);
+    await pg.exec("update founder_daily set day=day-4");
+    await captureFounderDay(db);
+    const [gap] = await founderHistory(db);
+    assert.deepEqual([gap!.growth, gap!.conversion, gap!.churn], [null, null, null]);
+    assert.ok(!JSON.stringify(await founderHistory(db)).includes("private-"));
   } finally {
     await pg.close();
   }

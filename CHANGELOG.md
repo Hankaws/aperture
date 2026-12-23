@@ -10,6 +10,9 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **A routine in your words is not a task to code.** "Look this over every morning" is the standing look-over. "Tell me when #12 is green" waits, then says so once, on that pull request. A sentence that asks for a change stays a task.
+- **A note comes back when the pull request merges.** "When this merges, remind me about the tests" waits on that pull request. When it merges, the bot says so and asks. It does not do the thing. The workflow listens for a closed pull request.
+- **The Bot page and the editor say which way it may act.** Ask waits. Auto works and asks before a push or Apply. Full access does not ask. The built-in rules are Auto. A fix with no Agent Check says it was not checked.
+- **"Look this over" on a reply is a look.** A follow-up with no `/aperture` runs the look-over. "Look at the login and fix it" is still just an answer.
 - **Look it over needs no pull request.** With no number, the Bot page opens an issue and posts `/aperture look` on it. Check and review still need a number. A short command on a new issue is the comment, so the bot does not treat "look" as the work.
 - **The Bot page tells a daily brief from a look you asked for.** A standing job says "Posted the daily brief". A look you asked for says "Looked the repository over". The board uses the same words.
 - **A look you asked for is not a daily brief.** The week's note says "1 look you asked for" apart from the standing brief. The usage count of daily briefs does the same.

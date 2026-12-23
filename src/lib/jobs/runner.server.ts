@@ -1,7 +1,7 @@
 import type { AgentInput } from "@/lib/agent/types";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
-import { completeComposerJob } from "./results.server";
+import { completeComposerJob, jobEdits } from "./results.server";
 import { claimQueuedJob, holdsClaim } from "./claim";
 import { monitorClaim } from "./claim-monitor";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
@@ -174,7 +174,7 @@ export async function runJob(id: string, userId: string) {
         `;
         return;
       }
-      const edits = JSON.stringify(result.edits);
+      const edits = JSON.stringify(jobEdits(result.edits, input));
       await sql`
         update user_jobs
         set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
@@ -225,7 +225,7 @@ export async function runJob(id: string, userId: string) {
     await completeComposerJob(
       (q, args) => sql.query(q, args),
       { id, userId, projectId, claimedAt },
-      result,
+      { ...result, edits: jobEdits(result.edits, input) },
     );
   } catch (error) {
     if (ctrl.signal.aborted) return;

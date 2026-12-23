@@ -230,6 +230,14 @@ export function pricingVisible(authEnabled: boolean): boolean {
  */
 export const paidPlansForSale = false;
 
+/** Paddle currently has only list prices. Do not sell a promised discount at full price. */
+export function checkoutPolicyAllowsSales(
+  published = paidPlansForSale,
+  plans: readonly Plan[] = PLANS,
+): boolean {
+  return published && !plans.some((plan) => plan.monthly > 0 && plan.foundingMonthly != null);
+}
+
 /** The public sentence on /pricing, the landing plans section, and search. */
 export const PRICING_INTRO =
   "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.";

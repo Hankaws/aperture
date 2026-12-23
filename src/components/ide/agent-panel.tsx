@@ -77,7 +77,10 @@ import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { answersFromReplay } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
+import { modelCaption } from "@/lib/billing/use-account";
 import type { AccountSnapshot } from "@/lib/billing/api";
+import { githubStatus } from "@/lib/github/api";
+import { mcpStatus } from "@/lib/mcp/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
 import {
@@ -1080,6 +1083,7 @@ export function AgentPanel({
                 </div>
               </div>
             )}
+            {account && <ConnectedRow account={account} />}
             <div
               data-drop="composer"
               className={cn(
@@ -1329,6 +1333,68 @@ export function AgentPanel({
         </div>
       </div>
     </div>
+  );
+}
+
+function ConnectedRow({ account }: { account: AccountSnapshot }) {
+  const [github, setGithub] = useState<string | null>(null);
+  const [tools, setTools] = useState<number | null>(null);
+  const [pulse, setPulse] = useState<"model" | "github" | "tools" | null>(null);
+  const seen = useRef<{ model: string; github: boolean; tools: number } | null>(null);
+  const model = modelCaption(account);
+
+  useEffect(() => {
+    let cancel = false;
+    const load = () => {
+      void githubStatus()
+        .then((next) => {
+          if (!cancel) setGithub(next.connected ? (next.login ?? "GitHub") : "GitHub off");
+        })
+        .catch(() => {
+          if (!cancel) setGithub("GitHub off");
+        });
+      void mcpStatus()
+        .then((next) => {
+          if (!cancel) setTools(next.servers.length);
+        })
+        .catch(() => {
+          if (!cancel) setTools(0);
+        });
+    };
+    load();
+    window.addEventListener("focus", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("focus", load);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (github === null || tools === null) return;
+    const githubOn = github !== "GitHub off";
+    const prev = seen.current;
+    seen.current = { model, github: githubOn, tools };
+    if (!prev) return;
+    if (prev.model !== model) setPulse("model");
+    else if (!prev.github && githubOn) setPulse("github");
+    else if (tools > prev.tools) setPulse("tools");
+  }, [model, github, tools]);
+
+  const toolLabel =
+    tools === null ? "Tools" : tools === 0 ? "No tools" : tools === 1 ? "1 tool" : `${tools} tools`;
+  const mark = (which: "model" | "github" | "tools") =>
+    pulse === which ? "connected-pulse rounded-full px-1" : undefined;
+  return (
+    <p
+      className="mb-1.5 flex flex-wrap items-center gap-x-1.5 px-1 text-[11px] text-subtle"
+      aria-label="Connected"
+    >
+      <span className={mark("model")}>{model}</span>
+      <span aria-hidden>·</span>
+      <span className={mark("github")}>{github ?? "GitHub"}</span>
+      <span aria-hidden>·</span>
+      <span className={mark("tools")}>{toolLabel}</span>
+    </p>
   );
 }
 
@@ -1699,6 +1765,8 @@ function MessageList({
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const messageCount = useRef(0);
+  const seen = useRef<Set<string> | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
   const notesRef = useRef(onSendNotes);
   const answerRef = useRef(onAnswer);
   notesRef.current = onSendNotes;
@@ -1713,6 +1781,17 @@ function MessageList({
   const suggestion =
     memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
   const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
+
+  useEffect(() => {
+    const ids = messages.map((message) => message.id);
+    if (!seen.current) {
+      seen.current = new Set(ids);
+      return;
+    }
+    const added = ids.filter((id) => !seen.current?.has(id));
+    seen.current = new Set(ids);
+    if (added.length === 1) setArrived(added[0] ?? null);
+  }, [messages]);
 
   useEffect(() => {
     const grew = messages.length > messageCount.current;
@@ -1753,7 +1832,12 @@ function MessageList({
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (
-            <div key={message.id} data-message-id={message.id} tabIndex={-1}>
+            <div
+              key={message.id}
+              data-message-id={message.id}
+              tabIndex={-1}
+              className={message.id === arrived ? "rise-once" : undefined}
+            >
               <MessageBlock
                 message={message}
                 checked={Boolean(

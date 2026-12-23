@@ -4,6 +4,9 @@
  * PostgreSQL database on this machine, which nothing else uses.
  *
  *   APERTURE_STAGING_RESTORE_DATABASE_URL  that empty database, on loopback
+ *   APERTURE_STAGING_PG_IMAGE  a Docker image to take pg_dump and pg_restore from.
+ *     Newer tools than the server write settings it does not know, and GitHub's
+ *     machines come with newer ones. Without it, the ones on the PATH are used.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -21,25 +24,41 @@ import {
 
 const config = stagingConfiguration(process.env);
 const target = restoreConfiguration(process.env);
+const image = process.env.APERTURE_STAGING_PG_IMAGE;
+const AUTHORITIES = "/etc/ssl/certs/ca-certificates.crt";
 
 /** Credentials go in the environment: arguments are visible to other processes. */
 async function tool(name, args, address) {
   const url = new URL(address);
-  const child = spawn(name, args, {
+  const env = {
+    PGHOST: url.hostname.replace(/^\[|\]$/g, ""),
+    PGPORT: url.port || "5432",
+    PGUSER: decodeURIComponent(url.username),
+    PGPASSWORD: decodeURIComponent(url.password),
+    PGDATABASE: url.pathname.slice(1),
+    PGCONNECT_TIMEOUT: "15",
+    ...(url.searchParams.get("sslmode") === "verify-full"
+      ? { PGSSLMODE: "verify-full", PGSSLROOTCERT: image ? AUTHORITIES : "system" }
+      : {}),
+  };
+  const command = image
+    ? [
+        "docker",
+        "run",
+        "--rm",
+        "--network=host",
+        `--volume=${folder}:${folder}`,
+        `--volume=${AUTHORITIES}:${AUTHORITIES}:ro`,
+        ...Object.keys(env).map((key) => `--env=${key}`),
+        image,
+        name,
+        ...args,
+      ]
+    : [name, ...args];
+  const child = spawn(command[0], command.slice(1), {
     stdio: ["ignore", "ignore", "pipe"],
     timeout: 10 * 60_000,
-    env: {
-      PATH: process.env.PATH,
-      PGHOST: url.hostname.replace(/^\[|\]$/g, ""),
-      PGPORT: url.port || "5432",
-      PGUSER: decodeURIComponent(url.username),
-      PGPASSWORD: decodeURIComponent(url.password),
-      PGDATABASE: url.pathname.slice(1),
-      PGCONNECT_TIMEOUT: "15",
-      ...(url.searchParams.get("sslmode") === "verify-full"
-        ? { PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" }
-        : {}),
-    },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
   });
   let problems = "";
   child.stderr.on("data", (chunk) => (problems = (problems + chunk).slice(-2000)));

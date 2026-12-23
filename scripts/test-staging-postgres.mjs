@@ -31,6 +31,9 @@ async function site(port, url, journal) {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
         ...(process.env.PW_CHROMIUM ? { PW_CHROMIUM: process.env.PW_CHROMIUM } : {}),
+        ...(process.env.APERTURE_STAGING_PG_IMAGE
+          ? { APERTURE_STAGING_PG_IMAGE: process.env.APERTURE_STAGING_PG_IMAGE }
+          : {}),
         APERTURE_STAGING_URL: at,
         APERTURE_STAGING_DATABASE_URL: url.href,
         APERTURE_STAGING_ID: id,

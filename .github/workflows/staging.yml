@@ -66,6 +66,7 @@ jobs:
         env:
           APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
           APERTURE_STAGING_RESTORE_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_restored
+          APERTURE_STAGING_PG_IMAGE: postgres:16
 
       # Off unless the owner sets the variable: it uses the hosting allowance.
       - name: Load steps

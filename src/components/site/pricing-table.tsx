@@ -255,6 +255,9 @@ export function PricingTable({
                             ? "Fully reserved"
                             : `Get ${plan.name} for ${plan.foundingMonthly}${planPriceUnit(plan)}`}
                   </Button>
+                  <p className="text-xs text-muted">
+                    Unpaid places may be released 24 hours after you start or resume checkout.
+                  </p>
                   {pendingTxn && (
                     <Button
                       variant="outline"

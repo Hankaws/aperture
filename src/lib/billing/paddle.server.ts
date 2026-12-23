@@ -4,7 +4,9 @@
  * create a transaction for Checkout, open a customer portal session, cancel a
  * subscription. Keys come from the deployment's secrets, never the browser.
  */
+import { verifyFoundingPrice, verifyDiscount, type Offer } from "./founding.ts";
 import type { OwnedCheckout } from "./checkout-guard.ts";
+import { checkoutPolicyAllowsSales, paidPlansForSale } from "./plans.ts";
 import { env } from "../env.server.ts";
 import { sandboxMode } from "../sandbox/vercel.server.ts";
 import {
@@ -25,8 +27,17 @@ export function paddleConfig(): BillingConfig | null {
  * stays closed until the sandbox is configured too: nothing is sold that this
  * deployment cannot deliver.
  */
-export function checkoutOpen(): boolean {
+export function checkoutReady(): boolean {
   return paddleConfig() !== null && sandboxMode() !== null;
+}
+
+// Only new purchases have a reservation path. A plan switch could remove a locked price.
+export function checkoutOpen(): boolean {
+  return paidPlansForSale && checkoutReady();
+}
+
+export function planChangeOpen(): boolean {
+  return checkoutPolicyAllowsSales() && checkoutReady();
 }
 
 async function call<T>(
@@ -90,6 +101,7 @@ export async function createCheckout(
     period: BillingPeriod;
     customerId: string | null;
     operationId?: string;
+    offer?: Offer | null;
   },
 ): Promise<{ url: string; id: string | null }> {
   const data = await call<{ id?: string; checkout?: { url?: string | null } | null }>(
@@ -103,6 +115,7 @@ export async function createCheckout(
         ...(input.operationId ? { aperture_operation_id: input.operationId } : {}),
       },
       collection_mode: "automatic",
+      ...(input.offer ? { currency_code: "USD", discount: input.offer.discount } : {}),
       ...(input.customerId ? { customer_id: input.customerId } : {}),
     },
   );
@@ -333,4 +346,29 @@ export async function assertOwnedPlanChange(
     throw new Error("The payment provider could not confirm the current plan.");
   if (data.items.some((item) => item.price?.id === config.prices[plan][period]))
     throw new Error("This subscription is already on that plan.");
+}
+
+export async function checkFoundingCatalog(config: BillingConfig, offer: Offer) {
+  const price = await call<Parameters<typeof verifyFoundingPrice>[0]>(
+    config,
+    "GET",
+    "/prices/" + encodeURIComponent(offer.discount.restrict_to[0]!),
+  );
+  verifyFoundingPrice(price, offer);
+}
+
+export async function checkFoundingTransaction(
+  config: BillingConfig,
+  id: string,
+  userId: string,
+  offer: Offer,
+) {
+  const data = await call<OwnedResource & Parameters<typeof verifyDiscount>[0]>(
+    config,
+    "GET",
+    "/transactions/" + encodeURIComponent(id) + "?include=discount",
+  );
+  const status = ownedStatus(data, id, userId);
+  if (status !== "draft" && status !== "ready") throw new Error("Checkout is no longer open.");
+  verifyDiscount(data, offer);
 }

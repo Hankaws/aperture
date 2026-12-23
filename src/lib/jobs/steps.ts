@@ -74,17 +74,21 @@ export async function dropSteps(query: Query, claim: Claim): Promise<void> {
   );
 }
 
-/** Remembers that a model of this attempt was counted on the account, for the server after this one. */
+/** Only the worker that wins this update may record account usage. A stop can follow a paid call. */
 export async function markCounted(
   query: Query,
   claim: Claim,
   model: "first" | "second",
-): Promise<void> {
-  await query(
-    `update user_jobs set ${model === "first" ? "run_counted" : "second_counted"}=true
-      where id=$1 and user_id=$2 and status='running' and job_claimed_at=$3::timestamptz`,
+): Promise<boolean> {
+  const column = model === "first" ? "run_counted" : "second_counted";
+  const rows = await query(
+    `update user_jobs set ${column}=true
+      where id=$1 and user_id=$2 and status in ('running', 'stopped')
+        and job_claimed_at=$3::timestamptz and ${column}=false
+      returning id`,
     [claim.id, claim.userId, claim.claimedAt],
   );
+  return rows.length === 1;
 }
 
 export const modelSteps = (steps: ReadonlyMap<string, unknown>) =>

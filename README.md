@@ -57,10 +57,12 @@ local in-process database (PGlite), so nothing else needs setting up.
   - **Open** brings it into Composer as its own run, staged and unapplied.
     If you changed the same file meanwhile, your edits and the run's are
     merged.
-  - If you changed the very same lines, the run waits under Needs you with
-    **Run again**, which starts the task over on your current files.
+  - If you changed the very same lines, you pick whose to keep before you
+    apply.
   - A run that was working when the tab closed says so after the reload; it
     does not resume. External agents (ACP) still run as server jobs on Pro.
+    A finished job's change joins the one that waits for Apply, or gets its
+    own copy where both changed the same lines.
 - **Best of 3, judged by the checks.** Type a task and pick **Best of 3**
   from the + menu: it shows what three runs cost on your key, then runs the
   task three times in the background, each checked like any other run. The
@@ -240,7 +242,7 @@ local in-process database (PGlite), so nothing else needs setting up.
 
 Leave out `APERTURE_MODEL=replay`. Sign in and add your own key under **Settings → Models**.
 
-New accounts are made only with "Continue with Google" or "Continue with X", which need the `GROK_AUTH_*` variables that Grok App Builder provides. Self-hosted sign-up isn't available yet: on your own server, only accounts that already have a password can sign in.
+Self-hosted registration can use Google directly. Set `VITE_AUTH_ENABLED=true` at build and runtime, `BETTER_AUTH_URL` to your public HTTPS origin and `BETTER_AUTH_SECRET` to a stable random secret of at least 32 characters. Set `APERTURE_GOOGLE_CLIENT_ID` and `APERTURE_GOOGLE_CLIENT_SECRET` on the server only. Register `https://YOUR_HOST/api/auth/callback/google` as the Google web client redirect URI. Restart and verify sign-in and sign-out with a test account before inviting users. Existing Grok broker credentials take precedence. Email/password registration remains closed.
 
 ## Configuration
 
@@ -252,11 +254,12 @@ environment settings, never in a committed file.
 | `APERTURE_MODEL=replay` | Recorded runs instead of a model; no key, no cost |
 | `VITE_AUTH_ENABLED=false` | No sign-in. Each browser gets its own anonymous workspace, settings and keys; the plan and usage limits are shared by all anonymous visitors |
 | `DATABASE_URL` | Postgres for accounts and saved work. Without it, an in-process PGlite database |
+| `APERTURE_FOUNDER_USER_ID` | Optional server-only verified Better Auth user ID for the read-only subscription overview under Settings → Plan. Requires `VITE_AUTH_ENABLED=true` and the founding slots migration. Leave unset to disable. Use the account ID, never an email or display name. Restart after changes. Revenue ranges use local monthly plan rates and seat counts, without verified discount expiry or payment reconciliation. |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Session signing and the public URL when sign-in is on |
 | `APERTURE_SECRETS_KEY` | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database |
 | `APERTURE_SECRETS_KEY_PREVIOUS` | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key |
 | `APERTURE_CREDENTIALS_NOT_BEFORE` | Only after restoring the database without the isolated replay: a past UTC time (`2026-01-31T09:00:00Z`). Sessions, agent tokens and sandbox approvals issued earlier are refused. A malformed value refuses all of them. See `docs/credential-recovery.md` |
-| `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | "Continue with Google" and "Continue with X", the only way to make a new account. Only apps hosted by Grok App Builder have these. Email and password sign-up is closed; accounts that already have a password still sign in without them |
+| `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | Brokered "Continue with Google" and "Continue with X". Only apps hosted by Grok App Builder have these. Email and password sign-up is closed; accounts that already have a password still sign in without them |
 | `APERTURE_TEST_PASSWORD_ACCOUNTS` | Test only. A JSON list of `{ "email", "password", "name" }` password accounts the launch smoke signs in with, since it cannot sign up. Ignored unless there is no `DATABASE_URL` and `BETTER_AUTH_URL` is a loopback address, so it cannot turn on in a deployment |
 | `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET` | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
@@ -316,3 +319,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 Aperture's code is under the [MIT License](LICENSE). Some scaffolding comes
 from the Grok App Builder template and is not covered by it. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Founder subscription history
+
+After migration 0054, the existing schedule tick captures the first observation of each UTC day when authentication and the founder ID are enabled. Arrange regular ticks on the deployment. Opening the dashboard never writes history. Unset the founder ID to stop recording. Past dates are not reconstructed.
+
+Settings → Plan shows the last 7 or 30 calendar days. Each paid account is one unique, active, monthly subscription with a future period end and no scheduled cancellation. Net growth compares these counts across consecutive observations. Conversion measures yesterday’s registered Hobby accounts without subscription IDs that became paying accounts. Churn measures yesterday’s paid accounts no longer in this group, including cancellations, account deletion, payment problems and moves to annual plans. These are daily changes in renewal eligibility. They do not measure confirmed refunds or collected cash. Missing days and empty denominators produce no rate.
+
+Daily records contain aggregate counts and estimated monthly USD ranges at the rates in use when captured. They persist beyond the display window. A single previous segment on each settings row is replaced when it changes and disappears on account deletion. No customer identifiers are copied to the history table.

@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { applySearchReplace } from "../../agent/apply-edit.ts";
 import { FIXTURES, type BenchEdit } from "../cases.ts";
 import { acceptNames, executeApart, grade } from "./grade.ts";
-import { AGENT_TASKS, type AgentTask } from "./tasks.ts";
+import { EXTRA_TASKS } from "./extra.ts";
+import { AGENT_TASKS as scripted, type AgentTask } from "./tasks.ts";
 
+const AGENT_TASKS = [...scripted, ...EXTRA_TASKS];
 const root = fileURLToPath(new URL("../../../..", import.meta.url));
 
 function apply(task: AgentTask, edits: BenchEdit[], remove: string[] = []) {
@@ -20,6 +22,7 @@ function apply(task: AgentTask, edits: BenchEdit[], remove: string[] = []) {
 }
 
 test("every task has its own id and tests the project does not already have", () => {
+  assert.equal(AGENT_TASKS.length, 50);
   assert.equal(new Set(AGENT_TASKS.map((task) => task.id)).size, AGENT_TASKS.length);
   for (const task of AGENT_TASKS) {
     const names = acceptNames(task);

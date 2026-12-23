@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +14,15 @@ import {
   type Plan,
   type PlanId,
 } from "@/lib/billing/plans";
-import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
+import {
+  publicFounding,
+  myFounding,
+  cancelFounding,
+  changePlan,
+  previewPlanChange,
+  setPlan,
+  startCheckout,
+} from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
@@ -56,6 +64,45 @@ export function PricingTable({
   const period: Period = billing?.period === "yearly" ? "yearly" : "monthly";
   const { user, isPending } = useCurrentUserState();
   const navigate = useNavigate();
+  const owner = user?.id ?? null;
+  type Inventory = Awaited<ReturnType<typeof publicFounding>>;
+  const [snapshot, setSnapshot] = useState<{ owner: string | null; value: Inventory } | null>(null);
+  const [revision, refresh] = useState(0);
+  const stock = snapshot?.owner === owner ? snapshot.value : null;
+  useEffect(() => {
+    if (!paidPlansForSale || isPending || subscribed) return;
+    let live = true;
+    const reload = () => {
+      void (owner ? myFounding() : publicFounding())
+        .then((value) => {
+          if (live) setSnapshot({ owner, value });
+        })
+        .catch(() => {
+          if (live) setSnapshot({ owner, value: null });
+        });
+    };
+    reload();
+    window.addEventListener("focus", reload);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", reload);
+    };
+  }, [owner, isPending, subscribed, revision]);
+
+  async function abandon(plan: PaidPlanId, txn: string) {
+    if (!window.confirm("Cancel this unpaid checkout and release your founding place?")) return;
+    setBusy(plan);
+    try {
+      await cancelFounding({ data: { txn } });
+      toast.success("Checkout canceled. Your place has been released.");
+    } catch {
+      toast.error("Cancellation could not be confirmed. Check your plan before paying again.");
+    } finally {
+      setSnapshot(null);
+      refresh((v) => v + 1);
+      setBusy(null);
+    }
+  }
 
   async function activate(id: PlanId) {
     if (isPending) return;
@@ -89,8 +136,6 @@ export function PricingTable({
         setBusy(null);
         return;
       }
-      // Paid public checkout is a Polar URL on the button, not this path.
-      // A forced click still reaches the server, which refuses when checkout is closed.
       const { url } = await startCheckout({ data: { plan: id, period: "monthly" } });
       window.location.assign(url);
     } catch (error) {
@@ -119,6 +164,10 @@ export function PricingTable({
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
+          const paidId = isPaidPlan(plan.id) ? plan.id : null;
+          const place = paidId ? stock?.[paidId] : null;
+          const pendingTxn = place?.pending;
+          const otherPending = stock?.pro.pending || stock?.team.pending;
           const active =
             currentPlan === plan.id &&
             (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
@@ -171,7 +220,61 @@ export function PricingTable({
                   ))}
                 </ul>
               )}
-              {asking ? (
+              {!card.comingSoon && paidId && plan.foundingMonthly && subscribed && !active ? (
+                <Link to="/settings" search={{ tab: "plan" }} className="mt-6 text-sm underline">
+                  Manage current subscription
+                </Link>
+              ) : !card.comingSoon && paidId && plan.foundingMonthly && !active && !subscribed ? (
+                <div className="mt-5 space-y-2">
+                  <p className="text-sm text-muted" aria-live="polite">
+                    {pendingTxn
+                      ? "Your founding place is reserved."
+                      : place
+                        ? `${place.available} of ${plan.foundingLimit} founding places available`
+                        : snapshot?.owner === owner
+                          ? "Could not check availability."
+                          : "Checking availability…"}
+                  </p>
+                  <Button
+                    className="w-full"
+                    disabled={
+                      busy !== null ||
+                      isPending ||
+                      !place ||
+                      (!pendingTxn && (place.available === 0 || Boolean(otherPending)))
+                    }
+                    onClick={() => void activate(paidId)}
+                  >
+                    {busy === paidId
+                      ? "Working…"
+                      : pendingTxn
+                        ? "Resume checkout"
+                        : otherPending
+                          ? "Finish other checkout"
+                          : place?.available === 0
+                            ? "Fully reserved"
+                            : `Get ${plan.name} for ${plan.foundingMonthly}${planPriceUnit(plan)}`}
+                  </Button>
+                  <p className="text-xs text-muted">
+                    Unpaid places may be released 24 hours after you start or resume checkout.
+                  </p>
+                  {pendingTxn && (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      disabled={busy !== null}
+                      onClick={() => void abandon(paidId, pendingTxn)}
+                    >
+                      Cancel unpaid checkout
+                    </Button>
+                  )}
+                  {snapshot?.owner === owner && !place && (
+                    <Button variant="outline" onClick={() => refresh((v) => v + 1)}>
+                      Retry availability
+                    </Button>
+                  )}
+                </div>
+              ) : asking ? (
                 <div
                   className="mt-6 rounded-xl border border-border bg-elevated p-3 text-sm"
                   aria-live="polite"

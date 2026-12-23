@@ -7,6 +7,30 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- **Opening a finished background job no longer drops the change that waits for Apply.** Where both changed the same file, Apply wrote only the newer one and called the other applied as well. Now it writes both. Where both changed the same lines, the job's change gets its own copy and you keep one of the two. A patch you import works the same way, and one made of several commits no longer loses the earlier ones. Neither can be opened while Composer is still working. A background run opens even if you changed its lines since, and asks whose to keep: before, you had to run it again. ([#641](https://github.com/Hankaws/aperture/pull/641))
+
+- Add 7-day and 30-day founder trends for subscriptions, seat counts, estimated monthly revenue, conversion and churn. Recording starts with the first configured schedule tick.
+
+- Add an opt-in, read-only founder overview under Settings → Plan with monthly subscription estimates, founding availability and billing review counts.
+
+- Recheck unpaid founding checkouts after 24 hours of inactivity on scheduled ticks. Release a place only after the provider confirms cancellation.
+
+- Show founding availability when sales open. Account holders can resume or cancel their unpaid checkout without creating a second reservation.
+
+- Add a reservation and Paddle discount check for monthly founding subscriptions. Paid plans remain closed.
+
+- Keep checkout and paid plan changes closed while sales are unpublished or founding prices cannot be applied. Existing subscribers retain billing portal access.
+
+- Self-hosted deployments can opt into Google registration with their own OAuth credentials. Existing broker sign-in takes precedence.
+
+- **Compare agent costs offline.** Manual benchmark runs can emit a usage report. Compare matching runs using supplied token rates, including the cost of unfinished tasks.
+
+- **Extended agent evaluation.** Add `--extended` to a manual `bench:agent -- --real` run with a token limit to include 38 additional TypeScript helper tasks. The default 12 tasks stay unchanged.
+
+- **Check project notes before a rollback.** Run `node --experimental-strip-types scripts/check-memory-rollback.mjs < backup.json` locally on each current project memory export to check Phase 6.3 limits without changing notes.
+
+- **Background job usage.** When another server takes over a job, the previous worker can no longer count the same model run again.
+
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))
 
 ### Added

@@ -5,9 +5,13 @@
  *   npm run bench:agent -- --update     the same, and saves the result as the baseline
  *   npm run bench:agent -- --real anthropic --max-tokens 400000 [--only id,id]
  *
+ * Add --extended to --real for 50 tasks (12 original and 38 small helper functions).
+ * --report appends a BENCH_REPORT JSON line for scripts/compare-agent-costs.mjs.
  * --real spends money on your own key, read from APERTURE_BENCH_KEY. It never runs in CI
  * and needs a limit: no model call starts once the run has used --max-tokens.
+ * A real run exits 1 if any selected task fails or is skipped, including for lack of tokens.
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,6 +28,8 @@ function fail(message) {
 
 const { values } = parseArgs({
   options: {
+    report: { type: "boolean" },
+    extended: { type: "boolean" },
     update: { type: "boolean" },
     real: { type: "string" },
     "max-tokens": { type: "string" },
@@ -35,6 +41,9 @@ const limit = Number(values["max-tokens"]);
 const key = process.env.APERTURE_BENCH_KEY;
 // Out of reach of everything started from here.
 delete process.env.APERTURE_BENCH_KEY;
+if (values.report && !["anthropic", "openai", "gemini"].includes(provider))
+  fail("--report requires --real anthropic, openai or gemini.");
+if (values.extended && !provider) fail("--extended requires --real.");
 if (provider) {
   if (process.env.CI) fail("Real models do not run in CI.");
   if (!Number.isSafeInteger(limit) || limit <= 0)
@@ -69,7 +78,17 @@ async function load() {
   return { ...(await from("drive.mjs")), ...(await from("baseline.mjs")) };
 }
 
-const { AGENT_TASKS, baselineOf, drops, providerModel, runTask, scriptedModel } = await load();
+const {
+  AGENT_TASKS: original,
+  EXTRA_TASKS,
+  baselineOf,
+  drops,
+  modelOf,
+  providerModel,
+  runTask,
+  scriptedModel,
+} = await load();
+const AGENT_TASKS = values.extended ? [...original, ...EXTRA_TASKS] : original;
 const only = values.only?.split(",");
 const unknown = only?.filter((id) => !AGENT_TASKS.some((task) => task.id === id));
 if (unknown?.length) fail(`No such task: ${unknown.join(", ")}`);
@@ -103,7 +122,32 @@ const finished = results.filter((result) => result.finished).length;
 console.log(
   `${provider ?? "Scripted model"}: finished ${finished} of ${tasks.length} tasks, ${used} tokens${provider ? "" : " (estimated)"}.`,
 );
-if (!provider) {
+if (values.report) {
+  // Exclude provider errors, prompts, answers and credentials from the record.
+  const report = {
+    provider,
+    model: modelOf(provider),
+    suite: createHash("sha256").update(JSON.stringify(tasks)).digest("hex"),
+    limit,
+    selected: tasks.length,
+    results: results.map(({ id, finished, inputTokens, outputTokens }) => ({
+      id,
+      finished,
+      inputTokens,
+      outputTokens,
+    })),
+  };
+  console.log("BENCH_REPORT " + JSON.stringify(report));
+}
+if (provider) {
+  if (finished !== tasks.length) {
+    const skipped = tasks.length - results.length;
+    console.error(
+      `Incomplete benchmark: ${results.length - finished} unfinished, ${skipped} skipped.`,
+    );
+    process.exitCode = 1;
+  }
+} else {
   if (values.update) {
     if (only) fail("--update needs every task.");
     writeFileSync(baselinePath, `${JSON.stringify(baselineOf(results), null, 2)}\n`);

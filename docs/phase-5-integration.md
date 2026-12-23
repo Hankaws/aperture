@@ -431,7 +431,6 @@ Each message to an outside agent starts a new session with it, and the message u
 
 - The agent still starts anew with each message. Of what it read or ran before, it knows only what its answer said.
 - The agent sees a file with the change that waits, not the text before it. To take a change back, Reject is safer than asking for it.
-- If you apply the first change while a background job works on the same file, and that file hides a key, the job's change is held up with a note and has to be made by hand.
 
 Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project still do not reach an outside agent.
 

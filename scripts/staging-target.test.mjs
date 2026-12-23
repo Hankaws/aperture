@@ -6,6 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   claimStagingDatabase,
   createStagingAccounts,
+  restoreConfiguration,
   sessionCookie,
   stagingConfiguration,
 } from "./staging-target.mjs";
@@ -52,6 +53,25 @@ test("the live site, plain http and unverified database connections are refused"
       (error) => /STAGING_DATABASE_URL/.test(error.message) && !error.message.includes("hunter2"),
     );
   assert.throws(() => stagingConfiguration({ ...good, APERTURE_STAGING_ID: "staging" }));
+});
+
+test("a backup is restored only into another database on this machine", () => {
+  const local = "postgresql://u:hunter2@127.0.0.1:5432/restored";
+  const to = (url, rest = good) =>
+    restoreConfiguration({ ...rest, APERTURE_STAGING_RESTORE_DATABASE_URL: url });
+  assert.equal(to(local), local);
+  for (const url of [
+    undefined,
+    good.APERTURE_STAGING_DATABASE_URL,
+    "postgresql://u:hunter2@db.example.com/restored",
+    "postgresql://u:hunter2@127.0.0.1:5432/",
+    `${local}?host=db.example.com`,
+  ])
+    assert.throws(
+      () => to(url),
+      (error) => /RESTORE_DATABASE_URL/.test(error.message) && !error.message.includes("hunter2"),
+    );
+  assert.throws(() => to(local, { ...good, APERTURE_STAGING_DATABASE_URL: local }));
 });
 
 test("only an empty or matching database is claimed, and never one with a real person in it", async () => {

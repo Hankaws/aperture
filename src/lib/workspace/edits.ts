@@ -61,29 +61,50 @@ export function settledBy(messages: ChatMessage[], edit: ProposedEdit): string[]
   return at < 0 ? [edit.id] : waiting.slice(0, at + 1).map((row) => row.id);
 }
 
+type Chat = { messages: ChatMessage[]; files: Record<string, string> };
+
+/** Where an edit goes: edits to the same file on another copy have nothing to do with it. */
+const placeOf = (edit: ProposedEdit) => `${edit.copyId ?? ""}\n${edit.path}`;
+
 /**
- * The messages after an undo, `was` as they were before it. An edit that waited all along was made
- * on top of the one that now waits again: they are one change, from what the first was made on.
+ * The messages after an undo, with what waits again fitted to the rest; `was` as things were before it.
+ * Where one edit to a file was undone now and another waits longer already, the later one was made on top
+ * of the other: it holds both from here on, from what the first was made on. And Apply gives for each file
+ * what it would have given before the undo, whatever was typed right beside the change meanwhile.
  */
-export function waitAgain(was: ChatMessage[], messages: ChatMessage[]): ChatMessage[] {
+export function waitAgain(was: Chat, now: Chat): ChatMessage[] {
   const applied = new Set(
-    was.flatMap((m) => m.edits ?? []).flatMap((e) => (e.status === "applied" ? [e.id] : [])),
+    was.messages.flatMap((m) => m.edits ?? []).flatMap((e) => (e.status === "applied" ? e.id : [])),
   );
   const undone = new Map<string, ProposedEdit>();
-  return messages.map((message) => {
-    const edits = message.edits?.map((edit) => {
-      if (edit.status !== "pending") return edit;
-      const place = `${edit.copyId ?? ""}\n${edit.path}`;
-      if (applied.has(edit.id)) {
-        undone.set(place, edit);
-        return edit;
-      }
-      const under = undone.get(place);
-      const without = under && mergeThree(under.newText, edit.oldText, under.oldText);
-      return without?.ok ? { ...edit, oldText: without.text } : edit;
-    });
-    return edits ? { ...message, edits } : message;
+  const waiting = new Map<string, ProposedEdit>();
+  const change = (messages: ChatMessage[], next: (edit: ProposedEdit) => ProposedEdit) =>
+    messages.map((message) =>
+      message.edits ? { ...message, edits: message.edits.map(next) } : message,
+    );
+  const messages = change(now.messages, (edit) => {
+    if (edit.status !== "pending") return edit;
+    const [same, other] = applied.has(edit.id) ? [undone, waiting] : [waiting, undone];
+    same.set(placeOf(edit), edit);
+    const under = other.get(placeOf(edit));
+    const without = under && mergeThree(under.newText, edit.oldText, under.oldText);
+    return without?.ok ? { ...edit, oldText: without.text } : edit;
   });
+
+  const texts = new Map<string, Pick<ProposedEdit, "oldText" | "newText">>();
+  for (const [place, { path }] of undone) {
+    const at = (chat: ChatMessage[]) => listPendingEdits(chat).filter((e) => placeOf(e) === place);
+    const [shown] = fitEdits(at(was.messages), was.files);
+    const last = at(messages).at(-1)!;
+    // Taken out by hand before, or not a text: the edit waits as it was made.
+    if (was.files[path] === undefined || was.files[path] === now.files[path]) continue;
+    if (shown ? shown.clash : last.deleted) continue;
+    texts.set(last.id, {
+      oldText: now.files[path] ?? "",
+      newText: shown ? shown.newText : was.files[path],
+    });
+  }
+  return change(messages, (edit) => ({ ...edit, ...texts.get(edit.id) }));
 }
 
 /** The review pass is done, whether or not it left a note. */

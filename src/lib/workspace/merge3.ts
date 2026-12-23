@@ -13,7 +13,8 @@ const MAX_CELLS = 4_000_000;
 /** Past this many lines added and removed `shortest` gives up. */
 const MAX_STEPS = 1_000;
 
-type Hunk = { start: number; end: number; lines: string[] };
+/** Lines [start, end) of a text, from 0, replaced by `lines`. */
+export type Hunk = { start: number; end: number; lines: string[] };
 /** Two equal lines, by their place on either side. */
 type Pair = [number, number];
 
@@ -151,6 +152,17 @@ function written(base: string[], changes: Hunk[], start: number, end: number): s
   return out.flat();
 }
 
+/** What `next` changes in `base`, a small thing to keep beside it. Null when too much differs to tell. */
+export function changesIn(base: string, next: string): Hunk[] | null {
+  return hunks(base.split("\n"), next.split("\n"));
+}
+
+/** `base` with the changes `changesIn` found. */
+export function withChanges(base: string, changes: Hunk[]): string {
+  const lines = base.split("\n");
+  return written(lines, changes, 0, lines.length).join("\n");
+}
+
 /** Lines both sides changed, each its own way. */
 export type Clash = {
   /** Where they start in the file as it is now, from 1. */
@@ -229,6 +241,17 @@ export function mergeLines(base: string, ours: string, theirs: string): Merged |
     clashes: parts.filter((part): part is Clash => !Array.isArray(part)),
     text: (pick) => parts.flatMap((part) => (Array.isArray(part) ? part : pick(part))).join("\n"),
   };
+}
+
+/** Where clashes are in the file as it is now, in words. */
+export function placesOf(clashes: Clash[]): string {
+  const at = clashes.map(({ line, ours }) =>
+    ours.length > 1 ? `${line}–${line + ours.length - 1}` : `${line}`,
+  );
+  const left = at.length - 3;
+  const more = left > 0 ? ` and ${left} more ${left === 1 ? "place" : "places"}` : "";
+  const one = at.length === 1 && !at[0]!.includes("–");
+  return `${one ? "line" : "lines"} ${at.slice(0, 3).join(", ")}${more}`;
 }
 
 export type MergeResult = { ok: true; text: string } | { ok: false };

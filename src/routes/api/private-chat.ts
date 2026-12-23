@@ -44,49 +44,48 @@ export const Route = createFileRoute("/api/private-chat")({
 
         const { runPrivateChat } = await import("@/lib/bot/private-chat.server");
         const encoder = new TextEncoder();
-        const stream = new ReadableStream({
-          async start(controller) {
-            const emit = (event: PrivateChatEvent) => {
-              try {
-                controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-              } catch {
-                // The reader went away.
-              }
-            };
+        const { finishAfterHangUp } = await import("@/lib/jobs/keep-alive.server");
+        const stream = finishAfterHangUp(async (controller) => {
+          const emit = (event: PrivateChatEvent) => {
             try {
-              const out = await runPrivateChat(userId, input.data.turns, {
-                onText: (text) => emit({ type: "text", text }),
-                signal: request.signal,
-                botName: input.data.botName,
-                images: input.data.images,
-                files: input.data.files,
-                editor: input.data.editor,
-              });
-              if (!request.signal.aborted)
-                emit(
-                  out.ok
-                    ? {
-                        type: "done",
-                        reply: out.reply,
-                        memories: out.memories,
-                        ...(out.aside ? { aside: out.aside } : {}),
-                      }
-                    : { type: "error", error: out.error },
-                );
-            } catch (error) {
-              if (!request.signal.aborted)
-                emit({
-                  type: "error",
-                  error: error instanceof Error ? error.message : "The model could not answer.",
-                });
-            } finally {
-              try {
-                controller.close();
-              } catch {
-                // Already closed.
-              }
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            } catch {
+              // The reader went away.
             }
-          },
+          };
+          try {
+            const out = await runPrivateChat(userId, input.data.turns, {
+              onText: (text) => emit({ type: "text", text }),
+              signal: request.signal,
+              botName: input.data.botName,
+              images: input.data.images,
+              files: input.data.files,
+              editor: input.data.editor,
+            });
+            if (!request.signal.aborted)
+              emit(
+                out.ok
+                  ? {
+                      type: "done",
+                      reply: out.reply,
+                      memories: out.memories,
+                      ...(out.aside ? { aside: out.aside } : {}),
+                    }
+                  : { type: "error", error: out.error },
+              );
+          } catch (error) {
+            if (!request.signal.aborted)
+              emit({
+                type: "error",
+                error: error instanceof Error ? error.message : "The model could not answer.",
+              });
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // Already closed.
+            }
+          }
         });
         return new Response(stream, {
           headers: {

@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
+import { undoChange } from "@/lib/workspace/undo";
 import {
   replaceInFiles,
   searchFiles,
@@ -73,8 +74,8 @@ function HitRow({ hit, onOpen }: { hit: Hit; onOpen: () => void }) {
 
 /**
  * Find, and replace, across the workspace's files: the sidebar's Search view
- * (Ctrl/⌘+Shift+F). A replace writes the files like a hand edit, after a
- * checkpoint, so one Undo puts them all back. Files with a staged change are
+ * (Ctrl/⌘+Shift+F). A replace writes the files like a hand edit, as one step,
+ * so one Undo takes it out of all of them. Files with a staged change are
  * left alone, since the change was made against their current text.
  */
 export function SearchPanel() {
@@ -129,11 +130,12 @@ export function SearchPanel() {
     const count = targets
       .filter((f) => changed[f.path] !== undefined)
       .reduce((n, f) => n + f.hits.length, 0);
-    const id = ws.checkpointFiles(changedPaths, `Replace "${query}"`);
-    for (const path of changedPaths) ws.writeFile(path, changed[path]!);
+    const id = ws.changeFiles(changedPaths, `Replace "${query}"`, () => {
+      for (const path of changedPaths) ws.writeFile(path, changed[path]!);
+    });
     const files = changedPaths.length === 1 ? "1 file" : `${changedPaths.length} files`;
     toast.success(`Replaced ${count} ${count === 1 ? "match" : "matches"} in ${files}.${note}`, {
-      action: { label: "Undo", onClick: () => useWorkspace.getState().undoCheckpoint(id) },
+      action: { label: "Undo", onClick: () => undoChange(id, { said: null }) },
     });
   }
 

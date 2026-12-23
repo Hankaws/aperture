@@ -3,6 +3,7 @@ import { compactHistory } from "../agent/compact.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  savedStep,
   trimHistory,
   validCheckpoints,
   validFiles,
@@ -11,7 +12,7 @@ import {
   withoutOldImages,
 } from "./persist.ts";
 import { editsAfterRevert } from "./commits.ts";
-import type { ChatMessage, ProposedEdit } from "./types.ts";
+import type { ChatMessage, Checkpoint, ProposedEdit } from "./types.ts";
 
 test("a saved message with a missing field is dropped instead of crashing the chat", () => {
   const messages = validMessages([
@@ -48,18 +49,75 @@ test("saved files reject traversal, non-strings and an empty blob", () => {
 });
 
 test("a checkpoint with a broken before-map keeps the paths that are real", () => {
-  const checkpoints = validCheckpoints([
-    {
-      id: "ck",
-      label: "Before",
-      createdAt: 1,
-      messageId: "m",
-      before: { "src/a.ts": "old", "src/gone.ts": 1, "../x": "no" },
-    },
-    { id: "nope" },
-  ]);
+  const checkpoints = validCheckpoints(
+    [
+      {
+        id: "ck",
+        label: "Before",
+        createdAt: 1,
+        messageId: "m",
+        before: { "src/a.ts": "old", "src/gone.ts": 1, "../x": "no" },
+      },
+      { id: "nope" },
+    ],
+    {},
+  );
   assert.equal(checkpoints.length, 1);
   assert.deepEqual(checkpoints[0]?.before, { "src/a.ts": "old" });
+});
+
+test("a saved checkpoint knows what its change left, without a second copy of each file", () => {
+  const long = Array.from({ length: 2000 }, (_, i) => `line ${i}, long enough to count\n`).join("");
+  const changed = long.replace("line 7,", "LINE 7,");
+  const step: Checkpoint = {
+    ...{ id: "ck", label: "Run", createdAt: 1, messageId: null },
+    before: { same: long, typed: long, made: null, gone: long, new: "a\n", left: long },
+    left: { same: changed, typed: changed, made: long, gone: null, new: "b\n", left: long },
+    moved: [["gone", "new"]],
+  };
+  // The files now: typed in since, one of them removed since.
+  const files = { same: changed, typed: `${changed}typed\n`, made: long, left: long };
+  const saved = JSON.stringify(savedStep(step, files));
+  assert.ok(saved.length < JSON.stringify(step.before).length + 500, `${saved.length}`);
+  assert.deepEqual(validCheckpoints([JSON.parse(saved)], files), [step]);
+  assert.equal(step.left!.same, changed, "the state itself is never changed");
+});
+
+test("a saved checkpoint that is broken, or of an older version, loads without what is not there", () => {
+  const row = {
+    id: "ck",
+    label: "Run",
+    createdAt: 1,
+    messageId: null,
+    before: { a: "a\n", b: null },
+  };
+  const loaded = (more: object) => validCheckpoints([{ ...row, ...more }], { a: "now\n" })[0];
+  assert.deepEqual(loaded({}), row);
+  for (const left of [
+    "a",
+    7,
+    null,
+    [],
+    { a: 5, b: { x: 1 } },
+    { a: [[0, 1, ["x"]]] },
+    { a: [{ start: 0, end: 9, lines: ["x"] }] },
+    { a: [{ start: 1, end: 0, lines: [] }] },
+    { a: [{ start: 0, end: 1, lines: [5] }] },
+    {
+      a: [
+        { start: 1, end: 2, lines: [] },
+        { start: 0, end: 1, lines: [] },
+      ],
+    },
+    // As it was left, says the step, but the file is not in the saved copy.
+    { b: true },
+    { c: "c\n" },
+  ])
+    assert.deepEqual(loaded({ left }), row, JSON.stringify(left));
+  assert.deepEqual(loaded({ left: { a: true, b: "../x" } })?.left, { a: "now\n", b: "../x" });
+  for (const moved of ["a", [["a"]], [["a", 5]], [["../a", "b"]], []])
+    assert.deepEqual(loaded({ moved }), row, JSON.stringify(moved));
+  assert.deepEqual(loaded({ moved: [["a", "b"], ["a"]] })?.moved, [["a", "b"]]);
 });
 
 const big = "line\n".repeat(40_000);

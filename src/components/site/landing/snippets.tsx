@@ -56,7 +56,7 @@ const SNIPPETS: Snippet[] = [
     id: "apply",
     file: "composer.ts",
     tab: "Apply",
-    caption: "You apply. Undo this run restores the files from before the send.",
+    caption: "You apply. Undo this run takes it out again and keeps what you typed since.",
     mode: "type",
     lines: [
       { text: "await applyEdit({" },

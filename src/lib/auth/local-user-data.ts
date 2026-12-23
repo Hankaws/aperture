@@ -368,7 +368,11 @@ export class LocalUserData {
     if (row === null || typeof row !== "object" || Array.isArray(row)) return row;
     const snapshot = row as Record<string, unknown>;
     if (!("before" in snapshot)) return row;
-    return { ...snapshot, before: LocalUserData.stripSecretPaths(snapshot.before) };
+    return {
+      ...snapshot,
+      before: LocalUserData.stripSecretPaths(snapshot.before),
+      ...("left" in snapshot ? { left: LocalUserData.stripSecretPaths(snapshot.left) } : {}),
+    };
   }
 
   private static stripSecretEdits(row: unknown): unknown {

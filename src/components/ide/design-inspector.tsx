@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { RotateCcw, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
+import { undoChange } from "@/lib/workspace/undo";
 import type { DesignCapture } from "@/lib/workspace/design-mode";
 import {
   THEME_PRESETS,
@@ -23,39 +24,31 @@ import {
 
 /**
  * Writes design edits straight to the project's files, the way a design tool
- * does: the preview hot-reloads the CSS at once. The first write of a session
- * takes one checkpoint, so Undo (here, or Undo last) puts everything back.
+ * does: the preview hot-reloads the CSS at once. All writes of a session are
+ * one step, so Undo (here, or Undo last) takes them back together.
  */
 function useDesignWriter(sessionKey: string, paths: string[], label: string) {
-  const checkpoint = useRef<{ key: string; id: string } | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const step = useRef<{ key: string; id: string } | null>(null);
+  const [stepId, setStepId] = useState<string | null>(null);
+  // Not any more once it was undone, here or with Undo last.
+  const dirty = useWorkspace((s) => s.checkpoints.some((c) => c.id === stepId));
 
   useEffect(() => {
-    checkpoint.current = null;
-    setDirty(false);
+    step.current = null;
+    setStepId(null);
   }, [sessionKey]);
 
   function write(path: string, next: string) {
     const ws = useWorkspace.getState();
     if (ws.files[path] === next) return;
-    if (checkpoint.current?.key !== sessionKey) {
-      checkpoint.current = {
-        key: sessionKey,
-        id: ws.checkpointFiles([...new Set([...paths, path])], label),
-      };
-    }
-    ws.writeFile(path, next);
-    setDirty(true);
+    const into = step.current?.key === sessionKey ? step.current.id : undefined;
+    const touched = [...new Set([...paths, path])];
+    const id = ws.changeFiles(touched, label, () => ws.writeFile(path, next), { into });
+    step.current = { key: sessionKey, id };
+    setStepId(id);
   }
 
-  function undo() {
-    const id = checkpoint.current?.id;
-    if (!id) return;
-    useWorkspace.getState().undoCheckpoint(id);
-    checkpoint.current = null;
-    setDirty(false);
-    toast.success("Design changes undone");
-  }
+  const undo = () => undoChange(step.current?.id, { said: "Design changes undone" });
 
   return { write, undo, dirty };
 }

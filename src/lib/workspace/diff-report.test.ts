@@ -81,3 +81,20 @@ test("filesFromCheckpoint prefers message edits over live files", () => {
   assert.equal(files[0]?.oldText, "before");
   assert.equal(files[0]?.newText, "after");
 });
+
+test("a direct change is reported as it left its files, not with what was typed since", () => {
+  const ck: Checkpoint = {
+    ...{ id: "ck_1", createdAt: 1, label: "Replace", messageId: null },
+    before: { "a.ts": "one", "gone.ts": "text", "made.ts": null },
+    left: { "a.ts": "two", "gone.ts": null, "made.ts": "new" },
+  };
+  const now = { "a.ts": "two, and more", "gone.ts": "made again", "made.ts": "new!" };
+  assert.deepEqual(filesFromCheckpoint(ck, [], now), [
+    { path: "a.ts", oldText: "one", newText: "two" },
+    { path: "gone.ts", oldText: "text", newText: "" },
+    { path: "made.ts", oldText: "", newText: "new" },
+  ]);
+  // Saved before `left` was kept: the file as it is now is all there is.
+  const { left: _, ...old } = ck;
+  assert.equal(filesFromCheckpoint(old, [], now)[0]!.newText, "two, and more");
+});

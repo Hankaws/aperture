@@ -93,120 +93,119 @@ export const Route = createFileRoute("/api/agent")({
         }
 
         const encoder = new TextEncoder();
-        const stream = new ReadableStream({
-          async start(controller) {
-            const started = Date.now();
-            let certNote: string | null = null;
-            let noteTurn = false;
-            const send = (text: string) => {
-              try {
-                controller.enqueue(encoder.encode(text));
-              } catch {
-                // stream already closed
-              }
-            };
-            // Nothing is said while a person decides, and a proxy may cut a line that is silent.
-            const pulse = setInterval(() => send(": \n\n"), 15_000);
-            const emit = (event: AgentStreamEvent) => {
-              const next =
-                event.type === "done" && noteTurn
-                  ? {
-                      ...event,
-                      aside: joinNotes(slowNote(Date.now() - started), certNote) ?? undefined,
-                    }
-                  : event;
-              send(`data: ${JSON.stringify(next)}\n\n`);
-            };
+        const { finishAfterHangUp } = await import("@/lib/jobs/keep-alive.server");
+        const stream = finishAfterHangUp(async (controller) => {
+          const started = Date.now();
+          let certNote: string | null = null;
+          let noteTurn = false;
+          const send = (text: string) => {
             try {
-              if (input.agentId) {
-                const { runAcpSession } = await import("@/lib/acp/session.server");
-                const result = await runAcpSession(input, {
-                  userId,
-                  emit,
-                  signal: request.signal,
-                  deadline,
-                  canAsk: true,
-                });
-                // A refusal before the session started (no key, no agent) has emitted nothing yet.
-                if (!result.ok && !request.signal.aborted)
-                  emit({ type: "error", error: result.error });
-              } else {
-                const { resolveModel, recordAgentRun, canAffordRuns } =
-                  await import("@/lib/billing/api");
-                const resolved = await resolveModel(userId, input.source);
-                if (!resolved.ok) {
-                  emit({ type: "error", error: resolved.error });
-                  return;
-                }
-                noteTurn = true;
-                const base =
-                  resolved.base ||
-                  (resolved.provider === "custom" || resolved.provider === "replay"
-                    ? ""
-                    : (await import("@/lib/agent/complete.server")).openaiCompatBase(
-                        resolved.provider,
-                      ));
-                if (base.startsWith("https://")) {
-                  void import("@/lib/security/cert-left.server")
-                    .then(({ cachedCertDays }) => cachedCertDays(base))
-                    .then((days) => {
-                      certNote = days === null ? null : certSoonNote(days);
-                    })
-                    .catch(() => undefined);
-                }
-                const { runComposerStreaming } = await import("@/lib/agent/fanout.server");
-                const { bills } = await runComposerStreaming(
-                  input,
-                  {
-                    provider: resolved.provider,
-                    apiKey: resolved.apiKey,
-                    base: resolved.base,
-                    model: resolved.model,
-                    hosted: resolved.hosted,
-                    cents: resolved.cents,
-                    // Without it the agent cannot run the project's checks: runs are per account.
-                    userId,
-                    deadline,
-                  },
-                  emit,
-                  request.signal,
-                  (n) => canAffordRuns(userId, resolved.source, n),
-                  async (source) => {
-                    const extra = await resolveModel(userId, source ?? resolved.source);
-                    if (!extra.ok) throw new Error(extra.error);
-                    return {
-                      provider: extra.provider,
-                      apiKey: extra.apiKey,
-                      base: extra.base,
-                      model: extra.model,
-                      hosted: extra.hosted,
-                      cents: extra.cents,
-                    };
-                  },
-                );
-                if (!signedOut) {
-                  for (const bill of bills) {
-                    await recordAgentRun(userId, bill.hosted, bill.cents);
+              controller.enqueue(encoder.encode(text));
+            } catch {
+              // stream already closed
+            }
+          };
+          // Nothing is said while a person decides, and a proxy may cut a line that is silent.
+          const pulse = setInterval(() => send(": \n\n"), 15_000);
+          const emit = (event: AgentStreamEvent) => {
+            const next =
+              event.type === "done" && noteTurn
+                ? {
+                    ...event,
+                    aside: joinNotes(slowNote(Date.now() - started), certNote) ?? undefined,
                   }
-                }
+                : event;
+            send(`data: ${JSON.stringify(next)}\n\n`);
+          };
+          try {
+            if (input.agentId) {
+              const { runAcpSession } = await import("@/lib/acp/session.server");
+              const result = await runAcpSession(input, {
+                userId,
+                emit,
+                signal: request.signal,
+                deadline,
+                canAsk: true,
+              });
+              // A refusal before the session started (no key, no agent) has emitted nothing yet.
+              if (!result.ok && !request.signal.aborted)
+                emit({ type: "error", error: result.error });
+            } else {
+              const { resolveModel, recordAgentRun, canAffordRuns } =
+                await import("@/lib/billing/api");
+              const resolved = await resolveModel(userId, input.source);
+              if (!resolved.ok) {
+                emit({ type: "error", error: resolved.error });
+                return;
               }
-            } catch (error) {
-              const aborted =
-                request.signal.aborted ||
-                (error instanceof Error &&
-                  (error.name === "AbortError" || error.message === "This operation was aborted"));
-              if (aborted) return;
-              const message = failureLine(error, "Agent failed");
-              emit({ type: "error", error: message });
-            } finally {
-              clearInterval(pulse);
-              try {
-                controller.close();
-              } catch {
-                // already closed
+              noteTurn = true;
+              const base =
+                resolved.base ||
+                (resolved.provider === "custom" || resolved.provider === "replay"
+                  ? ""
+                  : (await import("@/lib/agent/complete.server")).openaiCompatBase(
+                      resolved.provider,
+                    ));
+              if (base.startsWith("https://")) {
+                void import("@/lib/security/cert-left.server")
+                  .then(({ cachedCertDays }) => cachedCertDays(base))
+                  .then((days) => {
+                    certNote = days === null ? null : certSoonNote(days);
+                  })
+                  .catch(() => undefined);
+              }
+              const { runComposerStreaming } = await import("@/lib/agent/fanout.server");
+              const { bills } = await runComposerStreaming(
+                input,
+                {
+                  provider: resolved.provider,
+                  apiKey: resolved.apiKey,
+                  base: resolved.base,
+                  model: resolved.model,
+                  hosted: resolved.hosted,
+                  cents: resolved.cents,
+                  // Without it the agent cannot run the project's checks: runs are per account.
+                  userId,
+                  deadline,
+                },
+                emit,
+                request.signal,
+                (n) => canAffordRuns(userId, resolved.source, n),
+                async (source) => {
+                  const extra = await resolveModel(userId, source ?? resolved.source);
+                  if (!extra.ok) throw new Error(extra.error);
+                  return {
+                    provider: extra.provider,
+                    apiKey: extra.apiKey,
+                    base: extra.base,
+                    model: extra.model,
+                    hosted: extra.hosted,
+                    cents: extra.cents,
+                  };
+                },
+              );
+              if (!signedOut) {
+                for (const bill of bills) {
+                  await recordAgentRun(userId, bill.hosted, bill.cents);
+                }
               }
             }
-          },
+          } catch (error) {
+            const aborted =
+              request.signal.aborted ||
+              (error instanceof Error &&
+                (error.name === "AbortError" || error.message === "This operation was aborted"));
+            if (aborted) return;
+            const message = failureLine(error, "Agent failed");
+            emit({ type: "error", error: message });
+          } finally {
+            clearInterval(pulse);
+            try {
+              controller.close();
+            } catch {
+              // already closed
+            }
+          }
         });
 
         return new Response(stream, {

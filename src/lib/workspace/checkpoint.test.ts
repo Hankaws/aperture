@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkpointLabel, pushCheckpoint, restoreFiles, snapshotPaths } from "./checkpoint.ts";
+import { checkpointLabel, pushCheckpoint, snapshotPaths } from "./checkpoint.ts";
 import type { Checkpoint } from "./types.ts";
 
-test("snapshot and restore round-trip changed and new files", () => {
+test("a snapshot has a file's text, or null where there is none", () => {
   const files = { "a.ts": "one", "b.ts": "two" };
-  const before = snapshotPaths(files, ["a.ts", "c.ts"]);
-  assert.equal(before["a.ts"], "one");
-  assert.equal(before["c.ts"], null);
-  const after = { ...files, "a.ts": "changed", "c.ts": "new" };
-  const restored = restoreFiles(after, before);
-  assert.equal(restored["a.ts"], "one");
-  assert.equal(restored["b.ts"], "two");
-  assert.equal(restored["c.ts"], undefined);
+  assert.deepEqual(snapshotPaths(files, ["a.ts", "c.ts"]), { "a.ts": "one", "c.ts": null });
 });
 
 test("pushCheckpoint keeps the last eight", () => {

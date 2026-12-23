@@ -58,6 +58,33 @@ test("nextAction sends notes instead of applying", () => {
   assert.equal(next.kind, "notes");
 });
 
+test("nextAction asks which lines to keep before anything else about a staged diff", () => {
+  const open = {
+    running: false,
+    awaiting: false,
+    pending: 2,
+    workerCount: 0,
+    crewModels: 2,
+    keyReady: 2,
+    messages: 4,
+    clash: "notes.txt also changed at line 3 while this change waited.",
+  };
+  for (const more of [
+    {},
+    { noteCount: 2 },
+    { checks: "clear" as const },
+    { checks: "failed" as const },
+  ]) {
+    const next = nextAction({ ...open, ...more });
+    assert.equal(next.kind, "review");
+    assert.match(next.title, /which lines to keep/);
+    assert.equal(next.detail, open.clash);
+    // The composer's own button is not Apply meanwhile.
+    assert.equal(composerVerb(next.kind, true, next.altKind), null);
+  }
+  assert.equal(nextAction({ ...open, running: true }).kind, "wait");
+});
+
 test("nextAction reviews a clear diff once, then applies", () => {
   const base = {
     running: false,

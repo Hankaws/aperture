@@ -31,6 +31,8 @@ export function nextAction(input: {
   keyReady: number;
   messages: number;
   noteCount?: number;
+  /** A staged file the person changed at the same lines, and where: Apply waits until they pick. */
+  clash?: string;
   reviewerLabel?: string;
   /** Settled check results for the staged change. Absent while nothing is staged. */
   checks?: "running" | "clear" | "failed";
@@ -67,6 +69,14 @@ export function nextAction(input: {
       title: "Build this plan",
       detail: "One builder. Diffs still wait for Apply.",
       cta: "Build it",
+    };
+  }
+  if (input.pending > 0 && input.clash) {
+    return {
+      kind: "review",
+      title: "Choose which lines to keep",
+      detail: input.clash,
+      cta: "Open file",
     };
   }
   if (input.pending > 0 && (input.noteCount ?? 0) > 0) {

@@ -64,7 +64,7 @@ test("a look someone asked for is not called the daily brief", () => {
   assert.match(lookReply({ note: "Main is green.", next: [] }, where, ctx), /^\*\*Daily brief\*\* for December 16/);
   assert.match(
     lookReply({ note: "Main is green.", next: [] }, { ...where, stand: "Nothing red", askedFor: true }, ctx),
-    /\*\*Where it stands:\*\* Nothing red/,
+    /^\*\*Looked the repository over\*\* on December 16.*\n\n\*\*Where it stands:\*\* Nothing red\n/,
   );
 });
 

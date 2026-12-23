@@ -19,8 +19,10 @@ import { formatDesignCaptures } from "@/lib/workspace/design-mode";
 import { parseMentions } from "@/lib/workspace/mentions";
 import {
   attachNotesToPending,
+  lastEdits,
   listPendingEdits,
   markReviewed,
+  ownEditIds,
   withoutUnchanged,
 } from "@/lib/workspace/edits";
 import {
@@ -35,7 +37,7 @@ import {
   ruleId,
   saveStanding,
 } from "@/lib/workspace/lessons";
-import { pendingForRun } from "@/lib/workspace/copies";
+import { copyForFollowUp, pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, priorMessages } from "./compact";
@@ -303,7 +305,7 @@ export function agentPayload(
         : []),
     ],
   });
-  const pendingEdits =
+  const waiting =
     extra?.pendingEdits ??
     pendingForRun(listPendingEdits(latest.messages), extra?.copyId, latest.activeCopyId);
   const skillsInRun =
@@ -312,7 +314,7 @@ export function agentPayload(
       ...(extra?.withSkills ?? []),
       ...skillsForEdits(
         latest.messages,
-        pendingEdits.map((edit) => edit.id),
+        waiting.map((edit) => edit.id),
       ),
       ...(extra?.phase === "build" ? skillsOfPlan(latest.messages) : []),
     ].filter((path, i, all) => all.indexOf(path) === i);
@@ -332,7 +334,7 @@ export function agentPayload(
     approvedPlan: extra?.approvedPlan,
     workers: extra?.workers,
     role: extra?.role,
-    pendingEdits,
+    pendingEdits: lastEdits(waiting),
     ...(skillsInRun.length ? { skillsInRun } : {}),
     debug: useIdeUi.getState().debug,
     compacted: compacted || undefined,
@@ -429,15 +431,11 @@ export async function submitAgent(
   );
   const pendingNow = listPendingEdits(state.messages);
   let copyId = opts?.copyId;
-  if (
-    !copyId &&
-    state.agentRunning === false &&
-    mode === "composer" &&
-    !opts?.agentId &&
-    !followUp &&
-    pendingNow.length > 0
-  ) {
-    copyId = state.forkCopy(trimmed);
+  if (!copyId && mode !== "chat" && pendingNow.length > 0) {
+    const newTask = mode === "composer" && !opts?.agentId && !followUp;
+    copyId = newTask
+      ? state.forkCopy(trimmed)
+      : copyForFollowUp(opts?.pendingEdits, pendingNow, state.activeCopyId);
   }
   const stamp = Date.now();
   const userId = `u_${stamp}`;
@@ -519,8 +517,12 @@ export async function submitAgent(
   // The server hides secret-looking lines from the agent, so its edits come back on that
   // copy: carry them onto the real text that was sent, or accepting one writes [redacted].
   const sentFiles = Object.fromEntries(input.files.map((file) => [file.path, file.content]));
-  const unredact = (next: ProposedEdit[]) =>
-    restoreRedacted(next, sentFiles, input.pendingEdits ?? []);
+  const named = ownEditIds(asstId, input.pendingEdits);
+  /** A reply's edits as the chat keeps them: on the real text, under ids of their own, on the turn's copy. */
+  const kept = (next: ProposedEdit[]) =>
+    named(restoreRedacted(next, sentFiles, input.pendingEdits)).map((edit) =>
+      copyId && !edit.copyId ? { ...edit, copyId } : edit,
+    );
 
   if (mode === "inline") {
     try {
@@ -535,7 +537,7 @@ export async function submitAgent(
       useWorkspace.getState().patchMessage(asstId, {
         content: result.text,
         traces: result.traces,
-        edits: unredact(result.edits),
+        edits: kept(result.edits),
         plan: result.plan,
         status: undefined,
         debug: result.debug,
@@ -572,8 +574,6 @@ export async function submitAgent(
     let traces: ToolTrace[] = [];
     let edits: ProposedEdit[] = [];
     let plan: PlanEntry[] = [];
-    const tagCopy = (next: ProposedEdit[]) =>
-      copyId ? next.map((edit) => (edit.copyId ? edit : { ...edit, copyId })) : next;
 
     const onEvent = (event: AgentStreamEvent) => {
       const ws = useWorkspace.getState();
@@ -603,7 +603,7 @@ export async function submitAgent(
         return;
       }
       if (event.type === "edits") {
-        edits = tagCopy(unredact(event.edits));
+        edits = kept(event.edits);
         ws.patchMessage(asstId, { content: text, traces, edits, plan });
         const last = edits[edits.length - 1];
         if (last?.path) ws.openFile(last.path);
@@ -613,15 +613,17 @@ export async function submitAgent(
         ended = true;
         text = event.text;
         traces = event.traces;
-        edits = tagCopy(unredact(event.edits));
+        edits = kept(event.edits);
         plan = event.plan ?? plan;
         const reviewOnly = Boolean(
           opts?.workers?.length && opts.workers.every((w) => w.role === "review"),
         );
         const reviewing = opts?.role === "review" || reviewOnly;
+        // Until now this reply showed the edits it was sent, too.
+        const earlier = ws.messages.filter((m) => m.id !== asstId);
         if (reviewing) {
           if (edits.length) {
-            for (const patch of attachNotesToPending(ws.messages, edits)) {
+            for (const patch of attachNotesToPending(earlier, edits)) {
               ws.patchMessage(patch.id, { edits: patch.edits });
             }
           }
@@ -633,10 +635,7 @@ export async function submitAgent(
         }
         // A follow-up turn (a browser run's result, a test fix) is sent the staged edits and
         // returns them; one it left as they were is already on an earlier reply.
-        edits = withoutUnchanged(
-          edits,
-          ws.messages.filter((m) => m.id !== asstId),
-        );
+        edits = withoutUnchanged(edits, earlier);
         // A browser run's report turn is sent the plan it reports on; showing it again says nothing new.
         if (
           opts?.browserRuns?.used &&

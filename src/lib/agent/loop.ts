@@ -341,10 +341,7 @@ export async function runLoop(
     sanitizeFileMap(
       overlayEdits(
         Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-        // The input guard clips edits at 20,000 characters; a clipped one would truncate the file.
-        (input.pendingEdits ?? []).filter(
-          (e) => e.status === "pending" && e.newText.length < 20_000,
-        ),
+        (input.pendingEdits ?? []).filter((e) => e.status === "pending"),
       ),
     ),
   );
@@ -1141,10 +1138,12 @@ async function runInline(
     if (!text) return { ok: false, error: "Empty replacement" };
     const applied = applySearchReplace(file, sel.text, text);
     if (!applied.ok) return { ok: false, error: applied.error };
+    // On a file with a staged edit, as any follow-up: the change is from the applied text, not from the staged one.
+    const waiting = input.pendingEdits?.find((e) => e.status === "pending" && e.path === sel.path);
     const edit: ProposedEdit = {
       id: `inline_${sel.path}`,
       path: sel.path,
-      oldText: file,
+      oldText: waiting?.oldText ?? file,
       newText: applied.next,
       description: input.instruction,
       status: "pending",

@@ -5,8 +5,8 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | Slice | What | State |
 | --- | --- | --- |
 | 6.1 | Measure whether the agent finishes a task | Draft |
-| 6.2 | Jobs that survive a server restart | Next |
-| 6.3 | Provider failures | Planned |
+| 6.2 | Jobs that survive a server restart | Draft |
+| 6.3 | Provider failures | Next |
 | 6.4 | Finding the right code and notes | Planned |
 | 6.5 | Show what a run did and cost | Planned |
 | 6.6 | Outside agents and other computers | Planned |
@@ -28,3 +28,24 @@ The check benchmark says whether a bad edit is caught. Nothing said whether the 
 - Code a real model writes runs in a separate process that has no environment and can read no files but the test runner. Node 22 cannot also close the network to it.
 
 **Found on the way:** when a project already has failing tests, the loop tells the agent that its own edits do not pass and spends one more model call on it. It costs that extra call in three of the four `harbor-api` jobs. The editor's own check tells old failures from new ones; the server's does not.
+
+## Phase 6.2 — Jobs that survive a server restart
+
+A server job used to die with its server: it showed as running for 15 minutes, then failed, and Retry paid for everything again. Now another server finishes it.
+
+- **Every finished step is saved.** A model reply, a script run, a page or a tool read is stored before the agent acts on it, sealed like the rest of the job (`user_job_steps`, migration 0051). A server that takes over plays the saved steps back, which costs nothing, and goes on with the first one that is missing.
+- **A lost server is noticed in about a minute.** A running job is marked every ten seconds. After 60 silent seconds the open editor or the schedule timer queues it again. It is claimed like any other job, so the project's mode, permissions, schedule, budget and parallel limit are checked again.
+- **The old server cannot write any more.** Saving a step or a result needs the claim, and a take-over ends the claim. A server that cannot save a step stops.
+- **Counted once.** A job is one run on the account and one turn price in the project budget, however many servers it takes. Its running time adds up against the project's time limit. The call that was cut off is asked again, so that one can be billed twice.
+- **Retry goes on where a failed job ended**, and the board says after how many steps. If that fails again without one new step, the next Retry starts over. A stopped job always starts over.
+
+**Never continued by itself:** a job run by an outside agent, because Aperture cannot see what it already did (the job fails and says to check there first); a job already continued twice; and one last heard from more than a day ago. Aperture's own agent sends no tool writes and runs no script that needs outside hosts while nobody is there, so no saved or repeated step changes anything outside.
+
+**Know before you use it:**
+
+- With no editor open, only the schedule timer finds a lost job. Without a timer it waits for the next visit.
+- Project memory is read again on a take-over, so a deleted note stays deleted. If it changed in between, the result carries no memory receipt.
+- Steps hold the project's code. They go when the job is done, stopped or deleted, and a failed job keeps them as long as the job itself, 30 days at most.
+- During an upgrade, jobs claimed by the previous version keep the 15-minute rule.
+
+**Evidence:** `scripts/test-job-recovery-postgres.mjs` kills one of two built servers in the middle of a paid job. The other finishes it, the model stand-in sees three calls (one finished, one cut off, that one again), and the account shows one run. `journal.test.ts` cuts three benchmark jobs at every possible step and gets the same edits each time. `test-jobs-postgres.mjs` races six workers for a lost job.

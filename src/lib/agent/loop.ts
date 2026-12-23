@@ -335,6 +335,8 @@ export type LoopHost = {
   language?: () => Promise<LanguageHost>;
   /** The same answers from a compiler elsewhere: the tab's worker, for a model on this machine. */
   askCode?: CodeAsk;
+  /** True while an earlier attempt's saved steps are played back (`journal.ts`): that takes no time. */
+  replaying?: () => boolean;
 };
 
 export async function runLoop(
@@ -528,7 +530,7 @@ export async function runLoop(
                 ran: false,
               };
             }
-            const allowed = runAllowance(deadline);
+            const allowed = host.replaying?.() ? null : runAllowance(deadline);
             if (allowed === 0) {
               emit({ type: "status", text: `Could not run ${script}` });
               return { text: noTimeToRunText(script), passed: false, ran: false };
@@ -886,7 +888,7 @@ export async function runLoop(
   try {
     for (let step = 0; step < maxSteps; step++) {
       if (signal?.aborted) return { ok: false, error: "Stopped." };
-      const left = timeLeft(deadline);
+      const left = host.replaying?.() ? null : timeLeft(deadline);
       if (left !== null && left < MIN_STEP_MS) return await stopEarly("time", step);
       stepsTaken = step + 1;
       const hasPlan = ctx.plan.length > 0;

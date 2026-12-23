@@ -4,6 +4,8 @@ import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { completeComposerJob } from "./results.server";
 import { claimQueuedJob, holdsClaim } from "./claim";
 import { monitorClaim } from "./claim-monitor";
+import { dropSteps, loadProgress, markCounted, modelSteps, saveStep } from "./steps";
+import { MODEL_STEP, type StepJournal } from "@/lib/agent/journal";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
 import { backgroundPolicy } from "@/lib/agent/restored-policy";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
@@ -129,6 +131,17 @@ export async function runJob(id: string, userId: string) {
   }
   const claim = { id, userId, claimedAt };
   const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
+  /** Set when saved steps led straight to a failure: playing them back again would too. */
+  let stuck = false;
+  const failRun = async (message: string) => {
+    if (stuck) await dropSteps(query, claim);
+    await sql`
+      update user_jobs
+      set status = 'failed', error = ${sealText(message)}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'running'
+        and job_claimed_at = ${claimedAt}::timestamptz
+    `;
+  };
 
   try {
     if (!(await monitor.check())) return;
@@ -185,7 +198,8 @@ export async function runJob(id: string, userId: string) {
     }
 
     const { resolveModel, recordAgentRun } = await import("@/lib/billing/api");
-    const resolved = await resolveModel(userId, input.source);
+    const progress = await loadProgress(query, claim);
+    const resolved = await resolveModel(userId, input.source, { counted: progress.counted });
     if (!resolved.ok) {
       await sql`
         update user_jobs
@@ -197,7 +211,33 @@ export async function runJob(id: string, userId: string) {
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
     if (!(await monitor.check())) return;
+    stuck = modelSteps(progress.steps) > 0;
     let spent = false;
+    let counted = progress.counted;
+    // Once for this attempt, however many servers it takes. Marked first: a server that
+    // ends in between leaves the run uncounted rather than counted twice.
+    const count = async () => {
+      if (counted) return;
+      counted = true;
+      await markCounted(query, claim);
+      await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    };
+    const journal: StepJournal = {
+      saved: progress.steps,
+      save: async (step, stepResult) => {
+        let saved = false;
+        try {
+          saved = await saveStep(query, claim, step, stepResult);
+        } finally {
+          // Not ours any more, or no way to tell. The job is stopped or handed over, not failed.
+          if (!saved) ctrl.abort();
+        }
+        if (!saved) throw new Error("This job is no longer this server's to finish.");
+        if (!step.startsWith(MODEL_STEP)) return;
+        stuck = false;
+        await count();
+      },
+    };
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
@@ -209,17 +249,13 @@ export async function runJob(id: string, userId: string) {
       onSpend: () => {
         spent = true;
       },
+      resume: { journal, ranSeconds: progress.ranSeconds, charged: progress.counted },
     });
     // Before the claim is checked: a job that failed or was stopped has cost something too.
-    if (spent) await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    if (spent) await count();
     if (!(await monitor.check())) return;
     if (!result.ok) {
-      await sql`
-        update user_jobs
-        set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
-        where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-      `;
+      await failRun(result.error);
       return;
     }
     await completeComposerJob(
@@ -229,13 +265,7 @@ export async function runJob(id: string, userId: string) {
     );
   } catch (error) {
     if (ctrl.signal.aborted) return;
-    const message = error instanceof Error ? error.message : "Job failed";
-    await sql`
-      update user_jobs
-      set status = 'failed', error = ${sealText(message)}, finished_at = now()
-      where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-    `;
+    await failRun(error instanceof Error ? error.message : "Job failed");
   } finally {
     monitor.release();
     release();

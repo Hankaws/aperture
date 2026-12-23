@@ -876,10 +876,17 @@ The server jobs in `src/lib/jobs` remain for external agents (ACP) only.
 frozen once it has answered, so the job is registered with `waitUntil`
 (`keepAlive` in `src/lib/jobs/keep-alive.server.ts`). It takes `waitUntil`
 from the request, which nitro's Vercel entry sets, or from Vercel's global
-request context. It is still bound by the function's time limit. A job that
-still says queued or running after `JOB_STALE_MINUTES` was ended by the
-platform. `failStaleJobs` marks it failed, so it neither spins forever nor
-holds a queue slot.
+request context. It is still bound by the function's time limit.
+
+Another server can finish a job. `journaledHost` (`src/lib/agent/journal.ts`)
+saves what every model call, script run and read returned
+(`src/lib/jobs/steps.ts`) and plays it back later, so the loop itself must stay
+deterministic: anything new it asks of the outside goes through `LoopHost` and
+gets a step. `holdsClaim` also marks the job as alive. After
+`ABANDONED_SECONDS` without a mark, `recoverAbandonedJobs` queues it again, or
+fails it when it may not be continued (an outside agent, or too many tries).
+Every write by a worker must match its `job_claimed_at`. A running job with no
+mark was claimed by an older version and fails after `JOB_STALE_MINUTES`.
 
 ## What is sent to GitHub
 

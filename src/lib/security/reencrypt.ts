@@ -51,6 +51,7 @@ export const CONTENT_COLUMNS = [
   { table: "user_jobs", id: "id", column: "result_edits" },
   { table: "user_jobs", id: "id", column: "error" },
   { table: "user_jobs", id: "id", column: "result_memory_receipt" },
+  { table: "user_job_steps", id: "job_id", secondId: "step", column: "result" },
   { table: "project_schedules", id: "id", column: "instruction" },
   { table: "project_agent_teams", id: "id", column: "definition" },
   {

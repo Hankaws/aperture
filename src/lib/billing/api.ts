@@ -741,7 +741,8 @@ export type ResolvedModel =
 export async function resolveModel(
   userId: string,
   requested?: ModelSource | null,
-  options: { replay?: boolean } = {},
+  /** `counted`: this very run is already in the session's total, from the server that started it. */
+  options: { replay?: boolean; counted?: boolean } = {},
 ): Promise<ResolvedModel> {
   // A replay deployment answers every Composer run from recordings: no key,
   // no quota and no cost, and the UI labels it so nobody mistakes it for a model.
@@ -768,7 +769,7 @@ export async function resolveModel(
       };
     }
     const cents = estimateCents("grok");
-    const cap = sessionBlock(account, false, cents);
+    const cap = sessionBlock(account, false, options.counted ? 0 : cents);
     if (cap) return { ok: false, error: cap };
     return { ok: true, provider: "grok", apiKey: own, hosted: false, source: "hosted", cents };
   }
@@ -810,7 +811,7 @@ export async function resolveModel(
     };
   }
   const cents = estimateCents(source);
-  const cap = sessionBlock(account, false, cents);
+  const cap = sessionBlock(account, false, options.counted ? 0 : cents);
   if (cap) return { ok: false, error: cap };
   return { ok: true, provider: source, apiKey: own, hosted: false, source, cents };
 }

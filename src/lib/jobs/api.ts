@@ -5,6 +5,7 @@ import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobEventRecord, JobRecord } from "./types";
 import { failStaleJobsForProject, JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
 import { insertQueuedJob, retryQueuedJob } from "./slots";
+import { recoverAbandonedJobs, STALE_AGENT_ERROR, STALE_JOB_ERROR } from "./recover";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
 import { readJobMemoryReceipt } from "./results.server";
 import { openText, sealText } from "@/lib/security/at-rest";
@@ -33,6 +34,7 @@ type JobRow = {
   error: string | null;
   created_at: unknown;
   finished_at: unknown;
+  saved_steps?: number;
   agent_name?: string | null;
 };
 
@@ -63,25 +65,35 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     edits,
     ...(memoryReceipt ? { memoryReceipt } : {}),
     error: row.error == null ? null : openText(row.error),
+    ...(row.status === "failed" && row.saved_steps ? { savedSteps: row.saved_steps } : {}),
     createdAt: asIso(row.created_at),
     finishedAt: row.finished_at ? asIso(row.finished_at) : null,
   };
 }
 
 /**
- * Past this, a running job is no longer active: the function that ran it hit
- * its time limit or was stopped. Queued jobs with encrypted payloads remain
- * eligible for recovery; legacy queued rows without payloads become stale.
+ * For a running job that never said it was alive (one an older version claimed) and for
+ * legacy queued rows without a payload. Everything else is judged by `recover.ts`.
  */
 export const JOB_STALE_MINUTES = 15;
 
-export const STALE_JOB_ERROR =
-  "Stopped: the server ended this job before it finished. Start it again.";
-
-/** Marks this account's abandoned jobs as failed, so they neither spin forever nor hold a queue slot. */
+/**
+ * Continues this project's jobs whose server is gone, and marks the ones that cannot be
+ * continued as failed, so they neither spin forever nor hold a queue slot.
+ */
 async function failStaleJobs(userId: string, projectId: string | null) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
+  const requeued = await recoverAbandonedJobs(
+    (text, params) => sql.query(text, params),
+    { userId, projectId },
+    { stale: sealText(STALE_JOB_ERROR), agent: sealText(STALE_AGENT_ERROR) },
+  );
+  if (requeued.length) {
+    const { runJob } = await import("./runner.server");
+    const { keepAlive } = await import("./keep-alive.server");
+    for (const job of requeued) keepAlive(runJob(job.id, job.userId));
+  }
   await failStaleJobsForProject(
     (text, params) => sql.query(text, params),
     userId,
@@ -99,7 +111,8 @@ async function loadJobs(userId: string, projectId: string | null): Promise<JobRe
   await pruneFinishedJobs((text, params) => sql.query(text, params), userId, projectId);
   const rows = await sql<JobRow>`
     select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits, j.result_memory_receipt,
-           j.error, j.created_at, j.finished_at, a.name as agent_name
+           j.error, j.created_at, j.finished_at, a.name as agent_name,
+           (select count(*)::int from user_job_steps s where s.job_id = j.id and s.step like 'model#%') as saved_steps
     from user_jobs j
     left join user_agents a on a.id = j.agent_id
     where j.user_id = ${userId}
@@ -366,7 +379,7 @@ export const pauseJob = createServerFn({ method: "POST" })
     return loadJobs(context.userId, data.projectId);
   });
 
-/** Resume a paused job from its encrypted queued payload, starting a fresh run. */
+/** Resume a paused job from its encrypted payload, and from any steps an earlier server finished. */
 export const resumeJob = createServerFn({ method: "POST" })
   .validator(jobCancelInput)
   .middleware([authMiddleware])

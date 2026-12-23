@@ -181,6 +181,10 @@ test("all content fields rotate in-place, including both workspace formats and c
       [older, old, older, old, older, receipt],
     );
     await query(
+      "insert into user_job_steps(job_id,step,result) values ('job','model#1',$1),('job','model#2',$2)",
+      [old, older],
+    );
+    await query(
       "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ('s','a','pa',$1,15,now())",
       [old],
     );

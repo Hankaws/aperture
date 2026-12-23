@@ -16,6 +16,8 @@ export type JobRecord = {
   edits: ProposedEdit[] | null;
   memoryReceipt?: MemoryContextReceipt;
   error: string | null;
+  /** On a failed job: finished model steps that Retry goes on from. */
+  savedSteps?: number;
   createdAt: string;
   finishedAt: string | null;
 };

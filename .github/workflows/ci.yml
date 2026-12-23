@@ -347,6 +347,9 @@ jobs:
       - name: Stopping paid work, and spending limits
         run: node scripts/test-spending-postgres.mjs
 
+      - name: Finishing a killed server's job
+        run: node scripts/test-job-recovery-postgres.mjs
+
       - name: Agents on someone else's server
         run: node scripts/test-external-agents-postgres.mjs
 

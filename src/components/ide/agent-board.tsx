@@ -76,7 +76,10 @@ function jobStatus(job: JobRecord): string {
   if (job.status === "queued") return "Queued in the background";
   if (job.status === "running") return "Running in the background";
   if (job.status === "paused") return "Paused — resume it from the Composer jobs tray";
-  if (job.status === "failed") return "Failed — retry available";
+  if (job.status === "failed")
+    return job.savedSteps
+      ? `Failed — retry goes on after ${job.savedSteps} finished ${job.savedSteps === 1 ? "step" : "steps"}`
+      : "Failed — retry available";
   if (job.status === "stopped") return "Stopped";
   const n = job.edits?.length ?? 0;
   return n > 0 ? `${n} ${n === 1 ? "file" : "files"} ready to open` : "Finished with no changes";

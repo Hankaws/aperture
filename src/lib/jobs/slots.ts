@@ -74,7 +74,8 @@ export async function retryQueuedJob(
          order by s limit 1
        )
        update user_jobs
-       set status = 'queued', slot = (select s from free), error = null, finished_at = null
+       set status = 'queued', slot = (select s from free), error = null, finished_at = null,
+         recoveries = 0, ran_seconds = 0, run_counted = false
        where id = $1 and user_id = $2
          and project_id is not distinct from $3
          and status in ('failed', 'stopped') and payload is not null

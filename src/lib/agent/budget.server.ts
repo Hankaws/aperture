@@ -9,6 +9,8 @@ export async function projectWindow(
   projectId: string | null | undefined,
   deadline = turnDeadline(),
   remote = false,
+  /** Seconds that earlier servers already ran this same job. */
+  ran = 0,
 ) {
   if (!userId || !projectId) return deadline;
   const { getSql } = await import("@/lib/db");
@@ -20,7 +22,7 @@ export async function projectWindow(
   if (!row) throw new Error("Project not found.");
   if (remote && row.metered)
     throw new Error("Remote agents cannot report usage for this project's daily limits.");
-  return row.seconds ? Math.min(deadline, Date.now() + row.seconds * 1000) : deadline;
+  return row.seconds ? Math.min(deadline, Date.now() + (row.seconds - ran) * 1000) : deadline;
 }
 
 // A single worker may take many steps. Reserve the turn price once and tokens per step.
@@ -30,11 +32,12 @@ export function budgetHost(
   projectId: string | null | undefined,
   deadline: number,
   notify?: (message: string) => void,
+  /** The turn price was already reserved, by an earlier server that ran this same job. */
+  charged = false,
 ): LoopHost {
   if (!userId || !projectId) return host;
   const owner = userId;
   const pid = projectId;
-  let charged = false;
   async function dispatch(
     provider: EngineId,
     prompt: unknown,

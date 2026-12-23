@@ -41,7 +41,7 @@ export async function query(url, text) {
   }
 }
 
-/** Migrates the database and serves it. Returns the address and the server's last output. */
+/** Migrates the database and serves it. Returns the address, the server's last output and a way to kill it. */
 export async function serve(port, url, extra = {}) {
   const at = `http://127.0.0.1:${port}`;
   await run("node", ["--experimental-strip-types", "scripts/migrate.mjs"], {
@@ -78,7 +78,9 @@ export async function serve(port, url, extra = {}) {
     assert(child.exitCode === null, log);
     assert(previewAnnounced(log, port));
   });
-  return { at, log: () => log };
+  /** Ends it at once, as a crash or a host's time limit does. */
+  const kill = () => process.kill(-child.pid, "SIGKILL");
+  return { at, log: () => log, kill };
 }
 
 export async function cleanUp() {

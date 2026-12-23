@@ -3,6 +3,7 @@ import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
 import { spendingHost } from "./spending";
+import { journaledHost, sameMemory, type StepJournal } from "./journal";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
  * the account's MCP servers. The loop itself is `loop.ts`, shared with the
@@ -81,6 +82,8 @@ type ServerLoopCfg = CompletionCfg & {
   memoryReceipt?: MemoryContextReceipt;
   /** Called when the run has cost something, even if it then fails or is stopped. */
   onSpend?: () => void;
+  /** For a job that another server may have to finish, or that one already started. */
+  resume?: { journal: StepJournal; ranSeconds: number; charged: boolean };
 };
 
 const serverHost = (cfg: ServerLoopCfg) =>
@@ -93,9 +96,15 @@ async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
 }
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
-  const { signal, ...completionCfg } = cfg;
+  const { signal, resume, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
-  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const deadline = await projectWindow(
+    cfg.userId,
+    input.projectId,
+    cfg.deadline ?? turnDeadline(),
+    false,
+    resume?.ranSeconds,
+  );
   const snapshot =
     cfg.projectContext === undefined
       ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
@@ -105,13 +114,29 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
+  const paid = budgetHost(
+    serverHost(cfg),
+    cfg.userId,
+    input.projectId,
+    deadline,
+    undefined,
+    resume?.charged,
+  );
+  const host = resume ? journaledHost(paid, resume.journal) : paid;
+  const receiptHolds = !resume || (await sameMemory(resume.journal, memoryReceipt));
   return withAccountRunFence(cfg.userId, combined, (runSignal) =>
     runLoop(
       input,
-      { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      {
+        ...completionCfg,
+        executionPolicy,
+        deadline,
+        projectContext,
+        memoryReceipt: receiptHolds ? memoryReceipt : undefined,
+      },
       () => undefined,
       runSignal,
-      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline),
+      host,
     ),
   );
 }

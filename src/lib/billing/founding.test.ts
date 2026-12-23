@@ -4,6 +4,8 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import {
   verifyDiscount,
+  foundingInventory,
+  abandonFounding,
   foundingOffer,
   verifyFoundingPrice,
   reserveFounding,
@@ -53,7 +55,7 @@ test("founding inventory is independent, owner-bound and released only for match
   );
   try {
     await pg.exec(
-      "create table user_settings(user_id text primary key,billing_operation_id text); insert into user_settings select 'u'||n,'op'||n from generate_series(1,51) n;",
+      "create table user_settings(user_id text primary key,billing_operation_id text,billing_checkout_txn text,billing_subscription_id text,billing_status text); insert into user_settings(user_id,billing_operation_id) select 'u'||n,'op'||n from generate_series(1,51) n;",
     );
     await pg.exec(
       await readFile(
@@ -72,7 +74,27 @@ test("founding inventory is independent, owner-bound and released only for match
     await releaseCanceledFounding(db, "u2", "txn1");
     await releaseCanceledFounding(db, "u1", "other");
     assert.ok(await hasFoundingCheckout(db, "u1", "pro", "txn1"));
-    await releaseCanceledFounding(db, "u1", "txn1");
+    await pg.exec("update user_settings set billing_checkout_txn='txn1' where user_id='u1'");
+    assert.deepEqual((await foundingInventory(db, null)).pro, { available: 0, pending: null });
+    assert.equal((await foundingInventory(db, "u2")).pro.pending, null);
+    assert.equal((await foundingInventory(db, "u1")).team.available, 50);
+    let calls = 0;
+    const cancel = async () => {
+      calls++;
+    };
+    await assert.rejects(abandonFounding(db, "u2", "txn1", cancel));
+    await assert.rejects(abandonFounding(db, "u1", "old", cancel));
+    assert.equal(calls, 0);
+    await assert.rejects(
+      abandonFounding(db, "u1", "txn1", async () => {
+        throw new Error("timeout");
+      }),
+    );
+    assert.equal((await foundingInventory(db, "u1")).pro.pending, "txn1");
+    await abandonFounding(db, "u1", "txn1", cancel);
+    assert.equal((await foundingInventory(db, null)).pro.available, 1);
+    await assert.rejects(abandonFounding(db, "u1", "txn1", cancel));
+    assert.equal(calls, 1);
     await assert.rejects(reserveFounding(db, claim(2)));
     await reserveFounding(db, claim(51));
     await pg.exec("delete from user_settings where user_id='u2'");

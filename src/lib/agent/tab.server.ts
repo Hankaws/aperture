@@ -3,20 +3,26 @@ import { openaiCompatBase, type EngineId } from "./complete.server";
 
 type Cfg = { provider: EngineId; apiKey: string; base?: string; model?: string };
 
-/** Cheap, low-latency models only. Never grok-4.5 / grok-4.6 / sonnet / gpt-4o. */
-function modelOf(provider: ProviderId) {
-  if (provider === "openai") return "gpt-4o-mini";
-  if (provider === "anthropic") return "claude-haiku-4-5";
-  if (provider === "gemini") return "gemini-3.8-flash";
-  if (provider === "deepseek") return "deepseek-chat";
-  return "grok-4-1-fast-non-reasoning";
-}
+/** A short answer that ends with the line. */
+const LINE = { temperature: 0.05, max_tokens: 40, stop: ["\n"] };
 
-function tabModels(provider: ProviderId): string[] {
-  if (provider === "openai") return ["gpt-4o-mini"];
-  if (provider === "gemini") return ["gemini-3.8-flash"];
-  if (provider === "deepseek") return ["deepseek-chat"];
-  return ["grok-4-1-fast-non-reasoning", "grok-4.1-fast-non-reasoning"];
+/**
+ * Cheap, low-latency models only, told not to think first where they would.
+ * OpenAI's and xAI's reasoning models do not take `stop`; `cleanCompletion`
+ * keeps the first line either way.
+ */
+function tabRequest(provider: Exclude<ProviderId, "anthropic">): Record<string, unknown> {
+  if (provider === "openai")
+    return {
+      model: "gpt-6-luna",
+      reasoning_effort: "none",
+      temperature: 0.05,
+      max_completion_tokens: 40,
+    };
+  if (provider === "gemini") return { model: "gemini-3.8-flash", ...LINE };
+  if (provider === "deepseek")
+    return { model: "deepseek-flash", thinking: { type: "disabled" }, ...LINE };
+  return { model: "grok-4.3", reasoning_effort: "none", temperature: 0.05, max_tokens: 40 };
 }
 
 function cleanCompletion(text: string, prefix: string, suffix: string): string {
@@ -58,7 +64,7 @@ export async function completeTab(
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: modelOf("anthropic"),
+        model: "claude-haiku-4-5",
         max_tokens: 40,
         temperature: 0.05,
         stop_sequences: ["\n"],
@@ -77,14 +83,15 @@ export async function completeTab(
     if (!cfg.base || !cfg.model) return "";
     const { customEndpointFetch } = await import("./custom-endpoint.server");
     const base = cfg.base;
-    return openaiTab(base, [cfg.model], cfg.apiKey, prefix, suffix, prompt, signal, (init) =>
+    const request = { model: cfg.model, ...LINE };
+    return openaiTab(base, request, cfg.apiKey, prefix, suffix, prompt, signal, (init) =>
       customEndpointFetch(base, "/chat/completions", init),
     );
   }
 
   return openaiTab(
     openaiCompatBase(cfg.provider),
-    tabModels(cfg.provider),
+    tabRequest(cfg.provider),
     cfg.apiKey,
     prefix,
     suffix,
@@ -95,7 +102,7 @@ export async function completeTab(
 
 async function openaiTab(
   base: string,
-  models: string[],
+  request: Record<string, unknown>,
   apiKey: string,
   prefix: string,
   suffix: string,
@@ -104,38 +111,25 @@ async function openaiTab(
   /** Sends the request instead of a plain fetch: a custom endpoint pins its checked addresses. */
   post?: (init: RequestInit) => Promise<{ response: Response; close: () => Promise<void> }>,
 ): Promise<string> {
-  let lastError: Error | null = null;
-  for (const model of models) {
-    const init: RequestInit = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.05,
-        max_tokens: 40,
-        stop: ["\n"],
-        messages: [{ role: "user", content: prompt }],
-      }),
-      signal,
-      redirect: "manual",
-    };
-    const sent = post
-      ? await post(init)
-      : { response: await fetch(`${base}/chat/completions`, init), close: async () => {} };
-    const res = sent.response;
-    try {
-      if (res.ok) {
-        const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-        return cleanCompletion(data.choices?.[0]?.message?.content ?? "", prefix, suffix);
-      }
-    } finally {
-      await sent.close();
-    }
-    lastError = new Error("Tab unavailable");
-    if (res.status === 401 || res.status === 403) break;
+  const init: RequestInit = {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    },
+    body: JSON.stringify({ ...request, messages: [{ role: "user", content: prompt }] }),
+    signal,
+    redirect: "manual",
+  };
+  const sent = post
+    ? await post(init)
+    : { response: await fetch(`${base}/chat/completions`, init), close: async () => {} };
+  const res = sent.response;
+  try {
+    if (!res.ok) throw new Error("Tab unavailable");
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    return cleanCompletion(data.choices?.[0]?.message?.content ?? "", prefix, suffix);
+  } finally {
+    await sent.close();
   }
-  throw lastError ?? new Error("Tab unavailable");
 }

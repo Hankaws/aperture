@@ -199,12 +199,30 @@ function replayDelayMs(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : 12;
 }
 
+/**
+ * A provider retires a name on a day it announces, and every run on it fails from
+ * then on. Tab's names are in `tab.server.ts`. Where they say so:
+ * developers.openai.com/api/docs/deprecations, api-docs.deepseek.com/quick_start/pricing.
+ */
 function modelOf(provider: ProviderId) {
-  if (provider === "openai") return "gpt-4o";
+  if (provider === "openai") return "gpt-6-sol";
   if (provider === "anthropic") return ANTHROPIC_MODEL;
   if (provider === "gemini") return "gemini-3.8-flash";
-  if (provider === "deepseek") return "deepseek-chat";
+  if (provider === "deepseek") return "deepseek-flash";
   return "grok-4.5";
+}
+
+/** What an OpenAI-style request asks for besides the model, the messages and the tools. */
+function settingsOf(provider: EngineId): Record<string, unknown> {
+  // GPT-6 takes tools and a temperature on this API only without reasoning, and
+  // refuses `max_tokens`.
+  if (provider === "openai")
+    return { reasoning_effort: "none", temperature: 0.2, max_completion_tokens: 1800 };
+  // DeepSeek's model thinks first unless told not to, and then refuses the next
+  // step of a run that does not send its thoughts back.
+  if (provider === "deepseek")
+    return { thinking: { type: "disabled" }, temperature: 0.2, max_tokens: 1800 };
+  return { temperature: 0.2, max_tokens: 1800 };
 }
 
 export function openaiCompatBase(provider: ProviderId) {
@@ -298,8 +316,7 @@ function wireMessages(provider: EngineId, messages: ChatMessage[]) {
     });
     return { ...message, tool_calls };
   });
-  // The cache marker is Anthropic's: the others cache by themselves and have no such field.
-  return toOpenAiMessages(wire, false);
+  return toOpenAiMessages(wire);
 }
 
 export async function complete(
@@ -333,8 +350,7 @@ async function completeOpenAi(
   refuseImages(cfg, messages);
   const body: Record<string, unknown> = {
     messages: wireMessages(cfg.provider, messages),
-    temperature: 0.2,
-    max_tokens: 1800,
+    ...settingsOf(cfg.provider),
   };
   if (useTools) {
     body.tools = tools;
@@ -396,8 +412,7 @@ async function streamOpenAi(
   refuseImages(cfg, messages);
   const body: Record<string, unknown> = {
     messages: wireMessages(cfg.provider, messages),
-    temperature: 0.2,
-    max_tokens: 1800,
+    ...settingsOf(cfg.provider),
     stream: true,
   };
   if (useTools) {

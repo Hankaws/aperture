@@ -137,8 +137,7 @@ function bodyFor(
   stream: boolean,
 ) {
   const body: Record<string, unknown> = {
-    // The prompt-cache marker is for hosted providers; a local server would reject the field.
-    messages: toOpenAiMessages(messages, false),
+    messages: toOpenAiMessages(messages),
     temperature: 0.2,
     max_tokens: 1800,
     stream,

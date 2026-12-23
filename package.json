@@ -32,6 +32,8 @@
     "build:agent-check": "node packages/agent-check/build.mjs",
     "build:aperture-bot": "node packages/aperture-bot/build.mjs",
     "bench": "node --experimental-strip-types scripts/bench.ts",
+    "bench:agent": "node scripts/agent-bench.mjs",
+    "bench:search": "node --experimental-strip-types scripts/retrieval-bench.ts --check",
     "release-notes": "node --experimental-strip-types scripts/release-notes.ts",
     "release-url": "node --experimental-strip-types scripts/release-url.ts",
     "release:publish": "node --experimental-strip-types scripts/release-publish.ts",

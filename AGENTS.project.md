@@ -543,6 +543,29 @@ caught means running `npm run bench` and committing the new `results.json`, so
 the page never claims more than the checks do. Add a case when a check learns
 something new, and keep the cases it misses: they are part of the claim.
 
+## The agent has a benchmark too
+
+`npm run bench:agent` (`src/lib/bench/agent/`) puts twelve small jobs through
+the real loop, a plan turn and then a build turn, and grades the files it
+leaves: tests the agent never sees, the project's own tests, and the static
+checks. CI runs it and fails when a task stops finishing, takes another model
+call, or the prompts grow by more than a tenth. After an intended change run it
+with `-- --update`, commit `baseline.json`, and say why in the pull request.
+
+- **It is a scripted model** (`scripted.ts`), so it is free and repeatable, and
+  it measures the loop, not a model. Each script stumbles the way models do (a
+  search that does not match, a failing test, a repeated read) and goes on only
+  when the loop said what it had to (`when`). Never quote its score as how good
+  the agent is.
+- **A new task** needs a `solution` and a believable `wrong` answer;
+  `tasks.test.ts` requires the grader to accept one and refuse the other.
+- **A real model costs money**: `--real <provider> --max-tokens <n>` with the key
+  in `APERTURE_BENCH_KEY`. It is refused in CI and without a limit. Ask the
+  owner for the amount first.
+- **Code a model wrote runs in a process of its own** (`executeApart` in
+  `grade.ts`): no environment, and no files but the runner. It could still reach
+  the network, which Node 22 cannot refuse.
+
 ## Types is real tsc, in a worker
 
 `tsc-core.ts` runs the compiler on an in-memory project (tested in Node with
@@ -1250,6 +1273,11 @@ tokenizing, chunking or scoring in `src/lib/indexer/` or `src/lib/parser/chunk.t
 node --experimental-strip-types scripts/retrieval-bench.ts             # DEV
 node --experimental-strip-types scripts/retrieval-bench.ts --held-out  # final check only
 ```
+
+CI runs `npm run bench:search`: both sets, always asked of the commit in
+`scripts/retrieval-baseline.json`, so a new file cannot move the numbers. It
+fails when fewer questions are answered. After an improvement, run it with
+`-- --update` and commit the file, so the gain is kept.
 
 Tune against DEV. Run HELD-OUT once, at the end, and do not change anything in
 response to what it shows — a held-out set used to make a decision is no longer

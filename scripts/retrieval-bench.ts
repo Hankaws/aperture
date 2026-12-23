@@ -2,6 +2,11 @@
  * Retrieval benchmark over this repository.
  *
  *   node --experimental-strip-types scripts/retrieval-bench.ts [--held-out]
+ *   npm run bench:search [-- --update]
+ *
+ * The second is what CI runs. It asks both sets of the code as it was at one commit, so
+ * only a change to the search can move the numbers, never a file someone added, and it
+ * fails when fewer questions are answered than `retrieval-baseline.json` says.
  *
  * Measures whether `semantic_search` puts the file that answers a question in
  * front of the agent. The questions were written before either the baseline or
@@ -16,8 +21,9 @@
  * Re-running after a change is meaningful; comparing against other benchmarks
  * is not.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { filesAt, readAt } from "../packages/agent-check/src/git.ts";
 import { indexFiles, semanticSearch } from "../src/lib/indexer/search.ts";
 
 type Case = { q: string; expect: string[] };
@@ -138,6 +144,22 @@ export const HELD_OUT: Case[] = [
 const ROOT = new URL("..", import.meta.url).pathname;
 const SKIP = /^(node_modules|\.git|\.vercel|\.grok|dist|public|screenshots|attachments|artifacts)$/;
 
+// The benchmark itself contains every query verbatim and would rank first
+// for all of them. Tests restate the code's vocabulary and are not what
+// "where does X happen" is asking for.
+const searched = (path: string, bytes: number) =>
+  /\.(tsx?|mjs|js|json|md|sql|css)$/.test(path) &&
+  bytes < 200_000 &&
+  !/lock\.json$|routeTree\.gen|\.test\.|retrieval-b/.test(path);
+
+function loadCommit(commit: string): Record<string, string> {
+  const paths = filesAt(commit, ROOT)
+    .filter((file) => searched(file.path, file.bytes))
+    .map((file) => file.path)
+    .filter((path) => !path.split("/").some((part) => SKIP.test(part)));
+  return readAt(commit, paths, ROOT);
+}
+
 function loadRepo(): Record<string, string> {
   const files: Record<string, string> = {};
   const walk = (dir: string) => {
@@ -146,16 +168,7 @@ function loadRepo(): Record<string, string> {
       const rel = dir ? `${dir}/${entry}` : entry;
       const st = statSync(join(ROOT, rel));
       if (st.isDirectory()) walk(rel);
-      // The benchmark itself contains every query verbatim and would rank first
-      // for all of them. Tests restate the code's vocabulary and are not what
-      // "where does X happen" is asking for.
-      else if (
-        /\.(tsx?|mjs|js|json|md|sql|css)$/.test(entry) &&
-        st.size < 200_000 &&
-        !/lock\.json$|routeTree\.gen|\.test\.|retrieval-bench/.test(entry)
-      ) {
-        files[rel] = readFileSync(join(ROOT, rel), "utf8");
-      }
+      else if (searched(rel, st.size)) files[rel] = readFileSync(join(ROOT, rel), "utf8");
     }
   };
   walk("");
@@ -211,7 +224,50 @@ export function score(files: Record<string, string>, cases: Case[]) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+type Baseline = {
+  /** The code both sets are asked of. */
+  commit: string;
+  /** Questions whose file was among the first five, and among what the agent is shown. */
+  dev: { top5: number; shown: number };
+  heldOut: { top5: number; shown: number };
+};
+
+/** Both sets on the baseline's commit. Which held-out questions failed is never printed. */
+function gate(update: boolean) {
+  const path = join(ROOT, "scripts/retrieval-baseline.json");
+  const was = JSON.parse(readFileSync(path, "utf8")) as Baseline;
+  const files = loadCommit(was.commit);
+  const count = (cases: Case[]) => {
+    const result = score(files, cases);
+    return {
+      top5: Math.round(result["R@5"] * result.n),
+      shown: Math.round(result.agentVisible * result.n),
+    };
+  };
+  const now: Baseline = { commit: was.commit, dev: count(DEV), heldOut: count(HELD_OUT) };
+  let worse = false;
+  for (const [set, label, of] of [
+    ["dev", "Dev", DEV.length],
+    ["heldOut", "Held-out", HELD_OUT.length],
+  ] as const) {
+    const { top5, shown } = now[set];
+    console.log(
+      `${label}: the agent is shown the file for ${shown} of ${of} questions (was ${was[set].shown}); in the first five for ${top5} (was ${was[set].top5}).`,
+    );
+    worse ||= shown < was[set].shown || top5 < was[set].top5;
+  }
+  if (update) writeFileSync(path, `${JSON.stringify(now, null, 2)}\n`);
+  else if (worse) {
+    console.error(
+      "Search got worse. If that is intended, run npm run bench:search -- --update and say why in the pull request.",
+    );
+    process.exit(1);
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--check"))
+  gate(process.argv.includes("--update"));
+else if (import.meta.url === `file://${process.argv[1]}`) {
   const files = loadRepo();
   const heldOut = process.argv.includes("--held-out");
   const result = score(files, heldOut ? HELD_OUT : DEV);

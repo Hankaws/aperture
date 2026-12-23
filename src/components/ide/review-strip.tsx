@@ -1,5 +1,6 @@
 import { useContext, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { useShallow } from "zustand/react/shallow";
 import { Check, FileDiff, LoaderCircle, MessageSquare, Sparkles, Undo2, X } from "lucide-react";
 import { diffStats } from "@/lib/agent/apply-edit";
 import { Button } from "@/components/ui/button";
@@ -107,6 +108,7 @@ function VerdictBar({
   fileCount,
   copyCount,
   noteCount,
+  clashCount,
   running,
   checkState,
   onApply,
@@ -121,6 +123,8 @@ function VerdictBar({
   fileCount: number;
   copyCount: number;
   noteCount: number;
+  /** Files in which both the person and the change have the same lines, still to be picked. */
+  clashCount: number;
   running: boolean;
   checkState: "running" | "clear" | "failed" | undefined;
   onApply: () => void;
@@ -132,7 +136,10 @@ function VerdictBar({
   override: boolean;
   next: HeldActions;
 }) {
-  const blocked = applyBlockReason({ agentRunning: running, checks: checkState, notes: noteCount });
+  const waits = { agentRunning: running, notes: noteCount, clashes: clashCount };
+  const blocked = applyBlockReason({ ...waits, checks: checkState });
+  // What a red check is kept with, but not without: an open note or choice.
+  const open = applyBlockReason({ ...waits, checks: "clear" });
   const look = verdictLook(verdict);
   const Icon = look === "safe" ? Check : look === "held" ? X : LoaderCircle;
   const dock = useContext(ApplyDockContext);
@@ -142,6 +149,7 @@ function VerdictBar({
   const held = verdict.state === "held" && next.sendBack !== undefined;
   const sub = [
     `${fileCount} ${fileCount === 1 ? "file" : "files"} staged${running ? " · still writing" : ""}`,
+    clashCount > 0 ? `${clashCount} ${clashCount === 1 ? "needs" : "need"} a choice` : "",
     noteCount > 0 ? `${noteCount} ${noteCount === 1 ? "note" : "notes"}` : "",
     verdict.detail,
   ].filter(Boolean);
@@ -197,7 +205,8 @@ function VerdictBar({
               size="sm"
               variant="ghost"
               className="h-8 px-2 text-muted"
-              title="Keep the change with its failing checks"
+              disabled={open !== null}
+              title={open ?? "Keep the change with its failing checks"}
               data-apply="anyway"
               onClick={() => {
                 if (window.confirm(applyAnywayQuestion(verdict.failed))) onApplyAnyway();
@@ -283,12 +292,14 @@ export function ReviewStrip() {
   const applyAllPending = useWorkspace((s) => s.applyAllPending);
   const rejectAllPending = useWorkspace((s) => s.rejectAllPending);
   const clearPendingNotes = useWorkspace((s) => s.clearPendingNotes);
+  const settleClash = useWorkspace((s) => s.settleClash);
   const openFile = useWorkspace((s) => s.openFile);
   const files = useWorkspace((s) => s.files);
   const copies = useWorkspace((s) => s.copies);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const setActiveCopy = useWorkspace((s) => s.setActiveCopy);
-  const rows = useMemo(() => editsUnderCheck(messages, activeCopyId), [messages, activeCopyId]);
+  // The same list until one of its rows changes: typing in another file leaves what follows from it alone.
+  const rows = useWorkspace(useShallow(editsUnderCheck));
   // Rows that only work with the rest of the change: their own Apply waits for the whole.
   const together = useMemo(
     () => new Map(rows.map((edit) => [edit.id, needsTheRest(files, edit, rows)])),
@@ -303,18 +314,18 @@ export function ReviewStrip() {
     return null;
   }, [messages, rows]);
   const noteCount = notesOn(rows);
+  const clashes = rows.flatMap(({ id, path, clash }) => (clash ? [{ id, path, ...clash }] : []));
   const openIds = openCopyIds(messages.flatMap((m) => m.edits ?? []));
   const checkState = useIdeUi((s) => s.checkHint?.state);
   const override = ApplyOverride.offered(useCurrentUser());
-  const checksOpen = checkState === "clear";
   const shownCopy = activeCopyOf(openIds, activeCopyId);
   // Capped on a phone, the strip says what is below its edge instead of leaving a cut-off row as the only sign.
   const below = useMoreBelow();
   if (rows.length === 0) return null;
 
-  function jump(path: string, detail?: string) {
+  function jump(path: string, detail?: string, at?: number) {
     openFile(path);
-    const line = detail ? lineOfIssue(detail) : null;
+    const line = at ?? (detail ? lineOfIssue(detail) : null);
     if (line) useIdeUi.getState().setReveal({ path, line });
     useIdeUi.getState().setMobilePane("editor");
     if (useIdeUi.getState().designOpen) useIdeUi.getState().setCodePeek(true);
@@ -354,6 +365,49 @@ export function ReviewStrip() {
           })}
         </div>
       )}
+      {/* First, since Apply waits for it and a phone shows only the top of the strip. */}
+      {clashes.length > 0 && (
+        <ul
+          aria-label="Lines to choose"
+          className="max-h-40 overflow-y-auto border-b border-border px-1.5 py-1"
+        >
+          {clashes.map((clash) => (
+            <li
+              key={clash.id}
+              data-clash={clash.path}
+              className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 px-1 py-0.5"
+            >
+              <button
+                type="button"
+                className="min-w-48 flex-1 py-1 text-left text-[13px] leading-snug text-fg hover:underline"
+                onClick={() => jump(clash.path, undefined, clash.line)}
+              >
+                <span className="font-mono text-[12px]">{basename(clash.path)}</span> {clash.text}.
+              </button>
+              <span className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 pointer-coarse:h-11"
+                  title="Keep your version here, not the change's"
+                  onClick={() => settleClash(clash.id, "mine")}
+                >
+                  Keep mine
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 pointer-coarse:h-11"
+                  title="Take the change's version here, not yours"
+                  onClick={() => settleClash(clash.id, "change")}
+                >
+                  Use the change
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       <CheckResults
         files={files}
         edits={rows}
@@ -366,6 +420,7 @@ export function ReviewStrip() {
             fileCount={rows.length}
             copyCount={openIds.length}
             noteCount={noteCount}
+            clashCount={clashes.length}
             running={running}
             checkState={checkState}
             onApply={() => applyAllPending()}
@@ -388,6 +443,13 @@ export function ReviewStrip() {
           const stats = diffStats(edit.oldText, edit.newText);
           const active = edit.path === activePath;
           const blocked = (edit.notes?.length ?? 0) > 0;
+          const waits =
+            applyBlockReason({
+              agentRunning: running,
+              checks: checkState,
+              notes: 0,
+              clashes: edit.clash ? 1 : 0,
+            }) ?? together.get(edit.id);
           return (
             // The open file's row: the page colour and an accent edge, not bg-list-selected, on which the row's
             // small grey and green text fell under 4.5:1 in the light theme.
@@ -462,14 +524,8 @@ export function ReviewStrip() {
                     size="sm"
                     variant="ghost"
                     className="h-7 px-2"
-                    disabled={running || !checksOpen || !!together.get(edit.id)}
-                    title={
-                      running
-                        ? "Wait until this turn finishes"
-                        : !checksOpen
-                          ? "Waiting for the checks"
-                          : (together.get(edit.id) ?? undefined)
-                    }
+                    disabled={!!waits}
+                    title={waits ?? undefined}
                     onClick={() => applyEdit(edit)}
                   >
                     Apply only this

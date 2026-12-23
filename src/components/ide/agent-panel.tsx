@@ -16,6 +16,7 @@ import {
 import { useLatest } from "@/lib/use-keyed-async";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import { ImageTray, MessageImages } from "./image-tray";
 import { QuestionCard, SandboxCard } from "./question-card";
 import { isSkillPath, projectSkills, skillName } from "@/lib/workspace/skills";
@@ -753,7 +754,7 @@ export function AgentPanel({
     }
     keepFocusInComposer();
     if (verbKind === "fix") {
-      sendBack(source, move.pendingEdits);
+      sendBack(source);
       return;
     }
     if (verbKind === "apply") useWorkspace.getState().applyAllPending();
@@ -1495,14 +1496,23 @@ function useComposerMove(
   fileList: string[],
 ) {
   const messages = useWorkspace((s) => s.messages);
-  const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const running = useWorkspace((s) => s.agentRunning);
   const awaitingMsg = [...messages]
     .reverse()
     .find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
-  // As the review strip has them: the last edit to each file, on the copy on screen.
-  const pendingEdits = editsUnderCheck(messages, activeCopyId);
-  const pendingCount = pendingEdits.length;
+  // As the review strip has them. Only what the next move turns on, so typing in a file does not draw this again.
+  const staged = useWorkspace(
+    useShallow((s) => {
+      const edits = editsUnderCheck(s);
+      const open = edits.find((edit) => edit.clash);
+      return {
+        count: edits.length,
+        notes: notesOn(edits),
+        clash: open?.clash && `${basename(open.path)} ${open.clash.text}.`,
+        reviewed: edits.every((edit) => edit.reviewed),
+      };
+    }),
+  );
   const copyCount = openCopyIds(messages.flatMap((m) => m.edits ?? [])).length;
   const seats = availableSeats(account);
   const crew = selectedSeats(seats, crewIds);
@@ -1511,25 +1521,26 @@ function useComposerMove(
   const next = nextAction({
     running,
     awaiting: Boolean(awaitingMsg),
-    pending: pendingCount,
+    pending: staged.count,
     workerCount: proposed.length,
     crewModels: modelSeats(crew).length,
     keyReady: seats.filter((s) => s.kind === "model" && s.ready).length,
     messages: messages.length,
-    noteCount: notesOn(pendingEdits),
+    noteCount: staged.notes,
+    clash: staged.clash,
     reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
-    checks: pendingCount > 0 ? (checkHint?.state ?? "running") : undefined,
+    checks: staged.count > 0 ? (checkHint?.state ?? "running") : undefined,
     copies: copyCount,
-    reviewed: pendingCount > 0 && pendingEdits.every((edit) => edit.reviewed),
+    reviewed: staged.count > 0 && staged.reviewed,
     // The strip's own sentence, once every check is in.
     verdict:
-      pendingCount > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
+      staged.count > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
         ? checkHint.headline
         : undefined,
   });
   // Signed out, the demo's red check is a hard stop: no Apply anyway beside Send back.
   const hint = ApplyOverride.gate(next, ApplyOverride.offered(useCurrentUser()));
-  return { hint, awaitingMsg, pendingEdits, proposed, crew, running };
+  return { hint, awaitingMsg, proposed, crew, running };
 }
 
 function PlanChrome({
@@ -1555,7 +1566,7 @@ function PlanChrome({
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   onFocus: () => void;
 }) {
-  const { hint, awaitingMsg, pendingEdits, proposed, crew, running } = useComposerMove(
+  const { hint, awaitingMsg, proposed, crew, running } = useComposerMove(
     account,
     source,
     crewIds,
@@ -1565,6 +1576,7 @@ function PlanChrome({
   const projectId = useWorkspace((s) => s.projectId);
 
   function actOnHint() {
+    const pendingEdits = editsUnderCheck(useWorkspace.getState());
     if (hint.kind === "workers" && awaitingMsg) {
       confirmRef.current?.click();
       return;
@@ -1578,9 +1590,8 @@ function PlanChrome({
       return;
     }
     if (hint.kind === "reviewer") {
-      const pending = pendingEdits;
       const workers = proposeReviewer(
-        pending.map((e) => e.path),
+        pendingEdits.map((e) => e.path),
         crew,
         source,
       );
@@ -1591,8 +1602,8 @@ function PlanChrome({
         phase: "skip",
         workers,
         role: "review",
-        apiInstruction: reviewInstruction(pending.map((edit) => edit.path)),
-        pendingEdits: pending,
+        apiInstruction: reviewInstruction(pendingEdits.map((edit) => edit.path)),
+        pendingEdits,
       });
       return;
     }
@@ -1601,12 +1612,13 @@ function PlanChrome({
       return;
     }
     if (hint.kind === "fix") {
-      sendBack(source, pendingEdits);
+      sendBack(source);
       return;
     }
     if (hint.kind === "review") {
-      const first = pendingEdits[0];
+      const first = pendingEdits.find((edit) => edit.clash) ?? pendingEdits[0];
       if (first) useWorkspace.getState().openFile(first.path);
+      if (first?.clash) useIdeUi.getState().setReveal({ path: first.path, line: first.clash.line });
       useIdeUi.getState().setMobilePane("editor");
       if (useIdeUi.getState().designOpen) useIdeUi.getState().setCodePeek(true);
       return;

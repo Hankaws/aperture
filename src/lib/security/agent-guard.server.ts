@@ -1,14 +1,20 @@
-import type { AgentInput } from "../agent/types.ts";
+import type { AgentFile, AgentInput } from "../agent/types.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { parseWorkerRole } from "../agent/crew.ts";
 import { parseAgentPhase } from "../agent/phase.ts";
 import { isAgentRef } from "../acp/kinds.ts";
 import { isModelSource } from "../billing/plans.ts";
 import { redactSecrets, safeRelPath } from "./redact.ts";
-import { cleanPaths, pickAgentFileSet } from "./agent-files.ts";
+import {
+  cleanPaths,
+  MAX_AGENT_FILE_CHARS,
+  MAX_ROWS_READ,
+  pickAgentFileSet,
+} from "./agent-files.ts";
 import { normalizePlan } from "../workspace/plan.ts";
 import { validImages } from "../agent/images.ts";
 import { skillPaths } from "../workspace/skills.ts";
+import type { ProposedEdit } from "../workspace/types.ts";
 
 // Under Vercel's 4.5 MB request limit, with room for JSON escaping of 2.5 MB of files.
 export const MAX_AGENT_BODY = 4_000_000;
@@ -18,6 +24,63 @@ export const MAX_HISTORY_CHARS = 4_000;
 export const MAX_SELECTION_CHARS = 12_000;
 
 export { rateLimit, withinLimit } from "./rate-limit.ts";
+
+/**
+ * The edits still waiting for Apply, which a follow-up turn works on. Each goes
+ * whole or not at all, as a file does: one cut on the way in came back cut, and
+ * applying it dropped the rest of the file. `left` names the files of those that
+ * do not fit.
+ */
+function pickPendingEdits(
+  raw: unknown,
+  files: AgentFile[],
+): { edits: ProposedEdit[]; left: string[] } {
+  if (!Array.isArray(raw)) return { edits: [], left: [] };
+  const known = new Set(files.map((f) => f.path));
+  const edits: ProposedEdit[] = [];
+  const left = new Set<string>();
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const rec = row as Record<string, unknown>;
+    const path = typeof rec.path === "string" ? safeRelPath(rec.path) : null;
+    if (!path || typeof rec.oldText !== "string" || typeof rec.newText !== "string") continue;
+    // A file the run created (a move's new path) is not in the project yet.
+    if (!known.has(path) && rec.oldText !== "") continue;
+    const fits =
+      edits.length < MAX_ROWS_READ &&
+      rec.oldText.length <= MAX_AGENT_FILE_CHARS &&
+      rec.newText.length <= MAX_AGENT_FILE_CHARS;
+    if (!fits) {
+      left.add(path);
+      continue;
+    }
+    edits.push({
+      id: typeof rec.id === "string" ? rec.id.slice(0, 400) : `pending_${edits.length}_${path}`,
+      path,
+      oldText: rec.oldText,
+      newText: rec.newText,
+      description: typeof rec.description === "string" ? rec.description.slice(0, 200) : path,
+      status: "pending",
+      ...(rec.deleted === true ? { deleted: true } : {}),
+      notes: Array.isArray(rec.notes)
+        ? rec.notes.slice(0, 12).flatMap((note) => {
+            if (!note || typeof note !== "object") return [];
+            const n = note as Record<string, unknown>;
+            if (typeof n.text !== "string") return [];
+            return [
+              {
+                id: typeof n.id === "string" ? n.id.slice(0, 80) : `n_${path}`,
+                excerpt: typeof n.excerpt === "string" ? n.excerpt.slice(0, 80) : "",
+                type: n.type === "del" ? "del" : n.type === "eq" ? "eq" : "add",
+                text: n.text.slice(0, 400),
+              },
+            ];
+          })
+        : undefined,
+    });
+  }
+  return { edits: edits.filter((edit) => !left.has(edit.path)), left: [...left] };
+}
 
 export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "Invalid request" };
@@ -72,12 +135,15 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   const openTabs = cleanPaths(input.openTabs);
   const recentPaths = cleanPaths(input.recentPaths);
   // What the person is working on goes first, so a large project never loses it.
-  const { files, left } = pickAgentFileSet(
+  const picked = pickAgentFileSet(
     input.files,
     [activePath ?? "", selection?.path ?? "", ...focusPaths, ...openTabs, ...recentPaths].filter(
       Boolean,
     ),
   );
+  const { edits: pendingEdits, left: unsent } = pickPendingEdits(input.pendingEdits, picked.files);
+  // Without its staged edit a file is left out too: an edit to the applied text would undo the staged one.
+  const files = picked.files.filter((file) => !unsent.includes(file.path));
 
   let source: AgentInput["source"] = undefined;
   if (input.source === null || input.source === undefined || input.source === "") {
@@ -100,6 +166,11 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   const phase = parseAgentPhase(input.phase);
   const approvedPlan = normalizePlan(input.approvedPlan);
   const known = new Set(files.map((f) => f.path));
+  // A background job is cleaned when it is queued and again when it runs: what was left out stays so.
+  const earlier = Array.isArray(input.leftOut) ? input.leftOut : [];
+  const leftOut = cleanPaths([...picked.left, ...unsent, ...earlier], MAX_ROWS_READ).filter(
+    (path) => !known.has(path),
+  );
   const workers: WorkerSpec[] = [];
   if (Array.isArray(input.workers)) {
     for (const row of input.workers.slice(0, 3)) {
@@ -127,45 +198,6 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     }
   }
 
-  const pendingEdits: AgentInput["pendingEdits"] = [];
-  if (Array.isArray(input.pendingEdits)) {
-    for (const row of input.pendingEdits.slice(0, 8)) {
-      if (!row || typeof row !== "object") continue;
-      const rec = row as Record<string, unknown>;
-      const path = typeof rec.path === "string" ? safeRelPath(rec.path) : null;
-      if (!path || typeof rec.oldText !== "string" || typeof rec.newText !== "string") continue;
-      // A file the run created (a move's new path) is not in the project yet.
-      if (!known.has(path) && rec.oldText !== "") continue;
-      pendingEdits.push({
-        id:
-          typeof rec.id === "string"
-            ? rec.id.slice(0, 80)
-            : `pending_${pendingEdits.length}_${path}`,
-        path,
-        oldText: rec.oldText.slice(0, 20_000),
-        newText: rec.newText.slice(0, 20_000),
-        description: typeof rec.description === "string" ? rec.description.slice(0, 200) : path,
-        status: "pending",
-        ...(rec.deleted === true ? { deleted: true } : {}),
-        notes: Array.isArray(rec.notes)
-          ? rec.notes.slice(0, 12).flatMap((note) => {
-              if (!note || typeof note !== "object") return [];
-              const n = note as Record<string, unknown>;
-              if (typeof n.text !== "string") return [];
-              return [
-                {
-                  id: typeof n.id === "string" ? n.id.slice(0, 80) : `n_${path}`,
-                  excerpt: typeof n.excerpt === "string" ? n.excerpt.slice(0, 80) : "",
-                  type: n.type === "del" ? "del" : n.type === "eq" ? "eq" : "add",
-                  text: n.text.slice(0, 400),
-                },
-              ];
-            })
-          : undefined,
-      });
-    }
-  }
-
   const keepWorkers = workers.length >= 2 || workers.some((w) => w.role === "review");
   // Screenshots go with Composer and Ask; inline rewrites a selection and has no use for them.
   const attached = mode === "inline" ? { images: [] } : validImages(input.images);
@@ -181,7 +213,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     focusPaths: focusPaths.length ? focusPaths : undefined,
     openTabs: openTabs.length ? openTabs : undefined,
     recentPaths: recentPaths.length ? recentPaths : undefined,
-    leftOut: left.length ? left.slice(0, 50) : undefined,
+    leftOut: leftOut.length ? leftOut : undefined,
     source,
     agentId,
     phase,

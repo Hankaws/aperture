@@ -259,6 +259,18 @@ test("each file is sent once, however many follow-ups changed it", async () => {
   assert.equal(text("notes.txt"), "ONE\nTWO\nTHREE\n");
 });
 
+test("messages sent within one millisecond keep their own changes", async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+  const ids = ws().messages.map((message) => message.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(statuses("notes.txt"), ["pending", "pending"]);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\nTWO\nthree\n");
+});
+
 test("a broken change that a follow-up repaired can be applied", async () => {
   app.useWorkspace.setState({ files: { "src/a.ts": "export const a = 1;\n" } });
   await say("Make it an object", [[edit("src/a.ts", "1", "{ b: 1")]]);

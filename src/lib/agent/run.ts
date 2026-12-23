@@ -438,8 +438,10 @@ export async function submitAgent(
       : copyForFollowUp(opts?.pendingEdits, pendingNow, state.activeCopyId);
   }
   const stamp = Date.now();
-  const userId = `u_${stamp}`;
-  const asstId = `a_${stamp}`;
+  // The time alone is not enough: two messages can start within one millisecond.
+  const turn = `${stamp}_${crypto.randomUUID()}`;
+  const userId = `u_${turn}`;
+  const asstId = `a_${turn}`;
   const runId = runIdFor(useWorkspace.getState().messages, {
     id: userId,
     build: opts?.phase === "build",

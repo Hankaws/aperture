@@ -7,6 +7,7 @@
  *
  * --real spends money on your own key, read from APERTURE_BENCH_KEY. It never runs in CI
  * and needs a limit: no model call starts once the run has used --max-tokens.
+ * A real run exits 1 if any selected task fails or is skipped, including for lack of tokens.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -103,7 +104,15 @@ const finished = results.filter((result) => result.finished).length;
 console.log(
   `${provider ?? "Scripted model"}: finished ${finished} of ${tasks.length} tasks, ${used} tokens${provider ? "" : " (estimated)"}.`,
 );
-if (!provider) {
+if (provider) {
+  if (finished !== tasks.length) {
+    const skipped = tasks.length - results.length;
+    console.error(
+      `Incomplete benchmark: ${results.length - finished} unfinished, ${skipped} skipped.`,
+    );
+    process.exitCode = 1;
+  }
+} else {
   if (values.update) {
     if (only) fail("--update needs every task.");
     writeFileSync(baselinePath, `${JSON.stringify(baselineOf(results), null, 2)}\n`);

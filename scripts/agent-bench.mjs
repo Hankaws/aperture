@@ -5,6 +5,7 @@
  *   npm run bench:agent -- --update     the same, and saves the result as the baseline
  *   npm run bench:agent -- --real anthropic --max-tokens 400000 [--only id,id]
  *
+ * Add --extended to --real for 50 tasks (12 original and 38 small helper functions).
  * --real spends money on your own key, read from APERTURE_BENCH_KEY. It never runs in CI
  * and needs a limit: no model call starts once the run has used --max-tokens.
  * A real run exits 1 if any selected task fails or is skipped, including for lack of tokens.
@@ -25,6 +26,7 @@ function fail(message) {
 
 const { values } = parseArgs({
   options: {
+    extended: { type: "boolean" },
     update: { type: "boolean" },
     real: { type: "string" },
     "max-tokens": { type: "string" },
@@ -36,6 +38,7 @@ const limit = Number(values["max-tokens"]);
 const key = process.env.APERTURE_BENCH_KEY;
 // Out of reach of everything started from here.
 delete process.env.APERTURE_BENCH_KEY;
+if (values.extended && !provider) fail("--extended requires --real.");
 if (provider) {
   if (process.env.CI) fail("Real models do not run in CI.");
   if (!Number.isSafeInteger(limit) || limit <= 0)
@@ -70,7 +73,16 @@ async function load() {
   return { ...(await from("drive.mjs")), ...(await from("baseline.mjs")) };
 }
 
-const { AGENT_TASKS, baselineOf, drops, providerModel, runTask, scriptedModel } = await load();
+const {
+  AGENT_TASKS: original,
+  EXTRA_TASKS,
+  baselineOf,
+  drops,
+  providerModel,
+  runTask,
+  scriptedModel,
+} = await load();
+const AGENT_TASKS = values.extended ? [...original, ...EXTRA_TASKS] : original;
 const only = values.only?.split(",");
 const unknown = only?.filter((id) => !AGENT_TASKS.some((task) => task.id === id));
 if (unknown?.length) fail(`No such task: ${unknown.join(", ")}`);

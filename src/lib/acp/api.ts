@@ -74,7 +74,7 @@ export const saveAgent = createServerFn({ method: "POST" })
     }
     const { encryptSecret } = await import("@/lib/security/secrets.server");
     const token = data.token.trim();
-    const tokenEnc = token ? encryptSecret(token.slice(0, 256)) : null;
+    const tokenEnc = token ? encryptSecret(token) : null;
     const id = `ag_${crypto.randomUUID()}`;
     await sql`
       insert into user_agents (id, user_id, name, kind, endpoint, token_enc)

@@ -71,6 +71,7 @@ export async function runAcpSession(
           if (!revoked?.aborted) opts.emit(event);
         },
         signal,
+        revoked,
       ),
   );
 }

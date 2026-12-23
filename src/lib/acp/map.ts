@@ -1,5 +1,6 @@
 import { normalizePlan } from "../workspace/plan.ts";
-import { safeRelPath } from "../security/redact.ts";
+import { leftOutRefusal } from "../security/agent-files.ts";
+import { isSecretPath, safeRelPath } from "../security/redact.ts";
 import type { PlanEntry, ProposedEdit, ToolTrace } from "../workspace/types.ts";
 import type { AgentStreamEvent } from "../agent/events.ts";
 import type { AcpContentBlock, AcpSessionUpdate, AcpToolCallUpdate } from "./protocol";
@@ -12,29 +13,95 @@ function textOf(block: AcpContentBlock | undefined): string {
   return "";
 }
 
-function diffsOf(
-  blocks: AcpContentBlock[] | undefined,
-  files: Record<string, string>,
-): ProposedEdit[] {
-  if (!blocks) return [];
-  const edits: ProposedEdit[] = [];
-  for (const block of blocks) {
-    if (block.type !== "diff") continue;
-    const path = safeRelPath(String(block.path ?? ""));
-    if (!path) continue;
-    const newText = typeof block.newText === "string" ? block.newText : "";
-    const oldText = typeof block.oldText === "string" ? block.oldText : (files[path] ?? "");
-    if (oldText === newText) continue;
-    edits.push({
-      id: `acp_${edits.length + 1}_${path}`,
-      path,
-      oldText,
-      newText,
-      description: `Edit ${path}`,
-      status: "pending",
-    });
+/** One change an agent reported: the whole file, or only the lines it replaced. */
+type AgentDiff = { path: string; oldText?: string | null; newText: string; description?: string };
+
+/** What the agent was sent, and what of the project it was not. */
+export type AcpProject = { files: Record<string, string>; leftOut?: string[] };
+
+/** More changes than any real run makes; each one is a search through a file. */
+const MAX_CHANGES = 1000;
+
+function diffsOf(blocks: AcpContentBlock[] | undefined): AgentDiff[] {
+  if (!Array.isArray(blocks)) return [];
+  return blocks.flatMap((block) =>
+    block?.type === "diff" && typeof block.path === "string" && typeof block.newText === "string"
+      ? [
+          {
+            path: block.path,
+            oldText: typeof block.oldText === "string" ? block.oldText : null,
+            newText: block.newText,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Why a file an agent changed is not staged, or null when it may be. */
+export function pathRefusal(path: string, leftOut?: string[]): string | null {
+  const safe = safeRelPath(path);
+  if (!safe) return `Not staged: ${path.slice(0, 120)} is outside the project.`;
+  if (isSecretPath(safe))
+    return `Not staged: ${safe} is a secrets file, which Aperture does not keep.`;
+  return leftOutRefusal(new Set(leftOut), safe);
+}
+
+/**
+ * The agent's changes, in order, as one staged edit per file. Applying an edit
+ * writes its `newText` as the whole file, but agents such as Claude Code report
+ * only the lines they replaced, so those are placed in the file here. A change
+ * that does not fit in exactly one place is refused rather than guessed at.
+ * `oldText` is always the file as the agent was sent it, so the diff shown is the
+ * change made, and lines hidden from the agent can be put back (`restoreRedacted`).
+ */
+export function stageDiffs(
+  diffs: AgentDiff[],
+  { files, leftOut }: AcpProject,
+): { edits: ProposedEdit[]; refused: string[] } {
+  const staged = new Map<string, { text: string; description: string }>();
+  const refused = new Set<string>();
+  if (diffs.length > MAX_CHANGES)
+    refused.add(`Not staged: changes after the first ${MAX_CHANGES}.`);
+  for (const diff of diffs.slice(0, MAX_CHANGES)) {
+    const refusal = pathRefusal(diff.path, leftOut);
+    if (refusal) {
+      refused.add(refusal);
+      continue;
+    }
+    const path = safeRelPath(diff.path)!;
+    const now = staged.get(path)?.text ?? files[path];
+    let text = diff.newText;
+    if (diff.oldText && diff.oldText !== now && diff.oldText !== files[path]) {
+      if (now === undefined) {
+        refused.add(`Not staged: ${path} is not in the project, so its change has no place.`);
+        continue;
+      }
+      const at = now.indexOf(diff.oldText);
+      if (at < 0 || now.indexOf(diff.oldText, at + 1) >= 0) {
+        refused.add(
+          `Not staged: a change to ${path} matches ${at < 0 ? "nothing" : "more than one place"} in the file.`,
+        );
+        continue;
+      }
+      text = now.slice(0, at) + diff.newText + now.slice(at + diff.oldText.length);
+    }
+    staged.set(path, { text, description: diff.description ?? `Edit ${path}` });
   }
-  return edits;
+  const edits = [...staged].flatMap(([path, { text, description }], i) =>
+    text === files[path]
+      ? []
+      : [
+          {
+            id: `acp_${i + 1}_${path}`,
+            path,
+            oldText: files[path] ?? "",
+            newText: text,
+            description,
+            status: "pending" as const,
+          },
+        ],
+  );
+  return { edits, refused: [...refused] };
 }
 
 function isTool(update: AcpSessionUpdate): update is AcpToolCallUpdate {
@@ -47,20 +114,19 @@ export type AcpMapped = {
   plan: PlanEntry[];
   traces: ToolTrace[];
   edits: ProposedEdit[];
+  /** Changes that were not staged, and why. */
+  refused: string[];
 };
 
 /** Fold ACP session/update notifications into Composer stream events + staged diffs. */
-export function mapAcpUpdates(
-  updates: AcpSessionUpdate[],
-  files: Record<string, string>,
-  seed?: { text?: string; plan?: PlanEntry[]; traces?: ToolTrace[]; edits?: ProposedEdit[] },
-): AcpMapped {
-  let text = seed?.text ?? "";
-  let plan = seed?.plan ?? [];
-  const traces = [...(seed?.traces ?? [])];
-  const edits = [...(seed?.edits ?? [])];
+export function mapAcpUpdates(updates: AcpSessionUpdate[], project: AcpProject): AcpMapped {
+  let text = "";
+  let plan: PlanEntry[] = [];
+  const traces: ToolTrace[] = [];
   const events: AgentStreamEvent[] = [];
-  const seenTrace = new Set(traces.map((t) => t.id));
+  /** Each tool call's own changes: a later update replaces them, a failed call has none. */
+  const changes = new Map<string, AgentDiff[]>();
+  const seenTrace = new Set<string>();
 
   for (const update of updates) {
     if (update.sessionUpdate === "agent_message_chunk") {
@@ -97,34 +163,34 @@ export function mapAcpUpdates(
       events.push({ type: "trace", trace });
       events.push({ type: "status", text: `${title}…` });
     }
-    const next = diffsOf(update.content, files);
-    if (next.length > 0) {
-      for (const edit of next) {
-        const i = edits.findIndex((e) => e.path === edit.path);
-        if (i >= 0) edits[i] = { ...edit, id: edits[i]!.id, oldText: edits[i]!.oldText };
-        else edits.push(edit);
-      }
-      events.push({ type: "edits", edits: [...edits] });
-    }
+    const next = diffsOf(update.content);
+    const failed = update.status === "failed";
+    if (next.length === 0 && !(failed && changes.has(update.toolCallId))) continue;
+    // An update that only says "done" leaves the change it reported before.
+    changes.set(update.toolCallId, failed ? [] : next);
   }
+  const staged = stageDiffs([...changes.values()].flat(), project);
+  if (staged.edits.length > 0) events.push({ type: "edits", edits: staged.edits });
 
-  return { events, text, plan, traces, edits };
+  return { events, text, plan, traces, ...staged };
 }
 
-export function legacyEdits(
-  raw:
-    Array<{ path?: string; oldText?: string; newText?: string; description?: string }> | undefined,
-): ProposedEdit[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((e) => e && typeof e.path === "string" && typeof e.newText === "string")
-    .slice(0, 40)
-    .map((e, i) => ({
-      id: `acp_${i}_${e.path}`,
-      path: e.path!,
-      oldText: typeof e.oldText === "string" ? e.oldText : "",
-      newText: e.newText!,
-      description: typeof e.description === "string" ? e.description : `Edit ${e.path}`,
-      status: "pending" as const,
-    }));
+/** The whole files a bridge may answer with instead: `{ text, edits: [{ path, newText }] }`. */
+export function legacyEdits(raw: unknown, project: AcpProject) {
+  const rows = Array.isArray(raw) ? (raw as Array<Partial<AgentDiff> | null>) : [];
+  return stageDiffs(
+    rows.flatMap((row) =>
+      typeof row?.path === "string" && typeof row.newText === "string"
+        ? [
+            {
+              path: row.path,
+              newText: row.newText,
+              oldText: typeof row.oldText === "string" ? row.oldText : null,
+              ...(typeof row.description === "string" ? { description: row.description } : {}),
+            },
+          ]
+        : [],
+    ),
+    project,
+  );
 }

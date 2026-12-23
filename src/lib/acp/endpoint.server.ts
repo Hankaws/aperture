@@ -1,11 +1,11 @@
 import { lookup } from "node:dns/promises";
-import { pinnedFetch } from "@/lib/security/pinned-fetch.server";
+import { pinnedFetch } from "../security/pinned-fetch.server.ts";
 import {
   isMetadataAddress,
   isPrivateAddress,
   localEndpointsAllowed,
-} from "@/lib/agent/custom-endpoint";
-import { acpEndpointError } from "./endpoint";
+} from "../agent/custom-endpoint.ts";
+import { acpEndpointError } from "./endpoint.ts";
 
 /** Resolve the host and refuse a name that points at a private or metadata address. */
 export async function assertAcpResolves(

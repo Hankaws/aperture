@@ -1,9 +1,13 @@
 /**
  * A request body as text, read no further than `maxBytes`. `request.text()`
  * buffers the whole body before a size check can run, so a caller with no
- * token could make the server hold as much as it cares to send.
+ * token could make the server hold as much as it cares to send. The same goes
+ * for a reply from a server someone else runs.
  */
-export async function readCapped(request: Request, maxBytes: number): Promise<string | null> {
+export async function readCapped(
+  request: Pick<Request, "headers" | "body">,
+  maxBytes: number,
+): Promise<string | null> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return null;
   if (!request.body) return "";

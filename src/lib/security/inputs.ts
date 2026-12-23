@@ -362,7 +362,8 @@ export const acpAddInput = z.object({
   name: text(100),
   kind: z.enum(["claude-code", "codex", "opencode", "grok-build", "custom"]),
   endpoint: text(500),
-  token: text(1000),
+  // Signed tokens run to a couple of thousand characters. Kept whole or refused: a cut one never works.
+  token: text(4000),
 });
 
 export const workspaceSaveInput = z.object({

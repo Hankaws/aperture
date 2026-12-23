@@ -15,6 +15,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **An outside agent's small edit no longer replaces the whole file.** Agents such as Claude Code send only the lines they changed, and Aperture took those lines for the whole file. They now go in their place. A change that does not fit, or touches a secrets file, is refused and named. Long files are sent whole, and a key hidden from the agent keeps its value. ([#599](https://github.com/Hankaws/aperture/pull/599))
+- **An outside agent's error says what went wrong.** It could show as finished, and the task was sent twice. Stop now tells the agent to stop. Access tokens over 256 characters never worked: if you saved a longer one, add the agent again under Settings → Agents. ([#599](https://github.com/Hankaws/aperture/pull/599))
 - **Stopped and failed runs count toward your session cap.** Your provider charges for a run you stop partway, but the cap only counted runs that finished, so stopping and trying again could go past it. A call your provider refuses still counts for nothing. ([#598](https://github.com/Hankaws/aperture/pull/598))
 - **You can build a plan with several workers while a notification shows.** The plan was drawn over the worker list, so its buttons could not be clicked. The status bar now says "You apply" instead of "Manual", which read like the project's autonomy setting. ([#597](https://github.com/Hankaws/aperture/pull/597))
 - **Work saved while a new version rolls out is kept.** Edits made in the old version during the switch now appear in your project, an account deleted then leaves nothing behind, and coming back in the same browser no longer makes a second copy of the project. ([#595](https://github.com/Hankaws/aperture/pull/595))

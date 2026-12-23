@@ -335,6 +335,9 @@ jobs:
       - name: Stopping paid work, and spending limits
         run: node scripts/test-spending-postgres.mjs
 
+      - name: Agents on someone else's server
+        run: node scripts/test-external-agents-postgres.mjs
+
   upgrade-postgres:
     name: upgrade from the released version (PostgreSQL 16)
     runs-on: ubuntu-latest

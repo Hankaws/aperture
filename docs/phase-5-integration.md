@@ -310,7 +310,28 @@ It found one fault, also in the released version: a run that failed or was stopp
 
 **Must be checked on the hosted site:** Vercel tells a function that the browser has gone only if the function has `supportsCancellation`, and the build does not set it. Without it, Stop in the Composer probably clears the screen while the model works on until the turn ends. Background jobs do not depend on this, because Stop reaches them through the database. Turning it on changes how the app is deployed. It should be tried on staging first, limited to `/api/agent` and `/api/private-chat`, with the cost of a stopped run recorded through `waitUntil` so that it is not lost.
 
-Not covered: external agents, real provider prices (the limits use estimates per run), and what a provider bills for a call that was cut off.
+Not covered: external agents (Phase 5.21), real provider prices (the limits use estimates per run), and what a provider bills for a call that was cut off.
+
+## Phase 5.21 — Agents on someone else's server
+
+An agent added under Settings → Agents runs on its own server and sends back changes. Only the parsing of its messages had tests. `scripts/test-external-agents-postgres.mjs` now runs the built app against a stand-in agent on loopback, through the screens.
+
+It found these faults, all also in the released version:
+
+- **An edit could replace a whole file with a few lines.** Agents may report only the lines they changed, and the Claude Code bridge does (`old_string` and `new_string` in its published source). Aperture staged those lines as the whole file. In the test the released behaviour then held Apply back, most likely because the one remaining line failed the checks, which is not a guard for every kind of file. They are now put in their place in the file. A change that fits nowhere, or in more than one place, is refused and named in the reply.
+- **A hidden key could be overwritten.** An answer in the older `{ text, edits }` format replaced a line hidden from the agent with the word `[redacted]`.
+- **Files were cut before sending.** Only the first 80 files went, and the first 80,000 characters of each, so an agent that rewrote a long file dropped its end. Every file Aperture reads for the agent now goes whole. A change to one that was too large to send is refused.
+- **Paths were not checked.** Changes to `.env` or to a path outside the project were offered for review.
+- **An error could look like success, and send the task twice.** After an error the task was sent again in the older format, and an error in that reply showed as "finished". A failed run now says why, in the agent's words, and the task is sent once.
+- **Access tokens over 256 characters never worked.** Up to 1,000 they were cut without a word, and longer ones were refused. The limit is now 4,000. **Anyone who saved one over 256 must add the agent again.**
+- **Stop only hung up.** The agent is now also told with the protocol's `session/cancel`, unless the account is gone.
+- **Replies had no size limit.** One over 8 MB is now refused.
+
+The test also covers what already worked: the token is stored encrypted, another account cannot use the agent by naming it, and a daily budget, a blocked capability, the time limit and removal are all enforced.
+
+**Must be checked on the hosted site:** the Vercel question in Phase 5.20 applies to an external agent's Composer runs too.
+
+Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. Progress appears when the agent has finished, not while it works. An agent that asks for permission or for a file partway through gets no answer.
 
 ## Outstanding decisions and blockers
 

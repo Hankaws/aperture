@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { test, type TestContext } from "node:test";
+import type { AgentInput } from "../agent/types.ts";
+import { runRemoteAcp } from "./http.ts";
+
+type Body = { method?: string; protocol?: string; params?: Record<string, unknown> } & Record<
+  string,
+  unknown
+>;
+type Handler = (body: Body, res: ServerResponse) => void;
+
+const rpc = (result: unknown) => ({ jsonrpc: "2.0", id: 1, result });
+const rpcError = (code: number, message: string) => ({
+  jsonrpc: "2.0",
+  id: 1,
+  error: { code, message },
+});
+const json = (res: ServerResponse, body: unknown, status = 200) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+/** An agent on loopback that starts a session and then does as `prompt` says. */
+async function agent(t: TestContext, prompt: Handler, start: Record<string, Handler> = {}) {
+  const calls: string[] = [];
+  const bodies: Body[] = [];
+  const srv = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      const body = JSON.parse(raw) as Body;
+      bodies.push(body);
+      const what = body.method ?? body.protocol ?? "?";
+      calls.push(what);
+      if (start[what]) start[what](body, res);
+      else if (what === "initialize") json(res, rpc({ protocolVersion: 1 }));
+      else if (what === "session/new") json(res, rpc({ sessionId: "s1" }));
+      else if (what === "session/cancel") res.writeHead(202).end();
+      else prompt(body, res);
+    });
+  });
+  await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    srv.closeAllConnections();
+    srv.close();
+  });
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/acp`;
+  const events: string[] = [];
+  const run = (
+    signal?: AbortSignal,
+    revoked?: AbortSignal,
+    files = [{ path: "a.ts", content: "one\ntwo\n" }],
+  ) =>
+    runRemoteAcp(
+      url,
+      "secret-token",
+      "Helper",
+      { instruction: "Fix it", mode: "composer", files } as unknown as AgentInput,
+      (event) => events.push(event.type),
+      signal,
+      revoked,
+    );
+  return { calls, bodies, events, run };
+}
+
+const PROTOCOL = ["initialize", "session/new", "session/prompt"];
+
+test("a streamed run stages the change and sends every file whole", async (t) => {
+  const big = "x".repeat(150_000);
+  const a = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const update of [
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } },
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "1",
+        content: [{ type: "diff", path: "/a.ts", oldText: "two", newText: "2" }],
+      },
+    ])
+      res.write(
+        `data: ${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s1", update } })}\n\n`,
+      );
+    res.end(`data: ${JSON.stringify({ ...rpc({ stopReason: "end_turn" }), id: 3 })}\n\n`);
+  });
+  const files = [
+    { path: "a.ts", content: "one\ntwo\n" },
+    ...Array.from({ length: 99 }, (_, i) => ({ path: `f${i}.ts`, content: i ? "" : big })),
+  ];
+  const result = await a.run(undefined, undefined, files);
+  assert(result.ok);
+  assert.equal(result.text, "Done.");
+  assert.deepEqual(
+    result.edits.map((e) => e.newText),
+    ["one\n2\n"],
+  );
+  assert.deepEqual(a.calls, PROTOCOL);
+  assert.equal(a.events.at(-1), "done");
+  assert.deepEqual(a.bodies[2]?.params?.files, files);
+  assert.equal(a.bodies[2]?.params?.sessionId, "s1");
+});
+
+test("an agent's error is a failed run, and the task is not sent again", async (t) => {
+  for (const [prompt, said] of [
+    [
+      (_, res) => json(res, rpcError(-32000, "Out of credit")),
+      "Helper stopped with an error: Out of credit",
+    ],
+    [
+      (_, res) => json(res, { error: "Overloaded" }, 503),
+      "Helper refused the run (503): Overloaded",
+    ],
+    [(_, res) => json(res, rpc({ stopReason: "refusal" })), "Helper declined to go on."],
+    [
+      (_, res) => {
+        res.writeHead(200, { "content-type": "application/json", "content-length": "500" });
+        res.write("{");
+        setTimeout(() => res.destroy(), 20);
+      },
+      "Helper hung up before its reply was complete.",
+    ],
+    [
+      (_, res) => {
+        res.writeHead(200, { "content-type": "text/plain" });
+        const more = () => {
+          while (!res.destroyed && res.write("x".repeat(100_000)));
+        };
+        res.on("drain", more);
+        more();
+      },
+      "Helper sent a reply over 8 MB, which was not read.",
+    ],
+    [
+      (_, res) => {
+        res.writeHead(302, { location: "http://169.254.169.254/" });
+        res.write("never ends");
+      },
+      "Helper redirected the request, which is not allowed.",
+    ],
+  ] as Array<[Handler, string]>) {
+    const a = await agent(t, prompt);
+    assert.deepEqual(await a.run(), { ok: false, error: said });
+    assert.deepEqual(a.calls, PROTOCOL, said);
+    assert(!a.events.includes("done"));
+  }
+});
+
+test("a key the agent turns away is sent once, and nothing else follows", async (t) => {
+  const a = await agent(t, () => assert.fail(), {
+    initialize: (_, res) => json(res, { error: { message: "Bad token" } }, 401),
+  });
+  assert.deepEqual(await a.run(), { ok: false, error: "Helper refused the run (401): Bad token" });
+  assert.deepEqual(a.calls, ["initialize"]);
+  const b = await agent(t, () => assert.fail(), {
+    "session/new": (_, res) => json(res, rpcError(-32000, "Authentication required")),
+  });
+  assert.deepEqual(await b.run(), {
+    ok: false,
+    error: "Helper refused to start: Authentication required",
+  });
+  assert.deepEqual(b.calls, ["initialize", "session/new"]);
+});
+
+test("a run that stopped early keeps its work and says so", async (t) => {
+  const a = await agent(t, (_, res) =>
+    json(res, {
+      ...rpc({ stopReason: "max_tokens" }),
+      updates: [{ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Half." } }],
+    }),
+  );
+  const result = await a.run();
+  assert(result.ok);
+  assert.equal(result.text, "Half.\n\nHelper ran out of tokens, so this may be incomplete.");
+});
+
+test("a bridge that keeps no sessions still gets the prompt", async (t) => {
+  const a = await agent(t, (_, res) => json(res, { text: "Hi" }), {
+    "session/new": (_, res) => json(res, rpcError(-32601, "Method not found")),
+  });
+  const result = await a.run();
+  assert(result.ok && result.text === "Hi");
+  assert.deepEqual(a.calls, PROTOCOL);
+});
+
+test("the older protocol: whole files, a patch, an error, and a web page", async (t) => {
+  const old = (reply: Handler) =>
+    agent(t, reply, { initialize: (_, res) => json(res, { error: "Unknown request" }, 400) });
+  const files = await old((_, res) =>
+    json(res, {
+      text: "Rewrote it.",
+      edits: [
+        { path: "a.ts", newText: "1\n2\n" },
+        { path: "../b.ts", newText: "no" },
+      ],
+    }),
+  );
+  const whole = await files.run();
+  assert(whole.ok);
+  assert.deepEqual(
+    whole.edits.map((e) => [e.path, e.oldText, e.newText]),
+    [["a.ts", "one\ntwo\n", "1\n2\n"]],
+  );
+  assert.equal(whole.text, "Rewrote it.\n\nNot staged: ../b.ts is outside the project.");
+  assert.deepEqual(files.calls, ["initialize", "aperture.acp.v1"]);
+
+  const patch = await old((_, res) =>
+    json(res, { diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n one\n-two\n+2\n" }),
+  );
+  const patched = await patch.run();
+  assert(patched.ok && patched.edits[0]?.newText === "one\n2\n");
+
+  const broken = await old((_, res) => json(res, { error: "No such model" }));
+  assert.deepEqual(await broken.run(), {
+    ok: false,
+    error: "Helper stopped with an error: No such model",
+  });
+  const page = await old((_, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end("<h1>Welcome</h1>");
+  });
+  assert.deepEqual(await page.run(), {
+    ok: false,
+    error: "Helper answered with a web page. Check the address.",
+  });
+});
+
+test("Stop and the time limit tell the agent to stop, unless the account is gone", async (t) => {
+  const working = async () => {
+    let reached = () => {};
+    const started = new Promise<void>((resolve) => (reached = resolve));
+    return { a: await agent(t, () => reached()), started };
+  };
+  const stopped = await working();
+  const stop = new AbortController();
+  const run = stopped.a.run(stop.signal);
+  await stopped.started;
+  stop.abort();
+  assert.deepEqual(await run, { ok: false, error: "Stopped." });
+  assert.deepEqual(stopped.a.calls, [...PROTOCOL, "session/cancel"]);
+  assert.deepEqual(stopped.a.bodies.at(-1)?.params, { sessionId: "s1" });
+  assert(!("id" in stopped.a.bodies.at(-1)!), "a notification has no id");
+
+  const late = await working();
+  assert.deepEqual(await late.a.run(AbortSignal.timeout(300)), {
+    ok: false,
+    error: "Helper did not finish in the time a run may take.",
+  });
+  assert.equal(late.a.calls.at(-1), "session/cancel");
+
+  const gone = await working();
+  const revoked = new AbortController();
+  const cut = gone.a.run(revoked.signal, revoked.signal);
+  await gone.started;
+  revoked.abort();
+  assert.equal((await cut).ok, false);
+  assert.deepEqual(gone.a.calls, PROTOCOL);
+});
+
+test("an agent that is not there says so", async () => {
+  const result = await runRemoteAcp(
+    "http://127.0.0.1:9/acp",
+    null,
+    "Helper",
+    { instruction: "x", mode: "composer", files: [] } as unknown as AgentInput,
+    () => {},
+  );
+  assert(!result.ok);
+  assert.match(result.error, /^Helper could not be reached\./);
+});

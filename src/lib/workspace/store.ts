@@ -34,6 +34,7 @@ import {
   withWrite,
 } from "./take-back";
 import { toast } from "sonner";
+import { clearedChat, savedChat } from "./board";
 import { copyLabel, keepSet, type RunCopy } from "./copies";
 import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
 import { hunkAnchorLines, hunkIndexAt } from "@/lib/editor/review-nav";
@@ -150,6 +151,7 @@ type WorkspaceState = {
   ) => { ok: true; commit: LocalCommit; newer: string[] } | { ok: false; error: string };
   forkCopy: (label: string) => string;
   setActiveCopy: (id: string | null) => void;
+  /** All but the runs whose change still waits, and the one at work. */
   clearChat: () => void;
   recordLesson: (messageId: string, score: "up" | "down", note: string) => void;
   clearLesson: (messageId: string) => void;
@@ -207,7 +209,7 @@ function persist(state: WorkspaceState) {
     pinned: state.pinned,
     dirtyPaths: state.dirtyPaths,
     // Finished edits keep their counts, not two copies of the file: those grew the save past the quota.
-    messages: trimHistory(state.messages.slice(-40), state.commits),
+    messages: trimHistory(savedChat(state.messages), state.commits),
     revision: state.revision,
     syncedHash: state.syncedHash,
     github: state.github,
@@ -1361,7 +1363,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     clearChat: () => {
-      set({ messages: [] });
+      set({ messages: clearedChat(get().messages, get().agentRunning) });
       schedulePersist();
     },
 

@@ -852,6 +852,10 @@ Chats saved before runs had ids are grouped by `groupRuns`. A new place that
 adds chat messages must set `runId` too (see `openJobInComposer`), or the
 message joins whatever run came before it.
 
+A change that waits is kept in its run's messages, so what drops messages
+leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
+work, and the save in this browser (`savedChat`: the newest 40 messages).
+
 The board (`agent-board.tsx`, Ctrl/Cmd+J) stores nothing: it reads the chat
 and the jobs the Composer panel loaded (`ui-store.boardJobs`).
 

@@ -437,12 +437,12 @@ Not covered: a real Claude Code or Gemini CLI. The code you have selected and yo
 
 ## Phase 5.27 — The first run on real hosting
 
-A staging site on free Vercel and Neon plans, with a separate deletion journal, ran the tools from Phase 5.18 on 2026-12-23. The acceptance run, the backup and restore, and the load steps up to 100 people passed. It answers what earlier phases left for the hosted site:
+A staging site on free Vercel and Neon plans, with a separate deletion journal, ran the tools from Phase 5.18 on 2026-12-23. The acceptance run, the backup and restore, and the load steps up to 100 people passed. So did the upgrade from the released version (Phase 5.17), with both versions run on a test machine against the hosted database. It answers what earlier phases left for the hosted site:
 
 - **Live progress (5.22) and answers to an agent that asks (5.23)** work there, checked with the stand-in agent at a public address.
 - **Stop (5.20, 5.21) did not.** The agent was still working ten seconds after Stop in the Composer. `/api/agent` and `/api/private-chat` now have `supportsCancellation`, and `waitUntil` keeps them alive to tell the agent and record the cost. With it the same checks pass, and a stand-in model in the private chat saw the hang-up at once.
 
-At 100 people, 4 of 5,286 requests failed because the smallest free database gave no connection within five seconds. That is under the 1% limit, but production needs a connection limit chosen for its own database.
+At 100 people, 4 of 5,286 requests failed. The log shows the smallest free database giving no connection within five seconds. That is under the 1% limit, but production needs a connection limit chosen for its own database.
 
 Not covered: a real model provider or agent, billing, connected tools, email, sign-in with Google or X, and the database host's own backups.
 

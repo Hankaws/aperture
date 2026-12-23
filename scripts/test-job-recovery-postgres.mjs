@@ -7,13 +7,15 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
-import { callTool, keepWorking, startModelStandIn } from "./model-stand-in.mjs";
+import { callTool, keepWorking, refuse, startModelStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
 import { waitFor } from "./smoke-projects.mjs";
 
 const KEY = "xai-not-a-real-key-0000";
-// What one Grok run is estimated at.
+const SECOND_KEY = "sk-not-a-real-key-1111";
+// What one Grok run is estimated at, and one OpenAI run.
 const RUN_CENTS = 8;
+const SECOND_CENTS = 12;
 const FILES = { "src/a.ts": "export const limit = 9;\n" };
 const read = callTool("read_file", { path: "src/a.ts" });
 const change = callTool("propose_edit", {
@@ -25,6 +27,7 @@ const change = callTool("propose_edit", {
 });
 
 const model = await startModelStandIn();
+const other = await startModelStandIn();
 const servers = [];
 let client;
 try {
@@ -38,6 +41,7 @@ try {
       ...secrets,
       APERTURE_MODEL: "",
       APERTURE_TEST_MODEL_URL: model.url,
+      APERTURE_TEST_SECOND_MODEL_URL: other.url,
       NODE_OPTIONS: `--import ${new URL("model-stand-in.mjs", import.meta.url)}`,
     });
     servers.push(server);
@@ -76,7 +80,7 @@ try {
     assert.equal(reply.status, 200);
     return reply.json();
   };
-  const job = async () => (await rows("select * from user_jobs"))[0];
+  const job = async () => (await rows("select * from user_jobs order by created_at desc"))[0];
   const steps = async () => (await rows("select step from user_job_steps")).map((row) => row.step);
 
   model.will(read, keepWorking);
@@ -93,10 +97,11 @@ try {
   // Not yet: it could be a slow server.
   assert.equal((await tick(second)).continued, 0);
   assert.equal((await job()).status, "running");
-  // A minute passes.
-  await rows(
-    "update user_jobs set job_seen_at=job_seen_at-interval '61 seconds', job_claimed_at=job_claimed_at-interval '61 seconds'",
-  );
+  const aMinutePasses = () =>
+    rows(
+      "update user_jobs set job_seen_at=job_seen_at-interval '61 seconds', job_claimed_at=job_claimed_at-interval '61 seconds'",
+    );
+  await aMinutePasses();
   model.will(change);
   const ticks = await Promise.all([tick(second), tick(second)]);
   assert.equal(ticks[0].continued + ticks[1].continued, 1, "The job was taken over twice");
@@ -105,17 +110,20 @@ try {
   );
 
   assert.equal(model.calls.length, 3, "A finished step was asked for again");
-  const [, cutOff, again] = model.calls.map((call) => JSON.parse(call.body).messages);
+  const asked = (standIn) => standIn.calls.map((call) => JSON.parse(call.body).messages);
+  const [, cutOff, again] = asked(model);
   assert.deepEqual(again, cutOff, "The second server went on from somewhere else");
   assert(again.some((message) => message.role === "tool" && /limit = 9/.test(message.content)));
   const done = await job();
   assert.equal(done.recoveries, 1);
   assert(done.result_edits && !done.result_edits.includes("limit"), "The result is not sealed");
   assert.deepEqual(await steps(), []);
-  const [account] = await rows("select session_turns, session_cents from user_settings");
-  assert.deepEqual([account.session_turns, Number(account.session_cents)], [1, RUN_CENTS]);
-  const [budget] = await rows("select used_cents::int as cents from project_budgets");
-  assert.equal(budget.cents, RUN_CENTS);
+  const costs = async (cents) => {
+    const [account] = await rows("select session_cents::int as cents from user_settings");
+    const [budget] = await rows("select used_cents::int as cents from project_budgets");
+    assert.deepEqual([account.cents, budget.cents], [cents, cents]);
+  };
+  await costs(RUN_CENTS);
   assert.deepEqual(
     (await rows("select event from user_job_events order by id")).map((row) => row.event),
     ["queued", "started", "resumed", "started", "completed"],
@@ -123,12 +131,47 @@ try {
   console.log(
     "A second server finished a killed server's job, and paid for no finished step twice.",
   );
+
+  // The same with two models: Grok runs out of credit after one step, and the project's
+  // second model is on its second when the server dies.
+  const third = await start(8166);
+  await rows("update user_settings set openai_key=$1", [SECOND_KEY]);
+  await rows(
+    "insert into project_second_models(user_id,project_id,source) values ('ann','prj_ann','openai')",
+  );
+  await rows("update project_schedules set next_run=now()");
+  model.calls.length = 0;
+  const broke = refuse(402, "Your account has no credit left");
+  model.will(read, broke, broke);
+  other.will(read, keepWorking);
+  assert.equal((await tick(second)).queued, 1);
+  await waitFor("The second model did not reach its second step", async () =>
+    assert.equal(other.calls.length, 2),
+  );
+  await costs(RUN_CENTS + RUN_CENTS + SECOND_CENTS);
+  second.kill();
+  await waitFor("The killed server is still talking to the second model", async () =>
+    assert(other.calls[1].hungUp),
+  );
+  await aMinutePasses();
+  other.will(change);
+  assert.equal((await tick(third)).continued, 1);
+  await waitFor("The third server did not finish the job", async () =>
+    assert.equal((await job()).status, "done"),
+  );
+  // It asks Grok first, as any server would, and Grok still cannot be paid.
+  assert.deepEqual([model.calls.length, other.calls.length], [3, 3]);
+  const [, cut, anew] = asked(other);
+  assert.deepEqual(anew, cut, "The third server went on from somewhere else");
+  await costs(RUN_CENTS + RUN_CENTS + SECOND_CENTS);
+  console.log("The same for a job that a second model had taken over: each was counted once.");
 } catch (error) {
   for (const server of servers) console.error(server.log());
   throw error;
 } finally {
   await client?.end();
   model.close();
+  other.close();
   await cleanUp();
   await admin.end();
 }

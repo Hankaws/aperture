@@ -6,8 +6,8 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | --- | --- | --- |
 | 6.1 | Measure whether the agent finishes a task | Draft |
 | 6.2 | Jobs that survive a server restart | Draft |
-| 6.3 | Provider failures | Next |
-| 6.4 | Finding the right code and notes | Planned |
+| 6.3 | Provider failures | Draft |
+| 6.4 | Finding the right code and notes | Next |
 | 6.5 | Show what a run did and cost | Planned |
 | 6.6 | Outside agents and other computers | Planned |
 
@@ -49,3 +49,38 @@ A server job used to die with its server: it showed as running for 15 minutes, t
 - During an upgrade, jobs claimed by the previous version keep the 15-minute rule.
 
 **Evidence:** `scripts/test-job-recovery-postgres.mjs` kills one of two built servers in the middle of a paid job. The other finishes it, the model stand-in sees three calls (one finished, one cut off, that one again), and the account shows one run. `journal.test.ts` cuts three benchmark jobs at every possible step and gets the same edits each time. `test-jobs-postgres.mjs` races six workers for a lost job.
+
+## Phase 6.3 — Provider failures
+
+Only a busy provider was asked again, and only in a saved project. A reply that broke off halfway was taken for a whole one. Now one rule decides what may follow a failure: **a request the provider may charge for is never sent again**, neither to the same model nor to another.
+
+| What happened | Same model again | Project's second model | Counts as spent |
+| --- | --- | --- | --- |
+| Too many requests, or overloaded (429, 503, 529) | Twice, after a wait | Then | No |
+| A fault of the provider's own (500, 502 and others) | Twice, after a wait | Then | No |
+| No connection, so nothing was sent | Twice, after a wait | Then | No |
+| A certificate that cannot be trusted, so nothing was sent | No | Yes | No |
+| Out of credit, or at a spending limit (402, or in its words) | No | Yes | No |
+| Wrong key, or a key that may not do this (401, 403) | No | No | No |
+| A request the provider does not take (400, 404 and others) | No | No | No |
+| The provider gave up while working on it (408, 504, 524) | No | No | Yes |
+| The reply broke off, or never came | No | No | Yes |
+| The model declined to answer | No | No | Yes |
+| The project's own daily limit | No | No | No |
+| Anything else, such as Stop | No | No | Yes |
+
+- **The same rule for every run**: saved projects, projects that are not saved, and a model on your own computer. A wait never goes past the end of the turn, and follows what the provider asks for.
+- **Half a reply is not a reply.** A stream has to say that it is over, or give a reason to stop. One that only stops, or that sends an error partway, fails the step and says that it may still be charged. A tool call whose arguments were cut does not run. When a reply hits its length limit, the answer says so.
+- **A project can have a second model.** It is off, and only its owner turns it on, per project, under Settings → Agents. Once the first model's own retries are used up it takes over the rest of the run, with the conversation so far. The reply names it, says why, and says that the code went there too. Turning it off counts from the next step.
+- **Both count.** Each model has its own price and is counted once, also in a job that another server finishes. The session cap and the project's budget are checked before the second one is asked.
+- **A restored database does not turn it on.** Like the project's other permissions, it waits until the owner confirms it.
+
+**Know before you use it:**
+
+- The second model gets what the first one would have got: the same instruction, files and chat. It is never asked when the first provider turned down the request itself, and never replaces a model on your computer.
+- 500 and 502 used to stop a run and are now retried. OpenAI, Google and DeepSeek say to wait and try again. Google says that a failed request is not charged; the others do not say.
+- A provider that charges for a request it refused would be undercounted. None of the guides of OpenAI, Anthropic, Google, xAI, DeepSeek and OpenRouter says that it does.
+- A wrong key stops the run instead of moving to the second model, which would hide it.
+- The outside agents, Aperture Bot, Tab and the MCP server keep their own rules.
+
+**Evidence:** `second-model.test.ts` takes each kind of failure through retry, second model and stop, with and without a second model picked. `provider-failure.test.ts`, `openai-stream.test.ts` and `complete-providers.test.ts` do it with each provider's own error bodies and real broken connections on loopback. `scripts/test-spending-postgres.mjs` uses the built app, signed in, with two stand-in providers: the second one receives nothing until it is picked, and nothing after it is taken away, although its key is on the account. `scripts/test-job-recovery-postgres.mjs` kills a server while the second model works on a job; the next server finishes it and each model is counted once.

@@ -1,3 +1,4 @@
+import { foundingOffer } from "./founding.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
@@ -9,6 +10,7 @@ import {
   changeSubscription,
   checkoutOpen,
   checkoutReady,
+  planChangeOpen,
   checkoutState,
   createCheckout,
   portalLinks,
@@ -171,6 +173,7 @@ test("Paddle and sandbox configuration make checkout ready but cannot publish pa
     assert.equal(checkoutOpen(), false);
     for (const name of names.slice(8)) process.env[name] = "x";
     assert.equal(checkoutReady(), true);
+    assert.equal(planChangeOpen(), false);
     assert.equal(checkoutOpen(), false);
   } finally {
     for (const name of names) {
@@ -374,4 +377,26 @@ test("a delayed plan-change webhook cannot authorize another mutation to the alr
     assertOwnedPlanChange(config, "sub", "owner", "team", "yearly"),
     /not available/,
   );
+});
+
+test("a founding checkout sends a scoped recurring USD discount to Paddle", async () => {
+  const sent = answer(201, {
+    data: { id: "txn_1", checkout: { url: "https://example.test/pay" } },
+  });
+  const offer = foundingOffer("team", "monthly", "pri_tm")!;
+  await createCheckout(config, {
+    userId: "user_1",
+    plan: "team",
+    period: "monthly",
+    customerId: null,
+    offer,
+  });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0]?.body, {
+    items: [{ price_id: "pri_tm", quantity: 1 }],
+    custom_data: { user_id: "user_1" },
+    collection_mode: "automatic",
+    currency_code: "USD",
+    discount: offer.discount,
+  });
 });

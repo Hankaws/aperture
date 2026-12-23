@@ -1,6 +1,7 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { foundingOffer } from "./founding.ts";
-import type { PaidPlan } from "./subscription.ts";
+import type { PaidPlan, SubscriptionChange } from "./subscription.ts";
 
 // Sandbox only. Never route customer traffic here or use a sandbox event for access.
 const id = z
@@ -130,6 +131,77 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
     return { id: s.id, url: s.url, expiresAt: s.expires_at, netCents: s.net_amount };
   }
   return {
+    async subscriptionEvent(
+      headers: Headers,
+      raw: string,
+      expected: {
+        userId: string;
+        checkoutId: string;
+        plan: PaidPlan;
+        subscriptionId?: string;
+        customerId?: string;
+      },
+    ) {
+      const delivery = verifiedDelivery(headers, raw, env.POLAR_WEBHOOK_SECRET);
+      const event = z.object({ type: z.string(), data: z.unknown() }).parse(JSON.parse(raw));
+      if (!event.type.startsWith("subscription.")) return null;
+      const ref = z
+        .object({ id, checkout_id: id, customer_id: id, product_id: id })
+        .parse(event.data);
+      const product = terms(expected.plan).product;
+      if (
+        ref.checkout_id !== expected.checkoutId ||
+        ref.product_id !== product ||
+        (expected.subscriptionId !== undefined && ref.id !== expected.subscriptionId) ||
+        (expected.customerId !== undefined && ref.customer_id !== expected.customerId)
+      )
+        throw new Error("Unexpected subscription.");
+      // A delayed delivery must never reinstate an already revoked subscription.
+      const result = subscription.safeParse(await request("subscriptions/" + ref.id));
+      if (!result.success) throw new Error("Unsupported Polar subscription.");
+      const s = result.data;
+      if (
+        s.id !== ref.id ||
+        s.checkout_id !== expected.checkoutId ||
+        s.product_id !== product ||
+        s.customer_id !== ref.customer_id ||
+        s.customer.id !== s.customer_id ||
+        s.customer.external_id !== expected.userId
+      )
+        throw new Error("Polar subscription ownership mismatch.");
+      const ended = s.status === "canceled" || s.status === "unpaid";
+      if (!ended && !s.current_period_end) throw new Error("Missing subscription period.");
+      const change: SubscriptionChange = {
+        userId: expected.userId,
+        customerId: s.customer_id,
+        subscriptionId: s.id,
+        plan: expected.plan,
+        period: "monthly",
+        status: s.status,
+        periodEnd: s.current_period_end,
+        cancelAt: !ended && s.cancel_at_period_end ? s.current_period_end : null,
+        occurredAt: s.modified_at ?? s.created_at,
+      };
+      return { delivery, change };
+    },
+    async portal(userId: string, customerId: string) {
+      const result = z
+        .object({
+          customer: z.object({ id, external_id: id }),
+          customer_portal_url: z.string().url(),
+        })
+        .safeParse(await request("customer-sessions/", { external_customer_id: id.parse(userId) }));
+      if (
+        !result.success ||
+        result.data.customer.id !== customerId ||
+        result.data.customer.external_id !== userId
+      )
+        throw new Error("Polar customer mismatch.");
+      const url = new URL(result.data.customer_portal_url);
+      if (url.origin !== "https://sandbox.polar.sh" || url.username || url.password)
+        throw new Error("Unexpected portal URL.");
+      return url.href;
+    },
     async create(plan: PaidPlan, userId: string, operationId: string) {
       const owner = id.parse(userId);
       const t = await catalog(plan);
@@ -155,4 +227,52 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
       return { state: "open", ...verify(raw, userId, await catalog(plan)) } as const;
     },
   };
+}
+
+const date = z.string().datetime({ offset: true });
+const subscription = z.object({
+  id,
+  checkout_id: id,
+  customer_id: id,
+  customer: z.object({ id, external_id: id }),
+  product_id: id,
+  recurring_interval: z.literal("month"),
+  recurring_interval_count: z.literal(1),
+  status: z.enum(["active", "past_due", "canceled", "unpaid"]),
+  current_period_end: date.nullable(),
+  cancel_at_period_end: z.boolean(),
+  created_at: date,
+  modified_at: date.nullable(),
+});
+
+// Standard Webhooks endpoints only. Verify the exact body before parsing JSON.
+function verifiedDelivery(headers: Headers, raw: string, secret: string | undefined) {
+  const delivery = headers.get("webhook-id");
+  const stamp = headers.get("webhook-timestamp");
+  const signatures = headers.get("webhook-signature");
+  const encoded = secret?.match(/^whsec_([A-Za-z0-9+/]+={0,2})$/)?.[1];
+  if (
+    !delivery ||
+    !stamp ||
+    !/^\d+$/.test(stamp) ||
+    Math.abs(Math.floor(Date.now() / 1000) - Number(stamp)) > 300 ||
+    !signatures ||
+    !encoded ||
+    Buffer.byteLength(raw) > 1000000
+  )
+    throw new Error("Invalid Polar delivery.");
+  const key = Buffer.from(encoded, "base64");
+  if (key.length < 16) throw new Error("Invalid Polar secret.");
+  const mac = createHmac("sha256", key)
+    .update(delivery + "." + stamp + "." + raw)
+    .digest("base64");
+  const expected = Buffer.from("v1," + mac);
+  if (
+    !signatures.split(" ").some((part) => {
+      const candidate = Buffer.from(part);
+      return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+    })
+  )
+    throw new Error("Invalid Polar signature.");
+  return delivery;
 }

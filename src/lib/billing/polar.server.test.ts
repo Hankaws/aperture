@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { polarSandbox } from "./polar.server.ts";
@@ -121,4 +122,91 @@ test("only confirmed expiry for the same owner and checkout permits release", as
     await assert.rejects(api.inspect("pro", "other", "c"));
     await assert.rejects(api.inspect("pro", "owner", "other"));
   }
+});
+
+const key = Buffer.alloc(32, 7);
+const config = { ...env, POLAR_WEBHOOK_SECRET: "whsec_" + key.toString("base64") };
+const expected = { plan: "pro" as const, userId: "owner", checkoutId: "c" };
+const ref = { id: "sub", checkout_id: "c", customer_id: "cust", product_id: "pro" };
+const raw = JSON.stringify({ type: "subscription.active", data: ref });
+const customer = { id: "cust", external_id: "owner" };
+const record = {
+  ...ref,
+  customer,
+  recurring_interval: "month",
+  recurring_interval_count: 1,
+  status: "active",
+  current_period_end: "2030-02-01T00:00:00Z",
+  cancel_at_period_end: false,
+  created_at: "2029-12-01T00:00:00Z",
+  modified_at: "2030-01-01T00:00:00Z",
+};
+function signed(body = raw, age = 0) {
+  const stamp = String(Math.floor(Date.now() / 1000) - age);
+  const signature = createHmac("sha256", key)
+    .update("evt." + stamp + "." + body)
+    .digest("base64");
+  return new Headers({
+    "webhook-id": "evt",
+    "webhook-timestamp": stamp,
+    "webhook-signature": "v1,old v1," + signature,
+  });
+}
+test("rejects stale, future, missing and altered deliveries before provider lookup", async () => {
+  let calls = 0;
+  const api = polarSandbox(config, async () => {
+    calls++;
+    return Response.json(record);
+  });
+  for (const headers of [new Headers(), signed(raw, 310), signed(raw, -310), signed(raw + " ")]) {
+    await assert.rejects(api.subscriptionEvent(headers, raw, expected), /Invalid Polar/);
+  }
+  const other = JSON.stringify({ type: "order.created", data: {} });
+  assert.equal(await api.subscriptionEvent(signed(other), other, expected), null);
+  assert.equal(calls, 0);
+});
+test("uses the current subscription even for a delayed activation", async () => {
+  for (const status of ["active", "past_due", "canceled", "unpaid"]) {
+    const api = polarSandbox(config, async (url) => {
+      assert.equal(String(url), "https://sandbox-api.polar.sh/v1/subscriptions/sub");
+      return Response.json({ ...record, status, cancel_at_period_end: true });
+    });
+    const result = await api.subscriptionEvent(signed(), raw, expected);
+    assert.equal(result?.delivery, "evt");
+    assert.equal(result?.change.status, status);
+    assert.equal(result?.change.occurredAt, record.modified_at);
+    assert.equal(
+      result?.change.cancelAt,
+      ["active", "past_due"].includes(status) ? record.current_period_end : null,
+    );
+  }
+});
+test("requires matching checkout, customer, product, and monthly subscription", async () => {
+  for (const patch of [
+    { customer: { ...customer, external_id: "someone" } },
+    { product_id: "team" },
+    { checkout_id: "other" },
+    { customer_id: "other" },
+    { recurring_interval: "year" },
+    { current_period_end: null },
+    { status: "unknown" },
+  ]) {
+    const api = polarSandbox(config, async () => Response.json({ ...record, ...patch }));
+    await assert.rejects(api.subscriptionEvent(signed(), raw, expected));
+  }
+  const api = polarSandbox(config, async () => Response.json(record));
+  await assert.rejects(
+    api.subscriptionEvent(signed(), raw, { ...expected, subscriptionId: "other" }),
+  );
+});
+test("only returns a sandbox portal for the stored customer", async () => {
+  const url = "https://sandbox.polar.sh/portal";
+  const portal = (link: string) =>
+    polarSandbox(config, async (_, init) => {
+      assert.deepEqual(JSON.parse(String(init?.body)), { external_customer_id: "owner" });
+      return Response.json({ customer, customer_portal_url: link });
+    });
+  assert.equal(await portal(url).portal("owner", "cust"), url);
+  await assert.rejects(portal(url).portal("owner", "another"));
+  await assert.rejects(portal("https://sandbox.polar.sh.example.org").portal("owner", "cust"));
 });

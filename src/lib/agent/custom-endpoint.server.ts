@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { pinnedFetch, type PinnedResponse } from "../security/pinned-fetch.server.ts";
+import { ProviderFailure } from "./provider-failure.ts";
 import {
   customAddressAllowed,
   isPrivateAddress,
@@ -18,20 +19,23 @@ export async function assertFetchableBase(
 ): Promise<string> {
   const base = normalizeCustomBase(raw);
   if (!base)
-    throw new Error("Use http://127.0.0.1 for Ollama or LM Studio, or https for OpenRouter.");
+    throw new ProviderFailure(
+      "request",
+      "Use http://127.0.0.1 for Ollama or LM Studio, or https for OpenRouter.",
+    );
   const host = new URL(base).hostname.toLowerCase();
   if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-    if (!localEndpointsAllowed(env)) throw new Error(LOCAL_ENDPOINTS_OFF);
+    if (!localEndpointsAllowed(env)) throw new ProviderFailure("request", LOCAL_ENDPOINTS_OFF);
     return base;
   }
   let records: Array<{ address: string }>;
   try {
     records = await lookup(host, { all: true });
   } catch {
-    throw new Error("Could not resolve that endpoint.");
+    throw new ProviderFailure("unreachable", "Could not resolve that endpoint.");
   }
   if (records.length === 0 || records.some((rec) => isPrivateAddress(rec.address))) {
-    throw new Error("That endpoint does not resolve to a public address.");
+    throw new ProviderFailure("request", "That endpoint does not resolve to a public address.");
   }
   return base;
 }

@@ -1,9 +1,9 @@
 import type { LoopHost } from "./loop.ts";
-import { ProviderRefusal } from "./provider-retry.ts";
+import { nextFor } from "./provider-failure.ts";
 
 /**
  * Says when a run has cost its owner something: the model answered, or was cut
- * off while it worked. Only the provider's own refusal is free, as for a
+ * off while it worked. What the provider cannot charge for is free, as for a
  * project's daily budget.
  */
 export function spendingHost(host: LoopHost, spent: () => void): LoopHost {
@@ -13,7 +13,7 @@ export function spendingHost(host: LoopHost, spent: () => void): LoopHost {
       spent();
       return reply;
     } catch (error) {
-      if (!(error instanceof ProviderRefusal)) spent();
+      if (nextFor(error).billed) spent();
       throw error;
     }
   };

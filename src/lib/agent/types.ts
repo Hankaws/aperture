@@ -87,6 +87,7 @@ export type AgentInput = {
 };
 
 import type { MemoryContextReceipt } from "./memory-receipt.ts";
+import type { FailureKind } from "./provider-failure.ts";
 
 export type AgentResult =
   | {
@@ -117,4 +118,6 @@ export type AgentResult =
   | {
       ok: false;
       error: string;
+      /** What kind of failure ended the run (`provider-failure.ts`). */
+      failure?: FailureKind;
     };

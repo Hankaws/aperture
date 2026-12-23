@@ -1,37 +1,27 @@
+import type { LoopHost } from "./loop.ts";
+import { nextFor, ProviderRefusal } from "./provider-failure.ts";
 import { MIN_STEP_MS } from "./turn-budget.ts";
 
-// Only created for an HTTP refusal before the provider response is streamed.
-export class ProviderRefusal extends Error {
-  readonly status: number;
-  readonly retryAfter: string | null;
-  constructor(message: string, response: Response) {
-    super(message);
-    this.status = response.status;
-    this.retryAfter = response.headers.get("retry-after");
-  }
-}
+/** The longest wait for a run without a deadline, which is one in the person's browser. */
+const LONGEST_WAIT_MS = 60_000;
 
 export function retryDelay(
   error: unknown,
   attempt: number,
   now: number,
-  deadline: number,
+  deadline: number | null,
   jitter = Math.random(),
 ) {
-  if (
-    !(error instanceof ProviderRefusal) ||
-    ![429, 503, 529].includes(error.status) ||
-    attempt >= 2
-  )
-    return null;
-  const header = error.retryAfter?.trim();
+  if (!nextFor(error).again || attempt >= 2) return null;
+  const header = error instanceof ProviderRefusal ? error.retryAfter?.trim() : null;
   let minimum = 0;
   if (header) {
     minimum = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
     if (!Number.isFinite(minimum)) return null;
   }
   const delay = Math.max(minimum, 1000 * 2 ** attempt) + Math.floor(jitter * 250);
-  return now + delay + MIN_STEP_MS <= deadline ? delay : null;
+  const longest = deadline === null ? LONGEST_WAIT_MS : deadline - now - MIN_STEP_MS;
+  return delay <= longest ? delay : null;
 }
 
 function wait(ms: number, signal?: AbortSignal) {
@@ -51,7 +41,7 @@ function wait(ms: number, signal?: AbortSignal) {
 
 export async function withProviderRetry<T>(
   operation: () => Promise<T>,
-  deadline: number,
+  deadline: number | null,
   signal?: AbortSignal,
   notify?: (message: string) => void,
   sleep = wait,
@@ -68,7 +58,22 @@ export async function withProviderRetry<T>(
       );
       await sleep(delay, signal);
       signal?.throwIfAborted();
-      if (Date.now() + MIN_STEP_MS > deadline) throw error;
+      if (deadline !== null && Date.now() + MIN_STEP_MS > deadline) throw error;
     }
   }
+}
+
+/** Every run's model calls: on the server with or without a saved project, and in the browser. */
+export function retryingHost(
+  host: LoopHost,
+  deadline: number | null,
+  notify?: (message: string) => void,
+): LoopHost {
+  return {
+    ...host,
+    complete: (...args) =>
+      withProviderRetry(() => host.complete(...args), deadline, args[3], notify),
+    completeStreaming: (...args) =>
+      withProviderRetry(() => host.completeStreaming(...args), deadline, args[4], notify),
+  };
 }

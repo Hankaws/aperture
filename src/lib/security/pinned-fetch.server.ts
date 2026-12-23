@@ -14,6 +14,15 @@ export function neverSent(error: unknown): boolean {
   return isRecord(cause) && NO_CONNECTION.includes(String(cause.code));
 }
 
+/** The other side's certificate was turned down. That ends the handshake, so nothing was sent either. */
+export function badCertificate(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : null;
+  return (
+    isRecord(cause) &&
+    /^(CERT_|ERR_TLS_CERT_|UNABLE_TO_|DEPTH_ZERO_|SELF_SIGNED_)/.test(String(cause.code))
+  );
+}
+
 export type PinnedResponse = { response: Response; close: () => Promise<void> };
 
 /** Every address a name resolves to right now. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Completion } from "./complete.server.ts";
 import type { LoopHost } from "./loop.ts";
-import { ProviderRefusal } from "./provider-retry.ts";
+import { ProviderRefusal } from "./provider-failure.ts";
 import { spendingHost } from "./spending.ts";
 
 test("a run costs once the model answers or is cut off, not when it is refused", async () => {

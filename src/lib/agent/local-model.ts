@@ -9,7 +9,8 @@
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { toOpenAiMessages } from "./images.ts";
-import { readOpenAiStream } from "./openai-stream.ts";
+import { readOpenAiStream, settle } from "./openai-stream.ts";
+import { ProviderFailure, ProviderRefusal, replyLost, type Replier } from "./provider-failure.ts";
 import type { AgentToolDef } from "./tools";
 
 export type LocalModel = { base: string; model: string };
@@ -85,7 +86,7 @@ export function saveLocalModel(model: LocalModel | null): void {
  */
 export function localFailure(base: string, origin: string, error: unknown): string {
   if (error instanceof Error && error.name === "AbortError") return "Stopped.";
-  if (error instanceof LocalModelError) return error.message;
+  if (error instanceof ProviderFailure) return error.message;
   return [
     `Could not reach your model at ${base}.`,
     "Check that Ollama (or LM Studio) is running.",
@@ -93,7 +94,9 @@ export function localFailure(base: string, origin: string, error: unknown): stri
   ].join(" ");
 }
 
-export class LocalModelError extends Error {}
+export class LocalModelError extends ProviderRefusal {}
+
+const THIS_COMPUTER: Replier = { who: "your model", marksEnd: false, free: true };
 
 async function post(
   model: LocalModel,
@@ -108,6 +111,11 @@ async function post(
     // The model is on this machine; nothing about the page should go with the request.
     credentials: "omit",
     referrerPolicy: "no-referrer",
+  }).catch((error: unknown) => {
+    if (signal?.aborted) throw error;
+    // The browser does not say whether the request got through, so it is not sent again.
+    const page = globalThis.location?.origin ?? "this page's address";
+    throw new ProviderFailure("broken", localFailure(model.base, page, error), error);
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
@@ -116,6 +124,7 @@ async function post(
       notFound
         ? `Your model server has no model called "${model.model}". Pull it first (ollama pull ${model.model}) or pick another in Settings.`
         : `Your model server refused the request (${res.status}). ${detail.slice(0, 200)}`.trim(),
+      res,
     );
   }
   return res;
@@ -146,9 +155,15 @@ export function localHost(model: LocalModel): LoopHost {
   return {
     async complete(_cfg: CompletionCfg, messages, useTools, signal, tools): Promise<Completion> {
       const res = await post(model, bodyFor(messages, useTools, tools, false), signal);
-      const data = (await res.json()) as { choices?: Array<{ message?: ChatMessage }> };
-      const message = data.choices?.[0]?.message;
-      return { content: message?.content ?? "", tool_calls: message?.tool_calls };
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: ChatMessage; finish_reason?: string | null }>;
+      };
+      const choice = data.choices?.[0];
+      return settle(
+        { content: choice?.message?.content ?? "", tool_calls: choice?.message?.tool_calls },
+        choice?.finish_reason,
+        THIS_COMPUTER,
+      );
     },
     async completeStreaming(
       _cfg: CompletionCfg,
@@ -159,7 +174,11 @@ export function localHost(model: LocalModel): LoopHost {
       tools,
     ): Promise<Completion> {
       const res = await post(model, bodyFor(messages, useTools, tools, true), signal);
-      return readOpenAiStream(res, onText);
+      return readOpenAiStream(res, onText, THIS_COMPUTER).catch((error: unknown) => {
+        throw signal?.aborted || error instanceof ProviderFailure
+          ? error
+          : replyLost(THIS_COMPUTER, error);
+      });
     },
   };
 }
@@ -172,7 +191,7 @@ export async function listLocalModels(base: string, signal?: AbortSignal): Promi
     referrerPolicy: "no-referrer",
   });
   if (!res.ok)
-    throw new LocalModelError(`Your model server answered ${res.status} for its model list.`);
+    throw new LocalModelError(`Your model server answered ${res.status} for its model list.`, res);
   const data = (await res.json()) as { data?: Array<{ id?: unknown }> };
   return (data.data ?? [])
     .map((row) => (typeof row.id === "string" ? row.id : ""))

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ProviderRefusal, retryDelay, withProviderRetry } from "./provider-retry.ts";
+import { ProviderFailure, ProviderRefusal } from "./provider-failure.ts";
+import { retryDelay, withProviderRetry } from "./provider-retry.ts";
 
 function refusal(status: number, after?: string) {
   return new ProviderRefusal(
@@ -8,18 +9,16 @@ function refusal(status: number, after?: string) {
     new Response(null, { status, headers: after ? { "retry-after": after } : {} }),
   );
 }
-test("only explicit overload refusals qualify, with bounded exponential backoff", () => {
-  for (const status of [429, 503, 529]) {
-    assert.equal(retryDelay(refusal(status), 0, 0, 60000, 0), 1000);
-    assert.equal(retryDelay(refusal(status), 1, 0, 60000, 0), 2000);
-    assert.equal(retryDelay(refusal(status), 2, 0, 60000, 0), null);
+test("only failures that cost nothing and may pass are retried, with bounded backoff", () => {
+  const passing = [429, 500, 502, 503, 529].map((status) => refusal(status));
+  for (const error of [...passing, new ProviderFailure("unreachable", "no such host")]) {
+    assert.equal(retryDelay(error, 0, 0, 60000, 0), 1000);
+    assert.equal(retryDelay(error, 1, 0, 60000, 0), 2000);
+    assert.equal(retryDelay(error, 2, 0, 60000, 0), null);
   }
   for (const error of [
-    refusal(400),
-    refusal(401),
-    refusal(403),
-    refusal(500),
-    refusal(504),
+    ...[400, 401, 402, 403, 404, 408, 413, 422, 504, 524].map((status) => refusal(status)),
+    new ProviderFailure("broken", "interrupted stream"),
     new Error("interrupted stream"),
     { status: 429 },
   ]) {
@@ -32,6 +31,29 @@ test("respect Retry-After, malformed hints and the turn deadline", () => {
   assert.equal(retryDelay(refusal(503, "later"), 0, 0, 60000), null);
   assert.equal(retryDelay(refusal(429, "50"), 0, 0, 60000), null);
   assert.equal(retryDelay(refusal(529), 0, 0, 20000), null);
+  // A run in the person's browser has no deadline, and does not wait longer than a minute.
+  assert.equal(retryDelay(refusal(429, "50"), 0, 0, null, 0), 50000);
+  assert.equal(retryDelay(refusal(429, "90"), 0, 0, null, 0), null);
+});
+test("a provider that asks not to be tried again is not", () => {
+  const told = (headers: Record<string, string>) =>
+    new ProviderRefusal("overloaded", new Response(null, { status: 529, headers }));
+  assert.equal(retryDelay(told({ "x-should-retry": "false" }), 0, 0, 60000), null);
+  assert.equal(retryDelay(told({ "x-should-retry": "true" }), 0, 0, 60000, 0), 1000);
+});
+test("Google's wait comes in the body", () => {
+  const body = {
+    error: {
+      code: 429,
+      message: "Quota exceeded",
+      details: [
+        { "@type": "type.googleapis.com/google.rpc.Help" },
+        { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "6.4s" },
+      ],
+    },
+  };
+  const busy = new ProviderRefusal("quota", new Response(null, { status: 429 }), [body]);
+  assert.equal(retryDelay(busy, 0, 0, 60000, 0), 7000);
 });
 test("each attempt repeats admission and a denied budget stops dispatch", async () => {
   let checks = 0,

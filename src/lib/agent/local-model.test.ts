@@ -9,6 +9,7 @@ import {
   normalizeLocalBase,
   parseLocalModel,
 } from "./local-model.ts";
+import { retryingHost } from "./provider-retry.ts";
 
 test("only an address on this machine is accepted", () => {
   assert.equal(normalizeLocalBase("http://127.0.0.1:11434/v1/"), "http://127.0.0.1:11434/v1");
@@ -136,6 +137,38 @@ test("a missing model and an unreachable server each say what to do", async () =
   );
   assert.match(unreachable, /Could not reach your model at http:\/\/127\.0\.0\.1:11434\/v1/);
   assert.match(unreachable, /OLLAMA_ORIGINS=https:\/\/aperture\.example/);
+});
+
+test("a busy local server is asked again, one that cannot be reached is not", async () => {
+  const realFetch = globalThis.fetch;
+  const model = { base: "http://127.0.0.1:11434/v1", model: "qwen2.5-coder:7b" };
+  const said: string[] = [];
+  const host = retryingHost(localHost(model), null, (text) => said.push(text));
+  const ask = () => host.complete({ provider: "custom", apiKey: "" }, [], false);
+  let calls = 0;
+  try {
+    globalThis.fetch = (async () =>
+      ++calls === 1
+        ? new Response('{"error":"server busy"}', { status: 503 })
+        : Response.json({ choices: [{ message: { content: "Hello" } }] })) as typeof fetch;
+    assert.equal((await ask()).content, "Hello");
+    assert.equal(calls, 2);
+    assert.match(said[0]!, /^Model temporarily unavailable\. Retry 1 of 2 in \ds\.$/);
+
+    // A browser gives the same error whether the request got through or not.
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await assert.rejects(
+      ask(),
+      /^Error: Could not reach your model at http:\/\/127\.0\.0\.1:11434/,
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("the model list comes from the server's /models", async () => {

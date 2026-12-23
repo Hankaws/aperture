@@ -9,6 +9,7 @@ import { askCode, tsParse } from "@/lib/workspace/tsc";
 import type { AgentStreamEvent } from "./events";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
+import { retryingHost } from "./provider-retry";
 import { getProjectExecutionPolicy } from "@/lib/projects/api";
 import { DEFAULT_PROJECT_EXECUTION_POLICY, HELD_EXECUTION_POLICY } from "./execution-policy";
 import type { AgentInput, AgentResult } from "./types";
@@ -59,7 +60,9 @@ export async function runLocalResult(
       signal,
       // The agent's TypeScript tools ask this tab's compiler, the one the editor uses.
       // The parser's second opinion comes from the same worker.
-      { ...localHost(model), askCode, parseAsync: tsParse },
+      retryingHost({ ...localHost(model), askCode, parseAsync: tsParse }, null, (text) =>
+        emit({ type: "status", text }),
+      ),
     );
   } catch (error) {
     if (signal?.aborted) throw error;

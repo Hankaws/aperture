@@ -18,6 +18,8 @@ export type AgentStreamEvent =
   | { type: "text"; delta: string }
   | { type: "plan"; entries: PlanEntry[] }
   | { type: "edits"; edits: ProposedEdit[] }
+  /** Said the moment it happens, so that a run stopped later still says it. The final text has it too. */
+  | { type: "note"; text: string }
   /** An outside agent waits for a yes or no. Sent again without its ticket once it no longer does. */
   | { type: "permission"; ask: AgentPermission; waitMs?: number }
   | {

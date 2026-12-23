@@ -186,6 +186,11 @@ export function providerShort(id: ProviderId): string {
   return PROVIDERS.find((p) => p.id === id)?.short ?? id;
 }
 
+/** With the company's name, for where someone's code goes: "xAI Grok". */
+export function providerLabel(id: ProviderId): string {
+  return PROVIDERS.find((p) => p.id === id)?.label ?? id;
+}
+
 /**
  * Whether a plan can be had today: the free plan always, a paid one only when
  * this deployment's checkout is open (Paddle and the sandbox both configured).

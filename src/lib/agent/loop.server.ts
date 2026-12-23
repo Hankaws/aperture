@@ -3,6 +3,7 @@ import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
 import { spendingHost } from "./spending";
+import { retryingHost } from "./provider-retry";
 import { journaledHost, sameMemory, type StepJournal } from "./journal";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
@@ -86,8 +87,17 @@ type ServerLoopCfg = CompletionCfg & {
   resume?: { journal: StepJournal; ranSeconds: number; charged: boolean };
 };
 
-const serverHost = (cfg: ServerLoopCfg) =>
-  cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
+/** The run's model: what it costs, the project's budget for it, and another try when it is busy. */
+function modelHost(
+  cfg: ServerLoopCfg,
+  projectId: string | undefined,
+  deadline: number,
+  notify?: (message: string) => void,
+): LoopHost {
+  const counted = cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
+  const budgeted = budgetHost(counted, cfg.userId, projectId, cfg.resume?.charged);
+  return retryingHost(budgeted, deadline, notify);
+}
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   return (
@@ -114,14 +124,7 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
-  const paid = budgetHost(
-    serverHost(cfg),
-    cfg.userId,
-    input.projectId,
-    deadline,
-    undefined,
-    resume?.charged,
-  );
+  const paid = modelHost(cfg, input.projectId, deadline);
   const host = resume ? journaledHost(paid, resume.journal) : paid;
   const receiptHolds = !resume || (await sameMemory(resume.journal, memoryReceipt));
   return withAccountRunFence(cfg.userId, combined, (runSignal) =>
@@ -167,9 +170,7 @@ export async function runAgentLoopStreaming(
       { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
       guardedEmit,
       runSignal,
-      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline, (text) =>
-        guardedEmit({ type: "status", text }),
-      ),
+      modelHost(cfg, input.projectId, deadline, (text) => guardedEmit({ type: "status", text })),
     );
   });
 }

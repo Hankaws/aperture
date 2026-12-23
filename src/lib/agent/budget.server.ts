@@ -1,4 +1,4 @@
-import { ProviderRefusal, withProviderRetry } from "./provider-retry";
+import { nextFor, ProviderFailure } from "./provider-failure";
 import { TURN_COST_CENTS } from "@/lib/billing/cost";
 import type { Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
@@ -30,8 +30,6 @@ export function budgetHost(
   host: LoopHost,
   userId: string | undefined,
   projectId: string | null | undefined,
-  deadline: number,
-  notify?: (message: string) => void,
   /** The turn price was already reserved, by an earlier server that ran this same job. */
   charged = false,
 ): LoopHost {
@@ -53,15 +51,16 @@ export function budgetHost(
     const [ticket] = await sql<{ day: string | null }>`
      select reserve_project_call(${owner},${pid},${reserved},${cents})::text as day`;
     if (!ticket?.day)
-      throw new Error(
+      throw new ProviderFailure(
+        "limit",
         "Project budget cannot cover this step. Check daily token and cost limits or wait for midnight UTC.",
       );
     let reply: Completion;
     try {
       reply = await send();
     } catch (error) {
-      // Only an explicit refusal is safe to refund. Interrupted streams keep their reservation.
-      if (error instanceof ProviderRefusal) {
+      // Only what the provider cannot charge for is refunded. A reply that broke off keeps its reservation.
+      if (!nextFor(error).billed) {
         await sql`update project_budgets set used_tokens=used_tokens-${reserved}::bigint,
       used_cents=used_cents-${cents ?? 0}::bigint
       where user_id=${owner} and project_id=${pid} and usage_day=${ticket.day}::date`;
@@ -79,30 +78,18 @@ export function budgetHost(
   return {
     ...host,
     complete: (cfg, msg, use, signal, tools) =>
-      withProviderRetry(
-        () =>
-          dispatch(
-            cfg.provider,
-            [msg, use ? tools : null],
-            cfg.provider === "anthropic" ? 16000 : 1800,
-            () => host.complete(cfg, msg, use, signal, tools),
-          ),
-        deadline,
-        signal,
-        notify,
+      dispatch(
+        cfg.provider,
+        [msg, use ? tools : null],
+        cfg.provider === "anthropic" ? 16000 : 1800,
+        () => host.complete(cfg, msg, use, signal, tools),
       ),
     completeStreaming: (cfg, msg, use, onText, signal, tools) =>
-      withProviderRetry(
-        () =>
-          dispatch(
-            cfg.provider,
-            [msg, use ? tools : null],
-            cfg.provider === "anthropic" ? 32000 : 1800,
-            () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
-          ),
-        deadline,
-        signal,
-        notify,
+      dispatch(
+        cfg.provider,
+        [msg, use ? tools : null],
+        cfg.provider === "anthropic" ? 32000 : 1800,
+        () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
       ),
   };
 }

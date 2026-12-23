@@ -1,9 +1,15 @@
-import { ProviderRefusal } from "./provider-retry";
+import {
+  errorInReply,
+  ProviderFailure,
+  ProviderRefusal,
+  replyLost,
+  type Replier,
+} from "./provider-failure";
 import { AGENT_TOOLS, type AgentToolDef } from "./tools";
 import { cachedText } from "./cost";
-import type { ProviderId } from "@/lib/billing/plans";
+import { providerLabel, type ProviderId } from "@/lib/billing/plans";
 import { replayCompletion, replayInline, streamPieces } from "./replay";
-import { iterateSseData, readOpenAiStream } from "./openai-stream";
+import { iterateSseData, readOpenAiStream, settle } from "./openai-stream";
 import { anthropicUsage, openAiUsage, type TokenUsage } from "./usage";
 import {
   NO_IMAGES_ERROR,
@@ -12,7 +18,9 @@ import {
   toOpenAiMessages,
   type AgentImage,
 } from "./images";
+import { callArgs } from "./parallel";
 import { providerSaid } from "./provider-error";
+import { isRecord } from "@/lib/guards";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -22,6 +30,8 @@ export type ChatMessage = {
     id: string;
     type: "function";
     function: { name: string; arguments: string };
+    /** Google's signature on a call its model made, which it wants back with the call. */
+    extra_content?: unknown;
   }>;
   /** Stable prefix. The provider bills these bytes once across the steps of a turn. */
   cache?: boolean;
@@ -34,6 +44,10 @@ export type Completion = {
   tool_calls?: ChatMessage["tool_calls"];
   /** Tokens the provider billed for this call, when it said. Set by `complete`, not by streaming. */
   usage?: TokenUsage;
+  /** The reply reached the provider's length limit, so its end is missing. */
+  cut?: boolean;
+  /** Something the person must be told with this reply (`second-model.ts`). */
+  note?: string;
 };
 
 /** A real provider, the replay model, or an OpenAI-compatible custom endpoint. */
@@ -41,9 +55,16 @@ export type EngineId = ProviderId | "replay" | "custom";
 
 export type CompletionCfg = { provider: EngineId; apiKey: string; base?: string; model?: string };
 
+/** The five providers end every stream with a mark. A self-hosted server may not. */
+const replier = ({ provider, apiKey }: CompletionCfg): Replier =>
+  provider === "custom" || provider === "replay"
+    ? { who: "the endpoint", marksEnd: false, key: apiKey }
+    : { who: providerLabel(provider), marksEnd: true, key: apiKey };
+
 function endpointOf(cfg: CompletionCfg): { base: string; model: string } {
   if (cfg.provider === "custom") {
-    if (!cfg.base || !cfg.model) throw new Error("Custom endpoint is not configured.");
+    if (!cfg.base || !cfg.model)
+      throw new ProviderFailure("request", "Custom endpoint is not configured.");
     return { base: cfg.base, model: cfg.model };
   }
   if (cfg.provider === "replay") throw new Error("Replay has no endpoint.");
@@ -57,9 +78,9 @@ function endpointOf(cfg: CompletionCfg): { base: string; model: string } {
  */
 async function refused(name: string, res: Response, apiKey: string): Promise<Error> {
   let said = "";
+  let parsed: unknown = null;
   try {
     const text = await res.text();
-    let parsed: unknown = null;
     try {
       parsed = JSON.parse(text);
     } catch {
@@ -72,24 +93,59 @@ async function refused(name: string, res: Response, apiKey: string): Promise<Err
   }
   const detail = said ? `: ${said.length > 240 ? `${said.slice(0, 239)}…` : said}` : ".";
   // The status stays on the error, so a caller can tell "busy, try again" from "wrong".
-  return new ProviderRefusal(`${name} refused the request (${res.status})${detail}`, res);
+  return new ProviderRefusal(`${name} refused the request (${res.status})${detail}`, res, parsed);
 }
 
 /**
- * A provider's reply, read as JSON. An answer that is not JSON (a parked
- * address saying "OK", an HTML error page) says what it was, not "Unexpected
- * token".
+ * One request and its reply. A lost connection does not say what became of the request,
+ * so that is settled here: whether it was ever sent decides whether it may be sent again.
  */
-async function replyJson(name: string, res: Response): Promise<unknown> {
-  const text = await res.text();
+async function send<T>(
+  cfg: CompletionCfg,
+  signal: AbortSignal | undefined,
+  request: () => Promise<T>,
+): Promise<T> {
   try {
-    return JSON.parse(text);
-  } catch {
-    const said = text.replace(/\s+/g, " ").trim().slice(0, 120);
-    throw new Error(
-      `${name} answered with something that is not a model's reply${said ? `: "${said}"` : ""}. Check the address and the model name.`,
-    );
+    return await request();
+  } catch (error) {
+    // Stopped by the person or by the clock, or already known for what it is.
+    if (signal?.aborted || error instanceof ProviderFailure) throw error;
+    const lost =
+      error instanceof TypeError && ["fetch failed", "terminated"].includes(error.message);
+    if (!lost) throw error;
+    const { badCertificate, neverSent } = await import("@/lib/security/pinned-fetch.server");
+    const from = replier(cfg);
+    const kind = badCertificate(error) ? "untrusted" : neverSent(error) ? "unreachable" : null;
+    // The connection's own error is the cause, as fetch has it.
+    throw kind
+      ? new ProviderFailure(kind, `Could not reach ${from.who}.`, error.cause)
+      : replyLost(from, error.cause);
   }
+}
+
+/**
+ * A provider's reply, read as JSON: an object with a list under `part`. An answer that
+ * is something else (a parked address saying "OK", an HTML error page) says what it
+ * was, not "Unexpected token".
+ */
+async function replyJson(cfg: CompletionCfg, part: string, res: Response): Promise<unknown> {
+  const text = await res.text();
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Said below.
+  }
+  if (isRecord(body)) {
+    // OpenRouter answers 200 and then says that the model behind it failed.
+    if (body.error) throw errorInReply(replier(cfg), body, true);
+    if (Array.isArray(body[part])) return body;
+  }
+  const said = text.replace(/\s+/g, " ").trim().slice(0, 120);
+  throw new ProviderFailure(
+    "broken",
+    `${cfg.provider === "custom" ? "The endpoint" : cfg.provider} answered with something that is not a model's reply${said ? `: "${said}"` : ""}. Check the address and the model name.`,
+  );
 }
 
 async function postChat(
@@ -175,7 +231,10 @@ const ANTHROPIC_HEADERS = (apiKey: string) => ({
 /** A request every model declined: say so, rather than answer with nothing. */
 function anthropicRefusal(details: { category?: string | null } | null | undefined): Error {
   const why = details?.category ? ` (${details.category})` : "";
-  return new Error(`Claude declined this request${why}. Rephrase the task, or pick another model.`);
+  return new ProviderFailure(
+    "declined",
+    `Claude declined this request${why}. Rephrase the task, or pick another model.`,
+  );
 }
 
 function asAnthropicTools(tools: AgentToolDef[]) {
@@ -189,7 +248,58 @@ function asAnthropicTools(tools: AgentToolDef[]) {
 /** A model that reads text only is not sent a turn with images: it would refuse it, or answer blind. */
 function refuseImages(cfg: CompletionCfg, messages: ChatMessage[]) {
   if (!seesImages(cfg.provider) && messages.some((m) => m.images?.length))
-    throw new Error(NO_IMAGES_ERROR);
+    throw new ProviderFailure("request", NO_IMAGES_ERROR);
+}
+
+/**
+ * Call ids that both OpenAI (at most 40 characters) and Anthropic (letters, digits, _ and -)
+ * take back, for a conversation that another provider's model began. A server may also
+ * use an id twice. Each result follows its call to the new name.
+ */
+function plainIds(messages: ChatMessage[]): ChatMessage[] {
+  const used = new Set<string>();
+  let open: Array<{ was: string; id: string }> = [];
+  return messages.map((message) => {
+    if (message.tool_calls?.length) {
+      open = message.tool_calls.map(({ id: was }) => {
+        const id = /^[\w-]{1,40}$/.test(was) && !used.has(was) ? was : `call_${used.size}_renamed`;
+        used.add(id);
+        return { was, id };
+      });
+      const tool_calls = message.tool_calls.map((call, i) => ({ ...call, id: open[i]!.id }));
+      return { ...message, tool_calls };
+    }
+    // Results come in the order of their calls, which tells two with the same id apart.
+    const at = open.findIndex((call) => call.was === message.tool_call_id);
+    return at < 0 ? message : { ...message, tool_call_id: open.splice(at, 1)[0]!.id };
+  });
+}
+
+/** Google's own stand-in for the signature of a call that another provider's model made. */
+const NO_SIGNATURE = { google: { thought_signature: "skip_thought_signature_validator" } };
+
+/**
+ * The conversation as an OpenAI-compatible provider takes it. Gemini refuses one whose
+ * steps lack the signature their first call came with. A custom endpoint gets back what
+ * it sent; the others do not know that field.
+ */
+function wireMessages(provider: EngineId, messages: ChatMessage[]) {
+  const signed = (extra: unknown, i: number) =>
+    provider === "gemini"
+      ? (extra ?? (i === 0 ? NO_SIGNATURE : undefined))
+      : provider === "custom"
+        ? extra
+        : undefined;
+  const wire = (provider === "openai" ? plainIds(messages) : messages).map((message) => {
+    if (!message.tool_calls) return message;
+    const tool_calls = message.tool_calls.map(({ extra_content, ...call }, i) => {
+      const signature = signed(extra_content, i);
+      return signature ? { ...call, extra_content: signature } : call;
+    });
+    return { ...message, tool_calls };
+  });
+  // The cache marker is Anthropic's: the others cache by themselves and have no such field.
+  return toOpenAiMessages(wire, false);
 }
 
 export async function complete(
@@ -206,12 +316,23 @@ export async function complete(
       tools.map((t) => t.function.name),
     );
   }
-  if (cfg.provider === "anthropic") {
-    return completeAnthropic(cfg.apiKey, messages, useTools, signal, tools);
-  }
+  return send(cfg, signal, () =>
+    cfg.provider === "anthropic"
+      ? completeAnthropic(cfg, messages, useTools, signal, tools)
+      : completeOpenAi(cfg, messages, useTools, signal, tools),
+  );
+}
+
+async function completeOpenAi(
+  cfg: CompletionCfg,
+  messages: ChatMessage[],
+  useTools: boolean,
+  signal: AbortSignal | undefined,
+  tools: AgentToolDef[],
+): Promise<Completion> {
   refuseImages(cfg, messages);
   const body: Record<string, unknown> = {
-    messages: toOpenAiMessages(messages),
+    messages: wireMessages(cfg.provider, messages),
     temperature: 0.2,
     max_tokens: 1800,
   };
@@ -220,19 +341,20 @@ export async function complete(
     body.tool_choice = "auto";
   }
   const res = await postChat(cfg, body, signal);
-  const data = (await replyJson(
-    cfg.provider === "custom" ? "The endpoint" : cfg.provider,
-    res,
-  )) as {
-    choices: Array<{ message: ChatMessage }>;
+  const data = (await replyJson(cfg, "choices", res)) as {
+    choices: Array<{ message?: ChatMessage; finish_reason?: string | null }>;
     usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
   };
-  const message = data.choices[0]?.message;
-  return {
-    content: message?.content ?? "",
-    tool_calls: message?.tool_calls,
-    usage: openAiUsage(data),
-  };
+  const choice = data.choices[0];
+  return settle(
+    {
+      content: choice?.message?.content ?? "",
+      tool_calls: choice?.message?.tool_calls,
+      usage: openAiUsage(data),
+    },
+    choice?.finish_reason,
+    replier(cfg),
+  );
 }
 
 export async function completeStreaming(
@@ -256,12 +378,24 @@ export async function completeStreaming(
     }
     return completion;
   }
-  if (cfg.provider === "anthropic") {
-    return streamAnthropic(cfg.apiKey, messages, useTools, onText, signal, tools);
-  }
+  return send(cfg, signal, () =>
+    cfg.provider === "anthropic"
+      ? streamAnthropic(cfg, messages, useTools, onText, signal, tools)
+      : streamOpenAi(cfg, messages, useTools, onText, signal, tools),
+  );
+}
+
+async function streamOpenAi(
+  cfg: CompletionCfg,
+  messages: ChatMessage[],
+  useTools: boolean,
+  onText: (delta: string) => void,
+  signal: AbortSignal | undefined,
+  tools: AgentToolDef[],
+): Promise<Completion> {
   refuseImages(cfg, messages);
   const body: Record<string, unknown> = {
-    messages: toOpenAiMessages(messages),
+    messages: wireMessages(cfg.provider, messages),
     temperature: 0.2,
     max_tokens: 1800,
     stream: true,
@@ -271,15 +405,15 @@ export async function completeStreaming(
     body.tool_choice = "auto";
   }
   const res = await postChat(cfg, body, signal);
-  return readOpenAiStream(res, onText);
+  return readOpenAiStream(res, onText, replier(cfg));
 }
 
 async function completeAnthropic(
-  apiKey: string,
+  cfg: CompletionCfg,
   messages: ChatMessage[],
   useTools: boolean,
-  signal?: AbortSignal,
-  tools: AgentToolDef[] = AGENT_TOOLS,
+  signal: AbortSignal | undefined,
+  tools: AgentToolDef[],
 ): Promise<Completion> {
   const { system, converted } = toAnthropic(messages);
   const body: Record<string, unknown> = {
@@ -295,14 +429,14 @@ async function completeAnthropic(
   }
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: ANTHROPIC_HEADERS(apiKey),
+    headers: ANTHROPIC_HEADERS(cfg.apiKey),
     body: JSON.stringify(body),
     signal,
   });
   if (!res.ok) {
-    throw await refused("anthropic", res, apiKey);
+    throw await refused("anthropic", res, cfg.apiKey);
   }
-  const data = (await replyJson("anthropic", res)) as {
+  const data = (await replyJson(cfg, "content", res)) as {
     content: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
     usage?: Parameters<typeof anthropicUsage>[0]["usage"];
     stop_reason?: string;
@@ -324,16 +458,17 @@ async function completeAnthropic(
     content: text,
     tool_calls: tool_calls.length ? tool_calls : undefined,
     usage: anthropicUsage(data),
+    ...(data.stop_reason === "max_tokens" && { cut: true }),
   };
 }
 
 async function streamAnthropic(
-  apiKey: string,
+  cfg: CompletionCfg,
   messages: ChatMessage[],
   useTools: boolean,
   onText: (delta: string) => void,
-  signal?: AbortSignal,
-  tools: AgentToolDef[] = AGENT_TOOLS,
+  signal: AbortSignal | undefined,
+  tools: AgentToolDef[],
 ): Promise<Completion> {
   const { system, converted } = toAnthropic(messages);
   const body: Record<string, unknown> = {
@@ -350,19 +485,23 @@ async function streamAnthropic(
   }
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: ANTHROPIC_HEADERS(apiKey),
+    headers: ANTHROPIC_HEADERS(cfg.apiKey),
     body: JSON.stringify(body),
     signal,
   });
   if (!res.ok) {
-    throw await refused("anthropic", res, apiKey);
+    throw await refused("anthropic", res, cfg.apiKey);
   }
+  const from = replier(cfg);
   const acc: Completion = { content: "" };
   const calls: NonNullable<ChatMessage["tool_calls"]> = [];
   const jsonByIndex = new Map<number, string>();
+  let begun = false;
+  let ended = false;
   for await (const payload of iterateSseData(res)) {
     let event: {
       type?: string;
+      error?: unknown;
       index?: number;
       content_block?: { type?: string; id?: string; name?: string; text?: string };
       delta?: {
@@ -378,6 +517,10 @@ async function streamAnthropic(
     } catch {
       continue;
     }
+    if (event.type === "error") throw errorInReply(from, event, begun);
+    if (event.type === "message_start") begun = true;
+    if (event.type === "message_stop") ended = true;
+    if (event.delta?.stop_reason === "max_tokens") acc.cut = true;
     if (event.type === "content_block_start") {
       const block = event.content_block;
       if (block?.type === "tool_use") {
@@ -401,6 +544,7 @@ async function streamAnthropic(
       }
     }
   }
+  if (!ended) throw replyLost(from);
   for (const [index, json] of jsonByIndex) {
     const slot = calls[index];
     if (slot) slot.function.arguments = json;
@@ -410,7 +554,8 @@ async function streamAnthropic(
   return acc;
 }
 
-function toAnthropic(messages: ChatMessage[]) {
+function toAnthropic(given: ChatMessage[]) {
+  const messages = plainIds(given);
   const systemText = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content ?? "")
@@ -441,7 +586,7 @@ function toAnthropic(messages: ChatMessage[]) {
             type: "tool_use",
             id: c.id,
             name: c.function.name,
-            input: JSON.parse(c.function.arguments || "{}"),
+            input: callArgs(c.function.arguments) ?? {},
           })),
         ],
       });

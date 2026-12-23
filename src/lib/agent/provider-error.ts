@@ -3,8 +3,40 @@
  * "Provider returned error"; the provider's words are in `error.metadata.raw`.
  */
 
+import { isRecord } from "../guards.ts";
+
 function text(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** The `error` of a body; Google wraps it in a list. */
+function errorIn(body: unknown): Record<string, unknown> {
+  const first = Array.isArray(body) ? body[0] : body;
+  if (!isRecord(first)) return {};
+  return isRecord(first.error) ? first.error : first;
+}
+
+/** The names a provider gives an error, most exact first: "enforced_spend_limit_reached", "rate_limit_error". */
+export function errorCodes(body: unknown): string[] {
+  const { details, code, type, status } = errorIn(body);
+  const exact = isRecord(details) ? details.error_code : undefined;
+  return [exact, code, type, status].filter((name) => typeof name === "string");
+}
+
+/** The HTTP status an error in a 200 reply says it stands for, as OpenRouter's do. */
+export function errorStatus(body: unknown): number | undefined {
+  const { code } = errorIn(body);
+  return typeof code === "number" && code >= 400 && code < 600 ? code : undefined;
+}
+
+/** Whole seconds to wait, which Google sends in the body and not as a Retry-After header. */
+export function askedToWait(body: unknown): string | null {
+  const { details } = errorIn(body);
+  for (const detail of Array.isArray(details) ? details : []) {
+    const delay = isRecord(detail) ? /^(\d+(?:\.\d+)?)s$/.exec(String(detail.retryDelay)) : null;
+    if (delay) return String(Math.ceil(Number(delay[1])));
+  }
+  return null;
 }
 
 function fromRaw(raw: unknown, depth: number): string {

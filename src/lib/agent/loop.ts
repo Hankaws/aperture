@@ -8,7 +8,8 @@ import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { AgentToolDef } from "./tools";
 import type { AgentStreamEvent } from "./events";
 import { executeTool, toolsForStep, type ToolContext } from "./tools";
-import { isReadTool, parseCall, partitionCalls } from "./parallel";
+import { isReadTool, parseCall, partitionCalls, TORN_CALL } from "./parallel";
+import { failureOf, ProviderFailure } from "./provider-failure";
 import { OutputStore, RepeatGuard, withTimeLimit } from "./guards";
 import { checkWebUrl, MAX_FETCHES, pastedHosts } from "./web";
 import { questionReply, type AgentQuestion } from "./ask";
@@ -75,6 +76,10 @@ import {
   skillFixPrompt,
   type SkillCheckResult,
 } from "./skill-checks";
+
+/** Said when the model's length limit ended its last words. */
+const CUT_OFF =
+  'The model reached the length limit of a reply here. Say "continue" to get the rest.';
 
 const MAX_PLAN_STEPS = 8;
 const MAX_BUILD_STEPS = 12;
@@ -703,6 +708,10 @@ export async function runLoop(
   const userBlob = `${userCtx}\n\n${input.instruction}`;
 
   let completedModelStep = false;
+  /** What the person must be told about how this reply was made. */
+  const notes = new Set<string>();
+  /** The model's last reply lost its end to the length limit. */
+  let cut = false;
   const succeed = async (
     body: {
       text: string;
@@ -735,7 +744,16 @@ export async function runLoop(
           ? failedLine(verify.script)
           : "";
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
-    const verifiedText = [text, line, skillLines, writes.lines()].filter(Boolean).join("\n\n");
+    const verifiedText = [
+      text,
+      cut && !body.incomplete ? CUT_OFF : "",
+      line,
+      skillLines,
+      writes.lines(),
+      ...notes,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     if (skillResults?.length)
       verify = {
         ...(verify ?? { script: null, status: "not_run", detail: "No project check ran." }),
@@ -917,6 +935,8 @@ export async function runLoop(
         toolsForStep(kind),
       );
       completedModelStep = true;
+      cut = completion.cut === true;
+      if (completion.note) notes.add(completion.note);
       const calls = completion.tool_calls ?? [];
       const callNames = calls.map((c) => c.function.name);
 
@@ -964,17 +984,26 @@ export async function runLoop(
           messages.push({ role: "user", content: fix });
           continue;
         }
-        const text = completion.content.trim() || "Done.";
+        const silence = cut
+          ? ""
+          : staged.length > 0
+            ? "Done."
+            : "The model ended its turn without an answer. Send the task again, or pick another model.";
+        const text = completion.content.trim() || silence;
         return await succeed({ text, traces, edits: staged, plan: ctx.plan }, step + 1);
       }
 
+      const parsed = calls.map(parseCall);
+      const torn = parsed.some((call) => call.torn);
       messages.push({
         role: "assistant",
         content: completion.content ?? "",
-        tool_calls: calls,
+        // A provider refuses a conversation with half a JSON object in it.
+        tool_calls: calls.map((call, i) =>
+          parsed[i]!.torn ? { ...call, function: { ...call.function, arguments: "{}" } } : call,
+        ),
       });
 
-      const parsed = calls.map(parseCall);
       const editResults: string[] = [];
       for (const batch of partitionCalls(parsed)) {
         if (signal?.aborted) return { ok: false, error: "Stopped." };
@@ -983,6 +1012,7 @@ export async function runLoop(
 
         const runOne = async (call: (typeof parsed)[number]) => {
           const started = Date.now();
+          if (call.torn) return { call, result: TORN_CALL, ms: 0 };
           // The same read, nothing staged since: the same answer, and a nudge to move on.
           const state = String(editCalls);
           const repeated = repeats.before(call.name, call.args, state);
@@ -1078,7 +1108,8 @@ export async function runLoop(
       }
       if (phase !== "plan") {
         const stop = editTurnStop(editResults);
-        if (stop === "stop" || stop === "settle") {
+        // A reply that was cut short may have had more to do than the edit that did arrive.
+        if (stop === "stop" || (stop === "settle" && !torn && !cut)) {
           const staged = mergeEdits(ctx.edits);
           if (stop === "settle" && !checkedInTurn) {
             const prompt = inTurnCheckPrompt(ctx.files, staged);
@@ -1148,9 +1179,10 @@ export async function runLoop(
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: "Stopped." };
     if (timeUp.signal.aborted) return await stopEarly("time", stepsTaken);
-    const message = failureLine(error, "Agent failed");
+    if (error instanceof ProviderFailure && error.note) notes.add(error.note);
+    const message = [failureLine(error, "Agent failed"), ...notes].join("\n\n");
     emit({ type: "error", error: message });
-    return { ok: false, error: message };
+    return { ok: false, error: message, failure: failureOf(error) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1189,6 +1221,13 @@ async function runInline(
 
   try {
     const data = await host.complete(cfg, messages, false, signal);
+    // Half a replacement would take the place of the whole selection.
+    if (data.cut)
+      return {
+        ok: false,
+        error:
+          "The replacement is longer than a reply of this model may be. Select less code, or ask Composer.",
+      };
     let text = data.content.trim();
     if (text.startsWith("```")) {
       text = text
@@ -1219,12 +1258,14 @@ async function runInline(
     );
     return {
       ok: true,
-      text: "Inline replacement ready.",
+      text: ["Inline replacement ready.", data.note].filter(Boolean).join(" "),
       traces: [],
       edits: [edit],
       ...(debug ? { debug } : {}),
     };
   } catch (error) {
-    return { ok: false, error: failureLine(error, "Inline edit failed") };
+    const note = error instanceof ProviderFailure ? error.note : undefined;
+    const message = [failureLine(error, "Inline edit failed"), note].filter(Boolean).join(" ");
+    return { ok: false, error: message, failure: failureOf(error) };
   }
 }

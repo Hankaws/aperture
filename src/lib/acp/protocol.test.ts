@@ -3,7 +3,15 @@ import { test } from "node:test";
 import { collectSessionUpdates, parseJsonRpc } from "./protocol.ts";
 import { restoreRedacted } from "../agent/unredact.ts";
 import { redactSecrets } from "../security/redact.ts";
-import { legacyEdits, mapAcpUpdates } from "./map.ts";
+import type { AgentStreamEvent } from "../agent/events.ts";
+import { followRun, legacyEdits, type AcpProject } from "./map.ts";
+
+function follow(updates: unknown[], project: AcpProject) {
+  const events: AgentStreamEvent[] = [];
+  const run = followRun(project, (event) => events.push(event));
+  for (const update of collectSessionUpdates(updates)) run.add(update);
+  return { events, ...run.end() };
+}
 
 test("parseJsonRpc accepts requests and results", () => {
   const req = parseJsonRpc({ jsonrpc: "2.0", id: 1, method: "session/new", params: { cwd: "/" } });
@@ -40,8 +48,8 @@ test("collectSessionUpdates walks notifications and nested arrays", () => {
   assert.equal(updates[1]?.sessionUpdate, "tool_call");
 });
 
-test("mapAcpUpdates turns plan + diff into Composer events", () => {
-  const mapped = mapAcpUpdates(
+test("a run's plan, words and steps become Composer events, and its change waits for the end", () => {
+  const mapped = follow(
     [
       { sessionUpdate: "plan", entries: [{ content: "Fix off-by-one", status: "in_progress" }] },
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Patching store." } },
@@ -68,7 +76,10 @@ test("mapAcpUpdates turns plan + diff into Composer events", () => {
   assert.equal(mapped.edits[0]?.path, "src/store.ts");
   assert.equal(mapped.traces[0]?.name, "Edit");
   assert.ok(mapped.events.some((e) => e.type === "plan"));
-  assert.ok(mapped.events.some((e) => e.type === "edits"));
+  assert.deepEqual(
+    mapped.events.map((e) => e.type),
+    ["plan", "text", "trace", "status"],
+  );
 });
 
 const file = "line one\nreturn tasks\nline three\n";
@@ -85,7 +96,7 @@ const diff = (path: string, oldText: string | null, newText: string) => ({
   newText,
 });
 const staged = (updates: unknown[], files: Record<string, string>, leftOut?: string[]) => {
-  const { edits, refused } = mapAcpUpdates(collectSessionUpdates(updates), { files, leftOut });
+  const { edits, refused } = follow(updates, { files, leftOut });
   return { edits: edits.map((e) => [e.path, e.oldText, e.newText]), refused };
 };
 
@@ -189,4 +200,29 @@ test("a line hidden from the agent keeps its real value when its whole-file answ
   );
   const [back] = restoreRedacted(edits, { "src/key.ts": real });
   assert.equal(back?.newText, real.replace("n = 1", "n = 2"));
+});
+
+test("a step takes the name it is given later, and says when it failed", () => {
+  const step = (sessionUpdate: string, toolCallId: string, extra: object) => ({
+    sessionUpdate,
+    toolCallId,
+    ...extra,
+  });
+  const { traces } = follow(
+    [
+      step("tool_call", "1", { title: "Edit", status: "pending" }),
+      step("tool_call_update", "1", { title: "Edit a.ts", locations: [{ path: "a.ts" }] }),
+      step("tool_call", "2", { title: "Run tests" }),
+      step("tool_call_update", "2", { status: "failed" }),
+      step("tool_call_update", "1", { status: "completed" }),
+    ],
+    { files: {} },
+  );
+  assert.deepEqual(
+    traces.map((t) => [t.name, t.args, t.resultPreview]),
+    [
+      ["Edit a.ts", { path: "a.ts" }, "completed"],
+      ["Run tests (failed)", {}, "failed"],
+    ],
+  );
 });

@@ -331,7 +331,21 @@ The test also covers what already worked: the token is stored encrypted, another
 
 **Must be checked on the hosted site:** the Vercel question in Phase 5.20 applies to an external agent's Composer runs too.
 
-Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. Progress appears when the agent has finished, not while it works. An agent that asks for permission or for a file partway through gets no answer.
+Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. An agent that asks for permission or for a file partway through gets no answer.
+
+## Phase 5.22 — Live progress from an outside agent
+
+An outside agent's reply was read to the end before any of it was shown, so a run of several minutes looked frozen. An agent that streams its reply now shows its words, plan and steps in the Composer as each one arrives. One that answers all at once looks as it did before.
+
+- **Changes still wait for the end.** Until then the agent may replace a change or report that it failed. A run that fails halfway keeps what the agent had said and offers no change.
+- **A failed step says "(failed)".** Every finished step is drawn with a tick, a failed one included.
+- **An agent that asks for permission, or for anything else, is shown as waiting.** Aperture still cannot answer it. If the time limit then ends the run, the message says that was the reason.
+
+The live test in Phase 5.21 now has its agent hold its reply halfway, and checks that its first words are on the screen and no change is offered. The Phase 5.21 build fails it.
+
+**Must be checked on the hosted site:** that Vercel passes the progress on as it arrives. Nothing here has run there.
+
+Not covered: background jobs, which show their result when they finish, as every job does.
 
 ## Outstanding decisions and blockers
 

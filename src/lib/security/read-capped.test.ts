@@ -43,3 +43,17 @@ test("a stream that runs past the cap stops there, whatever it declared", async 
   // It stopped after the cap, not after the 1 MB the stream would have sent.
   assert.ok(sent < 20, `pulled ${sent} chunks`);
 });
+
+test("each part is handed over as it comes, with no character cut in two", async () => {
+  const bytes = new TextEncoder().encode("a✓b");
+  const parts: string[] = [];
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 2));
+      controller.enqueue(bytes.slice(2));
+      controller.close();
+    },
+  });
+  assert.equal(await readCapped(post(body), 100, (part) => parts.push(part)), "a✓b");
+  assert.deepEqual(parts, ["a", "✓b"]);
+});

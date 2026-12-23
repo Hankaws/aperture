@@ -48,6 +48,11 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
   });
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/acp`;
   const events: string[] = [];
+  const said: string[] = [];
+  /** Resolves once this text or status has come through. */
+  const heard = async (text: string) => {
+    while (!said.includes(text)) await new Promise((resolve) => setTimeout(resolve, 5));
+  };
   const run = (
     signal?: AbortSignal,
     revoked?: AbortSignal,
@@ -58,11 +63,15 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
       "secret-token",
       "Helper",
       { instruction: "Fix it", mode: "composer", files } as unknown as AgentInput,
-      (event) => events.push(event.type),
+      (event) => {
+        events.push(event.type);
+        if (event.type === "text") said.push(event.delta);
+        if (event.type === "status") said.push(event.text);
+      },
       signal,
       revoked,
     );
-  return { calls, bodies, events, run };
+  return { calls, bodies, events, said, heard, run };
 }
 
 const PROTOCOL = ["initialize", "session/new", "session/prompt"];
@@ -267,4 +276,83 @@ test("an agent that is not there says so", async () => {
   );
   assert(!result.ok);
   assert.match(result.error, /^Helper could not be reached\./);
+});
+
+const update = (body: unknown) =>
+  JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { update: body } });
+const says = (text: string) =>
+  update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+
+test(
+  "what the agent says and does comes through while it works, and its change at the end",
+  {
+    timeout: 10_000,
+  },
+  async (t) => {
+    let before: string[] = [];
+    const a = await agent(t, (_, res) => {
+      void (async () => {
+        res.writeHead(200, { "content-type": "application/x-ndjson" });
+        // Cut in the middle of a line and of a character: neither may be lost.
+        const line = Buffer.from(`${says("Looking ✓")}\n`);
+        const cut = line.indexOf(Buffer.from("✓")) + 1;
+        res.write(line.subarray(0, cut));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        res.write(line.subarray(cut));
+        await a.heard("Looking ✓");
+        const content = [{ type: "diff", path: "a.ts", oldText: "two", newText: "2" }];
+        const tool = { sessionUpdate: "tool_call", toolCallId: "1", title: "Edit", content };
+        res.write(`${update(tool)}\n`);
+        await a.heard("Edit…");
+        before = [...a.events];
+        // No newline after the last line.
+        res.end(JSON.stringify({ ...rpc({ stopReason: "end_turn" }), id: 3 }));
+      })();
+    });
+    const result = await a.run();
+    assert(result.ok && result.edits[0]?.newText === "one\n2\n");
+    assert(!before.includes("edits"), "a change was offered before the agent had finished");
+    assert.deepEqual(a.events.slice(before.length), ["edits", "done"]);
+  },
+);
+
+test("a run that fails halfway keeps what it had said, and offers no change", async (t) => {
+  const a = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const content = [{ type: "diff", path: "a.ts", oldText: "two", newText: "2" }];
+    res.write(`data: ${says("Half")}\n\n`);
+    res.write(
+      `data: ${update({ sessionUpdate: "tool_call", toolCallId: "1", title: "Edit", content })}\n\n`,
+    );
+    res.end(`data: ${JSON.stringify(rpcError(-32000, "Out of credit"))}\n\n`);
+  });
+  assert.deepEqual(await a.run(), {
+    ok: false,
+    error: "Helper stopped with an error: Out of credit",
+  });
+  assert(a.said.includes("Half"));
+  assert(!a.events.includes("edits") && !a.events.includes("done"));
+});
+
+test("an agent waiting for permission is named as waiting, not as working", async (t) => {
+  const ask = JSON.stringify({ jsonrpc: "2.0", id: 9, method: "session/request_permission" });
+  const waits = "which Aperture cannot give.";
+  const a = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(`data: ${ask}\n\n`);
+  });
+  assert.deepEqual(await a.run(AbortSignal.timeout(300)), {
+    ok: false,
+    error: `Helper did not finish in the time a run may take. It was waiting for an answer, ${waits}`,
+  });
+  assert(a.said.includes(`Helper is waiting for an answer, ${waits}`));
+  // One that carried on by itself was not held up.
+  const b = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(`data: ${ask}\n\ndata: ${says("Went on")}\n\n`);
+  });
+  assert.deepEqual(await b.run(AbortSignal.timeout(300)), {
+    ok: false,
+    error: "Helper did not finish in the time a run may take.",
+  });
 });

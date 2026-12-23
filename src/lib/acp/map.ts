@@ -109,7 +109,6 @@ function isTool(update: AcpSessionUpdate): update is AcpToolCallUpdate {
 }
 
 export type AcpMapped = {
-  events: AgentStreamEvent[];
   text: string;
   plan: PlanEntry[];
   traces: ToolTrace[];
@@ -118,61 +117,74 @@ export type AcpMapped = {
   refused: string[];
 };
 
-/** Fold ACP session/update notifications into Composer stream events + staged diffs. */
-export function mapAcpUpdates(updates: AcpSessionUpdate[], project: AcpProject): AcpMapped {
+/**
+ * Follows a run through its session/update notifications. What the agent says,
+ * plans and does goes to `emit` as each one is added. Its changes are staged at
+ * the end: until then one may still be replaced, or fail.
+ */
+export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) => void) {
   let text = "";
   let plan: PlanEntry[] = [];
-  const traces: ToolTrace[] = [];
-  const events: AgentStreamEvent[] = [];
+  const traces = new Map<string, ToolTrace>();
   /** Each tool call's own changes: a later update replaces them, a failed call has none. */
   const changes = new Map<string, AgentDiff[]>();
-  const seenTrace = new Set<string>();
 
-  for (const update of updates) {
+  function add(update: AcpSessionUpdate) {
     if (update.sessionUpdate === "agent_message_chunk") {
       const delta = textOf(update.content);
-      if (!delta) continue;
+      if (!delta) return;
       text += delta;
-      events.push({ type: "text", delta });
-      continue;
+      emit({ type: "text", delta });
+      return;
     }
     if (update.sessionUpdate === "agent_thought_chunk") {
       const thought = textOf(update.content).trim();
-      if (thought) events.push({ type: "status", text: thought.slice(0, 80) });
-      continue;
+      if (thought) emit({ type: "status", text: thought.slice(0, 80) });
+      return;
     }
     if (update.sessionUpdate === "plan") {
       plan = normalizePlan(update.entries);
-      events.push({ type: "plan", entries: plan });
-      continue;
+      emit({ type: "plan", entries: plan });
+      return;
     }
-    if (!isTool(update)) continue;
+    if (!isTool(update)) return;
 
-    const title = update.title || update.kind || "tool";
-    const path = update.locations?.[0]?.path;
-    if (update.sessionUpdate === "tool_call" && !seenTrace.has(update.toolCallId)) {
-      seenTrace.add(update.toolCallId);
-      const trace: ToolTrace = {
-        id: update.toolCallId,
-        name: title,
-        args: path ? { path } : {},
-        resultPreview: update.status === "completed" ? "ok" : (update.status ?? "running"),
-        ms: 0,
-      };
-      traces.push(trace);
-      events.push({ type: "trace", trace });
-      events.push({ type: "status", text: `${title}…` });
-    }
-    const next = diffsOf(update.content);
+    const id = update.toolCallId;
     const failed = update.status === "failed";
-    if (next.length === 0 && !(failed && changes.has(update.toolCallId))) continue;
-    // An update that only says "done" leaves the change it reported before.
-    changes.set(update.toolCallId, failed ? [] : next);
-  }
-  const staged = stageDiffs([...changes.values()].flat(), project);
-  if (staged.edits.length > 0) events.push({ type: "edits", edits: staged.edits });
+    const path = update.locations?.[0]?.path;
+    let trace = traces.get(id);
+    if (trace) {
+      // An agent may name the file only once it has worked out what to do.
+      if (update.title) trace.name = update.title;
+      if (path) trace.args = { path };
+    } else if (update.sessionUpdate === "tool_call") {
+      const name = update.title || update.kind || "tool";
+      trace = { id, name, args: path ? { path } : {}, resultPreview: "running", ms: 0 };
+      traces.set(id, trace);
+      emit({ type: "trace", trace: { ...trace } });
+      emit({ type: "status", text: `${name}…` });
+    }
+    if (trace && update.status) trace.resultPreview = update.status;
 
-  return { events, text, plan, traces, ...staged };
+    const next = diffsOf(update.content);
+    if (failed) changes.delete(id);
+    // An update that only says "done" leaves the change it reported before.
+    else if (next.length > 0) changes.set(id, next);
+  }
+
+  function end(): AcpMapped {
+    return {
+      text,
+      plan,
+      // Every finished step is drawn with a tick, so a failed one says it in words.
+      traces: [...traces.values()].map((trace) =>
+        trace.resultPreview === "failed" ? { ...trace, name: `${trace.name} (failed)` } : trace,
+      ),
+      ...stageDiffs([...changes.values()].flat(), project),
+    };
+  }
+
+  return { add, end };
 }
 
 /** The whole files a bridge may answer with instead: `{ text, edits: [{ path, newText }] }`. */

@@ -3,7 +3,7 @@
  * agent-stand-in.mjs. What it was sent, and whether it was told to stop, is the evidence.
  */
 import assert from "node:assert/strict";
-import { edits, fails, keepsWorking, says, SESSION } from "./agent-stand-in.mjs";
+import { edits, fails, keepsWorking, says, SESSION, waits } from "./agent-stand-in.mjs";
 import {
   budgetForm,
   editor,
@@ -80,7 +80,11 @@ export async function externalAgentJourney(browser, base, [owner, stranger], { c
   };
   const fix = ({ files }) => {
     const store = files.find((file) => file.path === "src/store.ts").content;
-    return [says("Fixed the page size."), edits("/src/store.ts", store.match(LINE)[0], FIXED)];
+    return [
+      says("Fixed the page size."),
+      waits,
+      edits("/src/store.ts", store.match(LINE)[0], FIXED),
+    ];
   };
   const working = (why) =>
     waitFor(why, async () => {
@@ -105,6 +109,12 @@ export async function externalAgentJourney(browser, base, [owner, stranger], { c
   const sent = page.waitForRequest(`${base}/api/agent`);
   await send("Enter");
   await page.getByText("Fixed the page size.").first().waitFor();
+  // The agent is still at work: its words are here, and nothing is offered yet.
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+  assert.equal(await page.getByText("Staged 1 file").count(), 0);
+  assert(!agent.calls[2].hungUp);
+  agent.goOn();
+  await page.getByText("Staged 1 file").first().waitFor();
   const request = (await sent).postDataJSON();
   assert.deepEqual(asked(), PROTOCOL);
   assert(
@@ -121,6 +131,7 @@ export async function externalAgentJourney(browser, base, [owner, stranger], { c
     assert(text.includes(FIXED));
     assert(text.includes("export function countTasks()"), "The rest of the file is gone");
   });
+  console.log("An outside agent's words showed while it was still working.");
   console.log("An outside agent's one-line change was applied, and the rest of the file stayed.");
 
   // Stop reaches the agent, in the Composer and for a job.

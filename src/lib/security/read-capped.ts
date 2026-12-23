@@ -2,17 +2,24 @@
  * A request body as text, read no further than `maxBytes`. `request.text()`
  * buffers the whole body before a size check can run, so a caller with no
  * token could make the server hold as much as it cares to send. The same goes
- * for a reply from a server someone else runs.
+ * for a reply from a server someone else runs. `onText` gets each part as it comes.
  */
 export async function readCapped(
   request: Pick<Request, "headers" | "body">,
   maxBytes: number,
+  onText?: (part: string) => void,
 ): Promise<string | null> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return null;
   if (!request.body) return "";
   const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  const add = (part: string) => {
+    if (!part) return;
+    parts.push(part);
+    onText?.(part);
+  };
   let read = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -22,13 +29,8 @@ export async function readCapped(
       await reader.cancel().catch(() => undefined);
       return null;
     }
-    chunks.push(value);
+    add(decoder.decode(value, { stream: true }));
   }
-  const bytes = new Uint8Array(read);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
+  add(decoder.decode());
+  return parts.join("");
 }

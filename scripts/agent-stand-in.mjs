@@ -23,6 +23,8 @@ export const edits = (path, oldText, newText) => {
     update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }),
   ];
 };
+/** Holds the reply here until the test calls `goOn`. */
+export const waits = { wait: true };
 export const fails = (message) => ({ error: { code: -32000, message } });
 /** Starts to answer, then works until it is told to stop or the caller hangs up. */
 export const keepsWorking = { open: true };
@@ -31,10 +33,11 @@ export const keepsWorking = { open: true };
 export async function startAgentStandIn() {
   const calls = [];
   const plan = [];
+  let goOn = () => {};
   const server = http.createServer((request, response) => {
     let raw = "";
     request.on("data", (chunk) => (raw += chunk));
-    request.on("end", () => {
+    request.on("end", async () => {
       const { id, method, params } = JSON.parse(raw);
       const call = { method, params, key: request.headers.authorization, hungUp: false };
       calls.push(call);
@@ -52,7 +55,10 @@ export async function startAgentStandIn() {
       response.writeHead(200, { "content-type": "text/event-stream" });
       const send = (message) => response.write(`data: ${JSON.stringify(message)}\n\n`);
       if (next.open) return send(says("Working on it"));
-      next.flat().forEach(send);
+      for (const message of next.flat()) {
+        if (message.wait) await new Promise((resolve) => (goOn = resolve));
+        else send(message);
+      }
       send({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
       response.end();
     });
@@ -65,6 +71,7 @@ export async function startAgentStandIn() {
       calls.length = 0;
       plan.splice(0, plan.length, ...next);
     },
+    goOn: () => goOn(),
     close: () => {
       server.closeAllConnections();
       server.close();

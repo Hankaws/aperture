@@ -2,6 +2,7 @@
 import { isRecord } from "../guards.ts";
 import { leftOutRefusal, MAX_AGENT_FILES, MAX_AGENT_TOTAL_CHARS } from "../security/agent-files.ts";
 import { isSecretPath, safeRelPath } from "../security/redact.ts";
+import type { ProposedEdit } from "../workspace/types.ts";
 
 const READ = "fs/read_text_file";
 const WRITE = "fs/write_text_file";
@@ -11,7 +12,12 @@ const INVALID_PARAMS = -32602;
 const RESOURCE_NOT_FOUND = -32002;
 
 /** What the agent was sent, and what of the project it was not. */
-export type AcpProject = { files: Record<string, string>; leftOut?: string[] };
+export type AcpProject = {
+  files: Record<string, string>;
+  leftOut?: string[];
+  /** Changes that wait for Apply, one a file. `files` has them already. */
+  waiting?: ProposedEdit[];
+};
 
 /** A reply to the agent, without its id. */
 type FileAnswer = { result: { content?: string } } | { error: { code: number; message: string } };
@@ -106,13 +112,22 @@ export function openProject(
  * list, and an agent made with its official kit never sees the files sent beside the task.
  * The names are relative: a bridge may keep the files in another folder than `/`.
  */
-export function listFiles({ files, leftOut }: AcpProject, open?: string | null): string {
+export function listFiles(
+  { files, leftOut = [], waiting = [] }: AcpProject,
+  open?: string | null,
+): string {
   const paths = Object.keys(files);
   if (!paths.length) return "";
+  const named = (what: string, which: string[]) =>
+    which.length > 0 && `${what}: ${which.join(", ")}`;
+  const waits = (removed: boolean) =>
+    waiting.filter((edit) => Boolean(edit.deleted) === removed).map((edit) => edit.path);
   return [
     ["The project's files, relative to your working directory:", ...paths].join("\n"),
     open && paths.includes(open) && `Open in the editor: ${open}`,
-    leftOut?.length && `Too large to open: ${leftOut.join(", ")}`,
+    named("Changed already, though the person has yet to apply it", waits(false)),
+    named("Removed already, though the person has yet to apply it", waits(true)),
+    named("Too large to open", leftOut),
   ]
     .filter(Boolean)
     .join("\n\n");

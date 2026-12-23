@@ -124,7 +124,7 @@ async function startAgent(t: TestContext, streams: boolean, turn: Turn) {
       answers.push(sendAnswer(row, ticket, optionId));
     };
     const files = [{ path: "a.ts", content: "one\ntwo\n" }];
-    const input = { instruction: "Fix it", mode, files } as unknown as AgentInput;
+    const input: AgentInput = { instruction: "Fix it", mode, files, history: [] };
     const asks = onAsk && {
       until,
       ticket: (request: Pick<Ticket, "headers" | "id" | "optionIds">) =>
@@ -310,7 +310,7 @@ test("an agent reads and writes files with the protocol's requests, on both ways
     });
     assert.deepEqual(sent("session/prompt")[0]?.body.params?.prompt, [
       { type: "text", text: "Fix it" },
-      { type: "text", text: "The project's files, relative to your working directory:\na.ts" },
+      { type: "text", text: "\n\nThe project's files, relative to your working directory:\na.ts" },
     ]);
     for (const { headers } of sent()) {
       assert.equal(headers.authorization, "Bearer secret-token");
@@ -339,7 +339,7 @@ test("in Ask mode an agent changes nothing, whether it writes or only reports", 
   const prompt = a.seen.find(({ body }) => body.method === "session/prompt")?.body.params?.prompt;
   assert.deepEqual((prompt as object[]).at(-1), {
     type: "text",
-    text: "Answer only: in Ask mode no change to a file is kept.",
+    text: "\n\nAnswer only: in Ask mode no change to a file is kept.",
   });
 });
 

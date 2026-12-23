@@ -1270,13 +1270,18 @@ export function AgentPanel({
                   With {autoPaths.map((p) => basename(p)).join(" · ")}
                 </p>
               )}
-              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
+              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". What an
+                  agent on someone else's server costs is not known here, but what it gets is. */}
               <p
                 className="ml-auto min-w-0 text-right leading-snug text-balance"
-                title={`${quote.label} · ${quote.sub}`}
+                title={
+                  target.kind === "acp" && target.remote
+                    ? undefined
+                    : `${quote.label} · ${quote.sub}`
+                }
               >
                 {target.kind === "acp" && target.remote
-                  ? `ACP session on ${target.name}`
+                  ? `This chat and the project's files go to ${target.name}`
                   : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
               </p>
             </div>

@@ -2,8 +2,8 @@
  * A change waits for Apply, and the person sends a follow-up: what each file
  * holds in the end. The editor's own code sends the turns and applies the
  * changes, the server's own code reads the request and runs the agent; only the
- * model is scripted, and nothing goes over a network. Vite loads the modules,
- * since they use the `@/` alias.
+ * model and an outside agent are scripted, and nothing leaves this computer. Vite
+ * loads the modules, since they use the `@/` alias.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,10 +12,12 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { edits, reads, says, startAgentStandIn, writes } from "./agent-stand-in.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const cacheDir = mkdtempSync(join(tmpdir(), "waiting-changes-"));
 const realFetch = globalThis.fetch;
+const OUTSIDER = "ag_outsider";
 
 let vite;
 /** The app's modules this test calls. */
@@ -24,6 +26,8 @@ const app = {};
 let script = [];
 /** The requests sent, as the server got them. */
 let requests = [];
+/** An agent on someone else's server, on a port of this computer. */
+let outsider;
 
 const model = async () => {
   const step = script.shift() ?? "Done.";
@@ -44,6 +48,8 @@ async function answer(body, emit) {
   // As it arrives: only what survives the trip as JSON.
   const input = app.sanitizeAgentInput(JSON.parse(JSON.stringify(body)));
   if ("error" in input) return { ok: false, error: input.error };
+  if (input.agentId === OUTSIDER)
+    return app.runRemoteAcp({ endpoint: outsider.url, token: null, name: "Outsider" }, input, emit);
   return app.runLoop(
     input,
     { provider: "custom", apiKey: "", base: "http://127.0.0.1:1", model: "scripted" },
@@ -53,7 +59,8 @@ async function answer(body, emit) {
   );
 }
 
-async function agentRoute(_url, init) {
+async function agentRoute(url, init) {
+  if (String(url) === outsider.url) return realFetch(url, init);
   const events = [];
   const result = await answer(JSON.parse(init.body), (event) => events.push(event));
   if (!result.ok) events.push({ type: "error", error: result.error });
@@ -90,7 +97,9 @@ before(async () => {
       },
     ],
   });
+  outsider = await startAgentStandIn();
   for (const path of [
+    "acp/http",
     "agent/run",
     "agent/loop",
     "jobs/open-job",
@@ -105,6 +114,7 @@ before(async () => {
 
 after(async () => {
   await vite?.close();
+  outsider?.close();
   globalThis.fetch = realFetch;
   delete globalThis.localStorage;
   delete globalThis.runInline;
@@ -355,21 +365,71 @@ test("a background job's change to a file with a hidden value keeps it, whatever
     "was applied": () => applyOne("app.yml"),
     "was rejected": () => ws().rejectEdit(row("app.yml").id),
   };
-  for (const [fate, decide] of Object.entries(decided)) {
-    app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
-    await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
-    // As Composer queues it for Claude Code, Codex or OpenCode: with the change that waits.
-    const agent = "builtin:claude-code";
-    const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
-    script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
-    const done = await answer(sent, () => undefined);
-    decide();
-    const job = { id: `job ${fate}`, status: "done", projectId: ws().projectId, ...done };
-    app.openJobInComposer(JSON.parse(JSON.stringify(job)));
-    const { newText, notes } = row("app.yml");
-    if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, fate);
-    else assert.equal(newText, file("two", "blue"), fate);
-  }
+  // As Composer queues it, with the change that waits: for the built-in Claude Code, Codex or
+  // OpenCode, and for an agent on someone else's server.
+  for (const agent of ["builtin:claude-code", OUTSIDER])
+    for (const [fate, decide] of Object.entries(decided)) {
+      app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
+      await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
+      const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
+      script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
+      outsider.will(() => [edits("/app.yml", "color: red", "color: blue")]);
+      const done = await answer(sent, () => undefined);
+      decide();
+      const why = `${agent}: the change ${fate}`;
+      const job = { id: why, status: "done", projectId: ws().projectId, ...done };
+      app.openJobInComposer(JSON.parse(JSON.stringify(job)));
+      const { newText, notes } = row("app.yml");
+      if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, why);
+      else assert.equal(newText, file("two", "blue"), why);
+    }
+});
+
+test("an outside agent's follow-up knows what was said and what waits, and is one change with it", async () => {
+  const file = `password: "correct-horse-battery"\nname: one\ncolor: red\n`;
+  app.useWorkspace.setState({ files: { "app.yml": file } });
+  const tell = async (message, ...steps) => {
+    outsider.will(() => steps);
+    await app.submitAgent(message, "composer", null, { phase: "skip", agentId: OUTSIDER });
+    const { params } = outsider.calls.find((call) => call.method === "session/prompt");
+    assert.equal(JSON.stringify(outsider.calls).includes("correct-horse"), false);
+    return params.prompt.map(({ text }) => text);
+  };
+  const asked = "Rename it. It logs in with password: correct-horse-battery";
+  await tell(asked, edits("/app.yml", "name: one", "name: two"), says("It is two now."));
+
+  let read;
+  const prompt = await tell(
+    "Now blue",
+    reads("/app.yml", (got) => {
+      read = got;
+      return [
+        writes("/app.yml", got.replace("color: red", "color: blue"), () => undefined),
+        writes("/new.txt", "new\n", () => undefined),
+      ];
+    }),
+    says("And blue."),
+  );
+  assert.equal(prompt[0], "Now blue");
+  assert.match(
+    prompt[1],
+    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.\n/,
+  );
+  assert.match(prompt[2], /^Changed already, .*: app\.yml$/m);
+  assert.equal(read, `password: "[redacted]"\nname: two\ncolor: red\n`);
+  const both = file.replace("one", "two").replace("red", "blue");
+  assert.deepEqual([row("app.yml").oldText, row("app.yml").newText], [file, both]);
+
+  // Rejecting it brings back the first change, which can still be applied on its own.
+  ws().rejectEdit(row("app.yml").id);
+  applyOne("app.yml");
+  assert.equal(text("app.yml"), file.replace("one", "two"));
+  // What is applied is no longer said to wait, and a rejected change is not in the files.
+  const [, , list] = await tell("Now green", edits("/app.yml", "color: red", "color: green"));
+  assert.match(list, /^Changed already, .*: new\.txt$/m);
+  applyAll();
+  assert.equal(text("app.yml"), file.replace("one", "two").replace("red", "green"));
+  assert.equal(text("new.txt"), "new\n");
 });
 
 test("an inline edit on a waiting change is one change from the applied text", async () => {

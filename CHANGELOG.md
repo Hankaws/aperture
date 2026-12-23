@@ -11,12 +11,14 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **An outside agent knows the conversation.** Each message used to reach it alone, so "make it shorter" meant nothing to it. It now gets the chat so far with every message, as Aperture's own agent does. Keys are hidden in it, and Composer says that the chat goes to that agent. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **An outside agent can open and change your project's files as it works.** An agent built with the Agent Client Protocol's own kit got your task but none of your files. It is now told which files there are, and can read and write them. Secrets files stay closed, keys stay hidden, and your project changes only when you press Apply. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You can answer an outside agent that asks first.** Agents such as Claude Code ask before they run a command or change a file, and Aperture had no way to reply. Composer now shows the whole step with the agent's choices and passes on your answer. In a background job nobody is there to ask, so the agent is told no and the job's reply says so. Agents built with the Agent Client Protocol's own kit can now connect too. ([#601](https://github.com/Hankaws/aperture/pull/601))
 - **A rehearsal for a staging site.** One run signs two test people in to a copy of Aperture and checks that their projects, settings and notes stay apart and that a deleted account leaves nothing behind; another raises the number of users step by step. Both refuse any database with a real account in it. ([#596](https://github.com/Hankaws/aperture/pull/596))
 
 ### Fixed
 
+- **An outside agent's follow-up builds on the change that still waits for Apply.** It was sent your files without that change, so its next change to the same file replaced the first. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You see a connected tool's whole request before you allow it, and a long one can be sent.** The card showed one cut-off line, and a request over 2,000 characters always failed. It now lists every argument in full and sends exactly that. It checks the project's settings again when you confirm, says whether anything was sent, and does not offer the same change twice after a reload. The agent is told what you decided. ([#602](https://github.com/Hankaws/aperture/pull/602))
 - **A background job says which tool changes it did not send.** Nobody is there to allow them, and they used to disappear without a word. ([#602](https://github.com/Hankaws/aperture/pull/602))

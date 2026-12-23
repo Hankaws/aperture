@@ -114,6 +114,18 @@ test("the agent is told which files there are", () => {
     listFiles({ files: { "a.ts": "" } }, "gone.ts"),
     "The project's files, relative to your working directory:\na.ts",
   );
+  const waits = { id: "", oldText: "", newText: "", description: "", status: "pending" } as const;
+  const waiting = [
+    { ...waits, path: "a.ts" },
+    { ...waits, path: "b.ts", deleted: true },
+    { ...waits, path: "c.ts" },
+  ];
+  assert.equal(
+    listFiles({ files: { "a.ts": "", "c.ts": "" }, waiting }),
+    "The project's files, relative to your working directory:\na.ts\nc.ts\n\n" +
+      "Changed already, though the person has yet to apply it: a.ts, c.ts\n\n" +
+      "Removed already, though the person has yet to apply it: b.ts",
+  );
   assert.equal(listFiles({ files: {} }), "");
 });
 

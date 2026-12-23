@@ -20,6 +20,11 @@ const SEES = [
     "Ollama, LM Studio, OpenRouter, or another OpenAI-compatible URL",
   ],
   [
+    "An external agent you added",
+    "The server you typed",
+    "It gets your instruction, the recent chat and all the project's files, with the changes that wait for Apply.",
+  ],
+  [
     "A model on this computer",
     "Only your machine",
     "Your browser tab calls Ollama or LM Studio on localhost. The turn does not pass through Aperture's server.",

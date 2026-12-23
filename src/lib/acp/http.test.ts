@@ -55,11 +55,14 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
   };
   const run = ({
     files = [{ path: "a.ts", content: "one\ntwo\n" }],
+    input,
     ...opts
-  }: { files?: AgentInput["files"] } & Parameters<typeof runRemoteAcp>[3] = {}) =>
+  }: Pick<Partial<AgentInput>, "files"> & {
+    input?: Partial<AgentInput>;
+  } & Parameters<typeof runRemoteAcp>[3] = {}) =>
     runRemoteAcp(
       { endpoint: url, token: "secret-token", name: "Helper" },
-      { instruction: "Fix it", mode: "composer", files } as unknown as AgentInput,
+      { instruction: "Fix it", mode: "composer", history: [], files, ...input },
       (event) => {
         events.push(event.type);
         if (event.type === "text") said.push(event.delta);
@@ -228,6 +231,81 @@ test("the older protocol: whole files, a patch, an error, and a web page", async
     ok: false,
     error: "Helper answered with a web page. Check the address.",
   });
+});
+
+test("a follow-up knows what was said and builds on the change that waits, in either protocol", async (t) => {
+  const applied = "password: correct-horse\nname: one\ncolor: red\n";
+  const waits = applied.replace("red", "blue");
+  const shown = (text: string) => text.replace("correct-horse", "[redacted]");
+  const history: AgentInput["history"] = [
+    { role: "user", content: "Make it blue" },
+    { role: "assistant", content: "It is blue." },
+  ];
+  const input: Partial<AgentInput> = {
+    instruction: "Name it two",
+    files: [{ path: "a.yml", content: shown(applied) }],
+    activePath: "a.yml",
+    history,
+    pendingEdits: [
+      {
+        id: "e1",
+        path: "a.yml",
+        oldText: applied,
+        newText: waits,
+        description: "Blue",
+        status: "pending",
+      },
+    ],
+  };
+  const files = [{ path: "a.yml", content: shown(waits) }];
+  const named = shown(waits).replace("one", "two");
+  const diff = { type: "diff", path: "/a.yml", oldText: "name: one", newText: "name: two" };
+  const update = { sessionUpdate: "tool_call", toolCallId: "1", content: [diff] };
+  const speaks = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const message of [
+      { jsonrpc: "2.0", method: "session/update", params: { sessionId: "s1", update } },
+      { ...rpc({ stopReason: "end_turn" }), id: 3 },
+    ])
+      res.write(`data: ${JSON.stringify(message)}\n\n`);
+    res.end();
+  });
+  const refuses = { initialize: (_: Body, res: ServerResponse) => json(res, {}, 400) };
+  const answers = (reply: object) => agent(t, (_, res) => json(res, reply), refuses);
+  const patch = " password: [redacted]\n-name: one\n+name: two\n color: blue\n";
+  for (const [a, newText] of [
+    [speaks, named],
+    [await answers({ edits: [{ path: "a.yml", newText: named }] }), named],
+    [await answers({ diff: `--- a/a.yml\n+++ b/a.yml\n@@ -1,3 +1,3 @@\n${patch}` }), named],
+    // "Undo that": the file as the project has it is still news to the one with the change.
+    [await answers({ edits: [{ path: "a.yml", newText: shown(applied) }] }), shown(applied)],
+  ] as const) {
+    const result = await a.run({ input });
+    assert(result.ok);
+    assert.deepEqual(
+      result.edits.map((edit) => [edit.path, edit.oldText, edit.newText]),
+      [["a.yml", applied, newText]],
+    );
+    const { params, ...body } = a.bodies.at(-1)!;
+    const got = params ?? body;
+    assert.deepEqual(got.files, files);
+    assert.deepEqual(got.history, history);
+    assert.doesNotMatch(JSON.stringify(a.bodies), /correct-horse/);
+  }
+
+  // In Ask mode it is told as much, and may change nothing.
+  const asked = await speaks.run({ input: { ...input, mode: "chat" } });
+  assert(asked.ok && !asked.edits.length);
+  const { prompt } = speaks.bodies.at(-1)!.params as { prompt: Array<{ text: string }> };
+  const [task, said, list, answerOnly, ...more] = prompt.map(({ text }) => text);
+  assert.equal(task, "Name it two");
+  assert.match(said!, /^\n\n.*\n\nThe person:\n> Make it blue\n\nThe answer:\n> It is blue\.$/);
+  assert.match(
+    list!,
+    /^\n\n.*\na\.yml\n\nOpen in the editor: a\.yml\n\nChanged already, .*: a\.yml$/,
+  );
+  assert.match(answerOnly!, /^\n\nAnswer only/);
+  assert.deepEqual(more, []);
 });
 
 test("Stop and the time limit tell the agent to stop, unless the account is gone", async (t) => {

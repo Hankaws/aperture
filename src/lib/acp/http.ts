@@ -7,6 +7,7 @@ import {
   type JsonRpcId,
   type JsonRpcMessage,
 } from "./protocol.ts";
+import { conversation, projectOf, withWaiting } from "./context.ts";
 import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
 import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
 import { parseUnifiedDiff } from "./patch.ts";
@@ -72,11 +73,15 @@ export async function runRemoteAcp(
   } = {},
 ): Promise<AgentResult> {
   const reach: Reach = { ...address, headers: {} };
-  const project = {
-    files: Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-    leftOut: input.leftOut,
-  };
+  const project = projectOf(input);
   const mayWrite = input.mode !== "chat";
+  /** Goes beside the task, for a bridge that reads it. The official kit passes on the prompt alone. */
+  const beside = {
+    mode: input.mode,
+    files: Object.entries(project.files).map(([path, content]) => ({ path, content })),
+    activePath: input.activePath ?? null,
+    history: input.history,
+  };
   const run = followRun(project, emit, mayWrite);
   /** What the agent waits for a person to allow, by the id of its request. */
   const open = new Map<JsonRpcId, { ask: AgentPermission; callId: string }>();
@@ -94,7 +99,7 @@ export async function runRemoteAcp(
   /** What the run came to. In Ask mode nothing is edited, however the agent went about it. */
   const resultOf = (body: unknown): AcpMapped => {
     const mapped = withPlainReply(run.end(), body, project);
-    if (mayWrite) return mapped;
+    if (mayWrite) return { ...mapped, edits: withWaiting(mapped.edits, project) };
     const left = mapped.edits.map(({ path }) => askOnly(path));
     return { ...mapped, edits: [], refused: [...new Set([...mapped.refused, ...left])] };
   };
@@ -186,13 +191,7 @@ export async function runRemoteAcp(
     emit({ type: "status", text: `${name} · aperture.acp.v1` });
     const res = await exchange(
       reach,
-      {
-        protocol: "aperture.acp.v1",
-        instruction: input.instruction,
-        mode: input.mode,
-        files: input.files,
-        activePath: input.activePath ?? null,
-      },
+      { protocol: "aperture.acp.v1", instruction: input.instruction, ...beside },
       { signal, onMessage },
     );
     if (!res.ok) return failed(res.error);
@@ -227,17 +226,17 @@ export async function runRemoteAcp(
       "session/prompt",
       {
         sessionId,
-        // The official kit passes on this much, and drops the fields after it.
+        // The task comes first: that is where agents look for a command such as `/init`. Gemini CLI
+        // joins the parts as they are, so each of the others starts on a line of its own.
         prompt: [
           input.instruction,
+          conversation(input),
           listFiles(project, input.activePath),
           mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
         ]
           .filter(Boolean)
-          .map((text) => ({ type: "text", text })),
-        files: input.files,
-        mode: input.mode,
-        activePath: input.activePath ?? null,
+          .map((text, i) => ({ type: "text", text: i ? `\n\n${text}` : text })),
+        ...beside,
       },
       3,
     );

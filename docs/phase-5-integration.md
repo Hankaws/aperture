@@ -414,6 +414,27 @@ An agent built with the protocol's official kit got the task but not the project
 
 Not covered: a real Claude Code or Gemini CLI.
 
+## Phase 5.26 — An outside agent knows the conversation
+
+Each message to an outside agent starts a new session with it, and the message used to go alone: "make it shorter" came with nothing to make shorter. The files went as you had last applied them, so the agent's second change to a file took the place of the first, which still waited. The agent now gets the conversation so far, and the files with the changes that wait already made.
+
+- **The conversation.** The last messages go in full, up to 1,200 characters each, and the ones before them in short, just as Aperture's own agent gets them. Every line is marked as said earlier. Your new message comes first, since that is where agents look for their own commands.
+- **Changes that wait for Apply.** The agent reads the files with them and is told which files those are. Its change to one of them holds both: the review compares it with your project, Apply settles both, and Reject brings back the first.
+- **Keys stay hidden**, in the conversation and in a change that waits. They are back in place when you apply.
+- **A background job gets the same**, as things are when you start it.
+- **You can see where it goes.** Composer says that the chat and the project's files go to this agent, and so do Settings and the privacy page. To leave the conversation out, clear the chat first; a change that still waits goes with it.
+- **A bridge that reads fields** finds the conversation in `history`, next to `files`, in both `session/prompt` and `aperture.acp.v1`.
+
+`scripts/waiting-changes.test.mjs` sends a follow-up from the editor's own code through the server's own code to an agent on a local port, and applies what comes back. `scripts/agent-files-journey.mjs` does it through the screens as part of the external agent test. The Phase 5.25 build fails it.
+
+**Know before you use it:**
+
+- The agent still starts anew with each message. Of what it read or ran before, it knows only what its answer said.
+- The agent sees a file with the change that waits, not the text before it. To take a change back, Reject is safer than asking for it.
+- If you apply the first change while a background job works on the same file, and that file hides a key, the job's change is held up with a note and has to be made by hand.
+
+Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project still do not reach an outside agent.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

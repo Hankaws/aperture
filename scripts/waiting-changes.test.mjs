@@ -93,6 +93,7 @@ before(async () => {
   for (const path of [
     "agent/run",
     "agent/loop",
+    "jobs/open-job",
     "security/agent-guard.server",
     "ui-store",
     "workspace/edits",
@@ -344,6 +345,31 @@ test("a value hidden from the agent is still there after follow-ups, and after a
   await say("Recolor", [[edit("app.yml", "color: red", "color: blue")]]);
   assert.equal(row("app.yml").newText, file("two").replace("red", "blue"));
   assert.equal(row("app.yml").oldText, file("one"));
+});
+
+test("a background job's change to a file with a hidden value keeps it, whatever became of the one that waited", async () => {
+  const file = (name, color) =>
+    `password: "correct-horse-battery"\nname: ${name}\ncolor: ${color}\n`;
+  const decided = {
+    "still waits": () => undefined,
+    "was applied": () => applyOne("app.yml"),
+    "was rejected": () => ws().rejectEdit(row("app.yml").id),
+  };
+  for (const [fate, decide] of Object.entries(decided)) {
+    app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
+    await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
+    // As Composer queues it for Claude Code, Codex or OpenCode: with the change that waits.
+    const agent = "builtin:claude-code";
+    const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
+    script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
+    const done = await answer(sent, () => undefined);
+    decide();
+    const job = { id: `job ${fate}`, status: "done", projectId: ws().projectId, ...done };
+    app.openJobInComposer(JSON.parse(JSON.stringify(job)));
+    const { newText, notes } = row("app.yml");
+    if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, fate);
+    else assert.equal(newText, file("two", "blue"), fate);
+  }
 });
 
 test("an inline edit on a waiting change is one change from the applied text", async () => {

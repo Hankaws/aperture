@@ -52,21 +52,26 @@ export function restoreRedacted(
   const working = overlay(files, pending);
   return edits.map((edit) => {
     const now = working[edit.path];
-    if (edit.deleted || now === undefined || now === edit.oldText) {
+    if (edit.deleted || now === undefined) {
       if (!edit.deleted) working[edit.path] = edit.newText;
       return edit;
     }
     const shown = redactSecrets(now, edit.path);
-    // A follow-up's edit to a staged file starts from the staged edit's real text: the loop
-    // folds it into that one, so only its new text is on the redacted copy.
-    const folded = pending.some(
-      (staged) =>
-        staged.status === "pending" && staged.path === edit.path && staged.oldText === edit.oldText,
-    );
+    // An edit to a staged file starts from that edit's real text: the loop folds the two into
+    // one, so only the new text is on the redacted copy. A background job's edits come back
+    // without the staged ones it was sent, and theirs is the text of the file itself.
+    const folded =
+      edit.oldText === now ||
+      pending.some(
+        (staged) =>
+          staged.status === "pending" &&
+          staged.path === edit.path &&
+          staged.oldText === edit.oldText,
+      );
     if (shown === now || (edit.oldText !== shown && !folded)) {
       working[edit.path] = edit.newText;
       const writesRedacted = edit.newText.includes("[redacted") && !now.includes("[redacted");
-      return writesRedacted ? held(edit) : edit;
+      return writesRedacted && edit.oldText !== now ? held(edit) : edit;
     }
     const merged = mergeThree(shown, now, edit.newText);
     if (!merged.ok) return held(edit);

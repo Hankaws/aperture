@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
+import { reserveFounding } from "../src/lib/billing/founding.ts";
+import { withBillingOperation } from "../src/lib/billing/operation-lock.ts";
 import { claimQueuedJob, holdsClaim } from "../src/lib/jobs/claim.ts";
 import { recoverAbandonedJobs } from "../src/lib/jobs/recover.ts";
 import { completeComposerJob } from "../src/lib/jobs/results.server.ts";
@@ -60,6 +62,34 @@ const wins = (list) => list.filter(Boolean).length;
 
 try {
   console.log("PostgreSQL", await one("show server_version"));
+  // Six independent pools race for the final two places in each plan.
+  const buyers = Array.from({ length: 60 }, (_, i) => "buyer-" + i);
+  for (const buyer of buyers) await db.owner(buyer);
+  for (const plan of ["pro", "team"]) {
+    let accepted = 0;
+    for (let start = 0; start < buyers.length; start += WORKERS) {
+      const results = await all(async (query, i) => {
+        const userId = buyers[start + i];
+        const sql = { query };
+        return withBillingOperation(sql, userId, "checkout", async (operation) => {
+          try {
+            await reserveFounding(sql, { userId, plan, operationId: operation.id });
+            return true;
+          } catch (error) {
+            if (!String(error).includes("No founding place is available")) throw error;
+            return false;
+          }
+        });
+      });
+      accepted += wins(results);
+    }
+    assert.equal(accepted, 50);
+    assert.equal(
+      await one("select count(distinct user_id)::int from founding_slots where plan=$1", [plan]),
+      50,
+    );
+  }
+  console.log("Founding reservations passed: 60 buyers, 50 distinct accounts per plan.");
   const ann = await db.owner("ann");
   const bob = await db.owner("bob");
 

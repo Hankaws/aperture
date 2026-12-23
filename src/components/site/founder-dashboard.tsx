@@ -114,6 +114,7 @@ export function FounderSummary({ data }: { data: NonNullable<NonNullable<Report>
           </div>
         ))}
       </div>
+      <FounderHistory history={data.history} />
       <h3 className="mt-5 font-medium">Billing review</h3>
       <dl className="mt-2 divide-y divide-border text-sm">
         {Object.entries({
@@ -135,5 +136,111 @@ export function FounderSummary({ data }: { data: NonNullable<NonNullable<Report>
         reservation or retrying a payment.
       </p>
     </>
+  );
+}
+
+type History = NonNullable<NonNullable<Report>["snapshot"]>["history"];
+const rate = (ratio: number | null) => (ratio === null ? "—" : (ratio * 100).toFixed(1) + "%");
+
+function FounderHistory({ history }: { history: History }) {
+  const [days, setDays] = useState(7);
+  return (
+    <section className="mt-6" aria-labelledby="founder-history">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium" id="founder-history">
+          Subscription trends
+        </h3>
+        {history?.length ? (
+          <div className="flex gap-1">
+            {[7, 30].map((n) => (
+              <Button
+                key={n}
+                variant={days === n ? "default" : "outline"}
+                size="sm"
+                aria-pressed={days === n}
+                onClick={() => setDays(n)}
+              >
+                {n} days
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {!history ? (
+        <p role="alert" className="mt-2 text-sm">
+          History unavailable. Check the daily history migration.
+        </p>
+      ) : !history.length ? (
+        <p className="mt-2 text-sm text-muted">
+          Waiting for a scheduled snapshot. Daily changes need two consecutive UTC dates.
+        </p>
+      ) : (
+        <>
+          <div
+            className="mt-3 overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Daily subscription metrics"
+          >
+            <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
+              <caption className="pb-2 text-left text-xs text-muted">
+                First scheduled observation per UTC day · newest first
+              </caption>
+              <thead>
+                <tr>
+                  {[
+                    "Date",
+                    "Pro",
+                    "Team",
+                    "Seats",
+                    "Net change",
+                    "Conversion",
+                    "Churn",
+                    "Est. monthly USD",
+                  ].map((label) => (
+                    <th key={label} scope="col" className="px-2 py-2 font-medium first:text-left">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {!history.some((row) => row.age < days) && (
+                  <tr>
+                    <td colSpan={8} className="py-3 text-left">
+                      No snapshots in this period.
+                    </td>
+                  </tr>
+                )}
+                {history
+                  .filter((row) => row.age < days)
+                  .map((row) => (
+                    <tr key={row.day} className="border-t border-border">
+                      <th scope="row" className="px-2 py-2 text-left font-normal">
+                        {row.day}
+                      </th>
+                      <td className="px-2">{row.pro}</td>
+                      <td className="px-2">{row.team}</td>
+                      <td className="px-2">{row.seats}</td>
+                      <td className="px-2">
+                        {row.growth === null ? "—" : row.growth > 0 ? "+" + row.growth : row.growth}
+                      </td>
+                      <td className="px-2">{rate(row.conversion)}</td>
+                      <td className="px-2">{rate(row.churn)}</td>
+                      <td className="px-2">{range(row.low, row.high)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            Net change counts renewing monthly subscriptions. Conversion is the share of yesterday’s
+            Hobby accounts without a subscription that joined this group. Churn is the share that
+            left it, including scheduled cancellations, overdue accounts and moves to annual plans.
+            A dash means the previous day or starting group was missing.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import {
   Maximize2,
   Minimize2,
@@ -156,15 +157,13 @@ function TabButton({
 
 export function DesignPane() {
   const files = useWorkspace((s) => s.files);
-  const messages = useWorkspace((s) => s.messages);
-  const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const activePath = useWorkspace((s) => s.activePath);
   const captures = useIdeUi((s) => s.captures);
   const addCapture = useIdeUi((s) => s.addCapture);
   const updateCapture = useIdeUi((s) => s.updateCapture);
   const removeCapture = useIdeUi((s) => s.removeCapture);
   const [seeStaged, setSeeStaged] = useState(true);
-  const pending = useMemo(() => editsUnderCheck(messages, activeCopyId), [messages, activeCopyId]);
+  const pending = useWorkspace(useShallow(editsUnderCheck));
   const shown = useMemo(
     () => filesForPreview(files, pending, seeStaged),
     [files, pending, seeStaged],

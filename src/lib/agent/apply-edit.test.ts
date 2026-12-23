@@ -61,6 +61,24 @@ test("a one-line change in a large file diffs in milliseconds, not seconds", () 
   assert.ok(performance.now() - started < 200, "lineDiff compares only the changed middle");
 });
 
+test("changes far apart in a long file are those lines, not everything between them", () => {
+  const old = Array.from({ length: 5_000 }, (_, i) => (i % 5 === 0 ? "}" : `line ${i}`));
+  const next = [...old];
+  next[4] = "changed at the top";
+  next.splice(4_990, 1, "changed", "at the end");
+  const started = performance.now();
+  const [from, to] = [old.join("\n"), next.join("\n")];
+  assert.deepEqual(diffStats(from, to), { added: 3, removed: 2 });
+  assert.deepEqual(
+    hunksFromDiff(from, to).map(({ deleted, added }) => [deleted, added]),
+    [
+      [[5], ["changed at the top"]],
+      [[4_991], ["changed", "at the end"]],
+    ],
+  );
+  assert.ok(performance.now() - started < 200);
+});
+
 test("a rewrite too large to match line by line shows the middle removed, then added", () => {
   const old = Array.from({ length: 3_000 }, (_, i) => `old ${i}`).join("\n");
   const next = Array.from({ length: 3_000 }, (_, i) => `new ${i}`).join("\n");

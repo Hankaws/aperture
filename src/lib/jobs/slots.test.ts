@@ -24,13 +24,31 @@ async function open(upTo = "~") {
 let shared: ReturnType<typeof open> | null = null;
 const database = () => (shared ??= open());
 
-const start = (query: Query, id: string, userId: string, cap: number) =>
-  insertQueuedJob(query, { id, userId, kind: "composer", agentId: null, instruction: "x" }, cap);
+const start = (
+  query: Query,
+  id: string,
+  userId: string,
+  cap: number,
+  projectId: string | null = null,
+) =>
+  insertQueuedJob(
+    query,
+    {
+      id,
+      userId,
+      projectId,
+      kind: "composer",
+      agentId: null,
+      instruction: "x",
+      payload: { mode: "composer", instruction: "x", history: [], files: [] },
+    },
+    cap,
+  );
 
 const slots = async (query: Query, userId: string) =>
   (
     await query(
-      `select slot from user_jobs where user_id = $1 and status in ('queued', 'running') order by slot`,
+      `select slot from user_jobs where user_id = $1 and status in ('queued', 'running', 'paused') order by slot`,
       [userId],
     )
   ).map((row) => row.slot);
@@ -39,6 +57,13 @@ test("a plan's cap is the number of jobs that can be live at once", async () => 
   const { query } = await database();
   assert.equal(await start(query, "a1", "a", 1), true);
   assert.equal(await start(query, "a2", "a", 1), false);
+  const stored = await query("select payload from user_jobs where id = 'a1'", []);
+  assert.equal(typeof stored[0]?.payload, "string");
+  assert.notEqual(
+    stored[0]?.payload,
+    JSON.stringify({ mode: "composer", instruction: "x", history: [], files: [] }),
+    "the persisted agent input is encrypted rather than stored as plain JSON",
+  );
 
   for (const id of ["b1", "b2", "b3"]) assert.equal(await start(query, id, "b", 3), true);
   assert.equal(await start(query, "b4", "b", 3), false);
@@ -98,4 +123,113 @@ test("the migration gives jobs already live a slot each", async () => {
   assert.equal(await start(query, "f4", "f", 3), true);
   assert.equal(await start(query, "f5", "f", 3), false);
   await pg.close();
+});
+test("paused jobs keep their slot until resumed or stopped", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "pause-a", "pause-user", 1), true);
+  await query("update user_jobs set status = 'paused' where id = $1 and status = 'queued'", [
+    "pause-a",
+  ]);
+  assert.deepEqual(await slots(query, "pause-user"), [0]);
+  assert.equal(await start(query, "pause-b", "pause-user", 1), false);
+
+  await query("update user_jobs set status = 'queued' where id = $1 and status = 'paused'", [
+    "pause-a",
+  ]);
+  assert.deepEqual(await slots(query, "pause-user"), [0]);
+  await query("update user_jobs set status = 'stopped', finished_at = now() where id = $1", [
+    "pause-a",
+  ]);
+  assert.equal(await start(query, "pause-b", "pause-user", 1), true);
+});
+
+test("project jobs retain their project and reject another owner", async () => {
+  const { query } = await database();
+  await query("insert into user_projects (id, user_id, name) values ($1, $2, $3)", [
+    "prj_project_a",
+    "owner-a",
+    "Encrypted name",
+  ]);
+  assert.equal(await start(query, "project-job-1", "owner-a", 2, "prj_project_a"), true);
+  const rows = await query("select project_id from user_jobs where id = $1", ["project-job-1"]);
+  assert.equal(rows[0]?.project_id, "prj_project_a");
+  await assert.rejects(
+    start(query, "project-job-2", "owner-b", 2, "prj_project_a"),
+    /foreign key/i,
+  );
+});
+
+test("a failed job can be retried only when a live slot is available", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "retry-a", "retry-user", 1), true);
+  await query(
+    "update user_jobs set status = 'failed', error = 'failed', finished_at = now() where id = $1",
+    ["retry-a"],
+  );
+  const { retryQueuedJob } = await import("./slots.ts");
+  assert.equal(
+    await retryQueuedJob(query, { id: "retry-a", userId: "retry-user", projectId: null }, 1),
+    true,
+  );
+  const rows = await query("select status, error, slot, payload from user_jobs where id = $1", [
+    "retry-a",
+  ]);
+  assert.equal(rows[0]?.status, "queued");
+  assert.equal(rows[0]?.error, null);
+  assert.equal(rows[0]?.slot, 0);
+  assert.equal(typeof rows[0]?.payload, "string");
+
+  await query("update user_jobs set status = 'failed', finished_at = now() where id = $1", [
+    "retry-a",
+  ]);
+  assert.equal(await start(query, "retry-b", "retry-user", 1), true);
+  assert.equal(
+    await retryQueuedJob(query, { id: "retry-a", userId: "retry-user", projectId: null }, 1),
+    false,
+    "a retry cannot exceed the account's live-job cap",
+  );
+});
+
+test("concurrent retries cannot claim the same account slot", async () => {
+  const { query } = await database();
+  assert.equal(await start(query, "retry-race-a", "retry-race-user", 2), true);
+  assert.equal(await start(query, "retry-race-b", "retry-race-user", 2), true);
+  await query(
+    `update user_jobs set status = 'failed', error = 'failed', finished_at = now()
+     where id in ('retry-race-a', 'retry-race-b')`,
+    [],
+  );
+
+  const { retryQueuedJob } = await import("./slots.ts");
+  const results = await Promise.all([
+    retryQueuedJob(query, { id: "retry-race-a", userId: "retry-race-user", projectId: null }, 1),
+    retryQueuedJob(query, { id: "retry-race-b", userId: "retry-race-user", projectId: null }, 1),
+  ]);
+
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.deepEqual(await slots(query, "retry-race-user"), [0]);
+});
+
+test("a concurrent live-slot unique conflict is an unavailable retry slot", async () => {
+  const { retryQueuedJob } = await import("./slots.ts");
+  const conflict = Object.assign(new Error("duplicate key"), {
+    code: "23505",
+    constraint: "user_jobs_live_slot_idx",
+  });
+  const query: Query = async () => {
+    throw conflict;
+  };
+
+  const job = { id: "retry-race", userId: "retry-race-user", projectId: null };
+  assert.equal(await retryQueuedJob(query, job, 1), false);
+});
+
+test("retry does not hide unrelated database errors", async () => {
+  const { retryQueuedJob } = await import("./slots.ts");
+  const query: Query = async () => {
+    throw new Error("database unavailable");
+  };
+
+  const job = { id: "retry-error", userId: "retry-error-user", projectId: null };
+  await assert.rejects(retryQueuedJob(query, job, 1), /database unavailable/);
 });

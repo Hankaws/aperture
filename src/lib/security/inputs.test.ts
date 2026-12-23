@@ -99,7 +99,14 @@ test("small inputs are checked for type and size", () => {
     sessionCapInput.safeParse({ on: true, turns: Number.POSITIVE_INFINITY, cents: 1 }).success,
     false,
   );
-  assert.equal(mcpConfirmInput.safeParse({ server: "s", tool: "t", args: "{}" }).success, true);
+  const confirm = { server: "s", tool: "t", args: "{}" };
+  assert.equal(mcpConfirmInput.safeParse(confirm).success, true);
+  for (const [projectId, ok] of [
+    ["prj_1", true],
+    [null, true],
+    ["other", false],
+  ])
+    assert.equal(mcpConfirmInput.safeParse({ ...confirm, projectId }).success, ok);
   assert.equal(
     mcpConfirmInput.safeParse({ server: "s", tool: "t", args: { a: 1 } }).success,
     false,
@@ -121,4 +128,22 @@ test("the schemas are Standard Schema validators, which createServerFn accepts",
       "function",
     );
   }
+});
+
+test("nested input validation preserves server-issued grants for the guard, not client authority", () => {
+  const approvalId = "a9f3d9e4-3b15-4e90-8a27-4e6c6c0c1f55";
+  const approvedScripts = [
+    { script: "test", hosts: ["outside.example"], projectId: "prj_one", approvalId },
+  ];
+  assert.deepEqual(
+    agentInput.parse({ ...composer, approvedScripts }).approvedScripts,
+    approvedScripts,
+  );
+  assert.equal(
+    agentInput.safeParse({
+      ...composer,
+      approvedScripts: [{ ...approvedScripts[0], approvalId: undefined }],
+    }).success,
+    true,
+  );
 });

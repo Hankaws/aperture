@@ -2,8 +2,8 @@
  * A change waits for Apply, and the person sends a follow-up: what each file
  * holds in the end. The editor's own code sends the turns and applies the
  * changes, the server's own code reads the request and runs the agent; only the
- * model is scripted, and nothing goes over a network. Vite loads the modules,
- * since they use the `@/` alias.
+ * model and an outside agent are scripted, and nothing leaves this computer. Vite
+ * loads the modules, since they use the `@/` alias.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,10 +12,12 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { edits, reads, says, startAgentStandIn, writes } from "./agent-stand-in.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const cacheDir = mkdtempSync(join(tmpdir(), "waiting-changes-"));
 const realFetch = globalThis.fetch;
+const OUTSIDER = "ag_outsider";
 
 let vite;
 /** The app's modules this test calls. */
@@ -24,6 +26,8 @@ const app = {};
 let script = [];
 /** The requests sent, as the server got them. */
 let requests = [];
+/** An agent on someone else's server, on a port of this computer. */
+let outsider;
 
 const model = async () => {
   let step = script.shift() ?? "Done.";
@@ -46,6 +50,8 @@ async function answer(body, emit) {
   // As it arrives: only what survives the trip as JSON.
   const input = app.sanitizeAgentInput(JSON.parse(JSON.stringify(body)));
   if ("error" in input) return { ok: false, error: input.error };
+  if (input.agentId === OUTSIDER)
+    return app.runRemoteAcp({ endpoint: outsider.url, token: null, name: "Outsider" }, input, emit);
   return app.runLoop(
     input,
     { provider: "custom", apiKey: "", base: "http://127.0.0.1:1", model: "scripted" },
@@ -55,7 +61,8 @@ async function answer(body, emit) {
   );
 }
 
-async function agentRoute(_url, init) {
+async function agentRoute(url, init) {
+  if (String(url) === outsider.url) return realFetch(url, init);
   const events = [];
   const result = await answer(JSON.parse(init.body), (event) => events.push(event));
   if (!result.ok) events.push({ type: "error", error: result.error });
@@ -94,7 +101,9 @@ before(async () => {
       },
     ],
   });
+  outsider = await startAgentStandIn();
   for (const path of [
+    "acp/http",
     "agent/run",
     "agent/loop",
     "jobs/open-job",
@@ -110,6 +119,7 @@ before(async () => {
 
 after(async () => {
   await vite?.close();
+  outsider?.close();
   globalThis.fetch = realFetch;
   delete globalThis.localStorage;
   delete globalThis.runInline;
@@ -139,6 +149,9 @@ function checked() {
 }
 const applyOne = (path) => (checked(), ws().applyEdit(row(path)));
 const applyAll = () => (checked(), ws().applyAllPending());
+/** Undo last, or Undo anyway with the words that were shown. */
+const undoLast = (agreed) => ws().undoCheckpoint(ws().checkpoints.at(-1)?.id, agreed);
+const revertLast = () => ws().revertCommit(ws().commits.at(-1).id);
 
 const edit = (path, search, replace) => [
   "propose_edit",
@@ -200,7 +213,7 @@ test("a follow-up's change holds the waiting one, which does not come back once 
     ["other.txt"],
   );
   // Reverting it offers what waited before.
-  assert.equal(ws().revertCommit(ws().commits.at(-1).id).ok, true);
+  assert.equal(revertLast().ok, true);
   assert.deepEqual(statuses("notes.txt"), ["pending", "pending"]);
 
   applyOne("notes.txt");
@@ -373,20 +386,93 @@ test("a background job's change to a file with a hidden value keeps it, whatever
     "was applied": () => applyOne("app.yml"),
     "was rejected": () => ws().rejectEdit(row("app.yml").id),
   };
-  for (const [fate, decide] of Object.entries(decided)) {
-    app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
-    await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
-    // As Composer queues it for Claude Code, Codex or OpenCode: with the change that waits.
-    const agent = "builtin:claude-code";
-    const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
-    script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
-    const done = await answer(sent, () => undefined);
-    decide();
-    const job = { id: `job ${fate}`, status: "done", projectId: ws().projectId, ...done };
-    app.openJobInComposer(JSON.parse(JSON.stringify(job)));
-    const { newText, notes } = row("app.yml");
-    if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, fate);
-    else assert.equal(newText, file("two", "blue"), fate);
+  // As Composer queues it, with the change that waits: for the built-in Claude Code, Codex or
+  // OpenCode, and for an agent on someone else's server.
+  for (const agent of ["builtin:claude-code", OUTSIDER])
+    for (const [fate, decide] of Object.entries(decided)) {
+      app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
+      await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
+      const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
+      script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
+      outsider.will(() => [edits("/app.yml", "color: red", "color: blue")]);
+      const done = await answer(sent, () => undefined);
+      decide();
+      const why = `${agent}: the change ${fate}`;
+      const job = { id: why, status: "done", projectId: ws().projectId, ...done };
+      app.openJobInComposer(JSON.parse(JSON.stringify(job)));
+      const { newText, notes } = row("app.yml");
+      if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, why);
+      else assert.equal(newText, file("two", "blue"), why);
+    }
+});
+
+test("an outside agent's follow-up knows what was said and what waits, and is one change with it", async () => {
+  const file = `password: "correct-horse-battery"\nname: one\ncolor: red\n`;
+  app.useWorkspace.setState({ files: { "app.yml": file } });
+  const tell = async (message, ...steps) => {
+    outsider.will(() => steps);
+    await app.submitAgent(message, "composer", null, { phase: "skip", agentId: OUTSIDER });
+    const { params } = outsider.calls.find((call) => call.method === "session/prompt");
+    assert.equal(JSON.stringify(outsider.calls).includes("correct-horse"), false);
+    return params.prompt.map(({ text }) => text);
+  };
+  const asked = "Rename it. It logs in with password: correct-horse-battery";
+  await tell(asked, edits("/app.yml", "name: one", "name: two"), says("It is two now."));
+
+  let read;
+  const prompt = await tell(
+    "Now blue",
+    reads("/app.yml", (got) => {
+      read = got;
+      return [
+        writes("/app.yml", got.replace("color: red", "color: blue"), () => undefined),
+        writes("/new.txt", "new\n", () => undefined),
+      ];
+    }),
+    says("And blue."),
+  );
+  assert.equal(prompt[0], "Now blue");
+  assert.match(
+    prompt[1],
+    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.\n/,
+  );
+  assert.match(prompt[2], /^Changed already, .*: app\.yml$/m);
+  assert.equal(read, `password: "[redacted]"\nname: two\ncolor: red\n`);
+  const both = file.replace("one", "two").replace("red", "blue");
+  assert.deepEqual([row("app.yml").oldText, row("app.yml").newText], [file, both]);
+
+  // Rejecting it brings back the first change, which can still be applied on its own.
+  ws().rejectEdit(row("app.yml").id);
+  applyOne("app.yml");
+  assert.equal(text("app.yml"), file.replace("one", "two"));
+  // What is applied is no longer said to wait, and a rejected change is not in the files.
+  const [, , list] = await tell("Now green", edits("/app.yml", "color: red", "color: green"));
+  assert.match(list, /^Changed already, .*: new\.txt$/m);
+  applyAll();
+  assert.equal(text("app.yml"), file.replace("one", "two").replace("red", "green"));
+  assert.equal(text("new.txt"), "new\n");
+});
+
+test("an outside agent works on the file as typed, with your lines where both changed the same", async () => {
+  const typed = { three: "ONE\ntwo\nthree, typed\n", one: "one, typed\ntwo\nthree\n" };
+  for (const [word, given] of Object.entries(typed)) {
+    app.useWorkspace.setState({ files: { "notes.txt": "one\ntwo\nthree\n" }, messages: [] });
+    const tell = (message, ...steps) => {
+      outsider.will(() => steps);
+      return app.submitAgent(message, "composer", null, { phase: "skip", agentId: OUTSIDER });
+    };
+    await tell("Raise one", edits("/notes.txt", "one", "ONE"));
+    type("notes.txt", word, `${word}, typed`);
+    let read;
+    const raise = reads("/notes.txt", (got) => {
+      read = got;
+      return [writes("/notes.txt", got.replace("two", "TWO"), () => undefined)];
+    });
+    await tell("Raise two", raise);
+    assert.equal(read, given);
+    assert.equal(row("notes.txt").clash, undefined);
+    applyAll();
+    assert.equal(text("notes.txt"), given.replace("two", "TWO"));
   }
 });
 
@@ -429,7 +515,7 @@ test("what was typed while a change waited stays when the change is applied, and
     assert.equal(text("other.txt"), "OTHER\n", how);
     assert.equal(shown().length, 0, how);
 
-    ws().undoLast();
+    undoLast();
     assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n", how);
   }
 });
@@ -612,10 +698,7 @@ test("a file removed while a change to it waited is not brought back unasked, no
 });
 
 test("a change made on an applied one that was undone holds both, whatever was typed between", async () => {
-  const back = {
-    undo: () => ws().undoLast(),
-    revert: () => assert.ok(ws().revertCommit(ws().commits.at(-1).id).ok),
-  };
+  const back = { undo: undoLast, revert: revertLast };
   for (const [how, undone] of Object.entries(back)) {
     app.useWorkspace.setState({
       files: { "notes.txt": "one\ntwo\nthree\n" },
@@ -625,26 +708,25 @@ test("a change made on an applied one that was undone holds both, whatever was t
     });
     await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
     applyAll();
-    // Revert refuses a file that was typed in since.
-    if (how === "undo") type("notes.txt", "two", "two, typed");
+    type("notes.txt", "two", "two, typed");
     await say("Raise three", [[edit("notes.txt", "three", "THREE")]]);
-    // Back to the files as they were before the first: it waits again, and so does the second.
-    undone();
-    assert.equal(text("notes.txt"), "one\ntwo\nthree\n", how);
+    // The first is out of the file and waits again, and so does the second.
+    assert.equal(undone().ok, true, how);
+    assert.equal(text("notes.txt"), "one\ntwo, typed\nthree\n", how);
     assert.deepEqual(statuses("notes.txt"), ["pending", "pending"], how);
     applyAll();
-    assert.equal(text("notes.txt"), "ONE\ntwo\nTHREE\n", how);
+    assert.equal(text("notes.txt"), "ONE\ntwo, typed\nTHREE\n", how);
   }
 });
 
 test("undoing a change applied for the second time keeps what was typed while it waited again", async () => {
   await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
   applyAll();
-  ws().undoLast();
+  undoLast();
   type("notes.txt", "three", "three, typed");
   applyAll();
   assert.equal(text("notes.txt"), "ONE\ntwo\nthree, typed\n");
-  ws().undoLast();
+  undoLast();
   assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
 });
 
@@ -654,7 +736,7 @@ test("undoing the one file that was applied leaves those that still wait as they
   await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
   applyOne("notes.txt");
   type("other.txt", "last", "last, typed");
-  ws().undoLast();
+  undoLast();
   assert.equal(text("notes.txt"), notes);
   assert.equal(text("other.txt"), "other\nlast, typed\n");
   assert.equal(shown().length, 2);
@@ -664,10 +746,24 @@ test("undoing the one file that was applied leaves those that still wait as they
   type("other.txt", "typed", "typed more");
   applyOne("other.txt");
   assert.equal(text("other.txt"), "OTHER\nlast, typed more\n");
-  ws().undoLast();
+  assert.equal(ws().checkpoints.length, 1);
+  undoLast();
   assert.equal(text("notes.txt"), notes);
   assert.equal(text("other.txt"), "other\nlast, typed more\n");
-  assert.equal(ws().checkpoints.length, 1);
+  assert.equal(undoLast(), null);
+});
+
+test("a checkpoint from 0.54.7 also holds the files that waited: what was typed there stays", async () => {
+  await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
+  applyOne("notes.txt");
+  const [{ left: _, before, ...step }] = ws().checkpoints;
+  const all = { ...before, "other.txt": "other\n" };
+  app.useWorkspace.setState({ checkpoints: [{ ...step, before: all }] });
+  type("other.txt", "other\n", "other\ntyped\n");
+  applyOne("other.txt");
+  undoLast();
+  assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
+  assert.equal(text("other.txt"), "other\ntyped\n");
 });
 
 test("undoing one reply leaves the files another one changed, applied with it", async () => {
@@ -677,6 +773,190 @@ test("undoing one reply leaves the files another one changed, applied with it", 
   ws().undoCheckpoint(ws().messages.find((message) => message.checkpointId).checkpointId);
   assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
   assert.equal(text("other.txt"), "OTHER\n");
+});
+
+test("what was typed since a change was applied stays when it is undone, or reverted", async () => {
+  for (const [how, undone] of Object.entries({ undo: undoLast, revert: revertLast })) {
+    app.useWorkspace.setState({
+      files: { "notes.txt": "one\ntwo\nthree\n", "other.txt": "other\n" },
+      messages: [],
+      commits: [],
+      checkpoints: [],
+    });
+    await say("Raise both", [
+      [edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")],
+    ]);
+    applyAll();
+    type("notes.txt", "three\n", "three, typed\nfour\n");
+    const { ok, newer } = undone();
+    assert.deepEqual([ok, newer], [true, ["notes.txt"]], how);
+    assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\nfour\n", how);
+    assert.equal(text("other.txt"), "other\n", how);
+    // Taken back once, by either of them, it is in no list any more.
+    assert.deepEqual([ws().checkpoints, ws().commits], [[], []], how);
+    applyAll();
+    assert.equal(text("notes.txt"), "ONE\ntwo\nthree, typed\nfour\n", how);
+    assert.equal(text("other.txt"), "OTHER\n", how);
+  }
+});
+
+test("nothing is undone while something newer is in the way, until the person agrees to that", async () => {
+  await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
+  applyAll();
+  type("notes.txt", "ONE", "ONE, typed");
+  const { files, messages } = ws();
+  const asked = undoLast();
+  assert.deepEqual(asked, {
+    ok: false,
+    label: "Raise both",
+    inTheWay: "notes.txt was changed again at line 1, and that would be lost.",
+  });
+  const refused = revertLast();
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /^notes\.txt was changed again at line 1, .* or keep the commit\.$/);
+  assert.equal(ws().files, files);
+  assert.equal(ws().messages, messages);
+  assert.equal(ws().checkpoints.length, 1);
+
+  // Something else is in the way by now: what was agreed to is not that.
+  ws().deleteFile("notes.txt");
+  const again = undoLast(asked.inTheWay);
+  assert.equal(again.inTheWay, "notes.txt was removed since, and would come back.");
+  assert.equal(text("notes.txt"), undefined);
+  assert.equal(undoLast(again.inTheWay).ok, true);
+  assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
+  assert.equal(text("other.txt"), "other\n");
+});
+
+test("a removal undone over a file made again waits as a removal", () => {
+  const removal = { id: "gone", path: "other.txt", oldText: "other\n", newText: "", deleted: true };
+  const waits = { ...removal, description: "Remove it", status: "pending" };
+  ws().addMessage({ id: "a_1", role: "assistant", content: "", createdAt: 1, edits: [waits] });
+  applyAll();
+  ws().writeFile("other.txt", "made again\n");
+  const asked = undoLast();
+  assert.equal(asked.inTheWay, "other.txt was made again since, and would be replaced.");
+  assert.equal(undoLast(asked.inTheWay).ok, true);
+  assert.equal(text("other.txt"), "other\n");
+  assert.deepEqual([row("other.txt").deleted, row("other.txt").newText], [true, ""]);
+  applyAll();
+  assert.equal(text("other.txt"), undefined);
+});
+
+test("an earlier run is undone under a later one, and both come back with Apply", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  applyAll();
+  await say("Raise three", [[edit("notes.txt", "three", "THREE")]]);
+  applyAll();
+  const [first] = ws().checkpoints;
+  assert.equal(ws().undoCheckpoint(first.id).ok, true);
+  assert.equal(text("notes.txt"), "one\ntwo\nTHREE\n");
+  assert.deepEqual(statuses("notes.txt"), ["pending", "applied"]);
+  // Once is enough: pressed again, there is nothing of it left.
+  assert.equal(ws().undoCheckpoint(first.id), null);
+
+  undoLast();
+  assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
+  assert.deepEqual(statuses("notes.txt"), ["pending", "pending"]);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nTHREE\n");
+});
+
+test("two replies applied as one change are undone as one, from either of them", async () => {
+  for (const which of [0, 1]) {
+    app.useWorkspace.setState({
+      files: { "notes.txt": "one\ntwo\nthree\n", "other.txt": "other\n" },
+      messages: [],
+      commits: [],
+      checkpoints: [],
+    });
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    await say("Raise two, and other", [
+      [edit("notes.txt", "two", "TWO"), edit("other.txt", "other", "OTHER")],
+    ]);
+    applyAll();
+    assert.equal(ws().undoCheckpoint(ws().checkpoints[which].id).ok, true);
+    assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
+    assert.deepEqual(statuses("notes.txt"), ["pending", "pending"]);
+    // The other file is the second reply's alone.
+    assert.deepEqual(statuses("other.txt"), [which ? "pending" : "applied"]);
+    assert.equal(ws().checkpoints.length, which ? 0 : 1);
+    assert.deepEqual(
+      ws().commits.map((commit) => commit.paths),
+      which ? [] : [["other.txt"]],
+    );
+    applyAll();
+    assert.equal(text("notes.txt"), "ONE\nTWO\nthree\n");
+    assert.equal(text("other.txt"), "OTHER\n");
+  }
+});
+
+test("what was applied last is undone first, also when its reply had a file applied before", async () => {
+  await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
+  applyOne("notes.txt");
+  ws().changeFiles(["more.txt"], "Make more.txt", () => ws().writeFile("more.txt", "more\n"));
+  applyOne("other.txt");
+  assert.equal(undoLast().label, "Raise both");
+  assert.equal(undoLast().label, "Make more.txt");
+  assert.deepEqual(ws().files, { "notes.txt": "one\ntwo\nthree\n", "other.txt": "other\n" });
+});
+
+test("several writes of one step are undone together, without what was typed between them", () => {
+  const paint = (into, from, to) =>
+    ws().changeFiles(["notes.txt"], "Paint", () => type("notes.txt", from, to), { into });
+  const id = paint(undefined, "one", "red");
+  type("notes.txt", "three", "three, typed");
+  assert.equal(paint(id, "red", "blue"), id);
+  assert.equal(ws().checkpoints.length, 1);
+  assert.deepEqual(undoLast(), { ok: true, label: "Paint", newer: ["notes.txt"] });
+  assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
+  // Undone meanwhile: the next write starts a step of its own.
+  assert.notEqual(paint(id, "one", "green"), id);
+  undoLast();
+  assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
+});
+
+/** The page reloads: what this browser saved is all there is. */
+function reload() {
+  globalThis.window = globalThis;
+  try {
+    app.flushWorkspacePersist();
+    app.useWorkspace.setState({ files: {}, messages: [], checkpoints: [], commits: [] });
+    ws().hydrate();
+  } finally {
+    delete globalThis.window;
+  }
+}
+
+test("after a reload Undo still tells what was typed since, and the change waits again", async () => {
+  await say("Raise both", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")]]);
+  applyAll();
+  // Another commit since: the saved copy has none of the first one's texts in its messages.
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+  applyAll();
+  type("notes.txt", "three", "three, typed");
+  const [first] = ws().checkpoints;
+  reload();
+  // One more copy of every file in each step would fill the browser's storage.
+  const { checkpoints, commits } = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+  const saved = [...checkpoints, ...commits].flatMap(({ left }) => Object.values(left));
+  assert.deepEqual([saved.length, saved.filter((left) => typeof left === "string")], [6, []]);
+  assert.equal(ws().messages.find((m) => m.checkpointId === first.id).edits[0].trimmed, true);
+  assert.deepEqual(ws().undoCheckpoint(first.id).newer, ["notes.txt"]);
+  assert.equal(text("notes.txt"), "one\nTWO\nthree, typed\n");
+  assert.equal(text("other.txt"), "other\n");
+  assert.equal(revertLast().ok, true);
+  assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\nTWO\nthree, typed\n");
+  assert.equal(text("other.txt"), "OTHER\n");
+
+  // The same for Revert, with a file nobody had typed in before the reload.
+  reload();
+  type("other.txt", "OTHER\n", "OTHER\ntyped\n");
+  assert.deepEqual(revertLast().newer, ["other.txt"]);
+  assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
+  assert.equal(text("other.txt"), "other\ntyped\n");
 });
 
 test("a test run in the browser gets the files as typed, with the change", async () => {

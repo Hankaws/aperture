@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { reencryptSecrets, SECRET_COLUMNS, type Query } from "./reencrypt.ts";
+import {
+  auditEncryptedStorage,
+  CONTENT_COLUMNS,
+  reencryptStorage,
+  reencryptSecrets,
+  SECRET_COLUMNS,
+  type Query,
+} from "./reencrypt.ts";
 import { legacyKey, openSecret, sealSecret, secretsKey } from "./secret-box.ts";
 
 const legacy = legacyKey("fixture-sign-in-secret");
@@ -125,4 +132,200 @@ test("the sweep covers every encrypted column the schema has", () => {
     assert.ok(covered.has(`user_settings.${name}`), name);
   }
   assert.ok(covered.has("user_agents.token_enc"));
+});
+
+test("all content fields rotate in-place, including both workspace formats and composite keys", async () => {
+  const { pg, query } = await open();
+  const v2old = (value: string) => sealSecret(value, { legacy, current: previous, previous: null });
+  const onlyCurrent = { legacy: legacyKey("new sign-in secret"), current, previous: null };
+  const older = v2old("previous-key text");
+  const old = v1("legacy text with : suffix");
+  const files = JSON.stringify({ "app.ts": "const x = 'private';" });
+  const wrapper = JSON.stringify({ _sealed: v2old(files) });
+  const scalar = JSON.stringify(v1(files));
+  const receipt = v2old('{"projectId":"pa","selected":[]}');
+  const corruptCurrent = `aperture.v2:${current.kid}:invalid:invalid:invalid:invalid`;
+  const lost = sealSecret("unrecoverable", { ...keys, current: secretsKey("unknown-key") });
+  try {
+    await query(
+      "insert into user_workspaces(user_id,name,files,revision) values ('a',$1,$2::jsonb,7)",
+      [old, wrapper],
+    );
+    await query(
+      "insert into user_workspaces(user_id,name,files,revision) values ('b','legacy plain',$1::jsonb,9)",
+      [files],
+    );
+    await query(
+      "insert into user_projects(id,user_id,name) values ('pa','a',$1),('pa2','a',$2),('pb','b',$3)",
+      [old, older, corruptCurrent],
+    );
+    await query(
+      "insert into project_workspaces(project_id,user_id,files,revision) values ('pa','a',$1::jsonb,12),('pb','b',$2::jsonb,13)",
+      [scalar, JSON.stringify({ _sealed: lost })],
+    );
+    await query(
+      "insert into user_bots(id,user_id,name,repo,personality) values ('bot','a',$1,'owner/repo',$2)",
+      [old, older],
+    );
+    await query(
+      "insert into user_bot_chats(bot_id,user_id,entries,last_line,title) values ('bot','a',$1,$2,$3)",
+      [old, older, old],
+    );
+    await query(
+      "insert into user_bot_memory(id,user_id,bot_id,text) values ('note','a','bot',$1)",
+      [old],
+    );
+    await query("insert into user_my_bot(user_id,name,mascot) values ('a',$1,'{}')", [older]);
+    await query(
+      "insert into user_jobs(id,user_id,project_id,kind,instruction,status,payload,result_text,result_edits,error,result_memory_receipt) values ('job','a','pa','composer',$1,'done',$2,$3,$4,$5,$6)",
+      [older, old, older, old, older, receipt],
+    );
+    await query(
+      "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ('s','a','pa',$1,15,now())",
+      [old],
+    );
+    await query(
+      "insert into project_agent_teams(id,user_id,project_id,definition,revision) values ('t','a','pa',$1,4)",
+      [older],
+    );
+    await query(
+      "insert into project_agent_memory(user_id,project_id,sealed_notes,revision,retrieval_stats) values ('a','pa',$1,5,'{\"n\":2}'),('a','pa2',$2,6,'{}'),('b','pb',$3,7,'{}')",
+      [old, older, old],
+    );
+
+    // Force multiple keyset pages, and ensure an actual current-key save wins a race.
+    for (let i = 0; i < 55; i++) {
+      await query(
+        "insert into user_bot_memory(id,user_id,bot_id,text) values ($1,'b','other',$2)",
+        [`page-${String(i).padStart(3, "0")}`, older],
+      );
+    }
+    const saved = sealSecret("new user notes", keys);
+    let raced = false;
+    const racing: Query = async (sql, params) => {
+      const rows = await query(sql, params);
+      if (
+        !raced &&
+        sql.startsWith("select") &&
+        sql.includes("from project_agent_memory") &&
+        rows.length
+      ) {
+        raced = true;
+        await query(
+          "update project_agent_memory set sealed_notes=$1,revision=revision+1 where user_id='a' and project_id='pa2'",
+          [saved],
+        );
+      }
+      return rows;
+    };
+    const before = await auditEncryptedStorage(query, keys);
+    assert.equal(before.retirementBlocked, true);
+    assert.equal(before.fields["user_projects.name"]!.unreadable, 1);
+    assert.equal(before.fields["user_workspaces.files"]!.plaintext, 1);
+    assert.equal(before.fields["project_workspaces.files"]!.unreadable, 1);
+    assert.equal(before.fields["project_agent_memory.sealed_notes"]!.old, 3);
+    const changed = await reencryptStorage(racing, keys);
+    assert.equal(changed.unreadable, 1);
+    assert.equal(changed.conflicted, 1);
+    assert.equal(
+      changed.changed,
+      Object.values(before.fields).reduce((total, field) => total + field.old, 0) - 1,
+    );
+
+    const after = await auditEncryptedStorage(query, keys);
+    assert.equal(after.retirementBlocked, true);
+    assert.equal(
+      Object.values(after.fields).reduce((total, field) => total + field.old, 0),
+      0,
+    );
+    assert.equal(after.fields["user_projects.name"]!.unreadable, 1);
+    assert.equal(after.fields["project_workspaces.files"]!.unreadable, 1);
+    assert.equal(after.fields["user_workspaces.files"]!.plaintext, 1);
+    assert.equal(after.fields["user_bot_memory.text"]!.current, 56);
+
+    // Every inventory field has at least one real, decryptable fixture.
+    for (const c of CONTENT_COLUMNS) {
+      assert.ok(after.fields[`${c.table}.${c.column}`]!.current, `${c.table}.${c.column}`);
+    }
+    const [workspace] = await query(
+      "select files,revision from user_workspaces where user_id='a'",
+      [],
+    );
+    assert.equal(openSecret((workspace!.files as { _sealed: string })._sealed, onlyCurrent), files);
+    assert.equal(Number(workspace!.revision), 7);
+    const [project] = await query(
+      "select files,revision from project_workspaces where project_id='pa'",
+      [],
+    );
+    assert.equal(openSecret(String(project!.files), onlyCurrent), files);
+    assert.equal(Number(project!.revision), 12);
+    const [legacyWorkspace] = await query(
+      "select name,files from user_workspaces where user_id='b'",
+      [],
+    );
+    assert.equal(legacyWorkspace!.name, "legacy plain");
+    assert.deepEqual(legacyWorkspace!.files, JSON.parse(files));
+    const [memory] = await query(
+      "select * from project_agent_memory where user_id='a' and project_id='pa'",
+      [],
+    );
+    assert.equal(
+      openSecret(String(memory!.sealed_notes), onlyCurrent),
+      "legacy text with : suffix",
+    );
+    assert.equal(memory!.revision, 5);
+    assert.deepEqual(memory!.retrieval_stats, { n: 2 });
+    const [other] = await query(
+      "select * from project_agent_memory where user_id='a' and project_id='pa2'",
+      [],
+    );
+    assert.equal(other!.sealed_notes, saved);
+    assert.equal(other!.revision, 7);
+    const [job] = await query("select * from user_jobs where id='job'", []);
+    assert.equal(
+      openSecret(String(job!.result_memory_receipt), onlyCurrent),
+      openSecret(receipt, keys),
+    );
+    assert.equal(job!.status, "done");
+    assert.deepEqual(await reencryptStorage(query, keys), {
+      changed: 0,
+      unreadable: 1,
+      conflicted: 0,
+    });
+
+    // Audit is read-only and refuses retirement until even current-tag corrupt boxes
+    // are resolved. Old-key credentials and corrupt content are distinct counts.
+    await query("update user_projects set name=$1 where id='pb'", [sealSecret("healthy", keys)]);
+    await query("update project_workspaces set files=$1::jsonb where project_id='pb'", [
+      JSON.stringify({ _sealed: sealSecret(files, keys) }),
+    ]);
+    // A nested envelope may be accepted by an older reader, but it is not
+    // emitted by any current writer. It must never silently pass retirement.
+    await query("update project_workspaces set files=$1::jsonb where project_id='pb'", [
+      JSON.stringify(JSON.stringify({ _sealed: v2old(files) })),
+    ]);
+    assert.equal(
+      (await auditEncryptedStorage(query, keys)).fields["project_workspaces.files"]!.unreadable,
+      1,
+    );
+    await query("update project_workspaces set files=$1::jsonb where project_id='pb'", [
+      JSON.stringify({
+        _sealed: sealSecret(JSON.stringify({ _sealed: "actual project file contents" }), keys),
+      }),
+    ]);
+    const auditOnly: Query = async (sql, params) => {
+      assert.match(sql, /^select /);
+      return query(sql, params);
+    };
+    const verified = await auditEncryptedStorage(auditOnly, onlyCurrent);
+    assert.equal(verified.retirementBlocked, false);
+    assert.equal(verified.fields["user_workspaces.name"]!.plaintext, 1);
+    await query(
+      "insert into user_settings (user_id,grok_key) values ('credential','plaintext')",
+      [],
+    );
+    assert.equal((await auditEncryptedStorage(auditOnly, onlyCurrent)).retirementBlocked, true);
+  } finally {
+    await pg.close();
+  }
 });

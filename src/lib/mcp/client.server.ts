@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isMetadataAddress, isPrivateAddress } from "@/lib/agent/custom-endpoint";
-import { pinnedFetch } from "@/lib/security/pinned-fetch.server";
+import { neverSent, pinnedFetch } from "@/lib/security/pinned-fetch.server";
+import { McpFailure } from "./call";
 import {
   cleanMcpUrl,
   mcpResultText,
@@ -49,11 +50,15 @@ async function rpc(server: StoredMcpServer, method: string, params: unknown): Pr
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     },
     publicAddress,
-  );
+  ).catch((error: unknown) => {
+    throw neverSent(error) ? new McpFailure("The MCP server could not be reached.", false) : error;
+  });
   let text: string;
   try {
     if (res.status >= 300 && res.status < 400)
-      throw new Error("The MCP server redirected. That is not allowed.");
+      throw new McpFailure("The MCP server redirected. That is not allowed.");
+    if (res.status >= 400 && res.status < 500)
+      throw new McpFailure(`The MCP server returned ${res.status}.`);
     if (!res.ok) throw new Error(`The MCP server returned ${res.status}.`);
     text = await res.text();
   } finally {
@@ -61,7 +66,7 @@ async function rpc(server: StoredMcpServer, method: string, params: unknown): Pr
   }
   const parsed = parseMcpPayload(text);
   if (!parsed) throw new Error("The MCP server did not return JSON.");
-  if (parsed.error) throw new Error(parsed.error);
+  if (parsed.error) throw new McpFailure(parsed.error);
   return parsed.result;
 }
 

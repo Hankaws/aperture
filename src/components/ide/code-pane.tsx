@@ -10,7 +10,6 @@ import {
 import { EditorState, Compartment, Annotation, type Extension } from "@codemirror/state";
 import {
   defaultKeymap,
-  history,
   historyKeymap,
   indentWithTab,
   temporarilySetTabFocusMode,
@@ -61,7 +60,8 @@ import { isTsPath } from "@/lib/workspace/tsc-core";
 import { applyQuickFix } from "@/lib/workspace/quick-fix";
 import { jumpReview } from "@/lib/editor/review-jump";
 import { ED, SYN } from "@/lib/editor/theme";
-import { clampSession, loadSession, saveSession } from "@/lib/editor/session";
+import { historyOf, keepHistory, showFile } from "@/lib/editor/file-history";
+import { clampSession, fileKey, loadSession, saveSession } from "@/lib/editor/session";
 import { stickyScroll } from "@/lib/editor/sticky-scroll";
 import { minimapScrollTo, paintMinimap } from "@/lib/editor/minimap";
 import { useIdeUi } from "@/lib/ui-store";
@@ -265,6 +265,17 @@ function languageKey(path: string) {
 
 const syncAnn = Annotation.define<boolean>();
 
+/** Keeps the cursor, the scroll position and Ctrl+Z of the file in the editor, which holds `text`. */
+function leaveFile(key: number, view: EditorView, text: string) {
+  const { anchor, head } = view.state.selection.main;
+  saveSession(key, {
+    anchor,
+    head,
+    scrollTop: view.scrollDOM.scrollTop,
+    history: keepHistory(view.state, text),
+  });
+}
+
 export function CodePane() {
   const parentRef = useRef<HTMLDivElement>(null);
   const miniRef = useRef<HTMLDivElement>(null);
@@ -272,6 +283,8 @@ export function CodePane() {
   const viewRef = useRef<EditorView | null>(null);
   const lastValue = useRef("");
   const pathRef = useRef<string | null>(null);
+  /** The file in the editor (`fileKey`), 0 for none. Not its path: a rename changes that. */
+  const shownRef = useRef(0);
   const chunksRef = useRef(useWorkspace.getState().chunks);
   const writeFileRef = useRef(useWorkspace.getState().writeFile);
   const setSelectionRef = useRef(useWorkspace.getState().setSelection);
@@ -284,6 +297,7 @@ export function CodePane() {
   const ghostConf = useRef(new Compartment()).current;
   const diffConf = useRef(new Compartment()).current;
   const wrapConf = useRef(new Compartment()).current;
+  const historyConf = useRef(new Compartment()).current;
   const narrowRef = useRef(false);
   const [renameAsk, setRenameAsk] = useState<RenameAsk | null>(null);
   const [refactorAsk, setRefactorAsk] = useState<RefactorAsk | null>(null);
@@ -296,6 +310,7 @@ export function CodePane() {
   const drawnRef = useRef({ edit: null as FittedEdit | null, marks: "" });
 
   const activePath = useWorkspace((s) => s.activePath);
+  const opened = useWorkspace((s) => s.opened);
   const ranged = useWorkspace((s) => hasCodeRange(s.selection));
   const chunks = useWorkspace((s) => s.chunks);
   const value = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
@@ -348,6 +363,7 @@ export function CodePane() {
   useEffect(() => {
     if (!parentRef.current || viewRef.current) return;
 
+    shownRef.current = activePath ? fileKey(activePath, opened) : 0;
     const view = new EditorView({
       parent: parentRef.current,
       state: EditorState.create({
@@ -360,7 +376,7 @@ export function CodePane() {
           highlightActiveLineGutter(),
           foldGutter(),
           drawSelection(),
-          history(),
+          historyConf.of(historyOf(value, loadSession(shownRef.current)?.history)),
           indentOnInput(),
           bracketMatching(),
           closeBrackets(),
@@ -469,6 +485,7 @@ export function CodePane() {
       () => viewRef.current === view && langKeyRef.current === mountedKey,
     );
     return () => {
+      if (shownRef.current) leaveFile(shownRef.current, view, lastValue.current);
       view.destroy();
       viewRef.current = null;
     };
@@ -512,16 +529,10 @@ export function CodePane() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activePath) return;
-    const prev = pathRef.current;
-    const pathChanged = Boolean(prev && prev !== activePath);
-    if (pathChanged && prev) {
-      const sel = view.state.selection.main;
-      saveSession(prev, {
-        anchor: sel.anchor,
-        head: sel.head,
-        scrollTop: view.scrollDOM.scrollTop,
-      });
-    }
+    const key = fileKey(activePath, opened);
+    const switched = shownRef.current !== key;
+    if (switched && shownRef.current) leaveFile(shownRef.current, view, lastValue.current);
+    shownRef.current = key;
     pathRef.current = activePath;
     const nextLang = languageKey(activePath);
     const langChanged = langKeyRef.current !== nextLang;
@@ -541,25 +552,34 @@ export function CodePane() {
     const effects = langChanged
       ? [langConf.reconfigure(languageExtension(activePath)), wrapConf.reconfigure(wrap)]
       : [];
-    if (value !== lastValue.current) {
+    if (switched || value !== lastValue.current) {
       lastValue.current = value;
       const current = view.state.selection.main;
-      const saved = pathChanged ? loadSession(activePath) : undefined;
+      const saved = switched ? loadSession(key) : undefined;
       const sel = clampSession(
         saved ?? {
-          anchor: pathChanged ? 0 : current.anchor,
-          head: pathChanged ? 0 : current.head,
-          scrollTop: pathChanged ? 0 : view.scrollDOM.scrollTop,
+          anchor: switched ? 0 : current.anchor,
+          head: switched ? 0 : current.head,
+          scrollTop: switched ? 0 : view.scrollDOM.scrollTop,
         },
         value.length,
       );
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: value },
+      const spec = {
         selection: { anchor: sel.anchor, head: sel.head },
         effects,
         annotations: syncAnn.of(true),
-      });
-      if (saved) {
+      };
+      if (switched) {
+        const file = { text: value, kept: saved?.history };
+        view.dispatch(showFile(view.state, historyConf, file, spec));
+      } else {
+        view.dispatch({
+          ...spec,
+          changes: { from: 0, to: view.state.doc.length, insert: value },
+        });
+      }
+      // Opened at a line (a search hit, a definition): that line is shown, not the place it was left at.
+      if (saved && useIdeUi.getState().reveal?.path !== activePath) {
         requestAnimationFrame(() => {
           if (viewRef.current === view) view.scrollDOM.scrollTop = sel.scrollTop;
         });
@@ -571,7 +591,7 @@ export function CodePane() {
       effects,
       annotations: syncAnn.of(true),
     });
-  }, [activePath, value, langConf, wrapConf]);
+  }, [activePath, value, opened, langConf, wrapConf, historyConf]);
 
   useEffect(() => {
     const view = viewRef.current;

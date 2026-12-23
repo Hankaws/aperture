@@ -1,4 +1,5 @@
 import { fileStamp } from "../github/roundtrip.ts";
+import { stagedAgain, type Step } from "./take-back.ts";
 
 /** The message for one accepted change: the edit summaries, clipped like a subject line. */
 export function commitMessage(descriptions: string[]): string {
@@ -26,7 +27,7 @@ export function editsAfterRevert<T extends Revertable>(
     messageId?: string | null;
     editIds?: string[];
     rejectedIds?: string[];
-  },
+  } & Partial<Step>,
   messageId: string,
 ): T[] | undefined {
   if (!edits) return edits;
@@ -34,12 +35,11 @@ export function editsAfterRevert<T extends Revertable>(
   const dropped = new Set(commit.rejectedIds ?? []);
   const legacy = !commit.editIds && !commit.rejectedIds && commit.messageId === messageId;
   return edits.map((edit) => {
-    const back =
-      (applied.has(edit.id) && edit.status === "applied") ||
-      (dropped.has(edit.id) && edit.status === "rejected") ||
-      (legacy && commit.paths.includes(edit.path) && edit.status === "applied");
-    // A trimmed edit (from this browser's saved copy) has no texts to stage again: the files still revert.
-    return back && !edit.trimmed ? { ...edit, status: "pending" } : edit;
+    const undone = applied.has(edit.id) || (legacy && commit.paths.includes(edit.path));
+    if (undone && edit.status === "applied") return stagedAgain(edit, commit);
+    // One from this browser's saved copy has no texts to offer again.
+    const back = dropped.has(edit.id) && edit.status === "rejected" && !edit.trimmed;
+    return back ? { ...edit, status: "pending" } : edit;
   });
 }
 /** A stamp of what a commit left in each path, or null where it left no file. */

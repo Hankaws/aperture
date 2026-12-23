@@ -4,6 +4,7 @@
  * create a transaction for Checkout, open a customer portal session, cancel a
  * subscription. Keys come from the deployment's secrets, never the browser.
  */
+import type { OwnedCheckout } from "./checkout-guard.ts";
 import { env } from "../env.server.ts";
 import { sandboxMode } from "../sandbox/vercel.server.ts";
 import {
@@ -83,7 +84,13 @@ async function call<T>(
  */
 export async function createCheckout(
   config: BillingConfig,
-  input: { userId: string; plan: PaidPlan; period: BillingPeriod; customerId: string | null },
+  input: {
+    userId: string;
+    plan: PaidPlan;
+    period: BillingPeriod;
+    customerId: string | null;
+    operationId?: string;
+  },
 ): Promise<{ url: string; id: string | null }> {
   const data = await call<{ id?: string; checkout?: { url?: string | null } | null }>(
     config,
@@ -91,7 +98,10 @@ export async function createCheckout(
     "/transactions",
     {
       items: [{ price_id: config.prices[input.plan][input.period], quantity: 1 }],
-      custom_data: { user_id: input.userId },
+      custom_data: {
+        user_id: input.userId,
+        ...(input.operationId ? { aperture_operation_id: input.operationId } : {}),
+      },
       collection_mode: "automatic",
       ...(input.customerId ? { customer_id: input.customerId } : {}),
     },
@@ -209,4 +219,118 @@ export async function cancelNow(config: BillingConfig, subscriptionId: string): 
   await call(config, "POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
     effective_from: "immediately",
   });
+}
+
+type OwnedResource = {
+  id?: unknown;
+  status?: unknown;
+  custom_data?: { user_id?: unknown } | null;
+};
+
+function ownedStatus(data: OwnedResource, id: string, owner: string): string {
+  if (data.id !== id || data.custom_data?.user_id !== owner || typeof data.status !== "string")
+    throw new Error("The payment provider could not verify this account's billing record.");
+  return data.status;
+}
+
+/** Unlike checkoutState, this verifies the current provider record belongs to
+ * the same internal account before we reuse a link or mutate a transaction.
+ */
+export async function ownedCheckoutState(
+  config: BillingConfig,
+  transactionId: string,
+  owner: string,
+): Promise<OwnedCheckout> {
+  const data = await call<
+    OwnedResource & {
+      checkout?: { url?: unknown } | null;
+      subscription_id?: unknown;
+    }
+  >(config, "GET", `/transactions/${encodeURIComponent(transactionId)}`);
+  return {
+    status: ownedStatus(data, transactionId, owner),
+    url: typeof data.checkout?.url === "string" ? data.checkout.url : null,
+    subscriptionId: typeof data.subscription_id === "string" ? data.subscription_id : null,
+  };
+}
+
+export async function cancelOwnedCheckout(
+  config: BillingConfig,
+  transactionId: string,
+  owner: string,
+  beforeMutation?: () => void,
+): Promise<void> {
+  const read = () => ownedCheckoutState(config, transactionId, owner);
+  const state = await read();
+  if (state.status === "canceled") return;
+  if (state.status !== "draft" && state.status !== "ready")
+    throw new Error("The checkout is no longer open. Wait for its payment to settle.");
+  beforeMutation?.();
+  try {
+    const data = await call<OwnedResource>(
+      config,
+      "PATCH",
+      `/transactions/${encodeURIComponent(transactionId)}`,
+      { status: "canceled" },
+    );
+    if (ownedStatus(data, transactionId, owner) === "canceled") return;
+  } catch {
+    // Another request may have canceled it, or the response may have been lost.
+  }
+  if ((await read()).status !== "canceled")
+    throw new Error("The payment provider did not confirm checkout cancellation.");
+}
+
+/** Idempotent confirmation for a signed webhook or an authenticated deletion.
+ * A stale event must never cancel a subscription that now belongs elsewhere.
+ */
+export async function cancelOwnedSubscription(
+  config: BillingConfig,
+  subscriptionId: string,
+  owner: string,
+  beforeMutation?: () => void,
+): Promise<void> {
+  const path = `/subscriptions/${encodeURIComponent(subscriptionId)}`;
+  const read = async () =>
+    ownedStatus(await call<OwnedResource>(config, "GET", path), subscriptionId, owner);
+  const status = await read();
+  if (status === "canceled") return;
+  if (!["active", "trialing", "past_due", "paused"].includes(status))
+    throw new Error("The payment provider returned an unrecognized subscription state.");
+  beforeMutation?.();
+  try {
+    const data = await call<OwnedResource>(config, "POST", path + "/cancel", {
+      effective_from: "immediately",
+    });
+    if (ownedStatus(data, subscriptionId, owner) === "canceled") return;
+  } catch {
+    // Reconcile ambiguous/duplicate responses before replying to the webhook.
+  }
+  if ((await read()) !== "canceled")
+    throw new Error("The payment provider did not confirm subscription cancellation.");
+}
+
+/** An earlier successful plan update can precede its webhook. Check the
+ * provider's current price and ownership before initiating another charge.
+ */
+export async function assertOwnedPlanChange(
+  config: BillingConfig,
+  subscriptionId: string,
+  owner: string,
+  plan: PaidPlan,
+  period: BillingPeriod,
+): Promise<void> {
+  const data = await call<
+    OwnedResource & {
+      items?: Array<{ price?: { id?: unknown } }> | null;
+      scheduled_change?: { action?: unknown } | null;
+    }
+  >(config, "GET", `/subscriptions/${encodeURIComponent(subscriptionId)}`);
+  const status = ownedStatus(data, subscriptionId, owner);
+  if ((status !== "active" && status !== "trialing") || data.scheduled_change?.action === "cancel")
+    throw new Error("The subscription is not available for a plan change. Check Manage billing.");
+  if (!Array.isArray(data.items) || !data.items.length)
+    throw new Error("The payment provider could not confirm the current plan.");
+  if (data.items.some((item) => item.price?.id === config.prices[plan][period]))
+    throw new Error("This subscription is already on that plan.");
 }

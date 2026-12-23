@@ -1,4 +1,5 @@
 import { runAgent } from "./api";
+import { receiptForProject } from "./memory-receipt";
 import type { AgentImage } from "./images";
 import { getBearerToken } from "@/lib/auth/client";
 import { useIdeUi } from "@/lib/ui-store";
@@ -38,7 +39,8 @@ import { copyForFollowUp, pendingForRun } from "@/lib/workspace/copies";
 import { asPersonLeft, fitEdits } from "@/lib/workspace/fit";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
-import { compactHistory, priorMessages } from "./compact";
+import { compactHistory, HISTORY_KEEP, priorMessages } from "./compact";
+import { decision } from "@/lib/mcp/call";
 import { replyClose } from "./close";
 import { isUiTask, nearestUiFiles } from "./ui-graph";
 import type { WorkerRole, WorkerSpec } from "./crew";
@@ -51,11 +53,13 @@ import {
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { restoreRedacted } from "./unredact";
 import { skillsForEdits, skillsOfPlan } from "./skill-checks";
+import { closedPermissions, withPermission } from "@/lib/acp/permission";
 import { cutOffLine, describeSendError } from "./send-error";
 import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
 import { compareRuns } from "@/lib/runner/compare";
 import type { Spot } from "@/lib/workspace/lessons";
+import type { ScriptApproval } from "./approval-scope";
 
 function spotFrom(
   latest: { activePath: string | null; selection: { path: string; fromLine: number } | null },
@@ -254,6 +258,8 @@ export function agentPayload(
     fresh?: boolean;
     /** Images the person attached to this turn. */
     images?: AgentImage[];
+    /** An in-memory, single-use grant supplied only by the approved card's next turn. */
+    scriptApproval?: ScriptApproval;
     /** Nobody is watching (a background run): the agent decides instead of asking. */
     unattended?: boolean;
     /** Skills an earlier turn of this change loaded. Default: those of the turns that staged the pending edits. */
@@ -309,11 +315,24 @@ export function agentPayload(
       ),
       ...(extra?.phase === "build" ? skillsOfPlan(latest.messages) : []),
     ].filter((path, i, all) => all.indexOf(path) === i);
+  const grant = extra?.scriptApproval;
+  const approvedScripts =
+    grant &&
+    grant.projectId === latest.projectId &&
+    mode === "composer" &&
+    source !== "local" &&
+    !agentId &&
+    !extra?.unattended &&
+    !extra?.role &&
+    !extra?.workers?.length
+      ? [grant]
+      : [];
   return {
     mode,
     instruction: [captures, observations, instruction].filter(Boolean).join("\n\n"),
     history,
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
+    projectId: latest.projectId ?? undefined,
     activePath: latest.activePath,
     selection: latest.selection,
     openTabs: latest.openTabs,
@@ -337,9 +356,7 @@ export function agentPayload(
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
-    ...(useIdeUi.getState().approvedScripts.length
-      ? { approvedScripts: useIdeUi.getState().approvedScripts }
-      : {}),
+    ...(approvedScripts.length ? { approvedScripts } : {}),
     userMove:
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,
@@ -347,6 +364,11 @@ export function agentPayload(
         lineText: latest.selection?.text,
         typed: staged.filter((edit) => edit.clash).map((edit) => edit.path),
         dismissed: latest.refusals.slice(-2),
+        // Of the turns the agent still sees in full, with the one that starts now.
+        tools: latest.messages
+          .slice(-HISTORY_KEEP - 2)
+          .flatMap((message) => message.mcpCalls ?? [])
+          .map(decision),
       }) || undefined,
   };
 }
@@ -371,6 +393,8 @@ export async function submitAgent(
     browserRuns?: BrowserRuns;
     /** Stay on this copy. A new plan or build while another run is pending forks instead. */
     copyId?: string;
+    /** Present for just the explicitly approved foreground continuation, never retries. */
+    scriptApproval?: ScriptApproval;
     /** Sent by the editor itself, not typed by the person: the message says so. */
     automatic?: boolean;
     /** Images the person attached to this message (`images.ts`). */
@@ -399,7 +423,8 @@ export async function submitAgent(
     opts?.messageExtra ||
     opts?.browserRuns ||
     opts?.copyId ||
-    opts?.automatic,
+    opts?.automatic ||
+    opts?.scriptApproval,
   );
   const retry: RetrySend | undefined = chained
     ? undefined
@@ -494,7 +519,7 @@ export async function submitAgent(
 
   // Composer's own agent can hand a run to this tab; external agents run their own way.
   const browserRuns: BrowserRuns | undefined =
-    mode === "composer" && !opts?.agentId
+    mode === "composer" && !opts?.agentId && !opts?.scriptApproval
       ? (opts?.browserRuns ?? { used: 0, unsupported: [] })
       : undefined;
   const input = agentPayload(apiInstruction, mode, source, opts?.agentId, {
@@ -504,6 +529,7 @@ export async function submitAgent(
     role: opts?.role,
     browserRuns,
     copyId,
+    scriptApproval: opts?.scriptApproval,
     images: opts?.images,
     ...(opts?.withSkills?.length ? { withSkills: opts.withSkills } : {}),
   });
@@ -595,6 +621,12 @@ export async function submitAgent(
         });
         return;
       }
+      if (event.type === "permission") {
+        const ask = { ...event.ask, until: event.waitMs && Date.now() + event.waitMs };
+        const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+        ws.patchMessage(asstId, { permissions: withPermission(asks, ask) });
+        return;
+      }
       if (event.type === "edits") {
         edits = withoutUnchanged(kept(event.edits), input.pendingEdits);
         ws.patchMessage(asstId, { content: text, traces, edits, plan });
@@ -658,7 +690,15 @@ export async function submitAgent(
           mode === "composer" &&
           !event.awaitingBuild &&
           (edits.length > 0 || Boolean(event.verify));
+        const memoryReceipt =
+          !opts?.agentId && ws.projectId === input.projectId
+            ? receiptForProject(event.memoryReceipt, input.projectId)
+            : undefined;
         ws.patchMessage(asstId, {
+          ...(memoryReceipt ? { memoryReceipt } : {}),
+          ...(input.projectId && !reviewing && !event.browserRun && !opts?.agentId
+            ? { memoryProjectId: input.projectId }
+            : {}),
           content: claimed
             ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
             : text,
@@ -719,7 +759,11 @@ export async function submitAgent(
     keepReply(asstId, describeSendError(error, Boolean(retry)), retry);
   } finally {
     if (currentAbort === abort) currentAbort = null;
-    useWorkspace.getState().setAgentRunning(false);
+    const ws = useWorkspace.getState();
+    const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+    // The agent hears nothing more from this run, so nothing is left to answer.
+    if (asks) ws.patchMessage(asstId, { permissions: closedPermissions(asks) });
+    ws.setAgentRunning(false);
   }
 
   if (handoff && browserRuns && !abort.signal.aborted) {

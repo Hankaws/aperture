@@ -23,6 +23,8 @@ export type WorkerSpec = {
   agentId?: string | null;
   label: string;
   role?: WorkerRole;
+  /** Wait for the builder owning this project path. */
+  after?: string;
 };
 
 export type SeatAccount = {
@@ -237,7 +239,7 @@ export function toggleWorkerRole(
         hint: "",
         source: worker.source,
       } as CrewSeat);
-    return { ...worker, role, label: workerLabel(seat, worker.files, role) };
+    return { ...worker, role, after: undefined, label: workerLabel(seat, worker.files, role) };
   });
 }
 

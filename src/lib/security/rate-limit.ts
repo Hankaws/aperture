@@ -9,6 +9,8 @@
  * count. Tests swap the shared count with `setSharedCount`.
  */
 
+import { isRuntimeDatabaseUnavailable } from "../runtime-database.ts";
+
 /** Calls per user per minute. Normal use, for scale: autosave is at most 24 a minute, the PR poll 2. */
 export const LIMITS = {
   composer: 24,
@@ -20,6 +22,8 @@ export const LIMITS = {
   save: 60,
   checks: 30,
   mcp: 30,
+  /** Yes or no to an outside agent that asked first. */
+  agentAnswers: 30,
   agentChecks: 20,
   tokens: 10,
   bot: 30,
@@ -51,6 +55,7 @@ const WHAT: Record<LimitName, string> = {
   save: "saves",
   checks: "CI checks",
   mcp: "MCP tool calls",
+  agentAnswers: "answers to an agent",
   agentChecks: "checks from an agent",
   tokens: "new agent tokens",
   bot: "Bot page refreshes",
@@ -131,6 +136,18 @@ export async function withinLimit(
   try {
     return await count(key, max, windowMs, now);
   } catch (error) {
+    // Runtime database refusal is never a locally counted allowance. A
+    // recovery target, failed catalog probe, or unverified connection must
+    // not permit an external/model operation through the fail-open path.
+    if (isRuntimeDatabaseUnavailable(error)) return false;
+    // A deleted/deleting owner is an explicit rejection, not a DB outage.
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error.code === "PFD01" || error.code === "PFD02")
+    )
+      return false;
     console.warn("[rate-limit] shared count failed; counting on this copy only", error);
     return true;
   }

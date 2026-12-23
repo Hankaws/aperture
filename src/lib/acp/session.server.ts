@@ -1,5 +1,6 @@
 import type { AgentInput, AgentResult } from "@/lib/agent/types";
 import type { AgentStreamEvent } from "@/lib/agent/events";
+import type { Asks } from "./http";
 import { builtinById, isBuiltinAgentId } from "./kinds";
 
 export async function runAcpSession(
@@ -10,6 +11,8 @@ export async function runAcpSession(
     signal?: AbortSignal;
     /** When the turn must wrap up (turn-budget.ts). */
     deadline?: number;
+    /** Someone is watching, and can answer an agent that asks first. */
+    canAsk?: boolean;
   },
 ): Promise<AgentResult & { hosted?: boolean; cents?: number }> {
   const agentId = input.agentId ?? "";
@@ -25,6 +28,7 @@ export async function runAcpSession(
     const { result, bills } = await runComposerStreaming(
       input,
       {
+        userId: opts.userId,
         provider: resolved.provider,
         apiKey: resolved.apiKey,
         base: resolved.base,
@@ -53,5 +57,32 @@ export async function runAcpSession(
   const { decryptSecret } = await import("@/lib/security/secrets.server");
   const token = decryptSecret(agent.token_enc);
   const { runRemoteAcp } = await import("./http");
-  return runRemoteAcp(agent.endpoint, token, agent.name, input, opts.emit, opts.signal);
+  const { sealTicket } = await import("./answer.server");
+  const { projectWindow } = await import("@/lib/agent/budget.server");
+  const deadline = await projectWindow(opts.userId, input.projectId, opts.deadline, true);
+  const cutoff = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+  const about = {
+    userId: opts.userId,
+    agentId,
+    projectId: input.projectId ?? null,
+    issuedAt: Date.now(),
+    until: deadline,
+  };
+  const asks: Asks | undefined = opts.canAsk
+    ? { until: deadline, ticket: (request) => sealTicket({ ...about, ...request }) }
+    : undefined;
+  const { withAccountRunFence } = await import("@/lib/agent/account-run-fence.server");
+  return withAccountRunFence(
+    opts.userId,
+    opts.signal ? AbortSignal.any([opts.signal, cutoff]) : cutoff,
+    (signal, revoked) =>
+      runRemoteAcp(
+        { endpoint: agent.endpoint, token, name: agent.name },
+        input,
+        (event) => {
+          if (!revoked?.aborted) opts.emit(event);
+        },
+        { signal, revoked, asks },
+      ),
+  );
 }

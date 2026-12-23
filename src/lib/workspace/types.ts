@@ -1,3 +1,5 @@
+import type { AgentPermission } from "../acp/permission.ts";
+import type { BackgroundMemoryReceipt, MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { AgentQuestion } from "../agent/ask.ts";
 import type { AgentImage } from "../agent/images.ts";
 import type { SkillCheckResult } from "../agent/skill-checks.ts";
@@ -105,9 +107,19 @@ export type SandboxApproval = {
   script: string;
   body: string;
   hosts: string[];
+  projectId: string | null;
+  workspaceHash: string;
+  workspacePaths: string[];
 };
 
 export type ChatMessage = {
+  /** Project that produced this completed reply. Never infer ownership from the open tab. */
+  memoryProjectId?: string;
+  /** Historical selection metadata; no memory note text. */
+  memoryReceipt?: MemoryContextReceipt;
+  /** Initial and automatic-fix snapshots when opened from a browser background run. */
+  backgroundMemoryReceipts?: BackgroundMemoryReceipt[];
+  memorySuggestionState?: "dismissed" | "saved";
   id: string;
   role: ChatRole;
   content: string;
@@ -133,6 +145,8 @@ export type ChatMessage = {
   automatic?: boolean;
   /** MCP calls from this turn. Writes stay pending until the user confirms. */
   mcpCalls?: McpCall[];
+  /** What an outside agent asked to be allowed, and the answers (`acp/permission.ts`). */
+  permissions?: AgentPermission[];
   /** Rules from .aperture/rules this turn was given, by path. */
   rules?: string[];
   /** The composer copy this turn is working in, when a second run is open. */
@@ -176,8 +190,10 @@ export type McpCall = {
   id: string;
   server: string;
   tool: string;
+  /** A JSON object, exactly as it is sent. Never cut while it waits for a yes (`mcp/call.ts`). */
   args: string;
-  status: "pending" | "done" | "rejected" | "failed";
+  /** `sent`: allowed, and on its way. */
+  status: "pending" | "sent" | "done" | "rejected" | "failed";
   result?: string;
 };
 
@@ -188,6 +204,13 @@ export type Checkpoint = {
   label: string;
   messageId: string | null;
   before: Record<string, string | null>;
+  /**
+   * The same files as the change left them. Where one differs now, that is newer, and Undo
+   * keeps it. Missing on a checkpoint saved before this was: Undo writes `before` over it.
+   */
+  left?: Record<string, string | null>;
+  /** Files it renamed or moved, so undoing it gives the old name back to the same file. */
+  moved?: [from: string, to: string][];
 };
 
 /** One accepted change, so it can be reverted before it is pushed. */
@@ -203,7 +226,9 @@ export type LocalCommit = {
   editIds?: string[];
   /** The other copy's edits that Keep dropped. Revert puts these back too. */
   rejectedIds?: string[];
-  /** Stamps of what the commit left in each path, so Revert can see later edits. */
+  /** The same files as the commit left them, as in a checkpoint. */
+  left?: Record<string, string | null>;
+  /** Stamps of `left`. On a commit saved without it, Revert refuses when one no longer fits. */
   after?: Record<string, string | null>;
 };
 

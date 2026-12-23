@@ -88,6 +88,11 @@ export type VerifiedUser = { id: string; email: string | null };
  * plugin resolves it). When deployed no token is passed and the cookie is used.
  */
 export async function getSessionUser(bearerToken?: string): Promise<VerifiedUser | null> {
+  // Even the cookie-cache/no-session path must refuse an isolated real DB.
+  if (databaseConfigured) {
+    const { assertRuntimeDatabaseAvailable } = await import("@/lib/db");
+    await assertRuntimeDatabaseAvailable();
+  }
   if (!authConfigured && !gateIdentityEnabled()) return null;
   const request = getRequest();
   if (!request) return null;
@@ -98,6 +103,13 @@ export async function getSessionUser(bearerToken?: string): Promise<VerifiedUser
   }
   const session = await auth.api.getSession({ headers });
   if (!session?.user) return null;
+  // Better Auth's signed session cache may outlive a deleted identity, a
+  // revoked session or a database recovery. Check the stored session and the
+  // persistent fence rather than treating the cached cookie as authority.
+  const { getSql } = await import("@/lib/db");
+  const { sessionIsLive } = await import("./session-revocation");
+  const cached = { id: session.session.id, userId: session.user.id };
+  if (!(await sessionIsLive(await getSql(), cached))) return null;
   return { id: session.user.id, email: session.user.email ?? null };
 }
 

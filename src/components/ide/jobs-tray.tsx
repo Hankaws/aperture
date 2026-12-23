@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Clock, Square, Trash2 } from "lucide-react";
+import { Clock, History, Pause, Play, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelJob } from "@/lib/jobs/api";
+import { cancelJob, pauseJob, resumeJob } from "@/lib/jobs/api";
 import type { JobRecord } from "@/lib/jobs/types";
 import { parseUnifiedDiff } from "@/lib/acp/patch";
 import { ownEditIds } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
-import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
+import { openJobInComposer } from "@/lib/jobs/open-job";
 import { cn } from "@/lib/utils";
+import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
+import { MemoryReceipt } from "./memory-receipt";
 import { acpAgentNames } from "@/lib/acp/kinds";
 
 export function JobsTray({
-  jobs,
+  jobs: allJobs,
   cap,
   liveCount,
   acp,
@@ -25,20 +27,26 @@ export function JobsTray({
   acp: boolean;
   onJobs: (next: JobRecord[]) => void;
 }) {
+  const projectId = useWorkspace((s) => s.projectId);
+  const jobs = allJobs.filter((job) => job.projectId === projectId);
   const [patchOpen, setPatchOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [patch, setPatch] = useState("");
   const pending = jobs.filter(
     (j) =>
       j.status === "queued" ||
       j.status === "running" ||
+      j.status === "paused" ||
       (j.status === "done" && (j.edits?.length ?? 0) > 0),
   );
   const visible = pending.slice(0, 4);
+  const history = jobs
+    .filter((job) => job.status === "done" || job.status === "failed" || job.status === "stopped")
+    .slice(0, 8);
 
   function importJob(job: JobRecord) {
-    // Opened again, its changes would come in under the ids of ones decided already.
-    if (!jobOpened(job, useWorkspace.getState().messages)) openJobInComposer(job);
-    toast.success("Opened in Composer");
+    if (openJobInComposer(job)) toast.success("Opened in Composer");
+    else toast.error("Open this finished job's project first.");
   }
 
   function applyPatch() {
@@ -70,6 +78,15 @@ export function JobsTray({
           <Clock className="mr-1 inline size-3" />
           {liveCount}/{cap} background {cap === 1 ? "job" : "jobs"}
         </p>
+        <button
+          type="button"
+          className="min-h-6 inline-flex items-center gap-1 px-1 text-xs text-muted hover:text-fg"
+          aria-expanded={historyOpen}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          <History className="size-3" />
+          History ({history.length})
+        </button>
         {acp && (
           <button
             type="button"
@@ -89,9 +106,11 @@ export function JobsTray({
                   "size-1.5 shrink-0 rounded-full",
                   job.status === "running" || job.status === "queued"
                     ? "bg-accent"
-                    : job.status === "done"
-                      ? "bg-ok"
-                      : "bg-danger",
+                    : job.status === "paused"
+                      ? "bg-muted"
+                      : job.status === "done"
+                        ? "bg-ok"
+                        : "bg-danger",
                 )}
               />
               <span className="min-w-0 flex-1 truncate text-xs text-muted">
@@ -108,14 +127,38 @@ export function JobsTray({
                   Open
                 </Button>
               )}
-              {(job.status === "queued" || job.status === "running") && (
+              {(job.status === "queued" || job.status === "paused") && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={job.status === "queued" ? "Pause job" : "Resume job"}
+                  onClick={async () => {
+                    try {
+                      onJobs(
+                        job.status === "queued"
+                          ? await pauseJob({ data: { id: job.id, projectId: job.projectId } })
+                          : await resumeJob({ data: { id: job.id, projectId: job.projectId } }),
+                      );
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not update job");
+                    }
+                  }}
+                >
+                  {job.status === "queued" ? (
+                    <Pause className="size-3" />
+                  ) : (
+                    <Play className="size-3 fill-current" />
+                  )}
+                </Button>
+              )}
+              {(job.status === "queued" || job.status === "running" || job.status === "paused") && (
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   aria-label="Stop job"
                   onClick={async () => {
                     try {
-                      onJobs(await cancelJob({ data: job.id }));
+                      onJobs(await cancelJob({ data: { id: job.id, projectId: job.projectId } }));
                     } catch (error) {
                       toast.error(error instanceof Error ? error.message : "Could not stop");
                     }
@@ -127,6 +170,40 @@ export function JobsTray({
             </li>
           ))}
         </ul>
+      )}
+      {historyOpen && (
+        <div className="border-t border-border px-3 py-2">
+          <p className="mb-2 text-xs font-medium text-subtle">Recent jobs in this project</p>
+          {history.length === 0 ? (
+            <p className="text-xs text-muted">No completed jobs yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {history.map((job) => (
+                <li key={job.id} className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <span
+                      className={cn("shrink-0", job.status === "done" ? "text-ok" : "text-muted")}
+                    >
+                      {job.status}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
+                    {job.status === "done" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => importJob(job)}
+                      >
+                        Open
+                      </Button>
+                    )}
+                  </div>
+                  <MemoryReceipt receipt={jobMemoryReceipt(job, projectId)} projectId={projectId} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {patchOpen && (
         <form

@@ -8,7 +8,8 @@ import type { Health } from "@/lib/health";
  * not. Open it after a release (AGENTS.project.md, Releasing a version); the launch smoke checks
  * it too. Says nothing secret: the migration names and the version are in the public repository.
  *
- * One database read per server copy every 30 seconds at most, however often it is asked.
+ * Embedded preview may cache for 30 seconds. Real DB health must recheck
+ * the runtime gate on every request; a warm cached success cannot hide quarantine.
  */
 const CACHE_MS = 30_000;
 const TIMEOUT_MS = 5_000;
@@ -39,9 +40,9 @@ export const Route = createFileRoute("/api/health")({
       GET: async () => {
         const headers = { "cache-control": "no-store" };
         const now = Date.now();
-        if (!cached || now - cached.at >= CACHE_MS) {
+        const { dbSource } = await import("@/lib/db");
+        if (dbSource !== "pglite" || !cached || now - cached.at >= CACHE_MS) {
           const { healthReport } = await import("@/lib/health");
-          const { dbSource } = await import("@/lib/db");
           const started = performance.now();
           const applied = await appliedMigrations();
           const report = healthReport({

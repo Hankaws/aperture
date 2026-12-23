@@ -1,6 +1,12 @@
+import { closedPermissions } from "../acp/permission.ts";
+import { savedCalls } from "../mcp/call.ts";
+import { parseSandboxApproval } from "../sandbox/approval.ts";
+import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
 import { editsAfterRevert } from "./commits.ts";
+import { changesIn, withChanges, type Hunk } from "./merge3.ts";
+import type { Step } from "./take-back.ts";
 import type { ChatMessage, Checkpoint, DiffNote, LocalCommit, ProposedEdit } from "./types";
 
 const EDIT_STATUS = new Set(["pending", "applied", "rejected"]);
@@ -18,6 +24,23 @@ export function validFiles(value: unknown): Record<string, string> | null {
     if (Object.keys(out).length >= 500) break;
   }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/** An intentionally empty account project is not an invalid import. */
+export function validWorkspaceFiles(
+  value: unknown,
+  projectId: unknown,
+): Record<string, string> | null {
+  if (
+    typeof projectId === "string" &&
+    /^prj_[a-zA-Z0-9_-]{1,64}$/.test(projectId) &&
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 0
+  )
+    return {};
+  return validFiles(value);
 }
 
 function validNote(value: unknown): DiffNote | null {
@@ -106,14 +129,23 @@ function countsOf(edit: ProposedEdit): { added: number; removed: number } {
  * Messages as this browser saves them: a finished edit keeps its line counts
  * but not its two copies of the file, which grew the save past the storage
  * quota. Pending edits, and the ones reverting the latest commit would stage
- * again, stay whole.
+ * again, stay whole. An outside agent's request keeps no way to answer it, and
+ * a settled tool call keeps the start of what it sent.
  */
 export function trimHistory(
   messages: ChatMessage[],
   commits: Array<Pick<LocalCommit, "paths" | "messageId" | "editIds" | "rejectedIds">>,
 ): ChatMessage[] {
   const last = commits[commits.length - 1];
-  return withoutOldImages(messages).map((message) => {
+  return withoutOldImages(messages).map((saved) => {
+    const message =
+      saved.permissions || saved.mcpCalls
+        ? {
+            ...saved,
+            permissions: closedPermissions(saved.permissions),
+            mcpCalls: savedCalls(saved.mcpCalls),
+          }
+        : saved;
     const edits = message.edits;
     if (!edits?.length) return message;
     const back = last ? editsAfterRevert(edits, last, message.id) : edits;
@@ -176,26 +208,94 @@ export function validMessages(value: unknown): ChatMessage[] {
       edits,
       traces: Array.isArray(message.traces) ? message.traces : undefined,
       plan: Array.isArray(message.plan) ? message.plan : undefined,
+      permissions: closedPermissions(message.permissions),
+      mcpCalls: savedCalls(message.mcpCalls),
       sandboxApproval,
+      memoryReceipt:
+        message.role === "assistant" && !message.failed
+          ? parseMemoryReceipt(message.memoryReceipt)
+          : undefined,
+      backgroundMemoryReceipts:
+        message.role === "assistant" && !message.failed
+          ? parseBackgroundMemoryReceipts(message.backgroundMemoryReceipts)
+          : undefined,
     });
   }
   return out.slice(-40);
 }
 
 function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandboxApproval"] {
-  if (!value || typeof value !== "object") return undefined;
-  const script = typeof value.script === "string" ? value.script.slice(0, 80) : "";
-  const body = typeof value.body === "string" ? value.body.slice(0, 500) : "";
-  const hosts = Array.isArray(value.hosts)
-    ? value.hosts
-        .filter((host): host is string => typeof host === "string" && host.length > 0)
-        .slice(0, 8)
-    : [];
-  if (!script || !body || hosts.length === 0) return undefined;
-  return { script, body, hosts };
+  return parseSandboxApproval(value);
 }
 
-export function validCheckpoints(value: unknown): Checkpoint[] {
+/** The lines a step changed, found once for each of its files: a save runs at every pause. */
+const changesOf = new WeakMap<object, Map<string, Hunk[] | string>>();
+
+/**
+ * A checkpoint or commit as this browser saves it. What it left in a file is `true`
+ * where the file still is like that, else the lines it changed: one more copy of
+ * every file would fill the storage.
+ */
+export function savedStep<T extends Step>(step: T, files: Record<string, string>): object {
+  const { before, left } = step;
+  if (!left) return step;
+  const known = changesOf.get(left) ?? new Map<string, Hunk[] | string>();
+  changesOf.set(left, known);
+  const saved = Object.entries(left).map(([path, text]) => {
+    if (text === null || text === files[path]) return [path, text === null ? null : true];
+    const was = before[path];
+    if (!known.has(path))
+      known.set(path, (typeof was === "string" && changesIn(was, text)) || text);
+    return [path, known.get(path)];
+  });
+  return { ...step, left: Object.fromEntries(saved) };
+}
+
+/** Changes that fit a text of `count` lines, one after the other. */
+function validChanges(value: unknown, count: number): value is Hunk[] {
+  if (!Array.isArray(value)) return false;
+  let at = 0;
+  return value.every((hunk) => {
+    if (!hunk || !Number.isInteger(hunk.start) || !Number.isInteger(hunk.end)) return false;
+    const fits = at <= hunk.start && hunk.start <= hunk.end && hunk.end <= count;
+    at = hunk.end;
+    return (
+      fits &&
+      Array.isArray(hunk.lines) &&
+      hunk.lines.every((line: unknown) => typeof line === "string")
+    );
+  });
+}
+
+/** What `savedStep` made of `left`, as texts again. A file it cannot say it for is left out. */
+export function validLeft(
+  value: unknown,
+  before: Step["before"],
+  files: Record<string, string>,
+): Step["left"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const left: Record<string, string | null> = {};
+  for (const [path, saved] of Object.entries(value)) {
+    if (!Object.hasOwn(before, path)) continue;
+    const was = before[path] ?? null;
+    if (saved === null || typeof saved === "string") left[path] = saved;
+    else if (saved === true && Object.hasOwn(files, path)) left[path] = files[path]!;
+    else if (was !== null && validChanges(saved, was.split("\n").length))
+      left[path] = withChanges(was, saved);
+  }
+  return Object.keys(left).length > 0 ? left : undefined;
+}
+
+function validMoved(value: unknown, before: Step["before"]): Step["moved"] {
+  if (!Array.isArray(value)) return undefined;
+  const known = (path: unknown) => typeof path === "string" && Object.hasOwn(before, path);
+  const moved = value.filter(
+    (row): row is [string, string] => Array.isArray(row) && known(row[0]) && known(row[1]),
+  );
+  return moved.length > 0 ? moved.map(([from, to]) => [from, to]) : undefined;
+}
+
+export function validCheckpoints(value: unknown, files: Record<string, string>): Checkpoint[] {
   if (!Array.isArray(value)) return [];
   const out: Checkpoint[] = [];
   for (const row of value) {
@@ -211,12 +311,16 @@ export function validCheckpoints(value: unknown): Checkpoint[] {
       if (!path) continue;
       if (typeof content === "string" || content === null) before[path] = content;
     }
+    const left = validLeft(checkpoint.left, before, files);
+    const moved = validMoved(checkpoint.moved, before);
     out.push({
       id: checkpoint.id,
       createdAt: checkpoint.createdAt,
       label: checkpoint.label,
       messageId: typeof checkpoint.messageId === "string" ? checkpoint.messageId : null,
       before,
+      ...(left ? { left } : {}),
+      ...(moved ? { moved } : {}),
     });
   }
   return out.slice(-6);

@@ -553,9 +553,10 @@ async function changeTarget(
 ) {
   const busy = await overLimit("billing", userId);
   if (busy) throw new Error(busy);
-  const { paddleConfig } = await import("./paddle.server");
+  const { checkoutOpen, paddleConfig } = await import("./paddle.server");
   const config = paddleConfig();
-  if (!config) throw new Error("Paid plans are not available on this deployment.");
+  if (!config || !checkoutOpen())
+    throw new Error("Paid plans are not available on this deployment.");
   const row = await loadSettings(userId);
   const refusal = switchRefusal(row, target);
   if (refusal) throw new Error(refusal);

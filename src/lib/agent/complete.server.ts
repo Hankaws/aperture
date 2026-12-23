@@ -1,3 +1,4 @@
+import { ProviderRefusal } from "./provider-retry";
 import { AGENT_TOOLS, type AgentToolDef } from "./tools";
 import { cachedText } from "./cost";
 import type { ProviderId } from "@/lib/billing/plans";
@@ -71,9 +72,7 @@ async function refused(name: string, res: Response, apiKey: string): Promise<Err
   }
   const detail = said ? `: ${said.length > 240 ? `${said.slice(0, 239)}…` : said}` : ".";
   // The status stays on the error, so a caller can tell "busy, try again" from "wrong".
-  return Object.assign(new Error(`${name} refused the request (${res.status})${detail}`), {
-    status: res.status,
-  });
+  return new ProviderRefusal(`${name} refused the request (${res.status})${detail}`, res);
 }
 
 /**

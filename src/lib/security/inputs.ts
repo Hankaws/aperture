@@ -9,6 +9,7 @@
  * the right kind of container, not re-described field by field.
  */
 import { z } from "zod";
+import { MAX_OPTION, MAX_TICKET } from "../acp/permission.ts";
 import type { BrowserRuns } from "../agent/browser-handoff.ts";
 import { EVENTS, type CountEvent } from "../event-counts.ts";
 import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "../bot/mascot.ts";
@@ -16,6 +17,7 @@ import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
 import { CHAT_ID } from "../bot/my-bot.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { isRecord } from "../guards.ts";
+import { MAX_ARGS } from "../mcp/call.ts";
 import type { AgentInput } from "../agent/types.ts";
 import type { GithubChange } from "../github/roundtrip.ts";
 import type { GithubReviewComment } from "../github/review.ts";
@@ -41,6 +43,20 @@ const strings = (max: number) => z.array(z.string()).max(max);
 export const PROVIDERS = ["grok", "openai", "anthropic", "gemini", "deepseek"] as const;
 
 export const idInput = text(200).min(1);
+/** Job history is scoped to the active project, or null for the local workspace. */
+export const jobListInput = z.object({
+  projectId: z
+    .string()
+    .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+    .nullable(),
+});
+export const jobCancelInput = z.object({
+  id: text(200).min(1),
+  projectId: z
+    .string()
+    .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+    .nullable(),
+});
 export const planInput = z.enum(["hobby", "pro", "team"]);
 export const checkoutInput = z.object({
   plan: z.enum(["pro", "team"]),
@@ -306,17 +322,58 @@ export const mcpRemoveInput = z.object({ id: idInput });
 export const mcpConfirmInput = z.object({
   server: text(100),
   tool: text(200),
-  args: text(100_000),
+  args: text(MAX_ARGS),
+  // A tab opened before this was asked for does not send it.
+  projectId: jobListInput.shape.projectId.optional(),
 });
 
 export const agentTokenCreateInput = z.object({ name: text(100) });
 export const agentTokenRevokeInput = z.object({ id: idInput });
+export const autonomyModeInput = z.object({
+  mode: z.enum(["manual", "supervised", "autonomous"]),
+});
+
+export const projectIdInput = z.object({
+  projectId: z.string().regex(/^prj_[a-zA-Z0-9_-]{1,64}$/),
+});
+export const projectCreateInput = z.object({
+  name: z.string().trim().min(1).max(80),
+});
+export const projectRenameInput = projectIdInput.extend({
+  name: z.string().trim().min(1).max(80),
+});
+export const projectWorkspaceSaveInput = projectIdInput.extend({
+  files: z.record(z.string(), z.string()),
+  baseRevision: z.number().int().positive(),
+});
+export const projectAutonomyInput = projectIdInput.extend({
+  mode: z.enum(["manual", "supervised", "autonomous"]),
+});
+export const projectExecutionPolicyInput = projectIdInput.extend({
+  allowScripts: z.boolean(),
+  allowExternalNetwork: z.boolean(),
+  allowMcp: z.boolean(),
+  allowBackgroundJobs: z.boolean(),
+});
+
+/** Confirms settings restored from a backup. A null project is the account default. */
+export const heldSettingsConfirmInput = z.object({
+  projectId: projectIdInput.shape.projectId.nullable(),
+  version: text(64),
+});
 
 export const acpAddInput = z.object({
   name: text(100),
   kind: z.enum(["claude-code", "codex", "opencode", "grok-build", "custom"]),
   endpoint: text(500),
-  token: text(1000),
+  // Signed tokens run to a couple of thousand characters. Kept whole or refused: a cut one never works.
+  token: text(4000),
+});
+
+/** An answer to an outside agent: the sealed ticket from the card, and the option picked on it. */
+export const acpAnswerInput = z.object({
+  ticket: text(MAX_TICKET),
+  optionId: text(MAX_OPTION),
 });
 
 export const workspaceSaveInput = z.object({
@@ -335,6 +392,10 @@ export const agentInput = z
     instruction: z.string(),
     history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })),
     files: z.array(z.object({ path: z.string(), content: z.string() })),
+    projectId: z
+      .string()
+      .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+      .optional(),
     /** The saved copy's revision when `files` holds only what changed since it. */
     base: z.number().int().nonnegative().optional(),
     removed: strings(500).optional(),
@@ -360,7 +421,17 @@ export const agentInput = z
     runtime: z.string().max(4000).optional(),
     browserRuns: object<BrowserRuns>().optional(),
     approvedScripts: z
-      .array(z.object({ script: z.string().max(80), hosts: z.array(z.string().max(253)).max(8) }))
+      .array(
+        z.object({
+          script: z.string().max(80),
+          hosts: z.array(z.string().max(253)).max(8),
+          projectId: z
+            .string()
+            .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
+            .nullable(),
+          approvalId: z.string().min(1).max(64).optional(),
+        }),
+      )
       .max(8)
       .optional(),
     unattended: z.boolean().optional(),
@@ -380,3 +451,32 @@ export const countEventInput = z.object({
 
 /** /changelog: the newest releases, or all of them. */
 export const changelogInput = z.object({ all: z.boolean().optional() });
+
+export const projectBudgetInput = projectIdInput.extend({
+  daily_tokens: z.number().int().min(1).max(2000000000).nullable(),
+  daily_cents: z.number().int().min(1).max(100000000).nullable(),
+  seconds: z.number().int().min(21).max(240).nullable(),
+  parallel_jobs: z.number().int().min(1).max(1000).nullable(),
+});
+
+export const scheduleCreateInput = projectIdInput.extend({
+  instruction: z.string().trim().min(1).max(8000),
+  everyMinutes: z.number().int().min(15).max(525600),
+  firstRun: z.string().datetime(),
+});
+export const scheduleActionInput = projectIdInput.extend({
+  id: z.string().uuid(),
+  action: z.enum(["pause", "resume", "delete"]),
+});
+
+export const jobNoticeReadInput = jobListInput.extend({
+  ids: z
+    .array(
+      z
+        .string()
+        .regex(/^[1-9][0-9]{0,18}$/)
+        .refine((value) => value.length < 19 || value <= "9223372036854775807"),
+    )
+    .min(1)
+    .max(30),
+});

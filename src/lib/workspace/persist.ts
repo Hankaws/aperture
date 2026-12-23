@@ -1,3 +1,7 @@
+import { closedPermissions } from "../acp/permission.ts";
+import { savedCalls } from "../mcp/call.ts";
+import { parseSandboxApproval } from "../sandbox/approval.ts";
+import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
 import { savedChat } from "./board.ts";
@@ -21,6 +25,23 @@ export function validFiles(value: unknown): Record<string, string> | null {
     if (Object.keys(out).length >= 500) break;
   }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/** An intentionally empty account project is not an invalid import. */
+export function validWorkspaceFiles(
+  value: unknown,
+  projectId: unknown,
+): Record<string, string> | null {
+  if (
+    typeof projectId === "string" &&
+    /^prj_[a-zA-Z0-9_-]{1,64}$/.test(projectId) &&
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 0
+  )
+    return {};
+  return validFiles(value);
 }
 
 function validNote(value: unknown): DiffNote | null {
@@ -109,14 +130,23 @@ function countsOf(edit: ProposedEdit): { added: number; removed: number } {
  * Messages as this browser saves them: a finished edit keeps its line counts
  * but not its two copies of the file, which grew the save past the storage
  * quota. Pending edits, and the ones reverting the latest commit would stage
- * again, stay whole.
+ * again, stay whole. An outside agent's request keeps no way to answer it, and
+ * a settled tool call keeps the start of what it sent.
  */
 export function trimHistory(
   messages: ChatMessage[],
   commits: Array<Pick<LocalCommit, "paths" | "messageId" | "editIds" | "rejectedIds">>,
 ): ChatMessage[] {
   const last = commits[commits.length - 1];
-  return withoutOldImages(messages).map((message) => {
+  return withoutOldImages(messages).map((saved) => {
+    const message =
+      saved.permissions || saved.mcpCalls
+        ? {
+            ...saved,
+            permissions: closedPermissions(saved.permissions),
+            mcpCalls: savedCalls(saved.mcpCalls),
+          }
+        : saved;
     const edits = message.edits;
     if (!edits?.length) return message;
     const back = last ? editsAfterRevert(edits, last, message.id) : edits;
@@ -179,23 +209,24 @@ export function validMessages(value: unknown): ChatMessage[] {
       edits,
       traces: Array.isArray(message.traces) ? message.traces : undefined,
       plan: Array.isArray(message.plan) ? message.plan : undefined,
+      permissions: closedPermissions(message.permissions),
+      mcpCalls: savedCalls(message.mcpCalls),
       sandboxApproval,
+      memoryReceipt:
+        message.role === "assistant" && !message.failed
+          ? parseMemoryReceipt(message.memoryReceipt)
+          : undefined,
+      backgroundMemoryReceipts:
+        message.role === "assistant" && !message.failed
+          ? parseBackgroundMemoryReceipts(message.backgroundMemoryReceipts)
+          : undefined,
     });
   }
   return savedChat(out);
 }
 
 function validSandbox(value: ChatMessage["sandboxApproval"]): ChatMessage["sandboxApproval"] {
-  if (!value || typeof value !== "object") return undefined;
-  const script = typeof value.script === "string" ? value.script.slice(0, 80) : "";
-  const body = typeof value.body === "string" ? value.body.slice(0, 500) : "";
-  const hosts = Array.isArray(value.hosts)
-    ? value.hosts
-        .filter((host): host is string => typeof host === "string" && host.length > 0)
-        .slice(0, 8)
-    : [];
-  if (!script || !body || hosts.length === 0) return undefined;
-  return { script, body, hosts };
+  return parseSandboxApproval(value);
 }
 
 /** The lines a step changed, found once for each of its files: a save runs at every pause. */

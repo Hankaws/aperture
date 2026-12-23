@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   cancelNow,
+  assertOwnedPlanChange,
+  cancelOwnedCheckout,
+  cancelOwnedSubscription,
+  ownedCheckoutState,
   changeSubscription,
   checkoutOpen,
   checkoutState,
@@ -232,4 +236,138 @@ test("a preview without a usable price is refused, not shown as free", async () 
     answer(200, { data: { update_summary: result ? { result } : null } });
     await assert.rejects(previewChange(config, "sub_1", "pro", "yearly"), /did not return a price/);
   }
+});
+
+function sequence(responses: Array<{ status: number; data: unknown }>) {
+  const sent: Sent[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent.push({
+      url,
+      method: String(init.method),
+      headers: init.headers as Record<string, string>,
+      body: init.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    const next = responses.shift();
+    assert.ok(next, "unexpected provider request");
+    return new Response(JSON.stringify({ data: next.data }), { status: next.status });
+  }) as typeof fetch;
+  return sent;
+}
+
+const resource = (id: string, status: string, user = "owner") => ({
+  id,
+  status,
+  custom_data: { user_id: user },
+});
+
+test("new checkout carries a durable operation ID for ambiguous-payment reconciliation", async () => {
+  const sent = answer(201, { data: { id: "txn", checkout: { url: "https://example.test/pay" } } });
+  await createCheckout(config, {
+    userId: "owner",
+    plan: "pro",
+    period: "monthly",
+    customerId: null,
+    operationId: "claim",
+  });
+  assert.deepEqual((sent[0]!.body as { custom_data: unknown }).custom_data, {
+    user_id: "owner",
+    aperture_operation_id: "claim",
+  });
+});
+
+test("a checkout's live owner and subscription are checked before reuse or cancellation", async () => {
+  answer(200, {
+    data: { ...resource("txn", "completed"), subscription_id: "sub", checkout: null },
+  });
+  assert.deepEqual(await ownedCheckoutState(config, "txn", "owner"), {
+    status: "completed",
+    subscriptionId: "sub",
+    url: null,
+  });
+  const wrong = sequence([{ status: 200, data: resource("txn", "ready", "other") }]);
+  await assert.rejects(cancelOwnedCheckout(config, "txn", "owner"), /could not verify/);
+  assert.deepEqual(
+    wrong.map((r) => r.method),
+    ["GET"],
+  );
+  const sent = sequence([
+    { status: 200, data: resource("txn", "ready") },
+    { status: 200, data: resource("txn", "canceled") },
+  ]);
+  await cancelOwnedCheckout(config, "txn", "owner");
+  assert.deepEqual(
+    sent.map((r) => r.method),
+    ["GET", "PATCH"],
+  );
+  assert.deepEqual(sent[1]!.body, { status: "canceled" });
+  const paid = sequence([{ status: 200, data: resource("txn", "paid") }]);
+  await assert.rejects(cancelOwnedCheckout(config, "txn", "owner"), /no longer open/);
+  assert.equal(paid.length, 1);
+});
+
+test("late subscription cancellation is idempotent and verifies exact ownership", async () => {
+  for (const status of ["active", "trialing", "past_due", "paused"]) {
+    const sent = sequence([
+      { status: 200, data: resource("sub", status) },
+      { status: 200, data: resource("sub", "canceled") },
+    ]);
+    await cancelOwnedSubscription(config, "sub", "owner");
+    assert.deepEqual(
+      sent.map((r) => r.method),
+      ["GET", "POST"],
+    );
+    assert.deepEqual(sent[1]!.body, { effective_from: "immediately" });
+  }
+  const replay = sequence([{ status: 200, data: resource("sub", "canceled") }]);
+  await cancelOwnedSubscription(config, "sub", "owner");
+  assert.equal(replay.length, 1, "duplicate delivery does not try to cancel again");
+  const wrong = sequence([{ status: 200, data: resource("sub", "active", "other") }]);
+  await assert.rejects(cancelOwnedSubscription(config, "sub", "owner"), /could not verify/);
+  assert.equal(wrong.length, 1);
+});
+
+test("ambiguous cancel responses require a fresh provider confirmation, never a success guess", async () => {
+  const warn = console.error;
+  console.error = () => {};
+  try {
+    for (const final of ["canceled", "active"]) {
+      const sent = sequence([
+        { status: 200, data: resource("sub", "active") },
+        { status: 503, data: null },
+        { status: 200, data: resource("sub", final) },
+      ]);
+      const result = cancelOwnedSubscription(config, "sub", "owner");
+      if (final === "canceled") await result;
+      else await assert.rejects(result, /did not confirm/);
+      assert.deepEqual(
+        sent.map((r) => r.method),
+        ["GET", "POST", "GET"],
+      );
+    }
+  } finally {
+    console.error = warn;
+  }
+});
+
+test("a delayed plan-change webhook cannot authorize another mutation to the already-current price", async () => {
+  const same = sequence([
+    { status: 200, data: { ...resource("sub", "active"), items: [{ price: { id: "pri_pm" } }] } },
+  ]);
+  await assert.rejects(
+    assertOwnedPlanChange(config, "sub", "owner", "pro", "monthly"),
+    /already on that plan/,
+  );
+  assert.equal(same.length, 1);
+  const valid = sequence([
+    { status: 200, data: { ...resource("sub", "active"), items: [{ price: { id: "pri_pm" } }] } },
+  ]);
+  await assertOwnedPlanChange(config, "sub", "owner", "team", "yearly");
+  assert.equal(valid.length, 1);
+  sequence([
+    { status: 200, data: { ...resource("sub", "past_due"), items: [{ price: { id: "pri_pm" } }] } },
+  ]);
+  await assert.rejects(
+    assertOwnedPlanChange(config, "sub", "owner", "team", "yearly"),
+    /not available/,
+  );
 });

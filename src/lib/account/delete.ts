@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { ANONYMOUS_POOL_ID } from "@/lib/auth/visitor";
+import { ANONYMOUS_POOL_ID, isVisitorUserId } from "@/lib/auth/visitor";
 
 export type DeleteAccountResult = { ok: true } | { ok: false; error: string };
 
@@ -11,56 +11,81 @@ const SESSION_COOKIES = [
   "__Host-grok-auth.dont_remember",
 ];
 
-/** Deletes the account, the saved project, and the session cookies. */
+/** Deletes the account, every saved project and app-owned record, and session cookies. */
 export const deleteAccount = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<DeleteAccountResult> => {
     const userId = context.userId;
-    if (!userId || userId === ANONYMOUS_POOL_ID) {
+    if (!userId || userId === ANONYMOUS_POOL_ID || isVisitorUserId(userId)) {
       return { ok: false, error: "This account cannot be deleted." };
     }
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    // A live subscription is cancelled at Paddle first: deleting the account must not
-    // leave Paddle charging for it. If that fails, nothing is deleted.
-    const billing = await sql<{
-      billing_subscription_id: string | null;
-      billing_status: string | null;
-    }>`
-      select billing_subscription_id, billing_status from user_settings where user_id = ${userId}
-    `;
-    const subscription = billing[0]?.billing_subscription_id;
-    if (subscription && billing[0]?.billing_status !== "canceled") {
-      const { cancelNow, paddleConfig } = await import("@/lib/billing/paddle.server");
-      const config = paddleConfig();
-      try {
-        if (!config) throw new Error("Billing is not configured.");
-        await cancelNow(config, subscription);
-      } catch {
-        return {
-          ok: false,
-          error:
-            "Could not cancel the subscription. Cancel it in Settings → Plan → Manage billing, then delete the account.",
-        };
-      }
+    // Claim before inspecting billing so a concurrent checkout or plan change
+    // cannot start between the provider check and the account purge.
+    const { withBillingOperation, BILLING_BUSY } = await import("@/lib/billing/operation-lock");
+    const { settleBillingForDeletion } = await import("@/lib/billing/checkout-guard");
+    const { openDeletionJournal } = await import("./deletion-journal.server");
+    const { journaledAccountDeletion } = await import("./deletion-journal");
+    let journal: Awaited<ReturnType<typeof openDeletionJournal>>;
+    try {
+      // Fail before billing cancellation if the independent journal isn't configured,
+      // correctly bound to this primary, or reachable.
+      journal = await openDeletionJournal(sql);
+    } catch {
+      return { ok: false, error: "Account deletion is temporarily unavailable. Contact support." };
     }
-    const rows = await sql<{
-      email: string;
-    }>`select "email" as email from "user" where "id" = ${userId}`;
-    const email = rows[0]?.email ?? "";
-    await sql`delete from user_jobs where user_id = ${userId}`;
-    await sql`delete from user_agents where user_id = ${userId}`;
-    await sql`delete from agent_tokens where user_id = ${userId}`;
-    await sql`delete from user_bot_chats where user_id = ${userId}`;
-    await sql`delete from user_bot_memory where user_id = ${userId}`;
-    await sql`delete from user_my_bot where user_id = ${userId}`;
-    await sql`delete from user_bots where user_id = ${userId}`;
-    await sql`delete from user_workspaces where user_id = ${userId}`;
-    await sql`delete from user_settings where user_id = ${userId}`;
-    if (email) await sql`delete from "verification" where "identifier" = ${email}`;
-    await sql`delete from "session" where "userId" = ${userId}`;
-    await sql`delete from "account" where "userId" = ${userId}`;
-    await sql`delete from "user" where "id" = ${userId}`;
+    try {
+      await withBillingOperation(sql, userId, "delete", async (operation) => {
+        const [billing] = await sql<{
+          billing_checkout_txn: string | null;
+          billing_subscription_id: string | null;
+        }>`
+          select billing_checkout_txn,billing_subscription_id from user_settings where user_id=${userId}
+        `;
+        if (billing?.billing_checkout_txn || billing?.billing_subscription_id) {
+          const { paddleConfig, ownedCheckoutState, cancelOwnedCheckout, cancelOwnedSubscription } =
+            await import("@/lib/billing/paddle.server");
+          const config = paddleConfig();
+          if (!config)
+            throw new Error(
+              "Billing is not configured. Contact support to resolve your payment before deleting the account.",
+            );
+          await settleBillingForDeletion(billing, {
+            checkout: (id) => ownedCheckoutState(config, id, userId),
+            cancelCheckout: async (id) => {
+              await cancelOwnedCheckout(config, id, userId, operation.uncertain);
+              operation.resolved();
+            },
+            cancelSubscription: async (id) => {
+              await cancelOwnedSubscription(config, id, userId, operation.uncertain);
+              operation.resolved();
+            },
+          });
+        }
+        await journaledAccountDeletion(sql, journal, userId, operation, async (jobs) => {
+          if (!jobs.length) return;
+          try {
+            const { abortJob } = await import("@/lib/jobs/runner.server");
+            for (const job of jobs) abortJob(job);
+          } catch {
+            console.warn(
+              "[account] local job cancellation unavailable after deletion authorization",
+            );
+          }
+        });
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error && error.message === BILLING_BUSY
+            ? BILLING_BUSY
+            : "Could not confirm payment cancellation or finish account deletion. Access may already be locked; contact support for reconciliation.",
+      };
+    } finally {
+      await journal.close();
+    }
     await expireSessionCookies();
     return { ok: true };
   });

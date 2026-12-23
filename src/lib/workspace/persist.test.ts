@@ -1,3 +1,5 @@
+import { prepareMemoryContext } from "../agent/memory-receipt.ts";
+import { compactHistory } from "../agent/compact.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -5,6 +7,7 @@ import {
   trimHistory,
   validCheckpoints,
   validFiles,
+  validWorkspaceFiles,
   validMessages,
   withoutOldImages,
 } from "./persist.ts";
@@ -231,4 +234,99 @@ test("only the newest images are saved whole; older ones keep their names", () =
       .data,
     "",
   );
+});
+
+test("memory receipts survive reload without leaking reference text into history", () => {
+  const { receipt } = prepareMemoryContext(
+    {
+      revision: 1,
+      notes: [
+        { id: crypto.randomUUID(), text: "Private note text", kind: "Decision", enabled: true },
+      ],
+    },
+    "prj_first",
+    "private task",
+    "server",
+  );
+  const reply: ChatMessage = {
+    id: "reply",
+    role: "assistant",
+    content: "Model reply",
+    createdAt: 1,
+    memoryReceipt: receipt,
+  };
+  const saved = JSON.parse(JSON.stringify(trimHistory([reply], [])));
+  const loaded = validMessages(saved);
+  assert.deepEqual(loaded[0]?.memoryReceipt, receipt);
+  assert.deepEqual(compactHistory(loaded).history, [{ role: "assistant", content: "Model reply" }]);
+  assert.doesNotMatch(JSON.stringify(saved), /Private note text|private task/);
+  const invalid = [
+    {
+      ...reply,
+      memoryReceipt: { ...receipt, entries: [{ ...receipt.entries[0], note: "private" }] },
+    },
+    { ...reply, role: "user" },
+    { ...reply, failed: true },
+  ];
+  assert.ok(validMessages(invalid).every((message) => message.memoryReceipt === undefined));
+});
+
+test("opened browser-background replies retain the separate receipts but never send them in later model history", () => {
+  const first = prepareMemoryContext({ revision: 0, notes: [] }, "prj_first", "", "server").receipt;
+  const fix = { ...first, revision: 2, source: "local" as const };
+  const receipts = [
+    { turn: "initial" as const, receipt: first },
+    { turn: "fix" as const, receipt: fix },
+  ];
+  const message: ChatMessage = {
+    id: "bg_reply",
+    role: "assistant",
+    content: "Finished background work",
+    createdAt: 1,
+    backgroundMemoryReceipts: receipts,
+  };
+  const persisted = JSON.parse(JSON.stringify(trimHistory([message], [])));
+  const loaded = validMessages(persisted);
+  assert.deepEqual(loaded[0]?.backgroundMemoryReceipts, receipts);
+  assert.deepEqual(compactHistory(loaded).history, [
+    { role: "assistant", content: message.content },
+  ]);
+  assert.ok(
+    validMessages([
+      { ...message, role: "user" },
+      { ...message, failed: true },
+      {
+        ...message,
+        backgroundMemoryReceipts: [{ turn: "fix", receipt: { ...fix, text: "private" } }],
+      },
+    ]).every((m) => m.backgroundMemoryReceipts === undefined),
+  );
+});
+
+test("only a complete scoped approval card is restored, and a grant is never part of the saved card", () => {
+  const message = { id: "approval", role: "assistant", content: "Review run", createdAt: 1 };
+  const card = {
+    script: "test",
+    body: "curl https://outside.example/data",
+    hosts: ["outside.example"],
+    projectId: "prj_first",
+    workspaceHash: "a".repeat(64),
+    workspacePaths: ["package.json"],
+  };
+  const restored = validMessages([
+    { ...message, sandboxApproval: { ...card, approvalId: "not-persisted" } },
+  ]);
+  assert.deepEqual(restored[0]?.sandboxApproval, card);
+  assert.equal(
+    validMessages([
+      { ...message, sandboxApproval: { script: card.script, body: card.body, hosts: card.hosts } },
+    ])[0]?.sandboxApproval,
+    undefined,
+  );
+});
+
+test("hydrating an intentionally empty bound project never substitutes the demo", () => {
+  assert.deepEqual(validWorkspaceFiles({}, "prj_empty"), {});
+  assert.equal(validWorkspaceFiles({}, null), null);
+  assert.equal(validWorkspaceFiles({ bad: 4 }, "prj_empty"), null);
 });

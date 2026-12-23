@@ -196,6 +196,13 @@ export default defineConfig(({ command, isPreview }) => ({
             // without `continue`, and a matched route without it ends routing,
             // so "/**" would never reach the server function.
             vercel: {
+              // Vercel tells a function that the browser hung up only if the
+              // function asks. Without it Stop clears the screen while the model
+              // or the outside agent works on. The path must match the route file.
+              functionRules: {
+                "/api/agent": { supportsCancellation: true },
+                "/api/private-chat": { supportsCancellation: true },
+              },
               config: {
                 version: 3,
                 routes: [

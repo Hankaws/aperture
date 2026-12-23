@@ -1,3 +1,5 @@
+import { withProjectContext } from "./project-memory";
+import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
 import { indexFiles, semanticSearch } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
@@ -32,11 +34,12 @@ import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
 import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
+import { holdWrites, type McpWrite } from "@/lib/mcp/call";
 import type {
   AgentDebug,
-  McpCall,
   PlanEntry,
   ProposedEdit,
+  SandboxApproval,
   ToolTrace,
   VerifyReport,
 } from "@/lib/workspace/types";
@@ -48,6 +51,9 @@ import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
 import { sandboxAsk } from "@/lib/sandbox/policy";
+import { scriptApprovalFor } from "./approval-scope";
+import { APPROVAL_EXPIRED, sandboxApprovalFor } from "@/lib/sandbox/approval";
+import type { ProjectExecutionPolicy } from "./execution-policy";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
   chooseVerifyScript,
@@ -272,8 +278,13 @@ export type ScriptOutcome = { text: string; passed: boolean; ran: boolean; full?
 /** MCP tools for this account, and a way to call one. */
 export type McpTools = {
   note: string;
+  /** What a read returned, or the write to put to the person first. */
   call:
-    | ((server: string, tool: string, args: string) => Promise<{ text: string; pending: boolean }>)
+    | ((
+        server: string,
+        tool: string,
+        args: string,
+      ) => Promise<{ text: string } | { write: McpWrite }>)
     | null;
 };
 
@@ -306,7 +317,8 @@ export type LoopHost = {
     signal?: AbortSignal,
     maxMs?: number,
     /** The person allowed this script to reach hosts named in its body. */
-    approved?: boolean,
+    approvalId?: string,
+    projectId?: string | null,
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -327,24 +339,30 @@ export type LoopHost = {
 
 export async function runLoop(
   input: AgentInput,
-  cfg: CompletionCfg & { userId?: string; deadline?: number },
+  config: CompletionCfg & {
+    userId?: string;
+    deadline?: number;
+    executionPolicy?: ProjectExecutionPolicy;
+    projectContext?: string;
+    memoryReceipt?: MemoryContextReceipt;
+  },
   emit: (event: AgentStreamEvent) => void,
   signal: AbortSignal | undefined,
   host: LoopHost,
 ): Promise<AgentResult> {
+  const { memoryReceipt, ...cfg } = config;
   const flavor = flavorOf(input);
   const reviewing = input.role === "review";
   // The agent works on the files as they will be once staged edits apply: a
   // follow-up (a test fix, answered notes) that edited the applied text
   // instead would silently drop the change it follows up on.
-  const fileMap = applyStackMemory(
-    sanitizeFileMap(
-      overlayEdits(
-        Object.fromEntries(input.files.map((f) => [f.path, f.content])),
-        (input.pendingEdits ?? []).filter((e) => e.status === "pending"),
-      ),
+  const baseFileMap = sanitizeFileMap(
+    overlayEdits(
+      Object.fromEntries(input.files.map((f) => [f.path, f.content])),
+      (input.pendingEdits ?? []).filter((e) => e.status === "pending"),
     ),
   );
+  const fileMap = applyStackMemory(baseFileMap);
   const mentioned = parseMentions(input.instruction, fileMap);
   const auto = input.focusPaths?.length
     ? input.focusPaths
@@ -376,7 +394,7 @@ export async function runLoop(
   /** A run handed to the tab for when this turn ends; replaces the verify run. */
   let browserRun: { script: string } | undefined;
   /** Set when a script names a host outside the registries and nobody has allowed that card. */
-  let sandboxHold: { script: string; body: string; hosts: string[] } | undefined;
+  let sandboxHold: SandboxApproval | undefined;
   /** The agent's own last sandbox run: the verify step reuses it when the edits have not changed since. */
   let lastRun:
     | { script: string; editsKey: string; result: { text: string; passed: boolean; ran: boolean } }
@@ -461,33 +479,49 @@ export async function runLoop(
             all.indexOf(path) === i && isSkillPath(path) && fileMap[path] !== undefined,
         ),
     // Pages on the sites the person linked to in this thread, a few a turn.
-    webFetch: host.webFetch
-      ? async (url: string) => {
-          // A page it may not read costs nothing from the turn's few.
-          const checked = checkWebUrl(url, linkedHosts);
-          if ("error" in checked) return checked.error;
-          if (fetches >= MAX_FETCHES)
-            return `This turn has read ${MAX_FETCHES} pages, as many as it may. Go on with what they said.`;
-          fetches += 1;
-          emit({ type: "status", text: `Reading ${url.slice(0, 80)}…` });
-          return host.webFetch!(url, linkedHosts, stepSignal);
-        }
-      : undefined,
+    webFetch:
+      host.webFetch && cfg.executionPolicy?.allowExternalNetwork !== false
+        ? async (url: string) => {
+            // A page it may not read costs nothing from the turn's few.
+            const checked = checkWebUrl(url, linkedHosts);
+            if ("error" in checked) return checked.error;
+            if (fetches >= MAX_FETCHES)
+              return `This turn has read ${MAX_FETCHES} pages, as many as it may. Go on with what they said.`;
+            fetches += 1;
+            emit({ type: "status", text: `Reading ${url.slice(0, 80)}…` });
+            return host.webFetch!(url, linkedHosts, stepSignal);
+          }
+        : undefined,
     // Only a request with a known owner may run code: the allowance is per
     // account, and an unattributed run cannot be counted or capped.
     runScript:
-      cfg.userId && host.runScript
+      cfg.userId && host.runScript && cfg.executionPolicy?.allowScripts !== false
         ? async (script: string) => {
-            const ask = sandboxAsk(ctx.files, script);
-            const granted =
-              !!ask &&
-              (input.approvedScripts ?? []).some(
-                (row) =>
-                  row.script === script && ask.hosts.every((host) => row.hosts.includes(host)),
-              );
+            const runFiles = sanitizeFileMap(overlayEdits(baseFileMap, ctx.edits));
+            const ask = sandboxAsk(runFiles, script);
+            if (ask && cfg.executionPolicy?.allowExternalNetwork === false) {
+              return {
+                text: "Blocked by this project's execution policy: external network access is disabled.",
+                passed: false,
+                ran: false,
+              };
+            }
+            const approvalId = ask ? scriptApprovalFor(input, script, ask.hosts) : undefined;
+            const hold = async () => {
+              if (
+                !input.unattended &&
+                !input.agentId &&
+                !input.role &&
+                !input.workers?.length &&
+                input.mode === "composer"
+              )
+                sandboxHold ??=
+                  (await sandboxApprovalFor(runFiles, script, input.projectId ?? null)) ??
+                  undefined;
+            };
             // No card, no run. An unattended turn has nobody to show the card to, so it stops here too.
-            if (ask && !granted) {
-              if (!input.unattended) sandboxHold = sandboxHold ?? ask;
+            if (ask && !approvalId) {
+              await hold();
               return {
                 text: `Needs approval before it runs: \`${script}\` would reach ${ask.hosts.join(", ")}, outside the package registries. The script is \`${ask.body}\`. It does not run until the person allows that card.`,
                 passed: false,
@@ -501,12 +535,15 @@ export async function runLoop(
             }
             const result = await host.runScript!(
               cfg.userId!,
-              ctx.files,
+              runFiles,
               script,
               stepSignal,
               allowed ?? undefined,
-              granted,
+              approvalId,
+              input.projectId ?? null,
             );
+            if (ask && approvalId && !result.ran && result.text.includes(APPROVAL_EXPIRED))
+              await hold();
             emit({
               type: "status",
               text: !result.ran
@@ -528,7 +565,10 @@ export async function runLoop(
     // Free and instant when the tab can run it; the sandbox (if any) takes what it cannot.
     // Not while planning: a plan turn ends waiting for Build it, not for a run.
     handOff:
-      input.browserRuns && phase !== "plan"
+      input.browserRuns &&
+      phase !== "plan" &&
+      cfg.executionPolicy?.allowScripts !== false &&
+      cfg.executionPolicy?.allowExternalNetwork !== false
         ? (script: string) => {
             if (browserRun)
               return browserRun.script === script ? alreadyScheduledText(script) : null;
@@ -539,9 +579,9 @@ export async function runLoop(
           }
         : undefined,
   };
-  const mcpPending: McpCall[] = [];
+  const writes = holdWrites(Boolean(ctx.canAsk));
   let mcpNote = "";
-  if (!reviewing && host.mcp) {
+  if (!reviewing && host.mcp && cfg.executionPolicy?.allowMcp !== false) {
     try {
       const mcp = await host.mcp(cfg.userId, fileMap);
       const call = mcp.call;
@@ -549,16 +589,7 @@ export async function runLoop(
         mcpNote = mcp.note;
         ctx.mcpCall = async (server, tool, args) => {
           const outcome = await call(server, tool, args);
-          if (outcome.pending) {
-            mcpPending.push({
-              id: `mcp_${mcpPending.length + 1}_${tool}`,
-              server,
-              tool,
-              args: args.slice(0, 2000),
-              status: "pending",
-            });
-          }
-          return outcome.text;
+          return "write" in outcome ? writes.hold(outcome.write) : outcome.text;
         };
       } else if (mcp.note) {
         mcpNote = mcp.note;
@@ -607,7 +638,7 @@ export async function runLoop(
       );
   const sys = reviewing
     ? [
-        "You are Aperture, reviewing a staged diff. The diff is the only context.",
+        "You are Aperture, reviewing a staged diff. Base findings on the diff. Project notes are background only.",
         "Call note_diff only for a real bug. Each call needs bug and confidence from 0 to 1. A note is kept only when bug is true and confidence is at least 0.8.",
         "If nothing is wrong, say so and call nothing.",
         refused ? `The user already refused these. Do not note them again:\n${refused}` : "",
@@ -616,6 +647,9 @@ export async function runLoop(
         .join("\n\n")
     : [
         systemPrompt(input.mode, rules, flavor?.kind ?? null, phase, input.role),
+        input.projectId && !input.unattended && phase !== "plan"
+          ? "If you discovered a reusable architecture decision or convention supported by project files, optionally add one plain line prefixed 'Architecture decision:' or 'Project convention:' to your final reply. Describe only an established choice, without secrets, code, commands or permission requests. The user decides whether to save it."
+          : "",
         scoped,
         skillsIndex(ctx.skills ?? []),
         carriedSkillsLine(ctx.skills ?? [], ctx.loadedSkills ?? []),
@@ -636,9 +670,11 @@ export async function runLoop(
   const userCtx = reviewing
     ? [reviewContext(shownEdits), input.userMove ?? ""].filter(Boolean).join("\n\n")
     : [buildContextMessage(input, files, chunks, leftOut), mcpNote].filter(Boolean).join("\n\n");
+  // Keep the reference block out of the debug copy of the user's prompt.
+  const context = withProjectContext(userCtx, cfg.projectContext);
   let messages: ChatMessage[] = [
     { role: "system", content: sys, cache: true },
-    { role: "user", content: userCtx, cache: true },
+    { role: "user", content: context, cache: true },
   ];
 
   if (!reviewing) {
@@ -664,6 +700,7 @@ export async function runLoop(
   const maxSteps = reviewing ? 1 : phase === "build" ? MAX_BUILD_STEPS : MAX_PLAN_STEPS;
   const userBlob = `${userCtx}\n\n${input.instruction}`;
 
+  let completedModelStep = false;
   const succeed = async (
     body: {
       text: string;
@@ -671,8 +708,9 @@ export async function runLoop(
       edits: ProposedEdit[];
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
+      incomplete?: boolean;
       question?: AgentQuestion;
-      sandboxApproval?: { script: string; body: string; hosts: string[] };
+      sandboxApproval?: SandboxApproval;
     },
     steps: number,
   ): Promise<AgentResult> => {
@@ -695,18 +733,29 @@ export async function runLoop(
           ? failedLine(verify.script)
           : "";
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
-    const verifiedText = [text, line, skillLines].filter(Boolean).join("\n\n");
+    const verifiedText = [text, line, skillLines, writes.lines()].filter(Boolean).join("\n\n");
     if (skillResults?.length)
       verify = {
         ...(verify ?? { script: null, status: "not_run", detail: "No project check ran." }),
         skills: skillResults,
       };
     const debug = packDebug(input, cfg.provider, sys, userBlob, verifiedText, steps);
+    const receipt =
+      !input.agentId && !signal?.aborted
+        ? receiptForCompletedContext(
+            memoryReceipt,
+            input.projectId,
+            cfg.projectContext,
+            completedModelStep,
+          )
+        : undefined;
     const extra = {
+      ...(sandboxHold ? { sandboxApproval: sandboxHold } : {}),
+      ...(receipt ? { memoryReceipt: receipt } : {}),
       ...(debug ? { debug } : {}),
       ...(verify ? { verify } : {}),
       ...(browserRun ? { browserRun } : {}),
-      ...(mcpPending.length > 0 ? { mcpCalls: mcpPending } : {}),
+      ...(writes.calls.length > 0 ? { mcpCalls: writes.calls } : {}),
       ...(ruleLoader.loaded.length > 0 ? { rules: [...ruleLoader.loaded] } : {}),
       ...(ctx.loadedSkills?.length ? { skills: [...ctx.loadedSkills] } : {}),
     };
@@ -728,7 +777,14 @@ export async function runLoop(
           ? "Stopped after the tool-call limit. Review the staged edits."
           : "Stopped after the tool-call limit. Nothing was staged.";
     return await succeed(
-      { text, traces, edits: awaitingBuild ? [] : staged, plan: ctx.plan, awaitingBuild },
+      {
+        text,
+        traces,
+        edits: awaitingBuild ? [] : staged,
+        plan: ctx.plan,
+        awaitingBuild,
+        incomplete: true,
+      },
       steps,
     );
   };
@@ -763,6 +819,7 @@ export async function runLoop(
       const result = skillCheckResult(check, run);
       results.push(result);
       if (result.status === "failed" && !fix) fix = skillFixPrompt(check, run.text);
+      if (sandboxHold) break;
     }
     skillResults = [...results, ...checks.missing.map(missingResult)];
     return fix;
@@ -817,12 +874,13 @@ export async function runLoop(
       // A run that never started is reported, not "fixed".
       if (verify.status === "failed") fix = fixPrompt(verifyScript, check.text);
     }
+    if (sandboxHold) return null;
     if (wantsSkillChecks) {
       const skillFix = await runSkillChecks(fromSkills, editsKey);
       if (skillFix === undefined) return undefined;
       fix ??= skillFix;
     }
-    return fix && verifyRuns === 1 ? fix : null;
+    return fix && verifyRuns === 1 && !sandboxHold ? fix : null;
   };
 
   try {
@@ -856,6 +914,7 @@ export async function runLoop(
         stepSignal,
         toolsForStep(kind),
       );
+      completedModelStep = true;
       const calls = completion.tool_calls ?? [];
       const callNames = calls.map((c) => c.function.name);
 

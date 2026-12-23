@@ -1239,12 +1239,24 @@ layer throws on that combination by design.
 
 ## Saved secrets have their own key
 
-Saved model keys, the custom endpoint key, the GitHub token, MCP servers and
-ACP agent tokens are encrypted by `src/lib/security/secret-box.ts`. Values are
-written under `APERTURE_SECRETS_KEY` when it is set (`aperture.v2:<kid>:…`),
+Saved model keys, the custom endpoint key, the GitHub token, MCP servers,
+ACP agent tokens and sealed user content use `src/lib/security/secret-box.ts`.
+Values are written under `APERTURE_SECRETS_KEY` when it is set (`aperture.v2:<kid>:…`),
 otherwise under a key derived from `BETTER_AUTH_SECRET` (`aperture.v1:…`, read
-forever). `src/lib/security/reencrypt.ts` lists every encrypted column: a new
-one must be added there, or a rotation leaves it behind.
+forever). `src/lib/security/reencrypt.ts` inventories credential and user-content
+columns: add every new encrypted column there, or a rotation leaves it behind.
+`SECRET_COLUMNS` is also what an isolated restore clears, so a credential missing
+from it comes back to life in a recovered database.
+
+A session, agent token or other grant that is looked up by its row must also pass
+`aperture_credential_current(<issued at>, <operatorCredentialFloor()>)`. Never
+authorize from Better Auth's signed session cookie alone
+(`src/lib/auth/session-revocation.ts`, `docs/credential-recovery.md`).
+
+Never read a project's autonomy mode or permissions straight from their tables to
+decide what may run: after a database recovery the saved values do not apply until
+the owner confirms them. Use `backgroundPolicy`, `loadProjectExecutionPolicy`, or
+`aperture_autonomy_mode` and `aperture_project_held` in SQL.
 
 - Re-encryption runs in the new deployment, once per server instance, started
   from account loading (`reencrypt.server.ts`). Never move it to build time:
@@ -1252,8 +1264,14 @@ one must be added there, or a rotation leaves it behind.
   pass the value on as a plaintext key.
 - Rolling back past the deployment that first had `APERTURE_SECRETS_KEY`
   makes saved secrets unreadable until you roll forward again. Nothing is lost.
-- Rotation: move the value to `APERTURE_SECRETS_KEY_PREVIOUS`, set a new
-  one, deploy. Remove `PREVIOUS` once the log shows nothing left to read.
+- Rotation: retain the legacy sign-in secret, move the existing secrets key to
+  `APERTURE_SECRETS_KEY_PREVIOUS`, set a new current key and deploy. Stop
+  all old-key writers before running the explicit operator sweep and the
+  read-only audit (`npm run audit:encryption -- --rotate`, then
+  `npm run audit:encryption`). A background sweep log is **not** evidence for
+  retirement. Keep old keys until a backup/restore rehearsal and the audit
+  on the intended database show no old or unreadable values and no plaintext
+  credentials. See `docs/phase-5-integration.md` for the release gate.
 
 ## Search ranking has a benchmark — use it
 

@@ -17,8 +17,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
+import {
+  assertRuntimeDatabaseUrl,
+  checkoutRuntimeConnection,
+} from "../src/lib/runtime-database.ts";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL?.trim();
 if (!databaseUrl) {
   console.log("[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).");
   process.exit(0);
@@ -40,9 +44,18 @@ async function main() {
     return;
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
-  const client = await pool.connect();
+  // This is the application deployment path, never an isolated restore
+  // operator migration. Check the URL AND actual catalog before any DDL/DML.
+  assertRuntimeDatabaseUrl(databaseUrl);
+  const pool = new pg.Pool({
+    connectionString: databaseUrl,
+    max: 1,
+    connectionTimeoutMillis: 5000,
+  });
+  pool.on("error", () => console.warn("[migrate] idle application DB connection failed"));
+  let client;
   try {
+    client = await checkoutRuntimeConnection(pool);
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
@@ -73,7 +86,7 @@ async function main() {
       count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.",
     );
   } finally {
-    client.release();
+    client?.release();
     await pool.end();
   }
 }

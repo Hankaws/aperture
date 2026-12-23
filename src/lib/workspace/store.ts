@@ -21,9 +21,9 @@ import {
   savedStep,
   trimHistory,
   validCheckpoints,
-  validFiles,
   validLeft,
   validMessages,
+  validWorkspaceFiles,
 } from "./persist";
 import {
   sameWrite,
@@ -44,7 +44,7 @@ import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
 import { editsUnderCheck, settledBy, waitAgain } from "./edits";
-import { keepSecrets, withoutSecrets, workspaceHash, type SyncState } from "./sync";
+import { projectAdoption, withoutSecrets, workspaceHash, type SyncState } from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -92,6 +92,10 @@ type WorkspaceState = {
   runningMode: AgentMode | null;
   /** Saved-copy revision this workspace is in step with; null if never synced. */
   revision: number | null;
+  /** Browser-local identity of this opened workspace, unchanged by its first save. */
+  workspaceInstanceId: string;
+  /** Stable server-side project ID for this workspace, when it has been synced. */
+  projectId: string | null;
   /** Content hash at that moment, so unsaved edits are detectable after a reload. */
   syncedHash: string | null;
   syncState: SyncState;
@@ -158,8 +162,14 @@ type WorkspaceState = {
   markSynced: (revision: number, hash: string) => void;
   /** Saved (Ctrl/⌘+S): these files' dots go. Their text was kept all along; a save runs their save hooks. */
   markSaved: (paths: string[]) => void;
-  adoptRemote: (name: string, files: Record<string, string>, revision: number) => void;
+  adoptRemote: (
+    name: string,
+    files: Record<string, string>,
+    revision: number,
+    projectId: string,
+  ) => void;
   setSyncState: (state: SyncState) => void;
+  setProjectId: (projectId: string | null) => void;
   setGithub: (github: GithubOrigin | null) => void;
   syncStackMemory: () => void;
 };
@@ -183,6 +193,8 @@ type PersistShape = {
   copies?: RunCopy[];
   activeCopyId?: string | null;
   revision?: number | null;
+  projectId?: string | null;
+  workspaceInstanceId?: string;
   syncedHash?: string | null;
   github?: GithubOrigin | null;
   refusals?: string[];
@@ -211,6 +223,8 @@ function persist(state: WorkspaceState) {
     // Finished edits keep their counts, not two copies of the file: those grew the save past the quota.
     messages: trimHistory(savedChat(state.messages), state.commits),
     revision: state.revision,
+    projectId: state.projectId,
+    workspaceInstanceId: state.workspaceInstanceId,
     syncedHash: state.syncedHash,
     github: state.github,
   };
@@ -617,6 +631,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     refusals: [],
     kept: [],
     revision: null,
+    workspaceInstanceId: crypto.randomUUID(),
+    projectId: null,
     syncedHash: null,
     syncState: "idle",
     github: null,
@@ -627,20 +643,18 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PersistShape;
-          const storedFiles = validFiles(parsed.files);
-          const nextFiles = seedFiles(
-            storedFiles ?? get().files,
-            parsed.name || DEMO_WORKSPACE_NAME,
-          );
-          if (nextFiles && Object.keys(nextFiles).length > 0) {
+          const storedFiles = validWorkspaceFiles(parsed.files, parsed.projectId);
+          if (storedFiles) {
+            const nextFiles = seedFiles(storedFiles, parsed.name || DEMO_WORKSPACE_NAME);
+            const fallbackTabs = Object.keys(nextFiles).slice(0, 1);
             const nextTabs = Array.isArray(parsed.openTabs)
               ? parsed.openTabs.filter((p) => typeof p === "string" && nextFiles[p] !== undefined)
-              : [Object.keys(nextFiles)[0]!];
-            const tabs = nextTabs.length > 0 ? nextTabs : [Object.keys(nextFiles)[0]!];
+              : fallbackTabs;
+            const tabs = nextTabs.length > 0 ? nextTabs : fallbackTabs;
             const nextActive =
               typeof parsed.activePath === "string" && nextFiles[parsed.activePath] !== undefined
                 ? parsed.activePath
-                : tabs[0]!;
+                : (tabs[0] ?? null);
             const nextPreview =
               typeof parsed.previewPath === "string" && nextFiles[parsed.previewPath] !== undefined
                 ? parsed.previewPath
@@ -655,7 +669,19 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
             set({
+              workspaceInstanceId:
+                typeof parsed.workspaceInstanceId === "string" &&
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  parsed.workspaceInstanceId,
+                )
+                  ? parsed.workspaceInstanceId
+                  : crypto.randomUUID(),
               revision: typeof parsed.revision === "number" ? parsed.revision : null,
+              projectId:
+                typeof parsed.projectId === "string" &&
+                /^prj_[a-zA-Z0-9_-]{1,64}$/.test(parsed.projectId)
+                  ? parsed.projectId
+                  : null,
               syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
               name:
                 typeof parsed.name === "string" && parsed.name.trim()
@@ -713,6 +739,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         copies: [],
         activeCopyId: null,
         selection: null,
+        revision: null,
+        workspaceInstanceId: crypto.randomUUID(),
+        projectId: null,
+        syncedHash: null,
+        syncState: "idle",
         refusals: [],
         kept: [],
         agentRunning: false,
@@ -738,6 +769,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         opened: get().opened + 1,
         indexing: true,
         revision: null,
+        workspaceInstanceId: crypto.randomUUID(),
+        projectId: null,
         syncedHash: null,
         syncState: "idle",
         name,
@@ -1300,13 +1333,30 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       schedulePersist();
     },
 
-    adoptRemote: (name, files, revision) => {
-      const seeded = seedFiles({ ...withoutSecrets(files), ...keepSecrets(get().files) }, name);
+    adoptRemote: (name, files, revision, projectId) => {
+      const previous = get();
+      const adoption = projectAdoption(previous.projectId, projectId, previous.files, files);
+      const { sameProject } = adoption;
+      const seeded = seedFiles(adoption.files, name);
       const tabs = Object.keys(seeded).slice(0, 1);
       set({
         opened: get().opened + 1,
         name,
-        ...withFiles(seeded, get().fileList),
+        ...withFiles(seeded, sameProject ? previous.fileList : []),
+        ...(sameProject
+          ? {}
+          : {
+              messages: [],
+              checkpoints: [],
+              commits: [],
+              copies: [],
+              activeCopyId: null,
+              refusals: [],
+              kept: [],
+              selection: null,
+              agentRunning: false,
+              runningMode: null,
+            }),
         openTabs: tabs,
         recentPaths: tabs,
         activePath: tabs[0] ?? null,
@@ -1315,6 +1365,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         dirtyPaths: [],
         chunks: buildIndex(seeded),
         revision,
+        workspaceInstanceId: crypto.randomUUID(),
+        projectId,
         syncedHash: workspaceHash(name, withoutSecrets(seeded)),
         syncState: "saved",
         github: null,
@@ -1323,6 +1375,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     setSyncState: (state) => set({ syncState: state }),
+
+    setProjectId: (projectId) => {
+      set({ projectId });
+      schedulePersist();
+    },
 
     setGithub: (github) => {
       set({ github });

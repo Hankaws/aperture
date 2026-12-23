@@ -1,8 +1,16 @@
 import type { AgentInput } from "@/lib/agent/types";
-import { sealText } from "@/lib/security/at-rest";
+import { openText, sealText } from "@/lib/security/at-rest";
+import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
+import { completeComposerJob } from "./results.server";
+import { claimQueuedJob, holdsClaim } from "./claim";
+import { monitorClaim } from "./claim-monitor";
+import { canStartBackgroundRun } from "@/lib/agent/autonomy";
+import { backgroundPolicy } from "@/lib/agent/restored-policy";
+import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
+  __apertureRecoveringUsers?: Set<string>;
 };
 
 function controllers(): Map<string, AbortController> {
@@ -17,37 +25,152 @@ export function abortJob(id: string) {
   controllers().delete(id);
 }
 
-export async function runJob(id: string, userId: string, raw: AgentInput, agentId: string | null) {
-  const input: AgentInput = { ...raw, phase: raw.phase ?? "skip" };
+export async function runJob(id: string, userId: string) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  const ctrl = new AbortController();
-  controllers().set(id, ctrl);
-
-  // Only a job still queued starts: one stopped before this point stays
-  // stopped, and its agent never runs.
-  const started = await sql<{ id: string }>`
-    update user_jobs set status = 'running' where id = ${id} and user_id = ${userId} and status = 'queued'
-    returning id
+  const queued = await sql<{
+    schedule_id: string | null;
+    payload: string | null;
+    agent_id: string | null;
+    project_id: string | null;
+  }>`
+    select schedule_id, payload, agent_id, project_id from user_jobs
+    where id = ${id} and user_id = ${userId} and status = 'queued'
   `;
-  if (!started[0]) {
-    controllers().delete(id);
+  const row = queued[0];
+  if (!row) return;
+  if (row.schedule_id) {
+    const { planFor } = await import("@/lib/billing/plan.server");
+    const plan = await planFor(userId);
+    if (plan.backgroundJobs <= 0) {
+      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("Scheduled jobs are no longer on this plan.")} where id=${id} and user_id=${userId} and status='queued'`;
+      return;
+    }
+  }
+  if (!row.payload) {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText("This queued job predates durable job payloads and cannot be resumed. Start it again.")}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
     return;
   }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(openText(row.payload));
+  } catch {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText("The saved job payload could not be read. Start the task again.")}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const clean = sanitizeAgentInput(decoded);
+  if ("error" in clean) {
+    await sql`
+      update user_jobs set status = 'failed', error = ${sealText(clean.error)}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const agentId = row.agent_id;
+  const projectId = row.project_id;
+  if ((clean.projectId ?? null) !== projectId) {
+    const error = sealText("The queued project context no longer matches its job.");
+    await sql`
+      update user_jobs set status = 'failed', error = ${error}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'queued'
+    `;
+    return;
+  }
+  const input: AgentInput = {
+    ...clean,
+    agentId,
+    projectId: projectId ?? undefined,
+    phase: clean.phase ?? "skip",
+  };
+  // A start request and queue recovery can race in the same process. Only one
+  // local runner may own this job's controller; the database claim handles other instances.
+  const active = controllers();
+  if (active.has(id)) return;
+  const floor = operatorCredentialFloor();
+  // Register cancellation before claiming so cancelJob can abort the claim window.
+  const ctrl = new AbortController();
+  active.set(id, ctrl);
+  const release = () => {
+    if (active.get(id) === ctrl) active.delete(id);
+  };
+  const query = (text: string, params: unknown[]) =>
+    sql.query<Record<string, unknown>>(text, params);
+  let claimedAt: string | null;
+  try {
+    claimedAt = await claimQueuedJob(query, { id, userId }, floor);
+  } catch (error) {
+    release();
+    throw error;
+  }
+  if (!claimedAt) {
+    release();
+    if (row.schedule_id) {
+      await sql`update user_jobs set status='stopped',finished_at=now(),error=${sealText("This schedule is no longer enabled or permitted.")} where id=${id} and user_id=${userId} and status='queued' and not schedule_allowed(user_id,project_id,schedule_id,${floor}::timestamptz)`;
+      return;
+    }
+    const policy = await backgroundPolicy(sql, userId, row.project_id);
+    if (!policy || !canStartBackgroundRun(policy.mode) || !policy.allowBackgroundJobs) {
+      await sql`
+        update user_jobs set status = 'stopped', error = ${sealText("Stopped because this project's policy no longer permits background execution.")}, finished_at = now()
+        where id = ${id} and user_id = ${userId} and status = 'queued'
+      `;
+    }
+    return;
+  }
+  if (ctrl.signal.aborted) {
+    release();
+    return;
+  }
+  const claim = { id, userId, claimedAt };
+  const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
 
   try {
+    if (!(await monitor.check())) return;
+    const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+    const executionPolicy = await loadProjectExecutionPolicy(userId, projectId);
+    if (!executionPolicy.allowBackgroundJobs) {
+      await sql`
+        update user_jobs
+        set status = 'stopped',
+            error = ${sealText("Stopped because this project's policy no longer permits background execution.")},
+            finished_at = now()
+        where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
+      `;
+      return;
+    }
     if (agentId) {
+      const { allowsOpaqueAgent } = await import("@/lib/agent/execution-policy");
+      if (!allowsOpaqueAgent(executionPolicy)) {
+        await sql`
+          update user_jobs
+          set status = 'stopped',
+              error = ${sealText("Stopped because this project's policy no longer permits external agent execution.")},
+              finished_at = now()
+          where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
+        `;
+        return;
+      }
       const { runAcpSession } = await import("@/lib/acp/session.server");
+      if (!(await monitor.check())) return;
       const result = await runAcpSession(
         { ...input, agentId },
         { userId, emit: () => undefined, signal: ctrl.signal },
       );
-      if (ctrl.signal.aborted) return;
+      if (!(await monitor.check())) return;
       if (!result.ok) {
         await sql`
           update user_jobs
           set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
           where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
         `;
         return;
       }
@@ -56,6 +179,7 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
         update user_jobs
         set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
@@ -67,42 +191,42 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
         update user_jobs
         set status = 'failed', error = ${sealText(resolved.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
+    if (!(await monitor.check())) return;
     let spent = false;
-    const result = await runAgentLoop(
-      input,
-      {
-        provider: resolved.provider,
-        apiKey: resolved.apiKey,
-        base: resolved.base,
-        model: resolved.model,
-        userId,
-        onSpend: () => {
-          spent = true;
-        },
+    const result = await runAgentLoop(input, {
+      provider: resolved.provider,
+      apiKey: resolved.apiKey,
+      base: resolved.base,
+      model: resolved.model,
+      userId,
+      signal: ctrl.signal,
+      executionPolicy,
+      onSpend: () => {
+        spent = true;
       },
-      ctrl.signal,
-    );
-    // Before anything else: a job that failed or was stopped has cost something too.
+    });
+    // Before the claim is checked: a job that failed or was stopped has cost something too.
     if (spent) await recordAgentRun(userId, resolved.hosted, resolved.cents);
-    if (ctrl.signal.aborted) return;
+    if (!(await monitor.check())) return;
     if (!result.ok) {
       await sql`
         update user_jobs
         set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
       `;
       return;
     }
-    const edits = JSON.stringify(result.edits);
-    await sql`
-      update user_jobs
-      set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
-      where id = ${id} and user_id = ${userId} and status = 'running'
-    `;
+    await completeComposerJob(
+      (q, args) => sql.query(q, args),
+      { id, userId, projectId, claimedAt },
+      result,
+    );
   } catch (error) {
     if (ctrl.signal.aborted) return;
     const message = error instanceof Error ? error.message : "Job failed";
@@ -110,8 +234,36 @@ export async function runJob(id: string, userId: string, raw: AgentInput, agentI
       update user_jobs
       set status = 'failed', error = ${sealText(message)}, finished_at = now()
       where id = ${id} and user_id = ${userId} and status = 'running'
+          and job_claimed_at = ${claimedAt}::timestamptz
     `;
   } finally {
-    controllers().delete(id);
+    monitor.release();
+    release();
   }
+}
+
+/** Resume jobs that were durably queued but never claimed by the previous server instance. */
+export async function resumeQueuedJobs(userId: string, projectId: string | null): Promise<void> {
+  const global = globalThis as GlobalJobs;
+  global.__apertureRecoveringUsers ??= new Set();
+  const recoveryKey = JSON.stringify([userId, projectId]);
+  if (global.__apertureRecoveringUsers.has(recoveryKey)) return;
+  global.__apertureRecoveringUsers.add(recoveryKey);
+  const work = (async () => {
+    try {
+      const { getSql } = await import("@/lib/db");
+      const sql = await getSql();
+      const queued = await sql<{ id: string }>`
+        select id from user_jobs
+        where user_id = ${userId} and project_id is not distinct from ${projectId}
+          and status = 'queued'
+        order by created_at asc limit 30
+      `;
+      await Promise.all(queued.map((job) => runJob(job.id, userId).catch(() => undefined)));
+    } finally {
+      global.__apertureRecoveringUsers?.delete(recoveryKey);
+    }
+  })();
+  const { keepAlive } = await import("./keep-alive.server");
+  keepAlive(work);
 }

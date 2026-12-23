@@ -1,3 +1,4 @@
+import type { AgentPermission } from "../acp/permission.ts";
 import type { AgentQuestion } from "./ask.ts";
 import type {
   AgentDebug,
@@ -9,12 +10,16 @@ import type {
   VerifyReport,
 } from "../workspace/types.ts";
 
+import type { MemoryContextReceipt } from "./memory-receipt.ts";
+
 export type AgentStreamEvent =
   | { type: "status"; text: string }
   | { type: "trace"; trace: ToolTrace }
   | { type: "text"; delta: string }
   | { type: "plan"; entries: PlanEntry[] }
   | { type: "edits"; edits: ProposedEdit[] }
+  /** An outside agent waits for a yes or no. Sent again without its ticket once it no longer does. */
+  | { type: "permission"; ask: AgentPermission; waitMs?: number }
   | {
       type: "done";
       text: string;
@@ -30,6 +35,8 @@ export type AgentStreamEvent =
       question?: AgentQuestion;
       sandboxApproval?: SandboxApproval;
       skills?: string[];
+      /** Metadata only: reference selection for this completed turn. */
+      memoryReceipt?: MemoryContextReceipt;
       /** A slow turn, or a certificate that is about to expire. Not part of the answer. */
       aside?: string;
     }

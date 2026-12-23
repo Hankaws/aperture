@@ -121,8 +121,6 @@ type IdeUiState = {
   boardFocusId: string | null;
   /** An editor run to apply once its checks are clear. Not remembered. */
   applyRunId: string | null;
-  /** Scripts a card allowed this session, with the hosts that card showed. Not remembered. */
-  approvedScripts: Array<{ script: string; hosts: string[] }>;
   /** Background jobs as the Composer panel last loaded them, so the board can show them too. */
   boardJobs: JobRecord[];
   debug: boolean;
@@ -176,7 +174,6 @@ type IdeUiState = {
   setBoardOpen: (open: boolean) => void;
   setBoardFocusId: (id: string | null) => void;
   setApplyRunId: (id: string | null) => void;
-  allowScript: (script: string, hosts: string[]) => void;
   setTscFindings: (findings: TscFindings | null) => void;
   setBoardJobs: (jobs: JobRecord[]) => void;
   setDebug: (on: boolean) => void;
@@ -234,7 +231,6 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   boardOpen: false,
   boardFocusId: null,
   applyRunId: null,
-  approvedScripts: [],
   tscFindings: null,
   boardJobs: [],
   debug: false,
@@ -278,13 +274,6 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setBoardOpen: (open) => set({ boardOpen: open }),
   setBoardFocusId: (id) => set({ boardFocusId: id }),
   setApplyRunId: (id) => set({ applyRunId: id }),
-  allowScript: (script, hosts) =>
-    set((s) => ({
-      approvedScripts: [
-        ...s.approvedScripts.filter((row) => row.script !== script),
-        { script, hosts },
-      ].slice(-8),
-    })),
   setTscFindings: (tscFindings) => set({ tscFindings }),
   setBoardJobs: (jobs) => set({ boardJobs: jobs }),
   setRunPreviewScripts: (on) => {

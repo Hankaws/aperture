@@ -9,6 +9,7 @@ import {
   type McpServerView,
   type McpToolInfo,
 } from "./config";
+import { failure, readArgs, type McpReply, type McpWrite } from "./call";
 import {
   assertMcpUrl,
   callServerTool,
@@ -100,28 +101,33 @@ export async function deleteMcpServer(
   return { servers: servers.map(view) };
 }
 
-export async function runConfirmedMcp(
+/** What is needed to send a call a person confirmed, or why it must not go out. */
+async function confirmed(
   userId: string,
-  input: { server: string; tool: string; args: string },
-): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  input: McpWrite & { projectId?: string | null },
+): Promise<{ server: StoredMcpServer; args: unknown } | string> {
+  const { loadProjectExecutionPolicy } = await import("@/lib/agent/execution-policy.server");
+  // As it is now: the project may have changed since the agent asked.
+  if (!(await loadProjectExecutionPolicy(userId, input.projectId)).allowMcp)
+    return "This project does not allow MCP integrations now.";
   const servers = await readServers(userId);
   const server = servers.find((row) => row.name.toLowerCase() === input.server.toLowerCase());
-  if (!server) return { ok: false, error: "That MCP server is not connected." };
-  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(input.tool))
-    return { ok: false, error: "That tool name is not valid." };
-  let args: unknown = {};
+  if (!server) return "That MCP server is not connected.";
+  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(input.tool)) return "That tool name is not valid.";
+  const read = readArgs(input.args);
+  return "error" in read ? read.error : { server, args: JSON.parse(read.args) };
+}
+
+export async function runConfirmedMcp(
+  userId: string,
+  input: McpWrite & { projectId?: string | null },
+): Promise<McpReply> {
+  const call = await confirmed(userId, input).catch(() => "Aperture could not check this project.");
+  if (typeof call === "string") return { ok: false, error: call, sent: false };
   try {
-    args = input.args ? JSON.parse(input.args) : {};
-  } catch {
-    return { ok: false, error: "Those arguments are not JSON." };
-  }
-  try {
-    return { ok: true, text: await callServerTool(server, input.tool, args) };
+    return { ok: true, text: await callServerTool(call.server, input.tool, call.args) };
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "The MCP server did not answer.",
-    };
+    return failure(error, call.server.name);
   }
 }
 
@@ -170,32 +176,20 @@ export async function invokeMcp(
   serverName: string,
   toolName: string,
   argsText: string,
-): Promise<{ text: string; pending: boolean }> {
+): Promise<{ text: string } | { write: McpWrite }> {
   const server = servers.find((row) => row.name.toLowerCase() === serverName.toLowerCase());
-  if (!server) return { text: `No MCP server named ${serverName}.`, pending: false };
-  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(toolName))
-    return { text: "That tool name is not valid.", pending: false };
+  if (!server) return { text: `No MCP server named ${serverName}.` };
+  if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(toolName)) return { text: "That tool name is not valid." };
+  // Before anyone is asked: a call that cannot be sent must not be offered.
+  const read = readArgs(argsText);
+  if ("error" in read) return { text: read.error };
   const known = tools.find((tool) => tool.server === server.name && tool.name === toolName);
   const readOnly =
-    (known ? known.readOnly : mcpReadOnly(toolName)) && !mcpArgsNeedConfirm(argsText);
-  if (!readOnly) {
-    return {
-      text: `Staged ${server.name} / ${toolName}. The user confirms it before it runs, the same as a file edit.`,
-      pending: true,
-    };
-  }
-  let args: unknown = {};
+    (known ? known.readOnly : mcpReadOnly(toolName)) && !mcpArgsNeedConfirm(read.args);
+  if (!readOnly) return { write: { server: server.name, tool: toolName, args: read.args } };
   try {
-    args = argsText ? JSON.parse(argsText) : {};
-  } catch {
-    return { text: "Those arguments are not JSON.", pending: false };
-  }
-  try {
-    return { text: await callServerTool(server, toolName, args), pending: false };
+    return { text: await callServerTool(server, toolName, JSON.parse(read.args)) };
   } catch (error) {
-    return {
-      text: error instanceof Error ? error.message : "The MCP server did not answer.",
-      pending: false,
-    };
+    return { text: error instanceof Error ? error.message : "The MCP server did not answer." };
   }
 }

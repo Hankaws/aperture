@@ -4,6 +4,7 @@ import { applyStackMemory } from "../agent/stack.ts";
 import { DEMO_FILES, DEMO_WORKSPACE_NAME } from "./demo-repo.ts";
 import {
   checkSyncLimits,
+  projectAdoption,
   withoutSecrets,
   decideSync,
   hasUnsavedEdits,
@@ -67,7 +68,11 @@ test("nothing saved yet pushes real work and ignores a starter", () => {
 test("a starter workspace adopts whatever was saved", () => {
   const demo = files({ "demo.ts": "x" });
   const demoHash = workspaceHash("demo", demo);
-  const decision = decideSync(local({ name: "demo", files: demo }), remote(), demoHash);
+  const decision = decideSync(
+    local({ name: "demo", files: demo, revision: null }),
+    remote(),
+    demoHash,
+  );
   assert.equal(decision.kind, "adopt");
 });
 
@@ -170,4 +175,24 @@ test("the disposable check must hash the workspace after seeding", () => {
   assert.equal(isDisposable(pristine, workspaceHash(name, seeded)), true);
   assert.equal(isDisposable(pristine, workspaceHash(name, raw)), false);
   assert.equal(decideSync(pristine, remote(), workspaceHash(name, seeded)).kind, "adopt");
+});
+
+test("an empty assigned workspace remains an intentional deletion, not a disposable starter", () => {
+  const empty = local({ files: {}, revision: 1 });
+  assert.equal(decideSync(empty, remote()).kind, "push");
+  assert.equal(decideSync(empty, remote({ revision: 2 })).kind, "conflict");
+});
+
+test("remote adoption keeps local secrets only for the exact same project", () => {
+  const current = { ".env": "secret-A", "old.ts": "old" };
+  const other = { "new.ts": "new", ".env": "remote secret should be stripped" };
+  assert.deepEqual(projectAdoption("prj_a", "prj_b", current, other), {
+    sameProject: false,
+    files: { "new.ts": "new" },
+  });
+  assert.deepEqual(projectAdoption("prj_a", "prj_a", current, other), {
+    sameProject: true,
+    files: { "new.ts": "new", ".env": "secret-A" },
+  });
+  assert.deepEqual(projectAdoption(null, "prj_b", current, other).files, { "new.ts": "new" });
 });

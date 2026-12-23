@@ -20,6 +20,11 @@ const SEES = [
     "Ollama, LM Studio, OpenRouter, or another OpenAI-compatible URL",
   ],
   [
+    "An external agent you added",
+    "The server you typed",
+    "It gets your instruction, the recent chat and all the project's files, with the changes that wait for Apply.",
+  ],
+  [
     "A model on this computer",
     "Only your machine",
     "Your browser tab calls Ollama or LM Studio on localhost. The turn does not pass through Aperture's server.",
@@ -97,7 +102,10 @@ function PrivacyPage() {
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
           is stored. A session records the IP address and the browser, and is removed when you sign
           out or delete the account. A memory line you keep for a bot is saved until you forget it,
-          remove the bot, or delete the account.
+          remove the bot, or delete the account. When an account is deleted, a SHA-256 hash of its
+          internal account ID is retained indefinitely to prevent stale sessions and workers from
+          creating its data again. The deletion record stores no raw account ID, email, project
+          data, or credentials. A new account needs a new internal ID.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>

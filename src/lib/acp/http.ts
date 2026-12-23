@@ -1,226 +1,320 @@
 import type { AgentInput, AgentResult } from "@/lib/agent/types";
 import type { AgentStreamEvent } from "@/lib/agent/events";
-import { collectSessionUpdates, parseJsonRpc, type JsonRpcMessage } from "./protocol";
-import { legacyEdits, mapAcpUpdates } from "./map";
-import { parseUnifiedDiff } from "./patch";
-import { acpFetch } from "./endpoint.server";
+import type { Ticket } from "./answer.server.ts";
+import {
+  collectSessionUpdates,
+  parseJsonRpc,
+  type JsonRpcId,
+  type JsonRpcMessage,
+} from "./protocol.ts";
+import { conversation, projectOf, withWaiting } from "./context.ts";
+import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
+import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
+import { parseUnifiedDiff } from "./patch.ts";
+import {
+  declineOnce,
+  describeCall,
+  MAX_TICKET,
+  readPermission,
+  titleOf,
+  type AgentPermission,
+} from "./permission.ts";
+import {
+  asRecord,
+  atMost,
+  clip,
+  CONNECTION_ID,
+  exchange,
+  overStreams,
+  rpcError,
+  rpcReply,
+  SESSION_ID,
+  type Reach,
+} from "./wire.ts";
 
-type RpcOk = { ok: true; status: number; contentType: string; body: unknown; raw: string };
-type RpcFail = { ok: false; status: number; error: string };
-
-async function post(
-  endpoint: string,
-  token: string | null,
-  payload: unknown,
-  signal?: AbortSignal,
-): Promise<RpcOk | RpcFail> {
-  let close = async () => {};
-  let res: Response;
-  try {
-    const opened = await acpFetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, application/x-ndjson, text/event-stream",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal,
-    });
-    close = opened.close;
-    res = opened.response;
-  } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      error: err instanceof Error ? err.message : "That address is not allowed.",
-    };
-  }
-  try {
-    if (res.status >= 300 && res.status < 400) {
-      return { ok: false, status: res.status, error: "The agent redirected. That is not allowed." };
-    }
-    const contentType = res.headers.get("content-type") ?? "";
-    const raw = await res.text();
-    if (!res.ok) {
-      return { ok: false, status: res.status, error: raw.slice(0, 240) || `HTTP ${res.status}` };
-    }
-    if (contentType.includes("text/event-stream") || contentType.includes("ndjson")) {
-      const messages: unknown[] = [];
-      for (const line of raw.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const data = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
-        if (!data || data === "[DONE]") continue;
-        try {
-          messages.push(JSON.parse(data) as unknown);
-        } catch {
-          // skip
-        }
-      }
-      return { ok: true, status: res.status, contentType, body: messages, raw };
-    }
-    try {
-      return { ok: true, status: res.status, contentType, body: JSON.parse(raw) as unknown, raw };
-    } catch {
-      return { ok: true, status: res.status, contentType, body: { text: raw }, raw };
-    }
-  } finally {
-    await close();
-  }
-}
+/** How long a stopped run waits for the agent to take the news. */
+const CANCEL_MS = 3000;
+/** Answers on their way at once. An agent may ask for any number of files in one breath. */
+const MAX_ANSWERS = 8;
+const METHOD_NOT_FOUND = -32601;
 
 function rpcCall(method: string, params: unknown, id: number) {
   return { jsonrpc: "2.0" as const, id, method, params };
 }
 
-function filesPayload(input: AgentInput) {
-  return input.files.slice(0, 80).map((f) => ({
-    path: f.path,
-    content: f.content.slice(0, 80_000),
-  }));
-}
+/** Someone is there to answer the agent. */
+export type Asks = {
+  /** When the run ends, answered or not. */
+  until: number;
+  /** Seals what the answer needs to find its way back to this request. */
+  ticket: (request: Pick<Ticket, "headers" | "id" | "optionIds">) => string;
+};
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
+/**
+ * One run by an agent on someone else's server. `initialize` tells the
+ * protocols apart: an agent that answers it in JSON-RPC gets the prompt once, in
+ * that protocol, whatever comes of it. Asking again in the other one would run,
+ * and bill, the same task twice.
+ */
 export async function runRemoteAcp(
-  endpoint: string,
-  token: string | null,
-  name: string,
+  { name, ...address }: { endpoint: string; token: string | null; name: string },
   input: AgentInput,
   emit: (event: AgentStreamEvent) => void,
-  signal?: AbortSignal,
+  {
+    signal,
+    revoked,
+    asks,
+  }: {
+    signal?: AbortSignal;
+    /** Aborts when the account is gone: nothing more is sent with its token. */
+    revoked?: AbortSignal;
+    /** Without it nobody is there, and the agent is told no. */
+    asks?: Asks;
+  } = {},
 ): Promise<AgentResult> {
-  const files = Object.fromEntries(input.files.map((f) => [f.path, f.content]));
-  emit({ type: "status", text: `ACP initialize · ${name}` });
+  const reach: Reach = { ...address, headers: {} };
+  const project = projectOf(input);
+  const mayWrite = input.mode !== "chat";
+  /** Goes beside the task, for a bridge that reads it. The official kit passes on the prompt alone. */
+  const beside = {
+    mode: input.mode,
+    files: Object.entries(project.files).map(([path, content]) => ({ path, content })),
+    activePath: input.activePath ?? null,
+    history: input.history,
+  };
+  const run = followRun(project, emit, mayWrite);
+  /** What the agent waits for a person to allow, by the id of its request. */
+  const open = new Map<JsonRpcId, { ask: AgentPermission; callId: string }>();
+  const notAllowed = new Set<string>();
 
-  const init = await post(
-    endpoint,
-    token,
+  const failed = (error: string): AgentResult => {
+    const late = signal?.aborted && (signal.reason as Error | undefined)?.name === "TimeoutError";
+    const why = late
+      ? `${name} did not finish in the time a run may take.`
+      : signal?.aborted
+        ? "Stopped."
+        : `${name} ${error}`;
+    return { ok: false, error: [why, ...notAllowed].join(" ") };
+  };
+  /** What the run came to. In Ask mode nothing is edited, however the agent went about it. */
+  const resultOf = (body: unknown): AcpMapped => {
+    const mapped = withPlainReply(run.end(), body, project);
+    if (mayWrite) return { ...mapped, edits: withWaiting(mapped.edits, project) };
+    const left = mapped.edits.map(({ path }) => askOnly(path));
+    return { ...mapped, edits: [], refused: [...new Set([...mapped.refused, ...left])] };
+  };
+  const send = (message: object, by = signal) =>
+    exchange(reach, { jsonrpc: "2.0", ...message }, { signal: by });
+  const inTurn = atMost(MAX_ANSWERS);
+  let over = false;
+  const answer = (id: JsonRpcId, reply: object) =>
+    void inTurn(async () => {
+      if (!over) await send({ id, ...reply });
+    });
+
+  function onRequest(id: JsonRpcId, method: string, params: unknown) {
+    const file = run.file(method, params);
+    if (file) return answer(id, file);
+    const request = method === "session/request_permission" ? readPermission(params) : null;
+    if (!request) {
+      // It was not offered this. Say so at once: an agent waits for every answer.
+      const message = `Aperture does not answer this ${method}.`;
+      return answer(id, { error: { code: METHOD_NOT_FOUND, message } });
+    }
+    const call = run.ask(request.call);
+    const what = describeCall(call);
+    const optionIds = request.options.map((option) => option.id);
+    const ticket = asks?.ticket({ headers: reach.headers, id, optionIds }) ?? "";
+    if (!asks || !what || ticket.length > MAX_TICKET) {
+      const why = asks ? "the request was too long to show" : "nobody was there to answer";
+      notAllowed.add(`Not allowed: ${titleOf(call)} (${why}).`);
+      run.add({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "failed" });
+      return answer(id, { result: { outcome: declineOnce(request.options) } });
+    }
+    const ask: AgentPermission = {
+      id: crypto.randomUUID(),
+      agent: name,
+      kind: String(call.kind),
+      what,
+      options: request.options,
+      ticket,
+    };
+    // Once answered, a request's number may be used for the next.
+    settle(id);
+    open.set(id, { ask, callId: call.toolCallId });
+    emit({ type: "permission", ask, waitMs: asks.until - Date.now() });
+  }
+
+  /** The agent took a request back, or went on: an answer would change nothing now. */
+  function settle(id: JsonRpcId) {
+    const ask = open.get(id)?.ask;
+    if (ask) emit({ type: "permission", ask: { ...ask, ticket: undefined } });
+    open.delete(id);
+  }
+
+  /** True when the agent asked for something, or took that back. */
+  const onAsk = (message: unknown): boolean => {
+    const rpc = parseJsonRpc(message);
+    if (!rpc || !("method" in rpc)) return false;
+    if ("id" in rpc && rpc.id !== undefined) onRequest(rpc.id, rpc.method, rpc.params);
+    else if (rpc.method === "$/cancel_request")
+      settle(asRecord(rpc.params)?.requestId as JsonRpcId);
+    else return false;
+    return true;
+  };
+  const onMessage = (message: unknown) => {
+    if (onAsk(message)) return;
+    for (const update of collectSessionUpdates(message)) {
+      run.add(update);
+      if (!("toolCallId" in update) || !update.status || update.status === "pending") continue;
+      for (const [id, { callId }] of open) if (callId === update.toolCallId) settle(id);
+    }
+  };
+
+  emit({ type: "status", text: `ACP initialize · ${name}` });
+  const init = await exchange(
+    reach,
     rpcCall(
       "initialize",
       {
         protocolVersion: 1,
         clientInfo: { name: "Aperture", version: "1.0" },
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: false } },
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: mayWrite } },
       },
       1,
     ),
-    signal,
+    { signal },
   );
-
-  const initRpc = init.ok ? parseJsonRpc(init.body) : null;
-  const looksRpc = Boolean(
-    initRpc && ("result" in initRpc || ("method" in initRpc && initRpc.method)),
-  );
-
-  if (init.ok && looksRpc) {
-    const neu = await post(
-      endpoint,
-      token,
-      rpcCall("session/new", { cwd: "/", mcpServers: [] }, 2),
-      signal,
+  if (!init.ok && [0, 401, 403].includes(init.status)) return failed(init.error);
+  const hello = init.ok ? rpcReply(init.body) : null;
+  if (!hello) {
+    emit({ type: "status", text: `${name} · aperture.acp.v1` });
+    const res = await exchange(
+      reach,
+      { protocol: "aperture.acp.v1", instruction: input.instruction, ...beside },
+      { signal, onMessage },
     );
-    let sessionId = "aperture";
-    if (neu.ok) {
-      const parsed = parseJsonRpc(neu.body);
-      const result = parsed && "result" in parsed ? asRecord(parsed.result) : asRecord(neu.body);
-      if (typeof result?.sessionId === "string") sessionId = result.sessionId;
-    }
-    emit({ type: "status", text: "session/prompt…" });
-    const prompt = await post(
-      endpoint,
-      token,
-      rpcCall(
-        "session/prompt",
-        {
-          sessionId,
-          prompt: [{ type: "text", text: input.instruction }],
-          files: filesPayload(input),
-          mode: input.mode,
-          activePath: input.activePath ?? null,
-        },
-        3,
-      ),
-      signal,
-    );
-    if (prompt.ok) {
-      const mapped = consumeBody(prompt.body, files);
-      const hasWork =
-        mapped.edits.length > 0 ||
-        mapped.plan.length > 0 ||
-        mapped.text.trim().length > 0 ||
-        mapped.traces.length > 0;
-      if (hasWork) {
-        for (const event of mapped.events) emit(event);
-        if (mapped.edits.length > 0) emit({ type: "edits", edits: mapped.edits });
-        if (mapped.plan.length > 0) emit({ type: "plan", entries: mapped.plan });
-        const text = mapped.text.trim() || `${name} finished.`;
-        emit({ type: "done", text, traces: mapped.traces, edits: mapped.edits, plan: mapped.plan });
-        return { ok: true, text, traces: mapped.traces, edits: mapped.edits, plan: mapped.plan };
-      }
-    }
+    if (!res.ok) return failed(res.error);
+    const mapped = resultOf(res.body);
+    const error = rpcError(res.body);
+    if (error && !hasWork(mapped)) return failed(`stopped with an error: ${error}`);
+    return finish(name, mapped, notAllowed, emit);
   }
+  if (hello.error) return failed(`refused to start: ${clip(hello.error.message)}`);
 
-  return runLegacy(endpoint, token, name, input, files, emit, signal);
+  const streams = reach.headers[CONNECTION_ID] ? overStreams(reach, signal, onMessage) : null;
+  try {
+    let deaf = await streams?.listen();
+    if (deaf) return failed(deaf.error);
+    const start = rpcCall("session/new", { cwd: "/", mcpServers: [] }, 2);
+    const neu = await (streams?.call(start) ??
+      exchange(reach, start, { signal, onMessage: onAsk }));
+    if (!neu.ok && (neu.status === 0 || streams)) return failed(neu.error);
+    const session = neu.ok ? rpcReply(neu.body) : null;
+    if (session?.error && session.error.code !== METHOD_NOT_FOUND)
+      return failed(`refused to start: ${clip(session.error.message)}`);
+    // A bridge that keeps no sessions may answer anything here.
+    const given = (asRecord(session?.result) ?? asRecord(neu.ok ? neu.body : null))?.sessionId;
+    const sessionId = typeof given === "string" ? given : "aperture";
+    // An answer names no session, so it goes with the request. Some ids cannot be sent that way.
+    if (/^[\x21-\x7e]+$/.test(sessionId)) reach.headers[SESSION_ID] = sessionId;
+
+    deaf = await streams?.listen();
+    if (deaf) return failed(deaf.error);
+    emit({ type: "status", text: "session/prompt…" });
+    const task = rpcCall(
+      "session/prompt",
+      {
+        sessionId,
+        // The task comes first: that is where agents look for a command such as `/init`. Gemini CLI
+        // joins the parts as they are, so each of the others starts on a line of its own.
+        prompt: [
+          input.instruction,
+          conversation(input),
+          listFiles(project, input.activePath),
+          mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
+        ]
+          .filter(Boolean)
+          .map((text, i) => ({ type: "text", text: i ? `\n\n${text}` : text })),
+        ...beside,
+      },
+      3,
+    );
+    const prompt = await (streams?.call(task) ?? exchange(reach, task, { signal, onMessage }));
+    if (signal?.aborted && !revoked?.aborted) {
+      // Hanging up may not stop an agent behind a bridge. The protocol's own word for it does,
+      // and an agent that waits for an answer has to get one.
+      const soon = AbortSignal.timeout(CANCEL_MS);
+      await send({ method: "session/cancel", params: { sessionId } }, soon);
+      const outcome = { outcome: "cancelled" };
+      await Promise.all([...open.keys()].map((id) => send({ id, result: { outcome } }, soon)));
+    }
+    if (!prompt.ok) return failed(prompt.error);
+    const reply = rpcReply(prompt.body);
+    if (reply?.error) return failed(`stopped with an error: ${clip(reply.error.message)}`);
+    const early = EARLY_STOPS[String(asRecord(reply?.result)?.stopReason)];
+    const mapped = resultOf(prompt.body);
+    if (early && !hasWork(mapped)) return failed(`${early}.`);
+    const note = early && `${name} ${early}, so this may be incomplete.`;
+    return finish(name, mapped, notAllowed, emit, note);
+  } finally {
+    over = true;
+    await streams?.close(revoked?.aborted ? undefined : AbortSignal.timeout(CANCEL_MS));
+  }
 }
 
-function consumeBody(body: unknown, files: Record<string, string>) {
-  const updates = collectSessionUpdates(body);
-  const mapped = mapAcpUpdates(updates, files);
-  const rec = asRecord(Array.isArray(body) ? undefined : body);
+/** Every reason but `end_turn` means the agent did not get to the end. */
+const EARLY_STOPS: Record<string, string | undefined> = {
+  max_tokens: "ran out of tokens",
+  max_turn_requests: "reached its limit of steps",
+  refusal: "declined to go on",
+  cancelled: "cancelled the run",
+};
+
+function hasWork(mapped: AcpMapped): boolean {
+  return Boolean(
+    mapped.text.trim() ||
+    mapped.edits.length ||
+    mapped.refused.length ||
+    mapped.plan.length ||
+    mapped.traces.length,
+  );
+}
+
+function finish(
+  name: string,
+  mapped: AcpMapped,
+  notAllowed: Set<string>,
+  emit: (event: AgentStreamEvent) => void,
+  note?: string,
+): AgentResult {
+  const { edits, plan, traces } = mapped;
+  const said = mapped.text.trim() || (note ? "" : `${name} finished.`);
+  const left = [...notAllowed, ...mapped.refused].join("\n");
+  const text = [said, note, left].filter(Boolean).join("\n\n");
+  if (edits.length > 0) emit({ type: "edits", edits });
+  emit({ type: "done", text, traces, edits, plan });
+  return { ok: true, text, traces, edits, plan };
+}
+
+/** Adds what a plain `{ text, edits, diff }` reply holds and the run's own updates did not. */
+function withPlainReply(mapped: AcpMapped, body: unknown, project: AcpProject): AcpMapped {
+  const rec = asRecord(body);
   if (typeof rec?.text === "string" && !mapped.text) mapped.text = rec.text;
-  if (Array.isArray(rec?.edits) && mapped.edits.length === 0) {
-    mapped.edits = legacyEdits(rec.edits as Array<{ path?: string; newText?: string }>);
-  }
-  if (typeof rec?.diff === "string" && mapped.edits.length === 0) {
-    const parsed = parseUnifiedDiff(rec.diff, files);
-    if (!("error" in parsed)) mapped.edits = parsed;
+  if (mapped.edits.length || mapped.refused.length) return mapped;
+  if (Array.isArray(rec?.edits)) {
+    Object.assign(mapped, legacyEdits(rec.edits, project));
+  } else if (typeof rec?.diff === "string" && rec.diff.trim()) {
+    const parsed = parseUnifiedDiff(rec.diff, project.files);
+    if ("error" in parsed) {
+      mapped.refused = [`Not staged: ${parsed.error}`];
+    } else {
+      const refusals = parsed.map((edit) => pathRefusal(edit.path, project.leftOut));
+      mapped.edits = parsed.filter((_, i) => !refusals[i]);
+      mapped.refused = refusals.filter((refusal) => refusal !== null);
+    }
   }
   return mapped;
-}
-
-async function runLegacy(
-  endpoint: string,
-  token: string | null,
-  name: string,
-  input: AgentInput,
-  files: Record<string, string>,
-  emit: (event: AgentStreamEvent) => void,
-  signal?: AbortSignal,
-): Promise<AgentResult> {
-  emit({ type: "status", text: `${name} · aperture.acp.v1` });
-  const res = await post(
-    endpoint,
-    token,
-    {
-      protocol: "aperture.acp.v1",
-      instruction: input.instruction,
-      mode: input.mode,
-      files: filesPayload(input),
-      activePath: input.activePath ?? null,
-    },
-    signal,
-  );
-  if (!res.ok) return { ok: false, error: `${name} refused the run (${res.status}).` };
-  const rec = asRecord(res.body) ?? {};
-  const updates = collectSessionUpdates(res.body);
-  const mapped = mapAcpUpdates(updates, files);
-  const edits =
-    mapped.edits.length > 0
-      ? mapped.edits
-      : legacyEdits(rec.edits as Array<{ path?: string; newText?: string }> | undefined);
-  const text =
-    mapped.text.trim() || (typeof rec.text === "string" ? rec.text : `${name} finished.`);
-  if (mapped.plan.length) emit({ type: "plan", entries: mapped.plan });
-  for (const event of mapped.events) emit(event);
-  if (edits.length) emit({ type: "edits", edits });
-  emit({ type: "done", text, traces: mapped.traces, edits, plan: mapped.plan });
-  return { ok: true, text, traces: mapped.traces, edits, plan: mapped.plan };
 }
 
 export function decodeRpcLine(line: string): JsonRpcMessage | null {

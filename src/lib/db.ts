@@ -1,5 +1,6 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
 import { hmrPeek, hmrSingleton } from "./hmr-singleton";
+import { checkoutRuntimeConnection, RuntimeDatabaseUnavailableError } from "./runtime-database.ts";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
@@ -7,7 +8,7 @@ export type DbSource = "neon" | "pglite";
 // An empty/whitespace DATABASE_URL (an easy misconfig in deploy UIs) must mean
 // "unset" — otherwise production would silently run on the PGLite fallback.
 const rawDatabaseUrl = typeof process !== "undefined" ? process.env.DATABASE_URL : undefined;
-const databaseUrl = rawDatabaseUrl && rawDatabaseUrl.trim() ? rawDatabaseUrl : undefined;
+const databaseUrl = rawDatabaseUrl?.trim() || undefined;
 
 /**
  * Active backend: real **Neon** when `DATABASE_URL` is set (deployed / configured
@@ -69,17 +70,24 @@ function toSql(run: Run): Sql {
 }
 
 function createNeonSql(): Promise<Sql> {
-  return hmrSingleton("__pgSqlPromise__", async () => {
+  return hmrSingleton("__runtimeGuardedPgSqlPromise__", async () => {
     // Regular Postgres driver: node-postgres (`pg`) — works directly with Neon's
     // pooled endpoint. One pool per process; warm serverless instances reuse it.
-    const { Pool, types } = await import("pg");
+    const { types } = await import("pg");
+    const { createRuntimePostgresPool } = await import("./runtime-postgres.server.ts");
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
-    const pool = new Pool({ connectionString: databaseUrl });
+    if (!databaseUrl) throw new RuntimeDatabaseUnavailableError();
+    const pool = createRuntimePostgresPool(databaseUrl);
     return toSql(async <T>(text: string, params: unknown[]) => {
-      const res = await pool.query(text, params);
-      return res.rows as T[];
+      const connection = await checkoutRuntimeConnection(pool);
+      try {
+        const res = await connection.query(text, params);
+        return res.rows as T[];
+      } finally {
+        connection.release();
+      }
     });
   });
 }
@@ -189,14 +197,27 @@ export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite
  *
  * - **PGLite** (preview / no `DATABASE_URL`): open the in-memory DB and apply
  *   `migrations/*.sql`. Idempotent — concurrent callers share one promise.
- * - **Neon**: no-op (pool is created lazily on first query).
+ * - **Neon**: verify the actual runtime database, not just its URL. No
+ *   application SQL or authentication can access an isolated target.
  *
  * Vite `configureServer` awaits this at dev startup; production imports of this
  * module kick it off immediately (see bottom of file).
  */
 export function ensureDbReady(): Promise<void> {
-  if (dbSource !== "pglite") return Promise.resolve();
+  if (dbSource !== "pglite") return assertRuntimeDatabaseAvailable();
   return getSql().then(() => undefined);
+}
+
+/** Explicit guard for endpoints which can use cached sessions or do external
+ * work without querying app rows. Preview is intentionally unchanged. */
+export async function assertRuntimeDatabaseAvailable(): Promise<void> {
+  if (dbSource === "pglite") return;
+  try {
+    const sql = await getSql();
+    await sql.query("select 1");
+  } catch {
+    throw new RuntimeDatabaseUnavailableError();
+  }
 }
 
 // Server-only eager start: kick PGLite bootstrap as soon as this module loads in

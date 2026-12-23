@@ -294,6 +294,8 @@ export function formatUserMove(move: {
   lineText?: string | null;
   typed?: string[];
   dismissed?: string[];
+  /** What they decided about writes through connected tools (`mcp/call.ts`). */
+  tools?: string[];
 }): string {
   const lines: string[] = [];
   const path = move.path?.replace(/\s+/g, " ").trim().slice(0, 180);
@@ -313,6 +315,7 @@ export function formatUserMove(move: {
     if (clean.length < 8) continue;
     lines.push(`- dismissed: ${clean}`);
   }
+  for (const decision of (move.tools ?? []).slice(-4)) lines.push(`- ${decision}`);
   if (lines.length === 0) return "";
   return `What the user just did:\n${lines.join("\n")}`;
 }

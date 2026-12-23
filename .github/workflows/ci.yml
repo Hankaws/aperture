@@ -143,7 +143,7 @@ jobs:
   smoke:
     name: launch smoke (signed-in visitor)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -166,6 +166,9 @@ jobs:
 
       - name: Walk the visitor path in a browser
         run: npm run smoke
+
+      - name: Signed-in multi-project isolation and disposable account deletion
+        run: node scripts/smoke-projects.mjs
 
   agent-check:
     name: Aperture Agent Check (bundle + this PR)
@@ -233,3 +236,199 @@ jobs:
       # then the Action on a comment, with a fake GitHub and the Docker sandbox.
       - name: The bundle finishes a clear change, refuses a red one, and opens a pull request
         run: node packages/aperture-bot/smoke.mjs packages/aperture-bot/dist/index.cjs
+
+  account-fence-postgres:
+    name: account deletion fence (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_fence_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_fence_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Fresh and upgrade migrations, concurrent writer and deletion races
+        run: node scripts/test-account-fence-postgres.mjs
+        env:
+          APERTURE_FENCE_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_fence_test
+
+  staging-postgres:
+    name: background work across servers (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_staging_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_staging_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Competing workers, budgets, schedules and lost connections
+        run: node --experimental-strip-types scripts/test-jobs-postgres.mjs
+
+      # No DATABASE_URL here, so the build's migrate step does nothing.
+      - name: Build
+        run: npm run build
+
+      - name: Two servers sharing one database
+        run: node scripts/test-servers-postgres.mjs
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      # The app accepts a deletion journal only over verified TLS.
+      - name: Give the database a certificate
+        run: |
+          mkdir "$RUNNER_TEMP/tls"
+          bash scripts/staging-test-cert.sh "$RUNNER_TEMP/tls"
+          docker cp "$RUNNER_TEMP/tls/server.crt" "$POSTGRES:/var/lib/postgresql/server.crt"
+          docker cp "$RUNNER_TEMP/tls/server.key" "$POSTGRES:/var/lib/postgresql/server.key"
+          docker exec "$POSTGRES" chown postgres /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
+          docker exec "$POSTGRES" psql -U aperture_test -d aperture_staging_test \
+            -c "alter system set ssl_cert_file='/var/lib/postgresql/server.crt'" \
+            -c "alter system set ssl_key_file='/var/lib/postgresql/server.key'" \
+            -c "alter system set ssl=on" -c "select pg_reload_conf()"
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
+
+      - name: Staging tools, with and without a deletion journal
+        run: APERTURE_STAGING_TEST_CA="$RUNNER_TEMP/tls/ca.crt" node scripts/test-staging-postgres.mjs
+        env:
+          APERTURE_STAGING_PG_IMAGE: postgres:16
+
+      # The paid model is a stand-in on loopback: nothing is spent.
+      - name: Stopping paid work, and spending limits
+        run: node scripts/test-spending-postgres.mjs
+
+      - name: Agents on someone else's server
+        run: node scripts/test-external-agents-postgres.mjs
+
+      - name: Writes through a connected tool
+        run: node scripts/test-connected-tools-postgres.mjs
+
+  upgrade-postgres:
+    name: upgrade from the released version (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_staging_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_staging_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # The version people are running now, 0.54.7. Move this and RELEASED in
+      # scripts/test-upgrade-postgres.mjs when a newer one has been released.
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+          path: released
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm ci
+        working-directory: released
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      # No DATABASE_URL here, so neither build's migrate step does anything.
+      - name: Build
+        run: npm run build
+
+      - name: Build the released version
+        run: npm run build
+        working-directory: released
+
+      - name: Upgrade in place, with people using it
+        run: node scripts/test-upgrade-postgres.mjs released
+        env:
+          APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
+
+  recovery-postgres:
+    name: encrypted backup and restore (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_recovery_test
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_recovery_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # pg_dump/pg_restore run inside the same PostgreSQL 16 service. No
+      # production credentials, archive uploads, or external provider calls.
+      - name: Disposable encrypted dump, recovery, deletion replay and re-keyed recovery
+        run: node --experimental-strip-types scripts/test-recovery-postgres.mjs
+        env:
+          APERTURE_RECOVERY_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_recovery_test
+          APERTURE_RECOVERY_TEST_CONTAINER_ID: ${{ job.services.postgres.id }}

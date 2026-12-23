@@ -57,3 +57,21 @@ test("resolveAgentTask labels Building from live status", () => {
   });
   assert.equal(task.label, "Building");
 });
+
+test("resolveAgentTask needs you while an outside agent waits for an answer", () => {
+  const ask = { id: "0", agent: "Helper", kind: "execute", what: "npm test", options: [] };
+  const label = (over: object) =>
+    resolveAgentTask({
+      running: true,
+      indexing: false,
+      preview: false,
+      messages: [planMsg({ status: "Iterating…", permissions: [{ ...ask, ...over }] })],
+    });
+  assert.deepEqual(
+    [label({ ticket: "sealed" }), label({})].map((task) => [task.kind, task.label, task.detail]),
+    [
+      ["awaiting", "Needs you", "Answer Helper"],
+      ["running", "Iterating", "Fix off-by-one"],
+    ],
+  );
+});

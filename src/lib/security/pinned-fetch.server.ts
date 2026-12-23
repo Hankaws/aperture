@@ -1,5 +1,18 @@
 import { lookup } from "node:dns/promises";
 import { Agent } from "undici";
+import { isRecord } from "../guards.ts";
+
+/** The name leads nowhere this server may connect to. */
+class AddressRefused extends Error {}
+/** What a failed connection says. Codes that a line dropped later can give too are left out. */
+const NO_CONNECTION = ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"];
+
+/** Whether a fetch failed before there was a connection, so that nothing was sent. */
+export function neverSent(error: unknown): boolean {
+  if (error instanceof AddressRefused) return true;
+  const cause = error instanceof Error ? error.cause : null;
+  return isRecord(cause) && NO_CONNECTION.includes(String(cause.code));
+}
 
 export type PinnedResponse = { response: Response; close: () => Promise<void> };
 
@@ -8,7 +21,7 @@ export async function resolveAll(host: string): Promise<string[]> {
   try {
     return (await lookup(host, { all: true })).map((rec) => rec.address);
   } catch {
-    throw new Error("Could not resolve that address.");
+    throw new AddressRefused("Could not resolve that address.");
   }
 }
 
@@ -34,7 +47,7 @@ export async function pinnedFetch(
   const host = bare(target.hostname);
   const addresses = await resolve(host);
   if (addresses.length === 0 || addresses.some((address) => !allowed(address))) {
-    throw new Error("That address is not allowed.");
+    throw new AddressRefused("That address is not allowed.");
   }
   const dispatcher = new Agent({
     keepAliveTimeout: 1000,

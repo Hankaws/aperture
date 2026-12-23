@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Columns2, LayoutGrid, X } from "lucide-react";
+import { ArrowLeft, Columns2, History, LayoutGrid, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
+import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
+import { MemoryReceipt } from "./memory-receipt";
 import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
+import { listJobEvents, retryJob } from "@/lib/jobs/api";
+import type { JobEventRecord } from "@/lib/jobs/types";
 import {
   boardRuns,
   comparable,
@@ -52,13 +57,17 @@ function openRun(run: BoardRun) {
 }
 
 function openJob(job: JobRecord) {
-  if (!jobOpened(job, useWorkspace.getState().messages)) openJobInComposer(job);
+  if (!openJobInComposer(job)) {
+    toast.error("Open this finished job's project first.");
+    return;
+  }
   useIdeUi.getState().setBoardOpen(false);
   useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
 }
 
 function jobStage(job: JobRecord): RunStage {
   if (job.status === "queued" || job.status === "running") return "working";
+  if (job.status === "paused") return "needs-you";
   if (job.status === "done" && (job.edits?.length ?? 0) > 0) return "review";
   return "done";
 }
@@ -66,7 +75,8 @@ function jobStage(job: JobRecord): RunStage {
 function jobStatus(job: JobRecord): string {
   if (job.status === "queued") return "Queued in the background";
   if (job.status === "running") return "Running in the background";
-  if (job.status === "failed") return job.error ? `Failed: ${job.error}` : "Failed";
+  if (job.status === "paused") return "Paused — resume it from the Composer jobs tray";
+  if (job.status === "failed") return "Failed — retry available";
   if (job.status === "stopped") return "Stopped";
   const n = job.edits?.length ?? 0;
   return n > 0 ? `${n} ${n === 1 ? "file" : "files"} ready to open` : "Finished with no changes";
@@ -145,6 +155,8 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
 }
 
 function JobCard({ job }: { job: JobRecord }) {
+  const projectId = useWorkspace((s) => s.projectId);
+  const receipt = jobMemoryReceipt(job, projectId);
   const stage = jobStage(job);
   const body = (
     <>
@@ -160,6 +172,11 @@ function JobCard({ job }: { job: JobRecord }) {
       <p className="mt-2 text-xs text-subtle">
         {job.agentName ?? "Aperture"} · background · {ago(Date.parse(job.createdAt))}
       </p>
+      {job.error && (
+        <p className="mt-2 line-clamp-3 whitespace-pre-wrap rounded-md bg-danger/5 px-2 py-1.5 text-xs text-danger">
+          {job.error}
+        </p>
+      )}
     </>
   );
   return (
@@ -173,8 +190,42 @@ function JobCard({ job }: { job: JobRecord }) {
           {body}
         </button>
       ) : (
-        <div className="rounded-xl border border-dashed border-border bg-bg p-3">{body}</div>
+        <div className="rounded-xl border border-dashed border-border bg-bg p-3">
+          {body}
+          {job.status === "done" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => openJob(job)}
+            >
+              Open
+            </Button>
+          )}
+          {(job.status === "failed" || job.status === "stopped") && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2 h-7"
+              onClick={async () => {
+                try {
+                  const next = await retryJob({
+                    data: { id: job.id, projectId: job.projectId },
+                  });
+                  useIdeUi.getState().setBoardJobs(next);
+                  toast.success("Job queued again");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not retry job");
+                }
+              }}
+            >
+              Retry job
+            </Button>
+          )}
+        </div>
       )}
+      <MemoryReceipt receipt={receipt} projectId={projectId} />
     </li>
   );
 }
@@ -387,14 +438,33 @@ export function AgentBoard() {
   const open = useIdeUi((s) => s.boardOpen);
   const focusId = useIdeUi((s) => s.boardFocusId);
   const setOpen = useIdeUi((s) => s.setBoardOpen);
-  const jobs = useIdeUi((s) => s.boardJobs);
+  const boardJobs = useIdeUi((s) => s.boardJobs);
   const checkState = useIdeUi((s) => s.checkHint?.state);
   const messages = useWorkspace((s) => s.messages);
   const running = useWorkspace((s) => s.agentRunning);
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
+  const projectId = useWorkspace((s) => s.projectId);
+  const jobs = boardJobs.filter((job) => job.projectId === projectId);
   const [pair, setPair] = useState<[string, string] | null>(null);
   const [attemptPair, setAttemptPair] = useState<[string, string] | null>(null);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [events, setEvents] = useState<JobEventRecord[]>([]);
   const background = useVisibleBackgroundRuns();
+
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void listJobEvents({ data: { projectId } })
+      .then((rows) => {
+        if (current) setEvents(rows);
+      })
+      .catch(() => {
+        if (current) setEvents([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, projectId]);
 
   const runs = useMemo(() => {
     const liveId = running
@@ -422,6 +492,12 @@ export function AgentBoard() {
   const checksFor = (run: BoardRun): CheckState =>
     staged.length === 1 || (run.copyId ?? null) === shownCopy ? checkState : null;
   const shownJobs = jobs.filter((job) => !(job.status === "done" && jobOpened(job, messages)));
+  const jobStats = {
+    active: jobs.filter((job) => job.status === "queued" || job.status === "running").length,
+    paused: jobs.filter((job) => job.status === "paused").length,
+    completed: jobs.filter((job) => job.status === "done").length,
+    attention: jobs.filter((job) => job.status === "failed" || job.status === "stopped").length,
+  };
   // A Best of 3 is one card; its attempts are not shown again on their own.
   const plain = background.filter((run) => !run.group);
   const groups = groupsOf(background);
@@ -477,6 +553,18 @@ export function AgentBoard() {
           {!comparing && (
             <Button
               size="sm"
+              variant="ghost"
+              onClick={() => setEventsOpen((value) => !value)}
+              aria-expanded={eventsOpen}
+              aria-label={eventsOpen ? "Hide activity history" : "Show activity history"}
+            >
+              <History className="size-3.5" />
+              Activity ({events.length})
+            </Button>
+          )}
+          {!comparing && (
+            <Button
+              size="sm"
               variant="outline"
               disabled={staged.length < 2}
               title={staged.length < 2 ? "Compare needs two runs with staged changes" : undefined}
@@ -495,6 +583,55 @@ export function AgentBoard() {
             <X className="size-4" />
           </Button>
         </div>
+        {!comparing && jobs.length > 0 && (
+          <section
+            aria-label="Project activity summary"
+            className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
+            {[
+              { label: "Active", value: jobStats.active, detail: "Queued or running" },
+              { label: "Paused", value: jobStats.paused, detail: "Waiting to resume" },
+              { label: "Completed", value: jobStats.completed, detail: "Finished jobs" },
+              { label: "Needs attention", value: jobStats.attention, detail: "Failed or stopped" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg border border-border bg-bg px-3 py-2">
+                <p className="text-[0.65rem] tracking-wide text-subtle uppercase">{item.label}</p>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums text-fg">{item.value}</p>
+                <p className="text-[0.65rem] text-muted">{item.detail}</p>
+              </div>
+            ))}
+          </section>
+        )}
+        {!comparing && eventsOpen && (
+          <section
+            aria-label="Recent job activity"
+            className="mb-3 max-h-44 overflow-y-auto rounded-xl border border-border bg-bg p-3"
+          >
+            <h3 className="mb-2 text-xs font-medium text-fg">Recent project activity</h3>
+            {events.length === 0 ? (
+              <p className="text-xs text-subtle">No recorded job activity in this project yet.</p>
+            ) : (
+              <ol className="space-y-2">
+                {events.map((event) => (
+                  <li key={event.id} className="flex min-w-0 items-center gap-2 text-xs">
+                    <span className="w-16 shrink-0 text-subtle">
+                      {new Date(event.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-muted">
+                      {event.event.charAt(0).toUpperCase() + event.event.slice(1)}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-subtle">
+                      {event.jobId.slice(-8)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
         {comparingAttempts ? (
           <AttemptCompare group={attemptGroup!} pair={attemptPair!} onPair={setAttemptPair} />
         ) : comparing ? (

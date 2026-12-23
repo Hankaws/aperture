@@ -4,8 +4,8 @@
  * process, and deletes one of them through the app.
  */
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 import { journey } from "./smoke-projects.mjs";
+import { launchTestBrowser } from "./test-browser.mjs";
 import { workJourney } from "./work-journey.mjs";
 import {
   createStagingAccounts,
@@ -24,9 +24,7 @@ await withStagingDatabase(config, async (client, connect) => {
     (await rows("select high_water::int as head from account_deletion_journal_binding"))[0]?.head;
   const before = await journal();
   const accounts = await createStagingAccounts(client);
-  const browser = await chromium.launch({
-    ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
-  });
+  const browser = await launchTestBrowser(config.base);
   try {
     // First, so that deleting this account later has all of it to clean up.
     if (config.scheduleSecret)

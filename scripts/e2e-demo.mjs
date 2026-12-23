@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 /** axe-core, injected into each page for the contrast step (9). */
 const AXE_SOURCE = readFileSync(
@@ -84,9 +84,7 @@ async function eventually(page, ready, ms = 3_000) {
   }
 }
 
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-);
+const browser = await launchTestBrowser(base);
 try {
   // 1. The landing page: renders, stays small, and is clean.
   {

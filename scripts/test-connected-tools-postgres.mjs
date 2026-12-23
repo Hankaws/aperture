@@ -2,12 +2,12 @@
  * Writes through a connected MCP tool, in the built app on a real PostgreSQL database.
  * The model and the tool server are stand-ins on loopback. Build first.
  */
-import { chromium } from "playwright";
 import pg from "pg";
 import { connectedToolJourney } from "./connected-tool-journey.mjs";
 import { startModelStandIn, startToolStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, serve } from "./rehearsal.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 const [model, tools] = await Promise.all([startModelStandIn(), startToolStandIn()]);
 let browser;
@@ -24,7 +24,7 @@ try {
   client = new pg.Client({ connectionString: url.href });
   await client.connect();
   const [owner] = await createStagingAccounts(client);
-  browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
+  browser = await launchTestBrowser(site.at);
   await connectedToolJourney(browser, site.at, owner, { model, tools });
 } catch (error) {
   console.error(site?.log());

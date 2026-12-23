@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
-import { chromium } from "playwright";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 const NAME = "Same name";
 const FILE = "isolation-marker.txt";
@@ -565,10 +565,7 @@ async function main() {
       },
       60_000,
     );
-    browser = await chromium.launch({
-      headless: true,
-      ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
-    });
+    browser = await launchTestBrowser(base);
     await journey(browser, base, accounts);
     console.log("Signed-in multi-project acceptance passed.");
   } catch (error) {

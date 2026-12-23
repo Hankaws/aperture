@@ -2,7 +2,6 @@
  * Agents on someone else's server, in the built app on a real PostgreSQL
  * database. The agent is a stand-in on loopback. Build first.
  */
-import { chromium } from "playwright";
 import pg from "pg";
 import { agentFilesJourney } from "./agent-files-journey.mjs";
 import { agentPermissionJourney } from "./agent-permission-journey.mjs";
@@ -10,6 +9,7 @@ import { startAgentStandIn } from "./agent-stand-in.mjs";
 import { externalAgentJourney } from "./external-agent-journey.mjs";
 import { admin, cleanUp, database, serve } from "./rehearsal.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 const agents = await Promise.all([startAgentStandIn(), startAgentStandIn()]);
 let browser;
@@ -23,7 +23,7 @@ try {
   await client.connect();
   const [first, second] = await createStagingAccounts(client);
   const [third] = await createStagingAccounts(client);
-  browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
+  browser = await launchTestBrowser(site.at);
   // Side by side: each account has its own project and agent, and is the other's stranger.
   await Promise.all([
     externalAgentJourney(browser, site.at, [first, second], { client, agent: agents[0] }),

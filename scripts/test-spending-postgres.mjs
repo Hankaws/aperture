@@ -3,12 +3,12 @@
  * database. The paid model is a stand-in on loopback: no provider is reached and
  * nothing is spent. Build first.
  */
-import { chromium } from "playwright";
 import pg from "pg";
 import { startModelStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
 import { spendingJourney } from "./spending-journey.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 const model = await startModelStandIn();
 let browser;
@@ -24,7 +24,7 @@ try {
   client = new pg.Client({ connectionString: url.href });
   await client.connect();
   const [owner] = await createStagingAccounts(client);
-  browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
+  browser = await launchTestBrowser(site.at);
   await spendingJourney(browser, site.at, owner, { client, secret: SCHEDULE_SECRET, model });
 } catch (error) {
   console.error(site?.log());

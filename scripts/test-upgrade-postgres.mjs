@@ -18,7 +18,6 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { hashPassword } from "better-auth/crypto";
-import { chromium } from "playwright";
 import {
   editor,
   fixtureAccounts,
@@ -30,6 +29,7 @@ import {
   waitFor,
 } from "./smoke-projects.mjs";
 import { stagingSchema } from "./staging-db.mjs";
+import { launchTestBrowser } from "./test-browser.mjs";
 
 const NEW = fileURLToPath(new URL("..", import.meta.url));
 const OLD = resolve(process.argv[2] ?? "");
@@ -113,9 +113,7 @@ async function openMarker(page) {
 
 const accounts = fixtureAccounts();
 const db = await stagingSchema({ through: RELEASED });
-const browser = await chromium.launch({
-  ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
-});
+const browser = await launchTestBrowser(BASE);
 let server;
 try {
   const ids = [];

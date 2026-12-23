@@ -520,6 +520,10 @@ to anything else. Locally:
 VITE_AUTH_ENABLED=false npm run preview -- --port 8095`, then
 `node scripts/e2e-demo.mjs http://127.0.0.1:8095`.
 
+CI's browser tests start Chromium with `launchTestBrowser`
+(`scripts/test-browser.mjs`), which finds no host but the local site: every page
+asks grok.com for a script, and a page that waits for it never counts as loaded.
+
 `scripts/smoke-visitor.mjs` (`npm run smoke`, CI job "launch smoke (signed-in
 visitor)") covers what only the signed-in site does, on a build with sign-in
 on: every public page on a laptop and a phone with a clean console, sign-up,

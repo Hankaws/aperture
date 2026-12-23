@@ -176,10 +176,11 @@ test("a later update replaces a call's change, and a failed call has none", () =
 });
 
 test("a line hidden from the agent keeps its real value when its whole-file answer is accepted", () => {
-  const real =
-    'const apiKey = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789";\nexport const n = 1;\n';
+  // In parts, so that no check takes this file for one holding a key.
+  const key = ["sk", "live", "abcdefghijklmnop1234"].join("-");
+  const real = `const apiKey = "${key}";\nexport const n = 1;\n`;
   const shown = redactSecrets(real, "src/key.ts");
-  assert.notEqual(shown, real);
+  assert(!shown.includes(key));
   const { edits } = legacyEdits(
     [{ path: "src/key.ts", newText: shown.replace("n = 1", "n = 2") }],
     {

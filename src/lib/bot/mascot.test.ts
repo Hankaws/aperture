@@ -47,15 +47,25 @@ test("every body, face and colour draws, with its ids kept to safe characters", 
 test("the moving parts are marked only when asked, and match the mood", () => {
   const still = mascotSvg(DEFAULT_MASCOT, { mood: "working" });
   assert.doesNotMatch(still, /class=/);
-  assert.match(
-    mascotSvg(DEFAULT_MASCOT, { mood: "working", animate: true }),
-    /class="mascot-turn"/,
-  );
+  const working = mascotSvg(DEFAULT_MASCOT, { mood: "working", animate: true });
+  assert.match(working, /class="mascot-turn"/);
+  assert.match(working, /class="mascot-work"/);
   assert.match(
     mascotSvg(DEFAULT_MASCOT, { mood: "thinking", animate: true }),
     /class="mascot-bob"/,
   );
-  assert.match(mascotSvg(DEFAULT_MASCOT, { animate: true }), /class="mascot-blink"/);
+  const idle = mascotSvg(DEFAULT_MASCOT, { id: "a", animate: true });
+  assert.match(idle, /class="mascot-blink"/);
+  assert.match(idle, /class="mascot-idle"/);
+  assert.match(idle, /class="mascot-glance"/);
+  assert.match(idle, /animation-delay:-/);
+  const other = mascotSvg(DEFAULT_MASCOT, { id: "b", animate: true });
+  assert.notEqual(
+    idle.match(/animation-delay:([^"]+)/)?.[1],
+    other.match(/animation-delay:([^"]+)/)?.[1],
+  );
+  assert.match(mascotSvg(DEFAULT_MASCOT, { mood: "done", animate: true }), /class="mascot-settle"/);
+  assert.match(mascotSvg(DEFAULT_MASCOT, { mood: "stuck", animate: true }), /class="mascot-worry"/);
   // Closed eyes do not blink.
   assert.doesNotMatch(
     mascotSvg({ ...DEFAULT_MASCOT, face: "happy" }, { animate: true }),

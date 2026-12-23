@@ -1486,7 +1486,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 }
 
-/* Aperture Bot's mascot (src/lib/bot/mascot.ts): it blinks, turns its blades while it works, bobs and looks while it thinks, and a ring breathes around a busy face. */
+/* Aperture Bot's mascot (src/lib/bot/mascot.ts). At rest it blinks, glances and tilts on its own beat. Thinking bobs and looks. Working squashes and turns the blades. Done settles once. Stuck leans. A ring breathes around a busy face. */
 .mascot-blink {
   animation: mascot-blink 5.5s infinite;
 }
@@ -1500,6 +1500,27 @@ html[data-theme="contrast"][data-accent="pink"] {
   transform-box: fill-box;
   transform-origin: center;
   animation: agent-look 6.5s ease-in-out infinite;
+}
+.mascot-glance {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-glance 8.5s ease-in-out infinite;
+}
+.mascot-idle {
+  transform-box: fill-box;
+  animation: mascot-idle 9s ease-in-out infinite;
+}
+.mascot-work {
+  transform-box: fill-box;
+  animation: mascot-work 1.6s ease-in-out infinite;
+}
+.mascot-settle {
+  transform-box: fill-box;
+  animation: mascot-settle 0.7s ease-out 1;
+}
+.mascot-worry {
+  transform-box: fill-box;
+  animation: mascot-worry 2.4s ease-in-out infinite;
 }
 .agent-live {
   position: absolute;
@@ -1542,6 +1563,61 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
   50% {
     transform: translateY(-2px);
+  }
+}
+@keyframes mascot-glance {
+  0%,
+  64%,
+  100% {
+    transform: translateX(0);
+  }
+  74% {
+    transform: translateX(1.5px);
+  }
+  84% {
+    transform: translateX(-1px);
+  }
+}
+@keyframes mascot-idle {
+  0%,
+  72%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: rotate(-3deg) scale(1, 0.97);
+  }
+  88% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes mascot-work {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(1.04, 0.96);
+  }
+}
+@keyframes mascot-settle {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: scale(1.06, 0.92);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes mascot-worry {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: rotate(-2.5deg);
   }
 }
 .thinking-phrase {
@@ -1597,6 +1673,11 @@ html[data-theme="contrast"][data-accent="pink"] {
   .mascot-turn,
   .mascot-bob,
   .mascot-look,
+  .mascot-glance,
+  .mascot-idle,
+  .mascot-work,
+  .mascot-settle,
+  .mascot-worry,
   .agent-live,
   .thinking-phrase,
   .typing-dot,

@@ -11,6 +11,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **The bot's face rests, then reacts.** At rest it blinks, glances and tilts, and each bot is on its own beat so a row of them does not move together. Thinking bobs and looks. Working squashes and turns. Done settles once. Stuck leans. Reduced motion leaves the face still.
 - **An outside agent knows the conversation.** Each message used to reach it alone, so "make it shorter" meant nothing to it. It now gets the chat so far with every message, as Aperture's own agent does. Keys are hidden in it, and Composer says that the chat goes to that agent. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **An outside agent can open and change your project's files as it works.** An agent built with the Agent Client Protocol's own kit got your task but none of your files. It is now told which files there are, and can read and write them. Secrets files stay closed, keys stay hidden, and your project changes only when you press Apply. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You can answer an outside agent that asks first.** Agents such as Claude Code ask before they run a command or change a file, and Aperture had no way to reply. Composer now shows the whole step with the agent's choices and passes on your answer. In a background job nobody is there to ask, so the agent is told no and the job's reply says so. Agents built with the Agent Client Protocol's own kit can now connect too. ([#601](https://github.com/Hankaws/aperture/pull/601))

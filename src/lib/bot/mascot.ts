@@ -202,11 +202,39 @@ const FACES: Record<MascotFace, { eyes: [Eye, Eye]; mouth: keyof typeof MOUTH; e
 /** Eyes that can blink: open ones. */
 const BLINKS: Eye[] = ["open", "up", "wide"];
 
+/** A negative delay, stable for one id, so copies of the same face stay apart. */
+function motionDelay(id: string, salt: number): string {
+  const n = (hash(`${id}:${salt}`) % 70) + 1;
+  return `${(-n / 10).toFixed(1)}s`;
+}
+
+function moving(animate: boolean, name: string, origin: string, delay: string): string {
+  if (!animate || !name) return ` style="transform-origin:${origin}"`;
+  return ` class="${name}" style="transform-origin:${origin}; animation-delay:${delay}"`;
+}
+
+/** The body and the eyes move differently for each mood. Idle stays mostly still. */
+function motionFor(mood: MascotMood): { body: string; eyes: string } {
+  switch (mood) {
+    case "thinking":
+      return { body: "mascot-bob", eyes: "mascot-look" };
+    case "working":
+      return { body: "mascot-work", eyes: "mascot-look" };
+    case "done":
+      return { body: "mascot-settle", eyes: "" };
+    case "stuck":
+      return { body: "mascot-worry", eyes: "mascot-glance" };
+    default:
+      return { body: "mascot-idle", eyes: "mascot-glance" };
+  }
+}
+
 /**
  * The mascot as SVG markup. `id` keeps its gradient and clip apart from other
  * mascots on the page; `animate` adds the classes the page's CSS moves
- * (blinking, the blades turning while it works, a bob while it thinks, and a
- * look from side to side while it is busy).
+ * (blinking, a glance and a small tilt while it rests, the blades turning
+ * while it works, a bob while it thinks). Each mascot is delayed from its id,
+ * so a row of them does not blink together. The still picture has no classes.
  */
 export function mascotSvg(
   mascot: Mascot,
@@ -222,26 +250,26 @@ export function mascotSvg(
   const face = FACES[faceFor(m, mood)];
   const body = BODY[m.body];
   const fill = `url(#${safeId}-g)`;
-  const cls = (name: string) => (animate ? ` class="${name}"` : "");
   const blink = face.eyes.every((e) => BLINKS.includes(e));
+  const motion = motionFor(mood);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`,
     `<defs><linearGradient id="${safeId}-g" x1="0" y1="0" x2="0" y2="1">`,
     `<stop offset="0" stop-color="${shade(base, 0.22)}"/><stop offset="1" stop-color="${shade(base, -0.18)}"/>`,
     `</linearGradient><clipPath id="${safeId}-c">${body}</clipPath></defs>`,
-    `<g${cls(mood === "thinking" ? "mascot-bob" : "")}>`,
+    `<g${moving(animate, motion.body, "32px 40px", motionDelay(safeId, 1))}>`,
     body.replace(/^<(\w+)/, `<$1 fill="${fill}" stroke="${fill}"`),
     `<g clip-path="url(#${safeId}-c)">`,
-    `<g${cls(mood === "working" ? "mascot-turn" : "")} style="transform-origin:32px 33px">`,
+    `<g${moving(animate, mood === "working" ? "mascot-turn" : "", "32px 33px", motionDelay(safeId, 2))}>`,
     `<path d="${BLADES}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".16"/></g>`,
     `<ellipse cx="20" cy="17" rx="6" ry="3.2" transform="rotate(-32 20 17)" fill="#fff" opacity=".3"/></g>`,
     face.extra ?? "",
-    `<g${cls(mood === "working" || mood === "thinking" ? "mascot-look" : "")}>`,
-    `<g${cls(blink ? "mascot-blink" : "")} style="transform-origin:32px 31px">`,
+    `<g${moving(animate, motion.eyes, "32px 31px", motionDelay(safeId, 3))}>`,
+    `<g${moving(animate, blink ? "mascot-blink" : "", "32px 31px", motionDelay(safeId, 4))}>`,
     eye(face.eyes[0], 24, 31),
     eye(face.eyes[1], 40, 31),
     `</g>`,
     MOUTH[face.mouth],
-    `</g></svg>`,
+    `</g></g></svg>`,
   ].join("");
 }

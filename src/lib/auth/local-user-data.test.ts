@@ -257,8 +257,14 @@ describe("LocalUserData.lock strips secrets", () => {
       ".env": secret,
       id_rsa: "not-a-pem-just-a-secret-file",
     },
-    checkpoints: [{ id: "c1", before: { ".env": secret, "src/store.ts": "old" } }],
-    commits: [{ id: "m1", before: { ".env": secret } }],
+    checkpoints: [
+      {
+        id: "c1",
+        before: { ".env": secret, "src/store.ts": "old" },
+        left: { ".env": `${secret}-2`, "src/store.ts": true },
+      },
+    ],
+    commits: [{ id: "m1", before: { ".env": secret }, left: { ".env": `${secret}-2` } }],
     messages: [
       {
         id: "a1",
@@ -290,15 +296,17 @@ describe("LocalUserData.lock strips secrets", () => {
     assert.equal(raw.includes("leftover-github-token-value"), false);
     const parsed = JSON.parse(raw) as {
       files: Record<string, string>;
-      checkpoints: { before: Record<string, string> }[];
-      commits: { before: Record<string, string> }[];
+      checkpoints: { before: Record<string, string>; left: unknown }[];
+      commits: { before: Record<string, string>; left: unknown }[];
       messages: { edits: { path: string; newText: string }[] }[];
     };
     assert.deepEqual(Object.keys(parsed.files).sort(), ["src/store.ts"]);
     assert.equal(parsed.files["src/store.ts"], "export const n = 1;\n");
     assert.equal(parsed.checkpoints[0]?.before[".env"], undefined);
     assert.equal(parsed.checkpoints[0]?.before["src/store.ts"], "old");
+    assert.deepEqual(parsed.checkpoints[0]?.left, { "src/store.ts": true });
     assert.equal(parsed.commits[0]?.before[".env"], undefined);
+    assert.deepEqual(parsed.commits[0]?.left, {});
     const envEdit = parsed.messages[0]?.edits.find((edit) => edit.path === ".env");
     assert.equal(envEdit?.newText, "");
     assert.equal(

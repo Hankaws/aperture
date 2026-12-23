@@ -44,6 +44,8 @@ export function folderTarget(
   if (to.startsWith(`${from}/`)) return { error: "A folder cannot move into itself." };
   if (files[to] !== undefined || filesIn(files, to).length)
     return { error: `${to} already exists.` };
+  const deep = filesIn(files, from).find((path) => !safeRelPath(to + path.slice(from.length)));
+  if (deep) return { error: `The path of ${deep} would get too long.` };
   return { to };
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeLines, mergeThree } from "./merge3.ts";
+import { changesIn, mergeLines, mergeThree, placesOf, withChanges } from "./merge3.ts";
 
 const BASE = ["a", "b", "c", "d", "e", "f"].join("\n");
 
@@ -157,4 +157,30 @@ test("a long file merges when little of it changed, and is not guessed at when a
   });
   const other = base.map((_, i) => `rewritten ${i}`).join("\n");
   assert.deepEqual(mergeThree(base.join("\n"), having(typed), other), { ok: false });
+});
+
+test("the lines a text changed in another give that text back", () => {
+  const next = lines("start", "a", "c", "D", "D2", "e", "f", "");
+  assert.deepEqual(changesIn(BASE, next), [
+    { start: 0, end: 0, lines: ["start"] },
+    { start: 1, end: 2, lines: [] },
+    { start: 3, end: 4, lines: ["D", "D2"] },
+    { start: 6, end: 6, lines: [""] },
+  ]);
+  for (const text of [next, BASE, "", "one line", lines("f", "e", "d", "c", "b", "a")])
+    assert.equal(withChanges(BASE, changesIn(BASE, text)!), text);
+  // Too much differs to tell what is what.
+  const long = (word: string) => Array.from({ length: 3000 }, (_, i) => `${word} ${i}`).join("\n");
+  assert.equal(changesIn(long("one"), long("other")), null);
+});
+
+test("places are named by line, a run of lines as a range, and only the first three", () => {
+  const at = (line: number, count = 1) => ({
+    ...{ line, ours: Array<string>(count).fill("x"), theirs: [] },
+  });
+  assert.equal(placesOf([at(4)]), "line 4");
+  assert.equal(placesOf([at(4, 3)]), "lines 4–6");
+  assert.equal(placesOf([at(1), at(4, 3)]), "lines 1, 4–6");
+  assert.equal(placesOf([at(1), at(4), at(7), at(9)]), "lines 1, 4, 7 and 1 more place");
+  assert.equal(placesOf([1, 2, 3, 4, 5].map((i) => at(i * 3))), "lines 3, 6, 9 and 2 more places");
 });

@@ -112,7 +112,7 @@ test("the Apply button names what it writes", () => {
 });
 
 test("the Apply button is blocked for the same reasons the store refuses", () => {
-  const open = { agentRunning: false, checks: "clear" as const, notes: 0 };
+  const open = { agentRunning: false, checks: "clear" as const, notes: 0, clashes: 0 };
   assert.equal(applyBlockReason(open), null);
   assert.equal(canApply("clear"), true);
   assert.equal(applyBlockReason({ ...open, agentRunning: true }), "Wait until this turn finishes");
@@ -121,6 +121,10 @@ test("the Apply button is blocked for the same reasons the store refuses", () =>
   assert.equal(applyBlockReason({ ...open, checks: undefined }), "Waiting for the checks");
   assert.equal(applyBlockReason({ ...open, checks: "failed" }), "A check is red");
   assert.equal(applyBlockReason({ ...open, notes: 2 }), "Send or dismiss notes first");
+  assert.equal(
+    applyBlockReason({ ...open, notes: 2, clashes: 1 }),
+    "Choose which lines to keep first",
+  );
   for (const checks of ["running", "failed", null, undefined] as const) {
     assert.equal(canApply(checks), applyBlockReason({ ...open, checks }) === null);
   }

@@ -55,6 +55,10 @@ test("what goes wrong is said, and stops the steps where it did", () => {
   assert.equal(handoffView(notes, 4).stage, "notes");
   assert.equal(handoffView(notes, 4).title, "Ready, with 2 notes from Composer to read first.");
 
+  const choose = handoffView(at({ staged: ["a", "b"], checks: "clear", notes: 1, choices: 1 }), 4);
+  assert.equal(choose.stage, "choose");
+  assert.equal(choose.title, "Ready, once you choose which lines to keep in 1 file.");
+
   const blocked = at({ blocked: "Sign in to run Composer." });
   assert.equal(handoffView(blocked, 4).stage, "blocked");
   assert.equal(handoffView(blocked, 4).title, "Sign in to run Composer.");

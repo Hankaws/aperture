@@ -842,15 +842,16 @@ export function lookFailures(rows: CheckRow[]): string[] {
 /**
  * One look before Keep. A fresh Composer change whose preview is blank or
  * whose checks are red goes back to the agent once. A replay cannot fix it,
- * and a second look would loop.
+ * and a second look would loop. In a file the person typed in since, the red
+ * may be what they are typing: they decide.
  */
 export function shouldLookAgain(
   message: { role: string; createdAt: number; modelSource?: string; autoFixed?: boolean } | null,
   rows: CheckRow[],
   now: number,
-  opts: { ready: boolean; replay: boolean },
+  opts: { ready: boolean; replay: boolean; typed: boolean },
 ): boolean {
-  if (!opts.ready || opts.replay) return false;
+  if (!opts.ready || opts.replay || opts.typed) return false;
   if (!message || message.role !== "assistant" || message.autoFixed || !message.modelSource)
     return false;
   if (now - message.createdAt > AUTO_FIX_WINDOW_MS) return false;

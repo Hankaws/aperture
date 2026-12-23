@@ -19,7 +19,6 @@ import { formatDesignCaptures } from "@/lib/workspace/design-mode";
 import { parseMentions } from "@/lib/workspace/mentions";
 import {
   attachNotesToPending,
-  lastEdits,
   listPendingEdits,
   markReviewed,
   ownEditIds,
@@ -31,13 +30,12 @@ import {
   formatUserMove,
   lessonEditForFailure,
   readStanding,
-  refusalLine,
-  rememberRefusal,
   ruleFromUser,
   ruleId,
   saveStanding,
 } from "@/lib/workspace/lessons";
 import { copyForFollowUp, pendingForRun } from "@/lib/workspace/copies";
+import { asPersonLeft, fitEdits } from "@/lib/workspace/fit";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, priorMessages } from "./compact";
@@ -267,16 +265,6 @@ export function agentPayload(
   const state = useWorkspace.getState();
   state.syncStackMemory();
   const latest = useWorkspace.getState();
-  const handEdited = listPendingEdits(latest.messages).filter((edit) => {
-    if (edit.path === LESSONS_PATH) return false;
-    const now = latest.files[edit.path];
-    return now !== undefined && now !== edit.oldText && now !== edit.newText;
-  });
-  let refusals = latest.refusals;
-  for (const edit of handEdited) {
-    refusals = rememberRefusal(refusals, refusalLine(edit.path, edit.description));
-  }
-  if (refusals !== latest.refusals) useWorkspace.setState({ refusals });
   const { history, compacted } = extra?.fresh
     ? { history: [], compacted: 0 }
     : compactHistory(priorMessages(latest.messages, instruction));
@@ -305,9 +293,12 @@ export function agentPayload(
         : []),
     ],
   });
+  // A background run brings its own. A turn in the chat takes what waits there, as it was made: an
+  // edit the caller took from the screen has the change's lines where a choice is still open.
   const waiting =
     extra?.pendingEdits ??
     pendingForRun(listPendingEdits(latest.messages), extra?.copyId, latest.activeCopyId);
+  const staged = fitEdits(waiting, files);
   const skillsInRun =
     extra?.skillsInRun ??
     [
@@ -334,7 +325,7 @@ export function agentPayload(
     approvedPlan: extra?.approvedPlan,
     workers: extra?.workers,
     role: extra?.role,
-    pendingEdits: lastEdits(waiting),
+    pendingEdits: asPersonLeft(staged),
     ...(skillsInRun.length ? { skillsInRun } : {}),
     debug: useIdeUi.getState().debug,
     compacted: compacted || undefined,
@@ -342,7 +333,7 @@ export function agentPayload(
     ...(extra?.images?.length ? { images: extra.images } : {}),
     ...(extra?.unattended ? { unattended: true } : {}),
     standing: readStanding().map((rule) => rule.line),
-    refusals,
+    refusals: latest.refusals,
     kept: latest.kept,
     spot: spotFrom(latest, useIdeUi.getState()),
     runtime: runtimeFrom(useIdeUi.getState().previewErrors),
@@ -354,8 +345,8 @@ export function agentPayload(
         path: latest.selection?.path ?? latest.activePath,
         line: latest.selection?.fromLine ?? null,
         lineText: latest.selection?.text,
-        typed: handEdited.map((edit) => edit.path),
-        dismissed: refusals.slice(-2),
+        typed: staged.filter((edit) => edit.clash).map((edit) => edit.path),
+        dismissed: latest.refusals.slice(-2),
       }) || undefined,
   };
 }
@@ -372,6 +363,7 @@ export async function submitAgent(
     apiInstruction?: string;
     workers?: WorkerSpec[];
     role?: WorkerRole;
+    /** The waiting edits this turn is about: it stays on their copy. It is sent them as they wait in the chat. */
     pendingEdits?: ProposedEdit[];
     /** Extra fields for the reply message (e.g. marking an automatic fix). */
     messageExtra?: Pick<ChatMessage, "autoFixed" | "browserRunsUsed">;
@@ -438,8 +430,10 @@ export async function submitAgent(
       : copyForFollowUp(opts?.pendingEdits, pendingNow, state.activeCopyId);
   }
   const stamp = Date.now();
-  const userId = `u_${stamp}`;
-  const asstId = `a_${stamp}`;
+  // The time alone is not enough: two messages can start within one millisecond.
+  const turn = `${stamp}_${crypto.randomUUID()}`;
+  const userId = `u_${turn}`;
+  const asstId = `a_${turn}`;
   const runId = runIdFor(useWorkspace.getState().messages, {
     id: userId,
     build: opts?.phase === "build",
@@ -508,7 +502,6 @@ export async function submitAgent(
     approvedPlan: opts?.approvedPlan,
     workers: opts?.workers,
     role: opts?.role,
-    pendingEdits: opts?.pendingEdits,
     browserRuns,
     copyId,
     images: opts?.images,
@@ -603,7 +596,7 @@ export async function submitAgent(
         return;
       }
       if (event.type === "edits") {
-        edits = kept(event.edits);
+        edits = withoutUnchanged(kept(event.edits), input.pendingEdits);
         ws.patchMessage(asstId, { content: text, traces, edits, plan });
         const last = edits[edits.length - 1];
         if (last?.path) ws.openFile(last.path);
@@ -619,10 +612,9 @@ export async function submitAgent(
           opts?.workers?.length && opts.workers.every((w) => w.role === "review"),
         );
         const reviewing = opts?.role === "review" || reviewOnly;
-        // Until now this reply showed the edits it was sent, too.
-        const earlier = ws.messages.filter((m) => m.id !== asstId);
         if (reviewing) {
           if (edits.length) {
+            const earlier = ws.messages.filter((m) => m.id !== asstId);
             for (const patch of attachNotesToPending(earlier, edits)) {
               ws.patchMessage(patch.id, { edits: patch.edits });
             }
@@ -634,8 +626,8 @@ export async function submitAgent(
           edits = [];
         }
         // A follow-up turn (a browser run's result, a test fix) is sent the staged edits and
-        // returns them; one it left as they were is already on an earlier reply.
-        edits = withoutUnchanged(edits, earlier);
+        // returns them; one it left as it was is on an earlier reply.
+        edits = withoutUnchanged(edits, input.pendingEdits);
         // A browser run's report turn is sent the plan it reports on; showing it again says nothing new.
         if (
           opts?.browserRuns?.used &&
@@ -773,10 +765,12 @@ async function continueWithBrowserRun(args: {
   try {
     const latest = useWorkspace.getState();
     const owner = latest.messages.find((m) => m.id === args.messageId);
-    const files = mergeEdits(
-      latest.files,
-      pendingForRun(listPendingEdits(latest.messages), owner?.copyId, latest.activeCopyId),
+    const waiting = pendingForRun(
+      listPendingEdits(latest.messages),
+      owner?.copyId,
+      latest.activeCopyId,
     );
+    const files = mergeEdits(latest.files, fitEdits(waiting, latest.files));
     const { runTestsInBrowser } = await import("@/lib/runner/browser");
     outcome = await runTestsInBrowser(files, { script: args.script, signal: abort.signal });
     // A failure the edits did not cause is not theirs to fix: check the files without them.

@@ -24,7 +24,10 @@ export function DiffCard({ edit }: { edit: ProposedEdit }) {
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   // Part of a change that only works whole: this card's Apply waits for the whole.
   const together = useMemo(
-    () => (pending ? needsTheRest(files, edit, editsUnderCheck(messages, activeCopyId)) : null),
+    () =>
+      pending
+        ? needsTheRest(files, edit, editsUnderCheck({ messages, activeCopyId, files }))
+        : null,
     [pending, files, edit, messages, activeCopyId],
   );
   const checksOpen = useIdeUi((s) => s.checkHint?.state) === "clear";

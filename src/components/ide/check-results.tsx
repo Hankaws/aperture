@@ -30,6 +30,7 @@ import { mergeEdits } from "@/lib/workspace/preview-check";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { TscCheck } from "@/lib/workspace/checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
+import type { FittedEdit } from "@/lib/workspace/fit";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
 import {
   HOOKS_PATH,
@@ -493,7 +494,7 @@ export function CheckResults({
   header,
 }: {
   files: Record<string, string>;
-  edits: ProposedEdit[];
+  edits: FittedEdit[];
   verify: VerifyReport | null;
   onOpen: (path: string, detail?: string) => void;
   /**
@@ -520,7 +521,10 @@ export function CheckResults({
   const failedDetail = failed?.detail;
   const liveId = verificationId({ runtime: "browser", files, edits });
   const failedAttempt = useIdeUi((s) => s.failedAttempt);
-  const compare = secondTryFailed(failedAttempt, edits, Boolean(failed));
+  // Typed in while it waited: what is red now may be the person's, so it is no mistake of the agent's and
+  // nothing goes back to it unasked.
+  const typed = edits.some((edit) => edit.carried);
+  const compare = secondTryFailed(failedAttempt, edits, Boolean(failed) && !typed);
   // The fix prompt, evidence included, for Send back: the same words the automatic fix sends.
   const fixPrompt = failed ? lookPrompt(rows) : undefined;
   useEffect(() => {
@@ -601,7 +605,7 @@ export function CheckResults({
     }
   };
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || typed) return;
     setLog((current) => {
       const next = recordMistakes(current, rows, liveId, Date.now());
       if (next !== current) {
@@ -613,7 +617,7 @@ export function CheckResults({
       }
       return next;
     });
-  }, [ready, rows, liveId, logKey]);
+  }, [ready, typed, rows, liveId, logKey]);
   const redKinds = ready
     ? rows.flatMap((row) => mistakeKinds(row).map((kind) => ({ ...kind, row })))
     : [];
@@ -643,10 +647,8 @@ export function CheckResults({
     const state = useWorkspace.getState();
     if (state.agentRunning) return;
     const message = pendingSource(state.messages);
-    if (
-      !shouldLookAgain(message, rows, Date.now(), { ready, replay: useIdeUi.getState().aiReplay })
-    )
-      return;
+    const replay = useIdeUi.getState().aiReplay;
+    if (!shouldLookAgain(message, rows, Date.now(), { ready, replay, typed })) return;
     const snap = takeAttempt();
     if (snap && !useIdeUi.getState().failedAttempt) useIdeUi.getState().setFailedAttempt(snap);
     state.patchMessage(message!.id, { autoFixed: true });
@@ -662,13 +664,13 @@ export function CheckResults({
         messageExtra: { autoFixed: true },
       },
     );
-  }, [ready, rows, edits]);
+  }, [ready, typed, rows, edits]);
   return (
     <div className="border-t border-border px-2.5 py-1.5">
       {header?.(verdict, {
         sendBack:
           failed && !agentRunning
-            ? () => sendBack(pendingSource(useWorkspace.getState().messages)?.modelSource, edits)
+            ? () => sendBack(pendingSource(useWorkspace.getState().messages)?.modelSource)
             : undefined,
         makeCheck: mistake && !repeat && !agentRunning ? () => makeCheck() : undefined,
       })}

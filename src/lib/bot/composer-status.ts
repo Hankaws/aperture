@@ -15,6 +15,8 @@ export type ComposerStatus = {
   staged: string[];
   /** Staged files Composer left a note on, to read before Apply. */
   notes: number;
+  /** Staged files in which the person changed the same lines: they pick before Apply. */
+  choices: number;
   /** The checks on the staged change; null before they start. */
   checks: "running" | "clear" | "failed" | null;
   /** What failed, when a check did. */
@@ -32,6 +34,7 @@ export const IDLE_COMPOSER: ComposerStatus = {
   replies: 0,
   staged: [],
   notes: 0,
+  choices: 0,
   checks: null,
   detail: null,
   latest: null,
@@ -45,6 +48,7 @@ export type HandoffStage =
   | "ready"
   | "failed"
   | "notes"
+  | "choose"
   | "answered"
   | "blocked"
   | "applied"
@@ -81,9 +85,11 @@ export function handoffView(
           ? s.checks === "failed"
             ? "failed"
             : s.checks === "clear"
-              ? s.notes > 0
-                ? "notes"
-                : "ready"
+              ? s.choices > 0
+                ? "choose"
+                : s.notes > 0
+                  ? "notes"
+                  : "ready"
               : "checking"
           : s.replies > since
             ? "answered"
@@ -97,6 +103,7 @@ export function handoffView(
     ready: `Ready: ${files(n)} changed and checked, safe to apply.`,
     failed: `A check failed on the change${s.detail ? `: ${s.detail}` : "."}`,
     notes: `Ready, with ${s.notes === 1 ? "a note" : `${s.notes} notes`} from Composer to read first.`,
+    choose: `Ready, once you choose which lines to keep in ${files(s.choices)}.`,
     answered: s.latest
       ? `Composer answered: ${s.latest}`
       : "Composer finished without changing a file.",
@@ -111,6 +118,7 @@ export function handoffView(
     checking: ["done", "done", "active", "todo"],
     ready: ["done", "done", "done", "active"],
     notes: ["done", "done", "done", "active"],
+    choose: ["done", "done", "done", "active"],
     failed: ["done", "done", "failed", "todo"],
     answered: ["done", "done", "todo", "todo"],
     blocked: ["failed", "todo", "todo", "todo"],

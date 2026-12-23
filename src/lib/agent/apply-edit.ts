@@ -1,3 +1,5 @@
+import { FEW_CELLS, sameLines } from "../workspace/merge3.ts";
+
 export function applySearchReplace(
   content: string,
   search: string,
@@ -23,9 +25,6 @@ export function applySearchReplace(
 
 export type DiffLine = { type: "eq" | "add" | "del"; text: string };
 
-/** Past this many line pairs the changed middle is shown removed then added, not matched line by line. */
-const MAX_DIFF_CELLS = 4_000_000;
-
 export function lineDiff(oldText: string, newText: string): DiffLine[] {
   const a = oldText.split("\n");
   const b = newText.split("\n");
@@ -43,9 +42,17 @@ export function lineDiff(oldText: string, newText: string): DiffLine[] {
   const out: DiffLine[] = a.slice(0, head).map((text) => ({ type: "eq" as const, text }));
   const midA = a.slice(head, a.length - tail);
   const midB = b.slice(head, b.length - tail);
-  if (midA.length * midB.length > MAX_DIFF_CELLS) {
-    for (const text of midA) out.push({ type: "del", text });
-    for (const text of midB) out.push({ type: "add", text });
+  if (midA.length * midB.length > FEW_CELLS) {
+    // Null: a rewrite too large to match line by line, shown removed then added.
+    const same = sameLines(midA, midB) ?? [];
+    let i = 0;
+    let j = 0;
+    for (const [x, y] of [...same, [midA.length, midB.length]]) {
+      while (i < x!) out.push({ type: "del", text: midA[i++]! });
+      while (j < y!) out.push({ type: "add", text: midB[j++]! });
+      if (i < midA.length) out.push({ type: "eq", text: midA[i++]! });
+      j += 1;
+    }
   } else {
     out.push(...middleDiff(midA, midB));
   }

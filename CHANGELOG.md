@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Deleting your account works on Grok's hosting.** This version asks for a second, separate record before it deletes an account, and that hosting has no place for one, so every deletion would have been refused. ([#634](https://github.com/Hankaws/aperture/pull/634))
 - **OpenAI and DeepSeek keys work with today's models.** DeepSeek ended the model Aperture asked for on 24 July, so the agent, Tab and bots could not use a DeepSeek key. OpenAI ends both of ours on 14 January, and refuses a field that we sent it. The agent now uses DeepSeek Flash and GPT-6 Sol, and Tab uses DeepSeek Flash, GPT-6 Luna and Grok 4.3. ([#636](https://github.com/Hankaws/aperture/pull/636))
 - **Clear chat keeps a change that still waits for Apply.** The change went away with the chat, without a question or a way back, and so did an answer Composer was still writing. The run it belongs to now stays, and a message says why, until you apply or reject the change. A change that had waited for more than 40 messages was also gone after a reload; now it is still there ([#632](https://github.com/Hankaws/aperture/pull/632)).
 - **Stop in Composer ends the work, not just the display.** Hosted on Vercel, a stopped run could go on out of sight until its time was up, and a paid model could go on charging. Stop now reaches it, in Composer and in your bot's private chat. ([#608](https://github.com/Hankaws/aperture/pull/608))

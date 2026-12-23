@@ -421,6 +421,9 @@ test("an agent that asks for many files at once gets them a few at a time, and n
     let running = 0;
     let most = 0;
     let finish = () => {};
+    // Answered once eight wait together, not after a fixed time: a busy machine is slow to send them.
+    const held: Array<() => void> = [];
+    let release: NodeJS.Timeout | undefined;
     const a = await agent(t, (body, res) => {
       if (body.method) {
         res.writeHead(200, { "content-type": "text/event-stream" });
@@ -432,15 +435,22 @@ test("an agent that asks for many files at once gets them a few at a time, and n
       assert.deepEqual(body.result, { content: "one\ntwo\n" });
       most = Math.max(most, ++running);
       if (turn === "stopped" && most === 8) stop.abort();
-      setTimeout(() => {
+      held.push(() => {
         running--;
         res.writeHead(202).end();
         if (++answered === 40) finish();
-      }, 20);
+      });
+      clearTimeout(release);
+      release = setTimeout(
+        () => held.splice(0).forEach((answer) => answer()),
+        held.length === 8 ? 20 : 1000,
+      );
     });
     const result = await a.run({ signal: stop.signal });
     assert.equal(result.ok, turn !== "stopped", JSON.stringify(result));
     // The first eight may still be on their way. No other follows them.
+    for (let i = 0; i < 100 && answered < sent; i++)
+      await new Promise((resolve) => setTimeout(resolve, 20));
     await new Promise((resolve) => setTimeout(resolve, 150));
     assert.deepEqual([most, answered], [8, sent]);
   }

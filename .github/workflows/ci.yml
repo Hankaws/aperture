@@ -360,6 +360,9 @@ jobs:
       - name: Writes through a connected tool
         run: node scripts/test-connected-tools-postgres.mjs
 
+      - name: The project notes a run is sent
+        run: node scripts/test-project-notes-postgres.mjs
+
   upgrade-postgres:
     name: upgrade from the released version (PostgreSQL 16)
     runs-on: ubuntu-latest

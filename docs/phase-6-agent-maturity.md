@@ -7,8 +7,8 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | 6.1 | Measure whether the agent finishes a task | Draft |
 | 6.2 | Jobs that survive a server restart | Draft |
 | 6.3 | Provider failures | Draft |
-| 6.4 | Finding the right code and notes | Next |
-| 6.5 | Show what a run did and cost | Planned |
+| 6.4 | Finding the right code and notes | Draft |
+| 6.5 | Show what a run did and cost | Next |
 | 6.6 | Outside agents and other computers | Planned |
 
 ## Phase 6.1 — Measure the agent
@@ -18,7 +18,7 @@ The check benchmark says whether a bad edit is caught. Nothing said whether the 
 - **Twelve small jobs, graded without asking the agent.** `npm run bench:agent` gives each one to the real agent loop, a plan turn and then a build turn. The result is graded with tests the agent never sees, the project's own tests, and the Parses, Imports and Types checks. It prints completion, model calls, retries, tokens and time for each job.
 - **Every job is checked first.** A known correct answer has to pass and a believable wrong one has to fail, or the unit tests do.
 - **Free in CI.** A scripted model plays the part of a real one. Six of the scripts go wrong first and carry on only if the loop tells them what they need. With the loop's "your tests fail" message removed, two of the twelve jobs stop finishing and the command fails.
-- **Code search is held to its score.** `npm run bench:search` asks the 35 existing questions of one fixed commit, so new files cannot move the result. Today the agent is shown the right file for 9 of 18 development questions and 8 of 17 held-out ones.
+- **Code search is held to its score.** `npm run bench:search` asks the 35 existing questions of one fixed commit, so new files cannot move the result. When this was added, the agent was shown the right file for 9 of 18 development questions and 8 of 17 held-out ones. 6.4 has today's numbers.
 
 **Know before you use it:**
 
@@ -84,3 +84,26 @@ Only a busy provider was asked again, and only in a saved project. A reply that 
 - The outside agents, Aperture Bot, Tab and the MCP server keep their own rules.
 
 **Evidence:** `second-model.test.ts` takes each kind of failure through retry, second model and stop, with and without a second model picked. `provider-failure.test.ts`, `openai-stream.test.ts` and `complete-providers.test.ts` do it with each provider's own error bodies and real broken connections on loopback. `scripts/test-spending-postgres.mjs` uses the built app, signed in, with two stand-in providers: the second one receives nothing until it is picked, and nothing after it is taken away, although its key is on the account. `scripts/test-job-recovery-postgres.mjs` kills a server while the second model works on a job; the next server finishes it and each model is counted once.
+
+## Phase 6.4 — Finding the right code and notes
+
+The agent's search read only the first 220,000 characters of a project and often answered with several pieces of one file. The list of files it starts with went by the alphabet and stopped after 5,000 characters, so in a large project it never reached the file a task was about. Project notes were matched by exact words, and a project could not enable more of them than fit into one run.
+
+| On questions that were not used for tuning | Before | Now |
+| --- | --- | --- |
+| The code search shows the file that answers the question | 8 of 17 | 10 of 17 |
+| A run gets the project notes its task needs | 21 of 57 | 30 of 57 |
+
+- **The search ranks whole files, over the whole project.** All words of a file count, and its best function or section and its names count again. A rare word says more than a common one. The answer is one place per file: eight files with their code and up to eight more by name. What the agent has changed in the same run is found too.
+- **Files are cut at their real functions and classes**, by keyword and indentation. That is fast enough for the editor's autocomplete, which uses the same names, and a test compares it with the editor's own parser on this project's source. Languages that write no spaces, such as Thai and Japanese, are split into words.
+- **The project map starts with the files closest to the task** when a project does not fit, and says how many it names. Asked for 136 past changes to this project, it names a file that was then changed for 116. By the alphabet it was none.
+- **A project may keep 100 notes instead of 24**, and more of them may be enabled than one run takes. While they all fit, all of them go, as before. When they do not, each run gets those closest to its task: by the words they share, how rare those are, and the files they name. The plan and the two messages before count too, because "Build it." says nothing by itself. Server runs, jobs, crews, models on your computer and the preview in Composer all choose the same way.
+- **Both are held to their scores in CI.** `npm run bench:memory` asks for the notes that 97 tasks in eight made-up projects need; four projects were for tuning and four were held out. Both benchmarks can also ask what past changes to this project say they did (`--history`), because 18 questions are too few to tell a better ranking from luck.
+
+**Know before you use it:**
+
+- Both match words, not meaning. A note that shares no word with the task and names none of its files can be missed once there are more notes than fit. The agent is told to add the words the code may use.
+- One author wrote the questions, the notes and the ranking. The held-out questions were asked once, after the work was finished, and nothing was changed because of the answer. The two sets are small, so read the numbers as a direction.
+- A version of this stack from before 6.4 cannot read a project with more than 24 notes, or with more than 4,000 characters of them enabled. Before going back to one, take notes out. No released version has project notes.
+
+**Evidence:** `search.test.ts`, `chunk.test.ts`, `repo-map.test.ts`, `memory-retrieval.test.ts` and `subject.test.ts` cover the rules, and `memory-usage.test.ts` a full memory in a real database. `scripts/test-project-notes-postgres.mjs` uses the built app, signed in, with 60 notes of which 37 fit: the preview shows the note the task needs, and the model gets it with the plan and again with "Build it.". Indexing this repository takes about an eighth of a second, a quarter of what it took, and a few milliseconds after an edit.

@@ -1273,28 +1273,46 @@ the owner confirms them. Use `backgroundPolicy`, `loadProjectExecutionPolicy`, o
 
 ## Search ranking has a benchmark — use it
 
-`semantic_search` is measured, not assumed. Before and after any change to
-tokenizing, chunking or scoring in `src/lib/indexer/` or `src/lib/parser/chunk.ts`:
+`semantic_search` and the choice of project notes are measured, not assumed.
+Before and after any change to tokenizing, cutting or scoring in
+`src/lib/indexer/`, `src/lib/parser/chunk.ts` or
+`src/lib/agent/memory-retrieval.ts`:
 
 ```sh
-node --experimental-strip-types scripts/retrieval-bench.ts             # DEV
-node --experimental-strip-types scripts/retrieval-bench.ts --held-out  # final check only
+node --experimental-strip-types scripts/retrieval-bench.ts             # code, DEV
+node --experimental-strip-types scripts/retrieval-bench.ts --history   # past changes as questions
+node --experimental-strip-types scripts/memory-bench.ts                # notes, DEV
+node --experimental-strip-types scripts/memory-bench.ts --history      # past fixes as notes
 ```
 
-CI runs `npm run bench:search`: both sets, always asked of the commit in
-`scripts/retrieval-baseline.json`, so a new file cannot move the numbers. It
-fails when fewer questions are answered. After an improvement, run it with
-`-- --update` and commit the file, so the gain is kept.
+`--held-out` on either is the final check only. CI runs `npm run bench:search`
+and `npm run bench:memory`: both sets, the code always as it was at the commit
+in `scripts/retrieval-baseline.json`, so a new file cannot move the numbers.
+They fail when less is found. After an improvement, run them with `-- --update`
+and commit the file, so the gain is kept.
 
-Tune against DEV. Run HELD-OUT once, at the end, and do not change anything in
+Tune against DEV and `--history`: 18 questions alone cannot tell a better
+ranking from luck. Run HELD-OUT once, at the end, and do not change anything in
 response to what it shows — a held-out set used to make a decision is no longer
 held out. Queries are fixed; add new cases rather than rewording existing ones.
 
-Tried and rejected, with numbers, so it is not rediscovered: chunking on Lezer
-declaration boundaries with their doc comments attached. Neutral on retrieval
-(three queries better, five worse, no pattern) and twice the index time, so it
-was not shipped. Long doc comments seem to help conceptual queries and dilute
-BM25 for code-term ones through length normalization.
+`chunk.ts` finds declarations by keyword and indentation, not with a parser: it
+reads a whole project on every search and for the editor's autocomplete.
+`chunk.test.ts` compares it with the Lezer parser on this repository.
+
+Tried and rejected, with numbers where they say something, so it is not
+rediscovered:
+
+- Code search: chunking on Lezer declaration boundaries (neutral, and twice the
+  index time), hashed vectors, word vectors (GloVe), matching the start of
+  words, extra weight for word pairs or for comments, less weight for
+  `scripts/`, words taken from the first results, overlapping pieces of long
+  functions. None helped on both DEV and past changes.
+- Notes: decisions and conventions always first (31 of 61 instead of 45), word
+  vectors (two more of 61, for a download of many megabytes), parts of words
+  (one to three more of 61, but fewer on past fixes), score per character (no
+  difference). A list of synonyms was left out on purpose: whoever writes it
+  has read the held-out tasks.
 
 ## This repository is also edited outside Grok
 

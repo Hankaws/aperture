@@ -4,6 +4,7 @@ import { MAX_NOTES, memoryNotes, type MemoryNote, type ProjectMemory } from "./p
 
 /** Room for the most notes a project may have, also when every character of them is escaped. */
 export const MEMORY_BACKUP_MAX_BYTES = 512 * 1024;
+export const BACKUP_TOO_LARGE = `Backup exceeds the ${MEMORY_BACKUP_MAX_BYTES / 1024} KiB file limit.`;
 const backupSchema = z
   .object({
     format: z.literal("aperture.project-memory"),
@@ -33,7 +34,7 @@ export function parseMemoryBackup(text: string): MemoryBackup {
     text.length > MEMORY_BACKUP_MAX_BYTES ||
     new TextEncoder().encode(text).length > MEMORY_BACKUP_MAX_BYTES
   )
-    throw new Error("Backup exceeds the 512 KiB file limit.");
+    throw new Error(BACKUP_TOO_LARGE);
   let raw: unknown;
   try {
     raw = JSON.parse(text);

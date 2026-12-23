@@ -533,8 +533,11 @@ export const startCheckout = createServerFn({ method: "POST" })
           row.billing_status === "canceled" ? row.billing_subscription_id : null,
         );
         if (verdict === "reuse" && state.url) {
-          if (offer)
+          if (offer) {
             await checkFoundingTransaction(config, row.billing_checkout_txn, userId, offer);
+            const { refreshFoundingHold } = await import("./founding-recovery");
+            await refreshFoundingHold(sql, userId, row.billing_checkout_txn, operation.id);
+          }
           return { url: state.url };
         }
         if (verdict === "wait")

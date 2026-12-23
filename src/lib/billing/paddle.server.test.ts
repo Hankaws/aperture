@@ -8,6 +8,7 @@ import {
   ownedCheckoutState,
   changeSubscription,
   checkoutOpen,
+  checkoutReady,
   checkoutState,
   createCheckout,
   portalLinks,
@@ -144,7 +145,7 @@ test("deleting an account cancels its subscription at once", async () => {
   assert.deepEqual(sent[0]!.body, { effective_from: "immediately" });
 });
 
-test("checkout opens only when Paddle and the sandbox are both configured", () => {
+test("Paddle and sandbox configuration make checkout ready but cannot publish paid plans", () => {
   const names = [
     "PADDLE_ENVIRONMENT",
     "PADDLE_API_KEY",
@@ -161,13 +162,16 @@ test("checkout opens only when Paddle and the sandbox are both configured", () =
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   try {
     for (const name of names) delete process.env[name];
+    assert.equal(checkoutReady(), false);
     assert.equal(checkoutOpen(), false);
     process.env.PADDLE_ENVIRONMENT = "sandbox";
     for (const name of names.slice(1, 8)) process.env[name] = "x";
     // Paddle alone is not enough: a paid plan sells sandbox runs.
+    assert.equal(checkoutReady(), false);
     assert.equal(checkoutOpen(), false);
     for (const name of names.slice(8)) process.env[name] = "x";
-    assert.equal(checkoutOpen(), true);
+    assert.equal(checkoutReady(), true);
+    assert.equal(checkoutOpen(), false);
   } finally {
     for (const name of names) {
       if (saved[name] === undefined) delete process.env[name];

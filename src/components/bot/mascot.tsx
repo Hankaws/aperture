@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import { mascotSvg, type Mascot, type MascotMood } from "@/lib/bot/mascot";
+import { mascotFor, mascotSvg, type Mascot, type MascotMood } from "@/lib/bot/mascot";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,5 +45,27 @@ export function MascotAvatar({
       <span className="agent-live" aria-hidden />
       {face}
     </span>
+  );
+}
+
+/** Three of our own faces in an arc. They rest in place. They do not cover the button under them. */
+const SPLASH = ["lens", "pebble", "iris"] as const;
+
+export function MascotSplash({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn("pointer-events-none relative mx-auto h-16 w-full max-w-xs", className)}
+      aria-hidden
+    >
+      {SPLASH.map((seed, i) => (
+        <span
+          key={seed}
+          className="absolute"
+          style={{ left: `${6 + i * 32}%`, top: i === 1 ? 0 : 14 }}
+        >
+          <MascotAvatar mascot={mascotFor(seed)} size={i === 1 ? 48 : 36} label="" />
+        </span>
+      ))}
+    </div>
   );
 }

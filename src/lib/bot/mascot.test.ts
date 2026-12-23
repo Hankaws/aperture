@@ -56,6 +56,15 @@ test("the moving parts are marked only when asked, and match the mood", () => {
     /class="mascot-bob"/,
   );
   assert.match(mascotSvg(DEFAULT_MASCOT, { animate: true }), /class="mascot-blink"/);
+  const idle = mascotSvg(DEFAULT_MASCOT, { id: "a", animate: true });
+  assert.match(idle, /class="mascot-idle"/);
+  assert.match(idle, /class="mascot-glance"/);
+  assert.match(idle, /animation-delay:-/);
+  const other = mascotSvg(DEFAULT_MASCOT, { id: "b", animate: true });
+  assert.notEqual(
+    idle.match(/animation-delay:([^"]+)/)?.[1],
+    other.match(/animation-delay:([^"]+)/)?.[1],
+  );
   // Closed eyes do not blink.
   assert.doesNotMatch(
     mascotSvg({ ...DEFAULT_MASCOT, face: "happy" }, { animate: true }),

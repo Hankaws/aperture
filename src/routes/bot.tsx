@@ -12,6 +12,7 @@ import { CheckGuide } from "@/components/bot/check-guide";
 import { CheckPull } from "@/components/bot/check-pull";
 import { AgentScorecard } from "@/components/bot/agent-scorecard";
 import { BotAvatar } from "@/components/bot/bot-avatar";
+import { MascotSplash } from "@/components/bot/mascot";
 import { BotTeam, TeamPreview } from "@/components/bot/bot-team";
 import { MyBotCard } from "@/components/bot/my-bot-card";
 import { TryTeamBot } from "@/components/bot/try-team-bot";
@@ -295,6 +296,7 @@ function BotHeader({ tab }: { tab: BotTab }) {
 function SignedOut() {
   return (
     <div className="rounded-2xl border border-border bg-surface p-6">
+      <MascotSplash />
       <p className="text-sm text-pretty text-muted">
         Sign in to talk to the bot privately about anything, with no repository. Connect GitHub too,
         to ask it for changes, follow each run as it goes, and see every task&apos;s plan, checks

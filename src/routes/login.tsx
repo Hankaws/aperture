@@ -5,6 +5,7 @@ import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/clie
 import { OAuthState } from "@/lib/auth/oauth-state";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ApertureMark } from "@/components/ide/logo";
+import { MascotSplash } from "@/components/bot/mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SiteNav } from "@/components/site/site-nav";
@@ -95,6 +96,7 @@ function Login() {
       <SiteNav />
       <main className="mx-auto grid max-w-md place-items-center px-4 py-16">
         <div className="w-full rounded-2xl border border-border bg-surface p-6">
+          <MascotSplash />
           <ApertureMark className="size-7" />
           <h1 className="mt-4 text-xl font-medium tracking-tight">Sign in to Aperture</h1>
           <p className="mt-1 text-sm text-muted">

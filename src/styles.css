@@ -1501,6 +1501,15 @@ html[data-theme="contrast"][data-accent="pink"] {
   transform-origin: center;
   animation: agent-look 6.5s ease-in-out infinite;
 }
+.mascot-glance {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-glance 8.5s ease-in-out infinite;
+}
+.mascot-idle {
+  transform-box: fill-box;
+  animation: mascot-idle 9s ease-in-out infinite;
+}
 .agent-live {
   position: absolute;
   inset: -3px;
@@ -1538,10 +1547,36 @@ html[data-theme="contrast"][data-accent="pink"] {
 @keyframes mascot-bob {
   0%,
   100% {
-    transform: translateY(0);
+    transform: none;
   }
   50% {
-    transform: translateY(-2px);
+    transform: translateY(-4%);
+  }
+}
+@keyframes mascot-glance {
+  0%,
+  68%,
+  100% {
+    transform: none;
+  }
+  78% {
+    transform: translateX(8%);
+  }
+  88% {
+    transform: translateX(-4%);
+  }
+}
+@keyframes mascot-idle {
+  0%,
+  74%,
+  100% {
+    transform: none;
+  }
+  82% {
+    transform: rotate(-3deg) scale(1, 0.97);
+  }
+  90% {
+    transform: rotate(2deg);
   }
 }
 .thinking-phrase {
@@ -1597,6 +1632,8 @@ html[data-theme="contrast"][data-accent="pink"] {
   .mascot-turn,
   .mascot-bob,
   .mascot-look,
+  .mascot-glance,
+  .mascot-idle,
   .agent-live,
   .thinking-phrase,
   .typing-dot,

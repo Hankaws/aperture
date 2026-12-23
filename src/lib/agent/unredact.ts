@@ -19,22 +19,28 @@ function redactedNote(edit: ProposedEdit): DiffNote {
   };
 }
 
-/** The server's own cut of the staged edits a follow-up turn sends (`sanitizeAgentInput`, `runLoop`). */
+/** The files as the agent had them: the staged edits a follow-up turn sends are on top (`runLoop`). */
 function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record<string, string> {
   const next = { ...files };
-  for (const edit of pending.slice(0, 8)) {
-    if (edit.status !== "pending" || edit.newText.length >= 20_000) continue;
+  for (const edit of pending) {
+    if (edit.status !== "pending") continue;
     if (edit.deleted) delete next[edit.path];
     else next[edit.path] = edit.newText;
   }
   return next;
 }
 
+/** An edit that cannot be applied as it is, with the reason on it: a note holds up Apply until it is read. */
+function held(edit: ProposedEdit): ProposedEdit {
+  if (edit.notes?.some((note) => note.text === REDACTED_LINE_NOTE)) return edit;
+  return { ...edit, notes: [...(edit.notes ?? []), redactedNote(edit)] };
+}
+
 /**
  * Edits built on the redacted copy of a file, carried onto its real text:
  * lines the agent did not touch keep their real value. `files` and `pending`
  * are what the request sent (real text). An edit whose file differs for any
- * other reason is returned as it is.
+ * other reason is returned as it is, held up when it would write [redacted].
  */
 export function restoreRedacted(
   edits: ProposedEdit[],
@@ -51,18 +57,19 @@ export function restoreRedacted(
       return edit;
     }
     const shown = redactSecrets(now, edit.path);
-    // A follow-up's edit to a staged file starts from the file's real text: the loop
-    // folds it into the staged edit, so only its new text is on the redacted copy.
-    const folded = edit.oldText === files[edit.path] && now !== files[edit.path];
+    // A follow-up's edit to a staged file starts from the staged edit's real text: the loop
+    // folds it into that one, so only its new text is on the redacted copy.
+    const folded = pending.some(
+      (staged) =>
+        staged.status === "pending" && staged.path === edit.path && staged.oldText === edit.oldText,
+    );
     if (shown === now || (edit.oldText !== shown && !folded)) {
       working[edit.path] = edit.newText;
-      return edit;
+      const writesRedacted = edit.newText.includes("[redacted") && !now.includes("[redacted");
+      return writesRedacted ? held(edit) : edit;
     }
     const merged = mergeThree(shown, now, edit.newText);
-    if (!merged.ok) {
-      if (edit.notes?.some((note) => note.text === REDACTED_LINE_NOTE)) return edit;
-      return { ...edit, notes: [...(edit.notes ?? []), redactedNote(edit)] };
-    }
+    if (!merged.ok) return held(edit);
     working[edit.path] = merged.text;
     return { ...edit, oldText: folded ? edit.oldText : now, newText: merged.text };
   });

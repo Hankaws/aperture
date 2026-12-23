@@ -29,12 +29,12 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
 import { Route as ApiCountsRouteImport } from './routes/api/counts'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
-import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as BillingPayRouteImport } from './routes/billing/pay'
 import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
@@ -143,6 +143,11 @@ const ApiAgentRoute = ApiAgentRouteImport.update({
   path: '/api/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSchedulesRoute = ApiSchedulesRouteImport.update({
+  id: '/api/schedules',
+  path: '/api/schedules',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCountsRoute = ApiCountsRouteImport.update({
   id: '/api/counts',
   path: '/api/counts',
@@ -166,11 +171,6 @@ const ApiPrivateChatRoute = ApiPrivateChatRouteImport.update({
 const ApiSandboxCheckRoute = ApiSandboxCheckRouteImport.update({
   id: '/api/sandbox-check',
   path: '/api/sandbox-check',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSchedulesRoute = ApiSchedulesRouteImport.update({
-  id: '/api/schedules',
-  path: '/api/schedules',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTabRoute = ApiTabRouteImport.update({
@@ -230,12 +230,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/schedules': typeof ApiSchedulesRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
-  '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
@@ -265,12 +265,12 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/schedules': typeof ApiSchedulesRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
-  '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
@@ -301,12 +301,12 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/schedules': typeof ApiSchedulesRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
-  '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
   '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
@@ -338,12 +338,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/schedules'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
-    | '/api/schedules'
     | '/api/tab'
     | '/billing/pay'
     | '/test/team-chat'
@@ -373,12 +373,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/schedules'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
-    | '/api/schedules'
     | '/api/tab'
     | '/billing/pay'
     | '/test/team-chat'
@@ -408,12 +408,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/schedules'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
     | '/api/sandbox-check'
-    | '/api/schedules'
     | '/api/tab'
     | '/billing/pay'
     | '/test/team-chat'
@@ -444,12 +444,12 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiSchedulesRoute: typeof ApiSchedulesRoute
   ApiCountsRoute: typeof ApiCountsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
-  ApiSchedulesRoute: typeof ApiSchedulesRoute
   ApiTabRoute: typeof ApiTabRoute
   BillingPayRoute: typeof BillingPayRoute
   TestTeamChatRoute: typeof TestTeamChatRoute
@@ -601,6 +601,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/schedules': {
+      id: '/api/schedules'
+      path: '/api/schedules'
+      fullPath: '/api/schedules'
+      preLoaderRoute: typeof ApiSchedulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/counts': {
       id: '/api/counts'
       path: '/api/counts'
@@ -634,13 +641,6 @@ declare module '@tanstack/react-router' {
       path: '/api/sandbox-check'
       fullPath: '/api/sandbox-check'
       preLoaderRoute: typeof ApiSandboxCheckRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/schedules': {
-      id: '/api/schedules'
-      path: '/api/schedules'
-      fullPath: '/api/schedules'
-      preLoaderRoute: typeof ApiSchedulesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/tab': {
@@ -716,12 +716,12 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiSchedulesRoute: ApiSchedulesRoute,
   ApiCountsRoute: ApiCountsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
-  ApiSchedulesRoute: ApiSchedulesRoute,
   ApiTabRoute: ApiTabRoute,
   BillingPayRoute: BillingPayRoute,
   TestTeamChatRoute: TestTeamChatRoute,

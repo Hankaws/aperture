@@ -1,0 +1,80 @@
+# Publishes every merged Aperture release that is not out yet, from a button:
+# Actions → Publish release → Run workflow, on a computer or a phone. It runs
+# `npm run release:publish -- --all`: the GitHub releases, oldest first, then
+# new builds of Agent Check and Aperture Bot and the npm tag when the newest
+# release needs them. Leave "Publish" unticked to see the plan and change
+# nothing. What is done already is skipped, so running it again finishes a
+# release that stopped halfway.
+#
+# It needs a token of the owner's: the workflow's own cannot start the builds in
+# the other two repositories, and a tag it made would not start the npm publish.
+#
+# 1. Settings → Environments → New environment, named `release`. Limit its
+#    deployment branches to `main` and make yourself a required reviewer. The
+#    token then never reaches a workflow on another branch, and nothing is
+#    published until you approve the run.
+# 2. Create a fine-grained token (github.com/settings/personal-access-tokens)
+#    for aperture, aperture-agent-check and aperture-bot only, with Contents,
+#    Actions and Workflows set to read and write.
+# 3. Save it in that environment, not as a repository secret, as
+#    RELEASE_TOKEN.
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish (unticked: only show what it would do)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: ${{ inputs.publish && 'publish the waiting releases' || 'show the plan' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this from main."
+          exit 1
+
+      # The whole history: each release is published at its own merge commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      # Only this step has the token.
+      - name: Publish, or show the plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The release environment has no RELEASE_TOKEN. The top of .github/workflows/publish-release.yml says how to make one."
+            exit 1
+          fi
+          mode=--dry-run
+          if [ "$PUBLISH" = "true" ]; then mode=--yes; fi
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          npm run -s release:publish -- --all "$mode" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

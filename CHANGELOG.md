@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- **Compare agent costs offline.** Manual benchmark runs can emit a usage report. Compare matching runs using supplied token rates, including the cost of unfinished tasks.
+
 - **Extended agent evaluation.** Add `--extended` to a manual `bench:agent -- --real` run with a token limit to include 38 additional TypeScript helper tasks. The default 12 tasks stay unchanged.
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

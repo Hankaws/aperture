@@ -49,6 +49,20 @@ export function activeCopyOf(ids: Array<string | null>, active: string | null): 
   return ids[ids.length - 1]!;
 }
 
+/**
+ * The copy a follow-up stays on: that of the edits it was sent with, else the one
+ * on screen. Without it the follow-up's change is on no copy: it is not shown
+ * with what it follows up on, and keeping that copy drops it.
+ */
+export function copyForFollowUp(
+  sent: Array<Pick<ProposedEdit, "status" | "copyId">> | undefined,
+  pending: Array<Pick<ProposedEdit, "status" | "copyId">>,
+  activeCopyId: string | null,
+): string | undefined {
+  const ids = openCopyIds(sent?.length ? sent : pending);
+  return ids.length ? (activeCopyOf(ids, activeCopyId) ?? undefined) : undefined;
+}
+
 /** Pending edits the run, the editor, and the checks should see. */
 export function pendingForRun<T extends Pick<ProposedEdit, "status" | "copyId">>(
   edits: T[],

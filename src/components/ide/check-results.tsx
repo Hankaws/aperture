@@ -635,7 +635,6 @@ export function CheckResults({
       {
         apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
         pendingEdits: edits,
-        ...(message?.copyId ? { copyId: message.copyId } : {}),
       },
     );
   };
@@ -660,7 +659,6 @@ export function CheckResults({
         automatic: true,
         apiInstruction: lookPrompt(rows),
         pendingEdits: edits,
-        copyId: message!.copyId,
         messageExtra: { autoFixed: true },
       },
     );

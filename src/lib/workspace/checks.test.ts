@@ -528,23 +528,29 @@ test("shouldLookAgain: one look, after the preview has finished, and not on a re
     false,
   );
   assert.equal(checksReady({ state: "done", errors: [], blank: true }, null), true);
-  assert.equal(shouldLookAgain(message, red, now, { ready: true, replay: false }), true);
+  const opts = { ready: true, replay: false, typed: false };
+  assert.equal(shouldLookAgain(message, red, now, opts), true);
   assert.equal(
-    shouldLookAgain(message, red, now, { ready: false, replay: false }),
+    shouldLookAgain(message, red, now, { ...opts, ready: false }),
     false,
     "still rendering",
   );
   assert.equal(
-    shouldLookAgain(message, red, now, { ready: true, replay: true }),
+    shouldLookAgain(message, red, now, { ...opts, replay: true }),
     false,
     "a replay cannot fix it",
   );
   assert.equal(
-    shouldLookAgain({ ...message, autoFixed: true }, red, now, { ready: true, replay: false }),
+    shouldLookAgain(message, red, now, { ...opts, typed: true }),
+    false,
+    "the person is typing in it",
+  );
+  assert.equal(
+    shouldLookAgain({ ...message, autoFixed: true }, red, now, opts),
     false,
     "only once",
   );
-  assert.equal(shouldLookAgain(message, clear, now, { ready: true, replay: false }), false);
+  assert.equal(shouldLookAgain(message, clear, now, opts), false);
   assert.match(lookPrompt(red), /The staged page renders blank/);
 });
 

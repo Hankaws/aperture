@@ -26,7 +26,7 @@ import { mergeEdits as overlayEdits, needsTheRest, previewNotesForEdit } from ".
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
-import { editsUnderCheck, settledBy } from "./edits";
+import { editsUnderCheck, settledBy, waitAgain } from "./edits";
 import { projectAdoption, withoutSecrets, workspaceHash, type SyncState } from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
@@ -105,12 +105,15 @@ type WorkspaceState = {
   addMessage: (message: ChatMessage) => void;
   patchMessage: (id: string, patch: Partial<ChatMessage>) => void;
   setAgentRunning: (running: boolean, mode?: AgentMode | null) => void;
-  applyEdit: (edit: ProposedEdit) => void;
+  /** Applies one of the edits under check, as it fits the file now. */
+  applyEdit: (edit: Pick<ProposedEdit, "id">) => void;
   rejectEdit: (editId: string) => void;
   /** `anyway`: the person chose to keep a red change (Apply anyway); a running check still blocks. */
   applyAllPending: (opts?: { anyway?: boolean }) => void;
   rejectAllPending: () => void;
   dropHunkAt: (editId: string, line: number) => void;
+  /** Lines both the person and a waiting edit changed: `mine` keeps the file's, `change` takes the edit's. */
+  settleClash: (editId: string, keep: "mine" | "change") => void;
   clearPendingNotes: (editId?: string) => void;
   dismissNote: (editId: string, noteId: string) => void;
   undoCheckpoint: (id: string) => Checkpoint | null;
@@ -358,37 +361,49 @@ const SEEDED_DEMO = seedFiles({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
 export const DEMO_SYNC_HASH = workspaceHash(DEMO_WORKSPACE_NAME, SEEDED_DEMO);
 
 export const useWorkspace = create<WorkspaceState>((set, get) => {
-  function ensureCheckpointForMessage(messageId: string): string | null {
+  /**
+   * Snapshots the files a reply is about to write, for Undo: one checkpoint a reply, with each file as it
+   * was before the reply changed it. A file whose change still waits is not in it, or Undo would take back
+   * what was typed there.
+   */
+  function ensureCheckpointForMessage(messageId: string, writes: string[]) {
     const state = get();
     const message = state.messages.find((m) => m.id === messageId);
-    if (!message?.edits?.length) return null;
-    if (message.checkpointId) {
-      const existing = state.checkpoints.find((c) => c.id === message.checkpointId);
-      if (existing) return existing.id;
+    if (!message?.edits) return;
+    const own = new Set(message.edits.map((e) => e.path));
+    const applied = new Set(message.edits.filter((e) => e.status === "applied").map((e) => e.path));
+    const existing = state.checkpoints.find((c) => c.id === message.checkpointId);
+    const before = {
+      ...snapshotPaths(
+        state.files,
+        writes.filter((path) => own.has(path)),
+      ),
+      ...Object.fromEntries(
+        Object.entries(existing?.before ?? {}).filter(([path]) => applied.has(path)),
+      ),
+    };
+    if (existing) {
+      set({
+        checkpoints: state.checkpoints.map((c) => (c === existing ? { ...c, before } : c)),
+      });
+      return;
     }
-    const pendingOrApplied = message.edits.filter(
-      (e) => e.status === "pending" || e.status === "applied",
-    );
-    const paths = [...new Set(pendingOrApplied.map((e) => e.path))];
-    if (paths.length === 0) return null;
     const idx = state.messages.findIndex((m) => m.id === messageId);
     const prev = idx > 0 ? state.messages[idx - 1] : null;
     const label = checkpointLabel(
       prev?.role === "user" ? prev.content : message.edits[0]?.description,
     );
     const id = `ck_${crypto.randomUUID()}`;
-    const checkpoint: Checkpoint = {
-      id,
-      createdAt: Date.now(),
-      label,
-      messageId,
-      before: snapshotPaths(state.files, paths),
-    };
     set({
-      checkpoints: pushCheckpoint(state.checkpoints, checkpoint),
+      checkpoints: pushCheckpoint(state.checkpoints, {
+        id,
+        createdAt: Date.now(),
+        label,
+        messageId,
+        before,
+      }),
       messages: state.messages.map((m) => (m.id === messageId ? { ...m, checkpointId: id } : m)),
     });
-    return id;
   }
 
   function recordCommit(
@@ -432,13 +447,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     set({ kept: next });
   }
 
-  /** Writes one edit, and marks it applied with those it was built on (`settledBy`). */
+  /**
+   * Writes one edit under check, and marks it applied with those it was built on (`settledBy`).
+   * It keeps the texts it was applied with: what was typed while it waited is in both.
+   */
   function applyOne(edit: ProposedEdit) {
     const settled = new Set(settledBy(get().messages, edit));
+    const { oldText, newText } = edit;
     const marked = (messages: ChatMessage[]) =>
       messages.map((m) => ({
         ...m,
-        edits: m.edits?.map((e) => (settled.has(e.id) ? { ...e, status: "applied" as const } : e)),
+        edits: m.edits?.map((e) =>
+          settled.has(e.id)
+            ? { ...e, ...(e.id === edit.id && { oldText, newText }), status: "applied" as const }
+            : e,
+        ),
       }));
     if (edit.deleted) {
       get().deleteFile(edit.path);
@@ -472,7 +495,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     const pinned = get().pinned.filter((p) => files[p] !== undefined);
     const prev = get().previewPath;
     const previewPath = prev && files[prev] !== undefined ? prev : null;
-    const messages = get().messages.map((m) => {
+    const undone = get().messages.map((m) => {
       if (m.id !== ck.messageId) return m;
       return {
         ...m,
@@ -482,6 +505,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         ),
       };
     });
+    const messages = waitAgain(get().messages, undone);
     set({
       files,
       ...tabs,
@@ -924,15 +948,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     setAgentRunning: (running, mode) =>
       set({ agentRunning: running, runningMode: running ? (mode ?? get().runningMode) : null }),
 
-    applyEdit: (edit) => {
+    applyEdit: ({ id }) => {
       if (!canApply(useIdeUi.getState().checkHint?.state)) return;
-      const judged = editsUnderCheck(get().messages, get().activeCopyId);
+      const judged = editsUnderCheck(get());
       if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged)) return;
-      const live = get()
-        .messages.flatMap((m) => m.edits ?? [])
-        .find((row) => row.id === edit.id);
-      if (live && live.status !== "pending") return;
-      if (edit.notes?.length) return;
+      const edit = judged.find((row) => row.id === id);
+      if (!edit || edit.clash || edit.notes?.length) return;
       // Part of a change that only works whole (a move, a rename across files): never on its own.
       if (needsTheRest(get().files, edit, judged)) return;
       if (!previewForce.has(edit.id)) {
@@ -952,7 +973,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         }
       }
       const message = get().messages.find((m) => m.edits?.some((e) => e.id === edit.id));
-      if (message) ensureCheckpointForMessage(message.id);
+      if (message) ensureCheckpointForMessage(message.id, [edit.path]);
       const before = snapshotPaths(get().files, [edit.path]);
       const rejectedIds = edit.copyId
         ? get()
@@ -1009,14 +1030,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     applyAllPending: (opts) => {
       if (!mayApply(useIdeUi.getState().checkHint?.state, opts?.anyway)) return;
-      const judged = editsUnderCheck(get().messages, get().activeCopyId);
+      const judged = editsUnderCheck(get());
       if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged)) return;
       const flat = get().messages.flatMap((m) => m.edits ?? []);
       const { apply: pending, rejectIds } = keepSet(flat, get().activeCopyId);
       if (pending.length === 0) return;
       // The last edit to each file is the one on screen, and holds those that waited before it:
       // a note a follow-up answered, or a break it fixed, must not hold up the change.
-      if (judged.some((e) => (e.notes?.length ?? 0) > 0)) return;
+      if (judged.some((e) => e.clash || (e.notes?.length ?? 0) > 0)) return;
       const bounced: Record<string, ProposedEdit["notes"]> = {};
       // Each file as it will be among the rest of this change: an import of a file the
       // change moves resolves once the moved file is written too.
@@ -1041,8 +1062,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const pendingByMessage = get().messages.filter((m) =>
         m.edits?.some((e) => e.status === "pending" && owned.has(e.id)),
       );
-      for (const message of pendingByMessage) ensureCheckpointForMessage(message.id);
       const paths = judged.map((edit) => edit.path);
+      for (const message of pendingByMessage) ensureCheckpointForMessage(message.id, paths);
       const before = snapshotPaths(get().files, paths);
       for (const edit of judged) {
         applyOne(edit);
@@ -1098,10 +1119,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     dropHunkAt: (editId, line) => {
-      const edit = get()
-        .messages.flatMap((m) => m.edits ?? [])
-        .find((e) => e.id === editId && e.status === "pending");
+      const edit = editsUnderCheck(get()).find((e) => e.id === editId);
       if (!edit) return;
+      if (edit.clash) {
+        toast("Choose which lines to keep first");
+        return;
+      }
       const anchors = hunkAnchorLines(edit);
       const index = hunkIndexAt(anchors, line);
       const hunks = hunksFromDiff(edit.oldText, edit.newText);
@@ -1120,10 +1143,38 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       noteRefusal(edit.path, `a hunk of ${edit.description}`);
       const dropped = new Set(hunkLines(edit.oldText, hunk).map((text) => text.slice(0, 80)));
       const notes = (edit.notes ?? []).filter((note) => !dropped.has(note.excerpt));
+      // The lines were counted in the file as it is now.
+      const { oldText } = edit;
       set({
         messages: get().messages.map((m) => ({
           ...m,
-          edits: m.edits?.map((e) => (e.id === editId ? { ...e, newText: nextText, notes } : e)),
+          edits: m.edits?.map((e) =>
+            e.id === editId ? { ...e, oldText, newText: nextText, notes } : e,
+          ),
+        })),
+      });
+      schedulePersist();
+    },
+
+    settleClash: (editId, keep) => {
+      const edit = editsUnderCheck(get()).find((e) => e.id === editId);
+      if (!edit?.clash) return;
+      const { oldText } = edit;
+      const newText = keep === "mine" ? edit.clash.mine : edit.newText;
+      if (keep === "mine")
+        noteRefusal(
+          edit.path,
+          newText === null ? edit.description : `a hunk of ${edit.description}`,
+        );
+      // Nothing of it is left: it goes, with those it was built on.
+      const gone = new Set(newText === null ? settledBy(get().messages, edit) : []);
+      set({
+        messages: get().messages.map((m) => ({
+          ...m,
+          edits: m.edits?.map((e) => {
+            if (gone.has(e.id)) return { ...e, status: "rejected" as const };
+            return e.id === editId && newText !== null ? { ...e, oldText, newText } : e;
+          }),
         })),
       });
       schedulePersist();
@@ -1203,13 +1254,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         };
       }
       const files = restoreFiles(get().files, last.before);
-      const messages = get().messages.map((m) => ({
+      const undone = get().messages.map((m) => ({
         ...m,
         edits: editsAfterRevert(m.edits, last, m.id),
       }));
       set({
         commits: list.slice(0, -1),
-        messages,
+        messages: waitAgain(get().messages, undone),
         ...withFiles(files, get().fileList),
         dirtyPaths: [...new Set([...get().dirtyPaths, ...last.paths])],
       });

@@ -66,9 +66,9 @@ test("an agent gets the files with the changes that wait, and nothing it may not
       ],
       leftOut: ["big.txt"],
       pendingEdits: [
-        // An editor from before 0.55 sends every version of a change.
+        // An editor from before 0.55 sends every version of a change, each from the applied text.
         edit("app.yml", `${key}name: one\n`, `${key}name: two\n`),
-        edit("app.yml", `${key}name: two\n`, `${key}name: three\n`),
+        edit("app.yml", `${key}name: one\n`, `${key}name: three\n`),
         edit("old.txt", "old\n", "", { deleted: true }),
         edit("new.txt", "", "new\n"),
         edit(".env", "", "A=1\n"),

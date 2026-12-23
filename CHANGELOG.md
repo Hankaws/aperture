@@ -13,6 +13,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- Add a reservation and Paddle discount check for monthly founding subscriptions. Paid plans remain closed.
 - Keep checkout and paid plan changes closed while sales are unpublished or founding prices cannot be applied. Existing subscribers retain billing portal access.
 - **The Aperture logo in the app goes to the front page.** In the sidebar, on a computer and in the phone menu, pressing **Aperture** opened the editor again. Now it takes you to the front page, as the Aperture name on the site does. The project name under it and **Editor** still open the editor. On a phone, the name at the top of the other app pages does the same: it goes to the front page when it says Aperture, and still opens the editor when it shows your project. ([#665](https://github.com/Hankaws/aperture/pull/665))
 

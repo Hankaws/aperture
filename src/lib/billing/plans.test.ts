@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   PLANS,
+  checkoutPolicyAllowsSales,
   foundingPriceNote,
   paidPlansForSale,
   planAvailable,
@@ -152,5 +153,19 @@ test("paid plans are not for sale, and public cards hide prices, caps and checko
     assert.equal(card.cta, "Join waitlist", id);
     assert.ok(card.features.length > 0, id);
     assert.doesNotMatch(card.blurb, /\$\d/);
+  }
+});
+
+test("checkout stays closed until publication and founding price support", () => {
+  assert.equal(checkoutPolicyAllowsSales(), false);
+  const regular = PLANS.map((original) => {
+    const plan = { ...original };
+    delete plan.foundingMonthly;
+    return plan;
+  });
+  assert.equal(checkoutPolicyAllowsSales(false, regular), false);
+  assert.equal(checkoutPolicyAllowsSales(true, regular), true);
+  for (const id of ["pro", "team"]) {
+    assert.equal(checkoutPolicyAllowsSales(true, [planById(id)]), false);
   }
 });

@@ -199,7 +199,7 @@ function replayDelayMs(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : 12;
 }
 
-function modelOf(provider: ProviderId) {
+export function modelOf(provider: ProviderId) {
   if (provider === "openai") return "gpt-4o";
   if (provider === "anthropic") return ANTHROPIC_MODEL;
   if (provider === "gemini") return "gemini-3.8-flash";

@@ -62,13 +62,13 @@ export function validImages(raw: unknown): { images: AgentImage[] } | { error: s
   return { images };
 }
 
-/** Engines whose models are sent images. DeepSeek's chat model reads text only. */
+/** Engines whose models are sent images. */
 export function seesImages(engine: string): boolean {
   return engine !== "deepseek";
 }
 
 export const NO_IMAGES_ERROR =
-  "DeepSeek's model can't see images. Pick another model in the model menu, or send the message without them.";
+  "Aperture doesn't send images to DeepSeek. Pick another model in the model menu, or send the message without them.";
 
 /** What a later turn is told in place of the images, after the message they came with. */
 export function imagesNote(images: Array<Pick<AgentImage, "name">>): string {
@@ -84,20 +84,16 @@ type Message = { role: string; content?: string | null; images?: AgentImage[]; c
 /**
  * Messages as OpenAI-compatible APIs take them (OpenAI, Grok, Gemini, a custom
  * or local endpoint): a message with images becomes text and `image_url`
- * parts. `cache` is a hosted-provider marker and is kept only when `keepCache`.
+ * parts. `cache` is our own marker for Anthropic: the others cache by
+ * themselves, and OpenAI refuses a message with a field it does not know.
  */
-export function toOpenAiMessages<T extends Message>(
-  messages: T[],
-  keepCache = true,
-): Array<Record<string, unknown>> {
-  return messages.map(({ images, cache, ...rest }) => {
-    const message: Record<string, unknown> =
-      keepCache && cache !== undefined ? { ...rest, cache } : { ...rest };
+export function toOpenAiMessages<T extends Message>(messages: T[]): Array<Record<string, unknown>> {
+  return messages.map(({ images, cache: _cache, ...message }) => {
     if (!images?.length) return message;
     return {
       ...message,
       content: [
-        { type: "text", text: rest.content ?? "" },
+        { type: "text", text: message.content ?? "" },
         ...images.map((image) => ({
           type: "image_url",
           image_url: { url: `data:${image.mediaType};base64,${image.data}` },

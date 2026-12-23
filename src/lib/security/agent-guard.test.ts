@@ -57,7 +57,7 @@ const sent: Required<AgentInput> = {
   runtime:
     "The live preview (the applied files) reports these script errors:\n- TypeError: x is undefined",
   browserRuns: { used: 1, unsupported: ["e2e"] },
-  // Set by the server from the files that did not fit, never taken from the request (below).
+  // Set by the server from the files that did not fit (below).
   leftOut: [],
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
@@ -144,4 +144,68 @@ test("only a valid one-time approval in the matching foreground project survives
     const out = sanitizeAgentInput({ ...foreground, ...changes }) as AgentInput;
     assert.equal(out.approvedScripts?.length ?? 0, 0);
   }
+});
+
+test("a change waiting for Apply goes whole, however long, and so do all of them", () => {
+  const long = `${"x".repeat(99)}\n`.repeat(500);
+  const files = Array.from({ length: 12 }, (_, i) => ({
+    path: `src/${"folder/".repeat(20)}${i}.ts`,
+    content: long,
+  }));
+  const pendingEdits = files.map((file, i) => ({
+    // Cut, it would not match the change in the chat that comes back unchanged.
+    id: `a_${i}_${file.path}`,
+    path: file.path,
+    oldText: long,
+    newText: `${long}end\n`,
+    description: "End it",
+    status: "pending" as const,
+    notes: undefined,
+  }));
+  const kept = sanitizeAgentInput({ ...sent, workers: undefined, files, pendingEdits });
+  assert.deepEqual((kept as AgentInput).pendingEdits, pendingEdits);
+  assert.equal((kept as AgentInput).leftOut, undefined);
+});
+
+test("a file whose waiting change is too large to send is left out with it, and named", () => {
+  const change = (path: string, oldText: string, newText: string) => ({ path, oldText, newText });
+  const huge = "x".repeat(200_001);
+  const files = [
+    { path: "src/cart.ts", content: "a\n" },
+    { path: "src/page.ts", content: "b\n" },
+  ];
+  const pendingEdits = [
+    change("src/cart.ts", "a\n", "aa\n"),
+    change("src/cart.ts", "a\n", huge),
+    change("src/page.ts", "b\n", "bb\n"),
+    change("src/new.ts", "", huge),
+  ];
+  const kept = sanitizeAgentInput({ ...sent, workers: undefined, files, pendingEdits });
+  const { leftOut, ...input } = kept as AgentInput;
+  assert.deepEqual(
+    input.files.map((file) => file.path),
+    ["src/page.ts"],
+  );
+  assert.deepEqual(
+    input.pendingEdits?.map((edit) => edit.path),
+    ["src/page.ts"],
+  );
+  assert.deepEqual(leftOut, ["src/cart.ts", "src/new.ts"]);
+});
+
+test("a request that is cleaned again, as a background job's is, stays the same", () => {
+  const files = [
+    ...Array.from({ length: 90 }, (_, i) => ({
+      path: `big/${i}.ts`,
+      content: "x".repeat(200_001),
+    })),
+    { path: "src/cart.ts", content: "a\n" },
+    { path: "src/page.ts", content: "b\n" },
+  ];
+  const once = sanitizeAgentInput({ ...sent, files, leftOut: ["../out", "src/cart.ts"] });
+  const { leftOut } = once as AgentInput;
+  assert.equal(leftOut?.length, 90, "every file that did not fit is named");
+  assert.equal(leftOut?.includes("src/cart.ts"), false, "a file that is sent is not left out");
+  const saved = JSON.stringify(once);
+  assert.equal(JSON.stringify(sanitizeAgentInput(JSON.parse(saved))), saved);
 });

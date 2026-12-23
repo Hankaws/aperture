@@ -54,6 +54,51 @@ test("a follow-up's edit, folded onto a staged one, keeps the real line", () => 
   assert.equal(out!.newText, real.replace("Sign in", "Log in").replace("Login()", "SignIn()"));
 });
 
+test("it does so for a long file, for the last of many, and on a file edited by hand since", () => {
+  const long = `${real}${"// a line of its own\n".repeat(2_000)}`;
+  assert.ok(long.length > 40_000);
+  const others = Array.from({ length: 12 }, (_, i) =>
+    edit("a\n", "b\n", { id: `o${i}`, path: `src/${i}.ts` }),
+  );
+  const staged = edit(long, long.replace("Sign in", "Log in"), { id: "p1" });
+  const followed = redactSecrets(staged.newText, "src/login.tsx").replace("Login()", "SignIn()");
+  const files = {
+    ...Object.fromEntries(others.map((other) => [other.path, other.oldText])),
+    "src/login.tsx": `${long}// typed since\n`,
+  };
+  const [out] = restoreRedacted([edit(long, followed, { id: "e2" })], files, [...others, staged]);
+  assert.equal(out!.oldText, long);
+  assert.equal(out!.newText, staged.newText.replace("Login()", "SignIn()"));
+  assert.equal(out!.notes, undefined);
+});
+
+test("a background job's edit, folded onto a staged one it was sent, keeps the real line", () => {
+  // The job answers with its own edits alone: the staged one may be applied or gone by now.
+  const staged = edit(real, real.replace("Sign in", "Log in"));
+  const followed = redactSecrets(staged.newText, "src/login.tsx").replace("Login()", "SignIn()");
+  const [out] = restoreRedacted([edit(real, followed)], { "src/login.tsx": real });
+  assert.equal(out!.oldText, real);
+  assert.equal(out!.newText, staged.newText.replace("Login()", "SignIn()"));
+  assert.equal(out!.notes, undefined);
+});
+
+test("the word [redacted] in a file that hides nothing is the agent's own", () => {
+  const plain = edit("a\n", "a [redacted] line\n", { path: "notes.md" });
+  assert.equal(restoreRedacted([plain], { "notes.md": "a\n" })[0], plain);
+});
+
+test("an edit that cannot be carried over is held up when it would write [redacted]", () => {
+  const shown = redactSecrets(real, "src/login.tsx");
+  const late = edit(shown, shown.replace("Sign in", "Log in"));
+  const [out] = restoreRedacted([late], { "src/login.tsx": `${real}// typed since\n` });
+  assert.equal(out!.newText, late.newText);
+  assert.equal(out!.notes?.[0]?.text, REDACTED_LINE_NOTE);
+  // The file says [redacted] itself: nothing is lost.
+  const own = "a [redacted] line\nb\n";
+  const plain = edit("older\n", own.replace("b", "c"), { path: "notes.md" });
+  assert.equal(restoreRedacted([plain], { "notes.md": own })[0], plain);
+});
+
 test("a staged edit sent back unchanged stays as it is", () => {
   const staged = edit(real, real.replace("Sign in", "Log in"), { id: "p1" });
   const [out] = restoreRedacted([staged], { "src/login.tsx": real }, [staged]);

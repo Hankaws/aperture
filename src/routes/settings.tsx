@@ -16,6 +16,7 @@ import { planById } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
+import { FounderDashboard } from "@/components/site/founder-dashboard";
 import { BillingCard } from "@/components/site/billing-card";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -163,6 +164,7 @@ function SettingsPage() {
               switching={switchTarget(switched)}
               refresh={refresh}
             />
+            <FounderDashboard key={user.id} />
             <GithubAccountCard />
             {showPricing && (
               <div>

@@ -34,16 +34,12 @@ type Summary = {
 
 type Database = { query<T>(sql: string, params: unknown[]): Promise<T[]> };
 
-// A single snapshot. Never return owner, checkout or provider identifiers.
-export async function founderSnapshot(db: Database) {
-  const rows = await db.query<Summary>(
-    `
- with subscriptions as (
+export const paidCohort = ` with subscriptions as (
    select u.user_id,u.plan,u.billing_subscription_id,u.billing_status,u.billing_cancel_at,
      u.billing_interval,u.billing_period_end,u.billing_org_id,count(*) over(partition by billing_subscription_id) as copies
    from user_settings u where billing_subscription_id is not null
  ), paid as (
-   select s.plan,s.billing_status,s.billing_cancel_at,
+   select s.user_id,s.plan,s.billing_status,s.billing_cancel_at,
      (s.billing_status='active' and s.billing_interval='monthly' and s.billing_cancel_at is null
        and s.billing_period_end>now()) is true as counted,
      case when s.plan='team' then greatest(coalesce(o.seats,1),1) else 1 end as units,
@@ -51,7 +47,13 @@ export async function founderSnapshot(db: Database) {
        and f.checkout_id is not null) as possible_discount
    from subscriptions s left join billing_orgs o on o.id=s.billing_org_id
    where copies=1 and s.plan in ('pro','team')
- ), reservations as (
+ )`;
+
+// A single snapshot. Never return owner, checkout or provider identifiers.
+export async function founderSnapshot(db: Database) {
+  const rows = await db.query<Summary>(
+    `
+ ${paidCohort}, reservations as (
    select f.plan,f.operation_id is null as free,
      (f.checkout_id=u.billing_checkout_txn and (u.billing_subscription_id is null or u.billing_status='canceled')
        and u.billing_checkout_at is not null) is true as awaiting,

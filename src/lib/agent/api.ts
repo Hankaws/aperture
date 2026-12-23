@@ -52,14 +52,18 @@ export const runAgent = createServerFn({ method: "POST" })
     const resolved = await resolveModel(context.userId, input.source);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const { runAgentLoop } = await import("./loop.server");
+    let spent = false;
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
       base: resolved.base,
       model: resolved.model,
       userId: context.userId,
+      onSpend: () => {
+        spent = true;
+      },
     });
-    if (result.ok && !context.signedOut) {
+    if (spent && !context.signedOut) {
       await recordAgentRun(context.userId, resolved.hosted, resolved.cents);
     }
     return result;

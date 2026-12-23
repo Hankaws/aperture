@@ -126,3 +126,34 @@ export function verifyDiscount(data: Transaction, offer: Offer) {
   )
     throw new Error("The payment provider did not confirm the promised founding discount.");
 }
+
+/** Only aggregate counts and the caller's current transaction can leave the server. */
+export async function foundingInventory(db: Database, owner: string | null) {
+  const rows = await db.query<{ plan: PaidPlan; available: number; pending: string | null }>(
+    `select f.plan,count(*) filter(where f.operation_id is null)::int as available,
+ max(f.checkout_id) filter(where f.user_id=$1 and f.checkout_id=u.billing_checkout_txn
+ and (u.billing_subscription_id is null or u.billing_status='canceled')) as pending
+ from founding_slots f left join user_settings u on u.user_id=$1
+ group by f.plan`,
+    [owner],
+  );
+  const read = (plan: PaidPlan) => {
+    const row = rows.find((r) => r.plan === plan);
+    if (!row) throw new Error("Founding availability is unavailable.");
+    return { available: row.available, pending: row.pending };
+  };
+  return { pro: read("pro"), team: read("team") };
+}
+
+export async function abandonFounding(
+  db: Database,
+  owner: string,
+  txn: string,
+  cancel: () => Promise<void>,
+) {
+  const inventory = await foundingInventory(db, owner);
+  if (inventory.pro.pending !== txn && inventory.team.pending !== txn)
+    throw new Error("This checkout has changed. Refresh your plan before trying again.");
+  await cancel();
+  await releaseCanceledFounding(db, owner, txn);
+}

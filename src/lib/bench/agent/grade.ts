@@ -38,21 +38,32 @@ export function executeApart(root: string) {
           String(timeoutMs),
         ],
         { cwd: root, env: {}, timeout: timeoutMs + 5_000, killSignal: "SIGKILL" },
-        (error, stdout, stderr) => {
-          if (error)
-            return reject(
-              new Error(
-                error.killed
-                  ? "The tests did not finish."
-                  : stderr
-                      .trim()
-                      .split("\n")
-                      .find((line) => /Error/.test(line)) || error.message,
-              ),
-            );
-          resolve(JSON.parse(stdout) as NodeRunDone);
-        },
+        // After a result has arrived, neither call below changes it.
+        (error, _stdout, stderr) =>
+          reject(
+            new Error(
+              error?.killed
+                ? "The tests did not finish."
+                : stderr
+                    .trim()
+                    .split("\n")
+                    .find((line) => /Error/.test(line)) ||
+                    error?.message ||
+                    "The tests ended without a result.",
+            ),
+          ),
       );
+      let printed = "";
+      started.stdout!.on("data", (part: string) => {
+        printed += part;
+        if (!printed.endsWith("\n")) return;
+        try {
+          resolve(JSON.parse(printed) as NodeRunDone);
+        } catch {
+          reject(new Error("The tests' result could not be read."));
+        }
+        started.kill("SIGKILL");
+      });
       // It may be gone before it has read everything; its exit already says so.
       started.stdin!.on("error", () => undefined);
       started.stdin!.end(code);

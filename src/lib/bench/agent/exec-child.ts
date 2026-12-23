@@ -8,4 +8,6 @@ import { executeBundle } from "../../runner/node-exec.ts";
 let code = "";
 for await (const part of process.stdin.setEncoding("utf8")) code += part;
 const done = await executeBundle(code, Number(process.argv[2]));
-process.stdout.write(JSON.stringify(done), () => process.exit(0));
+// The line's end says the result is whole. Code that left a timer behind would keep this
+// process alive, so the parent stops it there.
+process.stdout.write(`${JSON.stringify(done)}\n`);

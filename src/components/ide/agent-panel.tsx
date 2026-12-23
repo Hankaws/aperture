@@ -107,6 +107,7 @@ import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
 import { useWorkspace } from "@/lib/workspace/store";
+import { newerStays, undoChange } from "@/lib/workspace/undo";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
@@ -168,7 +169,6 @@ export function AgentPanel({
   const recentPaths = useWorkspace((s) => s.recentPaths);
   const name = useWorkspace((s) => s.name);
   const clearChat = useWorkspace((s) => s.clearChat);
-  const undoLast = useWorkspace((s) => s.undoLast);
   const checkpoints = useWorkspace((s) => s.checkpoints);
   const captures = useIdeUi((s) => s.captures);
   const removeCapture = useIdeUi((s) => s.removeCapture);
@@ -946,10 +946,7 @@ export function AgentPanel({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  const ck = undoLast();
-                  if (ck) toast.success(`Undid “${ck.label}”`);
-                }}
+                onClick={() => undoChange(checkpoints.at(-1)?.id)}
               >
                 <Undo2 className="size-3.5" />
                 Undo last
@@ -2119,8 +2116,11 @@ function CommitLine({ messageId }: { messageId: string }) {
           variant="ghost"
           onClick={() => {
             const reverted = useWorkspace.getState().revertCommit(commit.id);
-            if (reverted.ok) toast.success(`Reverted “${reverted.commit.message}”`);
-            else toast.error(reverted.error);
+            if (!reverted.ok) toast.error(reverted.error);
+            else
+              toast.success(`Reverted “${reverted.commit.message}”`, {
+                description: newerStays(reverted.newer),
+              });
           }}
         >
           <Undo2 className="size-3.5" />
@@ -2172,6 +2172,8 @@ const MessageBlock = memo(function MessageBlock({
   const verdictState = useIdeUi((s) => s.checkHint?.state);
   const verdictHeadline = useIdeUi((s) => s.checkHint?.headline);
   const verdictSettled = useIdeUi((s) => s.checkHint?.settled !== false);
+  // Only the last runs can be undone, and each of them once.
+  const undoable = useWorkspace((s) => s.checkpoints.some((c) => c.id === message.checkpointId));
   const content = typeof message.content === "string" ? message.content : "";
   if (message.role === "user") {
     if (message.automatic) {
@@ -2452,15 +2454,12 @@ const MessageBlock = memo(function MessageBlock({
             </div>
           )}
           {edits.some((e) => e.status === "applied") && <CommitLine messageId={message.id} />}
-          {edits.some((e) => e.status === "applied") && message.checkpointId && (
+          {edits.some((e) => e.status === "applied") && undoable && (
             <Button
               size="sm"
               variant="outline"
               className="w-full"
-              onClick={() => {
-                const ck = useWorkspace.getState().undoCheckpoint(message.checkpointId!);
-                if (ck) toast.success(`Undid “${ck.label}”`);
-              }}
+              onClick={() => undoChange(message.checkpointId)}
             >
               <Undo2 className="size-3.5" />
               Undo this run

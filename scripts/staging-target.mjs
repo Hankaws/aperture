@@ -84,6 +84,39 @@ export async function claimStagingDatabase(client, id) {
   return "new";
 }
 
+/** For a tool that only reads: the mark must be there already, and nobody real. */
+export async function requireStagingMark(client, id) {
+  const [{ marker, people }] = (
+    await client.query(
+      `select shobj_description(d.oid, 'pg_database') as marker,
+         exists (select 1 from "user" where not starts_with("id", $1)) as people
+       from pg_database d where d.datname = current_database()`,
+      [ACCOUNT],
+    )
+  ).rows;
+  if (people) throw new Error("This database has accounts the staging tools did not make.");
+  if (marker !== MARKER + id)
+    throw new Error("This database has no matching staging mark. Run the acceptance test first.");
+}
+
+/** Where a backup is restored to: this machine only, so it can never overwrite a hosted database. */
+export function restoreConfiguration(env) {
+  const target = parse(env.APERTURE_STAGING_RESTORE_DATABASE_URL);
+  if (
+    !target ||
+    !["postgres:", "postgresql:"].includes(target.protocol) ||
+    !LOOPBACK.has(target.hostname) ||
+    !target.username ||
+    !/^\/[a-zA-Z0-9_-]+$/.test(target.pathname) ||
+    target.search ||
+    target.href === parse(env.APERTURE_STAGING_DATABASE_URL)?.href
+  )
+    throw new Error(
+      "APERTURE_STAGING_RESTORE_DATABASE_URL must be another, empty database on this machine.",
+    );
+  return target.href;
+}
+
 /** Password accounts, which the app itself never creates: sign-up by email is closed. */
 export async function createStagingAccounts(client) {
   const accounts = fixtureAccounts().map((account) => ({

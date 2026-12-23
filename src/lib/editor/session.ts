@@ -1,17 +1,53 @@
+import type { FileHistory } from "./file-history.ts";
+
+/** What the editor keeps of a file while another one is shown. */
 export type EditorSession = {
   anchor: number;
   head: number;
   scrollTop: number;
+  history?: FileHistory;
 };
 
-const sessions = new Map<string, EditorSession>();
+/** How many files keep their cursor and Ctrl+Z. The one left longest ago goes first. */
+const KEPT_FILES = 60;
 
-export function saveSession(path: string, session: EditorSession) {
-  sessions.set(path, session);
+const sessions = new Map<number, EditorSession>();
+const keys = new Map<string, number>();
+let lastKey = 0;
+let project = 0;
+
+/**
+ * Which file a path is, for the editor. A renamed or moved file stays the same
+ * one, so its cursor and Ctrl+Z go along. Once another project is open
+ * (`opened` in the store went up), the same path is another file.
+ */
+export function fileKey(path: string, opened: number): number {
+  if (opened !== project) {
+    project = opened;
+    keys.clear();
+    sessions.clear();
+  }
+  const key = keys.get(path) ?? ++lastKey;
+  keys.set(path, key);
+  return key;
 }
 
-export function loadSession(path: string): EditorSession | undefined {
-  return sessions.get(path);
+/** The file at `from` is at `to` now. A new file at `from` is another one. */
+export function moveFileKey(from: string, to: string) {
+  const key = keys.get(from);
+  keys.delete(from);
+  if (key === undefined) keys.delete(to);
+  else keys.set(to, key);
+}
+
+export function saveSession(key: number, session: EditorSession) {
+  sessions.delete(key);
+  sessions.set(key, session);
+  if (sessions.size > KEPT_FILES) sessions.delete(sessions.keys().next().value!);
+}
+
+export function loadSession(key: number): EditorSession | undefined {
+  return sessions.get(key);
 }
 
 export function clampSession(session: EditorSession, length: number): EditorSession {

@@ -96,8 +96,11 @@ test("an edit made on one that is undone holds it, from what that one was made o
   };
   const elsewhere = { ...later, id: "elsewhere", path: "src/b.ts" };
   const copy = { ...later, id: "copy", copyId: "cp_b" };
+  // Nothing about the files here: only the edits.
+  const again = (was: ChatMessage[], messages: ChatMessage[]) =>
+    waitAgain({ messages: was, files: {} }, { messages, files: {} });
   const undo = (applied: ProposedEdit, ...waiting: ProposedEdit[]) =>
-    waitAgain(chat({ ...applied, status: "applied" }, ...waiting), chat(applied, ...waiting));
+    again(chat({ ...applied, status: "applied" }, ...waiting), chat(applied, ...waiting));
   assert.deepEqual(
     undo(first, later, elsewhere, copy),
     chat(first, { ...later, oldText: "one\ntwo, typed\nthree" }, elsewhere, copy),
@@ -106,7 +109,58 @@ test("an edit made on one that is undone holds it, from what that one was made o
   const over = { ...later, oldText: "ONE, typed\ntwo\nthree" };
   assert.deepEqual(undo(first, over), chat(first, over));
   // Waiting all along: it was not made on the first, though it is in the same file.
-  assert.deepEqual(waitAgain(chat(first, later), chat(first, later)), chat(first, later));
+  assert.deepEqual(again(chat(first, later), chat(first, later)), chat(first, later));
+  // Undone after the first, which waits already: made on it, too.
+  assert.deepEqual(
+    again(chat(first, { ...later, status: "applied" }), chat(first, later)),
+    chat(first, { ...later, oldText: "one\ntwo, typed\nthree" }),
+  );
+  // Undone with the first, as they were applied: it holds that one already.
+  const both = { ...later, oldText: first.oldText };
+  const applied = [first, both].map((edit) => ({ ...edit, status: "applied" as const }));
+  assert.deepEqual(again(chat(...applied), chat(first, both)), chat(first, both));
+});
+
+test("Apply gives after an undo what it would have given before, line by line", () => {
+  const made = { ...pending, id: "made", oldText: "one\ntwo", newText: "one\nadded\ntwo" };
+  const path = made.path;
+  // Typed right below the change: on the file without it, both are at the same place.
+  const was = { [path]: "one\nadded\ntyped\ntwo" };
+  const now = { [path]: "one\ntyped\ntwo" };
+  const applied: ProposedEdit = { ...made, status: "applied" };
+  const undo = (before: ProposedEdit[], after: ProposedEdit[], files = now) =>
+    waitAgain({ messages: chat(...before), files: was }, { messages: chat(...after), files })
+      .flatMap((message) => message.edits!)
+      .map(({ oldText, newText }) => [oldText, newText]);
+  const whole = [now[path], was[path]];
+  assert.deepEqual(undo([applied], [made]), [whole]);
+  // One that waits on top of it, on screen all along: it gives what it showed, and holds both.
+  const top = { ...pending, id: "top", oldText: made.newText, newText: "one\nadded\ntwo\nlast" };
+  assert.deepEqual(undo([applied, top], [made, top]), [
+    [made.oldText, made.newText],
+    [now[path], "one\nadded\ntyped\ntwo\nlast"],
+  ]);
+  // One below it that waits already: the change shows from here on, and holds that one too.
+  const below = { ...pending, id: "below", oldText: "one\ntwo", newText: "ONE\ntwo" };
+  assert.deepEqual(undo([below, applied], [below, made]), [
+    [below.oldText, below.newText],
+    [now[path], "ONE\nadded\ntyped\ntwo"],
+  ]);
+  // Another copy's change to the file is as it was.
+  const copy = { ...made, id: "copy", copyId: "cp_b" };
+  assert.deepEqual(undo([applied, copy], [made, copy]), [whole, [copy.oldText, copy.newText]]);
+  // Taken out by hand before the undo: all of it is offered again.
+  assert.deepEqual(undo([applied], [made], was), [[made.oldText, made.newText]]);
+  // Two sides of one line to choose from: that stays a choice.
+  const over = { ...top, oldText: "one\nadded\ntwo", newText: "one\nadded\nTWO" };
+  const typedOver = { [path]: "one\nadded\ntwo, typed" };
+  assert.deepEqual(
+    waitAgain(
+      { messages: chat(applied, over), files: typedOver },
+      { messages: chat(made, over), files: { [path]: "one\ntwo, typed" } },
+    )[1]!.edits![0],
+    { ...over, oldText: "one\ntwo" },
+  );
 });
 
 test("withoutUnchanged drops what came back as it was sent, and keeps a revised one", () => {

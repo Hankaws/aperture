@@ -306,7 +306,7 @@ The replay model is free and is not metered, so nothing had tested a stop or a l
 - **Session cap and daily budgets:** each blocks the next call. A token budget that runs out between two steps ends the job there and says why. A spent cost budget keeps a due task back until it is raised.
 - **Refusals:** a call the provider turns away costs nothing.
 
-It found one fault, also in the released version: a run that failed or was stopped did not count toward the account's **session cap**, though the provider had been paid. Someone who stopped and retried could go past the cap. Jobs, Composer sends, teams and built-in agents now count each run once its model has answered or been cut off. The project's daily budget already did.
+It found one fault, also in the released version: a run that failed or was stopped did not count toward the account's **session cap**, though the provider had been paid. Someone who stopped and retried could go past the cap. Jobs, Composer sends, teams and built-in agents now count each run once its model has answered or been cut off. The project's daily budget already did. `main` has had this fix since #609.
 
 **Must be checked on the hosted site:** Vercel tells a function that the browser has gone only if the function has `supportsCancellation`, and the build does not set it. Without it, Stop in the Composer probably clears the screen while the model works on until the turn ends. Background jobs do not depend on this, because Stop reaches them through the database. Turning it on changes how the app is deployed. It should be tried on staging first, limited to `/api/agent` and `/api/private-chat`, with the cost of a stopped run recorded through `waitUntil` so that it is not lost.
 
@@ -434,6 +434,17 @@ Each message to an outside agent starts a new session with it, and the message u
 - If you apply the first change while a background job works on the same file, and that file hides a key, the job's change is held up with a note and has to be made by hand.
 
 Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project still do not reach an outside agent.
+
+## Phase 5.27 — The first run on real hosting
+
+A staging site on free Vercel and Neon plans, with a separate deletion journal, ran the tools from Phase 5.18 on 2026-12-23. The acceptance run, the backup and restore, and the load steps up to 100 people passed. So did the upgrade from the released version (Phase 5.17), with both versions run on a test machine against the hosted database. It answers what earlier phases left for the hosted site:
+
+- **Live progress (5.22) and answers to an agent that asks (5.23)** work there, checked with the stand-in agent at a public address.
+- **Stop (5.20, 5.21) did not.** The agent was still working ten seconds after Stop in the Composer. `/api/agent` and `/api/private-chat` now have `supportsCancellation`, and `waitUntil` keeps them alive to tell the agent and record the cost. With it the same checks pass, and a stand-in model in the private chat saw the hang-up at once.
+
+At 100 people, 4 of 5,286 requests failed. The log shows the smallest free database giving no connection within five seconds. That is under the 1% limit, but production needs a connection limit chosen for its own database.
+
+Not covered: a real model provider or agent, billing, connected tools, email, sign-in with Google or X, and the database host's own backups.
 
 ## Outstanding decisions and blockers
 

@@ -4,13 +4,14 @@ import type { RenameAsk } from "@/lib/editor/ts-intel";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
 import { applyRename, renameProblem } from "@/lib/workspace/ts-service";
+import { undoChange } from "@/lib/workspace/undo";
 import { useViewportHeight } from "./use-viewport-height";
 
 /**
  * F2's box: the new name for a TypeScript name, put in every place it is
- * used. Like Replace across files, the rename writes the files after one
- * checkpoint, so one Undo puts them all back; a file with a staged change is
- * not touched, since that change was made against its current text.
+ * used. Like Replace across files, the rename writes the files as one step,
+ * so one Undo takes it out of all of them; a file with a staged change is not
+ * touched, since that change was made against its current text.
  */
 export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => void }) {
   const [next, setNext] = useState(ask.name);
@@ -30,13 +31,14 @@ export function RenameBox({ ask, onClose }: { ask: RenameAsk; onClose: () => voi
     const changed = applyRename(ws.files, ask.name, ask.locations, next.trim());
     if (!changed) return setError("The code changed since F2: close this and press F2 again.");
     const changedPaths = Object.keys(changed);
-    const id = ws.checkpointFiles(changedPaths, `Rename ${ask.name} to ${next.trim()}`);
-    for (const path of changedPaths) ws.writeFile(path, changed[path]!);
+    const id = ws.changeFiles(changedPaths, `Rename ${ask.name} to ${next.trim()}`, () => {
+      for (const path of changedPaths) ws.writeFile(path, changed[path]!);
+    });
     const places = ask.locations.length;
     const files = changedPaths.length === 1 ? "1 file" : `${changedPaths.length} files`;
     toast.success(
       `Renamed ${ask.name} to ${next.trim()}: ${places} ${places === 1 ? "place" : "places"} in ${files}.`,
-      { action: { label: "Undo", onClick: () => useWorkspace.getState().undoCheckpoint(id) } },
+      { action: { label: "Undo", onClick: () => undoChange(id, { said: null }) } },
     );
     onClose();
   }

@@ -18,7 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Deleting your account works on Grok's hosting.** This version asks for a second, separate record before it deletes an account, and that hosting has no place for one, so every deletion would have been refused. ([#PRNUM](https://github.com/Hankaws/aperture/pull/PRNUM))
+- **Deleting your account works on Grok's hosting.** This version asks for a second, separate record before it deletes an account, and that hosting has no place for one, so every deletion would have been refused. ([#634](https://github.com/Hankaws/aperture/pull/634))
 - **Stop in Composer ends the work, not just the display.** Hosted on Vercel, a stopped run could go on out of sight until its time was up, and a paid model could go on charging. Stop now reaches it, in Composer and in your bot's private chat. ([#608](https://github.com/Hankaws/aperture/pull/608))
 - **An outside agent's follow-up builds on the change that still waits for Apply.** It was sent your files without that change, so its next change to the same file replaced the first. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))

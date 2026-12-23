@@ -22,7 +22,8 @@ export type TokenUsage = {
 
 const amount = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-const count = (value: unknown) => amount(value) ?? 0;
+/** Budgets add tokens up in whole numbers, so nothing else counts as some. */
+const count = (value: unknown) => (Number.isSafeInteger(value) ? Math.max(0, Number(value)) : 0);
 const part = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 /** A model's name as a provider gives it, or nothing when it is not one. */
 const modelName = (value: unknown) =>
@@ -49,7 +50,7 @@ function price(usage: Record<string, unknown>, openRouter: boolean): number | un
   const cost = openRouter ? amount(usage.cost) : undefined;
   if (cost === undefined || !usage.is_byok) return cost;
   // The person's own key for the provider behind it: that provider bills them besides.
-  return cost + count(part(usage.cost_details).upstream_inference_cost);
+  return cost + (amount(part(usage.cost_details).upstream_inference_cost) ?? 0);
 }
 
 /** `usage` from an OpenAI-compatible chat response (OpenAI, xAI, Gemini, DeepSeek, custom). */

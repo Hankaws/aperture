@@ -18,6 +18,7 @@ test("a server that does not say what it read has not reported", () => {
     { prompt_tokens: "lots", completion_tokens: -3 },
     { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
     { prompt_tokens: Number.NaN, completion_tokens: 12 },
+    { prompt_tokens: 1e300, completion_tokens: 12 },
   ]) {
     assert.equal(openAiUsage({ usage }), undefined, JSON.stringify(usage));
     assert.equal(anthropicUsage({ usage }), undefined, JSON.stringify(usage));

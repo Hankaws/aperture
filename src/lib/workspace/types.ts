@@ -190,8 +190,10 @@ export type McpCall = {
   id: string;
   server: string;
   tool: string;
+  /** A JSON object, exactly as it is sent. Never cut while it waits for a yes (`mcp/call.ts`). */
   args: string;
-  status: "pending" | "done" | "rejected" | "failed";
+  /** `sent`: allowed, and on its way. */
+  status: "pending" | "sent" | "done" | "rejected" | "failed";
   result?: string;
 };
 

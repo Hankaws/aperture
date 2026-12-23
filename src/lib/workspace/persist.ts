@@ -1,4 +1,5 @@
 import { closedPermissions } from "../acp/permission.ts";
+import { savedCalls } from "../mcp/call.ts";
 import { parseSandboxApproval } from "../sandbox/approval.ts";
 import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
@@ -126,7 +127,8 @@ function countsOf(edit: ProposedEdit): { added: number; removed: number } {
  * Messages as this browser saves them: a finished edit keeps its line counts
  * but not its two copies of the file, which grew the save past the storage
  * quota. Pending edits, and the ones reverting the latest commit would stage
- * again, stay whole. An outside agent's request keeps no way to answer it.
+ * again, stay whole. An outside agent's request keeps no way to answer it, and
+ * a settled tool call keeps the start of what it sent.
  */
 export function trimHistory(
   messages: ChatMessage[],
@@ -134,9 +136,14 @@ export function trimHistory(
 ): ChatMessage[] {
   const last = commits[commits.length - 1];
   return withoutOldImages(messages).map((saved) => {
-    const message = saved.permissions
-      ? { ...saved, permissions: closedPermissions(saved.permissions) }
-      : saved;
+    const message =
+      saved.permissions || saved.mcpCalls
+        ? {
+            ...saved,
+            permissions: closedPermissions(saved.permissions),
+            mcpCalls: savedCalls(saved.mcpCalls),
+          }
+        : saved;
     const edits = message.edits;
     if (!edits?.length) return message;
     const back = last ? editsAfterRevert(edits, last, message.id) : edits;
@@ -200,6 +207,7 @@ export function validMessages(value: unknown): ChatMessage[] {
       traces: Array.isArray(message.traces) ? message.traces : undefined,
       plan: Array.isArray(message.plan) ? message.plan : undefined,
       permissions: closedPermissions(message.permissions),
+      mcpCalls: savedCalls(message.mcpCalls),
       sandboxApproval,
       memoryReceipt:
         message.role === "assistant" && !message.failed

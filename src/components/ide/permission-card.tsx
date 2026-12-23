@@ -52,6 +52,7 @@ export function PermissionCard({ messageId, ask }: { messageId: string; ask: Age
       </p>
       {/* All of it is above the buttons: in a box that scrolls, the last line could go unseen. */}
       <pre
+        tabIndex={waiting ? undefined : 0}
         className={`mt-2 rounded-md bg-elevated px-2 py-1.5 font-mono text-xs break-words whitespace-pre-wrap text-fg ${waiting ? "" : "max-h-48 overflow-auto"}`}
       >
         {ask.what}

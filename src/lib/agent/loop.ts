@@ -34,9 +34,9 @@ import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
 import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
+import { holdWrites, type McpWrite } from "@/lib/mcp/call";
 import type {
   AgentDebug,
-  McpCall,
   PlanEntry,
   ProposedEdit,
   SandboxApproval,
@@ -278,8 +278,13 @@ export type ScriptOutcome = { text: string; passed: boolean; ran: boolean; full?
 /** MCP tools for this account, and a way to call one. */
 export type McpTools = {
   note: string;
+  /** What a read returned, or the write to put to the person first. */
   call:
-    | ((server: string, tool: string, args: string) => Promise<{ text: string; pending: boolean }>)
+    | ((
+        server: string,
+        tool: string,
+        args: string,
+      ) => Promise<{ text: string } | { write: McpWrite }>)
     | null;
 };
 
@@ -575,7 +580,7 @@ export async function runLoop(
           }
         : undefined,
   };
-  const mcpPending: McpCall[] = [];
+  const writes = holdWrites(Boolean(ctx.canAsk));
   let mcpNote = "";
   if (!reviewing && host.mcp && cfg.executionPolicy?.allowMcp !== false) {
     try {
@@ -585,16 +590,7 @@ export async function runLoop(
         mcpNote = mcp.note;
         ctx.mcpCall = async (server, tool, args) => {
           const outcome = await call(server, tool, args);
-          if (outcome.pending) {
-            mcpPending.push({
-              id: `mcp_${mcpPending.length + 1}_${tool}`,
-              server,
-              tool,
-              args: args.slice(0, 2000),
-              status: "pending",
-            });
-          }
-          return outcome.text;
+          return "write" in outcome ? writes.hold(outcome.write) : outcome.text;
         };
       } else if (mcp.note) {
         mcpNote = mcp.note;
@@ -738,7 +734,7 @@ export async function runLoop(
           ? failedLine(verify.script)
           : "";
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
-    const verifiedText = [text, line, skillLines].filter(Boolean).join("\n\n");
+    const verifiedText = [text, line, skillLines, writes.lines()].filter(Boolean).join("\n\n");
     if (skillResults?.length)
       verify = {
         ...(verify ?? { script: null, status: "not_run", detail: "No project check ran." }),
@@ -760,7 +756,7 @@ export async function runLoop(
       ...(debug ? { debug } : {}),
       ...(verify ? { verify } : {}),
       ...(browserRun ? { browserRun } : {}),
-      ...(mcpPending.length > 0 ? { mcpCalls: mcpPending } : {}),
+      ...(writes.calls.length > 0 ? { mcpCalls: writes.calls } : {}),
       ...(ruleLoader.loaded.length > 0 ? { rules: [...ruleLoader.loaded] } : {}),
       ...(ctx.loadedSkills?.length ? { skills: [...ctx.loadedSkills] } : {}),
     };

@@ -366,11 +366,31 @@ Agents such as Claude Code and Gemini CLI ask before they run a command or chang
 - An answer has to come within the run's time, at most four minutes.
 - An "always" answer is kept by the agent. Aperture cannot show it or take it back, and the card says so.
 - A yes lets the agent act on its own server. Its changes to your project still wait for Apply.
-- An agent built with the official kit does not get the project's files yet, because the kit drops the field Aperture sends them in. Letting it read and write them through the protocol is the next step.
+- An agent built with the official kit does not get the project's files yet, because the kit drops the field Aperture sends them in. Letting it read and write them through the protocol is still to come.
 
 **Must be checked on the hosted site:** that an answer taken by another server reaches the agent, and that the line stays open while a person decides. Aperture sends a beat every 15 seconds for that.
 
 Not covered: a real Claude Code or Gemini CLI, and agents that take only WebSocket or HTTP/2.
+
+## Phase 5.24 — The whole request before a connected tool writes
+
+A change through a connected tool (an MCP server added under Settings) waits for a person to confirm it. The card showed the request as one cut-off line. Anything over 2,000 characters was cut before it was kept, so confirming it always failed.
+
+- **The card shows every argument, by name and in full,** above the buttons, and exactly that is sent. Characters that hide or reorder text are spelled out. A request that is not valid, or is over 100,000 characters, is turned down before anyone is asked, and the agent is told why. The card that asks before a script reaches the network follows the same rules.
+- **The project's settings count when you confirm.** If it has stopped allowing MCP integrations since the agent asked, nothing is sent.
+- **The card says whether anything went out.** If the tool's server could not be reached, nothing did, and you can try again. If it was reached but gave no proper answer, the change may have been made: the card says so and does not offer it again. The same goes for a page that was reloaded before the answer came.
+- **With nobody there, nothing is sent.** A background job's request used to disappear without a word. The agent is now told no, and the job's reply names the change. Reading still works.
+- **The agent learns what you decided** with your next message. Before, it only knew that it had asked.
+
+`scripts/connected-tool-journey.mjs` runs all of this through the screens, against a stand-in for a tool server that records what it gets. The hosted checks run it too. The Phase 5.23 build fails it.
+
+**Know before you use it:**
+
+- The same chat open in two tabs shows a waiting request in both. Confirming it in both sends it twice.
+- A team cannot put a request to you. It says that it needs your input, and you run the task again with one builder.
+- A tool's answer reaches the agent only when you press "Continue with this".
+
+Not covered: a real MCP server on the internet.
 
 ## Outstanding decisions and blockers
 

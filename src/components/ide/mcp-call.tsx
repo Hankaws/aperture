@@ -1,13 +1,13 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { confirmMcpCall } from "@/lib/mcp/api";
+import { describeArgs, settled } from "@/lib/mcp/call";
 import { submitAgent } from "@/lib/agent/run";
 import { useWorkspace } from "@/lib/workspace/store";
 import type { McpCall } from "@/lib/workspace/types";
 
 /** A staged MCP write. Nothing runs until Confirm. */
 export function McpCallList({ messageId, calls }: { messageId: string; calls: McpCall[] }) {
-  const [busy, setBusy] = useState<string | null>(null);
+  const sending = calls.some((call) => call.status === "sent");
 
   function patch(id: string, next: Partial<McpCall>) {
     const message = useWorkspace.getState().messages.find((row) => row.id === messageId);
@@ -18,78 +18,100 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
   }
 
   async function confirm(call: McpCall) {
-    setBusy(call.id);
-    try {
-      const result = await confirmMcpCall({
-        data: { server: call.server, tool: call.tool, args: call.args },
-      });
-      if (!result.ok) {
-        patch(call.id, { status: "failed", result: result.error });
-        return;
-      }
-      patch(call.id, { status: "done", result: result.text });
-    } catch (error) {
-      patch(call.id, {
-        status: "failed",
-        result: error instanceof Error ? error.message : "Could not reach the server.",
-      });
-    } finally {
-      setBusy(null);
-    }
+    const { id, server, tool, args } = call;
+    // Before it goes out: a reload must not offer it a second time.
+    patch(id, { status: "sent", result: undefined });
+    const { projectId } = useWorkspace.getState();
+    const reply = await confirmMcpCall({ data: { server, tool, args, projectId } }).catch(
+      () => null,
+    );
+    patch(id, settled(call, reply));
   }
 
   return (
     <ul className="mt-2 space-y-2">
-      {calls.map((call) => (
-        <li key={call.id} className="rounded-xl border border-border bg-bg px-3 py-2">
-          <p className="font-mono text-[12px]">
-            {call.server} / {call.tool}
-          </p>
-          {call.args && call.args !== "{}" && (
-            <p className="mt-1 truncate font-mono text-xs text-muted" title={call.args}>
-              {call.args}
+      {calls.map((call) => {
+        const waiting = call.status === "pending";
+        const args = describeArgs(call.args);
+        return (
+          <li
+            key={call.id}
+            className={`rounded-lg border px-3 py-2 ${waiting ? "border-warn/40 bg-warn/5" : "border-border bg-bg"}`}
+          >
+            {waiting && <p className="text-xs font-medium text-warn">Needs approval</p>}
+            <p className="mt-1 font-mono text-[12px] break-words">
+              {call.server} / {call.tool}
             </p>
-          )}
-          {call.status === "pending" && (
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" disabled={busy !== null} onClick={() => void confirm(call)}>
-                {busy === call.id ? "Running…" : "Confirm"}
-              </Button>
+            {/* All of it is above the buttons: in a box that scrolls, the last line could go unseen.
+                Once it does scroll, the keyboard has to be able to reach it. */}
+            {args.length > 0 && (
+              <dl
+                tabIndex={waiting ? undefined : 0}
+                className={`mt-2 space-y-1.5 rounded-md bg-elevated px-2 py-1.5 font-mono text-xs break-words ${waiting ? "" : "max-h-48 overflow-auto"}`}
+              >
+                {args.map(({ name, value }, index) => (
+                  // Two names can look the same once hidden characters are spelled out.
+                  <div key={index}>
+                    <dt className="text-muted">{name}</dt>
+                    <dd className="border-l border-border pl-2 whitespace-pre-wrap text-fg">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {waiting && (
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" disabled={sending} onClick={() => void confirm(call)}>
+                  Confirm
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={sending}
+                  onClick={() => patch(call.id, { status: "rejected", result: undefined })}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {call.status === "sent" && (
+              <p className="shimmer-text mt-2 text-xs text-muted">Waiting for {call.server}…</p>
+            )}
+            {call.status === "rejected" && (
+              <p className="mt-1 text-[12px] text-muted">Cancelled. Nothing ran.</p>
+            )}
+            {waiting && call.result && (
+              <p className="mt-2 text-xs text-pretty text-danger" role="alert">
+                {call.result}
+              </p>
+            )}
+            {!waiting && call.result && (
+              <pre
+                tabIndex={0}
+                className="mt-2 max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted"
+              >
+                {call.result}
+              </pre>
+            )}
+            {call.status === "done" && call.result && (
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={busy !== null}
-                onClick={() => patch(call.id, { status: "rejected" })}
+                className="mt-2"
+                onClick={() =>
+                  void submitAgent(
+                    `MCP ${call.server} / ${call.tool} returned:\n${call.result}\n\nContinue from this.`,
+                    "composer",
+                  )
+                }
               >
-                Cancel
+                Continue with this
               </Button>
-            </div>
-          )}
-          {call.status === "rejected" && (
-            <p className="mt-1 text-[12px] text-muted">Cancelled. Nothing ran.</p>
-          )}
-          {call.result && (
-            <pre className="mt-2 max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap text-muted">
-              {call.result}
-            </pre>
-          )}
-          {call.status === "done" && call.result && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mt-2"
-              onClick={() =>
-                void submitAgent(
-                  `MCP ${call.server} / ${call.tool} returned:\n${call.result}\n\nContinue from this.`,
-                  "composer",
-                )
-              }
-            >
-              Continue with this
-            </Button>
-          )}
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

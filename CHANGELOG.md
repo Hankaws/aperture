@@ -16,6 +16,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **You see a connected tool's whole request before you allow it, and a long one can be sent.** The card showed one cut-off line, and a request over 2,000 characters always failed. It now lists every argument in full and sends exactly that. It checks the project's settings again when you confirm, says whether anything was sent, and does not offer the same change twice after a reload. The agent is told what you decided. ([#602](https://github.com/Hankaws/aperture/pull/602))
+- **A background job says which tool changes it did not send.** Nobody is there to allow them, and they used to disappear without a word. ([#602](https://github.com/Hankaws/aperture/pull/602))
 - **You can read the reply of every finished background job.** One that changed no files had no button to open it. ([#601](https://github.com/Hankaws/aperture/pull/601))
 - **An outside agent shows its progress while it works.** Its words, plan and steps now appear in Composer as they arrive, instead of all at the end. Its changes still wait until it has finished. ([#600](https://github.com/Hankaws/aperture/pull/600))
 - **An outside agent's small edit no longer replaces the whole file.** Agents such as Claude Code send only the lines they changed, and Aperture took those lines for the whole file. They now go in their place. A change that does not fit, or touches a secrets file, is refused and named. Long files are sent whole, and a key hidden from the agent keeps its value. ([#599](https://github.com/Hankaws/aperture/pull/599))

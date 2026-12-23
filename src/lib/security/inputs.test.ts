@@ -99,7 +99,14 @@ test("small inputs are checked for type and size", () => {
     sessionCapInput.safeParse({ on: true, turns: Number.POSITIVE_INFINITY, cents: 1 }).success,
     false,
   );
-  assert.equal(mcpConfirmInput.safeParse({ server: "s", tool: "t", args: "{}" }).success, true);
+  const confirm = { server: "s", tool: "t", args: "{}" };
+  assert.equal(mcpConfirmInput.safeParse(confirm).success, true);
+  for (const [projectId, ok] of [
+    ["prj_1", true],
+    [null, true],
+    ["other", false],
+  ])
+    assert.equal(mcpConfirmInput.safeParse({ ...confirm, projectId }).success, ok);
   assert.equal(
     mcpConfirmInput.safeParse({ server: "s", tool: "t", args: { a: 1 } }).success,
     false,

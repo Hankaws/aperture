@@ -39,7 +39,8 @@ import {
 import { pendingForRun } from "@/lib/workspace/copies";
 import { runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
-import { compactHistory, priorMessages } from "./compact";
+import { compactHistory, HISTORY_KEEP, priorMessages } from "./compact";
+import { decision } from "@/lib/mcp/call";
 import { replyClose } from "./close";
 import { isUiTask, nearestUiFiles } from "./ui-graph";
 import type { WorkerRole, WorkerSpec } from "./crew";
@@ -370,6 +371,11 @@ export function agentPayload(
         lineText: latest.selection?.text,
         typed: handEdited.map((edit) => edit.path),
         dismissed: refusals.slice(-2),
+        // Of the turns the agent still sees in full, with the one that starts now.
+        tools: latest.messages
+          .slice(-HISTORY_KEEP - 2)
+          .flatMap((message) => message.mcpCalls ?? [])
+          .map(decision),
       }) || undefined,
   };
 }

@@ -68,7 +68,8 @@ export function McpServersCard() {
         Connect a remote MCP server over HTTPS. Servers listed in the open project&apos;s
         `.mcp.json` are not connected on their own: add one here to use it. The agent can call the
         tools. Reads run immediately unless they carry a URL. Anything that changes state waits for
-        you to confirm, the same as a file edit.
+        you to confirm, the same as a file edit. A background job has nobody to ask, so it sends no
+        change and says so in its reply.
       </p>
       {servers.length > 0 && (
         <ul className="mt-4 divide-y divide-border rounded-md border border-border">

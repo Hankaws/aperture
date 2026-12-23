@@ -4,13 +4,15 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { customAddressAllowed } from "../agent/custom-endpoint.ts";
 import { customEndpointFetch } from "../agent/custom-endpoint.server.ts";
-import { pinnedFetch } from "./pinned-fetch.server.ts";
+import { neverSent, pinnedFetch, resolveAll } from "./pinned-fetch.server.ts";
 
-/** A local server that records what reached it. `/hop` redirects. */
+/** A local server that records what reached it. `/hop` redirects, `/drop` and `/hang` never answer. */
 async function server() {
   const seen: IncomingMessage[] = [];
   const srv = createServer((req, res) => {
     seen.push(req);
+    if (req.url === "/drop") return void req.socket.destroy();
+    if (req.url === "/hang") return;
     if (req.url === "/hop") {
       res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
       res.end();
@@ -58,6 +60,25 @@ test("refuses before connecting when any resolved address is not allowed", async
   );
   await s.close();
   assert.equal(s.seen.length, 0);
+});
+
+test("knows when nothing was sent, and does not guess when something was", async () => {
+  const s = await server();
+  const failed = async (path: string, resolve: () => Promise<string[]>, ms = 5_000) => {
+    const url = `http://models.example:${s.port}${path}`;
+    const init = { method: "POST", body: "{}", signal: AbortSignal.timeout(ms) };
+    return neverSent(await pinnedFetch(url, init, loopback, resolve).catch((err) => err));
+  };
+  const here = async () => ["127.0.0.1"];
+  assert.equal(await failed("/", async () => ["10.0.0.7"]), true);
+  assert.equal(await failed("/", () => resolveAll("no-such-host.invalid")), true);
+  assert.equal(s.seen.length, 0);
+  assert.equal(await failed("/drop", here), false);
+  assert.equal(await failed("/hang", here, 200), false);
+  assert.equal(s.seen.length, 2);
+  await s.close();
+  assert.equal(await failed("/", here), true);
+  assert.equal(neverSent("?"), false);
 });
 
 test("never follows a redirect", async () => {

@@ -17,6 +17,7 @@ import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
 import { CHAT_ID } from "../bot/my-bot.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { isRecord } from "../guards.ts";
+import { MAX_ARGS } from "../mcp/call.ts";
 import type { AgentInput } from "../agent/types.ts";
 import type { GithubChange } from "../github/roundtrip.ts";
 import type { GithubReviewComment } from "../github/review.ts";
@@ -321,7 +322,9 @@ export const mcpRemoveInput = z.object({ id: idInput });
 export const mcpConfirmInput = z.object({
   server: text(100),
   tool: text(200),
-  args: text(100_000),
+  args: text(MAX_ARGS),
+  // A tab opened before this was asked for does not send it.
+  projectId: jobListInput.shape.projectId.optional(),
 });
 
 export const agentTokenCreateInput = z.object({ name: text(100) });

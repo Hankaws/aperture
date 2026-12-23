@@ -4,6 +4,7 @@
  */
 import { isRecord } from "../guards.ts";
 import { redactSecrets } from "../security/redact.ts";
+import { visible } from "../security/visible.ts";
 import { diffRows } from "../workspace/board.ts";
 import type { AcpToolCallUpdate } from "./protocol.ts";
 
@@ -97,15 +98,6 @@ function changeOf({ path, oldText, newText }: Record<string, unknown>): string {
 /** The first line, for a list of what was not allowed. */
 export function titleOf(call: AcpToolCallUpdate): string {
   return oneLine(String(call.title || call.kind || "a step")).slice(0, 120);
-}
-
-/** Text that reorders or hides itself could make one command look like another. */
-function visible(text: string): string {
-  return text
-    .replace(/\r\n/g, "\n")
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (char) =>
-      char === "\n" || char === "\t" ? char : `\\u{${char.codePointAt(0)!.toString(16)}}`,
-    );
 }
 
 function oneLine(text: string): string {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeThree } from "./merge3.ts";
+import { mergeLines, mergeThree } from "./merge3.ts";
 
 const BASE = ["a", "b", "c", "d", "e", "f"].join("\n");
 
@@ -56,6 +56,13 @@ test("an insert inside a range the other side replaced is a conflict", () => {
   assert.deepEqual(mergeThree(BASE, ours, theirs), { ok: false });
 });
 
+test("an insert between two lines the other side rewrote is a conflict: its place would be a guess", () => {
+  const ours = lines("a", "b", "mine", "c", "d", "e", "f");
+  const theirs = lines("a", "B", "C", "d", "e", "f");
+  assert.deepEqual(mergeThree(BASE, ours, theirs), { ok: false });
+  assert.deepEqual(mergeThree(BASE, theirs, ours), { ok: false });
+});
+
 test("the same change on both sides is kept once", () => {
   const both = lines("a", "b", "C", "d", "e", "f", "g");
   const ours = lines("a", "b", "C", "d", "e", "f");
@@ -80,4 +87,74 @@ test("a realistic edit: the person added an import while the run fixed a functio
     ok: true,
     text: 'import { a } from "./a";\nimport { b } from "./b";\n\nexport function f(x: number) {\n  return x - 1;\n}\n',
   });
+});
+
+test("a clash is named by its line in the file as it is now, with both versions", () => {
+  const ours = lines("typed", "a", "b", "C", "d", "e", "f");
+  const theirs = lines("a", "b", "see", "d", "E", "f");
+  const merged = mergeLines(BASE, ours, theirs)!;
+  assert.deepEqual(merged.clashes, [{ line: 4, ours: ["C"], theirs: ["see"] }]);
+  // What does not clash is in the text whichever side is picked.
+  assert.equal(
+    merged.text((clash) => clash.ours),
+    lines("typed", "a", "b", "C", "d", "E", "f"),
+  );
+  assert.equal(
+    merged.text((clash) => clash.theirs),
+    lines("typed", "a", "b", "see", "d", "E", "f"),
+  );
+});
+
+test("a line typed among lines the other side rewrote clashes alone", () => {
+  const ours = lines("a", "b", "c, typed", "d", "e", "f");
+  const theirs = lines("a", "B", "C", "D", "e", "f");
+  const merged = mergeLines(BASE, ours, theirs)!;
+  assert.deepEqual(merged.clashes, [{ line: 3, ours: ["c, typed"], theirs: ["C"] }]);
+  assert.equal(
+    merged.text((clash) => clash.ours),
+    lines("a", "B", "c, typed", "D", "e", "f"),
+  );
+});
+
+test("clashes on neighbouring lines are one place", () => {
+  const ours = lines("a", "1", "2", "d", "e", "f");
+  const theirs = lines("a", "B", "C", "d", "e", "f");
+  assert.deepEqual(mergeLines(BASE, ours, theirs)!.clashes, [
+    { line: 2, ours: ["1", "2"], theirs: ["B", "C"] },
+  ]);
+});
+
+test("a line both wrote is no conflict when one of them wrote on after it", () => {
+  const ours = lines("a", "both", "b", "c", "d", "e", "f");
+  const theirs = lines("a", "both", "more", "b", "c", "d", "e", "f");
+  assert.deepEqual(mergeThree(BASE, ours, theirs), { ok: true, text: theirs });
+  assert.deepEqual(mergeThree(BASE, theirs, ours), { ok: true, text: theirs });
+  const other = lines("a", "both", "else", "b", "c", "d", "e", "f");
+  assert.deepEqual(mergeThree(BASE, theirs, other), { ok: false }, "both wrote on");
+});
+
+test("a line one side removed and the other changed is a conflict", () => {
+  const removed = lines("a", "b", "d", "e", "f");
+  const changed = lines("a", "b", "C", "d", "e", "f");
+  assert.deepEqual(mergeThree(BASE, removed, changed), { ok: false });
+  assert.deepEqual(mergeThree(BASE, changed, removed), { ok: false });
+});
+
+test("a long file merges when little of it changed, and is not guessed at when all of it did", () => {
+  const base = Array.from({ length: 20_000 }, (_, i) => (i % 7 === 0 ? "}" : `line ${i}`));
+  /** Replaces, from the end, `count` lines at `at` by `next`. */
+  const having = (...changes: Array<[at: number, count: number, ...next: string[]]>) => {
+    const out = [...base];
+    for (const [at, count, ...next] of changes) out.splice(at, count, ...next);
+    return out.join("\n");
+  };
+  const typed: [number, number, string] = [5, 1, "typed at the top"];
+  const typedBelow: [number, number, string] = [19_990, 0, "typed at the end"];
+  const changed: [number, number, string] = [15_000, 3, "one for three"];
+  assert.deepEqual(mergeThree(base.join("\n"), having(typedBelow, typed), having(changed)), {
+    ok: true,
+    text: having(typedBelow, changed, typed),
+  });
+  const other = base.map((_, i) => `rewritten ${i}`).join("\n");
+  assert.deepEqual(mergeThree(base.join("\n"), having(typed), other), { ok: false });
 });

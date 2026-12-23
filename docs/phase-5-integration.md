@@ -419,7 +419,7 @@ Not covered: a real Claude Code or Gemini CLI.
 Each message to an outside agent starts a new session with it, and the message used to go alone: "make it shorter" came with nothing to make shorter. The files went as you had last applied them, so the agent's second change to a file took the place of the first, which still waited. The agent now gets the conversation so far, and the files with the changes that wait already made.
 
 - **The conversation.** The last messages go in full, up to 1,200 characters each, and the ones before them in short, just as Aperture's own agent gets them. Every line is marked as said earlier. Your new message comes first, since that is where agents look for their own commands.
-- **Changes that wait for Apply.** The agent reads the files with them and is told which files those are. Its change to one of them holds both: the review compares it with your project, Apply settles both, and Reject brings back the first.
+- **Changes that wait for Apply.** The agent reads the files with them and is told which files those are. Its change to one of them holds both: the review compares it with your project, Apply settles both, and Reject brings back the first. What you typed in such a file meanwhile is there too, and where you and the change rewrote the same lines the agent gets yours.
 - **Keys stay hidden**, in the conversation and in a change that waits. They are back in place when you apply.
 - **A background job gets the same**, as things are when you start it.
 - **You can see where it goes.** Composer says that the chat and the project's files go to this agent, and so do Settings and the privacy page. To leave the conversation out, clear the chat first; a change that still waits goes with it.

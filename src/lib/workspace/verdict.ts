@@ -156,10 +156,13 @@ export function applyBlockReason(input: {
   agentRunning: boolean;
   checks: "running" | "clear" | "failed" | null | undefined;
   notes: number;
+  /** Files in which the person has to pick lines first. */
+  clashes: number;
 }): string | null {
   if (input.agentRunning) return "Wait until this turn finishes";
   if (!input.checks || input.checks === "running") return "Waiting for the checks";
   if (input.checks === "failed") return "A check is red";
+  if (input.clashes > 0) return "Choose which lines to keep first";
   if (input.notes > 0) return "Send or dismiss notes first";
   return null;
 }

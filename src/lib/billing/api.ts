@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
@@ -526,9 +527,9 @@ export const startCheckout = createServerFn({ method: "POST" })
         const recent = recentCheckout(row);
         const verdict = checkoutDecision(
           state,
-          recent?.price === price &&
-            (!offer ||
-              (await hasFoundingCheckout(sql, userId, data.plan, row.billing_checkout_txn))),
+          offer
+            ? await hasFoundingCheckout(sql, userId, data.plan, row.billing_checkout_txn)
+            : recent?.price === price,
           row.billing_status === "canceled" ? row.billing_subscription_id : null,
         );
         if (verdict === "reuse" && state.url) {
@@ -995,3 +996,45 @@ export async function recordAgentRun(userId: string, hosted: boolean, cents: num
     where user_id = ${payer}
   `;
 }
+
+async function inventory(owner: string | null) {
+  const { checkoutOpen } = await import("./paddle.server");
+  if (!checkoutOpen() || process.env.VITE_AUTH_ENABLED?.trim() === "false") return null;
+  const { getSql } = await import("@/lib/db");
+  const { foundingInventory } = await import("./founding");
+  return foundingInventory(await getSql(), owner);
+}
+
+export const publicFounding = createServerFn({ method: "GET" }).handler(async () =>
+  inventory(null),
+);
+export const myFounding = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    if (isVisitorUserId(context.userId)) return null;
+    return inventory(context.userId);
+  });
+
+export const cancelFounding = createServerFn({ method: "POST" })
+  .validator(z.object({ txn: z.string().min(1).max(128) }))
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const userId = context.userId;
+    if (isVisitorUserId(userId) || process.env.VITE_AUTH_ENABLED?.trim() === "false")
+      throw new Error("Sign in first.");
+    const busy = await overLimit("billing", userId);
+    if (busy) throw new Error(busy);
+    const { paddleConfig, cancelOwnedCheckout } = await import("./paddle.server");
+    const config = paddleConfig();
+    if (!config) throw new Error("Billing is unavailable.");
+    const { getSql } = await import("@/lib/db");
+    const { withBillingOperation } = await import("./operation-lock");
+    const { abandonFounding } = await import("./founding");
+    const sql = await getSql();
+    await withBillingOperation(sql, userId, "checkout", async () => {
+      await abandonFounding(sql, userId, data.txn, () =>
+        cancelOwnedCheckout(config, data.txn, userId),
+      );
+    });
+    return { ok: true };
+  });

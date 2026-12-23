@@ -797,7 +797,7 @@ calls, names it and offers Undo anyway; Revert only names it.
   exactly what was there before the undo.
 - `savedStep` (`persist.ts`) saves `left` as `true` or as the changed lines: a
   second copy of every file would fill the browser's storage. A step saved by
-  0.54.7 or before has none, and its files are put back whole.
+  0.54.8 or before has none, and its files are put back whole.
 
 ## The editor tour
 

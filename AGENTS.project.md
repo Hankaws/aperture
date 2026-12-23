@@ -820,7 +820,7 @@ calls, names it and offers Undo anyway; Revert only names it.
   exactly what was there before the undo.
 - `savedStep` (`persist.ts`) saves `left` as `true` or as the changed lines: a
   second copy of every file would fill the browser's storage. A step saved by
-  0.54.7 or before has none, and its files are put back whole.
+  0.54.8 or before has none, and its files are put back whole.
 
 ## The editor tour
 
@@ -874,6 +874,10 @@ run only while it still has a staged change; anything else starts a run.
 Chats saved before runs had ids are grouped by `groupRuns`. A new place that
 adds chat messages must set `runId` too (see `openJobInComposer`), or the
 message joins whatever run came before it.
+
+A change that waits is kept in its run's messages, so what drops messages
+leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
+work, and the save in this browser (`savedChat`: the newest 40 messages).
 
 The board (`agent-board.tsx`, Ctrl/Cmd+J) stores nothing: it reads the chat
 and the jobs the Composer panel loaded (`ui-store.boardJobs`).

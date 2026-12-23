@@ -30,6 +30,7 @@ import {
   waitFor,
 } from "./smoke-projects.mjs";
 import { stagingSchema } from "./staging-db.mjs";
+import { testBrowserOptions } from "./test-browser.mjs";
 
 const NEW = fileURLToPath(new URL("..", import.meta.url));
 const OLD = resolve(process.argv[2] ?? "");
@@ -113,9 +114,7 @@ async function openMarker(page) {
 
 const accounts = fixtureAccounts();
 const db = await stagingSchema({ through: RELEASED });
-const browser = await chromium.launch({
-  ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
-});
+const browser = await chromium.launch(testBrowserOptions());
 let server;
 try {
   const ids = [];

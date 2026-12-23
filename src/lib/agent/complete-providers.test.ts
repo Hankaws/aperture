@@ -10,21 +10,24 @@ import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import type { ChatMessage } from "./complete.server.ts";
 
-/** The module imports without extensions, as the app does: load it from a bundle. */
-async function load(): Promise<typeof import("./complete.server.ts")> {
+type Providers = typeof import("./complete.server.ts") & typeof import("./tab.server.ts");
+
+/** The modules import without extensions, as the app does: load them from a bundle. */
+async function load(): Promise<Providers> {
   const here = dirname(fileURLToPath(import.meta.url));
   const out = mkdtempSync(join(tmpdir(), "aperture-complete-"));
   process.on("exit", () => rmSync(out, { recursive: true, force: true }));
   await build({
-    input: { complete: join(here, "complete.server.ts") },
+    input: { complete: join(here, "complete.server.ts"), tab: join(here, "tab.server.ts") },
     platform: "node",
     cwd: join(here, "../../.."),
     output: { dir: out, format: "cjs", entryFileNames: "[name].cjs" },
     logLevel: "silent",
   });
-  return createRequire(join(out, "complete.cjs"))("./complete.cjs");
+  const built = createRequire(join(out, "complete.cjs"));
+  return { ...built("./complete.cjs"), ...built("./tab.cjs") };
 }
-const { complete, completeStreaming } = await load();
+const { complete, completeStreaming, completeTab } = await load();
 
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -151,6 +154,117 @@ test("a provider's refusal says what it said, never the key", async () => {
     );
   } finally {
     claude.restore();
+  }
+});
+
+/**
+ * What each provider's documentation says its model takes, as of December 2026. DeepSeek
+ * ended `deepseek-chat` on 24 July 2026; OpenAI ends `gpt-4o` and `gpt-4o-mini` on
+ * 14 January 2027.
+ */
+const OPENAI_STYLE = {
+  grok: {
+    url: "https://api.x.ai/v1/chat/completions",
+    agent: { model: "grok-4.5", temperature: 0.2, max_tokens: 1800 },
+    tab: { model: "grok-4.3", reasoning_effort: "none", temperature: 0.05, max_tokens: 40 },
+  },
+  openai: {
+    url: "https://api.openai.com/v1/chat/completions",
+    // Tools and a temperature only without reasoning, and never `max_tokens`.
+    agent: {
+      model: "gpt-6-sol",
+      reasoning_effort: "none",
+      temperature: 0.2,
+      max_completion_tokens: 1800,
+    },
+    tab: {
+      model: "gpt-6-luna",
+      reasoning_effort: "none",
+      temperature: 0.05,
+      max_completion_tokens: 40,
+    },
+  },
+  gemini: {
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    agent: { model: "gemini-3.8-flash", temperature: 0.2, max_tokens: 1800 },
+    tab: { model: "gemini-3.8-flash", temperature: 0.05, max_tokens: 40, stop: ["\n"] },
+  },
+  deepseek: {
+    url: "https://api.deepseek.com/v1/chat/completions",
+    // Thinking is on by default, and then every step has to send the thoughts back.
+    agent: {
+      model: "deepseek-flash",
+      thinking: { type: "disabled" },
+      temperature: 0.2,
+      max_tokens: 1800,
+    },
+    tab: {
+      model: "deepseek-flash",
+      thinking: { type: "disabled" },
+      temperature: 0.05,
+      max_tokens: 40,
+      stop: ["\n"],
+    },
+  },
+} as const;
+
+test("each provider is asked on a model it serves, with only what that model takes", async () => {
+  const marked = ask.map((message) => ({ ...message, cache: true }));
+  for (const [name, { url, agent, tab }] of Object.entries(OPENAI_STYLE)) {
+    const provider = name as keyof typeof OPENAI_STYLE;
+    const own = { provider, apiKey: "test-key" };
+    const whole = anthropic({ choices: [{ message: { content: "Done." } }] });
+    try {
+      assert.equal((await complete(own, marked, true)).content, "Done.");
+      const { messages, tools, tool_choice, ...rest } = whole.sent[0]!.body;
+      assert.equal(whole.sent[0]!.url, url);
+      assert.deepEqual(rest, agent, name);
+      // Our cache marker is Anthropic's: OpenAI refuses a message with a field it does not know.
+      assert.deepEqual(messages, ask, name);
+      assert.ok(Array.isArray(tools) && tools.length > 0);
+      assert.equal(tool_choice, "auto");
+
+      const line = { path: "src/price.ts", prefix: "const price = ", suffix: ";" };
+      assert.equal(await completeTab(own, line), "Done.");
+      const { messages: asked, ...tabbed } = whole.sent[1]!.body;
+      assert.equal(whole.sent[1]!.url, url);
+      assert.deepEqual(tabbed, tab, name);
+      assert.equal((asked as unknown[]).length, 1);
+    } finally {
+      whole.restore();
+    }
+    const stream = anthropic(
+      'data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+    );
+    try {
+      let text = "";
+      await completeStreaming(own, marked, false, (delta) => (text += delta));
+      assert.equal(text, "Done.");
+      const { messages, ...rest } = stream.sent[0]!.body;
+      assert.deepEqual(rest, { ...agent, stream: true }, name);
+      assert.deepEqual(messages, ask, name);
+    } finally {
+      stream.restore();
+    }
+  }
+});
+
+test("Tab offers one line, and nothing when the provider refuses", async () => {
+  const own = { provider: "openai" as const, apiKey: "test-key" };
+  const line = { path: "src/price.ts", prefix: "const price = ", suffix: "" };
+  // GPT-6 takes no `stop`, so a second line can come back.
+  const two = anthropic({ choices: [{ message: { content: "total * 1.25;\nreturn price;" } }] });
+  try {
+    assert.equal(await completeTab(own, line), "total * 1.25;");
+  } finally {
+    two.restore();
+  }
+  const gone = anthropic({ error: { message: "The model does not exist" } }, 404);
+  try {
+    await assert.rejects(completeTab(own, line), /^Error: Tab unavailable$/);
+    assert.equal(gone.sent.length, 1);
+  } finally {
+    gone.restore();
   }
 });
 

@@ -3,6 +3,7 @@ import test from "node:test";
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { withBillingOperation } from "../billing/operation-lock.ts";
+import { openDeletionJournal } from "./deletion-journal.server.ts";
 import {
   journaledAccountDeletion,
   ownerDigest,
@@ -40,6 +41,60 @@ test("preview never contacts a journal and real primary requires a separate TLS-
       writerConfiguration({ ...config, APERTURE_DELETION_LEDGER_DATABASE_URL: bad }),
     );
   assert.throws(() => writerConfiguration({ ...config, APERTURE_DELETION_LEDGER_ID: "wrong" }));
+});
+
+test("only Grok's hosting deletes without a journal, and never from a database that had one", async () => {
+  const grok = { DATABASE_URL: PRIMARY, GROK_PROJECT_ID: "project" };
+  assert.equal(writerConfiguration(grok), null);
+  for (const half of [
+    { APERTURE_DELETION_LEDGER_DATABASE_URL: JOURNAL },
+    { APERTURE_DELETION_LEDGER_ID: ID },
+  ])
+    assert.throws(() => writerConfiguration({ ...grok, ...half }));
+
+  const db = new PGlite();
+  const before = { ...process.env };
+  try {
+    const dir = new URL("../../../migrations/", import.meta.url);
+    for (const file of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort())
+      await db.exec(await readFile(new URL(file, dir), "utf8"));
+    for (const owner of ["a", "b"]) {
+      await db.exec(
+        `insert into "user" ("id","name","email","emailVerified") values ('${owner}','A','${owner}@example.test',true);
+         insert into user_projects(id,user_id,name) values ('project-${owner}','${owner}','Fixture')`,
+      );
+    }
+    const primary = sql(db);
+    const people = async () =>
+      (await primary.query<{ id: string }>('select "id" from "user" order by 1')).map((r) => r.id);
+    const remove = async (owner: string) => {
+      const journal = await openDeletionJournal(primary);
+      await withBillingOperation(primary, owner, "delete", (operation) =>
+        journaledAccountDeletion(primary, journal, owner, operation, async () => {}),
+      );
+    };
+    Object.assign(process.env, grok);
+    delete process.env.APERTURE_DELETION_LEDGER_DATABASE_URL;
+    delete process.env.APERTURE_DELETION_LEDGER_ID;
+
+    await remove("a");
+    assert.deepEqual(await people(), ["b"]);
+    const [fence] = await primary.query<{ deleted: boolean }>(
+      "select aperture_account_deleted('a') as deleted",
+    );
+    assert.equal(fence?.deleted, true);
+
+    await db.exec(
+      `insert into account_deletion_journal_binding(ledger_id,high_water) values ('${ID}',0)`,
+    );
+    await assert.rejects(remove("b"), /bound to a deletion journal/);
+    assert.deepEqual(await people(), ["b"]);
+    delete process.env.GROK_PROJECT_ID;
+    await assert.rejects(remove("b"), /not configured/);
+  } finally {
+    process.env = before;
+    await db.close();
+  }
 });
 
 test("an independent durable authorization survives append response loss and primary purge failure", async () => {

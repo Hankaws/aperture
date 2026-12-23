@@ -762,7 +762,7 @@ test("the daily brief says what needs you and offers ideas from the code, changi
   const body = run.replied();
   assert.match(
     body,
-    /^\*\*Daily brief\*\* for [A-Z][a-z]+ \d+, on main at abc1234\.\n\n\*\*What needs you\*\*\n/,
+    /^\*\*Daily brief\*\* for [A-Z][a-z]+ \d+, on main at abc1234\.\n\n\*\*Where it stands:\*\* 1 red · 1 waiting · 1 quiet\n\n\*\*What needs you\*\*\n/,
   );
   assert.match(
     body,
@@ -1202,7 +1202,7 @@ test("/aperture check on a pull request reports Agent Check and changes nothing,
     env: { "INPUT_MODEL-KEY": "" },
   });
   assert.equal(run.code, 0, run.lines.join("\n"));
-  assert.match(run.replied(), /^### Aperture Agent Check\n\nNothing red on 1 changed file\./);
+  assert.match(run.replied(), /^\*\*Where it stands:\*\* Nothing red\n\n### Aperture Agent Check\n\nNothing red on 1 changed file\./);
   assert.match(run.replied(), /Tests were not run\. Nothing was changed\./);
   const summary = readSummary(run.replied());
   assert.equal(summary?.kind, "check");

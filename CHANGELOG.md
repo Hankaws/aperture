@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A look-over and a check say where it stands, in one line.** Red, waiting, and quiet for a look. Red, already failing, and already there for a check. The longer list stays under it.
 - **A routine in your words is not a task to code.** "Look this over every morning" is the standing look-over. "Tell me when #12 is green" waits, then says so once, on that pull request. A sentence that asks for a change stays a task.
 - **A note comes back when the pull request merges.** "When this merges, remind me about the tests" waits on that pull request. When it merges, the bot says so and asks. It does not do the thing. The workflow listens for a closed pull request.
 - **The Bot page and the editor say which way it may act.** Ask waits. Auto works and asks before a push or Apply. Full access does not ask. The built-in rules are Auto. A fix with no Agent Check says it was not checked.

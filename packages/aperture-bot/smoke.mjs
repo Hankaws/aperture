@@ -335,7 +335,7 @@ github2.close();
 const report = checked.filter((p) => /\/issues\/(8\/comments|comments\/901)$/.test(p.path)).at(-1);
 expect(
   check.code === 0 &&
-    /^### Aperture Agent Check\n\nNothing red on 1 changed file\./.test(report?.body.body ?? "") &&
+    /^\*\*Where it stands:\*\* Nothing red\n\n### Aperture Agent Check\n\nNothing red on 1 changed file\./.test(report?.body.body ?? "") &&
     /<!-- aperture-bot \{"v":1,"state":"clear","kind":"check","asked":0,"run":"[^"]*","via":"pull"/.test(
       report?.body.body ?? "",
     ),

@@ -63,8 +63,8 @@ test("a look someone asked for is not called the daily brief", () => {
   const ctx = { asked: 1, run: "https://run", tests: null, usage: "no model call" };
   assert.match(lookReply({ note: "Main is green.", next: [] }, where, ctx), /^\*\*Daily brief\*\* for December 16/);
   assert.match(
-    lookReply({ note: "Main is green.", next: [] }, { ...where, askedFor: true }, ctx),
-    /^\*\*Looked the repository over\*\* on December 16/,
+    lookReply({ note: "Main is green.", next: [] }, { ...where, stand: "Nothing red", askedFor: true }, ctx),
+    /^\*\*Looked the repository over\*\* on December 16.*\n\n\*\*Where it stands:\*\* Nothing red\n/,
   );
 });
 
@@ -90,6 +90,8 @@ test("the pull request says who asked, what it fixes, the plan and the checks", 
       "",
       "**Plan**",
       "- Read the cart",
+      "",
+      "**Where it stands:** Nothing red",
       "",
       "**Aperture Agent Check**: nothing red.",
       "",
@@ -126,6 +128,7 @@ test("the pull request says who asked, what it fixes, the plan and the checks", 
     },
   });
   assert.match(pullBody(command, prior, "r", null), /nothing new is red\. 1 already failing\./);
+  assert.match(pullBody(command, prior, "r", null), /Where it stands:\*\* Nothing red · 1 already failing/);
   assert.match(
     doneReply(prior, { url: "https://github.com/acme/shop/pull/8", what: "pull" }, { asked: 1, run: "r", tests: null }),
     /found nothing new that is red\. 1 already failing\./,

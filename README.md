@@ -333,3 +333,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 Aperture's code is under the [MIT License](LICENSE). Some scaffolding comes
 from the Grok App Builder template and is not covered by it. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Founder subscription history
+
+After migration 0054, the existing schedule tick captures the first observation of each UTC day when authentication and the founder ID are enabled. Arrange regular ticks on the deployment. Opening the dashboard never writes history. Unset the founder ID to stop recording. Past dates are not reconstructed.
+
+Settings → Plan shows the last 7 or 30 calendar days. Each paid account is one unique, active, monthly subscription with a future period end and no scheduled cancellation. Net growth compares these counts across consecutive observations. Conversion measures yesterday’s registered Hobby accounts without subscription IDs that became paying accounts. Churn measures yesterday’s paid accounts no longer in this group, including cancellations, account deletion, payment problems and moves to annual plans. These are daily changes in renewal eligibility. They do not measure confirmed refunds or collected cash. Missing days and empty denominators produce no rate.
+
+Daily records contain aggregate counts and estimated monthly USD ranges at the rates in use when captured. They persist beyond the display window. A single previous segment on each settings row is replaced when it changes and disappears on account deletion. No customer identifiers are copied to the history table.

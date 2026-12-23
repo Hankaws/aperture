@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
+import type { McpReply } from "./call";
 import { mcpAddInput, mcpConfirmInput, mcpRemoveInput } from "@/lib/security/inputs";
 
 export const mcpStatus = createServerFn({ method: "POST" })
@@ -28,10 +29,10 @@ export const removeMcpServer = createServerFn({ method: "POST" })
 export const confirmMcpCall = createServerFn({ method: "POST" })
   .validator(mcpConfirmInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }) => {
+  .handler(async ({ context, data }): Promise<McpReply> => {
     const { overLimit } = await import("@/lib/security/rate-limit");
     const busy = await overLimit("mcp", context.userId);
-    if (busy) return { ok: false as const, error: busy };
+    if (busy) return { ok: false, error: busy, sent: false };
     const { runConfirmedMcp } = await import("./account.server");
     return runConfirmedMcp(context.userId, data);
   });

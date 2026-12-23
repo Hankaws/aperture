@@ -1,3 +1,5 @@
+import { getProjectMemory } from "./memory-api";
+import { prepareMemoryContext } from "./memory-receipt";
 /**
  * One Composer turn on a model on the person's own machine, run in this tab.
  * The same loop the server runs, with this tab's model client: events go to
@@ -7,6 +9,8 @@ import { askCode, tsParse } from "@/lib/workspace/tsc";
 import type { AgentStreamEvent } from "./events";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
+import { getProjectExecutionPolicy } from "@/lib/projects/api";
+import { DEFAULT_PROJECT_EXECUTION_POLICY, HELD_EXECUTION_POLICY } from "./execution-policy";
 import type { AgentInput, AgentResult } from "./types";
 
 const NOT_SET = "Set up a model on this computer first: Settings → Models → This computer.";
@@ -26,9 +30,31 @@ export async function runLocalResult(
     });
   }
   try {
+    const saved = input.projectId
+      ? await getProjectExecutionPolicy({ data: { projectId: input.projectId } })
+      : { held: false, ...DEFAULT_PROJECT_EXECUTION_POLICY };
+    const executionPolicy = saved?.held ? HELD_EXECUTION_POLICY : saved;
+    if (!executionPolicy) return { ok: false, error: "Project not found." };
+    const snapshot =
+      input.projectId && input.mode !== "inline"
+        ? prepareMemoryContext(
+            await getProjectMemory({ data: { projectId: input.projectId } }),
+            input.projectId,
+            input.instruction,
+            "local",
+          )
+        : undefined;
     return await runLoop(
       { ...input, workers: undefined, agentId: null },
-      { provider: "custom", apiKey: "", base: model.base, model: model.model },
+      {
+        provider: "custom",
+        apiKey: "",
+        base: model.base,
+        model: model.model,
+        executionPolicy,
+        projectContext: snapshot?.context ?? "",
+        memoryReceipt: snapshot?.receipt,
+      },
       emit,
       signal,
       // The agent's TypeScript tools ask this tab's compiler, the one the editor uses.

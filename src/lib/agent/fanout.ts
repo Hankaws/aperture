@@ -178,10 +178,11 @@ export function mergeFanoutResults(
   }
 
   const completed = new Set<string>();
-  for (const result of results) {
+  for (const [index, result] of results.entries()) {
     if (!result.ok) continue;
+    const assigned = new Set(workers[index]?.steps.map((step) => step.id));
     for (const step of result.plan ?? []) {
-      if (step.status === "completed") completed.add(step.id);
+      if (step.status === "completed" && assigned.has(step.id)) completed.add(step.id);
     }
   }
   const plan = approved.map((step) =>

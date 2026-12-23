@@ -83,8 +83,14 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
       <div className="rounded-2xl border border-border bg-surface p-5">
         <p className="text-sm font-medium">Remote ACP bridge</p>
         <p className="mt-1 text-xs text-subtle">
+          Each task goes to your server with the chat before it and the project's files, including
+          changes that still wait for Apply. Secret files such as .env are never sent, and what
+          looks like a key or password is replaced with [redacted].
+        </p>
+        <p className="mt-2 text-xs text-subtle">
           JSON-RPC: initialize → session/new → session/prompt. session/update plan and diff blocks
-          land here. Falls back to POST aperture.acp.v1 {"{ text, edits }"}.
+          land here. fs/read_text_file and fs/write_text_file open and change the project's files;
+          nothing lands before Apply. Falls back to POST aperture.acp.v1 {"{ text, edits }"}.
         </p>
         <form
           className="mt-4 grid gap-3"

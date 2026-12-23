@@ -1,3 +1,5 @@
+import { useWorkspace } from "@/lib/workspace/store";
+import { BackgroundMemoryReceipts } from "./memory-receipt";
 import { toast } from "sonner";
 import { Columns2, Square, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +26,7 @@ export function BestOfCard({
   group: BackgroundRun[];
   onCompare: (pair: [string, string]) => void;
 }) {
+  const projectId = useWorkspace((s) => s.projectId);
   const first = group[0]!;
   const attempts = rankAttempts(group);
   const { ranked, unfinished, live } = attempts;
@@ -61,14 +64,14 @@ export function BestOfCard({
                   {a.rank}. {label(a.run)}
                   {a.rank === 1 && a.files > 0 && <span className="ml-1.5 text-ok">best</span>}
                 </span>
-                {a.files > 0 && (
+                {(a.files > 0 || !!a.run.memoryReceipts?.length) && (
                   <Button
                     size="sm"
-                    variant={a.rank === 1 ? "default" : "outline"}
+                    variant={a.rank === 1 && a.files > 0 ? "default" : "outline"}
                     className="h-6 px-2 text-xs"
                     onClick={() => openRun(a.run)}
                   >
-                    {a.rank === 1 ? "Open the best" : "Open"}
+                    {a.rank === 1 && a.files > 0 ? "Open the best" : "Open"}
                   </Button>
                 )}
               </div>
@@ -78,6 +81,7 @@ export function BestOfCard({
                   <CheckDots rows={a.run.checks.filter((row) => row.status !== "skip")} />
                 </div>
               )}
+              <BackgroundMemoryReceipts receipts={a.run.memoryReceipts} projectId={projectId} />
             </li>
           ))}
         {[...live, ...(done ? [] : ranked.map((a) => a.run)), ...unfinished]

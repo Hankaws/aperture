@@ -1,3 +1,4 @@
+import { validApprovalId } from "../sandbox/approval.ts";
 import type { AgentFile, AgentInput } from "../agent/types.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { parseWorkerRole } from "../agent/crew.ts";
@@ -163,6 +164,14 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     return { error: "Unknown agent" };
   }
 
+  const projectId =
+    typeof input.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(input.projectId)
+      ? input.projectId
+      : undefined;
+  if (input.projectId !== undefined && projectId === undefined) {
+    return { error: "Invalid project." };
+  }
+
   const phase = parseAgentPhase(input.phase);
   const approvedPlan = normalizePlan(input.approvedPlan);
   const known = new Set(files.map((f) => f.path));
@@ -187,7 +196,11 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
       const wsource =
         typeof rec.source === "string" && isModelSource(rec.source) ? rec.source : undefined;
       const label = typeof rec.label === "string" ? rec.label.slice(0, 80) : paths[0]!;
+      const after = typeof rec.after === "string" ? safeRelPath(rec.after) : null;
+      if (rec.after !== undefined && (!after || !known.has(after)))
+        return { error: "Unknown builder dependency." };
       workers.push({
+        ...(after ? { after } : {}),
         files: paths,
         steps: normalizePlan(rec.steps),
         source: wsource,
@@ -198,6 +211,16 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     }
   }
 
+  if (
+    Array.isArray(input.workers) &&
+    input.workers.some(
+      (w) => w && typeof w === "object" && "after" in w && w.after !== undefined,
+    ) &&
+    workers.length !== input.workers.length
+  )
+    return { error: "A dependent worker is missing its project files." };
+  if (workers.length === 1 && workers[0]?.after)
+    return { error: "A dependent builder needs another builder." };
   const keepWorkers = workers.length >= 2 || workers.some((w) => w.role === "review");
   // Screenshots go with Composer and Ask; inline rewrites a selection and has no use for them.
   const attached = mode === "inline" ? { images: [] } : validImages(input.images);
@@ -208,6 +231,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     instruction: redactSecrets(instruction),
     history,
     files,
+    projectId,
     activePath,
     selection,
     focusPaths: focusPaths.length ? focusPaths : undefined,
@@ -242,7 +266,16 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
     skillsInRun: skillPaths(input.skillsInRun),
     // Scripts a card already allowed, and the hosts that card named. A new host is not covered.
-    approvedScripts: parseApprovedScripts(input.approvedScripts),
+    approvedScripts:
+      mode === "composer" &&
+      !agentId &&
+      !keepWorkers &&
+      input.unattended !== true &&
+      input.role !== "review"
+        ? parseApprovedScripts(input.approvedScripts)?.filter(
+            (approval) => approval.projectId === (projectId ?? null),
+          )
+        : undefined,
   };
 }
 
@@ -301,7 +334,15 @@ function parseApprovedScripts(raw: unknown): AgentInput["approvedScripts"] {
       : [];
     if (hosts.length === 0) continue;
     if (out.some((kept) => kept.script === script)) continue;
-    out.push({ script, hosts });
+    const projectId =
+      rec.projectId === null
+        ? null
+        : typeof rec.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(rec.projectId)
+          ? rec.projectId
+          : undefined;
+    if (projectId === undefined) continue;
+    if (!validApprovalId(rec.approvalId)) continue;
+    out.push({ script, hosts, projectId, approvalId: rec.approvalId });
     if (out.length >= 8) break;
   }
   return out.length ? out : undefined;

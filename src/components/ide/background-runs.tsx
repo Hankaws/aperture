@@ -2,6 +2,8 @@ import { toast } from "sonner";
 import { Check, LoaderCircle, Minus, Square, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace/store";
+import { BackgroundMemoryReceipts } from "./memory-receipt";
 import { useIdeUi } from "@/lib/ui-store";
 import { boardStage, isLive, pendingEdits, type BackgroundRun } from "@/lib/agent/background";
 import {
@@ -69,7 +71,8 @@ function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
           Stop
         </Button>
       )}
-      {stage === "review" && (
+      {(stage === "review" ||
+        (stage === "done" && run.state === "ready" && !!run.memoryReceipts?.length)) && (
         <Button size="sm" className={size} onClick={() => openRun(run)}>
           Open
         </Button>
@@ -104,6 +107,7 @@ function stateTone(run: BackgroundRun): string {
 }
 
 export function BackgroundCard({ run }: { run: BackgroundRun }) {
+  const projectId = useWorkspace((s) => s.projectId);
   const files = new Set(pendingEdits(run).map((edit) => edit.path)).size;
   return (
     <li
@@ -138,6 +142,9 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
         <div className="mt-2">
           <CheckDots rows={run.checks.filter((row) => row.status !== "skip")} />
         </div>
+      )}
+      {run.state === "ready" && (
+        <BackgroundMemoryReceipts receipts={run.memoryReceipts} projectId={projectId} />
       )}
       <div className="mt-2">
         <Actions run={run} compact />

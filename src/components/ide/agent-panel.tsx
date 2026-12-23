@@ -1,3 +1,7 @@
+import { BackgroundMemoryReceipts, MemoryReceipt } from "./memory-receipt";
+import { MemorySuggestion } from "./memory-suggestion";
+import { MemoryContextPreview } from "./memory-context-preview";
+import { suggestMemory } from "@/lib/agent/memory-suggestions";
 import {
   useEffect,
   useMemo,
@@ -53,6 +57,8 @@ import { ModelPicker, type RunTarget } from "./model-picker";
 import { CrewBar, WorkerConfirm } from "./crew-bar";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
+import { PermissionCard } from "@/components/ide/permission-card";
+import { isWaiting } from "@/lib/acp/permission";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
@@ -82,6 +88,7 @@ import {
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
 import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
+import { AgentNotifications } from "./agent-notifications";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
@@ -96,8 +103,11 @@ import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-lo
 import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules";
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
 import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
-import { openCopyIds } from "@/lib/workspace/copies";
+import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
+import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
+import type { ScriptApproval } from "@/lib/agent/approval-scope";
 import { useWorkspace } from "@/lib/workspace/store";
+import { newerStays, undoChange } from "@/lib/workspace/undo";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
@@ -159,7 +169,6 @@ export function AgentPanel({
   const recentPaths = useWorkspace((s) => s.recentPaths);
   const name = useWorkspace((s) => s.name);
   const clearChat = useWorkspace((s) => s.clearChat);
-  const undoLast = useWorkspace((s) => s.undoLast);
   const checkpoints = useWorkspace((s) => s.checkpoints);
   const captures = useIdeUi((s) => s.captures);
   const removeCapture = useIdeUi((s) => s.removeCapture);
@@ -239,7 +248,8 @@ export function AgentPanel({
   const shots = useAttachedImages();
 
   const jobsOn = Boolean(account && (account.backgroundJobs > 0 || account.acp));
-  const { jobs, setJobs, refresh: refreshJobs, liveCount } = useJobs(jobsOn);
+  const activeProjectId = useWorkspace((state) => state.projectId);
+  const { jobs, setJobs, refresh: refreshJobs, liveCount } = useJobs(jobsOn, activeProjectId);
   useEffect(() => useIdeUi.getState().setBoardJobs(jobs), [jobs]);
 
   useEffect(() => {
@@ -722,6 +732,7 @@ export function AgentPanel({
           ? "Iterate"
           : "Plan";
   // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const move = useComposerMove(account, source, crewIds, fileList);
   const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
   const verbKind = composerVerb(move.hint.kind, boxEmpty && mode !== "chat", move.hint.altKind);
@@ -739,7 +750,8 @@ export function AgentPanel({
   function runVerb() {
     if (!verbKind) return;
     if (verbKind === "build" && move.awaitingMsg) {
-      void buildPlan(move.awaitingMsg);
+      if (confirmRef.current?.dataset.teamActive === "yes") confirmRef.current.click();
+      else void buildPlan(move.awaitingMsg);
       return;
     }
     keepFocusInComposer();
@@ -790,7 +802,7 @@ export function AgentPanel({
   }, [handoff, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
 
   return (
-    // Four rows: tabs, plan chrome, the thread (the only part that scrolls), composer.
+    // Four rows: tabs, notices and plan chrome, the thread (the only part that scrolls), composer.
     <div className="ide-stack bg-surface [grid-template-rows:auto_auto_minmax(0,1fr)_auto]">
       <div className="flex h-8 items-center gap-1.5 border-b border-border px-2">
         {/* Ask, Plan or Edit is chosen in the box, as Grok's (`composer-menu.tsx`). */}
@@ -843,17 +855,29 @@ export function AgentPanel({
         </div>
       </div>
 
-      <PlanChrome
-        actDisabled={agentRunning || !canSend}
-        account={account}
-        source={source}
-        crewIds={crewIds}
-        fileList={fileList}
-        canRun={canSend && !agentRunning}
-        onBuild={buildPlan}
-        onSendNotes={sendNotes}
-        onFocus={() => composerRef.current?.focus()}
-      />
+      {/* One row for both: a fifth would push the thread out of the row that scrolls. */}
+      <div className="min-w-0">
+        <AgentNotifications
+          key={activeProjectId ?? "local"}
+          projectId={activeProjectId}
+          enabled={Boolean(account)}
+          jobs={jobs}
+          refresh={refreshJobs}
+          running={agentRunning}
+        />
+        <PlanChrome
+          confirmRef={confirmRef}
+          actDisabled={agentRunning || !canSend}
+          account={account}
+          source={source}
+          crewIds={crewIds}
+          fileList={fileList}
+          canRun={canSend && !agentRunning}
+          onBuild={buildPlan}
+          onSendNotes={sendNotes}
+          onFocus={() => composerRef.current?.focus()}
+        />
+      </div>
       <MessageList
         planFirst={planFirst}
         running={agentRunning}
@@ -878,8 +902,28 @@ export function AgentPanel({
         }}
         onTryDemo={() => tryDemo()}
         onSendNotes={sendNotes}
-        onAnswer={(text) => {
-          if (canSend && !blocked && !acpBlocked) void send(text);
+        onAnswer={(text, grant, copyId) => {
+          if (!grant) {
+            if (canSend && !blocked && !acpBlocked) void send(text);
+            return;
+          }
+          if (
+            !canSend ||
+            blocked ||
+            acpBlocked ||
+            target.kind !== "model" ||
+            source === "local" ||
+            useWorkspace.getState().agentRunning ||
+            useWorkspace.getState().projectId !== grant.projectId
+          ) {
+            toast.error("Select a hosted Aperture model and review the approval card again.");
+            return;
+          }
+          void submitAgent(text, "composer", source, {
+            phase: "skip",
+            copyId,
+            scriptApproval: grant,
+          }).then(() => refresh());
         }}
       />
 
@@ -902,10 +946,7 @@ export function AgentPanel({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  const ck = undoLast();
-                  if (ck) toast.success(`Undid “${ck.label}”`);
-                }}
+                onClick={() => undoChange(checkpoints.at(-1)?.id)}
               >
                 <Undo2 className="size-3.5" />
                 Undo last
@@ -922,7 +963,9 @@ export function AgentPanel({
             cap={Math.max(1, account.backgroundJobs)}
             liveCount={liveCount}
             acp={account.acp}
-            onJobs={setJobs}
+            onJobs={(next) => {
+              if (useWorkspace.getState().projectId === activeProjectId) setJobs(next);
+            }}
           />
         )}
 
@@ -1225,16 +1268,28 @@ export function AgentPanel({
                   With {autoPaths.map((p) => basename(p)).join(" · ")}
                 </p>
               )}
-              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
+              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". What an
+                  agent on someone else's server costs is not known here, but what it gets is. */}
               <p
                 className="ml-auto min-w-0 text-right leading-snug text-balance"
-                title={`${quote.label} · ${quote.sub}`}
+                title={
+                  target.kind === "acp" && target.remote
+                    ? undefined
+                    : `${quote.label} · ${quote.sub}`
+                }
               >
                 {target.kind === "acp" && target.remote
-                  ? `ACP session on ${target.name}`
+                  ? `This chat and the project's files go to ${target.name}`
                   : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
               </p>
             </div>
+            {user && activeProjectId && !agentRunning && target.kind === "model" && (
+              <MemoryContextPreview
+                key={`${user.id}:${activeProjectId}`}
+                projectId={activeProjectId}
+                draft={draft}
+              />
+            )}
             {quote.blocked && quote.blockReason && !(target.kind === "acp" && target.remote) && (
               <p className="mt-1 px-1 text-xs leading-snug text-warn">
                 {quote.blockReason}{" "}
@@ -1493,6 +1548,7 @@ function useComposerMove(
 }
 
 function PlanChrome({
+  confirmRef,
   actDisabled,
   account,
   source,
@@ -1503,6 +1559,7 @@ function PlanChrome({
   onSendNotes,
   onFocus,
 }: {
+  confirmRef: { current: HTMLButtonElement | null };
   actDisabled?: boolean;
   account: AccountSnapshot | null | undefined;
   source: Parameters<typeof quoteRuns>[1];
@@ -1520,10 +1577,12 @@ function PlanChrome({
     fileList,
   );
 
+  const projectId = useWorkspace((s) => s.projectId);
+
   function actOnHint() {
     const pendingEdits = editsUnderCheck(useWorkspace.getState());
     if (hint.kind === "workers" && awaitingMsg) {
-      void onBuild(awaitingMsg, proposed);
+      confirmRef.current?.click();
       return;
     }
     if (hint.kind === "build" && awaitingMsg) {
@@ -1584,8 +1643,10 @@ function PlanChrome({
         onAlt={() => useWorkspace.getState().applyAllPending({ anyway: hint.kind === "fix" })}
         actDisabled={actDisabled}
       />
-      {awaitingMsg && !running && proposed.length > 0 && (
+      {awaitingMsg && !running && (proposed.length > 0 || (projectId && account)) && (
         <WorkerConfirm
+          key={JSON.stringify([projectId, awaitingMsg.id])}
+          confirmRef={confirmRef}
           plan={awaitingMsg.plan ?? []}
           account={account}
           quoteSource={source}
@@ -1624,7 +1685,7 @@ function MessageList({
   planFirst: boolean;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
   /** Sends an answer to the agent's question as the next message. */
-  onAnswer: (text: string) => void;
+  onAnswer: (text: string, grant?: ScriptApproval, copyId?: string) => void;
 }) {
   const messages = useWorkspace((s) => s.messages);
   const listRef = useRef<HTMLDivElement>(null);
@@ -1634,9 +1695,16 @@ function MessageList({
   const answerRef = useRef(onAnswer);
   notesRef.current = onSendNotes;
   answerRef.current = onAnswer;
-  const answer = useCallback((text: string) => answerRef.current(text), []);
+  const answer = useCallback(
+    (text: string, grant?: ScriptApproval, copyId?: string) =>
+      answerRef.current(text, grant, copyId),
+    [],
+  );
   const last = messages[messages.length - 1];
-  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${running ? "1" : "0"}`;
+  const memoryProject = useWorkspace((s) => s.projectId);
+  const suggestion =
+    memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
+  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
 
   useEffect(() => {
     const grew = messages.length > messageCount.current;
@@ -1675,7 +1743,7 @@ function MessageList({
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (
-            <div key={message.id} data-message-id={message.id}>
+            <div key={message.id} data-message-id={message.id} tabIndex={-1}>
               <MessageBlock
                 message={message}
                 running={running}
@@ -1696,6 +1764,33 @@ function MessageList({
                 answerable={!running && message.id === last?.id}
                 onAnswer={answer}
               />
+              {message.role === "assistant" && message.memoryReceipt && (
+                <MemoryReceipt receipt={message.memoryReceipt} projectId={memoryProject} />
+              )}
+              {message.role === "assistant" &&
+                !message.failed &&
+                message.backgroundMemoryReceipts && (
+                  <BackgroundMemoryReceipts
+                    receipts={message.backgroundMemoryReceipts}
+                    projectId={memoryProject}
+                  />
+                )}
+              {last === message && memoryProject && suggestion && (
+                <MemorySuggestion
+                  key={memoryProject}
+                  projectId={memoryProject}
+                  messageId={message.id}
+                  suggestion={suggestion}
+                />
+              )}
+              {last === message &&
+                memoryProject &&
+                memoryProject === message.memoryProjectId &&
+                message.memorySuggestionState === "saved" && (
+                  <p role="status" className="mt-2 text-xs text-muted">
+                    Saved to project memory.
+                  </p>
+                )}
             </div>
           ))}
         </div>
@@ -1862,7 +1957,7 @@ function LessonBar({
       </div>
       {missed && (
         <form
-          className="mt-1.5 flex gap-1"
+          className="mt-1.5 grid grid-cols-1 gap-1"
           onSubmit={(event) => {
             event.preventDefault();
             if (!note.trim()) return;
@@ -1875,7 +1970,7 @@ function LessonBar({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="What should it do next time?"
-            className="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg outline-none"
+            className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-xs text-fg"
           />
           <button
             type="submit"
@@ -2021,8 +2116,11 @@ function CommitLine({ messageId }: { messageId: string }) {
           variant="ghost"
           onClick={() => {
             const reverted = useWorkspace.getState().revertCommit(commit.id);
-            if (reverted.ok) toast.success(`Reverted “${reverted.commit.message}”`);
-            else toast.error(reverted.error);
+            if (!reverted.ok) toast.error(reverted.error);
+            else
+              toast.success(`Reverted “${reverted.commit.message}”`, {
+                description: newerStays(reverted.newer),
+              });
           }}
         >
           <Undo2 className="size-3.5" />
@@ -2065,13 +2163,17 @@ const MessageBlock = memo(function MessageBlock({
   onSendNotes: (id: string) => void;
   /** The latest reply, and nothing running: its question's answers can be clicked. */
   answerable?: boolean;
-  onAnswer?: (text: string) => void;
+  onAnswer?: (text: string, grant?: ScriptApproval, copyId?: string) => void;
 }) {
   const runningMode = useWorkspace((s) => s.runningMode);
+  const approving = useRef(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   // The staged change's verdict, said here too, so the answer is where you are reading.
   const verdictState = useIdeUi((s) => s.checkHint?.state);
   const verdictHeadline = useIdeUi((s) => s.checkHint?.headline);
   const verdictSettled = useIdeUi((s) => s.checkHint?.settled !== false);
+  // Only the last runs can be undone, and each of them once.
+  const undoable = useWorkspace((s) => s.checkpoints.some((c) => c.id === message.checkpointId));
   const content = typeof message.content === "string" ? message.content : "";
   if (message.role === "user") {
     if (message.automatic) {
@@ -2162,6 +2264,9 @@ const MessageBlock = memo(function MessageBlock({
       {Array.isArray(message.mcpCalls) && message.mcpCalls.length > 0 && (
         <McpCallList messageId={message.id} calls={message.mcpCalls} />
       )}
+      {message.permissions?.map((ask) => (
+        <PermissionCard key={ask.id} messageId={message.id} ask={ask} />
+      ))}
       {Array.isArray(message.skills) && message.skills.length > 0 && (
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-subtle">
           <span>Used {message.skills.length === 1 ? "skill" : "skills"}</span>
@@ -2202,7 +2307,9 @@ const MessageBlock = memo(function MessageBlock({
       {analyzing && <AnalyzingCard status={message.status} />}
       {live && !analyzing && (
         <p className="shimmer-text mt-2 text-sm text-muted">
-          {message.status || traces[traces.length - 1]?.name || "Planning…"}
+          {message.permissions?.some(isWaiting)
+            ? "Waiting for your answer…"
+            : message.status || traces[traces.length - 1]?.name || "Planning…"}
         </p>
       )}
       {running && empty && plan.length > 0 && message.status && (
@@ -2214,12 +2321,72 @@ const MessageBlock = memo(function MessageBlock({
       {message.sandboxApproval && onAnswer && (
         <SandboxCard
           ask={message.sandboxApproval}
-          answerable={answerable}
-          onRun={() => {
-            const ask = message.sandboxApproval;
-            if (!ask) return;
-            useIdeUi.getState().allowScript(ask.script, ask.hosts);
-            onAnswer(`Run \`npm run ${ask.script}\`. It is approved.`);
+          answerable={answerable && !approvalBusy}
+          onRun={async () => {
+            const ask = parseSandboxApproval(message.sandboxApproval);
+            if (!ask) {
+              toast.error("This approval is no longer valid. Ask Composer to check again.");
+              return;
+            }
+            if (approving.current) return;
+            const ws = useWorkspace.getState();
+            const copyId = message.copyId ?? ws.activeCopyId ?? undefined;
+            const pending = (state: typeof ws) =>
+              pendingForRun(listPendingEdits(state.messages), copyId, state.activeCopyId);
+            const stillCurrent = (state: typeof ws) =>
+              state.projectId === ask.projectId &&
+              state.workspaceInstanceId === ws.workspaceInstanceId &&
+              state.activeCopyId === ws.activeCopyId &&
+              state.messages.at(-1)?.id === message.id &&
+              !state.agentRunning;
+            if (!stillCurrent(ws)) {
+              toast.error("Open the original project and request a fresh approval.");
+              return;
+            }
+            approving.current = true;
+            setApprovalBusy(true);
+            try {
+              const files = await approvalSnapshot(ws.files, pending(ws), ask);
+              if (!files || !stillCurrent(useWorkspace.getState())) {
+                toast.error("The workspace changed. Ask Composer to check again.");
+                return;
+              }
+              const response = await fetch("/api/sandbox-check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ card: ask, files }),
+              });
+              const result = (await response.json()) as { approvalId?: string; error?: string };
+              if (!response.ok || !validApprovalId(result.approvalId)) {
+                toast.error(result.error || "Could not approve this sandbox run.");
+                return;
+              }
+              const current = useWorkspace.getState();
+              if (
+                !stillCurrent(current) ||
+                !(await approvalSnapshot(current.files, pending(current), ask)) ||
+                !stillCurrent(useWorkspace.getState())
+              ) {
+                toast.error("The workspace changed. Ask Composer to check again.");
+                return;
+              }
+              onAnswer(
+                `Run \`npm run ${ask.script}\`. It is approved for this exact workspace.`,
+                {
+                  script: ask.script,
+                  hosts: ask.hosts,
+                  projectId: ask.projectId,
+                  approvalId: result.approvalId,
+                },
+                copyId,
+              );
+            } catch {
+              toast.error("Could not approve this sandbox run. Review the card and try again.");
+            } finally {
+              approving.current = false;
+              setApprovalBusy(false);
+            }
           }}
         />
       )}
@@ -2287,15 +2454,12 @@ const MessageBlock = memo(function MessageBlock({
             </div>
           )}
           {edits.some((e) => e.status === "applied") && <CommitLine messageId={message.id} />}
-          {edits.some((e) => e.status === "applied") && message.checkpointId && (
+          {edits.some((e) => e.status === "applied") && undoable && (
             <Button
               size="sm"
               variant="outline"
               className="w-full"
-              onClick={() => {
-                const ck = useWorkspace.getState().undoCheckpoint(message.checkpointId!);
-                if (ck) toast.success(`Undid “${ck.label}”`);
-              }}
+              onClick={() => undoChange(message.checkpointId)}
             >
               <Undo2 className="size-3.5" />
               Undo this run

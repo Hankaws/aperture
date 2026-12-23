@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { SearchPanel } from "./search-panel";
 import { ReferencesPanel } from "./references-panel";
 import { ProblemsPanel } from "./problems-panel";
+import { ProjectSwitcher } from "./project-switcher";
 
 type TreeNode = {
   name: string;
@@ -336,7 +337,7 @@ function OpenMenu() {
               type="button"
               role="menuitem"
               tabIndex={-1}
-              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg outline-none hover:bg-bg focus-visible:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
+              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
               onClick={() => {
                 // Focus back on the menu's button before the item runs, as a menu does: a dialog it opens
                 // then gives focus back there when it closes, not to the top of the page.
@@ -393,8 +394,8 @@ export function FileTree() {
       }}
       onDrop={() => setDropOver(false)}
     >
-      <div className="ide-chrome-row flex min-w-0 items-center gap-0.5 overflow-hidden border-b border-border px-1.5">
-        <p className="min-w-0 flex-1 truncate px-1 text-xs font-medium text-subtle">Workspace</p>
+      <div className="ide-chrome-row flex min-w-0 flex-wrap items-center gap-0.5 border-b border-border px-1.5">
+        <ProjectSwitcher />
         <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"

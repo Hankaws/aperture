@@ -6,6 +6,7 @@
  * server functions in `./tokens.api`.
  */
 import { createHash, randomBytes } from "node:crypto";
+import { operatorCredentialFloor } from "../security/credential-floor.ts";
 
 /** Tokens one account can hold at once. */
 export const MAX_AGENT_TOKENS = 5;
@@ -44,4 +45,21 @@ export function bearerToken(header: string | null): string | null {
 export function cleanTokenName(raw: string): string | null {
   const name = raw.replace(/\s+/g, " ").trim().slice(0, 60);
   return name.length > 0 ? name : null;
+}
+
+/**
+ * The live token's row, or null when it is unknown, revoked, made before the
+ * database was recovered, or its account is deleted.
+ */
+export async function findAgentToken(
+  sql: { query<T>(text: string, params?: unknown[]): Promise<T[]> },
+  token: string,
+): Promise<{ id: string; user_id: string } | null> {
+  const rows = await sql.query<{ id: string; user_id: string }>(
+    `select id, user_id from agent_tokens where token_hash=$1
+       and aperture_credential_current(created_at,$2::timestamptz)
+       and not aperture_account_deleted(user_id)`,
+    [hashAgentToken(token), operatorCredentialFloor()],
+  );
+  return rows[0] ?? null;
 }

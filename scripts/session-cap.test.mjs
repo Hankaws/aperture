@@ -98,10 +98,20 @@ before(async () => {
       },
     ],
   });
-  for (const path of ["lib/db", "lib/security/secrets.server", "lib/jobs/runner.server"])
+  for (const path of [
+    "lib/db",
+    "lib/security/secrets.server",
+    "lib/security/at-rest",
+    "lib/jobs/runner.server",
+  ])
     Object.assign(app, await vite.ssrLoadModule(`/src/${path}.ts`));
   app.route = (await vite.ssrLoadModule("/src/routes/api/agent.ts")).Route;
   sql = await app.getSql();
+  // Nothing runs for an account that is gone.
+  await sql`
+    insert into "user" ("id", "name", "email", "emailVerified")
+    values (${USER}, 'Owner', 'owner@example.test', true)
+  `;
 });
 
 after(async () => {
@@ -136,11 +146,12 @@ const ask = {
 
 async function job(input = {}, agentId = null) {
   const id = crypto.randomUUID();
+  const payload = app.sealText(JSON.stringify({ ...ask, ...input }));
   await sql`
-    insert into user_jobs (id, user_id, kind, instruction, status)
-    values (${id}, ${USER}, 'composer', 'x', 'queued')
+    insert into user_jobs (id, user_id, kind, instruction, status, payload, agent_id)
+    values (${id}, ${USER}, 'composer', 'x', 'queued', ${payload}, ${agentId})
   `;
-  return { id, ended: app.runJob(id, USER, { ...ask, ...input }, agentId) };
+  return { id, ended: app.runJob(id, USER) };
 }
 const statusOf = async (id) => (await sql`select status from user_jobs where id = ${id}`)[0].status;
 

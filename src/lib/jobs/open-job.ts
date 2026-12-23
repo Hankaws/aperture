@@ -1,9 +1,14 @@
 import { useWorkspace } from "@/lib/workspace/store";
 import { restoreRedacted } from "@/lib/agent/unredact";
+import { jobMemoryReceipt } from "./memory-receipt";
 import type { JobRecord } from "./types";
 
 /** A finished background job's reply and staged edits, added to Composer as their own run. */
-export function openJobInComposer(job: JobRecord): void {
+export function openJobInComposer(job: JobRecord): boolean {
+  const ws = useWorkspace.getState();
+  if (job.status !== "done" || job.projectId !== ws.projectId) return false;
+  if (jobOpened(job, ws.messages)) return true;
+  const memoryReceipt = jobMemoryReceipt(job, ws.projectId);
   // The job's files were the workspace's when it started; the edits come back on their redacted copy.
   const edits = restoreRedacted(
     (job.edits ?? []).map((edit, i) => ({
@@ -11,9 +16,9 @@ export function openJobInComposer(job: JobRecord): void {
       id: `${job.id}_${i}_${edit.path}`,
       status: "pending" as const,
     })),
-    useWorkspace.getState().files,
+    ws.files,
   );
-  useWorkspace.getState().addMessage({
+  ws.addMessage({
     id: `a_${job.id}`,
     runId: `a_${job.id}`,
     role: "assistant",
@@ -21,7 +26,9 @@ export function openJobInComposer(job: JobRecord): void {
     edits,
     agentLabel: job.agentName ?? "Aperture",
     createdAt: Date.now(),
+    ...(memoryReceipt ? { memoryReceipt } : {}),
   });
+  return true;
 }
 
 /** Whether this job's reply is already in Composer. */

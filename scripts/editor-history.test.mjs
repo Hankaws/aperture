@@ -38,6 +38,8 @@ after(async () => {
 });
 
 const ws = () => app.useWorkspace.getState();
+/** Undo last, or Undo anyway with the words that were shown. */
+const undoLast = (agreed) => ws().undoCheckpoint(ws().checkpoints.at(-1)?.id, agreed);
 /** The file at a path, as the editor knows it. */
 const file = (path) => app.fileKey(path, ws().opened);
 
@@ -54,20 +56,41 @@ test("a renamed file keeps its Ctrl+Z, and so it does when the rename is undone"
   const [notes, readme] = [file("notes.txt"), file("README.md")];
   assert.equal(await app.renameFile("notes.txt", "todo.txt"), null);
   assert.equal(file("todo.txt"), notes);
-  ws().undoLast();
+  undoLast();
   assert.equal(ws().files["todo.txt"], undefined);
   assert.equal(file("notes.txt"), notes);
-  // The checkpoint stays in the list, so Undo can be pressed again.
-  ws().undoLast();
-  assert.equal(file("notes.txt"), notes);
   assert.equal(file("README.md"), readme);
+});
+
+test("what was typed in a renamed file stays when the rename is undone, and so does its Ctrl+Z", async () => {
+  const notes = file("notes.txt");
+  assert.equal(await app.renameFile("notes.txt", "todo.txt"), null);
+  ws().writeFile("todo.txt", "one, typed\n");
+  assert.deepEqual(undoLast().newer, ["notes.txt"]);
+  assert.equal(ws().files["todo.txt"], undefined);
+  assert.equal(ws().files["notes.txt"], "one, typed\n");
+  assert.deepEqual(ws().dirtyPaths, ["notes.txt"]);
+  assert.equal(file("notes.txt"), notes);
+});
+
+test("a rename is not undone over a new file at the old name, unless the person agrees", async () => {
+  const notes = file("notes.txt");
+  assert.equal(await app.renameFile("notes.txt", "todo.txt"), null);
+  ws().createFile("notes.txt", "new\n");
+  const { inTheWay } = undoLast();
+  assert.equal(inTheWay, "notes.txt was made again since, and would be replaced.");
+  assert.equal(ws().files["notes.txt"], "new\n");
+  assert.equal(undoLast(inTheWay).ok, true);
+  assert.equal(ws().files["notes.txt"], "one\n");
+  assert.equal(ws().files["todo.txt"], undefined);
+  assert.equal(file("notes.txt"), notes);
 });
 
 test("every file of a moved folder keeps its own, there and back", async () => {
   const [a, b] = [file("docs/a.md"), file("docs/b.md")];
   assert.equal(await app.renameFolder("docs", "guide"), null);
   assert.deepEqual([file("guide/a.md"), file("guide/b.md")], [a, b]);
-  ws().undoLast();
+  undoLast();
   assert.deepEqual([file("docs/a.md"), file("docs/b.md")], [a, b]);
 });
 

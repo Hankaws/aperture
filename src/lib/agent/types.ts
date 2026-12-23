@@ -33,6 +33,8 @@ export type AgentInput = {
   instruction: string;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   files: AgentFile[];
+  /** Server-owned project context for project-scoped jobs and saved-file expansion. */
+  projectId?: string;
   activePath?: string | null;
   selection?: AgentSelection | null;
   openTabs?: string[];
@@ -73,11 +75,18 @@ export type AgentInput = {
   /** Skills an earlier turn of this change loaded, by path: their checks still have to pass (`skill-checks.ts`). */
   skillsInRun?: string[];
   /**
-   * Scripts the person already allowed to leave the registries, with the hosts
-   * the card showed. A script whose body names a new host is not covered.
+   * One-time server-issued sandbox approvals for the exact project and snapshot.
+   * Legacy rows without a token are accepted by the wire schema but never grant access.
    */
-  approvedScripts?: Array<{ script: string; hosts: string[] }>;
+  approvedScripts?: Array<{
+    script: string;
+    hosts: string[];
+    projectId: string | null;
+    approvalId?: string;
+  }>;
 };
+
+import type { MemoryContextReceipt } from "./memory-receipt.ts";
 
 export type AgentResult =
   | {
@@ -87,6 +96,8 @@ export type AgentResult =
       edits: ProposedEdit[];
       plan?: PlanEntry[];
       awaitingBuild?: boolean;
+      /** Partial output may be offered for review but cannot unblock a dependent builder. */
+      incomplete?: boolean;
       debug?: AgentDebug;
       verify?: VerifyReport;
       /** The script the tab should run in the browser now, then report back as the next turn. */
@@ -100,6 +111,8 @@ export type AgentResult =
       sandboxApproval?: SandboxApproval;
       /** Skills from .aperture/skills this turn loaded, by path. */
       skills?: string[];
+      /** Metadata only: reference selection for this completed turn. */
+      memoryReceipt?: MemoryContextReceipt;
     }
   | {
       ok: false;

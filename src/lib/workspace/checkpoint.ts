@@ -13,18 +13,6 @@ export function snapshotPaths(
   return before;
 }
 
-export function restoreFiles(
-  files: Record<string, string>,
-  before: Record<string, string | null>,
-): Record<string, string> {
-  const next = { ...files };
-  for (const [path, content] of Object.entries(before)) {
-    if (content === null) delete next[path];
-    else next[path] = content;
-  }
-  return next;
-}
-
 export function pushCheckpoint(list: Checkpoint[], next: Checkpoint): Checkpoint[] {
   return [...list, next].slice(-MAX_CHECKPOINTS);
 }

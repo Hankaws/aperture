@@ -1,0 +1,57 @@
+# The staging site
+
+A copy of Aperture on real hosting, with its own database and made-up accounts, for testing a release before it reaches anyone. The owner approved a free one on 2026-12-23. Any cost needs a new approval.
+
+## Setting it up
+
+The owner does the steps that involve an account or a secret. Nobody pastes a secret into a chat, an issue or a file in this repository.
+
+1. **Two new databases** on the PostgreSQL version production uses, or 16. One is for the app and one is for the deletion journal. Both start empty. Never use a production database, or a copy of one.
+2. **A new hosting project** that builds only the `staging` branch. Every build migrates the database it is given, so no other branch may see this one's `DATABASE_URL`.
+3. **Settings for that project**, all new and none shared with production:
+
+   | Name                                                                     | Value                                                   |
+   | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+   | `DATABASE_URL`                                                           | the app database                                        |
+   | `BETTER_AUTH_URL`                                                        | the staging address, exactly                            |
+   | `BETTER_AUTH_SECRET`, `APERTURE_SECRETS_KEY`, `APERTURE_SCHEDULE_SECRET` | three different random values of at least 32 characters |
+   | `VITE_AUTH_ENABLED`                                                      | `true`                                                  |
+   | `APERTURE_MODEL`                                                         | `replay`, which costs nothing                           |
+
+   Leave every payment setting unset.
+
+4. **Keep strangers out** with the host's own sign-in on every address of the project, and create its bypass secret for the tests.
+5. **A GitHub environment named `staging`**, limited to the `staging` branch, with:
+
+   | Kind     | Name                               | Value                                                                                              |
+   | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+   | Variable | `APERTURE_STAGING_URL`             | the staging address, with no path                                                                  |
+   | Variable | `APERTURE_STAGING_ID`              | a new random UUID in lowercase                                                                     |
+   | Variable | `APERTURE_STAGING_LOAD`            | `true` only while load testing                                                                     |
+   | Secret   | `APERTURE_STAGING_DATABASE_URL`    | the app database, with `sslmode=verify-full`. Its direct address: a pooled one cannot be backed up |
+   | Secret   | `APERTURE_STAGING_BYPASS`          | the host's bypass secret                                                                           |
+   | Secret   | `APERTURE_STAGING_SCHEDULE_SECRET` | the project's `APERTURE_SCHEDULE_SECRET`                                                           |
+
+6. **The deletion journal**, once the first deploy has migrated the app database: follow [deletion-journal.md](deletion-journal.md) for the roles, the binding and the two `APERTURE_DELETION_LEDGER_*` settings. Until then the acceptance run reports deletion as **not tested**.
+
+## Running the tests
+
+Push the candidate to `staging`. The "Staging" workflow waits until the site is healthy on that commit, then runs the acceptance test, a backup and restore, and the load steps if they are switched on.
+
+- The first run marks the empty database with `APERTURE_STAGING_ID`. Later runs require that mark.
+- Every run makes two accounts of its own and deletes one. It stops before writing anything if the database holds an account it did not make.
+- Sign-in with Google or X cannot be tested here. Those credentials exist only for the app on its live host.
+
+## What counts as a pass
+
+- **Acceptance:** the workflow is green _and_ its log does not say `NOT TESTED`.
+- **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL 16 on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
+- **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
+
+## Check by hand
+
+With a real model key and a small provider-side limit, start a long Composer run and press Stop. The provider's own usage page must show the call ending then, not when the turn would have. With stand-ins for the agent and the model this passed on 2026-12-23, after the fix in Phase 5.27 of [phase-5-integration.md](phase-5-integration.md). No real provider has been tried.
+
+## Taking it down
+
+Delete the hosting project, both databases, the GitHub environment and the `staging` branch. Nothing in it needs keeping.

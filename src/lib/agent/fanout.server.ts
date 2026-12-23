@@ -1,3 +1,7 @@
+import { loadProjectMemorySnapshot } from "./memory-store.server";
+import type { MemoryContextReceipt } from "./memory-receipt";
+import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
+import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
 import { mergeFanoutResults, scopedWorkerInput } from "./fanout";
 import { runAgentLoopStreaming } from "./loop.server";
@@ -18,11 +22,21 @@ export type WorkerCfg = CompletionCfg & {
   cents: number;
   userId?: string;
   deadline?: number;
+  projectContext?: string;
+  memoryReceipt?: MemoryContextReceipt;
 };
 
 function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[] {
   return edits.map((edit) => {
-    const extra = noted.filter((row) => row.path === edit.path).flatMap((row) => row.notes ?? []);
+    const seen = new Set(edit.notes?.map((note) => note.id));
+    const extra = noted
+      .filter((row) => row.path === edit.path)
+      .flatMap((row) => row.notes ?? [])
+      .filter((note) => {
+        if (seen.has(note.id)) return false;
+        seen.add(note.id);
+        return true;
+      });
     return extra.length ? { ...edit, notes: [...(edit.notes ?? []), ...extra] } : edit;
   });
 }
@@ -32,7 +46,11 @@ function applyNotes(edits: ProposedEdit[], noted: ProposedEdit[]): ProposedEdit[
  * merged into one reply, and a run belongs to the reply, not to one worker.
  */
 function workerInput(input: AgentInput, worker: WorkerSpec): AgentInput {
-  return { ...scopedWorkerInput(input, worker), browserRuns: undefined };
+  return {
+    ...scopedWorkerInput(input, worker),
+    browserRuns: undefined,
+    approvedScripts: undefined,
+  };
 }
 
 export async function runComposerStreaming(
@@ -49,8 +67,21 @@ export async function runComposerStreaming(
   bills: Array<{ hosted: boolean; cents: number }>;
 }> {
   // One deadline for the turn: workers, then reviewers, all inside it.
-  const deadline = given.deadline ?? turnDeadline();
-  const cfg: WorkerCfg = { ...given, deadline };
+  const deadline = await projectWindow(
+    given.userId,
+    input.projectId,
+    given.deadline ?? turnDeadline(),
+  );
+  // All stages see the same project revision, even if settings change mid-run.
+  const snapshot = await loadProjectMemorySnapshot(
+    given.userId,
+    input.projectId,
+    input.mode,
+    input.instruction,
+  );
+  const projectContext = snapshot?.context ?? "";
+  const memoryReceipt = snapshot?.receipt;
+  const cfg: WorkerCfg = { ...given, deadline, projectContext, memoryReceipt };
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)
     .slice(0, 3);
@@ -65,6 +96,11 @@ export async function runComposerStreaming(
 
   const builders = assignments.filter((w) => (w.role ?? "build") === "build");
   const reviewers = assignments.filter((w) => w.role === "review");
+  const schedule = planBuilders(builders);
+  if (!schedule.ok) {
+    emit({ type: "error", error: schedule.error });
+    return { result: schedule, turns: 0, bills: [] };
+  }
   const n = assignments.length;
   if (!(await afford(n))) {
     const error = `Need ${n} turns for these workers. Confirm a smaller crew or raise the session cap.`;
@@ -72,19 +108,20 @@ export async function runComposerStreaming(
     return { result: { ok: false, error }, turns: 0, bills: [] };
   }
 
-  const spent = new Map<WorkerSpec, { hosted: boolean; cents: number }>();
-  const bills = () => [...spent.values()];
-  const charged = (worker: WorkerSpec, bill: WorkerCfg) => ({
-    ...bill,
-    onSpend: () => {
-      spent.set(worker, { hosted: bill.hosted, cents: bill.cents });
-    },
-  });
-
+  const settled = new Map<WorkerSpec, { hosted: boolean; cents: number }>();
+  function charges() {
+    return assignments.flatMap((w) => {
+      const bill = settled.get(w);
+      return bill ? [bill] : [];
+    });
+  }
+  const charge = (worker: WorkerSpec, bill: WorkerCfg) => () => {
+    settled.set(worker, { hosted: bill.hosted, cents: bill.cents });
+  };
   async function cfgOf(worker: WorkerSpec): Promise<WorkerCfg> {
     if (!resolveWorker) return cfg;
     const resolved = await resolveWorker(worker.source);
-    return { ...resolved, userId: cfg.userId, deadline };
+    return { ...resolved, userId: cfg.userId, deadline, projectContext, memoryReceipt };
   }
 
   function forward(tag: string, i: number) {
@@ -111,58 +148,71 @@ export async function runComposerStreaming(
   });
 
   let merged: Awaited<ReturnType<typeof mergeFanoutResults>> | AgentResult;
-  if (builders.length >= 2) {
-    const results = await Promise.all(
-      builders.map(async (worker, i) => {
-        const tag = worker.label || worker.files[0] || `worker ${i + 1}`;
-        try {
-          const workerCfg = await cfgOf(worker);
-          return runAgentLoopStreaming(
-            workerInput(input, worker),
-            charged(worker, workerCfg),
-            forward(tag, i),
-            signal,
-          );
-        } catch (error) {
-          return {
-            ok: false as const,
-            error: error instanceof Error ? error.message : "Worker failed to start",
-          };
-        }
-      }),
-    );
-    merged = mergeFanoutResults(results, builders, input.approvedPlan ?? []);
-  } else if (builders.length === 1) {
-    const worker = builders[0]!;
-    const tag = worker.label || "Build";
-    try {
+  const results = await coordinateBuilders(
+    builders,
+    schedule,
+    deadline,
+    signal,
+    async (i, upstream) => {
+      const worker = builders[i]!;
       const workerCfg = await cfgOf(worker);
-      merged = await runAgentLoopStreaming(
-        workerInput(input, worker),
-        charged(worker, workerCfg),
-        forward(tag, 0),
+      if (signal?.aborted || deadline - Date.now() < MIN_STEP_MS)
+        return { ok: false, error: "Builder stopped before dispatch." };
+      const paths = new Set(upstream.map((e) => e.path));
+      const scoped = workerInput(
+        {
+          ...input,
+          workers: undefined,
+          role: "build",
+          files: stagedFiles(input.files, upstream),
+          pendingEdits: input.pendingEdits?.filter(
+            (e) => worker.files.includes(e.path) && !paths.has(e.path),
+          ),
+          focusPaths: [...new Set([...worker.files, ...paths, ...(input.focusPaths ?? [])])],
+        },
+        worker,
+      );
+      const result = await runAgentLoopStreaming(
+        scoped,
+        { ...workerCfg, onSpend: charge(worker, workerCfg) },
+        forward(worker.label || worker.files[0]!, i),
         signal,
       );
-    } catch (error) {
-      merged = {
-        ok: false,
-        error: error instanceof Error ? error.message : "Worker failed to start",
-      };
-    }
+      return result;
+    },
+    (text) => emit({ type: "status", text }),
+  );
+  if (builders.length >= 2) {
+    merged = mergeFanoutResults(results, builders, input.approvedPlan ?? []);
+  } else if (builders.length === 1) {
+    merged = results[0]!;
   } else {
     merged = { ok: true, text: "", traces: [], edits: input.pendingEdits ?? [] };
   }
 
   if (signal?.aborted)
-    return { result: { ok: false, error: "Stopped." }, turns: n, bills: bills() };
+    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: charges() };
   if (!merged.ok) {
     emit({ type: "error", error: merged.error });
-    return { result: merged, turns: n, bills: bills() };
+    return { result: merged, turns: settled.size, bills: charges() };
   }
 
+  let sharedReceipt: MemoryContextReceipt | undefined = results.flatMap((r) =>
+    r.ok && r.memoryReceipt ? [r.memoryReceipt] : [],
+  )[0];
   let edits = merged.edits;
   let traces = merged.traces;
   let text = merged.text;
+  const issues = results.flatMap((r, i) => {
+    const label = builders[i]!.files.join(", ");
+    if (!r.ok) return [label + " — " + r.error];
+    if (r.question || r.sandboxApproval || r.mcpCalls?.some((c) => c.status === "pending"))
+      return [label + " needs user input. Continue with one builder to review the request."];
+    if (r.incomplete || r.verify?.status === "failed")
+      return [label + " needs review before dependent work can continue."];
+    return [];
+  });
+  if (issues.length) text = [text, ...issues].filter(Boolean).join("\n\n");
 
   if (reviewers.length) {
     const staged = overlayEdits(
@@ -184,20 +234,36 @@ export async function runComposerStreaming(
       const tag = worker.label || "Review";
       const index = builders.length + i;
       try {
+        const assigned = edits.filter((e) => worker.files.includes(e.path));
+        if (!assigned.length) {
+          text += "\n\nReview skipped because no assigned edits were staged.";
+          continue;
+        }
         const workerCfg = await cfgOf(worker);
+        if (signal?.aborted || deadline - Date.now() < MIN_STEP_MS) {
+          text += "\n\nReview skipped at the turn deadline.";
+          break;
+        }
         const reviewed = await runAgentLoopStreaming(
-          workerInput({ ...input, files, pendingEdits: edits, workers: undefined }, worker),
-          charged(worker, workerCfg),
+          workerInput({ ...input, files, pendingEdits: assigned, workers: undefined }, worker),
+          { ...workerCfg, onSpend: charge(worker, workerCfg) },
           forward(tag, index),
           signal,
         );
         if (reviewed.ok) {
-          edits = applyNotes(edits, reviewed.edits);
+          sharedReceipt ??= reviewed.memoryReceipt;
+          edits = applyNotes(
+            edits,
+            reviewed.edits.filter((e) => worker.files.includes(e.path)),
+          );
           traces = [...traces, ...reviewed.traces];
           if (reviewed.text.trim())
             text = [text, reviewed.text.trim()].filter(Boolean).join("\n\n");
+        } else {
+          text += "\n\nReview failed. " + reviewed.error;
         }
       } catch (error) {
+        text += "\n\nReview could not start.";
         traces = [
           ...traces,
           {
@@ -212,6 +278,8 @@ export async function runComposerStreaming(
     }
   }
 
+  if (signal?.aborted)
+    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: charges() };
   const result: AgentResult = {
     ok: true,
     text: text || "Done.",
@@ -219,6 +287,7 @@ export async function runComposerStreaming(
     edits,
     plan: "plan" in merged ? merged.plan : input.approvedPlan,
     awaitingBuild: false,
+    ...(sharedReceipt ? { memoryReceipt: sharedReceipt } : {}),
     // One builder checked every edit here; parallel builders each checked only their own.
     ...("verify" in merged && merged.verify && builders.length === 1
       ? { verify: merged.verify }
@@ -232,7 +301,8 @@ export async function runComposerStreaming(
     plan: result.plan,
     awaitingBuild: false,
     ...(result.verify ? { verify: result.verify } : {}),
+    ...(result.memoryReceipt ? { memoryReceipt: result.memoryReceipt } : {}),
   });
   if (result.edits.length) emit({ type: "edits", edits: result.edits });
-  return { result, turns: n, bills: bills() };
+  return { result, turns: settled.size, bills: charges() };
 }

@@ -17,6 +17,8 @@
  * `client.ts` (`signIn` → `openSignInPopup`).
  */
 import { auth, SESSION_TOKEN_COOKIE } from "./server";
+import { assertRuntimeDatabaseAvailable } from "../db";
+import { withRuntimeHttpGate } from "../runtime-database";
 
 /** Message shape the popup posts to the opener (must match `client.ts`). */
 type PopupMessage = {
@@ -30,6 +32,10 @@ type PopupMessage = {
  * preview). Do not re-export this from a React route file.
  */
 export async function handleAuthPopupRequest(request: Request): Promise<Response> {
+  return withRuntimeHttpGate(assertRuntimeDatabaseAvailable, () => handleApprovedPopup(request));
+}
+
+async function handleApprovedPopup(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const done = url.searchParams.get("done") === "1";
 

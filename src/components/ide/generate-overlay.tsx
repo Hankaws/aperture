@@ -1,4 +1,5 @@
 import { ApertureMark } from "./logo";
+import { isWaiting } from "@/lib/acp/permission";
 import { useWorkspace } from "@/lib/workspace/store";
 import type { AgentMode, ChatMessage } from "@/lib/workspace/types";
 
@@ -11,7 +12,7 @@ function lastAssistant(messages: ChatMessage[]) {
 
 function isGenerating(message: ChatMessage | undefined, mode: AgentMode | null) {
   if (!message || mode === "chat") return false;
-  if (message.awaitingBuild) return false;
+  if (message.awaitingBuild || message.permissions?.some(isWaiting)) return false;
   if (message.edits?.length) return true;
   if (message.traces?.some((t) => /edit|write|patch|create/.test(t.name))) return true;
   const status = (message.status ?? "").toLowerCase();

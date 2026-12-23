@@ -1,3 +1,8 @@
+import { loadProjectMemorySnapshot } from "./memory-store.server";
+import type { MemoryContextReceipt } from "./memory-receipt";
+import { withAccountRunFence } from "./account-run-fence.server";
+import { budgetHost, projectWindow } from "./budget.server";
+import { spendingHost } from "./spending";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
  * the account's MCP servers. The loop itself is `loop.ts`, shared with the
@@ -6,22 +11,27 @@
 import { complete, completeStreaming, type CompletionCfg } from "./complete.server";
 import type { AgentStreamEvent } from "./events";
 import { runLoop, type LoopHost } from "./loop";
-import { spendingHost } from "./spending";
 import { tsParseCheck } from "@/lib/workspace/ts-parse";
 import { TSC_LIMITS } from "@/lib/workspace/tsc-core";
 import type { AgentInput, AgentResult } from "./types";
 import { turnDeadline } from "./turn-budget";
+import { loadProjectExecutionPolicy } from "./execution-policy.server";
+import type { ProjectExecutionPolicy } from "./execution-policy";
 
 const SERVER_HOST: LoopHost = {
   complete,
   completeStreaming,
-  runScript: async (userId, files, script, signal, maxMs, approved) => {
+  runScript: async (userId, files, script, signal, maxMs, approvalId, projectId) => {
     const { resolveRunner, runScript } = await import("@/lib/sandbox/run.server");
     const { DEFAULT_RUN_MS } = await import("@/lib/sandbox/policy");
     const runner = await resolveRunner();
     // The run's usual timeout, shortened when the turn has less time left than that.
     const timeoutMs = maxMs === undefined ? undefined : Math.min(DEFAULT_RUN_MS, maxMs);
-    const result = await runScript({ userId, runner, files, signal, approved }, script, timeoutMs);
+    const result = await runScript(
+      { userId, runner, files, signal, approvalId, projectId },
+      script,
+      timeoutMs,
+    );
     return {
       text: result.text,
       passed: result.passed,
@@ -65,6 +75,10 @@ const SERVER_HOST: LoopHost = {
 type ServerLoopCfg = CompletionCfg & {
   userId?: string;
   deadline?: number;
+  signal?: AbortSignal;
+  executionPolicy?: ProjectExecutionPolicy;
+  projectContext?: string;
+  memoryReceipt?: MemoryContextReceipt;
   /** Called when the run has cost something, even if it then fails or is stopped. */
   onSpend?: () => void;
 };
@@ -72,17 +86,33 @@ type ServerLoopCfg = CompletionCfg & {
 const serverHost = (cfg: ServerLoopCfg) =>
   cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
 
-export async function runAgentLoop(
-  input: AgentInput,
-  cfg: ServerLoopCfg,
-  signal?: AbortSignal,
-): Promise<AgentResult> {
-  return runLoop(
-    input,
-    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
-    () => undefined,
-    signal,
-    serverHost(cfg),
+async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
+  return (
+    cfg.executionPolicy ?? (await loadProjectExecutionPolicy(cfg.userId, input.projectId ?? null))
+  );
+}
+
+export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
+  const { signal, ...completionCfg } = cfg;
+  const executionPolicy = await policyFor(input, cfg);
+  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const snapshot =
+    cfg.projectContext === undefined
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      : undefined;
+  const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
+  const cutoff =
+    input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
+  const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
+  return withAccountRunFence(cfg.userId, combined, (runSignal) =>
+    runLoop(
+      input,
+      { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      () => undefined,
+      runSignal,
+      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline),
+    ),
   );
 }
 
@@ -92,11 +122,29 @@ export async function runAgentLoopStreaming(
   emit: (event: AgentStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<AgentResult> {
-  return runLoop(
-    input,
-    { ...cfg, deadline: cfg.deadline ?? turnDeadline() },
-    emit,
-    signal,
-    serverHost(cfg),
-  );
+  const executionPolicy = await policyFor(input, cfg);
+  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const snapshot =
+    cfg.projectContext === undefined
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      : undefined;
+  const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
+  const cutoff =
+    input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
+  const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
+  return withAccountRunFence(cfg.userId, combined, (runSignal, revoked) => {
+    const guardedEmit = (event: AgentStreamEvent) => {
+      if (!revoked?.aborted) emit(event);
+    };
+    return runLoop(
+      input,
+      { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      guardedEmit,
+      runSignal,
+      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline, (text) =>
+        guardedEmit({ type: "status", text }),
+      ),
+    );
+  });
 }

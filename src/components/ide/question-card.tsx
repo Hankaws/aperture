@@ -1,6 +1,7 @@
 import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AgentQuestion } from "@/lib/agent/ask";
+import { visible } from "@/lib/security/visible";
 import type { SandboxApproval } from "@/lib/workspace/types";
 
 /**
@@ -82,10 +83,14 @@ export function SandboxCard({
         and lets the sandbox reach {hosts.length === 1 ? "that host" : "those hosts"}.
       </p>
       {ask.body && (
-        <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-bg px-2 py-1.5 font-mono text-xs text-muted">
-          {ask.body}
+        <pre className="mt-2 rounded-md bg-bg px-2 py-1.5 font-mono text-xs break-words whitespace-pre-wrap text-muted">
+          {visible(ask.body)}
         </pre>
       )}
+      <p className="mt-2 text-xs text-subtle">
+        This approves the exact current workspace and listed hosts for one run, expiring in five
+        minutes.
+      </p>
       <Button type="button" size="sm" className="mt-2" disabled={!answerable} onClick={onRun}>
         Run it
       </Button>

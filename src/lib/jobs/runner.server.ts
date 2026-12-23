@@ -197,6 +197,7 @@ export async function runJob(id: string, userId: string) {
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
     if (!(await monitor.check())) return;
+    let spent = false;
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
@@ -205,7 +206,12 @@ export async function runJob(id: string, userId: string) {
       userId,
       signal: ctrl.signal,
       executionPolicy,
+      onSpend: () => {
+        spent = true;
+      },
     });
+    // Before the claim is checked: a job that failed or was stopped has cost something too.
+    if (spent) await recordAgentRun(userId, resolved.hosted, resolved.cents);
     if (!(await monitor.check())) return;
     if (!result.ok) {
       await sql`
@@ -216,7 +222,6 @@ export async function runJob(id: string, userId: string) {
       `;
       return;
     }
-    await recordAgentRun(userId, resolved.hosted, resolved.cents);
     await completeComposerJob(
       (q, args) => sql.query(q, args),
       { id, userId, projectId, claimedAt },

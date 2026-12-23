@@ -298,6 +298,20 @@ It found one fault in this candidate, never released: with a notification showin
 
 Not covered: stopping a job that is already running, daily limits on a paid model (the replay model is free and is not metered), and external agents.
 
+## Phase 5.20 — Stopping paid work, and spending limits
+
+The replay model is free and is not metered, so nothing had tested a stop or a limit through the screens when money is involved. `scripts/test-spending-postgres.mjs` runs the built app against a stand-in for a paid model, on loopback, and judges by what the model saw: a stop counts when the app hangs up on it, a limit when no call arrives. The stand-in is loaded into the server by the test. The app has no setting for it, and every other outside address is refused.
+
+- **Stop:** on a running job, on a Composer send and on a team of two, the call to the model ends.
+- **Session cap and daily budgets:** each blocks the next call. A token budget that runs out between two steps ends the job there and says why. A spent cost budget keeps a due task back until it is raised.
+- **Refusals:** a call the provider turns away costs nothing.
+
+It found one fault, also in the released version: a run that failed or was stopped did not count toward the account's **session cap**, though the provider had been paid. Someone who stopped and retried could go past the cap. Jobs, Composer sends, teams and built-in agents now count each run once its model has answered or been cut off. The project's daily budget already did.
+
+**Must be checked on the hosted site:** Vercel tells a function that the browser has gone only if the function has `supportsCancellation`, and the build does not set it. Without it, Stop in the Composer probably clears the screen while the model works on until the turn ends. Background jobs do not depend on this, because Stop reaches them through the database. Turning it on changes how the app is deployed. It should be tried on staging first, limited to `/api/agent` and `/api/private-chat`, with the cost of a stopped run recorded through `waitUntil` so that it is not lost.
+
+Not covered: external agents, real provider prices (the limits use estimates per run), and what a provider bills for a call that was cut off.
+
 ## Outstanding decisions and blockers
 
 - **Sandbox security reconciliation:** #541 is incorporated into the Phase 5.2 candidate, preserving migration 0025 and its source ancestry. The original and integration PRs remain open and untouched. The subsequent Phase 5.4 CI passed; real browser/hosted staging exercise and security review remain release gates.

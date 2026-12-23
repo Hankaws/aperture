@@ -5,82 +5,24 @@
  * certificate for "localhost" whose authority is in APERTURE_STAGING_TEST_CA.
  */
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import pg from "pg";
-import { previewAnnounced, stop, waitFor } from "./smoke-projects.mjs";
-import { stagingUrl } from "./staging-db.mjs";
+import {
+  admin,
+  cleanUp,
+  database,
+  query,
+  ROOT,
+  run,
+  SCHEDULE_SECRET,
+  serve,
+  tag,
+} from "./rehearsal.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CA = process.env.APERTURE_STAGING_TEST_CA;
-const run = promisify(execFile);
-const base = stagingUrl();
-const tag = randomBytes(4).toString("hex");
-const SCHEDULE_SECRET = randomBytes(24).toString("hex");
-const made = [];
-const servers = [];
 
-const admin = new pg.Client({ connectionString: base.href });
-await admin.connect();
-
-async function database(name) {
-  const url = new URL(base);
-  url.hostname = "127.0.0.1";
-  url.pathname = `/aperture_${name}_${tag}`;
-  await admin.query(`create database ${url.pathname.slice(1)}`);
-  made.push(url.pathname.slice(1));
-  return url;
-}
-
-async function query(url, text) {
-  const client = new pg.Client({ connectionString: url.href });
-  await client.connect();
-  try {
-    return await client.query(text);
-  } finally {
-    await client.end();
-  }
-}
-
-async function site(port, url, journal = {}) {
-  const at = `http://127.0.0.1:${port}`;
-  await run("node", ["--experimental-strip-types", "scripts/migrate.mjs"], {
-    cwd: ROOT,
-    env: { PATH: process.env.PATH, DATABASE_URL: url.href },
-  });
-  const child = spawn(
-    "npm",
-    ["run", "preview", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
-    {
-      cwd: ROOT,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        CI: "true",
-        DATABASE_URL: url.href,
-        BETTER_AUTH_URL: at,
-        BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-        APERTURE_SECRETS_KEY: randomBytes(32).toString("hex"),
-        VITE_AUTH_ENABLED: "true",
-        APERTURE_MODEL: "replay",
-        APERTURE_SCHEDULE_SECRET: SCHEDULE_SECRET,
-        ...journal,
-      },
-    },
-  );
-  servers.push(child);
-  let log = "";
-  for (const stream of [child.stdout, child.stderr])
-    stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
-  await waitFor("The staging server did not start", async () => {
-    assert(child.exitCode === null, log);
-    assert(previewAnnounced(log, port));
-  });
+async function site(port, url, journal) {
+  const { at, log } = await serve(port, url, journal);
   const id = randomUUID();
   return (script, extra = {}) =>
     run("node", [`scripts/${script}.mjs`], {
@@ -96,7 +38,7 @@ async function site(port, url, journal = {}) {
       },
     }).then(
       ({ stdout }) => ({ ok: true, out: stdout }),
-      (error) => ({ ok: false, out: `${error.stdout}${error.stderr}\n${log}` }),
+      (error) => ({ ok: false, out: `${error.stdout}${error.stderr}\n${log()}` }),
     );
 }
 
@@ -192,8 +134,7 @@ try {
   assert.equal(await count(), people);
   console.log("Both tools refused a database holding somebody else's account.");
 } finally {
-  await Promise.all(servers.map((server) => stop(server)));
-  for (const name of made) await admin.query(`drop database ${name} with (force)`);
+  await cleanUp();
   await admin.query(`drop role if exists journal_writer_${tag}`);
   await admin.end();
 }

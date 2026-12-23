@@ -331,6 +331,10 @@ jobs:
       - name: Staging tools, with and without a deletion journal
         run: APERTURE_STAGING_TEST_CA="$RUNNER_TEMP/tls/ca.crt" node scripts/test-staging-postgres.mjs
 
+      # The paid model is a stand-in on loopback: nothing is spent.
+      - name: Stopping paid work, and spending limits
+        run: node scripts/test-spending-postgres.mjs
+
   upgrade-postgres:
     name: upgrade from the released version (PostgreSQL 16)
     runs-on: ubuntu-latest

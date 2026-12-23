@@ -15,6 +15,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Stopped and failed runs count toward your session cap.** Your provider charges for a run you stop partway, but the cap only counted runs that finished, so stopping and trying again could go past it. A call your provider refuses still counts for nothing. ([#598](https://github.com/Hankaws/aperture/pull/598))
 - **You can build a plan with several workers while a notification shows.** The plan was drawn over the worker list, so its buttons could not be clicked. The status bar now says "You apply" instead of "Manual", which read like the project's autonomy setting. ([#597](https://github.com/Hankaws/aperture/pull/597))
 - **Work saved while a new version rolls out is kept.** Edits made in the old version during the switch now appear in your project, an account deleted then leaves nothing behind, and coming back in the same browser no longer makes a second copy of the project. ([#595](https://github.com/Hankaws/aperture/pull/595))
 - **A dropped database connection no longer takes the server down.** If the database restarted or failed over during a request, the whole server could stop with it. Now only that request fails. ([#594](https://github.com/Hankaws/aperture/pull/594))

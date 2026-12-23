@@ -63,6 +63,7 @@ export async function runComposerStreaming(
 ): Promise<{
   result: AgentResult;
   turns: number;
+  /** Each run that cost something, including those that failed or were stopped. */
   bills: Array<{ hosted: boolean; cents: number }>;
 }> {
   // One deadline for the turn: workers, then reviewers, all inside it.
@@ -85,8 +86,12 @@ export async function runComposerStreaming(
     .filter((w) => w.files.length > 0)
     .slice(0, 3);
   if (assignments.length === 0) {
-    const result = await runAgentLoopStreaming(input, cfg, emit, signal);
-    return { result, turns: 1, bills: [{ hosted: cfg.hosted, cents: cfg.cents }] };
+    const bills: Array<{ hosted: boolean; cents: number }> = [];
+    const onSpend = () => {
+      bills[0] = { hosted: cfg.hosted, cents: cfg.cents };
+    };
+    const result = await runAgentLoopStreaming(input, { ...cfg, onSpend }, emit, signal);
+    return { result, turns: 1, bills };
   }
 
   const builders = assignments.filter((w) => (w.role ?? "build") === "build");
@@ -110,6 +115,9 @@ export async function runComposerStreaming(
       return bill ? [bill] : [];
     });
   }
+  const charge = (worker: WorkerSpec, bill: WorkerCfg) => () => {
+    settled.set(worker, { hosted: bill.hosted, cents: bill.cents });
+  };
   async function cfgOf(worker: WorkerSpec): Promise<WorkerCfg> {
     if (!resolveWorker) return cfg;
     const resolved = await resolveWorker(worker.source);
@@ -166,11 +174,10 @@ export async function runComposerStreaming(
       );
       const result = await runAgentLoopStreaming(
         scoped,
-        workerCfg,
+        { ...workerCfg, onSpend: charge(worker, workerCfg) },
         forward(worker.label || worker.files[0]!, i),
         signal,
       );
-      if (result.ok) settled.set(worker, { hosted: workerCfg.hosted, cents: workerCfg.cents });
       return result;
     },
     (text) => emit({ type: "status", text }),
@@ -184,7 +191,7 @@ export async function runComposerStreaming(
   }
 
   if (signal?.aborted)
-    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: [] };
+    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: charges() };
   if (!merged.ok) {
     emit({ type: "error", error: merged.error });
     return { result: merged, turns: settled.size, bills: charges() };
@@ -239,13 +246,12 @@ export async function runComposerStreaming(
         }
         const reviewed = await runAgentLoopStreaming(
           workerInput({ ...input, files, pendingEdits: assigned, workers: undefined }, worker),
-          workerCfg,
+          { ...workerCfg, onSpend: charge(worker, workerCfg) },
           forward(tag, index),
           signal,
         );
         if (reviewed.ok) {
           sharedReceipt ??= reviewed.memoryReceipt;
-          settled.set(worker, { hosted: workerCfg.hosted, cents: workerCfg.cents });
           edits = applyNotes(
             edits,
             reviewed.edits.filter((e) => worker.files.includes(e.path)),
@@ -273,7 +279,7 @@ export async function runComposerStreaming(
   }
 
   if (signal?.aborted)
-    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: [] };
+    return { result: { ok: false, error: "Stopped." }, turns: settled.size, bills: charges() };
   const result: AgentResult = {
     ok: true,
     text: text || "Done.",

@@ -27,7 +27,7 @@ import {
 import { sessionCookie } from "./staging-target.mjs";
 
 // The replay model has a recorded answer for this on the demo project.
-const TASK = "Fix the off-by-one in listTasks";
+export const TASK = "Fix the off-by-one in listTasks";
 const FIXED = "return tasks.slice(start, start + pageSize);";
 const TEAM = "Rehearsal pair";
 
@@ -42,16 +42,7 @@ export async function workJourney(browser, base, [owner, stranger], options) {
     return dialog.accept();
   });
   await signIn(page, base, owner);
-  await page.getByRole("button", { name: "Try the demo" }).click();
-  // Until it is edited, the demo stays in the browser.
-  await page.getByRole("button", { name: "New file", exact: true }).click();
-  await page.getByPlaceholder("src/lib/new.ts").fill("rehearsal.txt");
-  await page.getByRole("button", { name: "Create", exact: true }).click();
-  let project;
-  await waitFor("The edited demo was not saved as a project", async () => {
-    project = await switcher(page).inputValue();
-    assert(project);
-  });
+  const project = await savedDemo(page);
   const mine = [owner.id, project];
   const rows = async (text) => (await client.query(text, mine)).rows;
   const jobs = () =>
@@ -220,6 +211,21 @@ export async function workJourney(browser, base, [owner, stranger], options) {
     );
   console.log("A memory backup restored exactly, and joined another project switched off.");
   await page.context().close();
+}
+
+/** Opens the demo and saves it as this account's own project. Returns its id. */
+export async function savedDemo(page) {
+  await page.getByRole("button", { name: "Try the demo" }).click();
+  // Until it is edited, the demo stays in the browser.
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByPlaceholder("src/lib/new.ts").fill("rehearsal.txt");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  let project;
+  await waitFor("The edited demo was not saved as a project", async () => {
+    project = await switcher(page).inputValue();
+    assert(project);
+  });
+  return project;
 }
 
 async function savedTeam(page) {

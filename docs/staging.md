@@ -47,6 +47,10 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 - **Acceptance:** the workflow is green _and_ its log does not say `NOT TESTED`.
 - **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
 
+## Check by hand
+
+With a real model key and a small provider-side limit, start a long Composer run and press Stop. The provider's own usage page must show the call ending then, not when the turn would have. Phase 5.20 in [phase-5-integration.md](phase-5-integration.md) says why this may fail and what to change.
+
 ## Taking it down
 
 Delete the hosting project, both databases, the GitHub environment and the `staging` branch. Nothing in it needs keeping.

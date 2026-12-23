@@ -41,7 +41,7 @@ export async function renameFile(from: string, typed: string): Promise<string | 
   if (!texts) return "The code changed while TypeScript worked out the imports. Try again.";
 
   const wasOpen = ws.openTabs.includes(from);
-  const id = ws.checkpointFiles([...touched, to], `Rename ${from} to ${to}`);
+  const id = ws.checkpointFiles([...touched, to], `Rename ${from} to ${to}`, [[from, to]]);
   if (!ws.moveFile(from, to)) return `${to} could not be written.`;
   for (const [path, text] of Object.entries(texts)) useWorkspace.getState().writeFile(path, text);
 
@@ -106,10 +106,11 @@ export async function renameFolder(from: string, typed: string): Promise<string 
   const texts = movedFolderTexts(basis, from, to, edits);
   if (!texts) return "The code changed while TypeScript worked out the imports. Try again.";
 
-  const moved = inside.map((path) => [path, `${to}${path.slice(from.length)}`] as const);
+  const moved = inside.map((path): [string, string] => [path, `${to}${path.slice(from.length)}`]);
   const id = ws.checkpointFiles(
     [...touched, ...moved.map(([, next]) => next)],
     `Rename ${from} to ${to}`,
+    moved,
   );
   for (const [path, next] of moved) {
     if (!useWorkspace.getState().moveFile(path, next)) {

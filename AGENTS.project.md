@@ -594,6 +594,15 @@ file are left out. An added import follows the project's own style
 extension). Shift+F12 (`references`) lists every place a name is declared or
 used in the sidebar's References view (`references-panel.tsx`).
 
+The editor is one CodeMirror view for every file, and Ctrl+Z belongs to a file.
+`showFile` (`src/lib/editor/file-history.ts`) takes the history out before
+another file's text goes in, then puts that file's own back while its text is
+still the one it was left with. A plain dispatch there would make the switch
+something Ctrl+Z takes back: it wrote one file's text into another, and saved
+it. `fileKey` (`session.ts`) says which file a path is. A rename keeps it
+(`moveFile`, and `moved` in the checkpoint when the rename is undone); opening
+another project or the saved copy (`opened` in the store) starts new ones.
+
 ## The agent loop runs in two places
 
 `src/lib/agent/loop.ts` is the loop, with no server imports: what it needs from

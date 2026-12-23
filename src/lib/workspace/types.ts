@@ -188,6 +188,8 @@ export type Checkpoint = {
   label: string;
   messageId: string | null;
   before: Record<string, string | null>;
+  /** Files it renamed or moved, so undoing it gives the old name back to the same file. */
+  moved?: [from: string, to: string][];
 };
 
 /** One accepted change, so it can be reverted before it is pushed. */

@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { copyLabel, keepSet, type RunCopy } from "./copies";
 import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
 import { hunkAnchorLines, hunkIndexAt } from "@/lib/editor/review-nav";
+import { moveFileKey } from "@/lib/editor/session";
 import { mergeEdits as overlayEdits, needsTheRest, previewNotesForEdit } from "./preview-check";
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
@@ -51,6 +52,8 @@ type Selection = {
 
 type WorkspaceState = {
   ready: boolean;
+  /** Goes up when another project, or the saved copy of this one, is opened over the files. */
+  opened: number;
   name: string;
   files: Record<string, string>;
   fileList: string[];
@@ -114,7 +117,7 @@ type WorkspaceState = {
   dismissNote: (editId: string, noteId: string) => void;
   undoCheckpoint: (id: string) => Checkpoint | null;
   /** Snapshots files before a direct edit (Design Mode), so Undo can put them back. */
-  checkpointFiles: (paths: string[], label: string) => string;
+  checkpointFiles: (paths: string[], label: string, moved?: Checkpoint["moved"]) => string;
   undoLast: () => Checkpoint | null;
   revertCommit: (id: string) => { ok: true; commit: LocalCommit } | { ok: false; error: string };
   forkCopy: (label: string) => string;
@@ -477,6 +480,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     const ck = get().checkpoints.find((c) => c.id === id);
     if (!ck) return null;
     const files = restoreFiles(get().files, ck.before);
+    for (const [from, to] of ck.moved ?? [])
+      if (get().files[to] !== undefined) moveFileKey(to, from);
     const tabs = syncTabs(files, get().openTabs, get().activePath);
     const pinned = get().pinned.filter((p) => files[p] !== undefined);
     const prev = get().previewPath;
@@ -544,6 +549,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
   return {
     ready: true,
+    opened: 0,
     name: DEMO_WORKSPACE_NAME,
     files: SEEDED_DEMO,
     fileList: fileListOf(SEEDED_DEMO),
@@ -645,6 +651,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       markProjectStarted();
       const files = applyStackMemory({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
       set({
+        opened: get().opened + 1,
         name: DEMO_WORKSPACE_NAME,
         files,
         fileList: fileListOf(files),
@@ -683,6 +690,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         paths.find((p) => p === ".aperture.md") ??
         paths[0]!;
       set({
+        opened: get().opened + 1,
         indexing: true,
         revision: null,
         syncedHash: null,
@@ -861,6 +869,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const swap = (path: string) => (path === from ? clean : path);
       const previewPath = get().previewPath === from ? clean : get().previewPath;
       const activePath = get().activePath === from ? clean : get().activePath;
+      moveFileKey(from, clean);
       set({
         files,
         fileList: keepFileList(get().fileList, files),
@@ -1187,7 +1196,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     undoCheckpoint: (id) => restoreCheckpoint(id),
 
-    checkpointFiles: (paths, label) => {
+    checkpointFiles: (paths, label, moved) => {
       const id = `ck_${crypto.randomUUID()}`;
       const checkpoint: Checkpoint = {
         id,
@@ -1195,6 +1204,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         label,
         messageId: null,
         before: snapshotPaths(get().files, paths),
+        ...(moved ? { moved } : {}),
       };
       set({ checkpoints: pushCheckpoint(get().checkpoints, checkpoint) });
       schedulePersist();
@@ -1251,6 +1261,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const seeded = seedFiles({ ...withoutSecrets(files), ...keepSecrets(get().files) }, name);
       const tabs = Object.keys(seeded).slice(0, 1);
       set({
+        opened: get().opened + 1,
         name,
         ...withFiles(seeded, get().fileList),
         openTabs: tabs,

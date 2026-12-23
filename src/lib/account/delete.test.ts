@@ -22,6 +22,8 @@ test("account purge is atomic, covers the complete schema, and preserves another
         insert into "verification" ("id","identifier","value","expiresAt")
           values ('verify-${owner}','${owner}@example.test','code',now()+interval '1 day');
         insert into user_settings(user_id,grok_key,billing_org_id) values ('${owner}','fixture-key','shared-org');
+        update founding_slots set user_id='${owner}', operation_id='op-${owner}', checkout_id='txn-${owner}'
+          where plan='pro' and slot=${owner === "a" ? 1 : 2};
         insert into user_workspaces(user_id,name,files) values ('${owner}','Legacy','{"old.ts":"old"}');
         insert into user_projects(id,user_id,name) values ('${p}','${owner}','Same name');
         insert into project_workspaces(user_id,project_id,files) values ('${owner}','${p}','{"app.ts":"fixture"}');
@@ -111,6 +113,14 @@ test("account purge is atomic, covers the complete schema, and preserves another
       assert.equal(await ownerCount(table, "a"), 0, `delete ${table}`);
       assert.equal(await ownerCount(table, "b"), b, `retain ${table}`);
     }
+    assert.deepEqual(
+      (
+        await db.query(
+          "select user_id,operation_id,checkout_id from founding_slots where plan='pro' and slot=1",
+        )
+      ).rows,
+      [{ user_id: null, operation_id: "retired:pro:1", checkout_id: null }],
+    );
     for (const table of ["session", "account"]) {
       assert.deepEqual((await db.query(`select "userId" from "${table}"`)).rows, [{ userId: "b" }]);
     }
@@ -145,6 +155,7 @@ test("account purge is atomic, covers the complete schema, and preserves another
     // Direct late requests and an old worker's upsert cannot resurrect an
     // account even if they missed the HTTP session check.
     for (const attempt of [
+      "update founding_slots set user_id='a',operation_id='late' where plan='pro' and slot=3",
       "insert into user_settings(user_id) values ('a') on conflict (user_id) do nothing",
       "insert into user_projects(id,user_id,name) values ('late','a','Late')",
       "insert into user_jobs(id,user_id,kind,instruction,status) values ('late','a','composer','test','queued')",

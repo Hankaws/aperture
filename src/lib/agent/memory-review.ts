@@ -4,12 +4,16 @@ export function normalizeMemory(text: string): string {
   return text.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export type MemoryReview = { first: string; second: string; kind: "duplicate" | "possible-conflict" };
+export type MemoryReview = {
+  first: string;
+  second: string;
+  kind: "duplicate" | "possible-conflict";
+};
 
 // Only flag exact duplicates and explicit opposing statements. Never mutate notes.
 export function reviewMemory(notes: MemoryNote[]): MemoryReview[] {
   const findings: MemoryReview[] = [];
-  const enabled = notes.filter(n => n.enabled);
+  const enabled = notes.filter((n) => n.enabled);
   for (let i = 0; i < enabled.length; i++) {
     const a = enabled[i]!;
     const left = normalizeMemory(a.text);

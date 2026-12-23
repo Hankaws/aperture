@@ -66,7 +66,12 @@ export async function runComposerStreaming(
     given.deadline ?? turnDeadline(),
   );
   // All stages see the same project revision, even if settings change mid-run.
-  const projectContext = await loadProjectContext(given.userId, input.projectId, input.mode, input.instruction);
+  const projectContext = await loadProjectContext(
+    given.userId,
+    input.projectId,
+    input.mode,
+    input.instruction,
+  );
   const cfg: WorkerCfg = { ...given, deadline, projectContext };
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)

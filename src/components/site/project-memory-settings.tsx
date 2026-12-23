@@ -178,14 +178,24 @@ export function ProjectMemorySettings({ projectId }: { projectId: string }) {
             </fieldset>
           </form>
           {findings.length > 0 && (
-            <section aria-label="Memory review" className="space-y-2 rounded-lg border border-border p-3">
+            <section
+              aria-label="Memory review"
+              className="space-y-2 rounded-lg border border-border p-3"
+            >
               <h4 className="text-sm font-medium">Memory review</h4>
-              <p className="text-xs text-muted">Review possible conflicts or duplicates below. No notes are changed automatically.</p>
+              <p className="text-xs text-muted">
+                Review possible conflicts or duplicates below. No notes are changed automatically.
+              </p>
               {findings.map((finding) => (
-                <div key={finding.first + ":" + finding.second} className="space-y-1 text-xs break-words">
-                  <p className="font-medium">{finding.kind === "duplicate" ? "Duplicate notes" : "Possible conflict"}</p>
-                  <p>{notes.find(n => n.id === finding.first)?.text}</p>
-                  <p>{notes.find(n => n.id === finding.second)?.text}</p>
+                <div
+                  key={finding.first + ":" + finding.second}
+                  className="space-y-1 text-xs break-words"
+                >
+                  <p className="font-medium">
+                    {finding.kind === "duplicate" ? "Duplicate notes" : "Possible conflict"}
+                  </p>
+                  <p>{notes.find((n) => n.id === finding.first)?.text}</p>
+                  <p>{notes.find((n) => n.id === finding.second)?.text}</p>
                 </div>
               ))}
             </section>

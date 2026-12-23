@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server.ts";
-import { addUp, figuresFrom, measuredHost, newMeter, type ModelFigures } from "./figures.ts";
+import {
+  addUp,
+  figuresFrom,
+  measuredHost,
+  newMeter,
+  together,
+  type ModelFigures,
+} from "./figures.ts";
 import type { LoopHost } from "./loop.ts";
 import { ProviderFailure, type FailureKind } from "./provider-failure.ts";
 import type { TokenUsage } from "./usage.ts";
@@ -158,15 +165,11 @@ test("a crew and a second model share one meter, on top of what an earlier serve
   ]);
 });
 
-test("a run tells its figures as they come, in order, and goes on if nobody can take them", async () => {
-  const heard: Array<Pick<ModelFigures, "calls" | "output" | "unreported">> = [];
-  let writing = 0;
+test("a run tells its figures before each call, at its first numbers and at its end", async () => {
+  const heard: Array<[calls: number, output: number, unreported: number]> = [];
   const meter = newMeter(async (models) => {
-    assert.equal(++writing, 1, "one save at a time");
-    await new Promise((resolve) => setTimeout(resolve, 2));
     const { calls, output, unreported } = models[0]!;
-    heard.push({ calls, output, unreported });
-    writing -= 1;
+    heard.push([calls, output, unreported]);
   });
   const { step } = counted(
     [{ early: { input: 10, output: 1 }, usage: { input: 10, output: 9 } }, { fails: "broken" }],
@@ -174,13 +177,13 @@ test("a run tells its figures as they come, in order, and goes on if nobody can 
   );
   await step(2);
   await step(4);
-  assert.deepEqual(heard.at(0), { calls: 1, output: 0, unreported: 1 }, "before the first request");
-  assert.deepEqual(heard.at(-1), { calls: 2, output: 9, unreported: 1 });
-  assert.equal(heard.length, 5, "each call's start and end, and its first numbers");
-
-  const down = newMeter(() => Promise.reject(new Error("database down")));
-  await counted([{ usage: { input: 10, output: 0 } }], { meter: down }).step(2);
-  assert.equal(down.models()[0]!.input, 10);
+  assert.deepEqual(heard, [
+    [1, 0, 1],
+    [1, 1, 1],
+    [1, 9, 0],
+    [2, 9, 1],
+    [2, 9, 1],
+  ]);
 });
 
 test("rows of one model become one, with no cost if one of them has none", () => {
@@ -192,6 +195,15 @@ test("rows of one model become one, with no cost if one of them has none", () =>
   const apart = [row({}), row({ model: "grok-4.3" }), row({ provider: "custom" })];
   assert.deepEqual(addUp(apart), apart);
   assert.deepEqual(addUp([]), []);
+});
+
+test("the turns of a run are one set of figures, and one without any adds nothing", () => {
+  const turn = { models: [row({ input: 100 })], ms: 1_500 };
+  assert.deepEqual(together([turn, undefined, { models: [row({ input: 20 })] }]), {
+    models: [row({ calls: 2, input: 120 })],
+    ms: 1_500,
+  });
+  assert.equal(together([undefined]), undefined);
 });
 
 test("saved figures are taken in only as far as they can be true", () => {

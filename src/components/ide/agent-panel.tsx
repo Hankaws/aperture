@@ -1,4 +1,5 @@
 import { BackgroundMemoryReceipts, MemoryReceipt } from "./memory-receipt";
+import { RunFiguresLine } from "./run-figures";
 import { MemorySuggestion } from "./memory-suggestion";
 import { MemoryContextPreview } from "./memory-context-preview";
 import { suggestMemory } from "@/lib/agent/memory-suggestions";
@@ -2304,6 +2305,8 @@ const MessageBlock = memo(function MessageBlock({
           ))}
         </p>
       )}
+      {/* The run that is on has no time yet, and its last call is never told of whole. */}
+      {(message.figures?.ms || !running) && <RunFiguresLine figures={message.figures} />}
       {analyzing && <AnalyzingCard status={message.status} />}
       {live && !analyzing && (
         <p className="shimmer-text mt-2 text-sm text-muted">

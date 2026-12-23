@@ -25,7 +25,7 @@ const amount = (value: unknown): number | undefined =>
 const count = (value: unknown) => amount(value) ?? 0;
 const part = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 /** A model's name as a provider gives it, or nothing when it is not one. */
-export const modelName = (value: unknown) =>
+const modelName = (value: unknown) =>
   typeof value === "string" && /^[\w.:@+/~-]{1,120}$/.test(value) ? value : undefined;
 
 /** Leaves out what was not said. A server that says it read nothing has said nothing: no request is empty. */

@@ -549,6 +549,10 @@ export async function submitAgent(
         source === "local"
           ? await (await import("./local-run")).runLocalResult(input, () => undefined)
           : await runInlineRequest(input);
+      if (result.figures?.length) {
+        const figures = { models: result.figures, ms: Date.now() - stamp };
+        useWorkspace.getState().patchMessage(asstId, { figures });
+      }
       if (!result.ok) {
         useWorkspace.getState().patchMessage(asstId, { content: result.error, status: undefined });
         return;
@@ -626,6 +630,10 @@ export async function submitAgent(
           plan,
           status: `${event.trace.name}…`,
         });
+        return;
+      }
+      if (event.type === "figures") {
+        ws.patchMessage(asstId, { figures: { models: event.models } });
         return;
       }
       if (event.type === "permission") {
@@ -774,9 +782,12 @@ export async function submitAgent(
   } finally {
     if (currentAbort === abort) currentAbort = null;
     const ws = useWorkspace.getState();
-    const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+    const reply = ws.messages.find((m) => m.id === asstId);
     // The agent hears nothing more from this run, so nothing is left to answer.
-    if (asks) ws.patchMessage(asstId, { permissions: closedPermissions(asks) });
+    if (reply?.permissions)
+      ws.patchMessage(asstId, { permissions: closedPermissions(reply.permissions) });
+    if (reply?.figures)
+      ws.patchMessage(asstId, { figures: { ...reply.figures, ms: Date.now() - stamp } });
     ws.setAgentRunning(false);
   }
 

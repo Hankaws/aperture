@@ -29,6 +29,7 @@ import {
 } from "@/lib/workspace/checks";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
 import { agentPayload, openAgentStream } from "./run";
+import { addUp } from "./figures";
 import {
   receiptForProject,
   backgroundReceiptsForProject,
@@ -103,9 +104,16 @@ export function runsFor(
 
 function patch(id: string, next: Partial<BackgroundRun>, persist = true) {
   useBackgroundRuns.setState((state) => ({
-    runs: state.runs.map((run) => (run.id === id ? { ...run, ...next } : run)),
+    runs: state.runs.map((run) => (run.id === id ? timed({ ...run, ...next }) : run)),
   }));
   if (persist) save();
+}
+
+/** Its figures say how long it has taken, or took. */
+function timed(run: BackgroundRun): BackgroundRun {
+  if (!run.figures) return run;
+  const ms = (run.finishedAt ?? Date.now()) - run.createdAt;
+  return { ...run, figures: { ...run.figures, ms } };
 }
 
 function get(id: string): BackgroundRun | undefined {
@@ -164,6 +172,7 @@ async function turn(
   let result: TurnResult | null = null;
   let error: string | null = null;
   let text = "";
+  const before = owner.figures?.models ?? [];
   await opened.run((event) => {
     const run = get(id);
     if (!run) return;
@@ -179,6 +188,8 @@ async function turn(
       const path = typeof event.trace.args?.path === "string" ? ` · ${event.trace.args.path}` : "";
       patch(id, { steps: run.steps + 1, status: `${event.trace.name}${path}` }, false);
     } else if (event.type === "edits") patch(id, { edits: event.edits }, false);
+    else if (event.type === "figures")
+      patch(id, { figures: { models: addUp([...before, ...event.models]) } });
     else if (event.type === "done")
       result = {
         text: event.text,
@@ -565,6 +576,7 @@ export function openBackgroundRun(id: string): OpenOutcome {
     runId,
     modelSource: run.source,
     ...(memoryReceipts ? { backgroundMemoryReceipts: memoryReceipts } : {}),
+    ...(run.figures ? { figures: run.figures } : {}),
     ...(run.rules?.length ? { rules: run.rules } : {}),
     // Its one automatic fix was spent in the background.
     ...(run.fixed ? { autoFixed: true } : {}),

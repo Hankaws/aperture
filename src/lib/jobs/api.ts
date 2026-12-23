@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { AgentInput } from "@/lib/agent/types";
+import { figuresFrom } from "@/lib/agent/figures";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobEventRecord, JobRecord } from "./types";
@@ -31,6 +32,7 @@ type JobRow = {
   result_text: string | null;
   result_edits: string | null;
   result_memory_receipt: string | null;
+  figures: unknown;
   error: string | null;
   created_at: unknown;
   finished_at: unknown;
@@ -48,6 +50,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     }
   }
   const memoryReceipt = readJobMemoryReceipt(row);
+  const figures = figuresFrom(row.figures);
   const builtin = row.agent_id ? builtinById(row.agent_id) : null;
   return {
     id: row.id,
@@ -64,6 +67,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     text: row.result_text == null ? null : openText(row.result_text),
     edits,
     ...(memoryReceipt ? { memoryReceipt } : {}),
+    ...(figures ? { figures } : {}),
     error: row.error == null ? null : openText(row.error),
     ...(row.status === "failed" && row.saved_steps ? { savedSteps: row.saved_steps } : {}),
     createdAt: asIso(row.created_at),
@@ -110,7 +114,7 @@ async function loadJobs(userId: string, projectId: string | null): Promise<JobRe
   // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
   await pruneFinishedJobs((text, params) => sql.query(text, params), userId, projectId);
   const rows = await sql<JobRow>`
-    select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits, j.result_memory_receipt,
+    select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits, j.result_memory_receipt, j.figures,
            j.error, j.created_at, j.finished_at, a.name as agent_name,
            (select count(*)::int from user_job_steps s where s.job_id = j.id and s.step like 'model#%') as saved_steps
     from user_jobs j

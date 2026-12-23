@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
 import { MemoryReceipt } from "./memory-receipt";
-import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
+import { RunFiguresLine } from "./run-figures";
+import { figuresLine } from "@/lib/agent/figures-text";
+import { endedFigures, jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
 import { listJobEvents, retryJob } from "@/lib/jobs/api";
 import type { JobEventRecord } from "@/lib/jobs/types";
@@ -147,6 +149,11 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
             </span>
           )}
         </p>
+        {run.figures && run.stage !== "working" && (
+          <p className="mt-0.5 break-words text-xs text-subtle tabular-nums">
+            {figuresLine(run.figures)}
+          </p>
+        )}
         {run.stage === "review" && (
           <p className="mt-1.5 text-xs">
             <CheckChip state={checks} />
@@ -228,6 +235,7 @@ function JobCard({ job }: { job: JobRecord }) {
           )}
         </div>
       )}
+      <RunFiguresLine figures={endedFigures(job)} />
       <MemoryReceipt receipt={receipt} projectId={projectId} />
     </li>
   );

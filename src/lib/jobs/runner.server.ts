@@ -5,6 +5,8 @@ import { completeComposerJob } from "./results.server";
 import { claimQueuedJob, holdsClaim } from "./claim";
 import { monitorClaim } from "./claim-monitor";
 import { dropSteps, loadProgress, markCounted, modelSteps, saveStep } from "./steps";
+import { jobFigures } from "./figures";
+import { addUp, newMeter } from "@/lib/agent/figures";
 import { MODEL_STEP, type StepJournal } from "@/lib/agent/journal";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
 import { backgroundPolicy } from "@/lib/agent/restored-policy";
@@ -37,8 +39,9 @@ export async function runJob(id: string, userId: string) {
     payload: string | null;
     agent_id: string | null;
     project_id: string | null;
+    figures: unknown;
   }>`
-    select schedule_id, payload, agent_id, project_id from user_jobs
+    select schedule_id, payload, agent_id, project_id, figures from user_jobs
     where id = ${id} and user_id = ${userId} and status = 'queued'
   `;
   const row = queued[0];
@@ -133,6 +136,7 @@ export async function runJob(id: string, userId: string) {
   }
   const claim = { id, userId, claimedAt };
   const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
+  const figures = jobFigures(query, claim, row.figures);
   const failRun = async (message: string) => {
     await sql`
       update user_jobs
@@ -174,7 +178,14 @@ export async function runJob(id: string, userId: string) {
       if (!(await monitor.check())) return;
       const result = await runAcpSession(
         { ...input, agentId },
-        { userId, emit: () => undefined, signal: ctrl.signal },
+        {
+          userId,
+          emit: (event) => {
+            if (event.type === "figures")
+              void figures.save(addUp([...figures.before, ...event.models]));
+          },
+          signal: ctrl.signal,
+        },
       );
       if (!(await monitor.check())) return;
       if (!result.ok) {
@@ -244,6 +255,7 @@ export async function runJob(id: string, userId: string) {
         if (second) bills.second = second;
         else bills.first = { hosted, cents };
       },
+      meter: newMeter(figures.save, figures.before),
       resume: {
         journal,
         ranSeconds: progress.ranSeconds,
@@ -273,6 +285,7 @@ export async function runJob(id: string, userId: string) {
   } finally {
     monitor.release();
     release();
+    await figures.save();
   }
 }
 

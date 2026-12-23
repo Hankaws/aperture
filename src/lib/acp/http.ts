@@ -7,6 +7,7 @@ import {
   type JsonRpcId,
   type JsonRpcMessage,
 } from "./protocol.ts";
+import { agentFigures } from "../agent/figures.ts";
 import { conversation, projectOf, withWaiting } from "./context.ts";
 import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
 import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
@@ -162,9 +163,16 @@ export async function runRemoteAcp(
     else return false;
     return true;
   };
+  /** Said when the task leaves, and again when the agent says what the session has cost by now. */
+  const cost = (usd: number | null) => emit({ type: "figures", models: [agentFigures(name, usd)] });
   const onMessage = (message: unknown) => {
     if (onAsk(message)) return;
     for (const update of collectSessionUpdates(message)) {
+      if (update.sessionUpdate === "usage_update") {
+        const { amount, currency } = asRecord(update.cost) ?? {};
+        if (currency === "USD" && typeof amount === "number" && amount >= 0) cost(amount);
+        continue;
+      }
       run.add(update);
       if (!("toolCallId" in update) || !update.status || update.status === "pending") continue;
       for (const [id, { callId }] of open) if (callId === update.toolCallId) settle(id);
@@ -189,6 +197,7 @@ export async function runRemoteAcp(
   const hello = init.ok ? rpcReply(init.body) : null;
   if (!hello) {
     emit({ type: "status", text: `${name} · aperture.acp.v1` });
+    cost(null);
     const res = await exchange(
       reach,
       { protocol: "aperture.acp.v1", instruction: input.instruction, ...beside },
@@ -222,6 +231,7 @@ export async function runRemoteAcp(
     deaf = await streams?.listen();
     if (deaf) return failed(deaf.error);
     emit({ type: "status", text: "session/prompt…" });
+    cost(null);
     const task = rpcCall(
       "session/prompt",
       {

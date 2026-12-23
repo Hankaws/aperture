@@ -1,10 +1,12 @@
 import { useWorkspace } from "@/lib/workspace/store";
 import { BackgroundMemoryReceipts } from "./memory-receipt";
+import { RunFiguresLine } from "./run-figures";
 import { toast } from "sonner";
 import { Columns2, Square, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isLive, type BackgroundRun } from "@/lib/agent/background";
+import { together } from "@/lib/agent/figures";
 import { bestLine, rankAttempts } from "@/lib/agent/best-of";
 import { discardGroup, rerunGroup, stopBackgroundRun } from "@/lib/agent/background-runner";
 import { CheckDots } from "./background-runs";
@@ -32,6 +34,9 @@ export function BestOfCard({
   const { ranked, unfinished, live } = attempts;
   const changed = ranked.filter((a) => a.files > 0);
   const done = live.length === 0;
+  const figures = together(group.map((run) => run.figures));
+  // They ran side by side: it took as long as the slowest.
+  if (figures) figures.ms = Math.max(...group.map((run) => run.figures?.ms ?? 0));
   return (
     <li
       className="rounded-xl border border-border bg-bg p-3"
@@ -119,6 +124,7 @@ export function BestOfCard({
           ))}
       </ol>
 
+      {done && <RunFiguresLine figures={figures} />}
       {done && (
         <div className="mt-2 flex flex-wrap gap-1">
           {changed.length >= 2 && (

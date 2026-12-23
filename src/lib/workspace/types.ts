@@ -1,6 +1,7 @@
 import type { AgentPermission } from "../acp/permission.ts";
 import type { BackgroundMemoryReceipt, MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { AgentQuestion } from "../agent/ask.ts";
+import type { RunFigures } from "../agent/figures.ts";
 import type { AgentImage } from "../agent/images.ts";
 import type { SkillCheckResult } from "../agent/skill-checks.ts";
 import type { ModelSource } from "../billing/plans.ts";
@@ -121,6 +122,8 @@ export type ChatMessage = {
   /** True when Composer posted a plan and is waiting for Build it. */
   awaitingBuild?: boolean;
   debug?: AgentDebug;
+  /** On a reply: what its run used, for each model, and how long it took. */
+  figures?: RunFigures;
   /** Set when Composer staged edits and checked (or could not check) them. */
   verify?: VerifyReport;
   /** The model a Composer run used, so a follow-up (a test fix) can use the same one. */

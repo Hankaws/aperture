@@ -123,8 +123,13 @@ test("rebaseEdits: a new file is still new; applied and rejected edits are left 
 });
 
 test("restoreRuns: a run that was working when the tab closed says it stopped; other workspaces are filtered", () => {
+  const counts = { calls: 1, retries: 0, input: 90, cached: 0, output: 0, unreported: 1, usd: 0 };
+  const figures = {
+    models: [{ provider: "grok" as const, model: "grok-4.5", ...counts }],
+    ms: 900,
+  };
   const saved = [
-    run({ id: "a", state: "working" }),
+    run({ id: "a", state: "working", figures }),
     run({ id: "b" }),
     run({ id: "c", workspace: "other" }),
     { junk: true },
@@ -138,6 +143,7 @@ test("restoreRuns: a run that was working when the tab closed says it stopped; o
     ],
   );
   assert.match(restored[0]!.status, /tab closed/);
+  assert.deepEqual(restored[0]!.figures, figures);
   assert.equal(restoreRuns(saved).length, 3);
   assert.deepEqual(restoreRuns("nope"), []);
 });

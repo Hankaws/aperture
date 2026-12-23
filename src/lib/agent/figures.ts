@@ -12,7 +12,7 @@ import { isProvider, type ProviderId } from "../billing/plans.ts";
 import { isRecord } from "../guards.ts";
 import { listPrice } from "./prices.ts";
 import { failureOf, nextFor } from "./provider-failure.ts";
-import { modelName, type TokenUsage } from "./usage.ts";
+import type { TokenUsage } from "./usage.ts";
 
 export type ModelFigures = {
   /** "local" is a model on the person's own computer, "agent" an outside agent. */
@@ -61,6 +61,16 @@ export function addUp(rows: ModelFigures[]): ModelFigures[] {
   return sums;
 }
 
+/** Several turns, or several runs, as one. */
+export function together(each: Array<RunFigures | undefined>): RunFigures | undefined {
+  const known = each.filter((one) => one !== undefined);
+  if (!known.length) return undefined;
+  return {
+    models: addUp(known.flatMap(({ models }) => models)),
+    ms: known.reduce((sum, { ms = 0 }) => sum + ms, 0),
+  };
+}
+
 const rowOf = ({ provider, model, retry, usage, usd, told }: Call): ModelFigures => ({
   provider,
   model,
@@ -72,6 +82,10 @@ const rowOf = ({ provider, model, retry, usage, usd, told }: Call): ModelFigures
   unreported: told ? 0 : 1,
   usd,
 });
+
+/** An outside agent's run. It may say what that cost, but the protocol has no settled way to say more. */
+export const agentFigures = (model: string, usd: number | null) =>
+  rowOf({ provider: "agent", model, retry: false, usd, told: false });
 
 export type Meter = {
   models: () => ModelFigures[];
@@ -89,18 +103,15 @@ export type Meter = {
 /**
  * Keeps the figures of one run. `changed` hears of every call that starts or ends, and of
  * its first numbers in between, so that a run that is stopped, or whose server goes down,
- * has told what it knew. Each time is waited for: what it saves is saved in order.
+ * has told what it knew. No call goes out before it has been told.
  */
 export function newMeter(
-  changed: (models: ModelFigures[]) => unknown = () => undefined,
+  changed: (models: ModelFigures[]) => void | Promise<void> = () => undefined,
   before: ModelFigures[] = [],
 ): Meter {
   const calls: Call[] = [];
   const models = () => addUp([...before, ...calls.map(rowOf)]);
-  let told = Promise.resolve();
-  // A run does not fail because its figures could not be saved.
-  const tell = () =>
-    (told = told.then(async () => void (await changed(models()))).catch(() => undefined));
+  const tell = async () => changed(models());
   return {
     models,
     async call(asked, retry) {

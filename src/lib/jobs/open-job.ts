@@ -27,8 +27,14 @@ export function openJobInComposer(job: JobRecord): boolean {
     agentLabel: job.agentName ?? "Aperture",
     createdAt: Date.now(),
     ...(memoryReceipt ? { memoryReceipt } : {}),
+    ...(job.figures ? { figures: job.figures } : {}),
   });
   return true;
+}
+
+/** What a job used, once it is over: until then a part of it is always missing. */
+export function endedFigures(job: JobRecord) {
+  return ["done", "failed", "stopped"].includes(job.status) ? job.figures : undefined;
 }
 
 /** Whether this job's reply is already in Composer. */

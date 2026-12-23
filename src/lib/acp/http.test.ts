@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
+import type { ModelFigures } from "../agent/figures.ts";
 import type { AgentInput } from "../agent/types.ts";
 import { runRemoteAcp } from "./http.ts";
 
@@ -49,6 +50,7 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/acp`;
   const events: string[] = [];
   const said: string[] = [];
+  const figures: ModelFigures[][] = [];
   /** Resolves once this text or status has come through. */
   const heard = async (text: string) => {
     while (!said.includes(text)) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -67,10 +69,11 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
         events.push(event.type);
         if (event.type === "text") said.push(event.delta);
         if (event.type === "status") said.push(event.text);
+        if (event.type === "figures") figures.push(event.models);
       },
       opts,
     );
-  return { calls, bodies, events, said, heard, run };
+  return { calls, bodies, events, said, figures, heard, run };
 }
 
 const PROTOCOL = ["initialize", "session/new", "session/prompt"];
@@ -107,6 +110,44 @@ test("a streamed run stages the change and sends every file whole", async (t) =>
   assert.equal(a.events.at(-1), "done");
   assert.deepEqual(a.bodies[2]?.params?.files, files);
   assert.equal(a.bodies[2]?.params?.sessionId, "s1");
+});
+
+test("what an agent says a run cost is passed on, and nothing is made of the rest", async (t) => {
+  const a = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const cost of [
+      undefined,
+      { amount: 0.02, currency: "USD" },
+      { amount: 0.045, currency: "USD" },
+      { amount: 7, currency: "credits" },
+      { amount: "9", currency: "USD" },
+    ]) {
+      const update = { sessionUpdate: "usage_update", used: 53_000, size: 200_000, cost };
+      const params = { sessionId: "s1", update };
+      res.write(
+        `data: ${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params })}\n\n`,
+      );
+    }
+    res.end(`data: ${JSON.stringify({ ...rpc({ stopReason: "end_turn" }), id: 3 })}\n\n`);
+  });
+  assert((await a.run()).ok);
+  assert.deepEqual(
+    a.figures.map((models) => models[0]!.usd),
+    [null, 0.02, 0.045],
+  );
+  assert.deepEqual(a.figures.at(-1), [
+    {
+      provider: "agent",
+      model: "Helper",
+      calls: 1,
+      retries: 0,
+      input: 0,
+      cached: 0,
+      output: 0,
+      unreported: 1,
+      usd: 0.045,
+    },
+  ]);
 });
 
 test("an agent's error is a failed run, and the task is not sent again", async (t) => {

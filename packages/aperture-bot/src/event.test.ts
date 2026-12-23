@@ -3,6 +3,25 @@ import { test } from "node:test";
 import { threadContext } from "./context.ts";
 import { isCheck, isLook, isReview, parseEvent, taskFrom } from "./event.ts";
 
+test("a routine is not a task to code", () => {
+  const parsed = (body: string) => {
+    const p = parseEvent(
+      "issue_comment",
+      payload({ comment: { id: 9, body, user: { login: "ada", type: "User" } } }),
+    );
+    assert.ok("command" in p);
+    return p.command;
+  };
+  const morning = parsed("/aperture look this over every morning");
+  assert.deepEqual(morning.routine, { kind: "morning" });
+  assert.equal(morning.ask, undefined);
+  const green = parsed("/aperture tell me when #12 is green");
+  assert.deepEqual(green.routine, { kind: "green", number: 12 });
+  const work = parsed("/aperture look at the login every morning and fix the banner");
+  assert.equal(work.routine, undefined);
+  assert.equal(work.task, "look at the login every morning and fix the banner");
+});
+
 test("only a comment that starts with the trigger is a task", () => {
   assert.equal(taskFrom("/aperture fix the cart"), "fix the cart");
   assert.equal(taskFrom("  /Aperture   fix it\nwith care"), "fix it\nwith care");
@@ -186,6 +205,13 @@ test("a push to a pull request is a check for whoever pushed, but not a draft's 
     defaultBranch: "main",
   });
   assert.ok("ignored" in parseEvent("pull_request", pull({ action: "closed" })));
+  const merged = parseEvent(
+    "pull_request",
+    pull({ action: "closed", pull_request: { number: 12, title: "Dollars", draft: false, merged: true } }),
+  );
+  assert.ok("command" in merged);
+  assert.equal(merged.command.raise, "merge");
+  assert.equal(merged.command.check, undefined);
   assert.ok("ignored" in parseEvent("pull_request", pull({ action: "labeled" })));
   assert.ok(
     "ignored" in

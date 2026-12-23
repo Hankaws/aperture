@@ -9,7 +9,7 @@ import { AGENT_TOOLS, type AgentToolDef } from "./tools";
 import { cachedText } from "./cost";
 import { providerLabel, type ProviderId } from "@/lib/billing/plans";
 import { replayCompletion, replayInline, streamPieces } from "./replay";
-import { iterateSseData, readOpenAiStream, settle } from "./openai-stream";
+import { iterateSseData, openStream, readOpenAiStream, settle } from "./openai-stream";
 import { anthropicUsage, openAiUsage, type TokenUsage } from "./usage";
 import {
   NO_IMAGES_ERROR,
@@ -20,6 +20,7 @@ import {
 } from "./images";
 import { callArgs } from "./parallel";
 import { providerSaid } from "./provider-error";
+import { isOpenRouter } from "./custom-endpoint";
 import { isRecord } from "@/lib/guards";
 
 export type ChatMessage = {
@@ -42,7 +43,7 @@ export type ChatMessage = {
 export type Completion = {
   content: string;
   tool_calls?: ChatMessage["tool_calls"];
-  /** Tokens the provider billed for this call, when it said. Set by `complete`, not by streaming. */
+  /** Tokens the provider billed for this call, when it said. */
   usage?: TokenUsage;
   /** The reply reached the provider's length limit, so its end is missing. */
   cut?: boolean;
@@ -53,12 +54,19 @@ export type Completion = {
 /** A real provider, the replay model, or an OpenAI-compatible custom endpoint. */
 export type EngineId = ProviderId | "replay" | "custom";
 
-export type CompletionCfg = { provider: EngineId; apiKey: string; base?: string; model?: string };
+export type CompletionCfg = {
+  provider: EngineId;
+  apiKey: string;
+  base?: string;
+  model?: string;
+  /** Hears what a call has used as soon as the provider says it, also when no reply comes of it. */
+  onUsage?: (usage: TokenUsage) => void;
+};
 
 /** The five providers end every stream with a mark. A self-hosted server may not. */
-const replier = ({ provider, apiKey }: CompletionCfg): Replier =>
+const replier = ({ provider, apiKey, base }: CompletionCfg): Replier =>
   provider === "custom" || provider === "replay"
-    ? { who: "the endpoint", marksEnd: false, key: apiKey }
+    ? { who: "the endpoint", marksEnd: false, key: apiKey, openRouter: isOpenRouter(base) }
     : { who: providerLabel(provider), marksEnd: true, key: apiKey };
 
 function endpointOf(cfg: CompletionCfg): { base: string; model: string } {
@@ -203,8 +211,9 @@ function replayDelayMs(): number {
  * A provider retires a name on a day it announces, and every run on it fails from
  * then on. Tab's names are in `tab.server.ts`. Where they say so:
  * developers.openai.com/api/docs/deprecations, api-docs.deepseek.com/quick_start/pricing.
+ * A new name needs its price in `prices.ts`.
  */
-function modelOf(provider: ProviderId) {
+export function modelOf(provider: ProviderId) {
   if (provider === "openai") return "gpt-6-sol";
   if (provider === "anthropic") return ANTHROPIC_MODEL;
   if (provider === "gemini") return "gemini-3.8-flash";
@@ -359,17 +368,22 @@ async function completeOpenAi(
   const res = await postChat(cfg, body, signal);
   const data = (await replyJson(cfg, "choices", res)) as {
     choices: Array<{ message?: ChatMessage; finish_reason?: string | null }>;
-    usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+    usage?: unknown;
+    model?: unknown;
   };
+  const from = replier(cfg);
+  const usage = openAiUsage(data, from.openRouter);
+  // Before the reply is judged: one that a filter stopped was paid for too.
+  if (usage) cfg.onUsage?.(usage);
   const choice = data.choices[0];
   return settle(
     {
       content: choice?.message?.content ?? "",
       tool_calls: choice?.message?.tool_calls,
-      usage: openAiUsage(data),
+      usage,
     },
     choice?.finish_reason,
-    replier(cfg),
+    from,
   );
 }
 
@@ -419,8 +433,11 @@ async function streamOpenAi(
     body.tools = tools;
     body.tool_choice = "auto";
   }
-  const res = await postChat(cfg, body, signal);
-  return readOpenAiStream(res, onText, replier(cfg));
+  const res = await openStream(
+    (field) => postChat(cfg, { ...body, ...field }, signal),
+    cfg.provider === "custom" ? cfg.base : undefined,
+  );
+  return readOpenAiStream(res, onText, replier(cfg), cfg.onUsage);
 }
 
 async function completeAnthropic(
@@ -453,10 +470,13 @@ async function completeAnthropic(
   }
   const data = (await replyJson(cfg, "content", res)) as {
     content: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
-    usage?: Parameters<typeof anthropicUsage>[0]["usage"];
+    usage?: unknown;
+    model?: unknown;
     stop_reason?: string;
     stop_details?: { category?: string | null } | null;
   };
+  const usage = anthropicUsage(data);
+  if (usage) cfg.onUsage?.(usage);
   if (data.stop_reason === "refusal") throw anthropicRefusal(data.stop_details);
   const text = data.content
     .filter((b) => b.type === "text")
@@ -472,7 +492,7 @@ async function completeAnthropic(
   return {
     content: text,
     tool_calls: tool_calls.length ? tool_calls : undefined,
-    usage: anthropicUsage(data),
+    usage,
     ...(data.stop_reason === "max_tokens" && { cut: true }),
   };
 }
@@ -513,12 +533,33 @@ async function streamAnthropic(
   const jsonByIndex = new Map<number, string>();
   let begun = false;
   let ended = false;
+  let model: unknown;
+  let spent: Record<string, unknown> = {};
+  /** The prompt is counted when the reply begins, and the whole call when it ends. */
+  const report = (part: unknown) => {
+    if (!isRecord(part)) return;
+    const said = Object.entries(part).filter(([, value]) => value !== null);
+    spent = { ...spent, ...Object.fromEntries(said) };
+    const usage = anthropicUsage({ usage: spent, model });
+    if (!usage) return;
+    acc.usage = usage;
+    cfg.onUsage?.(usage);
+  };
   for await (const payload of iterateSseData(res)) {
     let event: {
       type?: string;
       error?: unknown;
       index?: number;
-      content_block?: { type?: string; id?: string; name?: string; text?: string };
+      message?: { model?: unknown; usage?: unknown };
+      usage?: unknown;
+      content_block?: {
+        type?: string;
+        id?: string;
+        name?: string;
+        text?: string;
+        /** On a "fallback" block: Claude declined, and this model goes on. */
+        to?: { model?: unknown };
+      };
       delta?: {
         type?: string;
         text?: string;
@@ -533,11 +574,17 @@ async function streamAnthropic(
       continue;
     }
     if (event.type === "error") throw errorInReply(from, event, begun);
-    if (event.type === "message_start") begun = true;
+    if (event.type === "message_start") {
+      begun = true;
+      model = event.message?.model;
+      report(event.message?.usage);
+    }
+    if (event.type === "message_delta") report(event.usage);
     if (event.type === "message_stop") ended = true;
     if (event.delta?.stop_reason === "max_tokens") acc.cut = true;
     if (event.type === "content_block_start") {
       const block = event.content_block;
+      if (block?.type === "fallback") model = block.to?.model ?? model;
       if (block?.type === "tool_use") {
         const index = event.index ?? calls.length;
         calls[index] = {

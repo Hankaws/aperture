@@ -5,6 +5,7 @@ import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
 import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
 import { mergeFanoutResults, scopedWorkerInput } from "./fanout";
+import { newMeter } from "./figures";
 import { runAgentLoopStreaming } from "./loop.server";
 import type { AgentInput, AgentResult } from "./types";
 import type { CompletionCfg } from "./complete.server";
@@ -100,10 +101,12 @@ export async function runComposerStreaming(
     },
     owed: () => charges().reduce((sum, bill) => sum + bill.cents, 0),
   });
+  // One for the whole crew: it is one run.
+  const meter = newMeter((models) => emit({ type: "figures", models }));
   if (assignments.length === 0) {
     const result = await runAgentLoopStreaming(
       input,
-      { ...cfg, ...spending(0, cfg) },
+      { ...cfg, ...spending(0, cfg), meter },
       emit,
       signal,
     );
@@ -130,7 +133,7 @@ export async function runComposerStreaming(
       ? { ...(await resolveWorker(worker.source)), userId: cfg.userId, deadline }
       : cfg;
     const costs = spending(assignments.indexOf(worker), own);
-    return { ...own, projectContext, memoryReceipt, ...costs };
+    return { ...own, projectContext, memoryReceipt, ...costs, meter };
   }
 
   function forward(tag: string, i: number) {

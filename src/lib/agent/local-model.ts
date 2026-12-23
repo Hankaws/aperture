@@ -9,8 +9,9 @@
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { toOpenAiMessages } from "./images.ts";
-import { readOpenAiStream, settle } from "./openai-stream.ts";
+import { openStream, readOpenAiStream, settle } from "./openai-stream.ts";
 import { ProviderFailure, ProviderRefusal, replyLost, type Replier } from "./provider-failure.ts";
+import { openAiUsage } from "./usage.ts";
 import type { AgentToolDef } from "./tools";
 
 export type LocalModel = { base: string; model: string };
@@ -156,24 +157,33 @@ export function localHost(model: LocalModel): LoopHost {
       const res = await post(model, bodyFor(messages, useTools, tools, false), signal);
       const data = (await res.json()) as {
         choices?: Array<{ message?: ChatMessage; finish_reason?: string | null }>;
+        usage?: unknown;
       };
       const choice = data.choices?.[0];
       return settle(
-        { content: choice?.message?.content ?? "", tool_calls: choice?.message?.tool_calls },
+        {
+          content: choice?.message?.content ?? "",
+          tool_calls: choice?.message?.tool_calls,
+          usage: openAiUsage(data),
+        },
         choice?.finish_reason,
         THIS_COMPUTER,
       );
     },
     async completeStreaming(
-      _cfg: CompletionCfg,
+      cfg: CompletionCfg,
       messages,
       useTools,
       onText,
       signal,
       tools,
     ): Promise<Completion> {
-      const res = await post(model, bodyFor(messages, useTools, tools, true), signal);
-      return readOpenAiStream(res, onText, THIS_COMPUTER).catch((error: unknown) => {
+      const body = bodyFor(messages, useTools, tools, true);
+      const res = await openStream(
+        (field) => post(model, { ...body, ...field }, signal),
+        model.base,
+      );
+      return readOpenAiStream(res, onText, THIS_COMPUTER, cfg.onUsage).catch((error: unknown) => {
         throw signal?.aborted || error instanceof ProviderFailure
           ? error
           : replyLost(THIS_COMPUTER, error);

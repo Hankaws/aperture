@@ -89,3 +89,20 @@ test("Gemini's calls: no index, and a signature it wants back", async () => {
     { id: "two", type: "function", function: { name: "read_file", arguments: '{"path":"a.ts"}' } },
   ]);
 });
+
+test("OpenRouter's last chunk says what the reply cost, and who wrote it", async () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 20, cost: 0.002 };
+  const chunks = [text("Hello"), { ...ends("stop"), model: "vendor/large", usage }, "[DONE]"];
+  const told: unknown[] = [];
+  const openRouter = { ...server, openRouter: true };
+  const reply = await readOpenAiStream(
+    sse(...chunks),
+    () => {},
+    openRouter,
+    (used) => told.push(used),
+  );
+  assert.deepEqual(reply.usage, { input: 100, output: 20, usd: 0.002, model: "vendor/large" });
+  assert.deepEqual(told, [reply.usage]);
+  // Any other server may mean credits, cents or yen, and its name for the model is its own.
+  assert.deepEqual((await read(sse(...chunks), server)).usage, { input: 100, output: 20 });
+});

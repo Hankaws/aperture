@@ -8,6 +8,7 @@ import { memoryTask } from "./subject";
  */
 import { askCode, tsParse } from "@/lib/workspace/tsc";
 import type { AgentStreamEvent } from "./events";
+import { measuredHost, newMeter } from "./figures";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
 import { retryingHost } from "./provider-retry";
@@ -46,7 +47,12 @@ export async function runLocalResult(
             "local",
           )
         : undefined;
-    return await runLoop(
+    const meter = newMeter((models) => emit({ type: "figures", models }));
+    const here = measuredHost(localHost(model), meter, () => ({
+      provider: "local",
+      model: model.model,
+    }));
+    const result = await runLoop(
       { ...input, workers: undefined, agentId: null },
       {
         provider: "custom",
@@ -61,10 +67,11 @@ export async function runLocalResult(
       signal,
       // The agent's TypeScript tools ask this tab's compiler, the one the editor uses.
       // The parser's second opinion comes from the same worker.
-      retryingHost({ ...localHost(model), askCode, parseAsync: tsParse }, null, (text) =>
+      retryingHost({ ...here, askCode, parseAsync: tsParse }, null, (text) =>
         emit({ type: "status", text }),
       ),
     );
+    return { ...result, figures: meter.models() };
   } catch (error) {
     if (signal?.aborted) throw error;
     return { ok: false, error: localFailure(model.base, window.location.origin, error) };

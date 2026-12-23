@@ -10,6 +10,7 @@ import type {
   VerifyReport,
 } from "../workspace/types.ts";
 
+import type { ModelFigures } from "./figures.ts";
 import type { MemoryContextReceipt } from "./memory-receipt.ts";
 
 export type AgentStreamEvent =
@@ -20,6 +21,8 @@ export type AgentStreamEvent =
   | { type: "edits"; edits: ProposedEdit[] }
   /** Said the moment it happens, so that a run stopped later still says it. The final text has it too. */
   | { type: "note"; text: string }
+  /** What the run has used so far. Said again whenever it changes, for a run that may be stopped. */
+  | { type: "figures"; models: ModelFigures[] }
   /** An outside agent waits for a yes or no. Sent again without its ticket once it no longer does. */
   | { type: "permission"; ask: AgentPermission; waitMs?: number }
   | {

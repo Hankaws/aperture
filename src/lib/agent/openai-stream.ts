@@ -5,7 +5,41 @@
  */
 import type { ChatMessage, Completion } from "./complete.server";
 import { callArgs } from "./parallel.ts";
-import { errorInReply, ProviderFailure, replyLost, type Replier } from "./provider-failure.ts";
+import {
+  errorInReply,
+  ProviderFailure,
+  ProviderRefusal,
+  replyLost,
+  type Replier,
+} from "./provider-failure.ts";
+import { openAiUsage, type TokenUsage } from "./usage.ts";
+
+/** People's own servers that would not say what a stream used, by address. */
+const silent = new Set<string>();
+
+/**
+ * Asks for a stream that says at its end what it used. Someone's own server may refuse a
+ * request with a field that it does not know: it is then asked without it, from then on too.
+ */
+export async function openStream(
+  ask: (field: Record<string, unknown>) => Promise<Response>,
+  /** The address, if it is someone's own server. */
+  own?: string,
+): Promise<Response> {
+  if (own && silent.has(own)) return ask({});
+  try {
+    return await ask({ stream_options: { include_usage: true } });
+  } catch (error) {
+    const strict = error instanceof ProviderRefusal && [400, 422].includes(error.status);
+    if (!own || !strict) throw error;
+    // Refused again: then the field was not the reason.
+    const res = await ask({}).catch(() => {
+      throw error;
+    });
+    silent.add(own);
+    return res;
+  }
+}
 
 /** Every `data:` line, OpenAI's closing `[DONE]` too. */
 export async function* iterateSseData(res: Response): AsyncGenerator<string> {
@@ -71,6 +105,7 @@ export async function readOpenAiStream(
   res: Response,
   onText: (delta: string) => void,
   from: Replier,
+  onUsage?: (usage: TokenUsage) => void,
 ): Promise<Completion> {
   const acc: Completion = { content: "" };
   const calls: NonNullable<ChatMessage["tool_calls"]> = [];
@@ -86,6 +121,8 @@ export async function readOpenAiStream(
     let json: {
       error?: unknown;
       choices?: Array<{ delta?: Delta; finish_reason?: string | null }>;
+      usage?: unknown;
+      model?: unknown;
     };
     try {
       json = JSON.parse(payload) as typeof json;
@@ -96,6 +133,12 @@ export async function readOpenAiStream(
     }
     if (json.error) throw errorInReply(from, json, begun);
     begun = true;
+    // Most say it once, in the last chunk. Where every chunk does, each counts the whole reply so far.
+    const usage = openAiUsage(json, from.openRouter);
+    if (usage) {
+      acc.usage = usage;
+      onUsage?.(usage);
+    }
     const choice = json.choices?.[0];
     reason = choice?.finish_reason ?? reason;
     const delta = choice?.delta;

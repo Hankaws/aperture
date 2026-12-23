@@ -8,7 +8,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
-import type { ChatMessage } from "./complete.server.ts";
+import type { ChatMessage, CompletionCfg } from "./complete.server.ts";
+import { listPrice } from "./prices.ts";
+import type { TokenUsage } from "./usage.ts";
 
 type Providers = typeof import("./complete.server.ts") & typeof import("./tab.server.ts");
 
@@ -27,7 +29,7 @@ async function load(): Promise<Providers> {
   const built = createRequire(join(out, "complete.cjs"));
   return { ...built("./complete.cjs"), ...built("./tab.cjs") };
 }
-const { complete, completeStreaming, completeTab } = await load();
+const { complete, completeStreaming, completeTab, modelOf } = await load();
 
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -241,7 +243,8 @@ test("each provider is asked on a model it serves, with only what that model tak
       await completeStreaming(own, marked, false, (delta) => (text += delta));
       assert.equal(text, "Done.");
       const { messages, ...rest } = stream.sent[0]!.body;
-      assert.deepEqual(rest, { ...agent, stream: true }, name);
+      const asked = { ...agent, stream: true, stream_options: { include_usage: true } };
+      assert.deepEqual(rest, asked, name);
       assert.deepEqual(messages, ask, name);
     } finally {
       stream.restore();
@@ -511,4 +514,148 @@ test("the prompt-cache marker is only sent where it means something", async () =
   assert.deepEqual(last!.content, [
     { type: "text", text: "Go on", cache_control: { type: "ephemeral" } },
   ]);
+});
+
+/** What a call told of its use while it ran, and how it ended. */
+async function useOf(
+  own: CompletionCfg,
+  reply: Record<string, unknown> | string,
+): Promise<{ told: TokenUsage[]; last?: TokenUsage; error?: Error & { kind?: string } }> {
+  const api = anthropic(reply);
+  const told: TokenUsage[] = [];
+  const heard = { ...own, onUsage: (usage: TokenUsage) => told.push(usage) };
+  try {
+    const { usage } = await (typeof reply === "string"
+      ? completeStreaming(heard, ask, false, () => {})
+      : complete(heard, ask, false));
+    return { told, last: usage };
+  } catch (error) {
+    return { told, error: error as Error };
+  } finally {
+    api.restore();
+  }
+}
+const chunk = (content: string, usage: unknown = null, finish_reason: string | null = null) =>
+  event({ choices: [{ delta: { content }, finish_reason }], usage });
+const DONE = "data: [DONE]\n\n";
+const GPT = { provider: "openai" as const, apiKey: "k" };
+
+test("a reply says what it used, whole or as a stream", async () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
+  const used = { input: 100, output: 20 };
+  const choices = [{ message: { content: "Hello" }, finish_reason: "stop" }];
+  assert.deepEqual(await useOf(GPT, { choices, usage }), { told: [used], last: used });
+  // It comes after the end of the text, in a chunk of its own.
+  const own = [chunk("Hello"), chunk("", null, "stop"), event({ choices: [], usage }), DONE];
+  assert.deepEqual(await useOf(GPT, own.join("")), { told: [used], last: used });
+  // Or in every chunk, each time for the whole reply so far.
+  const first = chunk("Hel", { prompt_tokens: 100, completion_tokens: 3 });
+  const each = await useOf(GPT, [first, chunk("lo", usage, "stop"), DONE].join(""));
+  assert.deepEqual(each, { told: [{ input: 100, output: 3 }, used], last: used });
+  assert.deepEqual(await useOf(GPT, { choices }), { told: [], last: undefined });
+});
+
+test("a reply that nobody gets still says what it used", async () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 3 };
+  const used = [{ input: 100, output: 3 }];
+  const filtered = [{ message: { content: "" }, finish_reason: "content_filter" }];
+  const declined = await useOf(GPT, { choices: filtered, usage });
+  assert.deepEqual([declined.told, declined.error?.kind], [used, "declined"]);
+  const cut = await useOf(GPT, chunk("Hel", usage));
+  assert.deepEqual([cut.told, cut.error?.kind], [used, "broken"]);
+});
+
+test("Claude counts the prompt when it begins and the rest when it ends", async () => {
+  const start = event({
+    type: "message_start",
+    message: {
+      model: "claude-opus-5-5",
+      usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 1 },
+    },
+  });
+  const said = event({
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: "Hi" },
+  });
+  const end = (usage: unknown, stop_reason = "end_turn") =>
+    event({ type: "message_delta", delta: { stop_reason }, usage }) +
+    event({ type: "message_stop" });
+  const begun = { input: 100, output: 1, cached: 90, model: "claude-opus-5-5" };
+
+  // A field that says nothing does not undo what was said before.
+  const usage = { output_tokens: 40, input_tokens: null };
+  const whole = await useOf(cfg, start + said + end(usage));
+  assert.deepEqual(whole, { told: [begun, { ...begun, output: 40 }], last: whole.told[1] });
+  const cut = await useOf(cfg, start + said);
+  assert.deepEqual([cut.told, cut.error?.kind], [[begun], "broken"]);
+  const refused = await useOf(cfg, start + end(usage, "refusal"));
+  assert.deepEqual([refused.told.length, refused.error?.kind], [2, "declined"]);
+
+  // Declined halfway, and answered by the model that stands in.
+  const fallback = event({
+    type: "content_block_start",
+    index: 1,
+    content_block: { type: "fallback", to: { model: "claude-opus-4-8" } },
+  });
+  const tries = [
+    { type: "message", input_tokens: 100, output_tokens: 7 },
+    { type: "fallback_message", input_tokens: 110, output_tokens: 40 },
+  ];
+  const both = await useOf(cfg, start + said + fallback + end({ iterations: tries }));
+  assert.deepEqual(both.last, { input: 210, output: 47, model: "claude-opus-4-8" });
+});
+
+test("someone's own server that takes no extra field is asked without it from then on", async () => {
+  const asked: boolean[] = [];
+  let refusal = (field: boolean): number => (field ? 422 : 200);
+  const listen: RequestListener = async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    const field = "stream_options" in (JSON.parse(body) as object);
+    asked.push(field);
+    const status = refusal(field);
+    res.writeHead(status);
+    if (status === 200) res.end(chunk("Hello", null, "stop") + DONE);
+    else res.end(JSON.stringify({ error: { message: field ? "extra field" : "no such model" } }));
+  };
+  const servers = [createServer(listen), createServer(listen)];
+  const say = async (server: (typeof servers)[number]) => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    const own = { provider: "custom" as const, apiKey: "k", base, model: "mine" };
+    return (await completeStreaming(own, ask, false, () => {})).content;
+  };
+  try {
+    for (const server of servers)
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const [strict, other] = servers as [(typeof servers)[number], (typeof servers)[number]];
+    assert.equal(await say(strict), "Hello");
+    assert.equal(await say(strict), "Hello");
+    assert.deepEqual(asked.splice(0), [true, false, false]);
+    // Refused without it too: the first refusal stands, and nothing is learned.
+    refusal = () => 400;
+    await assert.rejects(say(other), /extra field/);
+    await assert.rejects(say(other), /extra field/);
+    assert.deepEqual(asked, [true, false, true, false]);
+  } finally {
+    for (const server of servers) server.close();
+  }
+  // One of the five providers knows the field. A refusal is about something else.
+  const api = anthropic({ error: { message: "no such model" } }, 400);
+  try {
+    await assert.rejects(
+      completeStreaming(GPT, ask, false, () => {}),
+      /no such model/,
+    );
+    assert.equal(api.sent.length, 1);
+  } finally {
+    api.restore();
+  }
+});
+
+test("every model the agent asks for has a price", () => {
+  for (const provider of ["grok", "openai", "anthropic", "gemini", "deepseek"] as const) {
+    const price = listPrice(modelOf(provider), { input: 1000, output: 1000 });
+    assert.ok(price && price > 0, `${modelOf(provider)} is missing in prices.ts`);
+  }
 });

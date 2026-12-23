@@ -86,10 +86,12 @@ export type AgentInput = {
   }>;
 };
 
+import type { ModelFigures } from "./figures.ts";
 import type { MemoryContextReceipt } from "./memory-receipt.ts";
 import type { FailureKind } from "./provider-failure.ts";
 
-export type AgentResult =
+/** `figures`: what the run used, from a run that streams nothing (`figures.ts`). */
+export type AgentResult = { figures?: ModelFigures[] } & (
   | {
       ok: true;
       text: string;
@@ -120,4 +122,5 @@ export type AgentResult =
       error: string;
       /** What kind of failure ended the run (`provider-failure.ts`). */
       failure?: FailureKind;
-    };
+    }
+);

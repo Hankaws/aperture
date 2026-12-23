@@ -133,6 +133,8 @@ export type Replier = {
   marksEnd: boolean;
   /** Nobody pays for its replies. */
   free?: boolean;
+  /** It is OpenRouter, which says what a reply cost and which model it picked. */
+  openRouter?: boolean;
   /** The key it was sent, which no message may show, even if it echoes it. */
   key?: string;
 };

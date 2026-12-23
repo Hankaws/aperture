@@ -171,6 +171,42 @@ test("a busy local server is asked again, one that cannot be reached is not", as
   }
 });
 
+test("a local model's reply says what it used, also from a server that knows no such field", async () => {
+  const realFetch = globalThis.fetch;
+  const usage = { prompt_tokens: 100, completion_tokens: 20 };
+  const used = { input: 100, output: 20 };
+  const fields: boolean[] = [];
+  let strict = false;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { stream: boolean; stream_options?: object };
+    if (!body.stream) return Response.json({ choices: [{ message: { content: "Hi" } }], usage });
+    fields.push(Boolean(body.stream_options));
+    if (strict && body.stream_options) return new Response('{"error":"unknown"}', { status: 400 });
+    return sse([{ choices: [{ delta: { content: "Hi" } }] }, { choices: [], usage }]);
+  }) as typeof fetch;
+  const told: unknown[] = [];
+  const cfg = { provider: "custom" as const, apiKey: "", onUsage: (u: unknown) => told.push(u) };
+  const stream = (port: number) =>
+    localHost({ base: `http://127.0.0.1:${port}/v1`, model: "llama3.1" }).completeStreaming(
+      cfg,
+      [],
+      false,
+      () => {},
+    );
+  try {
+    const here = localHost({ base: "http://127.0.0.1:11434/v1", model: "llama3.1" });
+    assert.deepEqual((await here.complete(cfg, [], false)).usage, used);
+    assert.deepEqual((await stream(11434)).usage, used);
+    assert.deepEqual(told, [used]);
+    strict = true;
+    assert.equal((await stream(1234)).content, "Hi");
+    assert.equal((await stream(1234)).content, "Hi");
+    assert.deepEqual(fields, [true, true, false, false]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("the model list comes from the server's /models", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (url: string) => {

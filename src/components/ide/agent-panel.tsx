@@ -99,7 +99,7 @@ import {
 import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-local";
 import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules";
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
-import { listPendingEdits } from "@/lib/workspace/edits";
+import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
 import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
@@ -1500,11 +1500,8 @@ function useComposerMove(
   const awaitingMsg = [...messages]
     .reverse()
     .find((m) => m.awaitingBuild && (m.plan?.length ?? 0) > 0);
-  const pendingEdits = pendingForRun(
-    messages.flatMap((m) => m.edits ?? []),
-    undefined,
-    activeCopyId,
-  );
+  // As the review strip has them: the last edit to each file, on the copy on screen.
+  const pendingEdits = editsUnderCheck(messages, activeCopyId);
   const pendingCount = pendingEdits.length;
   const copyCount = openCopyIds(messages.flatMap((m) => m.edits ?? [])).length;
   const seats = availableSeats(account);
@@ -1596,7 +1593,6 @@ function PlanChrome({
         role: "review",
         apiInstruction: reviewInstruction(pending.map((edit) => edit.path)),
         pendingEdits: pending,
-        copyId: useWorkspace.getState().activeCopyId ?? undefined,
       });
       return;
     }

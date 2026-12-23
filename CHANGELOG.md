@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **OpenAI and DeepSeek keys work with today's models.** DeepSeek ended the model Aperture asked for on 24 July, so the agent, Tab and bots could not use a DeepSeek key. OpenAI ends both of ours on 14 January, and refuses a field that we sent it. The agent now uses DeepSeek Flash and GPT-6 Sol, and Tab uses DeepSeek Flash, GPT-6 Luna and Grok 4.3. ([#635](https://github.com/Hankaws/aperture/pull/635))
 - **Stop in Composer ends the work, not just the display.** Hosted on Vercel, a stopped run could go on out of sight until its time was up, and a paid model could go on charging. Stop now reaches it, in Composer and in your bot's private chat. ([#608](https://github.com/Hankaws/aperture/pull/608))
 - **An outside agent's follow-up builds on the change that still waits for Apply.** It was sent your files without that change, so its next change to the same file replaced the first. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))

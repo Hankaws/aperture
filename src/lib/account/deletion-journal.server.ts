@@ -13,10 +13,14 @@ export async function openDeletionJournal(
   primary: JournalQuery,
 ): Promise<DeletionJournal & { close: () => Promise<void> }> {
   const config = writerConfiguration(process.env);
-  if (!config) return { ...previewDeletionJournal, async close() {} };
   const [binding] = await primary.query<{ ledger_id: string; head: string }>(
     "select ledger_id::text,high_water::text as head from account_deletion_journal_binding where singleton",
   );
+  if (!config) {
+    // A database that has had a journal is never deleted from without it.
+    if (binding) throw new Error("This database is bound to a deletion journal.");
+    return { ...previewDeletionJournal, async close() {} };
+  }
   if (binding?.ledger_id !== config.ledgerId)
     throw new Error("Deletion journal is not bound to the primary database.");
   const minimum = journalHead(binding.head);

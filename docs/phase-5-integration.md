@@ -431,7 +431,6 @@ Each message to an outside agent starts a new session with it, and the message u
 
 - The agent still starts anew with each message. Of what it read or ran before, it knows only what its answer said.
 - The agent sees a file with the change that waits, not the text before it. To take a change back, Reject is safer than asking for it.
-- If you apply the first change while a background job works on the same file, and that file hides a key, the job's change is held up with a note and has to be made by hand.
 
 Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project still do not reach an outside agent.
 
@@ -445,6 +444,16 @@ A staging site on free Vercel and Neon plans, with a separate deletion journal, 
 At 100 people, 4 of 5,286 requests failed. The log shows the smallest free database giving no connection within five seconds. That is under the 1% limit, but production needs a connection limit chosen for its own database.
 
 Not covered: a real model provider or agent, billing, connected tools, email, sign-in with Google or X, and the database host's own backups.
+
+## Phase 5.28 — Fit for Grok's hosting
+
+The live site runs on Grok's hosting. On 2026-12-23 Grok told the owner that the site's database has no export and no restore, and that a project cannot set secret server settings of its own. The owner chose to fit this version to that.
+
+- **Account deletion** works there without the independent journal of Phase 5.10, which would otherwise have refused every deletion. [deletion-journal.md](deletion-journal.md) says what that gives up. The staging rehearsal now also deletes an account as on that host.
+- **Recurring tasks** cannot run there: they need `APERTURE_SCHEDULE_SECRET` and a timer. Settings says the scheduler is not configured, and none can be made.
+- **Saved keys** stay encrypted under the host's own sign-in secret, as in 0.54.8, since `APERTURE_SECRETS_KEY` cannot be set.
+
+**Still open:** publishing there applies 26 migrations with no backup to return to. Each file is one transaction, so a file that fails changes nothing, but the ones before it stay. The upgrade rehearsal shows the released version still working on the new schema, so publishing the previous version again is the way back for the app. Nothing brings back data that is lost.
 
 ## Outstanding decisions and blockers
 

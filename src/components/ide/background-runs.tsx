@@ -77,12 +77,11 @@ function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
           Open
         </Button>
       )}
-      {!isLive(run) &&
-        (stage === "needs-you" || run.state === "failed" || run.state === "stopped") && (
-          <Button size="sm" variant="outline" className={size} onClick={() => rerun(run)}>
-            Run again
-          </Button>
-        )}
+      {(run.state === "failed" || run.state === "stopped") && (
+        <Button size="sm" variant="outline" className={size} onClick={() => rerun(run)}>
+          Run again
+        </Button>
+      )}
       {!isLive(run) && (
         <Button
           size="sm"
@@ -100,7 +99,7 @@ function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
 function stateTone(run: BackgroundRun): string {
   const stage = boardStage(run);
   if (stage === "working") return "bg-accent";
-  if (stage === "needs-you" || run.state === "failed") return "bg-danger";
+  if (run.state === "failed") return "bg-danger";
   if (stage === "review")
     return (run.checks ?? []).some((row) => row.status === "fail") ? "bg-warn" : "bg-ok";
   return "bg-subtle";

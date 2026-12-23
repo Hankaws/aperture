@@ -48,7 +48,7 @@ test("a request's images are checked, and named for the person when they are not
   });
 });
 
-test("only DeepSeek's chat model is not sent images", () => {
+test("only DeepSeek is not sent images", () => {
   assert.deepEqual(
     ["grok", "openai", "anthropic", "gemini", "custom", "deepseek"].map(seesImages),
     [true, true, true, true, true, false],
@@ -64,24 +64,21 @@ test("later turns are told of the images, not sent them", () => {
   );
 });
 
-test("OpenAI-compatible providers get text and image_url parts; the cache marker only where it is wanted", () => {
+test("OpenAI-compatible providers get text and image_url parts, and never our cache marker", () => {
   const messages = [
     { role: "system", content: "Rules", cache: true },
     { role: "user", content: "Why is the button cut off?", cache: true, images: [png()] },
   ];
   assert.deepEqual(toOpenAiMessages(messages), [
-    { role: "system", content: "Rules", cache: true },
+    { role: "system", content: "Rules" },
     {
       role: "user",
-      cache: true,
       content: [
         { type: "text", text: "Why is the button cut off?" },
         { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } },
       ],
     },
   ]);
-  // A local server would reject the marker.
-  assert.deepEqual(toOpenAiMessages(messages, false)[0], { role: "system", content: "Rules" });
 });
 
 test("Anthropic gets the images first, then the text", () => {

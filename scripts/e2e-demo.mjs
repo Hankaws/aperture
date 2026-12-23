@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { testBrowserOptions } from "./test-browser.mjs";
 
 /** axe-core, injected into each page for the contrast step (9). */
 const AXE_SOURCE = readFileSync(
@@ -84,9 +85,7 @@ async function eventually(page, ready, ms = 3_000) {
   }
 }
 
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-);
+const browser = await chromium.launch(testBrowserOptions());
 try {
   // 1. The landing page: renders, stays small, and is clean.
   {
@@ -380,6 +379,45 @@ try {
       /a hand edit while the run works/.test(staged) &&
         /tasks\.slice\(start, start \+ pageSize\)/.test(staged),
       "the staged file keeps both your edit and the run's fix",
+    );
+
+    // A second one, whose own line you change while it works: it opens too, and asks whose line to keep.
+    await page.getByRole("button", { name: "Reject src/store.ts" }).click();
+    await page.locator("textarea").last().fill("Fix the off-by-one in listTasks");
+    await page.locator("textarea").last().press("Control+Shift+Enter");
+    await page
+      .locator(".cm-line", { hasText: "tasks.slice(start + 1, start + pageSize + 1)" })
+      .click();
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(" // mine");
+    await tray.getByRole("button", { name: "Open", exact: true }).click({ timeout: 90_000 });
+    const choice = page.locator('[aria-label="Lines to choose"]');
+    check(
+      await choice
+        .getByText(/store\.ts also changed at lines? \d+/)
+        .waitFor({ timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "a run whose line you changed meanwhile opens, and asks which of the two to keep",
+    );
+    await choice.getByRole("button", { name: "Use the change" }).click();
+    await waitForText(page, /Safe to apply/, 90_000);
+    await page
+      .getByRole("button", { name: /^(Apply \d+ files?|Apply)$/ })
+      .first()
+      .click();
+    check(
+      await eventually(page, async () => {
+        const now = (await page.locator(".cm-line").allInnerTexts()).join("\n");
+        return (
+          /tasks\.slice\(start, start \+ pageSize\)/.test(now) &&
+          /a hand edit while the run works/.test(now) &&
+          !now.includes("// mine")
+        );
+      }),
+      "with the run's line picked, Apply writes that line and keeps your other edit",
     );
     check(
       errors.length === 0,
@@ -1120,6 +1158,7 @@ try {
   }
 
   // 13. Undo takes out one change and keeps what was typed since. Where that is in the way, it asks first.
+  // Clear chat leaves the run whose change waits.
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
@@ -1171,6 +1210,12 @@ try {
         (await waitForText(page, /Newer changes to src\/store\.ts stay\./, 5_000)),
       "Undo takes the run's change out of the file and keeps what was typed since",
     );
+    const clearChat = () => page.getByRole("button", { name: "Clear chat" }).click();
+    await clearChat();
+    check(
+      await waitForText(page, /Not cleared yet: src\/store\.ts has a staged change\./, 5_000),
+      "Clear chat says that a change still waits, and leaves its run",
+    );
     await apply();
     check(
       await reads([fix, "// typed since"], [bug]),
@@ -1194,6 +1239,14 @@ try {
     check(
       await reads([bug, "// typed since"], [fix, "// mine"]),
       "Undo anyway puts that line back, and nothing else",
+    );
+    await page.getByRole("button", { name: "Reject src/store.ts" }).click();
+    await clearChat();
+    check(
+      await eventually(page, () =>
+        page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).isVisible(),
+      ),
+      "with that change rejected, Clear chat empties the chat",
     );
 
     await page

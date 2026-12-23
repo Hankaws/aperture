@@ -47,6 +47,16 @@ export async function tickSchedules() {
   keepAlive(sweepFounding().catch(() => console.warn("[billing] Founding recovery unavailable.")));
   const sql = await getSql();
   const continued = await continueJobs(sql);
+  if (
+    process.env.APERTURE_FOUNDER_USER_ID?.trim() &&
+    process.env.VITE_AUTH_ENABLED?.trim() === "true"
+  ) {
+    keepAlive(
+      import("@/lib/billing/founder-history.server")
+        .then(({ captureFounderDay }) => captureFounderDay(sql))
+        .catch(() => console.warn("[billing] Founder snapshot deferred until next tick.")),
+    );
+  }
   // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.
   const tasks = await sql<{ id: string; user_id: string; project_id: string; instruction: string }>`
  with candidates as (

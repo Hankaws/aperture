@@ -49,7 +49,7 @@ test("classes, types and methods, also with their arguments on lines of their ow
 export interface Store<T> {
   load(): T;
 }
-enum Mode { On, Off }
+export type Mode = "on" | "off";
 export abstract class Cache extends Base {
   #seen = new Map();
   constructor(
@@ -91,6 +91,8 @@ const { a, b } = pick;
     "function default 29-29",
     "function pick 30-32",
   ]);
+  // Not in the source above: the project check "no enum" reads every line of this file.
+  assert.deepEqual(named("a.ts", "export enum Mode { On, Off }\n"), ["type Mode 1-1"]);
 });
 
 test("Python, Markdown and languages that name a declaration with a word", () => {

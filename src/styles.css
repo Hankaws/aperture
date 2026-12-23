@@ -1510,6 +1510,14 @@ html[data-theme="contrast"][data-accent="pink"] {
   transform-box: fill-box;
   animation: mascot-idle 9s ease-in-out infinite;
 }
+.mascot-nod {
+  transform-box: fill-box;
+  animation: mascot-nod 5s ease-in-out infinite;
+}
+.mascot-stuck {
+  transform-box: fill-box;
+  animation: mascot-stuck 4.2s ease-in-out infinite;
+}
 .agent-live {
   position: absolute;
   inset: -3px;
@@ -1579,6 +1587,32 @@ html[data-theme="contrast"][data-accent="pink"] {
     transform: rotate(2deg);
   }
 }
+@keyframes mascot-nod {
+  0%,
+  72%,
+  100% {
+    transform: none;
+  }
+  84% {
+    transform: rotate(6deg) translateY(3%);
+  }
+}
+@keyframes mascot-stuck {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+  90% {
+    transform: rotate(-2deg);
+  }
+}
 .thinking-phrase {
   animation: thinking-in 0.35s ease;
 }
@@ -1634,6 +1668,8 @@ html[data-theme="contrast"][data-accent="pink"] {
   .mascot-look,
   .mascot-glance,
   .mascot-idle,
+  .mascot-nod,
+  .mascot-stuck,
   .agent-live,
   .thinking-phrase,
   .typing-dot,

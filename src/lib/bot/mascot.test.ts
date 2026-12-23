@@ -70,6 +70,10 @@ test("the moving parts are marked only when asked, and match the mood", () => {
     mascotSvg({ ...DEFAULT_MASCOT, face: "happy" }, { animate: true }),
     /mascot-blink/,
   );
+  assert.match(mascotSvg(DEFAULT_MASCOT, { mood: "done", animate: true }), /class="mascot-nod"/);
+  assert.doesNotMatch(mascotSvg(DEFAULT_MASCOT, { mood: "done", animate: true }), /mascot-blink/);
+  assert.match(mascotSvg(DEFAULT_MASCOT, { mood: "stuck", animate: true }), /class="mascot-stuck"/);
+  assert.match(mascotSvg(DEFAULT_MASCOT, { mood: "stuck", animate: true }), /mascot-blink/);
 });
 
 test("a seed always gives the same mascot, names are offered in turn, colours shade", () => {

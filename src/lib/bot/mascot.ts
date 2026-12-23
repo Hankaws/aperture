@@ -217,8 +217,9 @@ function moving(animate: boolean, name: string, origin: string, delay: string): 
  * The mascot as SVG markup. `id` keeps its gradient and clip apart from other
  * mascots on the page; `animate` adds the classes the page's CSS moves
  * (blinking, a glance and a small tilt while it rests, the blades turning
- * while it works, a bob while it thinks). A resting face is delayed from its
- * id, so a splash of them does not move together. The still picture has no classes.
+ * while it works, a bob while it thinks, a nod when it is done, and a tilt
+ * when it is stuck). A face is delayed from its id, so a splash of them does
+ * not move together. The still picture has no classes.
  */
 export function mascotSvg(
   mascot: Mascot,
@@ -236,12 +237,22 @@ export function mascotSvg(
   const fill = `url(#${safeId}-g)`;
   const blink = face.eyes.every((e) => BLINKS.includes(e));
   const resting = mood === "idle";
+  const bodyClass =
+    mood === "thinking"
+      ? "mascot-bob"
+      : mood === "done"
+        ? "mascot-nod"
+        : mood === "stuck"
+          ? "mascot-stuck"
+          : resting
+            ? "mascot-idle"
+            : "";
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`,
     `<defs><linearGradient id="${safeId}-g" x1="0" y1="0" x2="0" y2="1">`,
     `<stop offset="0" stop-color="${shade(base, 0.22)}"/><stop offset="1" stop-color="${shade(base, -0.18)}"/>`,
     `</linearGradient><clipPath id="${safeId}-c">${body}</clipPath></defs>`,
-    `<g${moving(animate, mood === "thinking" ? "mascot-bob" : resting ? "mascot-idle" : "", "32px 40px", motionDelay(safeId, 1))}>`,
+    `<g${moving(animate, bodyClass, "32px 40px", motionDelay(safeId, 1))}>`,
     body.replace(/^<(\w+)/, `<$1 fill="${fill}" stroke="${fill}"`),
     `<g clip-path="url(#${safeId}-c)">`,
     `<g${moving(animate, mood === "working" ? "mascot-turn" : "", "32px 33px", motionDelay(safeId, 2))}>`,

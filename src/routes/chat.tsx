@@ -6,6 +6,7 @@ import { PanelBoundary } from "@/components/ui/panel-boundary";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { CHAT_ID } from "@/lib/bot/my-bot";
 import { pageHead } from "@/lib/page-head";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/chat")({
@@ -35,14 +36,14 @@ function Chat() {
         ) : (
           <div className="mx-auto max-w-md px-4 py-16 text-center">
             <MascotSplash />
-            <h1 className="text-2xl font-medium tracking-tight">Your own bot</h1>
-            <p className="mt-2 text-pretty text-muted">
-              Name it, give it a face, and ask it anything. Sign in to meet it.
+            <h1 className="text-xl font-medium tracking-tight">Your own bot</h1>
+            <p className="mt-1 text-sm text-pretty text-muted">
+              Name it, give it a face, and ask it anything.
             </p>
             <Link
               to="/login"
               search={{ next: "/chat" }}
-              className="mt-6 inline-block text-accent underline underline-offset-2"
+              className={`${buttonVariants({ size: "md" })} mt-5`}
             >
               Sign in
             </Link>

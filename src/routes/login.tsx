@@ -4,7 +4,6 @@ import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
 import { OAuthState } from "@/lib/auth/oauth-state";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { ApertureMark } from "@/components/ide/logo";
 import { MascotSplash } from "@/components/bot/mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,30 +95,11 @@ function Login() {
       <SiteNav />
       <main className="mx-auto grid max-w-md place-items-center px-4 py-16">
         <div className="w-full rounded-2xl border border-border bg-surface p-6">
-          <MascotSplash />
-          <ApertureMark className="size-7" />
-          <h1 className="mt-4 text-xl font-medium tracking-tight">Sign in to Aperture</h1>
-          <p className="mt-1 text-sm text-muted">
-            One account for the editor and your API keys. New here? Continue with Google or X to
-            create it.
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            Before you open a repo or add a key, read{" "}
-            <Link to="/privacy" className="text-fg underline-offset-2 underline">
-              what code leaves the browser
-            </Link>{" "}
-            (after sign-in the project is saved and each send goes through Aperture&apos;s server)
-            and the{" "}
-            <Link to="/security" className="text-fg underline-offset-2 underline">
-              security page
-            </Link>{" "}
-            and the{" "}
-            <Link to="/terms" className="text-fg underline-offset-2 underline">
-              terms
-            </Link>
-            .
-          </p>
-
+          <div className="text-center">
+            <MascotSplash />
+            <h1 className="text-xl font-medium tracking-tight">Sign in to Aperture</h1>
+            <p className="mt-1 text-sm text-muted">One account for the editor and your API keys.</p>
+          </div>
           {providerError && (
             <p
               role="alert"
@@ -222,7 +202,22 @@ function Login() {
             </button>
           )}
 
-          <p className="mt-4 text-center text-xs text-subtle">
+          <p className="mt-4 text-center text-xs leading-relaxed text-subtle">
+            Read{" "}
+            <Link to="/privacy" className="text-muted underline underline-offset-2 hover:text-fg">
+              what code leaves the browser
+            </Link>
+            , the{" "}
+            <Link to="/security" className="text-muted underline underline-offset-2 hover:text-fg">
+              security page
+            </Link>{" "}
+            and the{" "}
+            <Link to="/terms" className="text-muted underline underline-offset-2 hover:text-fg">
+              terms
+            </Link>
+            . After sign-in the project is saved and each send goes through Aperture's server.
+          </p>
+          <p className="mt-2 text-center text-xs text-subtle">
             New accounts start on Hobby, which is free.{" "}
             <Link to="/pricing" className="text-muted underline underline-offset-2 hover:text-fg">
               See the plans

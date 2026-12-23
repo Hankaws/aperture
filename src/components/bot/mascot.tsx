@@ -48,20 +48,24 @@ export function MascotAvatar({
   );
 }
 
-/** Three of our own faces in an arc. They rest in place. They do not cover the button under them. */
+/** Three of our own faces in a shallow arc, with room under them for the title. */
 const SPLASH = ["lens", "pebble", "iris"] as const;
 
 export function MascotSplash({ className }: { className?: string }) {
   return (
     <div
-      className={cn("pointer-events-none relative mx-auto h-16 w-full max-w-xs", className)}
+      className={cn("pointer-events-none relative mx-auto mb-3 h-20 w-full max-w-xs", className)}
       aria-hidden
     >
       {SPLASH.map((seed, i) => (
         <span
           key={seed}
           className="absolute"
-          style={{ left: `${6 + i * 32}%`, top: i === 1 ? 0 : 14 }}
+          style={{
+            left: i === 1 ? "50%" : `${4 + i * 34}%`,
+            top: i === 1 ? 0 : 22,
+            transform: i === 1 ? "translateX(-50%)" : undefined,
+          }}
         >
           <MascotAvatar mascot={mascotFor(seed)} size={i === 1 ? 48 : 36} label="" />
         </span>

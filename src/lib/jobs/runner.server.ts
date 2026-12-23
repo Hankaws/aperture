@@ -131,10 +131,7 @@ export async function runJob(id: string, userId: string) {
   }
   const claim = { id, userId, claimedAt };
   const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
-  /** Set when saved steps led straight to a failure: playing them back again would too. */
-  let stuck = false;
   const failRun = async (message: string) => {
-    if (stuck) await dropSteps(query, claim);
     await sql`
       update user_jobs
       set status = 'failed', error = ${sealText(message)}, finished_at = now()
@@ -179,12 +176,7 @@ export async function runJob(id: string, userId: string) {
       );
       if (!(await monitor.check())) return;
       if (!result.ok) {
-        await sql`
-          update user_jobs
-          set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
-          where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-        `;
+        await failRun(result.error);
         return;
       }
       const edits = JSON.stringify(result.edits);
@@ -201,17 +193,13 @@ export async function runJob(id: string, userId: string) {
     const progress = await loadProgress(query, claim);
     const resolved = await resolveModel(userId, input.source, { counted: progress.counted });
     if (!resolved.ok) {
-      await sql`
-        update user_jobs
-        set status = 'failed', error = ${sealText(resolved.error)}, finished_at = now()
-        where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-      `;
+      await failRun(resolved.error);
       return;
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
     if (!(await monitor.check())) return;
-    stuck = modelSteps(progress.steps) > 0;
+    // Until the run gets a step further than the servers before it.
+    let stuck = modelSteps(progress.steps) > 0;
     let spent = false;
     let counted = progress.counted;
     // Once for this attempt, however many servers it takes. Marked first: a server that
@@ -255,6 +243,8 @@ export async function runJob(id: string, userId: string) {
     if (spent) await count();
     if (!(await monitor.check())) return;
     if (!result.ok) {
+      // The saved steps led straight to this failure, and would again: Retry starts over.
+      if (stuck) await dropSteps(query, claim);
       await failRun(result.error);
       return;
     }

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.54.8 - 2026-12-23
+
 ### Fixed
 
 - **Stopped and failed runs count toward your session cap.** Your provider charges for a run you stop partway, but the cap only counted runs that finished, so stopping and trying again could go past it. Stopping a background job now also ends its call to the model. A call your provider refuses still counts for nothing ([#609](https://github.com/Hankaws/aperture/pull/609)).

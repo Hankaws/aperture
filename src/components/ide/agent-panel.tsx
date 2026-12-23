@@ -1356,7 +1356,7 @@ function EmptyComposer({
         <p className="text-sm font-medium text-fg">
           {website ? "Make a website, or try the demo." : "Try the recorded demo."}
         </p>
-        <div className="flex flex-col gap-2">
+        <div className="rise-in flex flex-col gap-2">
           {website && (
             <button
               type="button"
@@ -1405,7 +1405,7 @@ function EmptyComposer({
           The last line of a reply is the check, not the model saying it is done.
         </p>
       </div>
-      <ul className="space-y-1.5">
+      <ul className="rise-in space-y-1.5">
         {shown.slice(0, 3).map((s) => (
           <li key={s}>
             <button

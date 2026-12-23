@@ -7,22 +7,10 @@ import type { ModelSource } from "../billing/plans.ts";
 export type LanguageId =
   "typescript" | "javascript" | "json" | "markdown" | "python" | "html" | "css" | "text";
 
-export type ChunkKind = "function" | "class" | "method" | "block" | "module" | "heading";
+export type SymbolKind = "function" | "class" | "method" | "type" | "constant" | "heading";
 
-export type SyntaxChunk = {
-  name: string;
-  kind: ChunkKind;
-  startLine: number;
-  endLine: number;
-  text: string;
-};
-
-export type IndexedChunk = SyntaxChunk & {
-  id: string;
-  path: string;
-  embedding: number[];
-  tokens: string[];
-};
+/** A name a project file declares, for autocomplete. */
+export type ProjectSymbol = { path: string; name: string; kind: SymbolKind };
 
 export type DiffNote = {
   id: string;

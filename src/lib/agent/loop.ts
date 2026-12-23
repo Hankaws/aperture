@@ -1,6 +1,6 @@
 import { withProjectContext } from "./project-memory";
 import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
-import { indexFiles, semanticSearch } from "@/lib/indexer/search";
+import { filesAbout, indexFiles, semanticSearch, showHits } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
 import { applySearchReplace } from "./apply-edit";
@@ -83,9 +83,6 @@ const CUT_OFF =
 
 const MAX_PLAN_STEPS = 8;
 const MAX_BUILD_STEPS = 12;
-// The semantic index costs about 0.6 ms per KB (1.3 s for a 2.2 MB project, measured at 4dd8fcf):
-// it covers the files the person is working on first, within this budget. grep and read_file see everything.
-const SEARCH_INDEX_CHARS = 220_000;
 
 function flavorOf(input: AgentInput) {
   const id = input.agentId;
@@ -211,10 +208,17 @@ function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
   return [...byPath.values()];
 }
 
+/** What a turn is about, for finding files. "Build it." says nothing: the plan and the messages before it do. */
+function subjectOf({ instruction, approvedPlan = [], history }: AgentInput): string {
+  const asked = history.filter((turn) => turn.role === "user").slice(-2);
+  return [instruction, ...approvedPlan, ...asked]
+    .map((it) => (typeof it === "string" ? it : it.content))
+    .join("\n");
+}
+
 function buildContextMessage(
   input: AgentInput,
   files: Record<string, string>,
-  chunks: ReturnType<typeof indexFiles>,
   leftOut: string[] = [],
 ): string {
   const mentioned = parseMentions(input.instruction, files);
@@ -229,12 +233,17 @@ function buildContextMessage(
           mentioned,
         })
   ).filter((path) => files[path] !== undefined && !mentioned.includes(path));
+  const map = repoMap(files, () => [
+    ...mentioned,
+    ...auto,
+    ...filesAbout(indexFiles(files), subjectOf(input)),
+  ]);
   const parts = [
     `Workspace files:\n${fileTree(files)}`,
     leftOut.length
       ? `Too large to include (do not create, edit, move or delete these): ${leftOut.slice(0, 50).join(", ")}${leftOut.length > 50 ? ", …" : ""}`
       : "",
-    `Repo map:\n${repoMap(files) || "(no symbols)"}`,
+    `Repo map:\n${map || "(no symbols)"}`,
     input.activePath ? `Active file: ${input.activePath}` : "",
     input.selection
       ? `Selection in ${input.selection.path} L${input.selection.fromLine}-L${input.selection.toLine}:\n${input.selection.text}`
@@ -247,18 +256,8 @@ function buildContextMessage(
   }
   if (mentioned.includes("codebase")) {
     const query = mentionQuery(input.instruction) || input.instruction;
-    const hits = semanticSearch(chunks, query, 6);
-    parts.push(
-      hits.length === 0
-        ? "Attached @codebase: no matching chunks."
-        : "Attached @codebase:\n" +
-            hits
-              .map((h) => {
-                const c = h.chunk;
-                return `# ${c.path}  ${c.name}  L${c.startLine}-${c.endLine}\n${c.text.split("\n").slice(0, 18).join("\n")}`;
-              })
-              .join("\n\n---\n\n"),
-    );
+    const hits = semanticSearch(indexFiles(files), query, 6, 18);
+    parts.push(`Attached @codebase:${hits.length ? `\n${showHits(hits)}` : " nothing matches."}`);
   }
   if (extra.length > 0) {
     parts.push(
@@ -394,7 +393,6 @@ export async function runLoop(
           ...entries.map((e) => e.path).filter((path) => files[path] === undefined),
         ]),
       ];
-  const chunks = reviewing ? [] : indexFiles(pickLoopFiles(entries, first, SEARCH_INDEX_CHARS));
   const phase = resolveAgentPhase(input.mode, input.phase);
   const requirePlan = (input.mode === "composer" || Boolean(flavor)) && phase !== "skip";
   const approved = input.approvedPlan?.length ? input.approvedPlan : [];
@@ -462,7 +460,6 @@ export async function runLoop(
   };
   const ctx: ToolContext = {
     files,
-    chunks,
     edits: (input.pendingEdits ?? []).map((edit) => ({ ...edit, notes: [...(edit.notes ?? [])] })),
     plan: approved,
     requirePlan,
@@ -676,7 +673,7 @@ export async function runLoop(
   }));
   const userCtx = reviewing
     ? [reviewContext(shownEdits), input.userMove ?? ""].filter(Boolean).join("\n\n")
-    : [buildContextMessage(input, files, chunks, leftOut), mcpNote].filter(Boolean).join("\n\n");
+    : [buildContextMessage(input, files, leftOut), mcpNote].filter(Boolean).join("\n\n");
   // Keep the reference block out of the debug copy of the user's prompt.
   const context = withProjectContext(userCtx, cfg.projectContext);
   let messages: ChatMessage[] = [

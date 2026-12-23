@@ -1,4 +1,4 @@
-import { grepSearch, semanticSearch, type SearchHit } from "../indexer/search.ts";
+import { grepSearch, indexFiles, semanticSearch, showHits } from "../indexer/search.ts";
 import { applySearchReplace } from "./apply-edit.ts";
 import { keptNote, readOutput, spillLong, type OutputStore } from "./guards.ts";
 import { ASKED, ASKED_ALREADY, NO_ONE_TO_ASK, parseQuestion, type AgentQuestion } from "./ask.ts";
@@ -15,7 +15,7 @@ import { normalizePlan } from "../workspace/plan.ts";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import type { ParseLoader } from "./parse-host";
 import type { AnswerTo, CodeQuestion } from "./code-intel";
-import type { IndexedChunk, PlanEntry, ProposedEdit } from "@/lib/workspace/types";
+import type { PlanEntry, ProposedEdit } from "@/lib/workspace/types";
 import type { AgentPhase } from "./phase";
 
 export const AGENT_TOOLS = [
@@ -406,7 +406,6 @@ export function toolsForStep(kind: "read" | "plan" | "edit" | "review"): AgentTo
 
 export type ToolContext = {
   files: Record<string, string>;
-  chunks: IndexedChunk[];
   edits: ProposedEdit[];
   plan: PlanEntry[];
   requirePlan: boolean;
@@ -517,6 +516,10 @@ function lineArg(value: unknown): number | undefined {
   return Number.isInteger(line) && line > 0 ? line : undefined;
 }
 
+/** What a search shows with its code, one place per file, and how many more it names after them. */
+const SEARCH_SHOWN = 8;
+const SEARCH_NAMED = 8;
+
 /** The most files one move_file stages: a bigger folder is moved in parts, or from the file tree. */
 export const MAX_MOVED_FILES = 40;
 
@@ -536,18 +539,22 @@ export async function executeTool(
   }
 
   if (name === "semantic_search") {
-    const query = String(args.query ?? "");
-    const hits: SearchHit[] = semanticSearch(ctx.chunks, query, 8);
-    if (hits.length === 0) return "No matching chunks.";
-    return hits
-      .map((h) => {
-        const c = h.chunk;
-        return [
-          `# ${c.path}  ${c.name}  L${c.startLine}-L${c.endLine}  score=${h.score.toFixed(3)}`,
-          c.text.split("\n").slice(0, 28).join("\n"),
-        ].join("\n");
-      })
-      .join("\n\n---\n\n");
+    // Indexed on each search, so it finds what this run has staged: only changed files are read again.
+    const hits = semanticSearch(
+      indexFiles(ctx.files),
+      String(args.query ?? ""),
+      SEARCH_SHOWN + SEARCH_NAMED,
+    );
+    if (hits.length === 0) return "Nothing in the project has these words. Try others, or grep.";
+    const more = hits
+      .slice(SEARCH_SHOWN)
+      .map((hit) =>
+        [`- ${hit.path}`, hit.name, `L${hit.startLine}-L${hit.endLine}`].filter(Boolean).join("  "),
+      );
+    return [
+      showHits(hits.slice(0, SEARCH_SHOWN)),
+      ...(more.length ? [`Weaker matches, by name only:\n${more.join("\n")}`] : []),
+    ].join("\n\n---\n\n");
   }
 
   if (name === "grep") {

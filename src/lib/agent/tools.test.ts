@@ -22,7 +22,6 @@ function ctx(over: Partial<ToolContext> = {}): ToolContext {
       "src/b.ts": 'import { a } from "./a";\nexport const c = a + 1;\n',
       "docs/guide.md": "# Guide\n\nRead me.\n",
     },
-    chunks: [],
     edits: [],
     plan: [],
     requirePlan: false,
@@ -254,6 +253,31 @@ test("grep finds lines, and says when it searched as plain text", async () => {
   const nested = await executeTool("grep", { pattern: "(a+)+$" }, c);
   assert.match(nested, /^Searched as plain text, not as a regular expression: it repeats a group/);
   assert.match(nested, /No matches\.$/);
+});
+
+test("semantic_search shows eight places with their code and names eight more, whatever the project's size", async () => {
+  // Only the first 220,000 characters used to be searched; this is ten times that.
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 40; i++)
+    files[`src/a${i}.ts`] =
+      `export function step${i}() {\n${"  await tick(1);\n".repeat(3_500)}}\n`;
+  for (let i = 0; i < 20; i++)
+    files[`src/z${i}.ts`] = `export function heat${i}() {\n  return thermostat;\n}\n`;
+  const c = ctx({ files });
+  const said = await executeTool("semantic_search", { query: "thermostat" }, c);
+  const shown = [...said.matchAll(/^# src\/z\d+\.ts {2}heat\d+ {2}L1-L\d$/gm)];
+  const named = [...said.matchAll(/^- src\/z\d+\.ts {2}heat\d+ {2}L1-L\d$/gm)];
+  assert.deepEqual([shown.length, named.length], [8, 8]);
+  assert.match(said, /Weaker matches, by name only:\n- /);
+
+  // It searches the project as this run has changed it.
+  c.files["src/new.ts"] = "export const coolingFan = 1;\n";
+  const fan = await executeTool("semantic_search", { query: "cooling fan" }, c);
+  assert.equal(fan, "# src/new.ts  coolingFan  L1-L2\nexport const coolingFan = 1;\n");
+  assert.match(
+    await executeTool("semantic_search", { query: "submarine" }, c),
+    /Nothing in the project has these words/,
+  );
 });
 
 test("delete_file stages the removal and names what still imports it", async () => {

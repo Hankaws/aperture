@@ -272,7 +272,7 @@ export function CodePane() {
   const viewRef = useRef<EditorView | null>(null);
   const lastValue = useRef("");
   const pathRef = useRef<string | null>(null);
-  const chunksRef = useRef(useWorkspace.getState().chunks);
+  const symbolsRef = useRef(useWorkspace.getState().symbols);
   const writeFileRef = useRef(useWorkspace.getState().writeFile);
   const setSelectionRef = useRef(useWorkspace.getState().setSelection);
   const applyRef = useRef(useWorkspace.getState().applyEdit);
@@ -297,7 +297,7 @@ export function CodePane() {
 
   const activePath = useWorkspace((s) => s.activePath);
   const ranged = useWorkspace((s) => hasCodeRange(s.selection));
-  const chunks = useWorkspace((s) => s.chunks);
+  const symbols = useWorkspace((s) => s.symbols);
   const value = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
   const pendingEdit = useWorkspace(
     (s) => editsUnderCheck(s).find((edit) => edit.path === s.activePath) ?? null,
@@ -315,7 +315,7 @@ export function CodePane() {
   // TypeScript is checking the open file as you type: its underlines replace the light check's line marks.
   const tsLive = useIdeUi((s) => s.typeErrors !== null);
   const tabOn = Boolean(account?.tab) && !pendingEdit;
-  chunksRef.current = chunks;
+  symbolsRef.current = symbols;
   writeFileRef.current = writeFile;
   setSelectionRef.current = setSelection;
   applyRef.current = applyEdit;
@@ -366,7 +366,7 @@ export function CodePane() {
           closeBrackets(),
           autocompletion({ activateOnTyping: true }),
           workspaceComplete(
-            () => chunksRef.current,
+            () => symbolsRef.current,
             () => pathRef.current,
             () => tsCompletesHere(pathRef.current),
           ),

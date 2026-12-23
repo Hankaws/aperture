@@ -1,248 +1,235 @@
+/**
+ * What a file declares, and the file cut at its declarations.
+ *
+ * Read line by line, by keyword and indentation, not parsed: the editor does this for a whole
+ * project at once, and a search for many files in one step. `chunk.test.ts` holds it against
+ * the real parser on this project's own source.
+ */
 import { languageFromPath } from "./language.ts";
-import type { ChunkKind, SyntaxChunk } from "@/lib/workspace/types";
+import type { SymbolKind } from "@/lib/workspace/types";
 
-const WINDOW = 80;
-const OVERLAP = 16;
+export type Declaration = {
+  name: string;
+  kind: SymbolKind;
+  /** Its first line, without the comment above it, and its last. */
+  line: number;
+  endLine: number;
+  /** How many other declarations it is inside of. */
+  depth: number;
+};
 
-function lineAt(source: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index && i < source.length; i++) {
-    if (source.charCodeAt(i) === 10) line += 1;
-  }
-  return line;
+/** A part of a file. Its name is what it declares, or empty for the code around the declarations. */
+export type Passage = { name: string; startLine: number; endLine: number };
+
+/** A line longer than this is generated code or data; only its start is read. */
+const LINE_READ = 400;
+/** A passage longer than this many lines is cut, so one long function is not one answer. */
+const LONGEST = 60;
+/** Neighbours shorter than this many lines are one passage: a row of constants, a bracket left over. */
+const SHORT = 5;
+
+const NAME = "[A-Za-z_$][\\w$]*";
+const JS_WORDS = new RegExp(
+  `^(?:(?:export|default|declare|abstract|async)[ \\t]+)*(?:(function)(?:[ \\t]*\\*[ \\t]*|[ \\t]+)|(class|interface|type|enum|namespace|const|let|var)[ \\t]+)(${NAME})[ \\t]*(.*)`,
+);
+/** What has to follow the name, so that "type your message" in a page's text is not a type. */
+const JS_AFTER: Record<string, RegExp> = {
+  function: /^[<(]/,
+  class: /^(?:[<{]|extends\b|implements\b|$)/,
+  interface: /^(?:[<{]|extends\b|$)/,
+  type: /^(?:[<=]|$)/,
+  enum: /^(?:\{|$)/,
+  namespace: /^[.{]/,
+};
+const JS_VALUE = /^(?:[=:;,!]|$)/;
+const JS_UNNAMED = /^export[ \t]+default[ \t]+(?:async[ \t]+)?(function|class)\b/;
+/** `= (a) => b`, `= (` with the rest below, `= a => b`, `= function`, `= useCallback(`. */
+const JS_FUNCTION_VALUE = new RegExp(
+  `=[ \\t]*(?:async\\b[ \\t]*)?(?:(?:<[^()]*>)?\\(.*=>|(?:<[^()]*>)?\\($|${NAME}[ \\t]*=>|function\\b|(?:React\\.)?useCallback\\()`,
+);
+const JS_METHOD = new RegExp(
+  `^(?:(?:public|private|protected|static|async|override|get|set)[ \\t]+)*\\*?(#?${NAME})(?:<[^()]*>)?\\(`,
+);
+const NOT_METHODS = new Set(
+  "if for while switch catch with return function await super do else".split(" "),
+);
+
+const PYTHON = /^(?:async[ \t]+)?(def|class)[ \t]+(\w+)/;
+/** Languages that name a declaration with a word: Go, Rust, Ruby, PHP, Kotlin, Swift and others. */
+const WORDS =
+  /^(?:(?:pub(?:\([a-z]+\))?|public|private|protected|internal|static|final|abstract|open|override|sealed|partial|data|inline|suspend|async|unsafe|export)[ \t]+)*(func|fn|fun|defp?|function|class|struct|interface|trait|enum|module|defmodule|record|protocol|object|extension|impl|type)[ \t]+(?:\([^)]*\)[ \t]*)?(?:self\.)?([A-Za-z_]\w*)/;
+const WORDS_EXT = /\.(go|rs|rb|php|kts?|swift|java|cs|scala|dart|exs?|c|cc|cpp|h|hpp)$/i;
+/** Pages with script inside them. */
+const PAGE_EXT = /\.(vue|svelte|astro|html?)$/i;
+const HEADING = /^#{1,3}[ \t]+(.*\S)/;
+
+const CLASSES = new Set("class namespace module defmodule object extension impl".split(" "));
+const TYPES = new Set("interface type enum struct trait protocol record".split(" "));
+const CONSTANTS = new Set(["const", "let", "var"]);
+function kindOf(word: string): SymbolKind {
+  if (CLASSES.has(word)) return "class";
+  if (TYPES.has(word)) return "type";
+  return CONSTANTS.has(word) ? "constant" : "function";
 }
 
-function sliceLines(source: string, startLine: number, endLine: number): string {
-  const lines = source.split("\n");
-  return lines.slice(startLine - 1, endLine).join("\n");
-}
+type Lines = {
+  text: string[];
+  /** How far each line is indented, or -1 for an empty one. */
+  indent: Int32Array;
+};
 
-function matchBrace(source: string, openIndex: number): number {
-  let depth = 0;
-  let inStr: string | null = null;
-  let escaped = false;
-  for (let i = openIndex; i < source.length; i++) {
-    const ch = source[i]!;
-    if (inStr) {
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (ch === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (ch === inStr) inStr = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      inStr = ch;
-      continue;
-    }
-    if (ch === "/" && source[i + 1] === "/") {
-      i = source.indexOf("\n", i);
-      if (i < 0) return source.length;
-      continue;
-    }
-    if (ch === "{" || ch === "(") depth += 1;
-    else if (ch === "}" || ch === ")") {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
-  }
-  return source.length;
-}
-
-function pushChunk(
-  chunks: SyntaxChunk[],
-  source: string,
-  name: string,
-  kind: ChunkKind,
-  start: number,
-  end: number,
-) {
-  const startLine = lineAt(source, start);
-  const endLine = lineAt(source, Math.max(start, end - 1));
-  chunks.push({
-    name,
-    kind,
-    startLine,
-    endLine,
-    text: sliceLines(source, startLine, endLine),
+function linesOf(source: string): Lines {
+  const text = source.split("\n");
+  const indent = new Int32Array(text.length);
+  text.forEach((line, i) => {
+    let at = 0;
+    while (line[at] === " " || line[at] === "\t") at++;
+    indent[i] = at === line.length || line[at] === "\r" ? -1 : at;
   });
+  return { text, indent };
 }
 
-function chunkJsFamily(source: string): SyntaxChunk[] {
-  const chunks: SyntaxChunk[] = [];
-  const patterns: Array<{ re: RegExp; kind: ChunkKind; name: (m: RegExpExecArray) => string }> = [
-    {
-      re: /(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)/g,
-      kind: "class",
-      name: (m) => m[1] ?? "class",
-    },
-    {
-      re: /(?:export\s+)?(?:async\s+)?function\s*\*?\s*(\w+)\s*\(/g,
-      kind: "function",
-      name: (m) => m[1] ?? "function",
-    },
-    {
-      re: /(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>/g,
-      kind: "function",
-      name: (m) => m[1] ?? "fn",
-    },
-  ];
-
-  const seen = new Set<string>();
-  for (const { re, kind, name } of patterns) {
-    re.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(source))) {
-      const start = match.index;
-      const brace = source.indexOf("{", start);
-      const end = brace >= 0 ? matchBrace(source, brace) : start + match[0].length;
-      const label = name(match);
-      const key = `${kind}:${label}:${start}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      pushChunk(chunks, source, label, kind, start, end);
+/** The last line of what starts on line `start`, both from 0: its closing bracket, or the last one indented further. */
+function endOf({ text, indent }: Lines, start: number): number {
+  const own = indent[start]!;
+  let last = start;
+  for (let i = start + 1; i < text.length; i++) {
+    const at = indent[i]!;
+    if (at < 0) continue;
+    if (at <= own) {
+      if (at < own || !")}]{".includes(text[i]![at]!)) return last;
+      // `}: Props) {` closes the arguments and opens the body.
+      if (!/(?:[{([:]|=>)\s*$/.test(text[i]!)) return i;
     }
+    last = i;
   }
-
-  const methodRe = /^\s+(?:async\s+)?(?:static\s+)?(?:get|set|)\s*([A-Za-z_]\w*)\s*\(/gm;
-  let methodMatch: RegExpExecArray | null;
-  while ((methodMatch = methodRe.exec(source))) {
-    const name = methodMatch[1] ?? "method";
-    if (
-      name === "if" ||
-      name === "for" ||
-      name === "while" ||
-      name === "switch" ||
-      name === "catch"
-    )
-      continue;
-    const start = methodMatch.index;
-    const brace = source.indexOf("{", start);
-    if (brace < 0) continue;
-    const end = matchBrace(source, brace);
-    pushChunk(chunks, source, name, "method", start, end);
-  }
-
-  return dedupeChunks(chunks, source);
+  return last;
 }
 
-function chunkPython(source: string): SyntaxChunk[] {
-  const chunks: SyntaxChunk[] = [];
-  const lines = source.split("\n");
-  const starts: Array<{ line: number; indent: number; name: string; kind: ChunkKind }> = [];
+type Named = { name: string; kind: SymbolKind };
 
-  lines.forEach((line, i) => {
-    const trimmed = line.trimEnd();
-    const match = /^( *)(def|async def|class)\s+(\w+)/.exec(trimmed);
-    if (!match) return;
-    const indent = match[1]?.length ?? 0;
-    const kind: ChunkKind = match[2] === "class" ? "class" : "function";
-    starts.push({ line: i, indent, name: match[3] ?? "block", kind });
-  });
-
-  starts.forEach((item, idx) => {
-    let end = lines.length;
-    for (let j = idx + 1; j < starts.length; j++) {
-      if (starts[j]!.indent <= item.indent) {
-        end = starts[j]!.line;
-        break;
-      }
-    }
-    if (idx === starts.length - 1) {
-      for (let k = item.line + 1; k < lines.length; k++) {
-        const t = lines[k]!;
-        if (t.trim() === "") continue;
-        const indent = t.match(/^ */)?.[0].length ?? 0;
-        if (indent <= item.indent && t.trim() !== "") {
-          end = k;
-          break;
-        }
-      }
-    }
-    chunks.push({
-      name: item.name,
-      kind: item.kind,
-      startLine: item.line + 1,
-      endLine: end,
-      text: lines.slice(item.line, end).join("\n"),
-    });
-  });
-
-  return chunks;
-}
-
-function chunkMarkdown(source: string): SyntaxChunk[] {
-  const lines = source.split("\n");
-  const headings: Array<{ line: number; name: string }> = [];
-  lines.forEach((line, i) => {
-    const m = /^(#{1,3})\s+(.+)$/.exec(line);
-    if (m) headings.push({ line: i, name: m[2]!.trim() });
-  });
-  return headings.map((h, i) => {
-    const end = i + 1 < headings.length ? headings[i + 1]!.line : lines.length;
-    return {
-      name: h.name,
-      kind: "heading" as const,
-      startLine: h.line + 1,
-      endLine: end,
-      text: lines.slice(h.line, end).join("\n"),
-    };
-  });
-}
-
-function chunkWindows(source: string): SyntaxChunk[] {
-  const lines = source.split("\n");
-  if (lines.length === 0) return [];
-  const chunks: SyntaxChunk[] = [];
-  for (let i = 0; i < lines.length; i += WINDOW - OVERLAP) {
-    const startLine = i + 1;
-    const endLine = Math.min(lines.length, i + WINDOW);
-    chunks.push({
-      name: `L${startLine}-L${endLine}`,
-      kind: "block",
-      startLine,
-      endLine,
-      text: lines.slice(i, endLine).join("\n"),
-    });
-    if (endLine >= lines.length) break;
+function readScript(lines: Lines, i: number): Named | null {
+  const indent = lines.indent[i]!;
+  const text = lines.text[i]!.slice(indent, indent + LINE_READ).trimEnd();
+  const [, fn, word = fn, name, after = ""] = JS_WORDS.exec(text) ?? [];
+  if (word && name) {
+    const value = kindOf(word) === "constant";
+    if (!(value ? JS_VALUE : JS_AFTER[word]!).test(after)) return null;
+    if (!value) return { name, kind: kindOf(word) };
+    if (JS_FUNCTION_VALUE.test(after)) return { name, kind: "function" };
+    return indent === 0 ? { name, kind: "constant" } : null;
   }
-  return chunks;
+  const unnamed = JS_UNNAMED.exec(text)?.[1];
+  if (unnamed) return { name: "default", kind: kindOf(unnamed) };
+  const method = indent > 0 ? JS_METHOD.exec(text)?.[1] : undefined;
+  if (!method || NOT_METHODS.has(method) || /=>|\bfunction\b/.test(text)) return null;
+  const found: Named = { name: method, kind: "method" };
+  if (/\)[ \t]*(?::[^{;]*)?\{/.test(text)) return found;
+  if (!/[(,]$/.test(text)) return null;
+  // Its arguments are on the next lines: a body has to follow them, or it is only a call.
+  for (let k = i + 1; k < Math.min(lines.text.length, i + LONGEST); k++) {
+    if (lines.indent[k]! < 0 || lines.indent[k]! > indent) continue;
+    return /^[ \t]*\)(?!.*=>).*\{\s*$/.test(lines.text[k]!) ? found : null;
+  }
+  return null;
 }
 
-function dedupeChunks(chunks: SyntaxChunk[], source: string): SyntaxChunk[] {
-  const sorted = [...chunks].sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine);
-  const out: SyntaxChunk[] = [];
-  for (const chunk of sorted) {
-    const overlap = out.find(
-      (c) => c.name === chunk.name && Math.abs(c.startLine - chunk.startLine) <= 1,
-    );
-    if (overlap) continue;
-    out.push(chunk);
-  }
-  if (out.length === 0) return chunkWindows(source);
+function headingsIn(lines: Lines): Declaration[] {
+  const out: Declaration[] = [];
+  let fence = "";
+  lines.text.forEach((line, i) => {
+    const mark = /^ {0,3}(```+|~~~+)/.exec(line)?.[1];
+    if (mark) fence = !fence ? mark : mark.startsWith(fence) ? "" : fence;
+    const name = mark || fence ? undefined : HEADING.exec(line)?.[1];
+    if (!name) return;
+    if (out.length) out[out.length - 1]!.endLine = i;
+    out.push({ name, kind: "heading", line: i + 1, endLine: lines.text.length, depth: 0 });
+  });
   return out;
 }
 
-export function chunkSource(path: string, source: string): SyntaxChunk[] {
+function read(path: string, lines: Lines): Declaration[] {
   const lang = languageFromPath(path);
-  let chunks: SyntaxChunk[] = [];
-  if (lang === "typescript" || lang === "javascript") chunks = chunkJsFamily(source);
-  else if (lang === "python") chunks = chunkPython(source);
-  else if (lang === "markdown") chunks = chunkMarkdown(source);
-  else chunks = chunkWindows(source);
+  if (lang === "markdown") return headingsIn(lines);
+  const script = lang === "typescript" || lang === "javascript" || PAGE_EXT.test(path);
+  const words = lang === "python" ? PYTHON : WORDS_EXT.test(path) ? WORDS : null;
+  if (!script && !words) return [];
+  const out: Declaration[] = [];
+  /** Those the current line is still inside of, the outermost first. */
+  const open: Declaration[] = [];
+  for (let i = 0; i < lines.text.length; i++) {
+    const indent = lines.indent[i]!;
+    if (indent < 0) continue;
+    while (open.length && open[open.length - 1]!.endLine <= i) open.pop();
+    let found: Named | null;
+    if (script) found = readScript(lines, i);
+    else {
+      const match = words!.exec(lines.text[i]!.slice(indent, indent + LINE_READ));
+      const inside = open[open.length - 1]?.kind;
+      const kind = match && kindOf(match[1]!);
+      found = match && {
+        name: match[2]!,
+        kind: kind === "function" && inside === "class" ? "method" : kind!,
+      };
+    }
+    if (!found) continue;
+    const next = { ...found, line: i + 1, endLine: endOf(lines, i) + 1, depth: open.length };
+    out.push(next);
+    open.push(next);
+  }
+  return out;
+}
 
-  if (chunks.length === 0) chunks = chunkWindows(source);
+/** The functions, classes, types, top-level constants and headings of a file, in order. */
+export function declarationsIn(path: string, source: string): Declaration[] {
+  return read(path, linesOf(source));
+}
 
-  const module: SyntaxChunk = {
-    name: path.split("/").pop() ?? path,
-    kind: "module",
-    startLine: 1,
-    endLine: Math.max(1, source.split("\n").length),
-    text: source.length > 4000 ? source.slice(0, 4000) : source,
-  };
-  return [module, ...chunks.filter((c) => c.kind !== "module")];
+/** A comment or a decorator. */
+const ABOVE = /^\s*(?:\/[/*]|\*|@|#[ ![]|--)/;
+
+/**
+ * The whole file, cut at its declarations: each line is in one passage, with the comment above
+ * a declaration in the declaration's own.
+ */
+export function passagesIn(path: string, source: string): Passage[] {
+  const lines = linesOf(source);
+  const total = lines.text.length;
+  const found = read(path, lines);
+  /** The innermost declaration each line is in. An inner one comes later, so it overwrites. */
+  const owner = new Int32Array(total).fill(-1);
+  found.forEach((it, k) => {
+    let from = it.line - 1;
+    if (it.kind !== "heading") while (from > 0 && ABOVE.test(lines.text[from - 1]!)) from--;
+    owner.fill(k, from, it.endLine);
+  });
+  const out: Passage[] = [];
+  for (let from = 0, to = 1; from < total; from = to++) {
+    while (to < total && owner[to] === owner[from]) to++;
+    const it = found[owner[from]!];
+    const begins = it !== undefined && it.line > from && it.line <= to;
+    const last = out[out.length - 1];
+    // What is left of a function after one inside it, or a line or two between declarations.
+    if (last && !begins && to - from < SHORT) {
+      last.endLine = to;
+      continue;
+    }
+    if (
+      last?.name &&
+      it &&
+      to - from < SHORT &&
+      last.endLine - last.startLine + 1 < SHORT &&
+      it.kind !== "heading"
+    ) {
+      last.name += `, ${it.name}`;
+      last.endLine = to;
+      continue;
+    }
+    // A few lines more, rather than a last piece of a few lines.
+    for (let at = from, end = 0; at < to; at = end) {
+      end = to - at < LONGEST + SHORT ? to : at + LONGEST;
+      out.push({ name: it?.name ?? "", startLine: at + 1, endLine: end });
+    }
+  }
+  return out;
 }

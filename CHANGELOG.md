@@ -13,6 +13,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- Recheck unpaid founding checkouts after 24 hours of inactivity on scheduled ticks. Release a place only after the provider confirms cancellation.
 - Show founding availability when sales open. Account holders can resume or cancel their unpaid checkout without creating a second reservation.
 - Add a reservation and Paddle discount check for monthly founding subscriptions. Paid plans remain closed.
 - Keep checkout and paid plan changes closed while sales are unpublished or founding prices cannot be applied. Existing subscribers retain billing portal access.

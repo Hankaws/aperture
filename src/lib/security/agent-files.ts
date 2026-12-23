@@ -6,7 +6,7 @@ export const MAX_AGENT_FILES = 160;
 export const MAX_AGENT_FILE_CHARS = 200_000;
 export const MAX_AGENT_TOTAL_CHARS = 2_500_000;
 /** File rows looked at, at most, so an oversized request cannot cost unbounded work. */
-const MAX_ROWS_READ = 400;
+export const MAX_ROWS_READ = 400;
 
 /** A list of paths from the request: cleaned, without duplicates, at most `max`. */
 export function cleanPaths(raw: unknown, max = 50): string[] {

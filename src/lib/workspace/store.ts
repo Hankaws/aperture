@@ -26,7 +26,7 @@ import { mergeEdits as overlayEdits, needsTheRest, previewNotesForEdit } from ".
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
-import { editsUnderCheck } from "./edits";
+import { editsUnderCheck, settledBy } from "./edits";
 import { keepSecrets, withoutSecrets, workspaceHash, type SyncState } from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
@@ -418,15 +418,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     set({ kept: next });
   }
 
+  /** Writes one edit, and marks it applied with those it was built on (`settledBy`). */
   function applyOne(edit: ProposedEdit) {
+    const settled = new Set(settledBy(get().messages, edit));
+    const marked = (messages: ChatMessage[]) =>
+      messages.map((m) => ({
+        ...m,
+        edits: m.edits?.map((e) => (settled.has(e.id) ? { ...e, status: "applied" as const } : e)),
+      }));
     if (edit.deleted) {
       get().deleteFile(edit.path);
-      set({
-        messages: get().messages.map((m) => ({
-          ...m,
-          edits: m.edits?.map((e) => (e.id === edit.id ? { ...e, status: "applied" as const } : e)),
-        })),
-      });
+      set({ messages: marked(get().messages) });
       return;
     }
     let files = { ...get().files, [edit.path]: edit.newText };
@@ -435,10 +437,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     const openTabs = get().openTabs.includes(edit.path)
       ? get().openTabs
       : [...get().openTabs, edit.path];
-    const messages = get().messages.map((m) => ({
-      ...m,
-      edits: m.edits?.map((e) => (e.id === edit.id ? { ...e, status: "applied" as const } : e)),
-    }));
     set({
       files,
       openTabs: orderTabs(openTabs, get().pinned),
@@ -447,7 +445,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       // Applying is the save: the change already ran its checks and stage hooks as staged.
       dirtyPaths: get().dirtyPaths.filter((p) => p !== edit.path),
       chunks: buildIndex(files),
-      messages,
+      messages: marked(get().messages),
       fileList: keepFileList(get().fileList, files),
     });
   }
@@ -935,6 +933,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             )
             .map((row) => row.id)
         : [];
+      const settled = settledBy(get().messages, edit);
       applyOne(edit);
       if (rejectedIds.length > 0) {
         const drop = new Set(rejectedIds);
@@ -952,7 +951,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         [edit.path],
         before,
         message?.id ?? null,
-        [edit.id],
+        settled,
         rejectedIds,
       );
       previewForce.delete(edit.id);
@@ -982,12 +981,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const flat = get().messages.flatMap((m) => m.edits ?? []);
       const { apply: pending, rejectIds } = keepSet(flat, get().activeCopyId);
       if (pending.length === 0) return;
-      if (pending.some((e) => (e.notes?.length ?? 0) > 0)) return;
+      // The last edit to each file is the one on screen, and holds those that waited before it:
+      // a note a follow-up answered, or a break it fixed, must not hold up the change.
+      if (judged.some((e) => (e.notes?.length ?? 0) > 0)) return;
       const bounced: Record<string, ProposedEdit["notes"]> = {};
       // Each file as it will be among the rest of this change: an import of a file the
       // change moves resolves once the moved file is written too.
-      const together = overlayEdits(get().files, pending);
-      for (const edit of pending) {
+      const together = overlayEdits(get().files, judged);
+      for (const edit of judged) {
         if (previewForce.has(edit.id)) continue;
         // Static checks only; see applyEdit. The staged page's own render is in the check results.
         const notes = previewNotesForEdit(edit, together);
@@ -1008,15 +1009,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         m.edits?.some((e) => e.status === "pending" && owned.has(e.id)),
       );
       for (const message of pendingByMessage) ensureCheckpointForMessage(message.id);
-      const paths = [...new Set(pending.map((edit) => edit.path))];
+      const paths = judged.map((edit) => edit.path);
       const before = snapshotPaths(get().files, paths);
-      for (const edit of pending) {
+      for (const edit of judged) {
         applyOne(edit);
         previewForce.delete(edit.id);
         noteKept(edit.path, edit.description);
       }
       recordCommit(
-        pending.map((edit) => edit.description),
+        judged.map((edit) => edit.description),
         paths,
         before,
         [...get().messages]

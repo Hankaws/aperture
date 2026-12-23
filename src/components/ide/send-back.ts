@@ -24,6 +24,5 @@ export function sendBack(source: ModelSource | null | undefined, pendingEdits: P
       hint?.prompt ??
       `${detail}\nFix only this with propose_edit. Pass confidence from 0 to 1. Below 0.8 the edit is dropped and the turn stops.`,
     pendingEdits,
-    copyId: useWorkspace.getState().activeCopyId ?? undefined,
   });
 }

@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { cancelJob } from "@/lib/jobs/api";
 import type { JobRecord } from "@/lib/jobs/types";
 import { parseUnifiedDiff } from "@/lib/acp/patch";
+import { ownEditIds } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
-import { openJobInComposer } from "@/lib/jobs/open-job";
+import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import { cn } from "@/lib/utils";
 import { acpAgentNames } from "@/lib/acp/kinds";
 
@@ -35,7 +36,8 @@ export function JobsTray({
   const visible = pending.slice(0, 4);
 
   function importJob(job: JobRecord) {
-    openJobInComposer(job);
+    // Opened again, its changes would come in under the ids of ones decided already.
+    if (!jobOpened(job, useWorkspace.getState().messages)) openJobInComposer(job);
     toast.success("Opened in Composer");
   }
 
@@ -52,7 +54,7 @@ export function JobsTray({
       runId: id,
       role: "assistant",
       content: "Imported a patch into the same diff UI.",
-      edits: result,
+      edits: ownEditIds(id)(result),
       agentLabel: "ACP patch",
       createdAt: Date.now(),
     });

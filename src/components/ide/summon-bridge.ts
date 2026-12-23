@@ -172,7 +172,7 @@ function openRef(ref: CodeRef): (() => void) | null {
  */
 /** What Composer is doing now, for the change the bot handed it. */
 function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): ComposerStatus {
-  const staged = editsUnderCheck(ws.messages, ws.activeCopyId);
+  const staged = editsUnderCheck(ws);
   const reply = [...ws.messages].reverse().find((m) => m.role === "assistant" && m.content.trim());
   const first =
     reply?.content
@@ -184,6 +184,7 @@ function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): Co
     replies: ws.messages.filter((m) => m.role === "assistant").length,
     staged: staged.map((edit) => edit.path),
     notes: staged.filter((edit) => (edit.notes?.length ?? 0) > 0).length,
+    choices: staged.filter((edit) => edit.clash).length,
     checks: ui.checkHint?.state ?? null,
     detail: ui.checkHint?.state === "failed" ? (ui.checkHint.detail ?? null) : null,
     latest: first ? (first.length > 160 ? `${first.slice(0, 159)}…` : first) : null,
@@ -214,7 +215,7 @@ export function useSummonBridge() {
         useWorkspace.getState().applyAllPending();
         // Apply refuses quietly when the checks no longer match the change: say so by what is left.
         const ws = useWorkspace.getState();
-        return editsUnderCheck(ws.messages, ws.activeCopyId).length === 0;
+        return editsUnderCheck(ws).length === 0;
       },
       discard: () => useWorkspace.getState().rejectAllPending(),
       showComposer,
@@ -238,7 +239,14 @@ export function useSummonBridge() {
       const ws = useWorkspace.getState();
       const ui = useIdeUi.getState();
       // Only what the status reads: the rest of both stores changes far more often.
-      const now = [ws.messages, ws.activeCopyId, ws.agentRunning, ui.checkHint, ui.handoffBlocked];
+      const now = [
+        ws.messages,
+        ws.activeCopyId,
+        ws.files,
+        ws.agentRunning,
+        ui.checkHint,
+        ui.handoffBlocked,
+      ];
       if (now.every((v, i) => v === followed[i])) return;
       followed = now;
       const status = composerOf(ws, ui);

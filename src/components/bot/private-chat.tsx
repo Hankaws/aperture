@@ -1165,6 +1165,8 @@ function ComposerHandoff({
   }
   const { view } = handoff;
   const ghost = "h-8 text-xs";
+  // Checked, and held up by something only the person can settle, in Composer.
+  const held = view.stage === "notes" || view.stage === "choose";
   return (
     <section
       aria-label="The change, in Composer"
@@ -1190,9 +1192,7 @@ function ComposerHandoff({
             (view.stage === "checking" ||
               view.stage === "ready" ||
               view.stage === "failed" ||
-              view.stage === "notes") && (
-              <CheckPictureRow picture={handoff.picture} className="mt-2" />
-            )}
+              held) && <CheckPictureRow picture={handoff.picture} className="mt-2" />}
         </div>
       </div>
       <ol className="mt-3 space-y-1.5 pl-1">
@@ -1253,13 +1253,17 @@ function ComposerHandoff({
           )}
           <Button
             size="sm"
-            variant={view.stage === "notes" ? "default" : "ghost"}
+            variant={held ? "default" : "ghost"}
             className={ghost}
             onClick={handoff.onShow}
           >
-            {view.stage === "notes" ? "Read the notes in Composer" : "Show in Composer"}
+            {view.stage === "notes"
+              ? "Read the notes in Composer"
+              : view.stage === "choose"
+                ? "Choose in Composer"
+                : "Show in Composer"}
           </Button>
-          {(view.stage === "ready" || view.stage === "failed" || view.stage === "notes") && (
+          {(view.stage === "ready" || view.stage === "failed" || held) && (
             <Button size="sm" variant="ghost" className={ghost} onClick={handoff.onDiscard}>
               Discard
             </Button>

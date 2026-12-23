@@ -104,6 +104,7 @@ export async function runTask(
   };
 }
 
+export { modelOf } from "../../agent/complete.server.ts";
 export { providerModel } from "../../../../packages/aperture-bot/src/model.ts";
 export { scriptedModel } from "./scripted.ts";
 export { AGENT_TASKS } from "./tasks.ts";

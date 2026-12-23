@@ -1,6 +1,6 @@
 # The staging site
 
-A copy of Aperture on real hosting, with its own database and made-up accounts, for testing a release before it reaches anyone. **It does not exist yet.** Creating it, and any cost, needs the owner's approval.
+A copy of Aperture on real hosting, with its own database and made-up accounts, for testing a release before it reaches anyone. The owner approved a free one on 2026-12-23. Any cost needs a new approval.
 
 ## Setting it up
 
@@ -23,14 +23,14 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
 4. **Keep strangers out** with the host's own sign-in on every address of the project, and create its bypass secret for the tests.
 5. **A GitHub environment named `staging`**, limited to the `staging` branch, with:
 
-   | Kind     | Name                               | Value                                        |
-   | -------- | ---------------------------------- | -------------------------------------------- |
-   | Variable | `APERTURE_STAGING_URL`             | the staging address, with no path            |
-   | Variable | `APERTURE_STAGING_ID`              | a new random UUID in lowercase               |
-   | Variable | `APERTURE_STAGING_LOAD`            | `true` only while load testing               |
+   | Kind     | Name                               | Value                                                                                              |
+   | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+   | Variable | `APERTURE_STAGING_URL`             | the staging address, with no path                                                                  |
+   | Variable | `APERTURE_STAGING_ID`              | a new random UUID in lowercase                                                                     |
+   | Variable | `APERTURE_STAGING_LOAD`            | `true` only while load testing                                                                     |
    | Secret   | `APERTURE_STAGING_DATABASE_URL`    | the app database, with `sslmode=verify-full`. Its direct address: a pooled one cannot be backed up |
-   | Secret   | `APERTURE_STAGING_BYPASS`          | the host's bypass secret                     |
-   | Secret   | `APERTURE_STAGING_SCHEDULE_SECRET` | the project's `APERTURE_SCHEDULE_SECRET`     |
+   | Secret   | `APERTURE_STAGING_BYPASS`          | the host's bypass secret                                                                           |
+   | Secret   | `APERTURE_STAGING_SCHEDULE_SECRET` | the project's `APERTURE_SCHEDULE_SECRET`                                                           |
 
 6. **The deletion journal**, once the first deploy has migrated the app database: follow [deletion-journal.md](deletion-journal.md) for the roles, the binding and the two `APERTURE_DELETION_LEDGER_*` settings. Until then the acceptance run reports deletion as **not tested**.
 
@@ -50,7 +50,7 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 
 ## Check by hand
 
-With a real model key and a small provider-side limit, start a long Composer run and press Stop. The provider's own usage page must show the call ending then, not when the turn would have. Phase 5.20 in [phase-5-integration.md](phase-5-integration.md) says why this may fail and what to change.
+With a real model key and a small provider-side limit, start a long Composer run and press Stop. The provider's own usage page must show the call ending then, not when the turn would have. With stand-ins for the agent and the model this passed on 2026-12-23, after the fix in Phase 5.27 of [phase-5-integration.md](phase-5-integration.md). No real provider has been tried.
 
 ## Taking it down
 

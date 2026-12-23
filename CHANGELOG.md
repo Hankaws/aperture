@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Stop in Composer ends the work, not just the display.** Hosted on Vercel, a stopped run could go on out of sight until its time was up, and a paid model could go on charging. Stop now reaches it, in Composer and in your bot's private chat. ([#608](https://github.com/Hankaws/aperture/pull/608))
 - **An outside agent's follow-up builds on the change that still waits for Apply.** It was sent your files without that change, so its next change to the same file replaced the first. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **Ask mode edits nothing with an outside agent either.** A change the agent reported while you were only asking was still offered for review. It is now left out, and the reply says so. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You see a connected tool's whole request before you allow it, and a long one can be sent.** The card showed one cut-off line, and a request over 2,000 characters always failed. It now lists every argument in full and sends exactly that. It checks the project's settings again when you confirm, says whether anything was sent, and does not offer the same change twice after a reload. The agent is told what you decided. ([#602](https://github.com/Hankaws/aperture/pull/602))

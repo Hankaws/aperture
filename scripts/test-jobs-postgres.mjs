@@ -13,7 +13,7 @@ import { recoverAbandonedJobs } from "../src/lib/jobs/recover.ts";
 import { completeComposerJob } from "../src/lib/jobs/results.server.ts";
 import { enqueueOccurrence } from "../src/lib/jobs/schedule.ts";
 import { insertQueuedJob, retryQueuedJob } from "../src/lib/jobs/slots.ts";
-import { loadProgress, saveStep } from "../src/lib/jobs/steps.ts";
+import { loadProgress, markCounted, saveStep } from "../src/lib/jobs/steps.ts";
 import { createRuntimePostgresPool, guardedAuthPool } from "../src/lib/runtime-postgres.server.ts";
 import {
   checkoutRuntimeConnection,
@@ -208,6 +208,14 @@ try {
     const { steps } = await loadProgress(workers[2], fresh);
     assert.deepEqual([...steps.values()].sort(), late ? [1, 2] : [1]);
     assert.equal(await saveStep(workers[0], old, "model#3", 3), false);
+    // A late worker cannot bill the recovered job. Only one update per model wins.
+    assert.equal(await markCounted(workers[0], old, "first"), false);
+    assert.equal(wins(await all((q) => markCounted(q, fresh, "first"))), 1);
+    await workers[0]("update user_jobs set status='stopped', finished_at=now() where id=$1", [
+      next.id,
+    ]);
+    assert.equal(await markCounted(workers[0], fresh, "first"), false);
+    assert.equal(wins(await all((q) => markCounted(q, fresh, "second"))), 1);
     await clear();
   }
   console.log("Taking over a lost server's job passed.");

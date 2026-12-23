@@ -50,6 +50,9 @@ A release is one pull request and one tag:
      ignores `GITHUB_TOKEN`. To publish the release by hand instead,
      `npm run -s release-url -- X.Y.Z` prints GitHub's new-release form with
      everything filled in.
+     Without a computer, the "Publish release" workflow
+     (`.github/workflows/publish-release.yml`) runs the same command with
+     `--all`, once the owner has set up the token its header describes.
 5. Once it is published (and Agent Check or Aperture Bot after it, when the
    release changed what they bundle), run `npm run -s release:verify`. It
    fails when a version was skipped, a tag is on the wrong commit, the live

@@ -21,8 +21,8 @@ async function load(): Promise<Providers> {
     output: { dir: out, format: "cjs", entryFileNames: "[name].cjs" },
     logLevel: "silent",
   });
-  const require = createRequire(join(out, "complete.cjs"));
-  return { ...require("./complete.cjs"), ...require("./tab.cjs") };
+  const built = createRequire(join(out, "complete.cjs"));
+  return { ...built("./complete.cjs"), ...built("./tab.cjs") };
 }
 const { complete, completeStreaming, completeTab } = await load();
 

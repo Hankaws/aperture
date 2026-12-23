@@ -485,8 +485,15 @@ export const startCheckout = createServerFn({ method: "POST" })
     const signInOff =
       process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
     if (signInOff) throw new Error("Paid plans need an account. Sign in first.");
-    const { checkoutOpen, ownedCheckoutState, cancelOwnedCheckout, createCheckout, paddleConfig } =
-      await import("./paddle.server");
+    const {
+      checkoutOpen,
+      ownedCheckoutState,
+      cancelOwnedCheckout,
+      createCheckout,
+      paddleConfig,
+      checkFoundingCatalog,
+      checkFoundingTransaction,
+    } = await import("./paddle.server");
     const config = paddleConfig();
     if (!config || !checkoutOpen())
       throw new Error("Paid plans are not available on this deployment yet.");
@@ -504,22 +511,41 @@ export const startCheckout = createServerFn({ method: "POST" })
         );
       }
       const price = config.prices[data.plan][data.period];
+      const {
+        foundingOffer,
+        reserveFounding,
+        attachFounding,
+        releaseCanceledFounding,
+        hasFoundingCheckout,
+      } = await import("./founding");
+      const offer = foundingOffer(data.plan, data.period, price);
+      const claim = { userId, plan: data.plan, operationId: operation.id };
+      if (offer) await checkFoundingCatalog(config, offer);
       if (row.billing_checkout_txn) {
         const state = await ownedCheckoutState(config, row.billing_checkout_txn, userId);
         const recent = recentCheckout(row);
         const verdict = checkoutDecision(
           state,
-          recent?.price === price,
+          recent?.price === price &&
+            (!offer ||
+              (await hasFoundingCheckout(sql, userId, data.plan, row.billing_checkout_txn))),
           row.billing_status === "canceled" ? row.billing_subscription_id : null,
         );
-        if (verdict === "reuse" && state.url) return { url: state.url };
+        if (verdict === "reuse" && state.url) {
+          if (offer)
+            await checkFoundingTransaction(config, row.billing_checkout_txn, userId, offer);
+          return { url: state.url };
+        }
         if (verdict === "wait")
           throw new Error(
             "Your previous checkout has not settled. Check Settings → Plan or contact support before paying again.",
           );
         if (verdict === "cancel")
           await cancelOwnedCheckout(config, row.billing_checkout_txn, userId);
+        if (verdict === "cancel" || state.status === "canceled")
+          await releaseCanceledFounding(sql, userId, row.billing_checkout_txn);
       }
+      if (offer) await reserveFounding(sql, claim);
       operation.uncertain();
       const checkout = await createCheckout(config, {
         userId,
@@ -527,11 +553,16 @@ export const startCheckout = createServerFn({ method: "POST" })
         period: data.period,
         customerId: row.billing_customer_id,
         operationId: operation.id,
+        offer,
       });
       if (!checkout.id)
         throw new Error(
           "The payment provider did not confirm a transaction ID. Contact support before paying again.",
         );
+      if (offer) {
+        await attachFounding(sql, claim, checkout.id);
+        await checkFoundingTransaction(config, checkout.id, userId, offer);
+      }
       const recorded = await sql<{ user_id: string }>`
         update user_settings
         set billing_checkout_txn = ${checkout.id}, billing_checkout_price = ${price}, billing_checkout_at = now(),
@@ -553,9 +584,9 @@ async function changeTarget(
 ) {
   const busy = await overLimit("billing", userId);
   if (busy) throw new Error(busy);
-  const { checkoutOpen, paddleConfig } = await import("./paddle.server");
+  const { planChangeOpen, paddleConfig } = await import("./paddle.server");
   const config = paddleConfig();
-  if (!config || !checkoutOpen())
+  if (!config || !planChangeOpen())
     throw new Error("Paid plans are not available on this deployment.");
   const row = await loadSettings(userId);
   const refusal = switchRefusal(row, target);

@@ -3,7 +3,7 @@ import { stampFiles, type GithubOrigin, type GithubSource } from "@/lib/github/r
 import { symbolIndex } from "@/lib/indexer/search";
 import { isSecretPath, safeRelPath } from "@/lib/security/redact";
 import { DEMO_FILES, DEMO_WORKSPACE_NAME } from "./demo-repo";
-import { checkpointLabel, pushCheckpoint, restoreFiles, snapshotPaths } from "./checkpoint";
+import { checkpointLabel, pushCheckpoint, snapshotPaths } from "./checkpoint";
 import { commitMessage, editsAfterRevert, revertConflicts, stampsAfter } from "./commits";
 import {
   LESSONS_PATH,
@@ -17,11 +17,27 @@ import {
 } from "./lessons";
 import { useIdeUi } from "@/lib/ui-store";
 import { markProjectStarted } from "./project";
-import { trimHistory, validCheckpoints, validWorkspaceFiles, validMessages } from "./persist";
+import {
+  savedStep,
+  trimHistory,
+  validCheckpoints,
+  validLeft,
+  validMessages,
+  validWorkspaceFiles,
+} from "./persist";
+import {
+  sameWrite,
+  stagedAgain,
+  takeBack,
+  wayInWords,
+  withoutWrites,
+  withWrite,
+} from "./take-back";
 import { toast } from "sonner";
 import { copyLabel, keepSet, type RunCopy } from "./copies";
 import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
 import { hunkAnchorLines, hunkIndexAt } from "@/lib/editor/review-nav";
+import { moveFileKey } from "@/lib/editor/session";
 import { mergeEdits as overlayEdits, needsTheRest, previewNotesForEdit } from "./preview-check";
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
@@ -51,6 +67,8 @@ type Selection = {
 
 type WorkspaceState = {
   ready: boolean;
+  /** Goes up when another project, or the saved copy of this one, is opened over the files. */
+  opened: number;
   name: string;
   files: Record<string, string>;
   fileList: string[];
@@ -116,11 +134,24 @@ type WorkspaceState = {
   settleClash: (editId: string, keep: "mine" | "change") => void;
   clearPendingNotes: (editId?: string) => void;
   dismissNote: (editId: string, noteId: string) => void;
-  undoCheckpoint: (id: string) => Checkpoint | null;
-  /** Snapshots files before a direct edit (Design Mode), so Undo can put them back. */
-  checkpointFiles: (paths: string[], label: string) => string;
-  undoLast: () => Checkpoint | null;
-  revertCommit: (id: string) => { ok: true; commit: LocalCommit } | { ok: false; error: string };
+  /**
+   * Takes a change back and keeps what is newer. Where that is in the way, only with `agreed`: the
+   * words the person was shown about it. Null when there is no such checkpoint, or not any more.
+   */
+  undoCheckpoint: (id: string, agreed?: string) => Undone | null;
+  /**
+   * Runs `write`, a direct change to these files, and keeps it for Undo as one step: a new one, or
+   * one more write of the step `into`. Gives the step's id.
+   */
+  changeFiles: (
+    paths: string[],
+    label: string,
+    write: () => void,
+    opts?: { moved?: Checkpoint["moved"]; into?: string },
+  ) => string;
+  revertCommit: (
+    id: string,
+  ) => { ok: true; commit: LocalCommit; newer: string[] } | { ok: false; error: string };
   forkCopy: (label: string) => string;
   setActiveCopy: (id: string | null) => void;
   clearChat: () => void;
@@ -140,6 +171,10 @@ type WorkspaceState = {
   setGithub: (github: GithubOrigin | null) => void;
   syncStackMemory: () => void;
 };
+
+/** What came of an Undo. Not ok: something newer is in the way, and nothing was undone. */
+export type Undone =
+  { ok: true; label: string; newer: string[] } | { ok: false; label: string; inTheWay: string };
 
 type PersistShape = {
   name: string;
@@ -196,8 +231,8 @@ function persist(state: WorkspaceState) {
       STORAGE_KEY,
       JSON.stringify({
         ...base,
-        checkpoints: state.checkpoints.slice(-6),
-        commits: state.commits.slice(-20),
+        checkpoints: state.checkpoints.slice(-6).map((step) => savedStep(step, state.files)),
+        commits: state.commits.slice(-20).map((step) => savedStep(step, state.files)),
         copies: state.copies.slice(-6),
         activeCopyId: state.activeCopyId,
         refusals: state.refusals.slice(-8),
@@ -318,7 +353,7 @@ function seedFiles(files: Record<string, string>, name: string) {
   return applyStackMemory(files, name);
 }
 
-function validCommits(value: unknown): LocalCommit[] {
+function validCommits(value: unknown, files: Record<string, string>): LocalCommit[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((row): row is LocalCommit => {
@@ -329,6 +364,10 @@ function validCommits(value: unknown): LocalCommit[] {
         typeof commit.message === "string" &&
         Boolean(commit.before)
       );
+    })
+    .map(({ left, ...commit }) => {
+      const texts = validLeft(left, commit.before, files);
+      return texts ? { ...commit, left: texts } : commit;
     })
     .slice(-20);
 }
@@ -361,48 +400,46 @@ const SEEDED_DEMO = seedFiles({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
 export const DEMO_SYNC_HASH = workspaceHash(DEMO_WORKSPACE_NAME, SEEDED_DEMO);
 
 export const useWorkspace = create<WorkspaceState>((set, get) => {
+  /** Puts a step last, in place of `known`: what was written last is what Undo last takes back. */
+  function keepStep(step: Checkpoint, known?: Checkpoint) {
+    const others = get().checkpoints.filter((c) => c !== known);
+    set({ checkpoints: pushCheckpoint(others, step) });
+  }
+
   /**
-   * Snapshots the files a reply is about to write, for Undo: one checkpoint a reply, with each file as it
-   * was before the reply changed it. A file whose change still waits is not in it, or Undo would take back
-   * what was typed there.
+   * Runs what Apply writes, and keeps it for Undo: one checkpoint a reply, with each file that was applied
+   * as it was before the reply changed it and as that left it.
    */
-  function ensureCheckpointForMessage(messageId: string, writes: string[]) {
-    const state = get();
-    const message = state.messages.find((m) => m.id === messageId);
-    if (!message?.edits) return;
-    const own = new Set(message.edits.map((e) => e.path));
-    const applied = new Set(message.edits.filter((e) => e.status === "applied").map((e) => e.path));
-    const existing = state.checkpoints.find((c) => c.id === message.checkpointId);
-    const before = {
-      ...snapshotPaths(
-        state.files,
-        writes.filter((path) => own.has(path)),
-      ),
-      ...Object.fromEntries(
-        Object.entries(existing?.before ?? {}).filter(([path]) => applied.has(path)),
-      ),
-    };
-    if (existing) {
-      set({
-        checkpoints: state.checkpoints.map((c) => (c === existing ? { ...c, before } : c)),
-      });
-      return;
-    }
-    const idx = state.messages.findIndex((m) => m.id === messageId);
-    const prev = idx > 0 ? state.messages[idx - 1] : null;
-    const label = checkpointLabel(
-      prev?.role === "user" ? prev.content : message.edits[0]?.description,
-    );
-    const id = `ck_${crypto.randomUUID()}`;
+  function applyWithUndo(settled: string[], write: () => void) {
+    const { files: was, messages } = get();
+    write();
+    const named = new Map<string, string>();
+    messages.forEach((message, at) => {
+      const edits = message.edits ?? [];
+      const paths = edits.filter((e) => settled.includes(e.id)).map((e) => e.path);
+      if (paths.length === 0) return;
+      const known = get().checkpoints.find((c) => c.id === message.checkpointId);
+      // Version 0.54.7 saved the files whose change still waits too: Undo would take back what is typed there.
+      const applied = new Set(edits.filter((e) => e.status === "applied").map((e) => e.path));
+      const before = Object.entries(known?.before ?? {}).filter(([path]) => applied.has(path));
+      const asked = messages[at - 1];
+      const step = {
+        id: known?.id ?? `ck_${crypto.randomUUID()}`,
+        createdAt: known?.createdAt ?? Date.now(),
+        label:
+          known?.label ??
+          checkpointLabel(asked?.role === "user" ? asked.content : edits[0]?.description),
+        messageId: message.id,
+        before: Object.fromEntries(before),
+        left: known?.left,
+      };
+      named.set(message.id, step.id);
+      keepStep(withWrite(step, paths, was, get().files), known);
+    });
     set({
-      checkpoints: pushCheckpoint(state.checkpoints, {
-        id,
-        createdAt: Date.now(),
-        label,
-        messageId,
-        before,
-      }),
-      messages: state.messages.map((m) => (m.id === messageId ? { ...m, checkpointId: id } : m)),
+      messages: get().messages.map((m) =>
+        named.has(m.id) ? { ...m, checkpointId: named.get(m.id) } : m,
+      ),
     });
   }
 
@@ -424,6 +461,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       messageId,
       ...(editIds.length > 0 ? { editIds } : {}),
       ...(rejectedIds.length > 0 ? { rejectedIds } : {}),
+      left: snapshotPaths(get().files, paths),
       after: stampsAfter(get().files, paths),
     };
     set({ commits: [...get().commits, commit].slice(-20) });
@@ -487,36 +525,46 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     });
   }
 
-  function restoreCheckpoint(id: string): Checkpoint | null {
+  /** The files once something was taken back, with the tabs and marks of those that are still there. */
+  function putBack(files: Record<string, string>, dirtyPaths: string[]) {
+    const there = (path: string) => files[path] !== undefined;
+    const preview = get().previewPath;
+    return {
+      ...withFiles(files, get().fileList),
+      ...syncTabs(files, get().openTabs, get().activePath),
+      pinned: get().pinned.filter(there),
+      previewPath: preview && there(preview) ? preview : null,
+      dirtyPaths: [...new Set(dirtyPaths)].filter(there),
+      chunks: buildIndex(files),
+    };
+  }
+
+  function restoreCheckpoint(id: string, agreed?: string): Undone | null {
     const ck = get().checkpoints.find((c) => c.id === id);
     if (!ck) return null;
-    const files = restoreFiles(get().files, ck.before);
-    const tabs = syncTabs(files, get().openTabs, get().activePath);
-    const pinned = get().pinned.filter((p) => files[p] !== undefined);
-    const prev = get().previewPath;
-    const previewPath = prev && files[prev] !== undefined ? prev : null;
-    const undone = get().messages.map((m) => {
-      if (m.id !== ck.messageId) return m;
-      return {
-        ...m,
-        // A trimmed edit (from this browser's saved copy) has no texts to stage again: the files still restore.
-        edits: m.edits?.map((e) =>
-          e.status === "applied" && !e.trimmed ? { ...e, status: "pending" as const } : e,
-        ),
-      };
-    });
-    const messages = waitAgain(get().messages, undone);
+    const { files, newer, inTheWay } = takeBack(get().files, ck);
+    const way = wayInWords(inTheWay);
+    if (way && way !== agreed) return { ok: false, label: ck.label, inTheWay: way };
+    const moved = ck.moved ?? [];
+    for (const [from, to] of moved) if (get().files[to] !== undefined) moveFileKey(to, from);
+    const typedIn = moved.map(([from]) => from).filter((path) => newer.includes(path));
+    // The replies with a change that was applied in this very write: this one's, and those it settled too.
+    const replies = (path: string) =>
+      get().checkpoints.flatMap((c) => (sameWrite(c, ck, path) ? c.messageId : []));
+    const undone = get().messages.map((m) => ({
+      ...m,
+      edits: m.edits?.map((e) =>
+        e.status === "applied" && replies(e.path).includes(m.id) ? stagedAgain(e, ck) : e,
+      ),
+    }));
     set({
-      files,
-      ...tabs,
-      pinned,
-      previewPath,
-      chunks: buildIndex(files),
-      messages,
-      fileList: keepFileList(get().fileList, files),
+      ...putBack(files, [...get().dirtyPaths, ...typedIn]),
+      messages: waitAgain(get(), { files, messages: undone }),
+      checkpoints: withoutWrites(get().checkpoints, ck).filter((c) => c.id !== id),
+      commits: withoutWrites(get().commits, ck),
     });
     schedulePersist();
-    return ck;
+    return { ok: true, label: ck.label, newer };
   }
 
   function rememberFailedCheck(messageId: string | null, copyId?: string) {
@@ -558,6 +606,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
   return {
     ready: true,
+    opened: 0,
     name: DEMO_WORKSPACE_NAME,
     files: SEEDED_DEMO,
     fileList: fileListOf(SEEDED_DEMO),
@@ -645,8 +694,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               pinned: nextPinned,
               dirtyPaths: nextDirty,
               messages: validMessages(parsed.messages),
-              checkpoints: validCheckpoints(parsed.checkpoints),
-              commits: validCommits(parsed.commits),
+              checkpoints: validCheckpoints(parsed.checkpoints, storedFiles ?? {}),
+              commits: validCommits(parsed.commits, storedFiles ?? {}),
               copies: validCopies(parsed.copies),
               activeCopyId: typeof parsed.activeCopyId === "string" ? parsed.activeCopyId : null,
               chunks: safeIndex(nextFiles),
@@ -671,6 +720,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       markProjectStarted();
       const files = applyStackMemory({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
       set({
+        opened: get().opened + 1,
         name: DEMO_WORKSPACE_NAME,
         files,
         fileList: fileListOf(files),
@@ -714,6 +764,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         paths.find((p) => p === ".aperture.md") ??
         paths[0]!;
       set({
+        opened: get().opened + 1,
         indexing: true,
         revision: null,
         workspaceInstanceId: crypto.randomUUID(),
@@ -894,6 +945,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const swap = (path: string) => (path === from ? clean : path);
       const previewPath = get().previewPath === from ? clean : get().previewPath;
       const activePath = get().activePath === from ? clean : get().activePath;
+      moveFileKey(from, clean);
       set({
         files,
         fileList: keepFileList(get().fileList, files),
@@ -973,7 +1025,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         }
       }
       const message = get().messages.find((m) => m.edits?.some((e) => e.id === edit.id));
-      if (message) ensureCheckpointForMessage(message.id, [edit.path]);
       const before = snapshotPaths(get().files, [edit.path]);
       const rejectedIds = edit.copyId
         ? get()
@@ -988,7 +1039,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             .map((row) => row.id)
         : [];
       const settled = settledBy(get().messages, edit);
-      applyOne(edit);
+      applyWithUndo(settled, () => applyOne(edit));
       if (rejectedIds.length > 0) {
         const drop = new Set(rejectedIds);
         set({
@@ -1058,15 +1109,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         schedulePersist();
         return;
       }
-      const owned = new Set(pending.map((edit) => edit.id));
-      const pendingByMessage = get().messages.filter((m) =>
-        m.edits?.some((e) => e.status === "pending" && owned.has(e.id)),
-      );
+      const owned = pending.map((edit) => edit.id);
       const paths = judged.map((edit) => edit.path);
-      for (const message of pendingByMessage) ensureCheckpointForMessage(message.id, paths);
       const before = snapshotPaths(get().files, paths);
+      applyWithUndo(owned, () => judged.forEach(applyOne));
       for (const edit of judged) {
-        applyOne(edit);
         previewForce.delete(edit.id);
         noteKept(edit.path, edit.description);
       }
@@ -1077,7 +1124,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         [...get().messages]
           .reverse()
           .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)))?.id ?? null,
-        pending.map((edit) => edit.id),
+        owned,
         rejectIds,
       );
       if (rejectIds.length > 0) {
@@ -1218,26 +1265,23 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       schedulePersist();
     },
 
-    undoCheckpoint: (id) => restoreCheckpoint(id),
+    undoCheckpoint: restoreCheckpoint,
 
-    checkpointFiles: (paths, label) => {
-      const id = `ck_${crypto.randomUUID()}`;
-      const checkpoint: Checkpoint = {
-        id,
+    changeFiles: (paths, label, write, { moved, into } = {}) => {
+      const was = get().files;
+      write();
+      const known = get().checkpoints.find((c) => c.id === into);
+      const step = known ?? {
+        id: `ck_${crypto.randomUUID()}`,
         createdAt: Date.now(),
         label,
         messageId: null,
-        before: snapshotPaths(get().files, paths),
+        before: {},
+        ...(moved ? { moved } : {}),
       };
-      set({ checkpoints: pushCheckpoint(get().checkpoints, checkpoint) });
+      keepStep(withWrite(step, paths, was, get().files), known);
       schedulePersist();
-      return id;
-    },
-
-    undoLast: () => {
-      const last = get().checkpoints[get().checkpoints.length - 1];
-      if (!last) return null;
-      return restoreCheckpoint(last.id);
+      return step.id;
     },
 
     revertCommit: (id) => {
@@ -1245,7 +1289,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const last = list[list.length - 1];
       if (!last || last.id !== id)
         return { ok: false, error: "Only the latest commit can be reverted." };
-      const changed = revertConflicts(last, get().files);
+      // Saved before `left` was kept: a file that changed since cannot be told apart from the commit.
+      const changed = revertConflicts(last, get().files).filter(
+        (path) => !Object.hasOwn(last.left ?? {}, path),
+      );
       if (changed.length > 0) {
         const more = changed.length > 1 ? ` and ${changed.length - 1} more` : "";
         return {
@@ -1253,19 +1300,23 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           error: `${changed[0]}${more} changed after this commit. Reverting would lose those edits. Undo them first, or keep the commit.`,
         };
       }
-      const files = restoreFiles(get().files, last.before);
+      const { files, newer, inTheWay } = takeBack(get().files, last);
+      if (inTheWay.length > 0) {
+        const error = `${wayInWords(inTheWay)} Undo that first, or keep the commit.`;
+        return { ok: false, error };
+      }
       const undone = get().messages.map((m) => ({
         ...m,
         edits: editsAfterRevert(m.edits, last, m.id),
       }));
       set({
+        ...putBack(files, [...get().dirtyPaths, ...last.paths]),
         commits: list.slice(0, -1),
-        messages: waitAgain(get().messages, undone),
-        ...withFiles(files, get().fileList),
-        dirtyPaths: [...new Set([...get().dirtyPaths, ...last.paths])],
+        checkpoints: withoutWrites(get().checkpoints, last),
+        messages: waitAgain(get(), { files, messages: undone }),
       });
       schedulePersist();
-      return { ok: true, commit: last };
+      return { ok: true, commit: last, newer };
     },
 
     markSaved: (paths) => {
@@ -1287,6 +1338,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const seeded = seedFiles(adoption.files, name);
       const tabs = Object.keys(seeded).slice(0, 1);
       set({
+        opened: get().opened + 1,
         name,
         ...withFiles(seeded, sameProject ? previous.fileList : []),
         ...(sameProject

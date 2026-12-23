@@ -3,12 +3,32 @@ import { pendingPathKey } from "./edits";
 import { filesIn, folderTarget, movedFolderTexts, movedTexts, moveTarget } from "./file-move";
 import { useWorkspace } from "./store";
 import { isTsPath } from "./tsc-core";
+import { undoChange } from "./undo";
+
+/** Moves the files and writes the texts that change with that, as one step for Undo. */
+function moveFiles(
+  label: string,
+  moved: [from: string, to: string][],
+  texts: Record<string, string>,
+  touched: string[],
+): string {
+  const ws = useWorkspace.getState();
+  return ws.changeFiles(
+    [...touched, ...moved.map(([, to]) => to)],
+    label,
+    () => {
+      for (const [from, to] of moved) ws.moveFile(from, to);
+      for (const [path, text] of Object.entries(texts)) ws.writeFile(path, text);
+    },
+    { moved },
+  );
+}
 
 /**
  * Renames or moves a file from the file tree, with TypeScript's edits to
- * every import of it and to its own relative imports, after one checkpoint:
- * Undo puts the file back and the imports as they were. The reason when it
- * cannot; null when it is done (or there was nothing to do).
+ * every import of it and to its own relative imports, as one step: Undo puts
+ * the file back and the imports as they were. The reason when it cannot; null
+ * when it is done (or there was nothing to do).
  */
 export async function renameFile(from: string, typed: string): Promise<string | null> {
   const target = moveTarget(useWorkspace.getState().files, from, typed);
@@ -41,9 +61,7 @@ export async function renameFile(from: string, typed: string): Promise<string | 
   if (!texts) return "The code changed while TypeScript worked out the imports. Try again.";
 
   const wasOpen = ws.openTabs.includes(from);
-  const id = ws.checkpointFiles([...touched, to], `Rename ${from} to ${to}`);
-  if (!ws.moveFile(from, to)) return `${to} could not be written.`;
-  for (const [path, text] of Object.entries(texts)) useWorkspace.getState().writeFile(path, text);
+  const id = moveFiles(`Rename ${from} to ${to}`, [[from, to]], texts, touched);
 
   const importers = Object.keys(texts).filter((path) => path !== to).length;
   const imports = unavailable
@@ -54,11 +72,11 @@ export async function renameFile(from: string, typed: string): Promise<string | 
   toast.success(`Renamed ${from} to ${to}.${imports}`, {
     action: {
       label: "Undo",
-      onClick: () => {
-        const back = useWorkspace.getState();
-        back.undoCheckpoint(id);
-        if (wasOpen) back.openFile(from);
-      },
+      onClick: () =>
+        undoChange(id, {
+          said: null,
+          then: () => wasOpen && useWorkspace.getState().openFile(from),
+        }),
     },
   });
   return null;
@@ -66,9 +84,9 @@ export async function renameFile(from: string, typed: string): Promise<string | 
 
 /**
  * Renames or moves a folder from the file tree: every file under it moves,
- * with TypeScript's edits to the imports into and out of it, after one
- * checkpoint, so Undo puts all of it back. Imports between files inside the
- * folder stay as they are. The reason when it cannot; null when it is done.
+ * with TypeScript's edits to the imports into and out of it, as one step, so
+ * Undo puts all of it back. Imports between files inside the folder stay as
+ * they are. The reason when it cannot; null when it is done.
  */
 export async function renameFolder(from: string, typed: string): Promise<string | null> {
   const target = folderTarget(useWorkspace.getState().files, from, typed);
@@ -106,20 +124,8 @@ export async function renameFolder(from: string, typed: string): Promise<string 
   const texts = movedFolderTexts(basis, from, to, edits);
   if (!texts) return "The code changed while TypeScript worked out the imports. Try again.";
 
-  const moved = inside.map((path) => [path, `${to}${path.slice(from.length)}`] as const);
-  const id = ws.checkpointFiles(
-    [...touched, ...moved.map(([, next]) => next)],
-    `Rename ${from} to ${to}`,
-  );
-  for (const [path, next] of moved) {
-    if (!useWorkspace.getState().moveFile(path, next)) {
-      useWorkspace.getState().undoCheckpoint(id);
-      return `${next} could not be written.`;
-    }
-  }
-  for (const [path, text] of Object.entries(texts)) {
-    if (useWorkspace.getState().files[path] !== text) useWorkspace.getState().writeFile(path, text);
-  }
+  const moved = inside.map((path): [string, string] => [path, `${to}${path.slice(from.length)}`]);
+  const id = moveFiles(`Rename ${from} to ${to}`, moved, texts, touched);
 
   const importers = Object.keys(texts).filter((path) => !path.startsWith(`${to}/`)).length;
   const count = `${moved.length} ${moved.length === 1 ? "file" : "files"}`;
@@ -129,7 +135,7 @@ export async function renameFolder(from: string, typed: string): Promise<string 
       ? ` Updated the imports in ${importers} ${importers === 1 ? "file" : "files"} outside it.`
       : "";
   toast.success(`Moved ${from} to ${to} (${count}).${imports}`, {
-    action: { label: "Undo", onClick: () => useWorkspace.getState().undoCheckpoint(id) },
+    action: { label: "Undo", onClick: () => undoChange(id, { said: null }) },
   });
   return null;
 }

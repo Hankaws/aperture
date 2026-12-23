@@ -20,6 +20,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
+    # Where the backup is restored to. Gone when the job ends.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aperture_staging_restored
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_staging_restored"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       APERTURE_STAGING_URL: ${{ vars.APERTURE_STAGING_URL }}
       APERTURE_STAGING_ID: ${{ vars.APERTURE_STAGING_ID }}
@@ -44,6 +59,14 @@ jobs:
           APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
           APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_STAGING_BYPASS }}
           APERTURE_STAGING_SCHEDULE_SECRET: ${{ secrets.APERTURE_STAGING_SCHEDULE_SECRET }}
+
+      # Reads the staging database and restores the copy on this runner.
+      - name: Backup and restore
+        run: node scripts/staging-backup.mjs
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
+          APERTURE_STAGING_RESTORE_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_restored
+          APERTURE_STAGING_PG_IMAGE: postgres:16
 
       # Off unless the owner sets the variable: it uses the hosting allowance.
       - name: Load steps

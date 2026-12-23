@@ -1,10 +1,10 @@
 import { useId } from "react";
-import { History, RotateCcw, FileDiff } from "lucide-react";
-import { toast } from "sonner";
+import { History, Undo2, FileDiff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIdeUi } from "@/lib/ui-store";
 import { downloadDiffReport, filesFromCheckpoint } from "@/lib/workspace/diff-report";
 import { useWorkspace } from "@/lib/workspace/store";
+import { undoChange } from "@/lib/workspace/undo";
 import { useModal } from "@/components/ui/use-modal";
 
 function ago(ts: number): string {
@@ -23,7 +23,6 @@ export function HistoryDialog() {
   const files = useWorkspace((s) => s.files);
   const name = useWorkspace((s) => s.name);
   const agentRunning = useWorkspace((s) => s.agentRunning);
-  const undoCheckpoint = useWorkspace((s) => s.undoCheckpoint);
 
   const modal = useModal<HTMLDivElement>(() => setOpen(false));
   const title = useId();
@@ -53,8 +52,7 @@ export function HistoryDialog() {
               File history
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Apply snapshots the files first. Restore any of the last 8 runs, or download an HTML
-              diff.
+              Undo any of the last 8 runs: what was changed since stays. Or download an HTML diff.
             </p>
           </div>
         </div>
@@ -96,17 +94,12 @@ export function HistoryDialog() {
                         variant="outline"
                         disabled={agentRunning}
                         onClick={() => {
-                          const restored = undoCheckpoint(ck.id);
-                          if (!restored) {
-                            toast.error("Could not restore");
-                            return;
-                          }
-                          toast.success(`Restored “${restored.label}”`);
                           setOpen(false);
+                          undoChange(ck.id);
                         }}
                       >
-                        <RotateCcw className="size-3.5" />
-                        Restore
+                        <Undo2 className="size-3.5" />
+                        Undo
                       </Button>
                     </div>
                   </div>

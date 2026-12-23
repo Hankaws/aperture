@@ -6,7 +6,7 @@
  * was made, and undoing what was typed gives that edit back.
  */
 import { LESSONS_PATH } from "./lessons.ts";
-import { mergeLines, type Clash } from "./merge3.ts";
+import { mergeLines, placesOf } from "./merge3.ts";
 import type { ProposedEdit } from "./types.ts";
 
 /** A waiting edit on its file as it is now: `oldText` is that file, `newText` what Apply writes. */
@@ -23,16 +23,6 @@ export type FittedEdit = ProposedEdit & {
     mine: string | null;
   };
 };
-
-function linesOf(clashes: Clash[]): string {
-  const at = clashes.map(({ line, ours }) =>
-    ours.length > 1 ? `${line}–${line + ours.length - 1}` : `${line}`,
-  );
-  const left = at.length - 3;
-  const more = left > 0 ? ` and ${left} more ${left === 1 ? "place" : "places"}` : "";
-  const one = at.length === 1 && !at[0]!.includes("–");
-  return `${one ? "line" : "lines"} ${at.slice(0, 3).join(", ")}${more}`;
-}
 
 function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
   // The app writes the lessons itself, and takes their file away with the last of them.
@@ -64,7 +54,7 @@ function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
     ...onNow,
     newText: text(({ theirs }) => theirs),
     clash: {
-      text: `also changed at ${linesOf(clashes)} while this change waited`,
+      text: `also changed at ${placesOf(clashes)} while this change waited`,
       line: clashes[0]!.line,
       mine: mine === now ? null : mine,
     },

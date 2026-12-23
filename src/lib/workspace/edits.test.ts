@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   attachNotesToPending,
   ownEditIds,
+  selectionNow,
   settledBy,
   waitAgain,
   withoutUnchanged,
@@ -168,4 +169,30 @@ test("withoutUnchanged drops what came back as it was sent, and keeps a revised 
   const revised = { ...pending, newText: "c" };
   assert.deepEqual(withoutUnchanged([revised], [pending]), [revised]);
   assert.deepEqual(withoutUnchanged([pending], []), [pending]);
+});
+
+test("what the editor said is selected counts only while the open file has it", () => {
+  const files = { "a.ts": "one\ntwo\nthree\nfour", "b.ts": "one\ntwo\n" };
+  const at = (text: string, fromLine: number, toLine: number) => ({
+    path: "a.ts",
+    text,
+    fromLine,
+    toLine,
+  });
+  const now = (selection: ReturnType<typeof at> | null, was: Record<string, string> = {}) =>
+    selectionNow({ selection, activePath: "a.ts", files: { ...files, ...was } });
+  // Whole lines, with the end of the last one, as dragging to the start of the next gives them.
+  for (const selection of [at("two\nthree\n", 2, 3), at("wo\nth", 2, 3), at("four", 4, 4)])
+    assert.equal(now(selection), selection);
+  assert.equal(now(null), null);
+  // Another file is open, though it has the same lines.
+  const left = at("two", 2, 2);
+  assert.equal(selectionNow({ selection: left, activePath: "b.ts", files }), null);
+  assert.equal(selectionNow({ selection: left, activePath: null, files }), null);
+  // The lines were changed, or moved, or the file is gone.
+  assert.equal(now(left, { "a.ts": "one\n2\n" }), null);
+  assert.equal(now(left, { "a.ts": "zero\none\ntwo\n" }), null);
+  assert.equal(selectionNow({ selection: left, activePath: "a.ts", files: {} }), null);
+  // The editor ends lines its own way, also in a file from Windows that nobody has typed in.
+  assert.equal(now(at("two\nthree", 2, 3), { "a.ts": "one\r\ntwo\r\nthree\r\n" })?.fromLine, 2);
 });

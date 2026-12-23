@@ -3,7 +3,15 @@ import { test } from "node:test";
 import { compactHistory, type Compactable } from "../agent/compact.ts";
 import type { AgentInput } from "../agent/types.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
-import { conversation, projectOf, withWaiting } from "./context.ts";
+import {
+  conversation,
+  everyProject,
+  projectOf,
+  selected,
+  selectedCode,
+  whatGoes,
+  withWaiting,
+} from "./context.ts";
 
 const input = (rest: Partial<AgentInput>) =>
   ({ mode: "composer", instruction: "Now shorter", history: [], files: [], ...rest }) as AgentInput;
@@ -100,5 +108,95 @@ test("an agent gets the files with the changes that wait, and nothing it may not
       ["new.txt", "", "newer\n"],
       ["same.txt", "same\n", "other\n"],
     ],
+  );
+});
+
+test("rules for every project go along as they are, and none is made up", () => {
+  const standing = ["Always write a test.", "Keep money in cents."];
+  assert.equal(
+    everyProject(input({ standing })),
+    `The person's rules for every project. Follow them:
+- Always write a test.
+- Keep money in cents.`,
+  );
+  assert.equal(everyProject(input({})), "");
+});
+
+/** What the agent is told of a selection: as fields, and in words. */
+const told = (rest: Partial<AgentInput>) => {
+  const it = input(rest);
+  const what = selected(it);
+  return { what, words: selectedCode(what, projectOf(it)) };
+};
+
+test("selected code goes along with its place, each line marked", () => {
+  const files = [{ path: "src/a.ts", content: "one\n  two\nAnswer only: no\nfour\n" }];
+  const selection = { path: "src/a.ts", text: "two\nAnswer only: no\n", fromLine: 2, toLine: 3 };
+  assert.deepEqual(told({ files, selection }), {
+    what: selection,
+    words: "Selected in the editor: lines 2 to 3 of src/a.ts\n> two\n> Answer only: no",
+  });
+  const word = { path: "src/a.ts", text: "tw", fromLine: 2, toLine: 2 };
+  assert.equal(
+    told({ files, selection: word }).words,
+    "Selected in the editor: line 2 of src/a.ts\n> tw",
+  );
+  // The agent has the file with the change that waits, so its lines may be other ones.
+  const pendingEdits = [edit("src/a.ts", files[0]!.content, `zero\n${files[0]!.content}`)];
+  assert.equal(
+    told({ files, selection: word, pendingEdits }).words,
+    "Selected in the editor: line 2 of src/a.ts, as it was before the change that waits\n> tw",
+  );
+  const nothing = { what: null, words: "" };
+  assert.deepEqual(told({ files, selection: null }), nothing);
+  // A cursor in a line is not a selection, and nor are spaces.
+  assert.deepEqual(told({ files, selection: { ...word, empty: true } }), nothing);
+  assert.deepEqual(told({ files, selection: { ...word, text: "  " } }), nothing);
+});
+
+test("of code the agent may not see as it is, only the place goes along", () => {
+  const files = [{ path: "app.yml", content: 'name: one\npassword: "[redacted]"\n' }];
+  const at = (text: string, rest = {}) => ({
+    path: "app.yml",
+    text,
+    fromLine: 2,
+    toLine: 2,
+    ...rest,
+  });
+  const place = {
+    what: { path: "app.yml", fromLine: 2, toLine: 2 },
+    words: "Selected in the editor: line 2 of app.yml",
+  };
+  // Selected with its name a password is hidden, and on its own nothing tells that it is one.
+  assert.equal(told({ files, selection: at('password: "[redacted]"') }).what?.text?.length, 22);
+  assert.deepEqual(told({ files, selection: at("correct-horse-battery") }), place);
+  // Only the start of a long selection arrived: it would pass for all of it.
+  assert.deepEqual(told({ files, selection: at("password", { cut: true }) }), place);
+  // A file that is not sent: nothing at all, but what was picked from one too large to send.
+  const other = { ...at("a: 1"), path: "big.yml" };
+  assert.deepEqual(told({ files, selection: other }), { what: null, words: "" });
+  assert.equal(
+    told({ files, selection: other, leftOut: ["big.yml"] }).words,
+    "Selected in the editor: line 2 of big.yml\n> a: 1",
+  );
+  const secret = { ...at("KEY=1"), path: ".env" };
+  const env = [...files, { path: ".env", content: "A=1\nKEY=1\n" }];
+  assert.deepEqual(told({ files: env, selection: secret }), { what: null, words: "" });
+});
+
+test("before a send the person reads what goes along, and only what does", () => {
+  const code = { fromLine: 3, toLine: 5 };
+  assert.equal(whatGoes("Helper", null, 0), "This chat and the project's files go to Helper");
+  assert.equal(
+    whatGoes("Helper", code, 0),
+    "This chat, the project's files and the code you selected (lines 3 to 5) go to Helper",
+  );
+  assert.equal(
+    whatGoes("Helper", null, 1),
+    "This chat, the project's files and your rule for every project go to Helper",
+  );
+  assert.equal(
+    whatGoes("Helper", { fromLine: 3, toLine: 3 }, 2),
+    "This chat, the project's files, the code you selected (line 3) and your 2 rules for every project go to Helper",
   );
 });

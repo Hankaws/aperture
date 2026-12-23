@@ -331,6 +331,7 @@ test("a follow-up knows what was said and builds on the change that waits, in ei
     const got = params ?? body;
     assert.deepEqual(got.files, files);
     assert.deepEqual(got.history, history);
+    assert.deepEqual([got.selection, got.rules], [null, []]);
     assert.doesNotMatch(JSON.stringify(a.bodies), /correct-horse/);
   }
 
@@ -346,6 +347,37 @@ test("a follow-up knows what was said and builds on the change that waits, in ei
     /^\n\n.*\na\.yml\n\nOpen in the editor: a\.yml\n\nChanged already, .*: a\.yml$/,
   );
   assert.match(answerOnly!, /^\n\nAnswer only/);
+  assert.deepEqual(more, []);
+});
+
+test("selected code and the rules for every project reach the agent, in either protocol", async (t) => {
+  const standing = ["Always answer in Thai.", "Keep money in cents."];
+  const selection = { path: "a.ts", text: "two", fromLine: 2, toLine: 2 };
+  const input: Partial<AgentInput> = {
+    history: [{ role: "user", content: "Hello" }],
+    standing,
+    selection,
+  };
+  const reply: Handler = (_, res) => json(res, { text: "Hi" });
+  const speaks = await agent(t, reply);
+  const old = await agent(t, reply, { initialize: (_, res) => json(res, {}, 400) });
+  for (const a of [speaks, old]) {
+    assert((await a.run({ input })).ok);
+    const { params, ...body } = a.bodies.at(-1)!;
+    const got = params ?? body;
+    assert.deepEqual([got.selection, got.rules], [selection, standing]);
+  }
+  // The official kit passes on the prompt alone. The task is first, and the person's rules are next to it.
+  const { prompt } = speaks.bodies.at(-1)!.params as { prompt: Array<{ text: string }> };
+  const [task, rules, said, list, code, ...more] = prompt.map(({ text }) => text);
+  assert.equal(task, "Fix it");
+  assert.match(
+    rules!,
+    /^\n\nThe person's rules .*:\n- Always answer in Thai\.\n- Keep money in cents\.$/,
+  );
+  assert.match(said!, /^\n\nWhat was said before /);
+  assert.match(list!, /^\n\nThe project's files, .*:\na\.ts$/);
+  assert.equal(code, "\n\nSelected in the editor: line 2 of a.ts\n> two");
   assert.deepEqual(more, []);
 });
 

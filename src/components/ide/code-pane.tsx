@@ -444,10 +444,11 @@ export function CodePane() {
               if (update.selectionSet) {
                 const sel = update.state.selection.main;
                 const fromLine = update.state.doc.lineAt(sel.from);
-                const toLine = update.state.doc.lineAt(sel.to);
                 const text = sel.empty
                   ? fromLine.text
                   : update.state.doc.sliceString(sel.from, sel.to);
+                // One that ends where a line begins has nothing of that line.
+                const toLine = update.state.doc.lineAt(text.endsWith("\n") ? sel.to - 1 : sel.to);
                 const path = pathRef.current;
                 if (path) {
                   setSelectionRef.current({

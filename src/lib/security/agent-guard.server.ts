@@ -121,6 +121,8 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
         text: redactSecrets(row.text.slice(0, MAX_SELECTION_CHARS), path),
         fromLine: Math.max(1, Number(row.fromLine) || 1),
         toLine: Math.max(1, Number(row.toLine) || 1),
+        ...(row.empty === true ? { empty: true } : {}),
+        ...(row.cut === true || row.text.length > MAX_SELECTION_CHARS ? { cut: true } : {}),
       };
     }
   }
@@ -284,7 +286,8 @@ function parseStanding(raw: unknown): string[] | undefined {
   const lines: string[] = [];
   for (const row of raw) {
     if (typeof row !== "string") continue;
-    const line = row.replace(/\s+/g, " ").trim().slice(0, 240);
+    // Hidden before the cut: half a key does not look like one.
+    const line = redactSecrets(row).replace(/\s+/g, " ").trim().slice(0, 240);
     if (line.length < 8) continue;
     if (lines.some((kept) => kept.toLowerCase() === line.toLowerCase())) continue;
     lines.push(line);

@@ -83,9 +83,10 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
       <div className="rounded-2xl border border-border bg-surface p-5">
         <p className="text-sm font-medium">Remote ACP bridge</p>
         <p className="mt-1 text-xs text-subtle">
-          Each task goes to your server with the chat before it and the project's files, including
-          changes that still wait for Apply. Secret files such as .env are never sent, and what
-          looks like a key or password is replaced with [redacted].
+          Each task goes to your server with the chat before it, the project's files, including
+          changes that still wait for Apply, the code you have selected and your rules for every
+          project. Secret files such as .env are never sent, and what looks like a key or password
+          is replaced with [redacted].
         </p>
         <p className="mt-2 text-xs text-subtle">
           JSON-RPC: initialize → session/new → session/prompt. session/update plan and diff blocks

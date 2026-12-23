@@ -190,3 +190,32 @@ export function hasCodeRange(
   if (!selection || selection.empty) return false;
   return selection.text.trim().length > 0;
 }
+
+type SelectedText = { path: string; text: string; fromLine: number; toLine: number };
+
+/** Whether a file has this text in these lines. The editor ends a line with `\n`, whatever the file does. */
+export function hasTextAt(
+  file: string | undefined,
+  { text, fromLine, toLine }: Omit<SelectedText, "path">,
+): boolean {
+  const lines = file?.split(/\r\n?|\n/).slice(fromLine - 1, toLine);
+  return lines !== undefined && `${lines.join("\n")}\n`.includes(text);
+}
+
+/**
+ * What is selected, or the line the cursor is in, as long as the open file has it. The editor says
+ * so when the person moves the cursor, and not when a file is opened or a change is applied: what it
+ * said last can be about a file they left, or lines that are not there any more.
+ */
+export function selectionNow<T extends SelectedText>({
+  selection,
+  activePath,
+  files,
+}: {
+  selection: T | null;
+  activePath: string | null;
+  files: Record<string, string>;
+}): T | null {
+  if (!selection || selection.path !== activePath) return null;
+  return hasTextAt(files[selection.path], selection) ? selection : null;
+}

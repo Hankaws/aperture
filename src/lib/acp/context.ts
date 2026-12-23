@@ -1,6 +1,7 @@
 /** What goes to an agent on someone else's server beside its task: the project as the person sees it, and what was said. */
-import type { AgentInput } from "../agent/types.ts";
+import type { AgentInput, AgentSelection } from "../agent/types.ts";
 import { sanitizeFileMap } from "../security/redact.ts";
+import { hasCodeRange, hasTextAt } from "../workspace/edits.ts";
 import { mergeEdits } from "../workspace/preview-check.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 import type { AcpProject } from "./files.ts";
@@ -47,4 +48,56 @@ export function conversation({ history, compacted }: AgentInput): string {
     "What was said before this task, for context, oldest first. A change it speaks of may not have been kept: go by the files.",
     ...said,
   ].join("\n\n");
+}
+
+/** The person's rules for every project. Each is one line of theirs (`parseStanding`), so none is quoted. */
+export function everyProject({ standing = [] }: AgentInput): string {
+  if (!standing.length) return "";
+  const rules = standing.map((rule) => `- ${rule}`).join("\n");
+  return `The person's rules for every project. Follow them:\n${rules}`;
+}
+
+type Lines = Pick<AgentSelection, "fromLine" | "toLine">;
+
+const linesOf = ({ fromLine, toLine }: Lines) =>
+  fromLine === toLine ? `line ${fromLine}` : `lines ${fromLine} to ${toLine}`;
+
+/** The lines selected in the editor, and what they say where the agent may be told. */
+export type AcpSelection = Lines & { path: string; text?: string };
+
+/**
+ * What is selected, for an agent that cannot see the editor. Its words go along only as the file
+ * has them once what is hidden is hidden: a password selected on its own does not look like one.
+ * A file too large to send has nothing to compare with, and nothing else of it goes.
+ */
+export function selected({ selection, files, leftOut }: AgentInput): AcpSelection | null {
+  if (!selection || !hasCodeRange(selection)) return null;
+  const { path, fromLine, toLine, text, cut } = selection;
+  const file = files.find((one) => one.path === path);
+  const seen = sanitizeFileMap(file ? { [path]: file.content } : {})[path];
+  const tooLarge = Boolean(leftOut?.includes(path));
+  if (seen === undefined && !tooLarge) return null;
+  const tell = !cut && (tooLarge || hasTextAt(seen, selection));
+  return { path, fromLine, toLine, ...(tell ? { text } : {}) };
+}
+
+/** The same in words. The lines are those of the file as applied, and the agent has it with the change that waits. */
+export function selectedCode(what: AcpSelection | null, { waiting = [] }: AcpProject): string {
+  if (!what) return "";
+  const changed = waiting.some((edit) => edit.path === what.path);
+  const before = changed ? ", as it was before the change that waits" : "";
+  const place = `Selected in the editor: ${linesOf(what)} of ${what.path}${before}`;
+  return what.text === undefined ? place : `${place}\n${quoted(what.text.replace(/\n$/, ""))}`;
+}
+
+/** All of it in a line for the person, before they send. */
+export function whatGoes(agent: string, code: Lines | null, rules: number): string {
+  const along = ["the project's files"];
+  if (code) along.push(`the code you selected (${linesOf(code)})`);
+  if (rules)
+    along.push(
+      rules === 1 ? "your rule for every project" : `your ${rules} rules for every project`,
+    );
+  const last = along.pop();
+  return `${["This chat", ...along].join(", ")} and ${last} go to ${agent}`;
 }

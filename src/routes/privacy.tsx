@@ -22,7 +22,7 @@ const SEES = [
   [
     "An external agent you added",
     "The server you typed",
-    "It gets your instruction, the recent chat and all the project's files, with the changes that wait for Apply.",
+    "It gets your instruction, the recent chat, all the project's files with the changes that wait for Apply, the code you have selected and your rules for every project.",
   ],
   [
     "A model on this computer",
@@ -119,13 +119,13 @@ function PrivacyPage() {
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Composer, Chat, Inline, and Tab each take a server hop. The browser uploads a snapshot for
-          that turn to Aperture's server. That snapshot is your instruction, recent chat, the file
-          tree, a symbol map, the open file, the selection, a short note of the cursor line and
-          anything you just typed or dismissed, files you attach with @, and files the agent reads
-          with its tools. The server uses that snapshot to run the tools, then forwards the prompt
-          to the provider you picked. The saved project is the other copy. A model on this computer
-          (Ollama / LM Studio on localhost) is the exception: that turn does not pass through
-          Aperture's server.
+          that turn to Aperture's server. That snapshot is your instruction, your rules for every
+          project, recent chat, the file tree, a symbol map, the open file, the selection, a short
+          note of the cursor line and anything you just typed or dismissed, files you attach with @,
+          and files the agent reads with its tools. The server uses that snapshot to run the tools,
+          then forwards the prompt to the provider you picked. The saved project is the other copy.
+          A model on this computer (Ollama / LM Studio on localhost) is the exception: that turn
+          does not pass through Aperture's server.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Secret-looking files are dropped before the send: <span className="text-fg">.env</span>{" "}

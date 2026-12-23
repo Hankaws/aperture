@@ -26,6 +26,10 @@ export type AgentSelection = {
   text: string;
   fromLine: number;
   toLine: number;
+  /** Nothing is selected: this is the line the cursor is in. */
+  empty?: boolean;
+  /** `text` is only the start of what is selected. */
+  cut?: boolean;
 };
 
 export type AgentInput = {

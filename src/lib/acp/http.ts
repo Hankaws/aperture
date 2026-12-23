@@ -8,7 +8,14 @@ import {
   type JsonRpcMessage,
 } from "./protocol.ts";
 import { agentFigures } from "../agent/figures.ts";
-import { conversation, projectOf, withWaiting } from "./context.ts";
+import {
+  conversation,
+  everyProject,
+  projectOf,
+  selected,
+  selectedCode,
+  withWaiting,
+} from "./context.ts";
 import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
 import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
 import { parseUnifiedDiff } from "./patch.ts";
@@ -76,12 +83,15 @@ export async function runRemoteAcp(
   const reach: Reach = { ...address, headers: {} };
   const project = projectOf(input);
   const mayWrite = input.mode !== "chat";
+  const selection = selected(input);
   /** Goes beside the task, for a bridge that reads it. The official kit passes on the prompt alone. */
   const beside = {
     mode: input.mode,
     files: Object.entries(project.files).map(([path, content]) => ({ path, content })),
     activePath: input.activePath ?? null,
+    selection,
     history: input.history,
+    rules: input.standing ?? [],
   };
   const run = followRun(project, emit, mayWrite);
   /** What the agent waits for a person to allow, by the id of its request. */
@@ -240,8 +250,10 @@ export async function runRemoteAcp(
         // joins the parts as they are, so each of the others starts on a line of its own.
         prompt: [
           input.instruction,
+          everyProject(input),
           conversation(input),
           listFiles(project, input.activePath),
+          selectedCode(selection, project),
           mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
         ]
           .filter(Boolean)

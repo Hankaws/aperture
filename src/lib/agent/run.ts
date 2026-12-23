@@ -23,6 +23,7 @@ import {
   listPendingEdits,
   markReviewed,
   ownEditIds,
+  selectionNow,
   withoutUnchanged,
 } from "@/lib/workspace/edits";
 import {
@@ -334,7 +335,7 @@ export function agentPayload(
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
     projectId: latest.projectId ?? undefined,
     activePath: latest.activePath,
-    selection: latest.selection,
+    selection: mode === "inline" ? latest.selection : selectionNow(latest),
     openTabs: latest.openTabs,
     recentPaths: latest.recentPaths,
     focusPaths,

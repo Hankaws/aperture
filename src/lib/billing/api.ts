@@ -25,6 +25,7 @@ import {
   type ProviderId,
 } from "./plans";
 import { quotaFromRow } from "@/lib/sandbox/quota";
+import { readOrMakeSettings } from "./settings-row";
 import {
   billingView,
   checkoutVerdict,
@@ -203,7 +204,7 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
   const sql = await getSql();
   const month = monthStamp();
   const day = dayStamp();
-  const existing = await sql<SettingsRow>`
+  const read = () => sql<SettingsRow>`
     select us.plan, us.preferred_provider, us.model_source, us.grok_key, us.openai_key, us.anthropic_key, us.gemini_key, us.deepseek_key,
            us.custom_base, us.custom_model, us.custom_key,
            us.hosted_used, us.usage_month, us.session_cap_on, us.session_cap_turns, us.session_cap_cents,
@@ -218,53 +219,7 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
     left join billing_orgs o on o.id = us.billing_org_id
     where us.user_id = ${userId}
   `;
-  if (!existing[0]) {
-    await sql`
-      insert into user_settings (user_id, plan, usage_month, model_source, tab_day)
-      values (${userId}, 'hobby', ${month}, 'hosted', ${day})
-    `;
-    return {
-      plan: "hobby",
-      preferred_provider: "grok",
-      model_source: "hosted",
-      grok_key: null,
-      openai_key: null,
-      anthropic_key: null,
-      gemini_key: null,
-      deepseek_key: null,
-      custom_base: null,
-      custom_model: null,
-      custom_key: null,
-      hosted_used: 0,
-      usage_month: month,
-      session_cap_on: true,
-      session_cap_turns: DEFAULT_SESSION_TURNS,
-      session_cap_cents: DEFAULT_SESSION_CENTS,
-      session_id: null,
-      session_turns: 0,
-      session_cents: 0,
-      session_started_at: null,
-      tab_used: 0,
-      tab_day: day,
-      billing_customer_id: null,
-      billing_subscription_id: null,
-      billing_status: null,
-      billing_period_end: null,
-      billing_cancel_at: null,
-      billing_past_due_since: null,
-      sandbox_runs_used: 0,
-      sandbox_run_period: "",
-      billing_org_id: null,
-      billing_org_seats: null,
-      billing_org_sandbox_runs_used: null,
-      billing_org_sandbox_run_period: null,
-      billing_interval: null,
-      billing_checkout_txn: null,
-      billing_checkout_price: null,
-      billing_checkout_at: null,
-    };
-  }
-  const row = existing[0];
+  const row = await readOrMakeSettings(sql, read, { userId, month, day });
   if (row.usage_month !== month) {
     await sql`
       update user_settings

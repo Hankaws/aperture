@@ -40,6 +40,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { SignJWT, exportJWK } from "jose";
 import { chromium } from "playwright";
+import { testBrowserOptions } from "./test-browser.mjs";
 
 const PUBLIC_DEMO_HOST = "aperturesais.grok.me";
 const OWN_PORT = 8096;
@@ -228,9 +229,7 @@ const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
 const [visitor, other] = accounts;
 const gate = given ? null : await startGate();
 const server = given ? null : await startOwnServer();
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-);
+const browser = await chromium.launch(testBrowserOptions());
 const marker = `// smoke ${stamp}: saved to the account`;
 
 try {

@@ -7,7 +7,8 @@ import {
   type JsonRpcId,
   type JsonRpcMessage,
 } from "./protocol.ts";
-import { followRun, legacyEdits, pathRefusal, type AcpMapped, type AcpProject } from "./map.ts";
+import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
+import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
 import { parseUnifiedDiff } from "./patch.ts";
 import {
   declineOnce,
@@ -19,6 +20,7 @@ import {
 } from "./permission.ts";
 import {
   asRecord,
+  atMost,
   clip,
   CONNECTION_ID,
   exchange,
@@ -31,6 +33,8 @@ import {
 
 /** How long a stopped run waits for the agent to take the news. */
 const CANCEL_MS = 3000;
+/** Answers on their way at once. An agent may ask for any number of files in one breath. */
+const MAX_ANSWERS = 8;
 const METHOD_NOT_FOUND = -32601;
 
 function rpcCall(method: string, params: unknown, id: number) {
@@ -72,7 +76,8 @@ export async function runRemoteAcp(
     files: Object.fromEntries(input.files.map((f) => [f.path, f.content])),
     leftOut: input.leftOut,
   };
-  const run = followRun(project, emit);
+  const mayWrite = input.mode !== "chat";
+  const run = followRun(project, emit, mayWrite);
   /** What the agent waits for a person to allow, by the id of its request. */
   const open = new Map<JsonRpcId, { ask: AgentPermission; callId: string }>();
   const notAllowed = new Set<string>();
@@ -86,16 +91,30 @@ export async function runRemoteAcp(
         : `${name} ${error}`;
     return { ok: false, error: [why, ...notAllowed].join(" ") };
   };
+  /** What the run came to. In Ask mode nothing is edited, however the agent went about it. */
+  const resultOf = (body: unknown): AcpMapped => {
+    const mapped = withPlainReply(run.end(), body, project);
+    if (mayWrite) return mapped;
+    const left = mapped.edits.map(({ path }) => askOnly(path));
+    return { ...mapped, edits: [], refused: [...new Set([...mapped.refused, ...left])] };
+  };
   const send = (message: object, by = signal) =>
     exchange(reach, { jsonrpc: "2.0", ...message }, { signal: by });
+  const inTurn = atMost(MAX_ANSWERS);
+  let over = false;
+  const answer = (id: JsonRpcId, reply: object) =>
+    void inTurn(async () => {
+      if (!over) await send({ id, ...reply });
+    });
 
   function onRequest(id: JsonRpcId, method: string, params: unknown) {
+    const file = run.file(method, params);
+    if (file) return answer(id, file);
     const request = method === "session/request_permission" ? readPermission(params) : null;
     if (!request) {
       // It was not offered this. Say so at once: an agent waits for every answer.
       const message = `Aperture does not answer this ${method}.`;
-      void send({ id, error: { code: METHOD_NOT_FOUND, message } });
-      return;
+      return answer(id, { error: { code: METHOD_NOT_FOUND, message } });
     }
     const call = run.ask(request.call);
     const what = describeCall(call);
@@ -105,8 +124,7 @@ export async function runRemoteAcp(
       const why = asks ? "the request was too long to show" : "nobody was there to answer";
       notAllowed.add(`Not allowed: ${titleOf(call)} (${why}).`);
       run.add({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "failed" });
-      void send({ id, result: { outcome: declineOnce(request.options) } });
-      return;
+      return answer(id, { result: { outcome: declineOnce(request.options) } });
     }
     const ask: AgentPermission = {
       id: crypto.randomUUID(),
@@ -129,13 +147,18 @@ export async function runRemoteAcp(
     open.delete(id);
   }
 
-  const onMessage = (message: unknown) => {
+  /** True when the agent asked for something, or took that back. */
+  const onAsk = (message: unknown): boolean => {
     const rpc = parseJsonRpc(message);
-    if (rpc && "method" in rpc) {
-      if ("id" in rpc && rpc.id !== undefined) return onRequest(rpc.id, rpc.method, rpc.params);
-      if (rpc.method === "$/cancel_request")
-        return settle(asRecord(rpc.params)?.requestId as JsonRpcId);
-    }
+    if (!rpc || !("method" in rpc)) return false;
+    if ("id" in rpc && rpc.id !== undefined) onRequest(rpc.id, rpc.method, rpc.params);
+    else if (rpc.method === "$/cancel_request")
+      settle(asRecord(rpc.params)?.requestId as JsonRpcId);
+    else return false;
+    return true;
+  };
+  const onMessage = (message: unknown) => {
+    if (onAsk(message)) return;
     for (const update of collectSessionUpdates(message)) {
       run.add(update);
       if (!("toolCallId" in update) || !update.status || update.status === "pending") continue;
@@ -151,8 +174,7 @@ export async function runRemoteAcp(
       {
         protocolVersion: 1,
         clientInfo: { name: "Aperture", version: "1.0" },
-        // Files go with the prompt.
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } },
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: mayWrite } },
       },
       1,
     ),
@@ -174,7 +196,7 @@ export async function runRemoteAcp(
       { signal, onMessage },
     );
     if (!res.ok) return failed(res.error);
-    const mapped = withPlainReply(run.end(), res.body, project);
+    const mapped = resultOf(res.body);
     const error = rpcError(res.body);
     if (error && !hasWork(mapped)) return failed(`stopped with an error: ${error}`);
     return finish(name, mapped, notAllowed, emit);
@@ -186,7 +208,8 @@ export async function runRemoteAcp(
     let deaf = await streams?.listen();
     if (deaf) return failed(deaf.error);
     const start = rpcCall("session/new", { cwd: "/", mcpServers: [] }, 2);
-    const neu = await (streams?.call(start) ?? exchange(reach, start, { signal }));
+    const neu = await (streams?.call(start) ??
+      exchange(reach, start, { signal, onMessage: onAsk }));
     if (!neu.ok && (neu.status === 0 || streams)) return failed(neu.error);
     const session = neu.ok ? rpcReply(neu.body) : null;
     if (session?.error && session.error.code !== METHOD_NOT_FOUND)
@@ -204,7 +227,14 @@ export async function runRemoteAcp(
       "session/prompt",
       {
         sessionId,
-        prompt: [{ type: "text", text: input.instruction }],
+        // The official kit passes on this much, and drops the fields after it.
+        prompt: [
+          input.instruction,
+          listFiles(project, input.activePath),
+          mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
+        ]
+          .filter(Boolean)
+          .map((text) => ({ type: "text", text })),
         files: input.files,
         mode: input.mode,
         activePath: input.activePath ?? null,
@@ -224,11 +254,12 @@ export async function runRemoteAcp(
     const reply = rpcReply(prompt.body);
     if (reply?.error) return failed(`stopped with an error: ${clip(reply.error.message)}`);
     const early = EARLY_STOPS[String(asRecord(reply?.result)?.stopReason)];
-    const mapped = withPlainReply(run.end(), prompt.body, project);
+    const mapped = resultOf(prompt.body);
     if (early && !hasWork(mapped)) return failed(`${early}.`);
     const note = early && `${name} ${early}, so this may be incomplete.`;
     return finish(name, mapped, notAllowed, emit, note);
   } finally {
+    over = true;
     await streams?.close(revoked?.aborted ? undefined : AbortSignal.timeout(CANCEL_MS));
   }
 }

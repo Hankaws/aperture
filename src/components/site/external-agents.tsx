@@ -84,7 +84,8 @@ export function ExternalAgents({ account }: { account: AccountSnapshot }) {
         <p className="text-sm font-medium">Remote ACP bridge</p>
         <p className="mt-1 text-xs text-subtle">
           JSON-RPC: initialize → session/new → session/prompt. session/update plan and diff blocks
-          land here. Falls back to POST aperture.acp.v1 {"{ text, edits }"}.
+          land here. fs/read_text_file and fs/write_text_file open and change the project's files;
+          nothing lands before Apply. Falls back to POST aperture.acp.v1 {"{ text, edits }"}.
         </p>
         <form
           className="mt-4 grid gap-3"

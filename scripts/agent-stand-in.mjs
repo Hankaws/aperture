@@ -27,11 +27,6 @@ export const edits = (path, oldText, newText) => {
     update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" }),
   ];
 };
-/** Asks before a step, and waits. `then` gets the option picked, or null when it was cancelled. */
-export const asks = (toolCall, then) => ({
-  ask: { toolCallId: toolCall.title, ...toolCall },
-  then,
-});
 /** Holds the reply here until the test calls `goOn`. */
 export const waits = { wait: true };
 export const fails = (message) => ({ error: { code: -32000, message } });
@@ -43,10 +38,27 @@ const OPTIONS = [
   { optionId: "always", name: "Always allow this", kind: "allow_always" },
   { optionId: "no", name: "Reject", kind: "reject_once" },
 ];
+/** Asks for something and waits. `then` gets the reply, and gives what the agent does next. */
+const requests = (method, params, then) => ({ method, params, then });
+/** Asks before a step. `then` gets the option picked, or null when it was cancelled. */
+export const asks = (toolCall, then) =>
+  requests(
+    "session/request_permission",
+    { toolCall: { toolCallId: toolCall.title, ...toolCall }, options: OPTIONS },
+    ({ result }) => then(result.outcome.optionId ?? null),
+  );
+/** Opens a file. `then` gets its text, or why it may not be read. */
+export const reads = (path, then) =>
+  requests("fs/read_text_file", { path }, ({ result, error }) =>
+    then(result ? result.content : error.message),
+  );
+/** Writes a whole file. `then` gets why it was refused, or null. */
+export const writes = (path, content, then) =>
+  requests("fs/write_text_file", { path, content }, ({ error }) => then(error?.message ?? null));
 
 /**
  * `calls` lists every request: its method, its key, its params, and whether the caller
- * hung up. An answer to the agent is listed as "answer", with the outcome as its params.
+ * hung up. An answer to the agent is listed as "answer", with its result or error as params.
  */
 export async function startAgentStandIn() {
   const calls = [];
@@ -61,7 +73,7 @@ export async function startAgentStandIn() {
     let raw = "";
     request.on("data", (chunk) => (raw += chunk));
     request.on("end", async () => {
-      const { id, method, params, result } = raw ? JSON.parse(raw) : {};
+      const { id, method, params, result, error } = raw ? JSON.parse(raw) : {};
       if (verb !== "POST" || (official && method !== "initialize")) {
         const known = headers["acp-connection-id"] === CONNECTION && headers.cookie === COOKIE;
         if (!known) return response.writeHead(404).end("Unknown connection");
@@ -72,15 +84,14 @@ export async function startAgentStandIn() {
         return;
       }
       if (verb === "DELETE") return response.writeHead(202).end();
-      const call = result
-        ? { method: "answer", params: result.outcome, key: headers.authorization }
-        : { method, params, key: headers.authorization, hungUp: false };
-      calls.push(call);
-      if (result) {
+      const key = headers.authorization;
+      if (!method) {
+        calls.push({ method: "answer", params: result ?? error, key });
         response.writeHead(headers["acp-session-id"] === SESSION ? 202 : 400).end();
-        answered(result.outcome.optionId ?? null);
-        return;
+        return answered({ result, error });
       }
+      const call = { method, params, key, hungUp: false };
+      calls.push(call);
       if (method === "session/cancel") return response.writeHead(202).end();
       const write = (to, message) => to.write(`data: ${JSON.stringify(message)}\n\n`);
       const reply = (body) => {
@@ -106,20 +117,15 @@ export async function startAgentStandIn() {
       line.on("close", () => (call.hungUp = !line.writableFinished));
       const send = (message) => write(line, message);
       if (next.open) return send(says("Working on it"));
-      const act = async (messages) => {
-        for (const message of messages.flat()) {
-          if (message.wait) await new Promise((resolve) => (goOn = resolve));
-          else if (message.ask) {
-            const picked = new Promise((resolve) => (answered = resolve));
-            const about = { sessionId: SESSION, toolCall: message.ask, options: OPTIONS };
-            send({
-              jsonrpc: "2.0",
-              id: asked++,
-              method: "session/request_permission",
-              params: about,
-            });
-            await act(message.then(await picked));
-          } else send(message);
+      const act = async (steps) => {
+        for (const { wait, then, ...say } of steps.flat()) {
+          if (wait) await new Promise((resolve) => (goOn = resolve));
+          else if (then) {
+            const reply = new Promise((resolve) => (answered = resolve));
+            const about = { sessionId: SESSION, ...say.params };
+            send({ jsonrpc: "2.0", id: asked++, method: say.method, params: about });
+            await act(then(await reply) ?? []);
+          } else send(say);
         }
       };
       await act(next);

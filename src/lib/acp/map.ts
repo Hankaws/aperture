@@ -1,8 +1,8 @@
 import { normalizePlan } from "../workspace/plan.ts";
-import { leftOutRefusal } from "../security/agent-files.ts";
-import { isSecretPath, safeRelPath } from "../security/redact.ts";
+import { safeRelPath } from "../security/redact.ts";
 import type { PlanEntry, ProposedEdit, ToolTrace } from "../workspace/types.ts";
 import type { AgentStreamEvent } from "../agent/events.ts";
+import { openProject, pathRefusal, type AcpProject } from "./files.ts";
 import type { AcpContentBlock, AcpSessionUpdate, AcpToolCallUpdate } from "./protocol";
 
 function textOf(block: AcpContentBlock | undefined): string {
@@ -15,9 +15,6 @@ function textOf(block: AcpContentBlock | undefined): string {
 
 /** One change an agent reported: the whole file, or only the lines it replaced. */
 type AgentDiff = { path: string; oldText?: string | null; newText: string; description?: string };
-
-/** What the agent was sent, and what of the project it was not. */
-export type AcpProject = { files: Record<string, string>; leftOut?: string[] };
 
 /** More changes than any real run makes; each one is a search through a file. */
 const MAX_CHANGES = 1000;
@@ -37,15 +34,6 @@ function diffsOf(blocks: AcpContentBlock[] | undefined): AgentDiff[] {
   );
 }
 
-/** Why a file an agent changed is not staged, or null when it may be. */
-export function pathRefusal(path: string, leftOut?: string[]): string | null {
-  const safe = safeRelPath(path);
-  if (!safe) return `Not staged: ${path.slice(0, 120)} is outside the project.`;
-  if (isSecretPath(safe))
-    return `Not staged: ${safe} is a secrets file, which Aperture does not keep.`;
-  return leftOutRefusal(new Set(leftOut), safe);
-}
-
 /**
  * The agent's changes, in order, as one staged edit per file. Applying an edit
  * writes its `newText` as the whole file, but agents such as Claude Code report
@@ -53,12 +41,17 @@ export function pathRefusal(path: string, leftOut?: string[]): string | null {
  * that does not fit in exactly one place is refused rather than guessed at.
  * `oldText` is always the file as the agent was sent it, so the diff shown is the
  * change made, and lines hidden from the agent can be put back (`restoreRedacted`).
+ *
+ * A file the agent `wrote` itself is as it left it. What it reports of that file
+ * is the same change again, and making it twice would double the lines it added.
  */
 export function stageDiffs(
   diffs: AgentDiff[],
   { files, leftOut }: AcpProject,
+  wrote = new Map<string, string>(),
 ): { edits: ProposedEdit[]; refused: string[] } {
   const staged = new Map<string, { text: string; description: string }>();
+  for (const [path, text] of wrote) staged.set(path, { text, description: `Edit ${path}` });
   const refused = new Set<string>();
   if (diffs.length > MAX_CHANGES)
     refused.add(`Not staged: changes after the first ${MAX_CHANGES}.`);
@@ -69,6 +62,7 @@ export function stageDiffs(
       continue;
     }
     const path = safeRelPath(diff.path)!;
+    if (wrote.has(path)) continue;
     const now = staged.get(path)?.text ?? files[path];
     let text = diff.newText;
     if (diff.oldText && diff.oldText !== now && diff.oldText !== files[path]) {
@@ -122,7 +116,12 @@ export type AcpMapped = {
  * plans and does goes to `emit` as each one is added. Its changes are staged at
  * the end: until then one may still be replaced, or fail.
  */
-export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) => void) {
+export function followRun(
+  project: AcpProject,
+  emit: (event: AgentStreamEvent) => void,
+  mayWrite = true,
+) {
+  const opened = openProject(project, mayWrite, (text) => emit({ type: "status", text }));
   let text = "";
   let plan: PlanEntry[] = [];
   const traces = new Map<string, ToolTrace>();
@@ -191,10 +190,12 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
   }
 
   function end(): AcpMapped {
+    const wrote = opened.written();
     const undone = [...asked].flatMap((id) => changes.get(id) ?? []);
     for (const id of asked) changes.delete(id);
-    const { edits, refused } = stageDiffs([...changes.values()].flat(), project);
+    const { edits, refused } = stageDiffs([...changes.values()].flat(), project, wrote);
     const paths = new Set(undone.map(({ path }) => safeRelPath(path) ?? path.slice(0, 120)));
+    for (const path of wrote.keys()) paths.delete(path);
     return {
       text,
       plan,
@@ -204,15 +205,18 @@ export function followRun(project: AcpProject, emit: (event: AgentStreamEvent) =
       ),
       edits,
       refused: [
-        ...[...paths].map(
-          (path) => `Not staged: ${path}. The agent asked, then never said it was done.`,
-        ),
-        ...refused,
+        ...new Set([
+          ...[...paths].map(
+            (path) => `Not staged: ${path}. The agent asked, then never said it was done.`,
+          ),
+          ...opened.refused.values(),
+          ...refused,
+        ]),
       ],
     };
   }
 
-  return { add, ask, end };
+  return { add, ask, file: opened.answer, end };
 }
 
 /** The whole files a bridge may answer with instead: `{ text, edits: [{ path, newText }] }`. */

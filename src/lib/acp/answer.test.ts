@@ -1,6 +1,7 @@
 /**
  * An outside agent asks before it acts: what a person is shown, how the answer gets
- * back, and what the agent is told when nobody gives one. Agents are on loopback.
+ * back, and what the agent is told when nobody gives one. It also asks for the
+ * project's files. Agents are on loopback.
  */
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -104,7 +105,10 @@ async function startAgent(t: TestContext, streams: boolean, turn: Turn) {
   /** Runs the turn. `onAsk` gives the option to pick, and is only asked when someone is there. */
   async function run(
     onAsk?: (ask: AgentPermission) => string | null,
-    opts: { signal?: AbortSignal; revoked?: AbortSignal } = {},
+    {
+      mode = "composer",
+      ...opts
+    }: { mode?: AgentInput["mode"]; signal?: AbortSignal; revoked?: AbortSignal } = {},
   ) {
     const until = Date.now() + 60_000;
     const about = { userId: "u1", agentId: "ag_1", projectId: null, issuedAt: Date.now(), until };
@@ -120,7 +124,7 @@ async function startAgent(t: TestContext, streams: boolean, turn: Turn) {
       answers.push(sendAnswer(row, ticket, optionId));
     };
     const files = [{ path: "a.ts", content: "one\ntwo\n" }];
-    const input = { instruction: "Fix it", mode: "composer", files } as unknown as AgentInput;
+    const input = { instruction: "Fix it", mode, files } as unknown as AgentInput;
     const asks = onAsk && {
       until,
       ticket: (request: Pick<Ticket, "headers" | "id" | "optionIds">) =>
@@ -267,7 +271,7 @@ test("an agent that takes its request back, or asks for something else, is not k
   const a = await startAgent(t, true, async ({ ask, notify, request, say }) => {
     void ask({ toolCallId: "t1", title: "npm install" });
     notify("$/cancel_request", { requestId: 0 });
-    refused = await request("fs/read_text_file", { sessionId: "s1", path: "/a.ts" });
+    refused = await request("terminal/create", { sessionId: "s1", command: "ls" });
     say({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Went on." } });
   });
   const { result } = await a.run(() => null);
@@ -277,6 +281,66 @@ test("an agent that takes its request back, or asks for something else, is not k
     a.cards.map((card) => Boolean(card.ticket)),
     [true, false],
   );
+});
+
+test("an agent reads and writes files with the protocol's requests, on both ways to reach one", async (t) => {
+  for (const streams of [true, false]) {
+    const got: unknown[] = [];
+    const a = await startAgent(t, streams, async ({ request, say }) => {
+      const ask = async (what: string, more = {}) =>
+        got.push((await request(`fs/${what}`, { sessionId: "s1", path: "/a.ts", ...more })).result);
+      await ask("read_text_file");
+      await ask("write_text_file", { content: "one\none and a half\ntwo\n" });
+      await ask("read_text_file", { line: 2, limit: 1 });
+      // What it says of the change it wrote is that change, not one more.
+      const lines = { ...change, oldText: "one\n", newText: "one\none and a half\n" };
+      say(step({ title: "Edit", status: "completed", content: [lines] }));
+    });
+    const { result } = await a.run();
+    assert.deepEqual(got, [{ content: "one\ntwo\n" }, {}, { content: "one and a half\n" }]);
+    assert(result.ok, JSON.stringify(result));
+    assert.deepEqual(
+      result.edits.map((edit) => [edit.path, edit.oldText, edit.newText]),
+      [["a.ts", "one\ntwo\n", "one\none and a half\ntwo\n"]],
+    );
+    const sent = (method?: string) =>
+      a.seen.filter(({ verb, body }) => verb === "POST" && body.method === method);
+    assert.deepEqual(sent("initialize")[0]?.body.params?.clientCapabilities, {
+      fs: { readTextFile: true, writeTextFile: true },
+    });
+    assert.deepEqual(sent("session/prompt")[0]?.body.params?.prompt, [
+      { type: "text", text: "Fix it" },
+      { type: "text", text: "The project's files, relative to your working directory:\na.ts" },
+    ]);
+    for (const { headers } of sent()) {
+      assert.equal(headers.authorization, "Bearer secret-token");
+      assert.equal(headers["acp-session-id"], "s1");
+      assert.equal(headers.cookie, streams ? COOKIE : undefined);
+    }
+  }
+});
+
+test("in Ask mode an agent changes nothing, whether it writes or only reports", async (t) => {
+  let refused: Rpc | undefined;
+  const a = await startAgent(t, true, async ({ request, say }) => {
+    refused = await request("fs/write_text_file", { sessionId: "s1", path: "/a.ts", content: "" });
+    const made = { ...change, path: "/b.ts", oldText: null };
+    say(step({ title: "Edit", status: "completed", content: [change, made] }));
+  });
+  const { result } = await a.run(undefined, { mode: "chat" });
+  const no = "Not staged: a.ts. Ask mode does not edit.";
+  assert.equal((refused as { error?: { message: string } }).error?.message, no);
+  assert(result.ok, JSON.stringify(result));
+  const text = `Helper finished.\n\n${no}\n${no.replace("a.ts", "b.ts")}`;
+  assert.deepEqual([result.edits, result.text], [[], text]);
+  assert.deepEqual(a.seen[0]?.body.params?.clientCapabilities, {
+    fs: { readTextFile: true, writeTextFile: false },
+  });
+  const prompt = a.seen.find(({ body }) => body.method === "session/prompt")?.body.params?.prompt;
+  assert.deepEqual((prompt as object[]).at(-1), {
+    type: "text",
+    text: "Answer only: in Ask mode no change to a file is kept.",
+  });
 });
 
 test("a run ends with its session's stream, not with the connection's", async (t) => {

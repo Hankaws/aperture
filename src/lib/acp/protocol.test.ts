@@ -4,7 +4,8 @@ import { collectSessionUpdates, parseJsonRpc } from "./protocol.ts";
 import { restoreRedacted } from "../agent/unredact.ts";
 import { redactSecrets } from "../security/redact.ts";
 import type { AgentStreamEvent } from "../agent/events.ts";
-import { followRun, legacyEdits, type AcpProject } from "./map.ts";
+import type { AcpProject } from "./files.ts";
+import { followRun, legacyEdits } from "./map.ts";
 
 function follow(updates: unknown[], project: AcpProject) {
   const events: AgentStreamEvent[] = [];

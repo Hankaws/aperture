@@ -327,3 +327,65 @@ test("a run that fails halfway keeps what it had said, and offers no change", as
   assert(a.said.includes("Half"));
   assert(!a.events.includes("edits") && !a.events.includes("done"));
 });
+
+const reads = (id: number) =>
+  `data: ${JSON.stringify({ jsonrpc: "2.0", id, method: "fs/read_text_file", params: { path: "/a.ts" } })}\n\n`;
+
+test("an agent that asks for many files at once gets them a few at a time, and none once the run is over", async (t) => {
+  // It ends its turn when it has them all, or without waiting for one, or it is stopped.
+  for (const [turn, sent] of [
+    ["whole", 40],
+    ["short", 8],
+    ["stopped", 8],
+  ] as const) {
+    const stop = new AbortController();
+    let answered = 0;
+    let running = 0;
+    let most = 0;
+    let finish = () => {};
+    const a = await agent(t, (body, res) => {
+      if (body.method) {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        for (let id = 100; id < 140; id++) res.write(reads(id));
+        finish = () => res.end(`data: ${JSON.stringify(rpc({ stopReason: "end_turn" }))}\n\n`);
+        if (turn === "short") finish();
+        return;
+      }
+      assert.deepEqual(body.result, { content: "one\ntwo\n" });
+      most = Math.max(most, ++running);
+      if (turn === "stopped" && most === 8) stop.abort();
+      setTimeout(() => {
+        running--;
+        res.writeHead(202).end();
+        if (++answered === 40) finish();
+      }, 20);
+    });
+    const result = await a.run({ signal: stop.signal });
+    assert.equal(result.ok, turn !== "stopped", JSON.stringify(result));
+    // The first eight may still be on their way. No other follows them.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.deepEqual([most, answered], [8, sent]);
+  }
+});
+
+test("an agent that reads a file before its session has started is not kept waiting", async (t) => {
+  let answered = () => {};
+  const a = await agent(
+    t,
+    (body, res) => {
+      if (body.method) return json(res, { text: "Hi" });
+      res.writeHead(202).end();
+      answered();
+    },
+    {
+      "session/new": (_, res) => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        answered = () => res.end(`data: ${JSON.stringify(rpc({ sessionId: "s1" }))}\n\n`);
+        res.write(reads(100));
+      },
+    },
+  );
+  const result = await a.run({ signal: AbortSignal.timeout(5000) });
+  assert(result.ok && result.text === "Hi", JSON.stringify(result));
+  assert.equal(a.bodies.at(-1)?.params?.sessionId, "s1");
+});

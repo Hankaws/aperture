@@ -189,6 +189,23 @@ export function overStreams(
   };
 }
 
+/** Does no more than `max` things at once. The rest wait their turn. */
+export function atMost(max: number) {
+  const waiting: (() => void)[] = [];
+  let running = 0;
+  return async (work: () => Promise<unknown>) => {
+    if (running < max) running++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
 /** Whole, trimmed lines out of parts that may end anywhere. */
 function byLine(take: (line: string) => void) {
   let held: string[] = [];

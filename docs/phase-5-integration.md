@@ -331,7 +331,7 @@ The test also covers what already worked: the token is stored encrypted, another
 
 **Must be checked on the hosted site:** the Vercel question in Phase 5.20 applies to an external agent's Composer runs too.
 
-Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. An agent that asked for permission or for a file partway through got no answer (see Phase 5.23).
+Not covered: a real agent or bridge. What an agent spends is not counted, so a project with a daily limit cannot use one. An agent that asked for permission or for a file partway through got no answer (see Phases 5.23 and 5.25).
 
 ## Phase 5.22 — Live progress from an outside agent
 
@@ -356,7 +356,7 @@ Agents such as Claude Code and Gemini CLI ask before they run a command or chang
 - **With nobody there, the answer is no.** A background job turns the step down this once, never for good, and names it in its reply. A finished job can now always be opened. Before, one that changed no files had no way to show its reply.
 - **Stop and the time limit** tell the agent that its open requests are cancelled, as the protocol asks.
 - **A change the agent asked about is offered for review only after it says the change is made.**
-- **Requests for files or a terminal** are refused at once instead of being left waiting.
+- **Requests for a terminal** are refused at once instead of being left waiting. Requests for files are answered since Phase 5.25.
 - **The protocol's own connection works.** An agent built with the official kit refused Aperture before, because it says everything on streams beside the requests. The simpler ways still work. This part of the protocol is a draft and may change.
 
 `scripts/agent-permission-journey.mjs` runs all of this through the screens as part of the external agent test, on both kinds of connection. The Phase 5.22 build fails it. The same code was also run by hand against an agent built with the official kit (`@agentclientprotocol/sdk` 2.16.0), with the answer sent from a separate process.
@@ -366,7 +366,6 @@ Agents such as Claude Code and Gemini CLI ask before they run a command or chang
 - An answer has to come within the run's time, at most four minutes.
 - An "always" answer is kept by the agent. Aperture cannot show it or take it back, and the card says so.
 - A yes lets the agent act on its own server. Its changes to your project still wait for Apply.
-- An agent built with the official kit does not get the project's files yet, because the kit drops the field Aperture sends them in. Letting it read and write them through the protocol is still to come.
 
 **Must be checked on the hosted site:** that an answer taken by another server reaches the agent, and that the line stays open while a person decides. Aperture sends a beat every 15 seconds for that.
 
@@ -391,6 +390,29 @@ A change through a connected tool (an MCP server added under Settings) waits for
 - A tool's answer reaches the agent only when you press "Continue with this".
 
 Not covered: a real MCP server on the internet.
+
+## Phase 5.25 — An outside agent opens and changes the project's files
+
+An agent built with the protocol's official kit got the task but not the project: the kit drops the field Aperture sends the files in, and Aperture refused every request for one. The agent can now open and write files with the protocol's own requests (`fs/read_text_file` and `fs/write_text_file`), and the task names the files there are.
+
+- **What the agent writes waits for Apply.** During the run it can read its own changes back. The project stays as it is until you apply them.
+- **The limits are those for a change it reports.** Secrets files, paths outside the project and files too large to send stay closed. The agent is told why, and its reply names what was not written. Keys are hidden when it reads a file and are back in place when you apply.
+- **A change it both writes and reports is made once.** The older Claude Code adapter does both.
+- **Ask mode edits nothing.** The agent is told that it may not write. A change it reports anyway used to be offered for review; it is now left out and named.
+- **There is an end to it.** At most eight answers are on their way at once, and one run reads at most 20 million characters.
+
+`scripts/agent-files-journey.mjs` runs this through the screens as part of the external agent test, on both kinds of connection. The Phase 5.24 build fails it. The same code was also run by hand against an agent built with the official kit, using the file tools from the published packages of the older Claude Code adapter and Gemini CLI.
+
+**Know before you use it:**
+
+- **Not every agent uses these requests.** Going by their published source, the older Claude Code adapter (`@zed-industries/claude-code-acp` 0.16.2) opens and writes through them. Gemini CLI (0.74.1) writes through them but opens most files from its own disk. The current Claude Code adapter (`@agentclientprotocol/claude-agent-acp` 0.119.2) and the Codex adapter (`@agentclientprotocol/codex-acp` 2.17.0) do not use them. All but the first still need a bridge that puts the files on their disk.
+- A bridge that shows its agent another folder than `/` must translate the paths in these requests too. Aperture did not offer them before, so an existing bridge may not expect them.
+- Commands the agent runs on its own server do not see these files.
+- A run that is stopped, fails or runs out of time offers none of its changes, the ones it wrote included.
+- The protocol has no request to list, rename or delete a file. The list goes with the task, and so do the files themselves, for bridges that read them there.
+- What the agent writes counts toward the 8 MB a reply may hold.
+
+Not covered: a real Claude Code or Gemini CLI.
 
 ## Outstanding decisions and blockers
 

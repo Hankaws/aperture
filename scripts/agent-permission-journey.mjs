@@ -56,7 +56,7 @@ export async function agentPermissionJourney(browser, base, [owner, stranger], {
   const card = page.getByRole("group", { name: `${NAME} asks for permission` }).last();
   const waiting = card.getByText("Needs your answer");
   const pick = (name) => card.getByRole("button", { name, exact: true }).click();
-  const told = () => agent.calls.filter((c) => c.method === "answer").map((c) => c.params);
+  const told = () => agent.calls.filter((c) => c.method === "answer").map((c) => c.params.outcome);
   const picked = (optionId) => [{ outcome: "selected", optionId }];
 
   // In the Composer, with an agent on the protocol's own transport.

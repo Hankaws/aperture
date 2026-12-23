@@ -30,7 +30,21 @@ async function continueJobs(sql: Awaited<ReturnType<typeof getSql>>) {
   return requeued.length;
 }
 
+async function sweepFounding() {
+  const { checkoutOpen, paddleConfig, cancelOwnedCheckout } =
+    await import("@/lib/billing/paddle.server");
+  if (!checkoutOpen()) return;
+  const config = paddleConfig();
+  if (!config) return;
+  const { recoverFounding } = await import("@/lib/billing/founding-recovery");
+  const result = await recoverFounding(await getSql(), (txn, owner) =>
+    cancelOwnedCheckout(config, txn, owner),
+  );
+  if (result.deferred) console.warn("[billing] Deferred founding checkout checks", result.deferred);
+}
+
 export async function tickSchedules() {
+  keepAlive(sweepFounding().catch(() => console.warn("[billing] Founding recovery unavailable.")));
   const sql = await getSql();
   const continued = await continueJobs(sql);
   // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.

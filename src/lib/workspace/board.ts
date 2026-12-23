@@ -99,6 +99,29 @@ export function runIdFor(
   return latest && staged ? latest.id : turn.id;
 }
 
+const waits = (message: ChatMessage) =>
+  message.edits?.some((edit) => edit.status === "pending") ?? false;
+
+/** The messages of every run with one that `picks` picks. */
+function runsWith(messages: ChatMessage[], picks: (message: ChatMessage) => boolean) {
+  const runs = groupRuns(messages).filter((run) => run.messages.some(picks));
+  return new Set(runs.flatMap((run) => run.messages));
+}
+
+/** What Clear chat leaves: a change that waits is kept in its run's messages, and a run at work writes to them. */
+export function clearedChat(messages: ChatMessage[], running: boolean): ChatMessage[] {
+  // The last request, not the last reply: a finished job can be opened while a turn runs.
+  const asked = running ? messages.filter((m) => m.role === "user").at(-1) : undefined;
+  const stay = runsWith(messages, (m) => m === asked || waits(m));
+  return messages.filter((m) => stay.has(m));
+}
+
+/** What this browser saves: the newest messages, and the older runs whose change still waits. */
+export function savedChat(messages: ChatMessage[]): ChatMessage[] {
+  const waiting = runsWith(messages, waits);
+  return messages.filter((m, at) => at >= messages.length - 40 || waiting.has(m));
+}
+
 function latestFiles(messages: ChatMessage[]): RunFile[] {
   const byPath = new Map<string, ProposedEdit>();
   for (const message of messages) {

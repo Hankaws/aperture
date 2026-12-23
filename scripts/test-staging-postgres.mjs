@@ -1,8 +1,9 @@
 /**
  * Rehearses the staging tools as an operator runs them, on loopback: the built
- * app on real PostgreSQL databases, once without a deletion journal and once with
- * one bound over verified TLS. Build first. The server needs ssl on, with a
- * certificate for "localhost" whose authority is in APERTURE_STAGING_TEST_CA.
+ * app on real PostgreSQL databases, once without a deletion journal, once as on
+ * Grok's hosting, which can have none, and once with one bound over verified TLS.
+ * Build first. The server needs ssl on, with a certificate for "localhost" whose
+ * authority is in APERTURE_STAGING_TEST_CA.
  */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -52,8 +53,9 @@ const passes = (result, ...lines) => {
 
 try {
   assert(CA, "Set APERTURE_STAGING_TEST_CA to the certificate authority's file");
-  const [open, bound, journalDb] = [
+  const [open, grok, bound, journalDb] = [
     await database("open"),
+    await database("grok"),
     await database("bound"),
     await database("journal"),
   ];
@@ -80,8 +82,10 @@ try {
   writerUrl.password = password;
   writerUrl.searchParams.set("sslmode", "verify-full");
 
-  const [unbound, journaled] = await Promise.all([
+  const [unbound, onGrok, journaled] = await Promise.all([
     site(8161, open),
+    // Grok's hosting: it names its project, and has no journal.
+    site(8163, grok, { GROK_PROJECT_ID: "rehearsal" }),
     site(8162, bound, {
       APERTURE_DELETION_LEDGER_DATABASE_URL: writerUrl.href,
       APERTURE_DELETION_LEDGER_ID: ledgerId,
@@ -93,8 +97,9 @@ try {
     `insert into account_deletion_journal_binding(ledger_id,high_water) values ('${ledgerId}',0)`,
   );
 
-  const [refused, deleted] = await Promise.all([
+  const [refused, unjournaled, deleted] = await Promise.all([
     unbound("staging-acceptance"),
+    onGrok("staging-acceptance", { APERTURE_STAGING_NO_JOURNAL: "true" }),
     journaled("staging-acceptance", { APERTURE_STAGING_SCHEDULE_SECRET: SCHEDULE_SECRET }),
   ]);
   passes(
@@ -105,6 +110,8 @@ try {
     /passed\./,
   );
   console.log("Without a journal, the app refused to delete the account and the run said so.");
+  passes(unjournaled, /left no rows and stays deleted/, /passed\./);
+  console.log("On Grok's hosting, which can have none, the account was deleted.");
   passes(deleted, /left no rows, and the independent journal recorded it/, /passed\./);
   assert(!/NOT TESTED/.test(deleted.out), deleted.out);
   console.log("Schedules, jobs, teams and memory passed, and that deletion removed them too.");

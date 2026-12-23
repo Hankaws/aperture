@@ -50,7 +50,23 @@ export function journalConnectionUrl(value: unknown): URL {
   return url;
 }
 
+/**
+ * Grok's hosting takes no settings of ours, so it can never name a journal. Its
+ * deployer writes GROK_PROJECT_ID. The deletion is then fenced in the primary
+ * alone, so a restore of an older backup could bring a deleted account back.
+ * Every other host still has to name one, and naming half of one is a mistake.
+ */
+export function deletesWithoutJournal(env: Record<string, string | undefined>): boolean {
+  return Boolean(
+    env.DATABASE_URL?.trim() &&
+    env.GROK_PROJECT_ID?.trim() &&
+    !env.APERTURE_DELETION_LEDGER_DATABASE_URL?.trim() &&
+    !env.APERTURE_DELETION_LEDGER_ID?.trim(),
+  );
+}
+
 export function writerConfiguration(env: Record<string, string | undefined>) {
+  if (deletesWithoutJournal(env)) return null;
   const primary = env.DATABASE_URL?.trim();
   const configured = env.APERTURE_DELETION_LEDGER_DATABASE_URL?.trim();
   const expected = env.APERTURE_DELETION_LEDGER_ID?.trim();
@@ -101,6 +117,7 @@ export function remoteDeletionJournal(sql: JournalQuery, expectedId: string, min
     },
   };
 }
+/** For the local preview, and for a host that can have no journal. */
 export const previewDeletionJournal: DeletionJournal = {
   async append() {
     return { ledgerId: "local-preview", sequence: "0", head: "0" };

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardRuns, compareFiles, diffRows, groupRuns, runIdFor } from "./board.ts";
+import {
+  boardRuns,
+  clearedChat,
+  compareFiles,
+  diffRows,
+  groupRuns,
+  runIdFor,
+  savedChat,
+} from "./board.ts";
 import type { ChatMessage, PlanEntry, ProposedEdit } from "./types.ts";
 
 let clock = 1_000;
@@ -158,6 +166,32 @@ test("a new turn's run: new for a request, the plan's run for Build it, the chan
     "r2",
     "the editor's own turns stay",
   );
+});
+
+test("a cleared chat keeps whole runs in their order, also when they are mixed or have no id", () => {
+  const old = [
+    user("Fix the off-by-one"),
+    reply({ plan: plan(["pending"]) }),
+    user("Build it."),
+    reply({ edits: [edit("a.ts", "x")] }),
+  ];
+  const done = [
+    user("Applied", { runId: "r1" }),
+    reply({ runId: "r1", edits: [edit("b.ts", "x", "applied")] }),
+  ];
+  const mixed = [
+    user("One copy", { runId: "r2" }),
+    user("Another copy", { runId: "r3" }),
+    reply({ runId: "r3", edits: [edit("c.ts", "x")] }),
+    reply({ runId: "r2", edits: [edit("c.ts", "y")] }),
+  ];
+  assert.deepEqual(clearedChat([...old, ...done, ...mixed], false), [...old, ...mixed]);
+  const asked = [user("And now?", { runId: "r4" }), reply({ runId: "r4", status: "Working…" })];
+  assert.deepEqual(clearedChat([...done, ...asked], true), asked);
+  assert.deepEqual(clearedChat([...done, ...asked], false), []);
+
+  const talk = Array.from({ length: 40 }, (_, i) => user(`Question ${i}`, { runId: `q${i}` }));
+  assert.deepEqual(savedChat([...old, ...done, ...talk]), [...old, ...talk]);
 });
 
 test("compare lists every file either run changed, side by side", () => {

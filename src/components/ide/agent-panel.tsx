@@ -104,6 +104,7 @@ import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-lo
 import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules";
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
 import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
+import { clearChat } from "@/lib/workspace/clear-chat";
 import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
@@ -169,7 +170,6 @@ export function AgentPanel({
   const openTabs = useWorkspace((s) => s.openTabs);
   const recentPaths = useWorkspace((s) => s.recentPaths);
   const name = useWorkspace((s) => s.name);
-  const clearChat = useWorkspace((s) => s.clearChat);
   const checkpoints = useWorkspace((s) => s.checkpoints);
   const captures = useIdeUi((s) => s.captures);
   const removeCapture = useIdeUi((s) => s.removeCapture);

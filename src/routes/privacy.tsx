@@ -29,6 +29,11 @@ const SEES = [
     "Only your machine",
     "Your browser tab calls Ollama or LM Studio on localhost. The turn does not pass through Aperture's server.",
   ],
+  [
+    "A project's second model",
+    "The provider you picked for that project, if you picked one",
+    "It gets the prompt only when the first provider cannot answer, and the reply says so.",
+  ],
   ["Replay, including the public demo", "Nobody", "A recorded answer. No provider is called."],
 ] as const;
 
@@ -136,8 +141,9 @@ function PrivacyPage() {
           </li>
           <li>The browser is only sent the last four characters. The full key is not returned.</li>
           <li>
-            On a send, the server decrypts the key you chose and calls that provider. There is no
-            shared Grok key. If the key is missing, the send stops.
+            On a send, the server decrypts the key you chose and calls that provider. It calls
+            another one only if you gave the project a second model. There is no shared Grok key. If
+            the key is missing, the send stops.
           </li>
         </ul>
 

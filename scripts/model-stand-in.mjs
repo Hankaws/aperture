@@ -6,6 +6,7 @@
  * - Loaded with `node --import` into the server under test, with
  *   APERTURE_TEST_MODEL_URL set: sends xAI's address there and refuses every other
  *   outside address, so no real provider can be reached. The app has no such setting.
+ *   APERTURE_TEST_SECOND_MODEL_URL does the same for OpenAI's address.
  *
  * `startToolStandIn()` and APERTURE_TEST_TOOLS_URL do the same for someone's MCP
  * server at TOOLS_URL: the app takes only a public https address.
@@ -17,10 +18,12 @@ import { syncBuiltinESMExports } from "node:module";
 export const TOOLS_URL = "https://tools.example/mcp";
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-const { APERTURE_TEST_MODEL_URL, APERTURE_TEST_TOOLS_URL } = process.env;
+const { APERTURE_TEST_MODEL_URL, APERTURE_TEST_SECOND_MODEL_URL, APERTURE_TEST_TOOLS_URL } =
+  process.env;
 if (APERTURE_TEST_MODEL_URL) {
   const targets = {
     "https://api.x.ai": APERTURE_TEST_MODEL_URL,
+    "https://api.openai.com": APERTURE_TEST_SECOND_MODEL_URL,
     [new URL(TOOLS_URL).origin]: APERTURE_TEST_TOOLS_URL,
   };
   for (const target of Object.values(targets))

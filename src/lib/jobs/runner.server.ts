@@ -212,7 +212,7 @@ export async function runJob(id: string, userId: string) {
         const bill = bills[model];
         if (!bill || counted[model]) continue;
         counted[model] = true;
-        await markCounted(query, claim, model);
+        if (!(await markCounted(query, claim, model))) continue;
         await recordAgentRun(userId, bill.hosted, bill.cents);
       }
     };

@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A new account's first page has its model menu.** That page asks for the account several times at once. When two of the requests made the account's settings row at the same moment, one failed, and the editor stayed without its model menu and background jobs until it was reloaded. Now one makes the row and the others read it ([#604](https://github.com/Hankaws/aperture/pull/604)).
 - **Agent Check reads `export type * from` as a re-export.** It took the line as a type named `from`, so a file that re-exports every type from another was said not to export a name it does, and a target that does not exist was never reported. It now forwards names like `export *`, and a missing target is named ([#539](https://github.com/Hankaws/aperture/pull/539)).
 
 ## 0.54.7 - 2026-12-20

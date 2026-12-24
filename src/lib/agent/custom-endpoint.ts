@@ -169,6 +169,21 @@ export function normalizeCustomBase(raw: string): string | null {
 }
 
 /**
+ * Whether a key saved for the endpoint at `saved` may go to the one at `next`: only when that is the same
+ * server. Left behind on a change of address, one company's key would be sent to another.
+ */
+export function sameEndpoint(saved: string | null | undefined, next: string): boolean {
+  const [from, to] = [normalizeCustomBase(saved ?? ""), normalizeCustomBase(next)];
+  return from !== null && to !== null && new URL(from).origin === new URL(to).origin;
+}
+
+/** The server an endpoint is on, as a person reads it: `openrouter.ai`, `127.0.0.1:11434`. */
+export function endpointHost(base: string | null | undefined): string | null {
+  const clean = normalizeCustomBase(base ?? "");
+  return clean && new URL(clean).host;
+}
+
+/**
  * Whether a loopback base may be called. Loopback is the server's own
  * machine: Ollama on your laptop when you run Aperture there, but on a
  * shared deployment it reaches nobody's Ollama and only the server's own

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   cleanCustomModel,
+  endpointHost,
   endpointKeyHint,
   endpointNeedsKey,
   endpointModelHint,
@@ -9,6 +10,7 @@ import {
   isPrivateAddress,
   localEndpointsAllowed,
   normalizeCustomBase,
+  sameEndpoint,
 } from "./custom-endpoint.ts";
 import { assertFetchableBase } from "./custom-endpoint.server.ts";
 
@@ -27,6 +29,29 @@ test("normalizeCustomBase rejects remote http and private https", () => {
   assert.equal(normalizeCustomBase("https://127.0.0.1/v1"), null);
   assert.equal(normalizeCustomBase("https://192.168.1.2/v1"), null);
   assert.equal(normalizeCustomBase("file:///etc/passwd"), null);
+});
+
+test("a saved key stays with the server it was saved for", () => {
+  const openrouter = "https://openrouter.ai/api/v1";
+  assert.equal(sameEndpoint(openrouter, openrouter), true);
+  // Another path on it, as after a new version of its API.
+  assert.equal(sameEndpoint(openrouter, "https://OpenRouter.ai/api/v2/chat/completions"), true);
+  for (const other of [
+    "https://api.example.com/v1",
+    "https://openrouter.ai.example.com/api/v1",
+    "https://api.openrouter.ai/api/v1",
+    "https://openrouter.ai:8443/api/v1",
+    "http://127.0.0.1:11434/v1",
+    "not an address",
+    "",
+  ])
+    assert.equal(sameEndpoint(openrouter, other), false, other);
+  // Two programs on one computer are two servers.
+  assert.equal(sameEndpoint("http://127.0.0.1:11434/v1", "http://127.0.0.1:1234/v1"), false);
+  assert.equal(sameEndpoint(null, openrouter), false);
+  assert.equal(endpointHost(openrouter), "openrouter.ai");
+  assert.equal(endpointHost("http://127.0.0.1:11434/v1"), "127.0.0.1:11434");
+  assert.equal(endpointHost("not an address"), null);
 });
 
 test("isPrivateAddress covers metadata and carrier-grade NAT", () => {

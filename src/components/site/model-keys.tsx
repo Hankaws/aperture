@@ -13,7 +13,12 @@ import {
 import { listCustomModels } from "@/lib/billing/list-models.api";
 import { testModel } from "@/lib/billing/model-test.api";
 import { testView, type ModelTest } from "@/lib/billing/model-test";
-import { CUSTOM_PRESETS, endpointNeedsKey } from "@/lib/agent/custom-endpoint";
+import {
+  CUSTOM_PRESETS,
+  endpointHost,
+  endpointNeedsKey,
+  sameEndpoint,
+} from "@/lib/agent/custom-endpoint";
 import { modelListKind, type ListedModel, type ModelListKind } from "@/lib/agent/free-models";
 import {
   LOCAL_DEFAULT_BASE,
@@ -384,7 +389,9 @@ function CustomPanel({
   const selected = account.modelSource === "custom";
   const kind = modelListKind(base);
   const needsKey = endpointNeedsKey(base);
-  const keyMissing = needsKey && !key.trim() && !saved?.keySet;
+  /** The saved key goes only to the server it was saved for. */
+  const keepsKey = saved?.keySet === true && sameEndpoint(saved.base, base);
+  const keyMissing = needsKey && !key.trim() && !keepsKey;
 
   function applyPreset(id: (typeof CUSTOM_PRESETS)[number]["id"]) {
     const preset = CUSTOM_PRESETS.find((item) => item.id === id);
@@ -429,7 +436,7 @@ function CustomPanel({
   }
 
   async function save(clearKey = false) {
-    if (!clearKey && endpointNeedsKey(base) && !key.trim() && !saved?.keySet) {
+    if (!clearKey && endpointNeedsKey(base) && !key.trim() && !keepsKey) {
       toast.error(
         kind === "free"
           ? "OpenRouter still needs a key for a free model. Paste it above, then save."
@@ -561,7 +568,7 @@ function CustomPanel({
             spellCheck={false}
             autoComplete="off"
             placeholder={
-              saved?.keySet
+              keepsKey
                 ? `Leave blank to keep ····${saved.last4 ?? ""}`
                 : needsKey
                   ? kind === "free"
@@ -597,6 +604,12 @@ function CustomPanel({
         {keyMissing && (
           <p className="text-xs text-danger">
             Paste an API key before saving. The test cannot run without one.
+          </p>
+        )}
+        {saved?.keySet && !keepsKey && (
+          <p className="text-xs text-pretty text-subtle">
+            The saved key ····{saved.last4 ?? ""} is for{" "}
+            {endpointHost(saved.base) ?? "the old address"}. Saving another address removes it.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 pt-1">

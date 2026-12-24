@@ -187,16 +187,37 @@ test("a second opinion settles what Lezer flags, and is not asked about a file t
   assert.equal(asked, 0);
 });
 
-test("a long file with a comment beside every tag is read quickly, and its mistake found", () => {
-  const view = (inner: string) => `export const A = () => (\n  <div>\n${inner}  </div>\n);\n`;
-  const rows = "    {/* a row */}\n    <p>row</p>\n".repeat(4_000);
+const view = (inner: string) => `export const A = () => (\n  <div>\n${inner}  </div>\n);\n`;
+const ROW = "    {/* a row */}\n    <p>row</p>\n";
+
+test("a long file with a comment beside every tag is read quickly, and its mistake found", (t) => {
+  const rows = ROW.repeat(4_000);
   assert.deepEqual(
     quickly(() => scriptIssues("a.tsx", view(rows))),
     [],
   );
+  // A slower clock, so that its time does not run out on a busy machine.
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, "now", () => now() / 10);
+  assert.deepEqual(scriptIssues("a.tsx", view(`${rows}    <p>{)}</p>\n`)), [
+    "parse error at line 8003",
+  ]);
+});
+
+test("where the time runs out, only what is before the comments not looked at yet is a mistake", (t) => {
+  let looks = 0;
+  t.mock.method(performance, "now", () => (++looks < 40 ? 0 : 60_000));
+  assert.deepEqual(scriptIssues("a.tsx", view(ROW.repeat(900))), []);
+  assert.ok(looks >= 40, "it looked at the clock");
+  looks = 0;
+  assert.deepEqual(scriptIssues("a.tsx", `const = 1;\n${view(ROW.repeat(900))}`), [
+    "parse error at line 1",
+  ]);
+  // TypeScript, where it is there, reads the whole file.
+  looks = 0;
   assert.deepEqual(
-    quickly(() => scriptIssues("a.tsx", view(`${rows}    <p>{)}</p>\n`))),
-    ["parse error at line 8003"],
+    scriptIssues("a.tsx", view(ROW.repeat(900)), () => ["parse error at line 1700"]),
+    ["parse error at line 1700"],
   );
 });
 

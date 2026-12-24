@@ -30,9 +30,9 @@ test("a stream says the same, whatever pieces it comes in", async () => {
 });
 
 test("one long line in very many pieces is read quickly", async () => {
-  const long = "x".repeat(250_000);
+  const long = "x".repeat(2_000_000);
   const started = performance.now();
-  assert.deepEqual(await readInPieces(`data: ${long}\n`, 1), [long]);
+  assert.deepEqual(await readInPieces(`data: ${long}\n`, 40), [long]);
   const took = performance.now() - started;
   assert.ok(took < 3_000, `took ${Math.round(took)} ms`);
 });

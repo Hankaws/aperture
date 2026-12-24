@@ -43,7 +43,9 @@ export async function loadProgress(query: Query, claim: Claim): Promise<JobProgr
 
 /**
  * Saves one finished step, only while this worker holds the job. The row lock keeps
- * the job from being stopped or handed over between the check and the insert.
+ * the job from being stopped or handed over between the check and the insert. A step
+ * that an earlier server left behind and this run had no use for can have its name:
+ * the newer one takes its place.
  */
 export async function saveStep(
   query: Query,
@@ -58,6 +60,7 @@ export async function saveStep(
        for share
      )
      insert into user_job_steps (job_id, step, result) select id, $4, $5 from held
+     on conflict (job_id, step) do update set result=excluded.result, saved_at=now()
      returning step`,
     [claim.id, claim.userId, claim.claimedAt, step, sealText(JSON.stringify(result ?? null))],
   );

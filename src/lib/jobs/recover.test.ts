@@ -191,6 +191,18 @@ test("Retry goes on after a failure and starts over after a stop", async () => {
   }
 });
 
+test("a step takes the place of an older one with its name, which only the job's holder may do", async () => {
+  await start("job");
+  const old = await silent("job", 61);
+  assert.equal(await saveStep(query, old, "web:page#1", "what it said then"), true);
+  await recoverAbandonedJobs(query, HERE, errors);
+  const mine = await claim("job");
+  assert.equal(await saveStep(query, mine, "web:page#1", "what it says now"), true);
+  assert.equal(await saveStep(query, old, "web:page#1", "from a lost server"), false);
+  const { steps: saved } = await loadProgress(query, mine);
+  assert.deepEqual([...saved], [["web:page#1", "what it says now"]]);
+});
+
 test("a step this server cannot read starts the job over", async () => {
   const mine = await start("job");
   await saveStep(query, mine, "model#1", {});

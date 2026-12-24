@@ -27,6 +27,7 @@ test("only failures that cost nothing and may pass are retried, with bounded bac
 });
 test("respect Retry-After, malformed hints and the turn deadline", () => {
   assert.equal(retryDelay(refusal(429, "5"), 0, 0, 60000, 0), 5000);
+  assert.equal(retryDelay(refusal(429, "7.5"), 0, 0, 60000, 0), 7500);
   assert.equal(retryDelay(refusal(503, new Date(7000).toUTCString()), 0, 1000, 60000, 0), 6000);
   assert.equal(retryDelay(refusal(503, "later"), 0, 0, 60000), null);
   assert.equal(retryDelay(refusal(429, "50"), 0, 0, 60000), null);

@@ -270,12 +270,20 @@ test("Tab offers one line, and nothing when the provider refuses", async () => {
 
 test("a reply that is not JSON says what came back, not 'Unexpected token'", async () => {
   const real = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("OK\r\n", { headers: { "content-type": "text/plain" } })) as typeof fetch;
+  const answer = (said: string) => {
+    globalThis.fetch = (async () => new Response(said)) as typeof fetch;
+  };
   try {
+    answer("OK\r\n");
     await assert.rejects(
       complete({ provider: "openai", apiKey: "k" }, ask, false),
       /^Error: openai answered with something that is not a model's reply: "OK"\. Check the address and the model name\.$/,
+    );
+    // A server that repeats what it was sent.
+    answer(JSON.stringify({ headers: { authorization: "Bearer sk-secret" } }));
+    await assert.rejects(
+      complete({ provider: "openai", apiKey: "sk-secret" }, ask, false),
+      /reply: "\{"headers":\{"authorization":"Bearer \[key\]"\}\}"\./,
     );
   } finally {
     globalThis.fetch = real;

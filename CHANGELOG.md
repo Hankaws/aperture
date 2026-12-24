@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **Project notes that a later version saved can be read.** This version keeps up to 24 notes for a project, a later one more. After going back from it, the agent refused to work in such a project and Settings could not show its notes. Now both can, and a run gets the notes that fit. ([#650](https://github.com/Hankaws/aperture/pull/650))
+
 ## 0.55.0 - 2026-12-24
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

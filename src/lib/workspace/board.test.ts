@@ -76,6 +76,22 @@ test("a request, its plan, Build it and the automatic fix are one run, showing t
   assert.deepEqual(run!.figures, { models: [{ ...turn, calls: 2, usd: 0.5 }], ms: 2_500 });
 });
 
+test("a finished job or a patch is called by its task, also once its change is followed up on", () => {
+  const job = { runId: "a_job", edits: [edit("src/limit.ts", "x\n")] };
+  const [run] = boardRuns(
+    [
+      reply({ ...job, title: "Raise\n the limit", content: "Done." }),
+      user("Higher", { runId: "a_job" }),
+      reply(job),
+    ],
+    null,
+  );
+  assert.equal(run!.title, "Raise the limit");
+  // One opened before replies had a title.
+  const [old] = boardRuns([reply({ ...job, content: "Raised it.\nTo 50." })], null);
+  assert.equal(old!.title, "Raised it.");
+});
+
 test("each stage: working, waiting for Build it, staged, and how a finished run ended", () => {
   const live = reply({
     runId: "r5",

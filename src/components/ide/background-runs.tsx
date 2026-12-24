@@ -197,7 +197,7 @@ export function BackgroundTray() {
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs text-fg">
-                  Best of {group.length} · {group[0]!.instruction}
+                  Best of {group[0]!.group!.of} · {group[0]!.instruction}
                 </span>
                 <span className="block truncate text-xs text-subtle">
                   {bestLine(rankAttempts(group))}

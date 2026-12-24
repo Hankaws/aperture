@@ -41,6 +41,7 @@ import { ghostText } from "@/lib/editor/ghost-text";
 import { workspaceComplete } from "@/lib/editor/workspace-complete";
 import { toast } from "sonner";
 import { applyHeldBecause } from "@/lib/workspace/checks";
+import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import {
@@ -625,6 +626,7 @@ export function CodePane() {
           pendingEdit,
           {
             apply: (edit) => {
+              if (pressedAgain()) return;
               const held =
                 applyHeldBecause(
                   useIdeUi.getState().checkHint?.state,
@@ -642,7 +644,7 @@ export function CodePane() {
               }
               applyRef.current(edit);
             },
-            reject: (id) => rejectRef.current(id),
+            reject: (id) => pressedAgain() || rejectRef.current(id),
             keep: () => jumpReview(1),
             drop: (line) => {
               const edit = pendingRef.current;

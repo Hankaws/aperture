@@ -849,6 +849,7 @@ export function PrivateChat({
                                 }));
                               },
                               onShow: editor.showComposer,
+                              drops: following.drops,
                               picture: following.picture,
                             }
                           : undefined
@@ -1117,6 +1118,8 @@ type HandoffControls = {
   onApply: () => void;
   onDiscard: () => void;
   onShow: () => void;
+  /** What Apply drops with it. */
+  drops: string | null;
   picture?: import("@/lib/workspace/verdict").CheckPicture | null;
 };
 
@@ -1167,6 +1170,7 @@ function ComposerHandoff({
   const ghost = "h-8 text-xs";
   // Checked, and held up by something only the person can settle, in Composer.
   const held = view.stage === "notes" || view.stage === "choose";
+  const drops = view.stage === "ready" ? handoff.drops : null;
   return (
     <section
       aria-label="The change, in Composer"
@@ -1188,6 +1192,7 @@ function ComposerHandoff({
             {view.title}
           </p>
           <p className="mt-0.5 text-xs text-pretty text-muted">{instruction}</p>
+          {drops && <p className="mt-0.5 text-xs text-pretty text-fg">{drops}.</p>}
           {handoff.picture &&
             (view.stage === "checking" ||
               view.stage === "ready" ||
@@ -1234,7 +1239,7 @@ function ComposerHandoff({
           {view.stage === "ready" && (
             <Button size="sm" className="h-8 gap-1.5" onClick={handoff.onApply}>
               <Check className="size-3.5" aria-hidden />
-              Apply
+              {drops ? "Keep this" : "Apply"}
             </Button>
           )}
           {view.stage === "failed" && (
@@ -1253,7 +1258,7 @@ function ComposerHandoff({
           )}
           <Button
             size="sm"
-            variant={held ? "default" : "ghost"}
+            variant={held || view.stage === "aside" ? "default" : "ghost"}
             className={ghost}
             onClick={handoff.onShow}
           >
@@ -1261,7 +1266,9 @@ function ComposerHandoff({
               ? "Read the notes in Composer"
               : view.stage === "choose"
                 ? "Choose in Composer"
-                : "Show in Composer"}
+                : view.stage === "aside"
+                  ? "Show it in Composer"
+                  : "Show in Composer"}
           </Button>
           {(view.stage === "ready" || view.stage === "failed" || held) && (
             <Button size="sm" variant="ghost" className={ghost} onClick={handoff.onDiscard}>

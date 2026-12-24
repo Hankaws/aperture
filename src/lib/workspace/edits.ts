@@ -1,5 +1,5 @@
 import type { ChatMessage, ProposedEdit } from "./types";
-import { openCopyIds, pendingForRun } from "./copies.ts";
+import { openCopyIds, pendingForRun, type RunCopy } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
 import { mergeThree, withChanges, type Hunk } from "./merge3.ts";
 
@@ -81,18 +81,19 @@ function onTop(edit: ProposedEdit, under: ProposedEdit): ProposedEdit | null {
 }
 
 /**
- * A change made apart from the chat (a finished job, a patch) as it goes beside what waits there. Of the edits that
- * wait for one file on a copy the last one counts, so it has to hold those before it. `copyId` is the copy that
- * waits, null when it has no id. Undefined: both changed the same lines, or more copies than one are open, and this
- * change needs its own.
+ * A change made apart from the chat (a finished job, a background run, a patch) as it goes beside what waits there. Of
+ * the edits that wait for one file on a copy the last one counts, so it has to hold those before it. `copyId` is the
+ * copy that waits, null when it has no id. Undefined: this change needs its own, since both changed the same lines,
+ * more copies than one are open, or the one that is may be dropped for another answer to its task.
  */
 export function besideWaiting(
   edits: ApartEdit[],
-  { messages, files }: Chat,
+  { messages, files, copies }: Chat & { copies: RunCopy[] },
 ): { edits: ProposedEdit[]; copyId?: string | null } {
   const waiting = listPendingEdits(messages);
-  const copies = openCopyIds(waiting);
-  if (copies.length < 2 || edits.length === 0) {
+  const open = openCopyIds(waiting);
+  const oneOfMany = copies.some((copy) => copy.task && open.includes(copy.id));
+  if ((open.length < 2 && !oneOfMany) || edits.length === 0) {
     const made = new Map(waiting.map((edit) => [edit.path, edit]));
     const fitted = new Map(fitEdits(waiting, files).map((edit) => [edit.path, edit]));
     const joined = edits.map((apart) => {
@@ -103,7 +104,7 @@ export function besideWaiting(
       // may have gone on from that.
       return onTop(edit, under) ?? (now.clash ? null : onTop(edit, now));
     });
-    if (joined.every((edit) => edit !== null)) return { edits: joined, copyId: copies[0] ?? null };
+    if (joined.every((edit) => edit !== null)) return { edits: joined, copyId: open[0] ?? null };
   }
   // On a copy of its own it keeps the change it was given for as long as that waits: it was made on it.
   return {

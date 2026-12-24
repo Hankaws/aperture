@@ -36,8 +36,8 @@ export function nextAction(input: {
   reviewerLabel?: string;
   /** Settled check results for the staged change. Absent while nothing is staged. */
   checks?: "running" | "clear" | "failed";
-  /** How many composer copies still have unapplied edits. */
-  copies?: number;
+  /** What applying the change drops (`dropNote`): said first, since the button that does it is beside it. */
+  drops?: string | null;
   /** Every staged edit has already had its review pass. */
   reviewed?: boolean;
   /**
@@ -47,6 +47,12 @@ export function nextAction(input: {
   verdict?: string;
 }): NextAction {
   const verdict = input.verdict?.trim() || undefined;
+  const { drops } = input;
+  /** Safe to apply, in green. What goes with the change is no part of that: it comes first, in plain ink. */
+  const safe = (title: string) => {
+    if (drops) return { title: `${drops}. ${title}` };
+    return verdict ? { title, tone: "ok" as const } : { title };
+  };
   if (input.running) {
     return {
       kind: "wait",
@@ -92,7 +98,7 @@ export function nextAction(input: {
     return {
       kind: "fix",
       title: verdict ?? "A check failed — send it back, or remember it",
-      detail: "Send it back to Composer, or apply and remember the failure.",
+      detail: `Send it back to Composer, or apply and remember the failure.${drops ? ` ${drops}.` : ""}`,
       ...(verdict ? { tone: "danger" as const } : {}),
       cta: "Send back",
       altKind: "apply",
@@ -102,31 +108,21 @@ export function nextAction(input: {
   if (input.pending > 0 && input.checks === "clear" && !input.reviewed) {
     return {
       kind: "reviewer",
-      title: verdict ? `${verdict}. Review the diff?` : "Checks done. Review the diff?",
-      ...(verdict ? { tone: "ok" as const } : {}),
+      ...safe(`${verdict ?? "Checks done"}. Review the diff?`),
       detail:
         "One pass. A comment only where something is wrong. Dismiss it and it will not come back.",
       cta: "Review",
       // The checks are in, so skipping the review is not a risk: "anyway" is kept for a red check.
       altKind: "apply",
-      altCta: (input.copies ?? 0) > 1 ? "Keep now" : "Apply now",
+      altCta: drops ? "Keep now" : "Apply now",
     };
   }
   if (input.pending > 0 && input.checks === "clear") {
-    if ((input.copies ?? 0) > 1) {
-      return {
-        kind: "apply",
-        title: `Keep this copy · ${input.pending} ${input.pending === 1 ? "file" : "files"}`,
-        detail: "The other run is dropped. Checks are in.",
-        cta: "Keep this",
-      };
-    }
     return {
       kind: "apply",
-      title: verdict ?? `Apply ${input.pending} staged ${input.pending === 1 ? "file" : "files"}`,
+      ...safe(verdict ?? `Apply ${input.pending} staged ${input.pending === 1 ? "file" : "files"}`),
       detail: "Checks are in. Amber means that failure was already there.",
-      ...(verdict ? { tone: "ok" as const } : {}),
-      cta: "Apply",
+      cta: drops ? "Keep this" : "Apply",
     };
   }
   if (input.pending > 0 && input.crewModels >= 2 && (input.noteCount ?? 0) === 0) {

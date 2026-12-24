@@ -106,7 +106,7 @@ import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
 import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
 import { clearChat } from "@/lib/workspace/clear-chat";
-import { openCopyIds, pendingForRun } from "@/lib/workspace/copies";
+import { activeCopyOf, dropNote, openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -115,6 +115,7 @@ import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
 import { nextAction, composerVerb } from "@/lib/workspace/next-action";
+import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import type { AgentMode, AgentDebug, ChatMessage, ToolTrace } from "@/lib/workspace/types";
 import type { AgentPhase } from "@/lib/agent/phase";
@@ -750,7 +751,7 @@ export function AgentPanel({
     (verbKind === "build" && (!canSend || blocked || acpBlocked || !move.awaitingMsg));
 
   function runVerb() {
-    if (!verbKind) return;
+    if (!verbKind || pressedAgain()) return;
     if (verbKind === "build" && move.awaitingMsg) {
       if (confirmRef.current?.dataset.teamActive === "yes") confirmRef.current.click();
       else void buildPlan(move.awaitingMsg);
@@ -1523,7 +1524,7 @@ function useComposerMove(
       };
     }),
   );
-  const copyCount = openCopyIds(messages.flatMap((m) => m.edits ?? [])).length;
+  const drops = useWorkspace(dropNote);
   const seats = availableSeats(account);
   const crew = selectedSeats(seats, crewIds);
   const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
@@ -1540,7 +1541,7 @@ function useComposerMove(
     clash: staged.clash,
     reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
     checks: staged.count > 0 ? (checkHint?.state ?? "running") : undefined,
-    copies: copyCount,
+    drops,
     reviewed: staged.count > 0 && staged.reviewed,
     // The strip's own sentence, once every check is in.
     verdict:
@@ -1728,6 +1729,8 @@ function MessageList({
   }, []);
 
   const replay = useIdeUi((s) => s.aiReplay);
+  const activeCopyId = useWorkspace((s) => s.activeCopyId);
+  const shownCopy = activeCopyOf(openCopyIds(messages.flatMap((m) => m.edits ?? [])), activeCopyId);
   return (
     <div
       ref={listRef}
@@ -1752,6 +1755,11 @@ function MessageList({
             <div key={message.id} data-message-id={message.id} tabIndex={-1}>
               <MessageBlock
                 message={message}
+                checked={Boolean(
+                  message.edits?.some(
+                    (e) => e.status === "pending" && (e.copyId ?? null) === shownCopy,
+                  ),
+                )}
                 running={running}
                 quoteLabel={
                   message.awaitingBuild && !replay
@@ -2157,6 +2165,7 @@ function StagedVerdict({ hint }: { hint: { state: "clear" | "failed"; headline: 
 
 const MessageBlock = memo(function MessageBlock({
   message,
+  checked,
   running,
   quoteLabel,
   onSendNotes,
@@ -2164,6 +2173,8 @@ const MessageBlock = memo(function MessageBlock({
   onAnswer,
 }: {
   message: ChatMessage;
+  /** Its change waits on the copy on screen, which is the one that the checks are about. */
+  checked: boolean;
   running: boolean;
   quoteLabel: string;
   onSendNotes: (id: string) => void;
@@ -2210,11 +2221,7 @@ const MessageBlock = memo(function MessageBlock({
   const plan = Array.isArray(message.plan) ? message.plan : [];
   const noteCount = notesOn(edits);
   const stagedVerdict =
-    edits.some((e) => e.status === "pending") &&
-    verdictHeadline &&
-    verdictState &&
-    verdictState !== "running" &&
-    verdictSettled
+    checked && verdictHeadline && verdictState && verdictState !== "running" && verdictSettled
       ? { state: verdictState, headline: verdictHeadline }
       : null;
   const empty = !content.trim();
@@ -2429,7 +2436,9 @@ const MessageBlock = memo(function MessageBlock({
             type="button"
             className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2 text-left"
             onClick={() => {
-              const first = edits.find((e) => e.status === "pending") ?? edits[0];
+              const waits = edits.find((e) => e.status === "pending");
+              const first = waits ?? edits[0];
+              if (waits) useWorkspace.getState().setActiveCopy(waits.copyId ?? null);
               if (first) useWorkspace.getState().openFile(first.path);
               useIdeUi.getState().setMobilePane("editor");
               if (useIdeUi.getState().designOpen) useIdeUi.getState().setCodePeek(true);

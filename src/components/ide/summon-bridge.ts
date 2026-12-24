@@ -13,7 +13,8 @@ import type { ComposerStatus } from "@/lib/bot/composer-status";
 import { useSummon } from "@/lib/bot/summon-store";
 import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
-import { editsUnderCheck } from "@/lib/workspace/edits";
+import { activeCopyOf, dropNote, openCopyIds } from "@/lib/workspace/copies";
+import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
 import { collectImports, resolveSpecifier } from "@/lib/workspace/module-graph";
 import { useWorkspace } from "@/lib/workspace/store";
 
@@ -170,9 +171,26 @@ function openRef(ref: CodeRef): (() => void) | null {
  * Lends the summoned bot (Ctrl/⌘+J) the editor while it is open: what it
  * shows, and Composer, which takes the changes the bot proposes.
  */
-/** What Composer is doing now, for the change the bot handed it. */
-function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): ComposerStatus {
-  const staged = editsUnderCheck(ws);
+/** The copy with the change Composer was asked for in these words. Undefined when nothing of it waits. */
+function copyFor(task: string | null, messages: Workspace["messages"]): string | null | undefined {
+  const asked = messages.map((m) => m.role === "user" && m.content === task).lastIndexOf(true);
+  if (asked < 0) return undefined;
+  const after = messages.slice(asked + 1);
+  const next = after.findIndex((m) => m.role === "user" && !m.automatic);
+  const edits = after.slice(0, next < 0 ? undefined : next).flatMap((m) => m.edits ?? []);
+  const waits = edits.find((edit) => edit.status === "pending");
+  return waits && (waits.copyId ?? null);
+}
+
+/** What Composer is doing now, for the change the bot handed it. Another change that waits is none of its business. */
+export function composerOf(
+  ws: Workspace,
+  ui: ReturnType<typeof useIdeUi.getState>,
+  handed: string | null,
+): ComposerStatus {
+  const on = copyFor(handed, ws.messages);
+  const shown = activeCopyOf(openCopyIds(listPendingEdits(ws.messages)), ws.activeCopyId);
+  const staged = on !== undefined && on === shown ? editsUnderCheck(ws) : [];
   const reply = [...ws.messages].reverse().find((m) => m.role === "assistant" && m.content.trim());
   const first =
     reply?.content
@@ -183,6 +201,8 @@ function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): Co
     running: ws.agentRunning,
     replies: ws.messages.filter((m) => m.role === "assistant").length,
     staged: staged.map((edit) => edit.path),
+    aside: on !== undefined && on !== shown,
+    drops: staged.length > 0 ? dropNote(ws) : null,
     notes: staged.filter((edit) => (edit.notes?.length ?? 0) > 0).length,
     choices: staged.filter((edit) => edit.clash).length,
     checks: ui.checkHint?.state ?? null,
@@ -193,8 +213,11 @@ function composerOf(ws: Workspace, ui: ReturnType<typeof useIdeUi.getState>): Co
   };
 }
 
-/** Composer, in front: on a phone the bot steps aside for it. */
+/** Composer, in front, with the change the bot handed it: on a phone the bot steps aside for it. */
 function showComposer() {
+  const ws = useWorkspace.getState();
+  const on = copyFor(useSummon.getState().handed, ws.messages);
+  if (on !== undefined) ws.setActiveCopy(on);
   useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
   if (window.matchMedia("(max-width: 639px)").matches) useSummon.getState().setOpen(false);
 }
@@ -209,14 +232,13 @@ export function useSummonBridge() {
     const summon = useSummon.getState();
     summon.setEditor({
       context: editorContext,
-      toComposer: (instruction) => useIdeUi.getState().handToComposer(instruction),
-      open: openRef,
-      apply: () => {
-        useWorkspace.getState().applyAllPending();
-        // Apply refuses quietly when the checks no longer match the change: say so by what is left.
-        const ws = useWorkspace.getState();
-        return editsUnderCheck(ws).length === 0;
+      toComposer: (instruction) => {
+        useSummon.setState({ handed: instruction.trim() });
+        useIdeUi.getState().handToComposer(instruction);
       },
+      open: openRef,
+      // Apply refuses quietly when the checks no longer match the change: say so.
+      apply: () => useWorkspace.getState().applyAllPending(),
       discard: () => useWorkspace.getState().rejectAllPending(),
       showComposer,
     });
@@ -238,9 +260,12 @@ export function useSummonBridge() {
     const follow = () => {
       const ws = useWorkspace.getState();
       const ui = useIdeUi.getState();
+      const { handed } = useSummon.getState();
       // Only what the status reads: the rest of both stores changes far more often.
       const now = [
+        handed,
         ws.messages,
+        ws.copies,
         ws.activeCopyId,
         ws.files,
         ws.agentRunning,
@@ -249,7 +274,7 @@ export function useSummonBridge() {
       ];
       if (now.every((v, i) => v === followed[i])) return;
       followed = now;
-      const status = composerOf(ws, ui);
+      const status = composerOf(ws, ui, handed);
       const key = JSON.stringify(status);
       if (key === lastComposer) return;
       lastComposer = key;

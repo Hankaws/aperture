@@ -6,9 +6,10 @@ import { diffStats } from "@/lib/agent/apply-edit";
 import { Button } from "@/components/ui/button";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
-import { activeCopyOf, openCopyIds } from "@/lib/workspace/copies";
+import { activeCopyOf, copyName, dropNote, openCopyIds } from "@/lib/workspace/copies";
 import { editsUnderCheck } from "@/lib/workspace/edits";
 import { needsTheRest } from "@/lib/workspace/preview-check";
+import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { notesOn } from "@/lib/workspace/diff-notes";
 import { downloadDiffReport, filesFromEdits } from "@/lib/workspace/diff-report";
 import { lineOfIssue } from "@/lib/editor/marks";
@@ -42,12 +43,14 @@ import { useMoreBelow } from "./use-more-below";
 function ApplyDock({
   verdict,
   label,
+  drops,
   blocked,
   onApply,
   onSendBack,
 }: {
   verdict: Verdict;
   label: string;
+  drops: string | null;
   blocked: string | null;
   onApply: () => void;
   /** Held: the one thing to do is send it back, so that replaces a greyed-out Apply. */
@@ -77,6 +80,7 @@ function ApplyDock({
           <span className="line-clamp-2">{verdict.headline}</span>
         </p>
         {blocked && !onSendBack && <p className="truncate text-xs text-muted">{blocked}</p>}
+        {drops && !blocked && <p className="line-clamp-2 text-xs text-muted">{drops}</p>}
       </div>
       {onSendBack ? (
         <Button size="sm" className="h-11 shrink-0 px-4" data-send-back="dock" onClick={onSendBack}>
@@ -106,7 +110,7 @@ function ApplyDock({
 function VerdictBar({
   verdict,
   fileCount,
-  copyCount,
+  drops,
   noteCount,
   clashCount,
   running,
@@ -121,7 +125,8 @@ function VerdictBar({
 }: {
   verdict: Verdict;
   fileCount: number;
-  copyCount: number;
+  /** What goes when this change is applied, said beside the button that does it. */
+  drops: string | null;
   noteCount: number;
   /** Files in which both the person and the change have the same lines, still to be picked. */
   clashCount: number;
@@ -143,7 +148,7 @@ function VerdictBar({
   const look = verdictLook(verdict);
   const Icon = look === "safe" ? Check : look === "held" ? X : LoaderCircle;
   const dock = useContext(ApplyDockContext);
-  const label = applyLabel(fileCount, copyCount);
+  const label = applyLabel(fileCount, drops !== null);
   // Held, with a way forward: Send back leads, Make it a check is a real button beside it, and
   // Apply anyway is a quiet override that asks once. One primary action instead of three.
   const held = verdict.state === "held" && next.sendBack !== undefined;
@@ -182,6 +187,14 @@ function VerdictBar({
         <p className={cn("mt-0.5 text-[13px] leading-snug text-muted", dock && "max-md:sr-only")}>
           {sub.join(" · ")}
         </p>
+        {drops && (
+          <p
+            className={cn("mt-0.5 text-[13px] leading-snug text-fg", dock && "max-md:sr-only")}
+            data-drops
+          >
+            {drops}
+          </p>
+        )}
         <CheckPictureRow picture={pictureOf(verdict)} className="mt-2" />
       </div>
       <Button size="sm" variant="ghost" className="h-8 px-2" onClick={onReport}>
@@ -209,7 +222,7 @@ function VerdictBar({
               title={open ?? "Keep the change with its failing checks"}
               data-apply="anyway"
               onClick={() => {
-                if (window.confirm(applyAnywayQuestion(verdict.failed))) onApplyAnyway();
+                if (window.confirm(applyAnywayQuestion(verdict.failed, drops))) onApplyAnyway();
               }}
             >
               Apply anyway…
@@ -272,6 +285,7 @@ function VerdictBar({
           <ApplyDock
             verdict={verdict}
             label={label}
+            drops={drops}
             blocked={blocked}
             onApply={onApply}
             onSendBack={held ? next.sendBack : undefined}
@@ -319,6 +333,7 @@ export function ReviewStrip() {
   const checkState = useIdeUi((s) => s.checkHint?.state);
   const override = ApplyOverride.offered(useCurrentUser());
   const shownCopy = activeCopyOf(openIds, activeCopyId);
+  const drops = useWorkspace(dropNote);
   // Capped on a phone, the strip says what is below its edge instead of leaving a cut-off row as the only sign.
   const below = useMoreBelow();
   if (rows.length === 0) return null;
@@ -344,7 +359,7 @@ export function ReviewStrip() {
       {openIds.length > 1 && (
         <div className="flex gap-1 overflow-x-auto px-2.5 pt-1.5">
           {openIds.map((id) => {
-            const label = copies.find((copy) => copy.id === id)?.label ?? "This run";
+            const label = copyName({ messages, copies }, id);
             const on = id === shownCopy;
             return (
               <button
@@ -418,15 +433,15 @@ export function ReviewStrip() {
             verdict={verdict}
             next={next}
             fileCount={rows.length}
-            copyCount={openIds.length}
+            drops={drops}
             noteCount={noteCount}
             clashCount={clashes.length}
             running={running}
             checkState={checkState}
-            onApply={() => applyAllPending()}
-            onApplyAnyway={() => applyAllPending({ anyway: true })}
+            onApply={() => pressedAgain() || applyAllPending()}
+            onApplyAnyway={() => pressedAgain() || applyAllPending({ anyway: true })}
             override={override}
-            onRejectAll={() => rejectAllPending()}
+            onRejectAll={() => pressedAgain() || rejectAllPending()}
             onDismissNotes={() => rows.forEach((edit) => clearPendingNotes(edit.id))}
             onReport={() =>
               downloadDiffReport({

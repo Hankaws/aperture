@@ -12,6 +12,7 @@ export async function polarPreview(db: PGlite, api: Sandbox) {
     create table if not exists polar_preview.polar_deliveries (
       delivery text primary key
     );
+    alter table polar_preview.polar_deliveries add column if not exists subscription text;
     create table if not exists polar_preview.polar_access (
       owner text primary key, customer text unique not null,
       checkout text unique not null, subscription text unique not null,
@@ -21,13 +22,35 @@ export async function polarPreview(db: PGlite, api: Sandbox) {
   `);
   return {
     async receive(headers: Headers, raw: string, account: Account) {
-      const event = await api.subscriptionEvent(headers, raw, account);
+      const event = await api.subscriptionEvent(headers, raw, account, async (delivery) => {
+        const { rows } = await db.query<{ subscription: string | null; matches: boolean }>(
+          `
+          select d.subscription, (a.owner=$2 and a.customer=$3 and a.checkout=$4
+            and a.subscription=$5 and a.plan=$6) as matches
+          from polar_preview.polar_deliveries d left join polar_preview.polar_access a
+            on a.subscription=d.subscription where d.delivery=$1`,
+          [
+            delivery,
+            account.userId,
+            account.customerId,
+            account.checkoutId,
+            account.subscriptionId,
+            account.plan,
+          ],
+        );
+        const receipt = rows[0];
+        // Receipts from earlier previews have no subscription. Verify them remotely.
+        if (!receipt?.subscription) return false;
+        if (!receipt.matches) throw new Error("Conflicting sandbox delivery.");
+        return true;
+      });
       if (!event) return "ignored";
+      if (event.duplicate) return "duplicate";
       const { delivery, change: c } = event;
       return db.transaction(async (tx) => {
         const receipt = await tx.query(
-          "insert into polar_preview.polar_deliveries values ($1) on conflict do nothing returning delivery",
-          [delivery],
+          "insert into polar_preview.polar_deliveries (delivery,subscription) values ($1,$2) on conflict do nothing returning delivery",
+          [delivery, c.subscriptionId],
         );
         if (!receipt.rows.length) return "duplicate";
         // Preserve sub-millisecond ordering at the database. At equal timestamps a revocation wins.

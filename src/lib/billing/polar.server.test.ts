@@ -178,10 +178,11 @@ test("uses the current subscription even for a delayed activation", async () => 
     });
     const result = await api.subscriptionEvent(signed(), raw, expected);
     assert.equal(result?.delivery, "evt");
-    assert.equal(result?.change.status, status);
-    assert.equal(result?.change.occurredAt, record.modified_at);
+    assert.ok(result && !result.duplicate);
+    assert.equal(result.change.status, status);
+    assert.equal(result.change.occurredAt, record.modified_at);
     assert.equal(
-      result?.change.cancelAt,
+      result.change.cancelAt,
       ["active", "past_due"].includes(status) ? record.current_period_end : null,
     );
   }
@@ -266,13 +267,28 @@ test("sandbox applies signed deliveries atomically and projects the account plan
 test("a verified delivery remains recorded across sandbox restarts", async () => {
   const dir = await mkdtemp(join(tmpdir(), "polar-preview-"));
   const account = { ...expected, customerId: "cust", subscriptionId: "sub" };
-  const api = polarSandbox(config, async () => Response.json(record));
+  let reads = 0;
+  const api = polarSandbox(config, async () => {
+    if (++reads > 1) throw new Error("Provider offline");
+    return Response.json(record);
+  });
   try {
     for (const outcome of ["applied", "duplicate"]) {
       const db = new PGlite(dir);
       try {
         const preview = await polarPreview(db, api);
         assert.equal(await preview.receive(signed(), raw, account), outcome);
+        assert.equal(reads, 1);
+        await assert.rejects(preview.receive(signed(), raw + " ", account), /signature/);
+        await assert.rejects(
+          preview.receive(signed(), raw, { ...account, userId: "other" }),
+          /Conflicting/,
+        );
+        await assert.rejects(
+          preview.receive(signed(), raw, { ...account, subscriptionId: "other" }),
+          /Unexpected/,
+        );
+        assert.equal(reads, 1);
         assert.equal(await preview.plan("owner", Date.parse("2030-01-02")), "pro");
         const rows = await db.query("select delivery from polar_preview.polar_deliveries");
         assert.deepEqual(rows.rows, [{ delivery: "evt" }]);
@@ -282,5 +298,32 @@ test("a verified delivery remains recorded across sandbox restarts", async () =>
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("legacy receipts still require provider verification and never reapply", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create schema polar_preview; create table polar_preview.polar_deliveries(delivery text primary key); insert into polar_preview.polar_deliveries values ('evt')",
+    );
+    let reads = 0;
+    const api = polarSandbox(config, async () => {
+      reads++;
+      return Response.json(record);
+    });
+    const preview = await polarPreview(db, api);
+    assert.equal(
+      await preview.receive(signed(), raw, {
+        ...expected,
+        customerId: "cust",
+        subscriptionId: "sub",
+      }),
+      "duplicate",
+    );
+    assert.equal(reads, 1);
+    assert.equal(await preview.plan("owner"), "hobby");
+  } finally {
+    await db.close();
   }
 });

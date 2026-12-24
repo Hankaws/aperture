@@ -54,6 +54,7 @@ async function check() {
         if (outcome === "ignored") throw new Error();
         console.log("Sandbox delivery", outcome, "preview plan", await preview.plan(userId));
       }
+      if (process.argv.includes("--deliveries-only")) return;
       await api.portal(userId, customerId);
       console.log("Sandbox portal verified");
     } finally {

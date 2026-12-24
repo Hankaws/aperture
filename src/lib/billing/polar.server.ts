@@ -149,6 +149,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
         subscriptionId?: string;
         customerId?: string;
       },
+      recorded?: (delivery: string) => Promise<boolean>,
     ) {
       const delivery = verifiedDelivery(headers, raw, env.POLAR_WEBHOOK_SECRET);
       const event = z.object({ type: z.string(), data: z.unknown() }).parse(JSON.parse(raw));
@@ -164,6 +165,8 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
         (expected.customerId !== undefined && ref.customer_id !== expected.customerId)
       )
         throw new Error("Unexpected subscription.");
+      // Only a signed delivery matching the expected subscription can use a local receipt.
+      if (recorded && (await recorded(delivery))) return { delivery, duplicate: true as const };
       // A delayed delivery must never reinstate an already revoked subscription.
       const result = subscription.safeParse(await request("subscriptions/" + ref.id));
       if (!result.success) throw new Error("Unsupported Polar subscription.");
@@ -190,7 +193,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
         cancelAt: !ended && s.cancel_at_period_end ? s.current_period_end : null,
         occurredAt: s.modified_at ?? s.created_at,
       };
-      return { delivery, change };
+      return { delivery, change, duplicate: false as const };
     },
     async portal(userId: string, customerId: string) {
       const result = z

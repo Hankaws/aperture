@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- A signed Polar sandbox delivery already recorded for the same account can be recognized without another subscription lookup.
+
 - Check Polar sandbox checkout prices and preview subscription access locally. Optional storage remembers duplicate deliveries across restarts. Public sales stay disabled.
 
 - **An outside agent is told which code you selected, and your rules for every project.** "Fix this" used to mean nothing to it: it got your files, but not the lines you meant. The line under the box now says all that goes to the agent. Rules you gave once, such as "Always write tests", are listed there too, for every agent, and you can remove them. ([#648](https://github.com/Hankaws/aperture/pull/648))

@@ -929,6 +929,11 @@ export async function runLoop(
       if (completion.note) notes.add(completion.note);
       const calls = completion.tool_calls ?? [];
       const callNames = calls.map((c) => c.function.name);
+      const said: ChatMessage = {
+        role: "assistant",
+        content: completion.content ?? "",
+        ...(completion.blocks && { blocks: completion.blocks }),
+      };
 
       if (calls.length === 0) {
         if (reviewing) {
@@ -944,7 +949,7 @@ export async function runLoop(
         }
         if (phase === "plan" && requirePlan && !hasPlan && !planNudged) {
           planNudged = true;
-          messages.push({ role: "assistant", content: completion.content ?? "" });
+          messages.push(said);
           messages.push({
             role: "user",
             content:
@@ -970,7 +975,7 @@ export async function runLoop(
         // Only a real failure of the edits is worth a fix. Hand it back as
         // this turn's task, once, before the person ever sees the diff.
         if (fix) {
-          messages.push({ role: "assistant", content: completion.content ?? "" });
+          messages.push(said);
           messages.push({ role: "user", content: fix });
           continue;
         }
@@ -986,8 +991,7 @@ export async function runLoop(
       const parsed = calls.map(parseCall);
       const torn = parsed.some((call) => call.torn);
       messages.push({
-        role: "assistant",
-        content: completion.content ?? "",
+        ...said,
         // A provider refuses a conversation with half a JSON object in it.
         tool_calls: calls.map((call, i) =>
           parsed[i]!.torn ? { ...call, function: { ...call.function, arguments: "{}" } } : call,

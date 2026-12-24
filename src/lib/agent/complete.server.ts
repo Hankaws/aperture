@@ -19,6 +19,7 @@ import {
   type AgentImage,
 } from "./images";
 import { callArgs } from "./parallel";
+import { claudeReply, type ClaudeBlock } from "./claude-blocks";
 import { providerSaid } from "./provider-error";
 import { isOpenRouter } from "./custom-endpoint";
 import { isRecord } from "@/lib/guards";
@@ -34,6 +35,8 @@ export type ChatMessage = {
     /** Google's signature on a call its model made, which it wants back with the call. */
     extra_content?: unknown;
   }>;
+  /** On a reply of Claude's: all of its parts, because it wants its thoughts back (`claude-blocks.ts`). */
+  blocks?: ClaudeBlock[];
   /** Stable prefix. The provider bills these bytes once across the steps of a turn. */
   cache?: boolean;
   /** On the user's message: images they attached to this turn (`images.ts`). */
@@ -43,6 +46,8 @@ export type ChatMessage = {
 export type Completion = {
   content: string;
   tool_calls?: ChatMessage["tool_calls"];
+  /** Goes back with the reply, on its message in the conversation. */
+  blocks?: ClaudeBlock[];
   /** Tokens the provider billed for this call, when it said. */
   usage?: TokenUsage;
   /** The reply reached the provider's length limit, so its end is missing. */
@@ -443,6 +448,55 @@ async function streamOpenAi(
   return readOpenAiStream(res, onText, replier(cfg), cfg.onUsage);
 }
 
+/**
+ * Asks Claude. Its thoughts go back to it with the rest, each tied to all that came before it.
+ * Should Anthropic turn them down, the run goes on without them.
+ */
+async function askAnthropic(
+  cfg: CompletionCfg,
+  messages: ChatMessage[],
+  useTools: boolean,
+  signal: AbortSignal | undefined,
+  tools: AgentToolDef[],
+  settings: { max_tokens: number; stream?: true },
+): Promise<Response> {
+  const called = messages.some((m) => m.role === "tool");
+  // A chat's last word comes without tools, but Claude has to know those it has called before.
+  const offered = useTools || called ? asAnthropicTools(tools) : [];
+  const post = () =>
+    fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: ANTHROPIC_HEADERS(cfg.apiKey),
+      body: JSON.stringify({
+        model: ANTHROPIC_MODEL,
+        output_config: { effort: "medium" },
+        fallbacks: "default",
+        ...settings,
+        ...toAnthropic(messages),
+        ...(offered.length > 0 && { tools: offered }),
+        ...(offered.length > 0 && !useTools && { tool_choice: { type: "none" } }),
+        // Keeps all of this for the next step, which sends it again: reading it back costs a
+        // twentieth. The first step's end is marked by the loop.
+        ...(called && { cache_control: { type: "ephemeral" } }),
+      }),
+      signal,
+    });
+  const res = await post();
+  if (res.ok) return res;
+  const withThoughts = messages.filter((m) => m.blocks);
+  if (res.status !== 400 || withThoughts.length === 0)
+    throw await refused("anthropic", res, cfg.apiKey);
+  await res.body?.cancel();
+  // Out of the conversation itself, or every later step would be turned down too.
+  for (const message of withThoughts) delete message.blocks;
+  const plain = await post();
+  if (!plain.ok) throw await refused("anthropic", plain, cfg.apiKey);
+  console.warn(
+    "[agent] Anthropic refused Claude's earlier thoughts. The run goes on without them.",
+  );
+  return plain;
+}
+
 async function completeAnthropic(
   cfg: CompletionCfg,
   messages: ChatMessage[],
@@ -450,29 +504,9 @@ async function completeAnthropic(
   signal: AbortSignal | undefined,
   tools: AgentToolDef[],
 ): Promise<Completion> {
-  const { system, converted } = toAnthropic(messages);
-  const body: Record<string, unknown> = {
-    model: ANTHROPIC_MODEL,
-    max_tokens: 16000,
-    output_config: { effort: "medium" },
-    fallbacks: "default",
-    system,
-    messages: converted,
-  };
-  if (useTools) {
-    body.tools = asAnthropicTools(tools);
-  }
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: ANTHROPIC_HEADERS(cfg.apiKey),
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok) {
-    throw await refused("anthropic", res, cfg.apiKey);
-  }
+  const res = await askAnthropic(cfg, messages, useTools, signal, tools, { max_tokens: 16000 });
   const data = (await replyJson(cfg, "content", res)) as {
-    content: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
+    content: ClaudeBlock[];
     usage?: unknown;
     model?: unknown;
     stop_reason?: string;
@@ -481,20 +515,8 @@ async function completeAnthropic(
   const usage = anthropicUsage(data);
   if (usage) cfg.onUsage?.(usage);
   if (data.stop_reason === "refusal") throw anthropicRefusal(data.stop_details);
-  const text = data.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text ?? "")
-    .join("");
-  const tool_calls = data.content
-    .filter((b) => b.type === "tool_use")
-    .map((b) => ({
-      id: b.id ?? "call",
-      type: "function" as const,
-      function: { name: b.name ?? "", arguments: JSON.stringify(b.input ?? {}) },
-    }));
   return {
-    content: text,
-    tool_calls: tool_calls.length ? tool_calls : undefined,
+    ...claudeReply(data.content),
     usage,
     ...(data.stop_reason === "max_tokens" && { cut: true }),
   };
@@ -508,45 +530,27 @@ async function streamAnthropic(
   signal: AbortSignal | undefined,
   tools: AgentToolDef[],
 ): Promise<Completion> {
-  const { system, converted } = toAnthropic(messages);
-  const body: Record<string, unknown> = {
-    model: ANTHROPIC_MODEL,
+  const res = await askAnthropic(cfg, messages, useTools, signal, tools, {
     max_tokens: 32000,
-    output_config: { effort: "medium" },
-    fallbacks: "default",
-    system,
-    messages: converted,
     stream: true,
-  };
-  if (useTools) {
-    body.tools = asAnthropicTools(tools);
-  }
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: ANTHROPIC_HEADERS(cfg.apiKey),
-    body: JSON.stringify(body),
-    signal,
   });
-  if (!res.ok) {
-    throw await refused("anthropic", res, cfg.apiKey);
-  }
   const from = replier(cfg);
-  const acc: Completion = { content: "" };
-  const calls: NonNullable<ChatMessage["tool_calls"]> = [];
-  const jsonByIndex = new Map<number, string>();
+  const blocks: ClaudeBlock[] = [];
+  /** The arguments of each call, letter by letter. */
+  const written = new Map<ClaudeBlock, string>();
   let begun = false;
   let ended = false;
+  let cut = false;
   let model: unknown;
+  let usage: TokenUsage | undefined;
   let spent: Record<string, unknown> = {};
   /** The prompt is counted when the reply begins, and the whole call when it ends. */
   const report = (part: unknown) => {
     if (!isRecord(part)) return;
     const said = Object.entries(part).filter(([, value]) => value !== null);
     spent = { ...spent, ...Object.fromEntries(said) };
-    const usage = anthropicUsage({ usage: spent, model });
-    if (!usage) return;
-    acc.usage = usage;
-    cfg.onUsage?.(usage);
+    usage = anthropicUsage({ usage: spent, model }) ?? usage;
+    if (usage) cfg.onUsage?.(usage);
   };
   for await (const payload of iterateSseData(res)) {
     let event: {
@@ -555,17 +559,13 @@ async function streamAnthropic(
       index?: number;
       message?: { model?: unknown; usage?: unknown };
       usage?: unknown;
-      content_block?: {
-        type?: string;
-        id?: string;
-        name?: string;
-        text?: string;
-        /** On a "fallback" block: Claude declined, and this model goes on. */
-        to?: { model?: unknown };
-      };
+      /** `to` is on a "fallback" block: Claude declined, and this model goes on. */
+      content_block?: ClaudeBlock & { to?: { model?: unknown } };
       delta?: {
         type?: string;
         text?: string;
+        thinking?: string;
+        signature?: string;
         partial_json?: string;
         stop_reason?: string;
         stop_details?: { category?: string | null } | null;
@@ -576,47 +576,38 @@ async function streamAnthropic(
     } catch {
       continue;
     }
+    const { delta, index = blocks.length } = event;
     if (event.type === "error") throw errorInReply(from, event, begun);
     if (event.type === "message_start") {
       begun = true;
       model = event.message?.model;
       report(event.message?.usage);
-    }
-    if (event.type === "message_delta") report(event.usage);
-    if (event.type === "message_stop") ended = true;
-    if (event.delta?.stop_reason === "max_tokens") acc.cut = true;
-    if (event.type === "content_block_start") {
-      const block = event.content_block;
-      if (block?.type === "fallback") model = block.to?.model ?? model;
-      if (block?.type === "tool_use") {
-        const index = event.index ?? calls.length;
-        calls[index] = {
-          id: block.id ?? `call_${index}`,
-          type: "function",
-          function: { name: block.name ?? "", arguments: "" },
-        };
-        jsonByIndex.set(index, "");
-      }
-    } else if (event.type === "message_delta" && event.delta?.stop_reason === "refusal") {
-      throw anthropicRefusal(event.delta.stop_details);
-    } else if (event.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta" && event.delta.text) {
-        acc.content += event.delta.text;
-        onText(event.delta.text);
-      } else if (event.delta?.type === "input_json_delta" && event.delta.partial_json) {
-        const index = event.index ?? 0;
-        jsonByIndex.set(index, (jsonByIndex.get(index) ?? "") + event.delta.partial_json);
+    } else if (event.type === "message_delta") {
+      report(event.usage);
+      if (delta?.stop_reason === "refusal") throw anthropicRefusal(delta.stop_details);
+      if (delta?.stop_reason === "max_tokens") cut = true;
+    } else if (event.type === "message_stop") {
+      ended = true;
+    } else if (event.type === "content_block_start" && event.content_block) {
+      blocks[index] = event.content_block;
+      model = event.content_block.to?.model ?? model;
+    } else if (event.type === "content_block_delta" && delta) {
+      const block = (blocks[index] ??= { type: "text" });
+      if (delta.type === "text_delta" && delta.text) {
+        block.text = `${block.text ?? ""}${delta.text}`;
+        onText(delta.text);
+      } else if (delta.type === "thinking_delta") {
+        block.thinking = `${block.thinking ?? ""}${delta.thinking ?? ""}`;
+      } else if (delta.type === "signature_delta") {
+        block.signature = delta.signature;
+      } else if (delta.type === "input_json_delta" && delta.partial_json) {
+        written.set(block, (written.get(block) ?? "") + delta.partial_json);
       }
     }
   }
   if (!ended) throw replyLost(from);
-  for (const [index, json] of jsonByIndex) {
-    const slot = calls[index];
-    if (slot) slot.function.arguments = json;
-  }
-  const tool_calls = calls.filter(Boolean);
-  if (tool_calls.length > 0) acc.tool_calls = tool_calls;
-  return acc;
+  for (const [block, json] of written) block.input = callArgs(json) ?? {};
+  return { ...claudeReply(blocks.filter(Boolean), written), usage, ...(cut && { cut }) };
 }
 
 function toAnthropic(given: ChatMessage[]) {
@@ -631,22 +622,27 @@ function toAnthropic(given: ChatMessage[]) {
   messages.forEach((message, index) => {
     if (message.role !== "system" && message.cache) lastCache = index;
   });
-  const converted: Array<Record<string, unknown>> = [];
+  const converted: Array<{ role: string; content: string | ClaudeBlock[] }> = [];
   messages.forEach((m, index) => {
     if (m.role === "system") return;
     const cache = index === lastCache;
     if (m.role === "tool") {
-      converted.push({
-        role: "user",
-        content: [{ type: "tool_result", tool_use_id: m.tool_call_id, content: m.content ?? "" }],
-      });
+      const result = { type: "tool_result", tool_use_id: m.tool_call_id, content: m.content ?? "" };
+      const last = converted.at(-1)?.content;
+      // The results of one step share a message. Apart, they teach Claude to make one call at a time.
+      if (messages[index - 1]?.role === "tool" && Array.isArray(last)) last.push(result);
+      else converted.push({ role: "user", content: [result] });
+      return;
+    }
+    if (m.role === "assistant" && m.blocks) {
+      converted.push({ role: "assistant", content: m.blocks });
       return;
     }
     if (m.role === "assistant" && m.tool_calls?.length) {
       converted.push({
         role: "assistant",
         content: [
-          ...(m.content ? [{ type: "text", text: m.content }] : []),
+          ...(m.content?.trim() ? [{ type: "text", text: m.content }] : []),
           ...m.tool_calls.map((c) => ({
             type: "tool_use",
             id: c.id,
@@ -657,8 +653,10 @@ function toAnthropic(given: ChatMessage[]) {
       });
       return;
     }
+    // Claude said nothing at all, and Anthropic refuses a message with nothing in it.
+    if (m.role === "assistant" && !m.content?.trim()) return;
     if (m.images?.length) {
-      const content = anthropicContent(m.content ?? "", m.images) as Array<Record<string, unknown>>;
+      const content = anthropicContent(m.content ?? "", m.images) as ClaudeBlock[];
       // The prefix ends at this message: its last block carries the marker.
       if (cache)
         content[content.length - 1] = {
@@ -673,5 +671,5 @@ function toAnthropic(given: ChatMessage[]) {
       content: cache ? cachedText(m.content ?? "") : (m.content ?? ""),
     });
   });
-  return { system, converted };
+  return { system, messages: converted };
 }

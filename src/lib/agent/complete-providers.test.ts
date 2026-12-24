@@ -211,7 +211,8 @@ const OPENAI_STYLE = {
 } as const;
 
 test("each provider is asked on a model it serves, with only what that model takes", async () => {
-  const marked = ask.map((message) => ({ ...message, cache: true }));
+  const forClaude = { cache: true, blocks: [{ type: "thinking", signature: "sealed" }] };
+  const marked = ask.map((message) => ({ ...message, ...forClaude }));
   for (const [name, { url, agent, tab }] of Object.entries(OPENAI_STYLE)) {
     const provider = name as keyof typeof OPENAI_STYLE;
     const own = { provider, apiKey: "test-key" };
@@ -221,7 +222,7 @@ test("each provider is asked on a model it serves, with only what that model tak
       const { messages, tools, tool_choice, ...rest } = whole.sent[0]!.body;
       assert.equal(whole.sent[0]!.url, url);
       assert.deepEqual(rest, agent, name);
-      // Our cache marker is Anthropic's: OpenAI refuses a message with a field it does not know.
+      // Claude's thoughts are for Anthropic alone, and OpenAI refuses a field it does not know.
       assert.deepEqual(messages, ask, name);
       assert.ok(Array.isArray(tools) && tools.length > 0);
       assert.equal(tool_choice, "auto");

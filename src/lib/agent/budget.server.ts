@@ -1,6 +1,6 @@
 import { nextFor, ProviderFailure } from "./provider-failure";
 import { TURN_COST_CENTS } from "@/lib/billing/cost";
-import type { Completion, EngineId } from "./complete.server";
+import type { ChatMessage, Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { turnDeadline } from "./turn-budget";
 import { isRecord } from "@/lib/guards";
@@ -25,6 +25,9 @@ export async function projectWindow(
     throw new Error("Remote agents cannot report usage for this project's daily limits.");
   return row.seconds ? Math.min(deadline, Date.now() + (row.seconds - ran) * 1000) : deadline;
 }
+
+/** A reply of Claude's goes back as its blocks, which hold its words and calls too. */
+const sent = (messages: ChatMessage[]) => messages.map((m) => m.blocks ?? m);
 
 // A single worker may take many steps. Reserve the turn price once and tokens per step.
 export function budgetHost(
@@ -88,14 +91,14 @@ export function budgetHost(
     complete: (cfg, msg, use, signal, tools) =>
       dispatch(
         cfg.provider,
-        [msg, use ? tools : null],
+        [sent(msg), use ? tools : null],
         cfg.provider === "anthropic" ? 16000 : 1800,
         () => host.complete(cfg, msg, use, signal, tools),
       ),
     completeStreaming: (cfg, msg, use, onText, signal, tools) =>
       dispatch(
         cfg.provider,
-        [msg, use ? tools : null],
+        [sent(msg), use ? tools : null],
         cfg.provider === "anthropic" ? 32000 : 1800,
         () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
       ),

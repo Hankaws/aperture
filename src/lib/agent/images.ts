@@ -79,16 +79,22 @@ export function imagesNote(images: Array<Pick<AgentImage, "name">>): string {
     : `[The user attached ${images.length} images: ${names}]`;
 }
 
-type Message = { role: string; content?: string | null; images?: AgentImage[]; cache?: boolean };
+type Message = {
+  role: string;
+  content?: string | null;
+  images?: AgentImage[];
+  cache?: boolean;
+  blocks?: unknown;
+};
 
 /**
  * Messages as OpenAI-compatible APIs take them (OpenAI, Grok, Gemini, a custom
  * or local endpoint): a message with images becomes text and `image_url`
- * parts. `cache` is our own marker for Anthropic: the others cache by
+ * parts. `cache` and `blocks` are for Anthropic alone: the others cache by
  * themselves, and OpenAI refuses a message with a field it does not know.
  */
 export function toOpenAiMessages<T extends Message>(messages: T[]): Array<Record<string, unknown>> {
-  return messages.map(({ images, cache: _cache, ...message }) => {
+  return messages.map(({ images, cache: _cache, blocks: _blocks, ...message }) => {
     if (!images?.length) return message;
     return {
       ...message,

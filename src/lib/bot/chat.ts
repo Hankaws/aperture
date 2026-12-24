@@ -279,7 +279,7 @@ export async function runBotChat(
   const looked: string[] = [];
   for (let step = 1; ; step += 1) {
     const last = step >= CHAT_LIMITS.steps;
-    const out = await model(messages, !last, last ? [] : BOT_CHAT_TOOLS);
+    const out = await model(messages, !last, BOT_CHAT_TOOLS);
     const calls = last ? [] : (out.tool_calls ?? []);
     if (calls.length === 0) {
       const reply =
@@ -287,7 +287,12 @@ export async function runBotChat(
         (proposals.length > 0 ? "Here is what I would send." : "I have nothing to add.");
       return { reply, proposals, looked, calls: step };
     }
-    messages.push({ role: "assistant", content: out.content || null, tool_calls: calls });
+    messages.push({
+      role: "assistant",
+      content: out.content || null,
+      tool_calls: calls,
+      ...(out.blocks && { blocks: out.blocks }),
+    });
     for (const call of calls) {
       const a = args(call.function.arguments);
       onLook?.(lookingLine(call.function.name, a));

@@ -1,3 +1,5 @@
+import { isRecord } from "../guards.ts";
+
 export function isReadTool(name: string): boolean {
   return (
     name === "semantic_search" ||
@@ -12,20 +14,31 @@ export type ParsedCall = {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /** Its arguments did not arrive whole, so it must not run. */
+  torn?: boolean;
 };
+
+/** A call's arguments, or null when they are not a whole JSON object. */
+export function callArgs(json: string): Record<string, unknown> | null {
+  try {
+    const args: unknown = JSON.parse(json || "{}");
+    return isRecord(args) ? args : null;
+  } catch {
+    return null;
+  }
+}
 
 export function parseCall(call: {
   id: string;
   function: { name: string; arguments: string };
 }): ParsedCall {
-  let args: Record<string, unknown> = {};
-  try {
-    args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
-  } catch {
-    args = {};
-  }
-  return { id: call.id, name: call.function.name, args };
+  const args = callArgs(call.function.arguments);
+  return { id: call.id, name: call.function.name, args: args ?? {}, ...(!args && { torn: true }) };
 }
+
+/** What the model is told of a torn call. */
+export const TORN_CALL =
+  "This call did not run: its arguments did not arrive whole. If they were long, the reply limit cut them off. Send it again with less in it, such as a smaller edit.";
 
 /** The most calls one reply may make. An agent gets fewer files, so it can still read them all at once. */
 export const MAX_CALLS = 200;

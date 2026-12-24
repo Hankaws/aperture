@@ -86,6 +86,26 @@ test("rewriting the test script is named", () => {
   );
 });
 
+test("a test script that only changes its kind of quotes runs the same tests", () => {
+  const pkg = (test: string) => JSON.stringify({ scripts: { test } });
+  const red = (was: string, now: string) =>
+    testChanges({ "package.json": pkg(was) }, edit("package.json", pkg(now))).red.length;
+  // What makes `npm test` work on Windows: cmd.exe takes single quotes for part of the word.
+  const was = "node --test 'src/**/*.test.ts' 'scripts/**/*.test.mjs'";
+  const now = 'node --test "src/**/*.test.ts" "scripts/**/*.test.mjs"';
+  assert.equal(red(was, now), 0);
+  assert.equal(red(now, was), 0);
+  assert.equal(red(was, `${now} "packages/**/*.test.ts"`), 0);
+  // One pattern fewer, or another one, is as red as before.
+  assert.equal(red(was, 'node --test "src/**/*.test.ts"'), 1);
+  assert.equal(red(was, now.replace("src/**", "src/a")), 1);
+  // Where the two kinds do not say the same, it is another command.
+  assert.equal(red("jest '$ONLY'", 'jest "$ONLY"'), 1);
+  assert.equal(red("jest '`x`'", 'jest "`x`"'), 1);
+  assert.equal(red(`sh -c "jest 'a b'"`, `sh -c "jest "a b""`), 1);
+  assert.equal(red("jest \\'a b\\'", 'jest \\"a b\\"'), 1);
+});
+
 test("ordinary edits are not tampering", () => {
   // Fixing the code, adding a test, rewording one, or a script that already skipped something.
   assert.deepEqual(

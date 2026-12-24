@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { enqueueOccurrence } from "../jobs/schedule.ts";
 import { CREDENTIAL_FLOOR_ENV } from "../security/credential-floor.ts";
 import { backgroundPolicy, confirmHeldSettings, heldSettings } from "./restored-policy.ts";
+import { currentSecondModel, savedSecondModel, saveSecondModel } from "./second-model-store.ts";
 
 const pg = new PGlite();
 const sql = {
@@ -61,6 +62,25 @@ test("without a recovery nothing is held and saved settings apply", async () => 
   assert.equal(await confirmHeldSettings(sql, "ann", null, "autonomous"), false);
 });
 
+test("a project has no second model until its own owner picks one", async () => {
+  assert.deepEqual(await savedSecondModel(sql, "ann", "prj_own"), { source: null });
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), null);
+
+  assert.equal(await saveSecondModel(sql, "bob", "prj_own", "openai"), false);
+  assert.equal(await saveSecondModel(sql, "bob", "prj_own", null), false);
+  assert.equal(await savedSecondModel(sql, "bob", "prj_own"), null, "another owner's project");
+  assert.equal(await saveSecondModel(sql, "ann", "prj_own", "openai"), true);
+  assert.deepEqual(await savedSecondModel(sql, "ann", "prj_own"), { source: "openai" });
+  assert.equal(await currentSecondModel(sql, "bob", "prj_own"), null);
+  assert.equal(await currentSecondModel(sql, "ann", "prj_follows"), null, "one project only");
+  // A model on someone's own computer, or a name for Grok, is not one of the choices.
+  for (const source of ["local", "hosted"])
+    await assert.rejects(saveSecondModel(sql, "ann", "prj_own", source as never));
+
+  assert.equal(await saveSecondModel(sql, "ann", "prj_own", null), true);
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), null);
+});
+
 test("after a recovery a project is Manual until its own owner confirms it", async () => {
   await recover();
   assert.deepEqual(await backgroundPolicy(sql, "ann", "prj_own"), {
@@ -93,6 +113,23 @@ test("only the settings that were shown can be confirmed", async () => {
   assert.equal(await mode("prj_own"), "manual");
   assert.equal(await confirmProject("prj_own"), true);
   assert.equal(await mode("prj_own"), "autonomous");
+});
+
+test("a restored second model is shown, and gets no code before it is confirmed", async () => {
+  assert.equal(await saveSecondModel(sql, "ann", "prj_own", "openai"), true);
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), "openai");
+  await recover();
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), null);
+  const held = (await heldSettings(sql, "ann")).projects;
+  assert.equal(held.find((p) => p.id === "prj_follows")!.secondModel, null);
+  const shown = held.find((p) => p.id === "prj_own")!;
+  assert.equal(shown.secondModel, "openai");
+  // Another one is another setting to confirm.
+  await saveSecondModel(sql, "ann", "prj_own", "gemini");
+  assert.equal(await confirmHeldSettings(sql, "ann", "prj_own", shown.version), false);
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), null);
+  assert.equal(await confirmProject("prj_own"), true);
+  assert.equal(await currentSecondModel(sql, "ann", "prj_own"), "gemini");
 });
 
 test("the restored account default needs its own confirmation, for new projects too", async () => {

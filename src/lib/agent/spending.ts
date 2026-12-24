@@ -1,18 +1,13 @@
-import { NO_IMAGES_ERROR } from "./images.ts";
 import type { LoopHost } from "./loop.ts";
+import { nextFor } from "./provider-failure.ts";
 
-/** The provider turned the call away (its HTTP status is on the error), or it was never sent. */
-function costNothing(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  return (
-    typeof (error as Error & { status?: unknown }).status === "number" ||
-    error.message === NO_IMAGES_ERROR
-  );
-}
+/** What one model's part in a run counts for on the account. */
+export type Bill = { hosted: boolean; cents: number };
 
 /**
  * Says when a run has cost its owner something: the model answered, or was cut
- * off while it worked. Only a refusal is free.
+ * off while it worked. What the provider cannot charge for is free, as for a
+ * project's daily budget.
  */
 export function spendingHost(host: LoopHost, spent: () => void): LoopHost {
   const counted = async <T>(send: Promise<T>): Promise<T> => {
@@ -21,7 +16,7 @@ export function spendingHost(host: LoopHost, spent: () => void): LoopHost {
       spent();
       return reply;
     } catch (error) {
-      if (!costNothing(error)) spent();
+      if (nextFor(error).billed) spent();
       throw error;
     }
   };

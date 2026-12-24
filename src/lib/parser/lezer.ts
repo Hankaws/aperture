@@ -1,9 +1,9 @@
 /**
  * The JavaScript/TypeScript parser, configured per file extension.
  *
- * Syntax checking, import resolution and search chunking all parse the same
- * files, and each had grown its own copy of this. One cache means a dialect is
- * configured once for the whole process.
+ * Syntax checking and import resolution parse the same files, and each had grown
+ * its own copy of this. One cache means a dialect is configured once for the whole
+ * process. Search does not use it: see `chunk.ts`.
  */
 import { parser as jsParser } from "@lezer/javascript";
 import { stretch, timeLeft, type Stretch } from "../security/time-limit.ts";

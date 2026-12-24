@@ -9,12 +9,14 @@ import {
   projectExecutionPolicyInput,
   projectIdInput,
   projectRenameInput,
+  projectSecondModelInput,
   projectWorkspaceSaveInput,
 } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
 import { checkSyncLimits, withoutSecrets } from "@/lib/workspace/sync";
 import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import { confirmHeldSettings, heldSettings, type HeldSettings } from "@/lib/agent/restored-policy";
+import { savedSecondModel, saveSecondModel } from "@/lib/agent/second-model-store";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { cleanProjectName } from "./registry";
 import { readSavedFiles } from "./workspace-content";
@@ -408,6 +410,26 @@ export const clearProjectAutonomyOverride = createServerFn({ method: "POST" })
         and p.id = ${data.projectId} and p.user_id = ${context.userId}
     `;
     return readAutonomy(context.userId, data.projectId);
+  });
+
+export const getProjectSecondModel = createServerFn({ method: "POST" })
+  .validator(projectIdInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    const saved = await savedSecondModel(await getSql(), context.userId, data.projectId);
+    if (!saved) throw new Error("Project not found.");
+    return saved;
+  });
+
+export const setProjectSecondModel = createServerFn({ method: "POST" })
+  .validator(projectSecondModelInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }) => {
+    const { getSql } = await import("@/lib/db");
+    if (!(await saveSecondModel(await getSql(), context.userId, data.projectId, data.source)))
+      throw new Error("Project not found.");
+    return { ok: true };
   });
 
 export const getProjectBudget = createServerFn({ method: "POST" })

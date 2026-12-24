@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Completion } from "./complete.server.ts";
 import { NO_IMAGES_ERROR } from "./images.ts";
 import type { LoopHost } from "./loop.ts";
+import { ProviderFailure, ProviderRefusal } from "./provider-failure.ts";
 import { spendingHost } from "./spending.ts";
 
 /** How often a run was counted when both of its calls end as `send` does. */
@@ -31,8 +32,8 @@ test("a run costs once the model answers or is cut off", async () => {
 });
 
 test("a call the provider refused, or that was never sent, costs nothing", async () => {
-  const refusal = Object.assign(new Error("grok refused the request (401)."), { status: 401 });
-  for (const error of [refusal, new Error(NO_IMAGES_ERROR)])
+  const refusal = new ProviderRefusal("bad key", new Response(null, { status: 401 }));
+  for (const error of [refusal, new ProviderFailure("request", NO_IMAGES_ERROR)])
     assert.deepEqual(await counted(() => Promise.reject(error)), {
       calls: 0,
       ends: ["rejected", "rejected"],

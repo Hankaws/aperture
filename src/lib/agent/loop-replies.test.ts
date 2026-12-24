@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "rolldown";
+import type { ChatMessage, Completion } from "./complete.server.ts";
+import type { AgentStreamEvent } from "./events.ts";
+import type { AgentInput } from "./types.ts";
+
+const root = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** The loop uses the app's `@/` paths, which only a bundler resolves. Its error classes come along. */
+async function load() {
+  const cache = join(root, "node_modules/.cache");
+  mkdirSync(cache, { recursive: true });
+  const dir = mkdtempSync(join(cache, "loop-replies-test-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  const here = dirname(fileURLToPath(import.meta.url));
+  await build({
+    input: { loop: join(here, "loop.ts"), failure: join(here, "provider-failure.ts") },
+    platform: "node",
+    cwd: root,
+    external: ["typescript"],
+    output: { dir, format: "esm", entryFileNames: "[name].mjs" },
+    logLevel: "silent",
+  });
+  const from = (name: string) => import(pathToFileURL(join(dir, name)).href);
+  const { runLoop } = (await from("loop.mjs")) as typeof import("./loop.ts");
+  const { ProviderFailure } = (await from("failure.mjs")) as typeof import("./provider-failure.ts");
+  return { runLoop, ProviderFailure };
+}
+const { runLoop, ProviderFailure } = await load();
+
+const FILE = "export const price = 1;\nexport const name = 'tea';\n";
+
+/** One build turn in which the model answers with `replies`, in order. */
+async function turn(replies: Array<Completion | Error>, input: Partial<AgentInput> = {}) {
+  const asked: ChatMessage[][] = [];
+  const events: AgentStreamEvent[] = [];
+  const answer = async (messages: ChatMessage[]) => {
+    asked.push([...messages]);
+    const reply = replies[asked.length - 1];
+    assert(reply, "The model was asked once more than expected");
+    if (reply instanceof Error) throw reply;
+    return reply;
+  };
+  const result = await runLoop(
+    {
+      mode: "composer",
+      phase: "build",
+      approvedPlan: [{ content: "Make the change", status: "pending" }] as never,
+      instruction: "Raise the price to 2 and call it coffee.",
+      history: [],
+      files: [{ path: "src/shop.ts", content: FILE }],
+      unattended: true,
+      ...input,
+    },
+    { provider: "openai", apiKey: "k", userId: "u" },
+    (event) => events.push(event),
+    undefined,
+    {
+      complete: (_cfg, messages) => answer(messages),
+      completeStreaming: (_cfg, messages) => answer(messages),
+    },
+  );
+  return { result, asked, events };
+}
+
+let calls = 0;
+const call = (name: string, args: unknown): Completion["tool_calls"] => [
+  {
+    id: `c${++calls}`,
+    type: "function",
+    function: { name, arguments: typeof args === "string" ? args : JSON.stringify(args) },
+  },
+];
+const edit = (search: string, replace: string) =>
+  call("propose_edit", {
+    path: "src/shop.ts",
+    search,
+    replace,
+    description: "Edit",
+    confidence: 0.95,
+  });
+const text = (result: Awaited<ReturnType<typeof turn>>["result"]) =>
+  result.ok ? result.text : assert.fail(result.error);
+
+test("a call whose arguments were cut off does not run, and the model is told why", async () => {
+  const whole = edit("price = 1", "price = 2")!;
+  const torn = call("propose_edit", '{"path":"src/shop.ts","search":"tea","repl')!;
+  const { result, asked } = await turn([
+    { content: "", tool_calls: [...whole, ...torn], cut: true },
+    { content: "", tool_calls: edit("'tea'", "'coffee'") },
+  ]);
+  assert(result.ok);
+  // The one edit that did arrive would have ended the turn with half the task done.
+  assert.equal(asked.length, 2);
+  assert.equal(result.edits[0]!.newText, FILE.replace("= 1", "= 2").replace("tea", "coffee"));
+  const [sent, first, second] = asked[1]!.slice(-3);
+  assert.equal(sent!.tool_calls![1]!.function.arguments, "{}", "half a JSON object is not sent on");
+  assert.match(first!.content!, /^Edit staged/);
+  assert.match(second!.content!, /^This call did not run: its arguments did not arrive whole\./);
+  assert.equal(second!.tool_call_id, torn[0]!.id);
+});
+
+test("a whole edit in a reply that was cut short does not end the turn", async () => {
+  const { result, asked } = await turn([
+    { content: "", tool_calls: edit("price = 1", "price = 2"), cut: true },
+    { content: "That is all." },
+  ]);
+  assert.equal(asked.length, 2);
+  assert.match(text(result), /^That is all\./);
+  assert.doesNotMatch(text(result), /length limit/);
+});
+
+test("arguments that are JSON but not an object do not end the turn with a crash", async () => {
+  const { result, asked } = await turn([
+    { content: "", tool_calls: call("read_file", "null") },
+    { content: "Nothing to change." },
+  ]);
+  assert.match(asked[1]!.at(-1)!.content!, /did not arrive whole/);
+  assert.equal(text(result), "Nothing to change.");
+});
+
+test("of very many calls in one reply the first 200 run, and only those are sent back", async () => {
+  const many = Array.from({ length: 250 }, () => call("list_dir", { path: "src" })![0]!);
+  const { result, asked } = await turn([
+    { content: "", tool_calls: many },
+    { content: "Nothing to change." },
+  ]);
+  assert.equal(text(result), "Nothing to change.");
+  const ran = many.slice(0, 200).map(({ id }) => id);
+  const sent = asked[1]!.find((message) => message.tool_calls);
+  assert.deepEqual(
+    sent!.tool_calls!.map(({ id }) => id),
+    ran,
+  );
+  const answers = asked[1]!.filter(({ role }) => role === "tool");
+  assert.deepEqual(
+    answers.map((message) => message.tool_call_id),
+    ran,
+  );
+});
+
+test("last words that were cut off say so", async () => {
+  const { result } = await turn([{ content: "The price is set in", cut: true }]);
+  assert.equal(
+    text(result),
+    'The price is set in\n\nThe model reached the length limit of a reply here. Say "continue" to get the rest.',
+  );
+  // All of it spent on thinking.
+  const silent = await turn([{ content: "", cut: true }]);
+  assert.match(text(silent.result), /^The model reached the length limit/);
+});
+
+test("a model that says nothing and changes nothing is not reported as done", async () => {
+  const { result } = await turn([{ content: " " }]);
+  assert.match(text(result), /^The model ended its turn without an answer\./);
+});
+
+test("a failure says what kind it was, and what the person must know with it", async () => {
+  const failure = new ProviderFailure("broken", "The connection was lost.");
+  failure.note = "Your code was sent to X too.";
+  const { result, events } = await turn([failure]);
+  const error = "The connection was lost.\n\nYour code was sent to X too.";
+  assert.deepEqual(result, { ok: false, error, failure: "broken" });
+  assert.deepEqual(events.at(-1), { type: "error", error });
+  const bug = await turn([new Error("boom")]);
+  assert.deepEqual(bug.result, { ok: false, error: "boom", failure: "other" });
+});
+
+test("a note that comes with a reply is in the final text, once", async () => {
+  const note = "Your code was sent to X too.";
+  const { result } = await turn([
+    { content: "", tool_calls: call("list_dir", { path: "src" }), note },
+    { content: "Nothing to change.", note },
+  ]);
+  assert.equal(text(result), `Nothing to change.\n\n${note}`);
+});
+
+test("half a replacement does not take the place of the selection", async () => {
+  const inline: Partial<AgentInput> = {
+    mode: "inline",
+    selection: { path: "src/shop.ts", text: "price = 1", fromLine: 1, toLine: 1 },
+  };
+  const cut = await turn([{ content: "price =", cut: true }], inline);
+  assert(!cut.result.ok);
+  assert.match(cut.result.error, /^The replacement is longer than a reply of this model may be/);
+  const whole = await turn([{ content: "price = 2", note: "Sent to X too." }], inline);
+  assert.equal(text(whole.result), "Inline replacement ready. Sent to X too.");
+});

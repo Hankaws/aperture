@@ -3,6 +3,7 @@
  * they accept only a database marked as staging that holds no real person, and
  * never read DATABASE_URL, which on a developer's machine could be any database.
  */
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword } from "better-auth/crypto";
@@ -135,6 +136,23 @@ export async function createStagingAccounts(client) {
     );
   }
   return accounts;
+}
+
+/** The tables that still hold something of this person. */
+export async function ownedRows(client, id) {
+  const rows = async (text, params) => (await client.query(text, params)).rows;
+  const tables = await rows(
+    `select c.table_name as name from information_schema.columns c
+     join information_schema.tables t using (table_schema, table_name)
+     where c.table_schema = 'public' and c.column_name = 'user_id' and t.table_type = 'BASE TABLE'`,
+  );
+  assert(tables.length > 20, "The list of owned tables is incomplete");
+  const kept = [];
+  for (const { name } of tables)
+    if ((await rows(`select 1 from "${name}" where user_id = $1 limit 1`, [id])).length)
+      kept.push(name);
+  if ((await rows('select 1 from "user" where "id" = $1', [id])).length) kept.push("user");
+  return kept;
 }
 
 /** Signs in without a browser, for requests made as that person. Waits its turn if told to. */

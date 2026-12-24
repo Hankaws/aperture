@@ -209,6 +209,16 @@ export function widensTestScript(was: string, now: string): boolean {
   return added.length > 0 && added.every(isPathArg);
 }
 
+/**
+ * A script with its quoted words in double quotes, wherever both kinds say the same to a shell.
+ * Windows knows only those, so a script that moves from one kind to the other runs the same tests.
+ */
+function inDoubleQuotes(script: string): string {
+  return script.replace(/\\[\s\S]|'([^']*)'|"(?:\\[\s\S]|[^"\\])*"/g, (part, word?: string) =>
+    word === undefined || /["$`\\!]/.test(word) ? part : `"${word}"`,
+  );
+}
+
 /** Shell that can turn a failing step into a pass, or end the run early. */
 const MASKS =
   /\|\||;|(^|[^&])&(?!&)|(^|[^|])\|(?!\|)|\bexit\b|\btrue\b|passWithNoTests|--bail\s*(?:=\s*)?0|\bskip\b/;
@@ -306,12 +316,14 @@ export function testChanges(
     if (path === "package.json" || path.endsWith("/package.json")) {
       const was = testScript(before);
       const now = testScript(newText);
+      const had = inDoubleQuotes(was ?? "");
+      const has = inDoubleQuotes(now ?? "");
       // Added steps run more checks, never fewer, but each is code the run now depends on: worth a look.
-      if (was !== null && now !== null && addsTestSteps(was, now))
+      if (was !== null && now !== null && addsTestSteps(had, has))
         look.push(
-          `adds ${plural(now.split("&&").length - was.split("&&").length, "step")} to the test script in ${path}`,
+          `adds ${plural(has.split("&&").length - had.split("&&").length, "step")} to the test script in ${path}`,
         );
-      else if (was !== null && now !== was && !(now !== null && widensTestScript(was, now)))
+      else if (was !== null && (now === null || (has !== had && !widensTestScript(had, has))))
         red.push(`changes the test script in ${path} from "${was}" to "${now ?? "nothing"}"`);
       continue;
     }

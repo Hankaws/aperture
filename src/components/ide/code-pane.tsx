@@ -286,7 +286,7 @@ export function CodePane() {
   const pathRef = useRef<string | null>(null);
   /** The file in the editor (`fileKey`), 0 for none. Not its path: a rename changes that. */
   const shownRef = useRef(0);
-  const chunksRef = useRef(useWorkspace.getState().chunks);
+  const symbolsRef = useRef(useWorkspace.getState().symbols);
   const writeFileRef = useRef(useWorkspace.getState().writeFile);
   const setSelectionRef = useRef(useWorkspace.getState().setSelection);
   const applyRef = useRef(useWorkspace.getState().applyEdit);
@@ -313,7 +313,7 @@ export function CodePane() {
   const activePath = useWorkspace((s) => s.activePath);
   const opened = useWorkspace((s) => s.opened);
   const ranged = useWorkspace((s) => hasCodeRange(s.selection));
-  const chunks = useWorkspace((s) => s.chunks);
+  const symbols = useWorkspace((s) => s.symbols);
   const value = useWorkspace((s) => (s.activePath ? (s.files[s.activePath] ?? "") : ""));
   const pendingEdit = useWorkspace(
     (s) => editsUnderCheck(s).find((edit) => edit.path === s.activePath) ?? null,
@@ -331,7 +331,7 @@ export function CodePane() {
   // TypeScript is checking the open file as you type: its underlines replace the light check's line marks.
   const tsLive = useIdeUi((s) => s.typeErrors !== null);
   const tabOn = Boolean(account?.tab) && !pendingEdit;
-  chunksRef.current = chunks;
+  symbolsRef.current = symbols;
   writeFileRef.current = writeFile;
   setSelectionRef.current = setSelection;
   applyRef.current = applyEdit;
@@ -383,7 +383,7 @@ export function CodePane() {
           closeBrackets(),
           autocompletion({ activateOnTyping: true }),
           workspaceComplete(
-            () => chunksRef.current,
+            () => symbolsRef.current,
             () => pathRef.current,
             () => tsCompletesHere(pathRef.current),
           ),
@@ -445,10 +445,11 @@ export function CodePane() {
               if (update.selectionSet) {
                 const sel = update.state.selection.main;
                 const fromLine = update.state.doc.lineAt(sel.from);
-                const toLine = update.state.doc.lineAt(sel.to);
                 const text = sel.empty
                   ? fromLine.text
                   : update.state.doc.sliceString(sel.from, sel.to);
+                // One that ends where a line begins has nothing of that line.
+                const toLine = update.state.doc.lineAt(text.endsWith("\n") ? sel.to - 1 : sel.to);
                 const path = pathRef.current;
                 if (path) {
                   setSelectionRef.current({

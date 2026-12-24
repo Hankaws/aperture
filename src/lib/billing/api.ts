@@ -744,7 +744,11 @@ export type ResolvedModel =
 export async function resolveModel(
   userId: string,
   requested?: ModelSource | null,
-  options: { replay?: boolean } = {},
+  /**
+   * `counted`: this very run is already in the session's total, from the server that started it.
+   * `owed`: cents the same request has spent that are not in it yet.
+   */
+  options: { replay?: boolean; counted?: boolean; owed?: number } = {},
 ): Promise<ResolvedModel> {
   // A replay deployment answers every Composer run from recordings: no key,
   // no quota and no cost, and the UI labels it so nobody mistakes it for a model.
@@ -766,6 +770,8 @@ export async function resolveModel(
   const account = await snapshotOf(row);
   const source: ModelSource = asked ?? account.modelSource;
   if (answersFromReplay(mode, account, source)) return recorded;
+  /** What the session must still have room for. */
+  const due = (cents: number) => (options.counted ? 0 : cents) + (options.owed ?? 0);
 
   if (source === "hosted") {
     const own = decryptSecret(row.grok_key);
@@ -778,7 +784,7 @@ export async function resolveModel(
       };
     }
     const cents = estimateCents("grok");
-    const cap = sessionBlock(account, false, cents);
+    const cap = sessionBlock(account, false, due(cents));
     if (cap) return { ok: false, error: cap };
     return { ok: true, provider: "grok", apiKey: own, hosted: false, source: "hosted", cents };
   }
@@ -820,7 +826,7 @@ export async function resolveModel(
     };
   }
   const cents = estimateCents(source);
-  const cap = sessionBlock(account, false, cents);
+  const cap = sessionBlock(account, false, due(cents));
   if (cap) return { ok: false, error: cap };
   return { ok: true, provider: source, apiKey: own, hosted: false, source, cents };
 }

@@ -4,33 +4,74 @@
  * Shared by the server's model clients and the browser's, for a local model.
  */
 import type { ChatMessage, Completion } from "./complete.server";
+import { callArgs } from "./parallel.ts";
+import {
+  errorInReply,
+  ProviderFailure,
+  ProviderRefusal,
+  replyLost,
+  type Replier,
+} from "./provider-failure.ts";
+import { openAiUsage, type TokenUsage } from "./usage.ts";
 
+/** People's own servers that would not say what a stream used, by address. */
+const silent = new Set<string>();
+
+/**
+ * Asks for a stream that says at its end what it used. Someone's own server may refuse a
+ * request with a field that it does not know: it is then asked without it, from then on too.
+ */
+export async function openStream(
+  ask: (field: Record<string, unknown>) => Promise<Response>,
+  /** The address, if it is someone's own server. */
+  own?: string,
+): Promise<Response> {
+  if (own && silent.has(own)) return ask({});
+  try {
+    return await ask({ stream_options: { include_usage: true } });
+  } catch (error) {
+    const strict = error instanceof ProviderRefusal && [400, 422].includes(error.status);
+    if (!own || !strict) throw error;
+    // Refused again: then the field was not the reason.
+    const res = await ask({}).catch(() => {
+      throw error;
+    });
+    silent.add(own);
+    return res;
+  }
+}
+
+/** Every `data:` line, OpenAI's closing `[DONE]` too. */
 export async function* iterateSseData(res: Response): AsyncGenerator<string> {
   const reader = res.body?.getReader();
   if (!reader) return;
   const decoder = new TextDecoder();
   let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const piece = decoder.decode(value, { stream: true });
-    buffer += piece;
-    // A line can come in many pieces: they are looked at once it has ended.
-    if (!piece.includes("\n")) continue;
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const data = trimmed.slice(5).trim();
-      if (!data || data === "[DONE]") continue;
-      yield data;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const piece = decoder.decode(value, { stream: true });
+      buffer += piece;
+      // A line can come in many pieces: they are looked at once it has ended.
+      if (!piece.includes("\n")) continue;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const data = trimmed.slice(5).trim();
+        if (data) yield data;
+      }
     }
+  } finally {
+    // Hang up when the caller stops reading early. After the end this does nothing.
+    reader.cancel().catch(() => undefined);
   }
   const tail = buffer.trim();
   if (tail.startsWith("data:")) {
     const data = tail.slice(5).trim();
-    if (data && data !== "[DONE]") yield data;
+    if (data) yield data;
   }
 }
 
@@ -45,23 +86,68 @@ type Delta = {
   }>;
 };
 
-/** The text (passed on as it arrives) and tool calls of one streamed completion. */
+/** What the reason a reply ended means for it. */
+export function settle(
+  reply: Completion,
+  reason: string | null | undefined,
+  from: Replier,
+): Completion {
+  if (reason === "content_filter")
+    throw new ProviderFailure(
+      "declined",
+      `The content filter of ${from.who} stopped this reply. Rephrase the task, or pick another model.`,
+    );
+  if (reason === "error") throw replyLost(from);
+  return reason === "length" ? { ...reply, cut: true } : reply;
+}
+
+/**
+ * The text (passed on as it arrives) and tool calls of one streamed completion. A reply
+ * that breaks off is an error: taken as whole, it would end the turn with half an answer.
+ */
 export async function readOpenAiStream(
   res: Response,
   onText: (delta: string) => void,
+  from: Replier,
+  onUsage?: (usage: TokenUsage) => void,
 ): Promise<Completion> {
   const acc: Completion = { content: "" };
   const calls: ToolCall[] = [];
   /** By the number a server gives them. It may send any number, so none is a place in a list. */
   const numbered = new Map<number, ToolCall>();
+  let reason: string | null = null;
+  let ended = false;
+  let begun = false;
+  let torn = false;
   for await (const payload of iterateSseData(res)) {
-    let json: { choices?: Array<{ delta?: Delta }> };
-    try {
-      json = JSON.parse(payload) as typeof json;
-    } catch {
+    if (payload === "[DONE]") {
+      ended = true;
       continue;
     }
-    const delta = json.choices?.[0]?.delta;
+    let json: {
+      error?: unknown;
+      choices?: Array<{ delta?: Delta; finish_reason?: string | null }>;
+      usage?: unknown;
+      model?: unknown;
+    };
+    try {
+      json = JSON.parse(payload) as typeof json;
+      torn = false;
+    } catch {
+      torn = true;
+      continue;
+    }
+    if (json.error) throw errorInReply(from, json, begun);
+    begun = true;
+    // Most say it once, in the last chunk. Where every chunk does, each counts the whole reply so far.
+    const usage = openAiUsage(json, from.openRouter);
+    if (usage) {
+      acc.usage = usage;
+      onUsage?.(usage);
+    }
+    const choice = json.choices?.[0];
+    reason = choice?.finish_reason ?? reason;
+    const delta = choice?.delta;
     if (!delta) continue;
     if (delta.content) {
       acc.content += delta.content;
@@ -89,5 +175,12 @@ export async function readOpenAiStream(
     }
   }
   if (calls.length > 0) acc.tool_calls = calls;
-  return acc;
+  // Some self-hosted servers never say that a reply is over. Theirs counts when it is whole.
+  const whole =
+    !torn &&
+    (calls.length > 0
+      ? calls.every((call) => callArgs(call.function.arguments))
+      : acc.content !== "");
+  if (!ended && !reason && (from.marksEnd || !whole)) throw replyLost(from);
+  return settle(acc, reason, from);
 }

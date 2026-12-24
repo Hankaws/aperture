@@ -1,9 +1,11 @@
 import { loadProjectMemorySnapshot } from "./memory-store.server";
+import { memoryTask } from "./subject";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { planBuilders, coordinateBuilders, stagedFiles } from "./coordinator";
 import { projectWindow } from "./budget.server";
 import type { AgentStreamEvent } from "./events";
 import { mergeFanoutResults, scopedWorkerInput } from "./fanout";
+import { newMeter } from "./figures";
 import { runAgentLoopStreaming } from "./loop.server";
 import type { AgentInput, AgentResult } from "./types";
 import type { CompletionCfg } from "./complete.server";
@@ -12,6 +14,7 @@ import type { WorkerSpec } from "./crew";
 import type { ProposedEdit } from "@/lib/workspace/types";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import { MIN_STEP_MS, timeLeft, turnDeadline } from "./turn-budget";
+import type { Bill } from "./spending";
 
 /**
  * `userId` lets a worker run the project's scripts, counted against that account.
@@ -63,8 +66,8 @@ export async function runComposerStreaming(
 ): Promise<{
   result: AgentResult;
   turns: number;
-  /** Each run that cost something, including those that failed or were stopped. */
-  bills: Array<{ hosted: boolean; cents: number }>;
+  /** Each model of each run that cost something, including runs that failed or were stopped. */
+  bills: Bill[];
 }> {
   // One deadline for the turn: workers, then reviewers, all inside it.
   const deadline = await projectWindow(
@@ -77,7 +80,7 @@ export async function runComposerStreaming(
     given.userId,
     input.projectId,
     input.mode,
-    input.instruction,
+    memoryTask(input),
   );
   const projectContext = snapshot?.context ?? "";
   const memoryReceipt = snapshot?.receipt;
@@ -85,13 +88,29 @@ export async function runComposerStreaming(
   const assignments: WorkerSpec[] = (input.workers ?? [])
     .filter((w) => w.files.length > 0)
     .slice(0, 3);
+  // By worker (0 without a crew), then by whether it is the project's second model.
+  const settled = new Map<number, Partial<Record<"first" | "second", Bill>>>();
+  const charges = () =>
+    [...settled.keys()]
+      .sort((a, b) => a - b)
+      .flatMap((worker) => Object.values(settled.get(worker)!));
+  const spending = (worker: number, { hosted, cents }: Bill) => ({
+    onSpend: (second?: Bill) => {
+      const bill = second ? { second } : { first: { hosted, cents } };
+      settled.set(worker, { ...settled.get(worker), ...bill });
+    },
+    owed: () => charges().reduce((sum, bill) => sum + bill.cents, 0),
+  });
+  // One for the whole crew: it is one run.
+  const meter = newMeter((models) => emit({ type: "figures", models }));
   if (assignments.length === 0) {
-    const bills: Array<{ hosted: boolean; cents: number }> = [];
-    const onSpend = () => {
-      bills[0] = { hosted: cfg.hosted, cents: cfg.cents };
-    };
-    const result = await runAgentLoopStreaming(input, { ...cfg, onSpend }, emit, signal);
-    return { result, turns: 1, bills };
+    const result = await runAgentLoopStreaming(
+      input,
+      { ...cfg, ...spending(0, cfg), meter },
+      emit,
+      signal,
+    );
+    return { result, turns: 1, bills: charges() };
   }
 
   const builders = assignments.filter((w) => (w.role ?? "build") === "build");
@@ -108,25 +127,19 @@ export async function runComposerStreaming(
     return { result: { ok: false, error }, turns: 0, bills: [] };
   }
 
-  const settled = new Map<WorkerSpec, { hosted: boolean; cents: number }>();
-  function charges() {
-    return assignments.flatMap((w) => {
-      const bill = settled.get(w);
-      return bill ? [bill] : [];
-    });
-  }
-  const charge = (worker: WorkerSpec, bill: WorkerCfg) => () => {
-    settled.set(worker, { hosted: bill.hosted, cents: bill.cents });
-  };
-  async function cfgOf(worker: WorkerSpec): Promise<WorkerCfg> {
-    if (!resolveWorker) return cfg;
-    const resolved = await resolveWorker(worker.source);
-    return { ...resolved, userId: cfg.userId, deadline, projectContext, memoryReceipt };
+  /** The worker's model, and where its cost is written down. */
+  async function cfgOf(worker: WorkerSpec) {
+    const own = resolveWorker
+      ? { ...(await resolveWorker(worker.source)), userId: cfg.userId, deadline }
+      : cfg;
+    const costs = spending(assignments.indexOf(worker), own);
+    return { ...own, projectContext, memoryReceipt, ...costs, meter };
   }
 
   function forward(tag: string, i: number) {
     return (event: AgentStreamEvent) => {
       if (event.type === "status") emit({ type: "status", text: `${tag} · ${event.text}` });
+      if (event.type === "note") emit(event);
       if (event.type === "trace") {
         emit({
           type: "trace",
@@ -174,7 +187,7 @@ export async function runComposerStreaming(
       );
       const result = await runAgentLoopStreaming(
         scoped,
-        { ...workerCfg, onSpend: charge(worker, workerCfg) },
+        workerCfg,
         forward(worker.label || worker.files[0]!, i),
         signal,
       );
@@ -246,7 +259,7 @@ export async function runComposerStreaming(
         }
         const reviewed = await runAgentLoopStreaming(
           workerInput({ ...input, files, pendingEdits: assigned, workers: undefined }, worker),
-          { ...workerCfg, onSpend: charge(worker, workerCfg) },
+          workerCfg,
           forward(tag, index),
           signal,
         );

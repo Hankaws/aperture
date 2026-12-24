@@ -1,6 +1,7 @@
 import { closedPermissions } from "../acp/permission.ts";
 import { savedCalls } from "../mcp/call.ts";
 import { parseSandboxApproval } from "../sandbox/approval.ts";
+import { figuresFrom } from "../agent/figures.ts";
 import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memory-receipt.ts";
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
@@ -212,6 +213,7 @@ export function validMessages(value: unknown): ChatMessage[] {
       permissions: closedPermissions(message.permissions),
       mcpCalls: savedCalls(message.mcpCalls),
       sandboxApproval,
+      figures: figuresFrom(message.figures),
       memoryReceipt:
         message.role === "assistant" && !message.failed
           ? parseMemoryReceipt(message.memoryReceipt)

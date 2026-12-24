@@ -1,4 +1,6 @@
 /** Fold older Composer turns into a short thread-memory block. No extra model call. */
+import { withFittingThoughts } from "./claude-blocks.ts";
+import type { ChatMessage } from "./complete.server.ts";
 import { imagesNote } from "./images.ts";
 
 export const HISTORY_KEEP = 4;
@@ -24,6 +26,7 @@ export type LoopMsg = {
   content?: string | null;
   tool_call_id?: string;
   tool_calls?: unknown;
+  blocks?: ChatMessage["blocks"];
 };
 
 export function clipText(text: string, n: number): string {
@@ -121,7 +124,7 @@ export function compactLoopMessages<T extends LoopMsg>(messages: T[], budget = L
     if (content.length > TOOL_CLIP)
       next[i] = { ...next[i]!, content: `${content.slice(0, TOOL_CLIP)}\n…` };
   }
-  if (totalChars(next) <= budget) return next;
+  if (totalChars(next) <= budget) return withFittingThoughts(messages, next);
   const lastKeep = Math.max(2, next.length - 4);
   for (let i = 2; i < lastKeep; i++) {
     const row = next[i]!;
@@ -129,5 +132,5 @@ export function compactLoopMessages<T extends LoopMsg>(messages: T[], budget = L
     const content = row.content ?? "";
     if (content.length > 220) next[i] = { ...row, content: `${content.slice(0, 220)}\n…` };
   }
-  return next;
+  return withFittingThoughts(messages, next);
 }

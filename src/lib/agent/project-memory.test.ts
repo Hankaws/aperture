@@ -11,6 +11,7 @@ import {
 } from "./memory-store.server.ts";
 import {
   activeContext,
+  MAX_NOTES,
   memoryNotes,
   setMemoryArchived,
   withProjectContext,
@@ -44,15 +45,13 @@ test("validate size, categories, unique IDs, secrets and inactive drafts", () =>
     [note("api_key=example123456789")],
     [{ ...n, kind: "Instruction" }],
     [{ ...n, approvedScripts: ["test"] }],
-    Array.from({ length: 25 }, () => note("x", false)),
-    Array.from({ length: 5 }, () => note("x".repeat(800))),
+    Array.from({ length: MAX_NOTES + 1 }, () => note("x", false)),
   ]) {
     assert.equal(memoryNotes.safeParse(list).success, false);
   }
-  assert.equal(
-    memoryNotes.safeParse(Array.from({ length: 6 }, () => note("x".repeat(800), false))).success,
-    true,
-  );
+  // More may be enabled than go with one run: each run gets those closest to its task.
+  const full = Array.from({ length: MAX_NOTES }, () => note("x".repeat(800)));
+  assert.equal(memoryNotes.safeParse(full).success, true);
 });
 test("skip project lookups for inline, anonymous and unassigned work", async () => {
   assert.equal(await loadProjectContext("u", "p", "inline"), "");

@@ -35,13 +35,22 @@ function edit(
 ): ProposedEdit {
   return { id: `e_${path}`, path, oldText: "a\nb\n", newText, description: "", status, ...extra };
 }
+const used = (input: number, ms: number): ChatMessage["figures"] => {
+  const counts = { calls: 1, retries: 0, input, cached: 0, output: 0, unreported: 0, usd: 0.25 };
+  return { models: [{ provider: "grok", model: "grok-4.5", ...counts }], ms };
+};
 const plan = (statuses: PlanEntry["status"][]): PlanEntry[] =>
   statuses.map((status, i) => ({ id: `p${i + 1}`, content: `Step ${i + 1}`, status }));
 
 test("a request, its plan, Build it and the automatic fix are one run, showing the latest version of each file", () => {
   const messages = [
     user("Fix the off-by-one in listTasks", { runId: "r1" }),
-    reply({ runId: "r1", plan: plan(["pending", "pending"]), awaitingBuild: false }),
+    reply({
+      runId: "r1",
+      plan: plan(["pending", "pending"]),
+      awaitingBuild: false,
+      figures: used(100, 2_000),
+    }),
     user("Build it.", { runId: "r1" }),
     reply({
       runId: "r1",
@@ -49,7 +58,7 @@ test("a request, its plan, Build it and the automatic fix are one run, showing t
       edits: [edit("src/store.ts", "a\nB\n")],
     }),
     user("The checks are red. Fixing them before you keep this.", { runId: "r1", automatic: true }),
-    reply({ runId: "r1", edits: [edit("src/store.ts", "a\nC\nd\n")] }),
+    reply({ runId: "r1", edits: [edit("src/store.ts", "a\nC\nd\n")], figures: used(300, 500) }),
   ];
   const [run, ...rest] = boardRuns(messages, null);
   assert.equal(rest.length, 0);
@@ -63,6 +72,8 @@ test("a request, its plan, Build it and the automatic fix are one run, showing t
     [["src/store.ts", 2, 1]],
   );
   assert.equal(run!.focusId, messages.at(-1)!.id);
+  const [turn] = used(400, 0)!.models;
+  assert.deepEqual(run!.figures, { models: [{ ...turn, calls: 2, usd: 0.5 }], ms: 2_500 });
 });
 
 test("a finished job or a patch is called by its task, also once its change is followed up on", () => {

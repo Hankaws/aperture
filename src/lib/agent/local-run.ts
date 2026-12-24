@@ -1,5 +1,6 @@
 import { getProjectMemory } from "./memory-api";
 import { prepareMemoryContext } from "./memory-receipt";
+import { memoryTask } from "./subject";
 /**
  * One Composer turn on a model on the person's own machine, run in this tab.
  * The same loop the server runs, with this tab's model client: events go to
@@ -7,8 +8,10 @@ import { prepareMemoryContext } from "./memory-receipt";
  */
 import { askCode, tsParse } from "@/lib/workspace/tsc";
 import type { AgentStreamEvent } from "./events";
+import { measuredHost, newMeter } from "./figures";
 import { localFailure, localHost, readLocalModel } from "./local-model";
 import { runLoop } from "./loop";
+import { retryingHost } from "./provider-retry";
 import { getProjectExecutionPolicy } from "@/lib/projects/api";
 import { DEFAULT_PROJECT_EXECUTION_POLICY, HELD_EXECUTION_POLICY } from "./execution-policy";
 import type { AgentInput, AgentResult } from "./types";
@@ -40,11 +43,16 @@ export async function runLocalResult(
         ? prepareMemoryContext(
             await getProjectMemory({ data: { projectId: input.projectId } }),
             input.projectId,
-            input.instruction,
+            memoryTask(input),
             "local",
           )
         : undefined;
-    return await runLoop(
+    const meter = newMeter((models) => emit({ type: "figures", models }));
+    const here = measuredHost(localHost(model), meter, () => ({
+      provider: "local",
+      model: model.model,
+    }));
+    const result = await runLoop(
       { ...input, workers: undefined, agentId: null },
       {
         provider: "custom",
@@ -59,8 +67,11 @@ export async function runLocalResult(
       signal,
       // The agent's TypeScript tools ask this tab's compiler, the one the editor uses.
       // The parser's second opinion comes from the same worker.
-      { ...localHost(model), askCode, parseAsync: tsParse },
+      retryingHost({ ...here, askCode, parseAsync: tsParse }, null, (text) =>
+        emit({ type: "status", text }),
+      ),
     );
+    return { ...result, figures: meter.models() };
   } catch (error) {
     if (signal?.aborted) throw error;
     return { ok: false, error: localFailure(model.base, window.location.origin, error) };

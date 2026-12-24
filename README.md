@@ -19,7 +19,7 @@ Needs Node 22.6 or newer.
 git clone https://github.com/Hankaws/aperture.git
 cd aperture
 npm ci
-APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev
+npm run demo
 ```
 
 Open <http://localhost:8080/app> and click **Fix the off-by-one in listTasks**,
@@ -30,10 +30,12 @@ amber: "already failing before this change", not blamed on the edit. Click the
 chip to see the run. The other two suggested tasks fix the other two bugs the
 same way.
 
-`APERTURE_MODEL=replay` plays back recorded agent runs on the built-in demo
-project (`harbor-api`) instead of calling a model. It exercises the whole
-product and costs nothing. `VITE_AUTH_ENABLED=false` skips sign-in and uses a
-local in-process database (PGlite), so nothing else needs setting up.
+This works on Linux, macOS and Windows. The demo plays back recorded agent
+runs on the built-in demo project (`harbor-api`) instead of calling a model
+(`APERTURE_MODEL=replay`), so it exercises the whole product and costs nothing.
+It skips sign-in (`VITE_AUTH_ENABLED=false`) and uses a local in-process
+database (PGlite), so nothing else needs setting up. Only your own computer can
+open it.
 
 ## What it does
 
@@ -248,7 +250,7 @@ local in-process database (PGlite), so nothing else needs setting up.
 
 ## Using a real model
 
-Leave out `APERTURE_MODEL=replay`. Sign in and add your own key under **Settings → Models**.
+Start the app with `npm run dev` instead of `npm run demo`. Sign in and add your own key under **Settings → Models**.
 
 New accounts are made only with "Continue with Google" or "Continue with X", which need the `GROK_AUTH_*` variables that Grok App Builder provides. Self-hosted sign-up isn't available yet: on your own server, only accounts that already have a password can sign in.
 
@@ -294,12 +296,16 @@ environment variables does not open checkout.
 ## Development
 
 ```sh
+npm run demo       # the demo on http://localhost:8080, no key and no sign-in
 npm run dev        # the app on http://localhost:8080
 npm test           # every *.test.ts / *.test.mjs, no build step
 npm run typecheck
 npm run lint
 npm run build      # production build
 ```
+
+CI runs `npm ci`, the demo, the tests and Agent Check on Windows and macOS
+as well as on Linux.
 
 CI also runs the replay demo end to end in Chromium against a production
 build (`scripts/e2e-demo.mjs`; how to run it locally is in

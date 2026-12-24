@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { agentCallerMiddleware } from "@/lib/auth/middleware";
 import type { AgentResult } from "./types";
+import type { Bill } from "./spending";
 import { agentInput } from "@/lib/security/inputs";
 
 export const getAiStatus = createServerFn({ method: "POST" }).handler(async () => {
@@ -50,19 +51,23 @@ export const runAgent = createServerFn({ method: "POST" })
     const resolved = await resolveModel(context.userId, input.source);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const { runAgentLoop } = await import("./loop.server");
-    let spent = false;
+    const { hosted, cents } = resolved;
+    const bills: { first?: Bill; second?: Bill } = {};
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
       base: resolved.base,
       model: resolved.model,
       userId: context.userId,
-      onSpend: () => {
-        spent = true;
+      onSpend: (second) => {
+        if (second) bills.second = second;
+        else bills.first = { hosted, cents };
       },
+      owed: () => bills.first?.cents ?? 0,
     });
-    if (spent && !context.signedOut) {
-      await recordAgentRun(context.userId, resolved.hosted, resolved.cents);
+    if (!context.signedOut) {
+      for (const bill of Object.values(bills))
+        await recordAgentRun(context.userId, bill.hosted, bill.cents);
     }
     return result;
   });

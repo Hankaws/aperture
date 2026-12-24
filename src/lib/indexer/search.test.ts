@@ -2,17 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   INDEX_CACHE_BYTES,
-  PER_FILE,
   clearIndexCache,
+  filesAbout,
   GREP_BUDGET_MS,
   grepFiles,
   grepSearch,
   indexCacheStats,
   indexFiles,
   semanticSearch,
+  showHits,
   symbolIndex,
   unsafeGrepPattern,
 } from "./search.ts";
+
+const search = (files: Record<string, string>, question: string, limit?: number, lines?: number) =>
+  semanticSearch(indexFiles(files), question, limit, lines);
+const paths = (files: Record<string, string>, question: string) =>
+  search(files, question).map((hit) => hit.path);
 
 test("a rare term outranks a common one (BM25 needs its IDF weight)", () => {
   // Regression: the IDF factor was missing, so a word on every chunk scored
@@ -23,24 +29,20 @@ test("a rare term outranks a common one (BM25 needs its IDF weight)", () => {
     "common.md": "# Notes\n\nhandler handler\n",
   };
   for (let i = 0; i < 20; i++) files[`filler${i}.md`] = `# Notes ${i}\n\nhandler for case ${i}\n`;
-  const hits = semanticSearch(indexFiles(files), "zygomorphic handler", 5);
-  assert.equal(hits[0]?.chunk.path, "rare.md");
+  assert.equal(paths(files, "zygomorphic handler")[0], "rare.md");
 });
 
-test("no single file takes more than its share of the results", () => {
+test("a file is shown once, at its best place, so the others are seen too", () => {
   clearIndexCache();
   const many = Array.from(
     { length: 6 },
-    (_, i) => `export function sync${i}() {\n  return syncWorkspace(${i});\n}\n`,
+    (_, i) => `export function sync${i}() {\n  return syncWorkspace(${i});\n}\n\n// ${i}\n`,
   ).join("\n");
   const files = {
     "src/big.ts": many,
     "src/other.ts": "export function syncWorkspace(n) {\n  return n;\n}\n",
   };
-  const hits = semanticSearch(indexFiles(files), "sync workspace", 8);
-  const fromBig = hits.filter((h) => h.chunk.path === "src/big.ts").length;
-  assert.ok(fromBig <= PER_FILE, `big.ts took ${fromBig} slots`);
-  assert.ok(hits.some((h) => h.chunk.path === "src/other.ts"));
+  assert.deepEqual(paths(files, "sync workspace").sort(), ["src/big.ts", "src/other.ts"]);
 });
 
 test("an inflected question still finds the code", () => {
@@ -51,8 +53,101 @@ test("an inflected question still finds the code", () => {
     "src/ui.ts":
       "export function renderButton(label) {\n  return `<button>${label}</button>`;\n}\n",
   };
-  const hits = semanticSearch(indexFiles(files), "where do we remove the saved password", 3);
-  assert.equal(hits[0]?.chunk.path, "src/secrets.ts");
+  assert.equal(paths(files, "where do we remove the saved password")[0], "src/secrets.ts");
+});
+
+const filler = (name: string, count: number) =>
+  Array.from({ length: count }, (_, i) => `  ${name}Step(${i}, total);\n`).join("");
+
+test("the whole of a file counts: far down, outside a function, and in the comment above one", () => {
+  // Only the first 4,000 characters of a file and the insides of its functions used to be read.
+  clearIndexCache();
+  const files = {
+    "src/a.ts": `export function first() {\n${filler("alpha", 300)}}\n\nregister("thermostat", { unit: "celsius" });\n`,
+    "src/b.ts": `export function second() {\n${filler("beta", 300)}}\n\n/** Rounds a price to the nearest nickel. */\nexport function tidy(n) {\n  return Math.round(n * 20) / 20;\n}\n`,
+  };
+  const [thermostat] = search(files, "thermostat celsius");
+  assert.equal(thermostat?.path, "src/a.ts");
+  assert.match(thermostat.excerpt.text, /register\("thermostat"/);
+  const [nickel] = search(files, "round a price to a nickel");
+  assert.deepEqual([nickel?.path, nickel?.name], ["src/b.ts", "tidy"]);
+  assert.match(nickel!.excerpt.text, /nearest nickel[\s\S]*Math\.round/);
+});
+
+test("the lines shown are the ones about the question, and say where they are", () => {
+  clearIndexCache();
+  const source = `export function run() {\n${filler("alpha", 40)}  restoreDraft(savedDraft);\n${filler("beta", 15)}}\n`;
+  const [hit] = search({ "src/run.ts": source }, "restore the draft", 1, 9);
+  const { startLine, endLine, text } = hit!.excerpt;
+  assert.equal(endLine - startLine, 8);
+  assert.deepEqual(text.split("\n"), source.split("\n").slice(startLine - 1, endLine));
+  assert.equal(text.split("\n")[4]?.trim(), "restoreDraft(savedDraft);");
+  assert.equal(showHits([hit!]), `# src/run.ts  run  L${startLine}-L${endLine}\n${text}`);
+});
+
+test("a line of data or generated code is cut, not sent whole", () => {
+  clearIndexCache();
+  const [hit] = search(
+    { "src/data.ts": `export const rows = "${"thermostat ".repeat(9_000)}";\n` },
+    "thermostat",
+  );
+  assert.ok(hit!.excerpt.text.length < 300, `${hit!.excerpt.text.length} characters shown`);
+});
+
+test("a function asked for by its exact name comes first", () => {
+  clearIndexCache();
+  const files: Record<string, string> = {
+    "src/drafts/keep.ts": "export function saveDraftNow(d) {\n  return d;\n}\n",
+  };
+  // Its callers say the name more often than the file that has it.
+  for (let i = 0; i < 5; i++)
+    files[`src/save-draft/now-${i}.ts`] = "// save draft now\nsaveDraftNow(1);\nsaveDraftNow(2);\n";
+  assert.equal(paths(files, "saveDraftNow")[0], "src/drafts/keep.ts");
+  assert.equal(paths(files, "who calls saveDraftNow and why")[0], "src/drafts/keep.ts");
+});
+
+test("code comes before its tests and notes, unless the question is about tests", () => {
+  clearIndexCache();
+  const body = "export function refundOrder(order) {\n  return refund(order);\n}\n";
+  const files = {
+    "docs/refunds.md": "# Refund an order\n\nHow to refund an order: refund the order.\n",
+    "src/orders.test.ts": `import "./orders";\n${body}${body}`,
+    "src/orders.ts": body,
+  };
+  assert.equal(paths(files, "refund an order")[0], "src/orders.ts");
+  assert.equal(paths(files, "tests for refund an order")[0], "src/orders.test.ts");
+});
+
+test("files a tool wrote are not searched", () => {
+  clearIndexCache();
+  const files = {
+    "package-lock.json": '{ "thermostat": 1 }',
+    "web/yarn.lock": "thermostat@1:",
+    "public/app.min.js": "var thermostat=1",
+    "src/a.ts": "const thermostat = 1;",
+  };
+  assert.deepEqual(paths(files, "thermostat"), ["src/a.ts"]);
+});
+
+test("a question in another language finds the comment written in it", () => {
+  clearIndexCache();
+  const files = {
+    "src/a.ts": "// เก็บเวลาเป็น UTC แล้วแปลงตอนแสดงผล\nexport const a = 1;\n",
+    "src/b.ts": "// Überträge für die Rechnung\nexport const b = 1;\n",
+    "src/c.ts": "// データベースの接続を再利用する\nexport const c = 1;\n",
+  };
+  assert.deepEqual(paths(files, "เวลาแสดงผล"), ["src/a.ts"]);
+  assert.deepEqual(paths(files, "Rechnung Überträge"), ["src/b.ts"]);
+  assert.deepEqual(paths(files, "データベース 接続"), ["src/c.ts"]);
+});
+
+test("nothing is found for words the project does not have, or for no words", () => {
+  clearIndexCache();
+  const files = { "src/a.ts": "export const a = 1;\n", "src/empty.ts": "" };
+  assert.deepEqual(search(files, "thermostat"), []);
+  assert.deepEqual(search(files, "where is the"), []);
+  assert.deepEqual(search({}, "thermostat"), []);
+  assert.deepEqual(filesAbout(indexFiles(files), "empty"), ["src/empty.ts"]);
 });
 
 test("a warm index ranks exactly like a cold one", () => {
@@ -61,21 +156,22 @@ test("a warm index ranks exactly like a cold one", () => {
     "b.ts": "export function beta() {\n  return 1;\n}\n",
   };
   clearIndexCache();
-  const cold = semanticSearch(indexFiles(files), "alpha beta", 8);
-  const warm = semanticSearch(indexFiles(files), "alpha beta", 8);
-  assert.deepEqual(
-    warm.map((h) => [h.chunk.id, h.score]),
-    cold.map((h) => [h.chunk.id, h.score]),
-  );
+  const cold = search(files, "alpha beta");
+  assert.deepEqual(search(files, "alpha beta"), cold);
+  assert.equal(cold.length, 2);
 });
 
-test("an edited file is re-chunked, not served stale", () => {
+test("an edited file is read again, not served stale", () => {
   clearIndexCache();
-  indexFiles({ "a.ts": "export function alpha() {\n  return 1;\n}\n" });
-  const after = indexFiles({ "a.ts": "export function gamma() {\n  return 2;\n}\n" });
-  const names = after.map((c) => c.name);
-  assert.ok(names.includes("gamma"));
-  assert.ok(!names.includes("alpha"), "stale chunk served from the cache");
+  const names = (source: string) => {
+    const files = { "a.ts": source };
+    return [
+      symbolIndex(files).map((it) => it.name),
+      search(files, "alpha gamma").map((h) => h.name),
+    ];
+  };
+  assert.deepEqual(names("export function alpha() {\n  return 1;\n}\n"), [["alpha"], ["alpha"]]);
+  assert.deepEqual(names("export function gamma() {\n  return 2;\n}\n"), [["gamma"], ["gamma"]]);
 });
 
 test("the cache stays inside its byte budget", () => {
@@ -90,7 +186,7 @@ test("the cache stays inside its byte budget", () => {
   assert.ok(indexCacheStats().files >= 1);
 });
 
-test("the editor's index has the same chunks, without embeddings, and is cheap once cached", () => {
+test("the editor's names are cheap, and nearly free once cached", () => {
   clearIndexCache();
   const code = (i: number) =>
     Array.from(
@@ -99,25 +195,22 @@ test("the editor's index has the same chunks, without embeddings, and is cheap o
     ).join("\n");
   const files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/m${i}.ts`, code(i)]));
   let started = performance.now();
-  const full = indexFiles(files);
+  indexFiles(files);
   const cold = performance.now() - started;
   const symbols = symbolIndex(files);
-  assert.deepEqual(
-    symbols.map((c) => [c.id, c.path, c.name, c.kind]),
-    full.map((c) => [c.id, c.path, c.name, c.kind]),
-  );
-  assert.ok(symbols.every((c) => c.embedding.length === 0));
+  assert.equal(symbols.length, 16_000);
+  assert.deepEqual(symbols[0], { path: "src/m0.ts", name: "fn0_0", kind: "function" });
   let ms = Infinity;
   for (let run = 0; run < 5; run++) {
     started = performance.now();
     symbolIndex(files);
     ms = Math.min(ms, performance.now() - started);
   }
-  // Against the cold, embedding pass on the same machine, not a fixed number of
-  // milliseconds: a busy CI runner slows both. The best of a few runs, because a
-  // pause of the machine is longer than one of them. Measured 125x to 151x faster.
+  // Against reading the same files for search on the same machine, not a fixed number of
+  // milliseconds: a busy CI runner slows both. The best of a few runs, because a pause of the
+  // machine is longer than one of them. Measured 100x to 400x faster.
   assert.ok(
-    ms < cold / 20,
+    ms < cold / 10,
     `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`,
   );
 });

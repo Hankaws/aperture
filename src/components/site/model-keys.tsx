@@ -293,7 +293,8 @@ function ProviderPanel({
         {status.set && <TestModel source={provider} label={label} />}
       </div>
       <p className="mt-3 text-xs leading-relaxed text-subtle">
-        Encrypted at rest. Composer uses the model you pick — never Auto, never a silent fallback.
+        Encrypted at rest. Composer uses the model you pick — never Auto, never a silent fallback. A
+        project can have a second one, which you choose under Agents.
       </p>
     </div>
   );

@@ -160,8 +160,8 @@ export class TestCommands {
 
   /** On PATH, found without running it: `go` has no `--version`, and nothing here should start a program to ask. */
   static onPath(bin: string): boolean {
-    const names =
-      process.platform === "win32" ? [`${bin}.exe`, `${bin}.cmd`, `${bin}.bat`, bin] : [bin];
+    // Windows starts a program by its extension: a file without one is a script for another shell.
+    const names = process.platform === "win32" ? [`${bin}.exe`, `${bin}.cmd`, `${bin}.bat`] : [bin];
     for (const folder of (process.env.PATH ?? "").split(delimiter)) {
       if (!folder) continue;
       for (const name of names) {

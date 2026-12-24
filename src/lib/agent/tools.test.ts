@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { indexFiles } from "../indexer/search.ts";
 import { quickly } from "../test-helpers.ts";
 import { ASKED, ASKED_ALREADY, NO_ONE_TO_ASK } from "./ask.ts";
 import {
@@ -24,7 +23,6 @@ function ctx(over: Partial<ToolContext> = {}): ToolContext {
       "src/b.ts": 'import { a } from "./a";\nexport const c = a + 1;\n',
       "docs/guide.md": "# Guide\n\nRead me.\n",
     },
-    chunks: [],
     edits: [],
     plan: [],
     requirePlan: false,
@@ -258,6 +256,31 @@ test("grep finds lines, and says when it searched as plain text", async () => {
   assert.match(nested, /No matches\.$/);
 });
 
+test("semantic_search shows eight places with their code and names eight more, whatever the project's size", async () => {
+  // Only the first 220,000 characters used to be searched; this is ten times that.
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 40; i++)
+    files[`src/a${i}.ts`] =
+      `export function step${i}() {\n${"  await tick(1);\n".repeat(3_500)}}\n`;
+  for (let i = 0; i < 20; i++)
+    files[`src/z${i}.ts`] = `export function heat${i}() {\n  return thermostat;\n}\n`;
+  const c = ctx({ files });
+  const said = await executeTool("semantic_search", { query: "thermostat" }, c);
+  const shown = [...said.matchAll(/^# src\/z\d+\.ts {2}heat\d+ {2}L1-L\d$/gm)];
+  const named = [...said.matchAll(/^- src\/z\d+\.ts {2}heat\d+ {2}L1-L\d$/gm)];
+  assert.deepEqual([shown.length, named.length], [8, 8]);
+  assert.match(said, /Weaker matches, by name only:\n- /);
+
+  // It searches the project as this run has changed it.
+  c.files["src/new.ts"] = "export const coolingFan = 1;\n";
+  const fan = await executeTool("semantic_search", { query: "cooling fan" }, c);
+  assert.equal(fan, "# src/new.ts  coolingFan  L1-L2\nexport const coolingFan = 1;\n");
+  assert.match(
+    await executeTool("semantic_search", { query: "submarine" }, c),
+    /Nothing in the project has these words/,
+  );
+});
+
 test("delete_file stages the removal and names what still imports it", async () => {
   const c = ctx();
   const out = await executeTool("delete_file", { path: "src/a.ts", reason: "unused", ...sure }, c);
@@ -389,17 +412,16 @@ test("tools with nothing behind them say what to do instead", async () => {
   assert.equal(await executeTool("teleport", {}, c), "Unknown tool: teleport");
 });
 
-test("semantic_search looks up the start of a very long question, and quickly", async () => {
+test("semantic_search answers a very long question, and quickly", async () => {
   const files = Object.fromEntries(
     Array.from({ length: 150 }, (_, i) => [
       `src/part${i}.ts`,
       `export function part${i}(cart: number) {\n  return cart + ${i};\n}\n`,
     ]),
   );
-  const chunks = indexFiles(files);
   const words = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(" ");
   const answer = await quickly(() =>
-    executeTool("semantic_search", { query: `part7 cart ${words}` }, ctx({ files, chunks })),
+    executeTool("semantic_search", { query: `part7 cart ${words}` }, ctx({ files })),
   );
   assert.match(answer, /^# src\/part7\.ts {2}part7/);
 });

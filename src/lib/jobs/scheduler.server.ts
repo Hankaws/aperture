@@ -6,9 +6,33 @@ import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { enqueueOccurrence } from "./schedule";
 import { runJob } from "./runner.server";
 import { keepAlive } from "./keep-alive.server";
+import {
+  recoverAbandonedJobs,
+  STALE_AGENT_ERROR,
+  STALE_JOB_ERROR,
+  waitingToContinue,
+} from "./recover";
+
+/** Jobs of any account whose server is gone: handed to this one. Few at a time, the timer comes back. */
+async function continueJobs(sql: Awaited<ReturnType<typeof getSql>>) {
+  const query = (text: string, params: unknown[]) =>
+    sql.query<Record<string, unknown>>(text, params);
+  const requeued = await recoverAbandonedJobs(
+    query,
+    null,
+    { stale: sealText(STALE_JOB_ERROR), agent: sealText(STALE_AGENT_ERROR) },
+    10,
+  );
+  const jobs = new Map(
+    [...requeued, ...(await waitingToContinue(query, 10))].map((job) => [job.id, job.userId]),
+  );
+  for (const [id, userId] of jobs) keepAlive(runJob(id, userId));
+  return requeued.length;
+}
 
 export async function tickSchedules() {
   const sql = await getSql();
+  const continued = await continueJobs(sql);
   // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.
   const tasks = await sql<{ id: string; user_id: string; project_id: string; instruction: string }>`
  with candidates as (
@@ -77,5 +101,5 @@ export async function tickSchedules() {
       failed++;
     }
   }
-  return { checked: tasks.length, queued, failed };
+  return { checked: tasks.length, queued, failed, continued };
 }

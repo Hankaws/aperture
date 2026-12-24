@@ -23,6 +23,7 @@ import {
   listPendingEdits,
   markReviewed,
   ownEditIds,
+  selectionNow,
   withoutUnchanged,
 } from "@/lib/workspace/edits";
 import {
@@ -334,7 +335,7 @@ export function agentPayload(
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
     projectId: latest.projectId ?? undefined,
     activePath: latest.activePath,
-    selection: latest.selection,
+    selection: mode === "inline" ? latest.selection : selectionNow(latest),
     openTabs: latest.openTabs,
     recentPaths: latest.recentPaths,
     focusPaths,
@@ -549,6 +550,10 @@ export async function submitAgent(
         source === "local"
           ? await (await import("./local-run")).runLocalResult(input, () => undefined)
           : await runInlineRequest(input);
+      if (result.figures?.length) {
+        const figures = { models: result.figures, ms: Date.now() - stamp };
+        useWorkspace.getState().patchMessage(asstId, { figures });
+      }
       if (!result.ok) {
         useWorkspace.getState().patchMessage(asstId, { content: result.error, status: undefined });
         return;
@@ -588,6 +593,7 @@ export async function submitAgent(
     }
 
     let text = "";
+    let note = "";
     /** Set by the turn's last word, "done" or "error". A stream that closes without one was cut off. */
     let ended = false;
     let traces: ToolTrace[] = [];
@@ -605,6 +611,12 @@ export async function submitAgent(
         ws.patchMessage(asstId, { content: text, traces, edits, plan, status: undefined });
         return;
       }
+      if (event.type === "note") {
+        // Under the reply until the turn's last word, which says it too. A stopped turn has none.
+        note = event.text;
+        ws.patchMessage(asstId, { aside: note });
+        return;
+      }
       if (event.type === "plan") {
         plan = event.entries;
         ws.patchMessage(asstId, { content: text, traces, edits, plan, status: undefined });
@@ -619,6 +631,10 @@ export async function submitAgent(
           plan,
           status: `${event.trace.name}…`,
         });
+        return;
+      }
+      if (event.type === "figures") {
+        ws.patchMessage(asstId, { figures: { models: event.models } });
         return;
       }
       if (event.type === "permission") {
@@ -714,7 +730,7 @@ export async function submitAgent(
           ...(event.question ? { question: event.question } : {}),
           ...(event.sandboxApproval ? { sandboxApproval: event.sandboxApproval } : {}),
           ...(event.skills?.length ? { skills: event.skills } : {}),
-          ...(event.aside ? { aside: event.aside } : {}),
+          aside: event.aside,
         });
         const firstPending = edits.find((e) => e.status === "pending");
         if (firstPending?.path) ws.openFile(firstPending.path);
@@ -731,7 +747,14 @@ export async function submitAgent(
           : current.trim().endsWith(why)
             ? current
             : `${current}\n\n${why}`;
-        ws.patchMessage(asstId, { content, traces, edits, plan, status: undefined });
+        ws.patchMessage(asstId, {
+          content,
+          traces,
+          edits,
+          plan,
+          status: undefined,
+          ...(why.includes(note) ? { aside: undefined } : {}),
+        });
       }
     };
     await opened.run(onEvent);
@@ -760,9 +783,12 @@ export async function submitAgent(
   } finally {
     if (currentAbort === abort) currentAbort = null;
     const ws = useWorkspace.getState();
-    const asks = ws.messages.find((m) => m.id === asstId)?.permissions;
+    const reply = ws.messages.find((m) => m.id === asstId);
     // The agent hears nothing more from this run, so nothing is left to answer.
-    if (asks) ws.patchMessage(asstId, { permissions: closedPermissions(asks) });
+    if (reply?.permissions)
+      ws.patchMessage(asstId, { permissions: closedPermissions(reply.permissions) });
+    if (reply?.figures)
+      ws.patchMessage(asstId, { figures: { ...reply.figures, ms: Date.now() - stamp } });
     ws.setAgentRunning(false);
   }
 

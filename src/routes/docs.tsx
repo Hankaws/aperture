@@ -11,7 +11,7 @@ export const Route = createFileRoute("/docs")({
 const LOCAL = `git clone https://github.com/Hankaws/aperture.git
 cd aperture
 npm ci
-APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev`;
+npm run demo`;
 
 function DocsPage() {
   return (

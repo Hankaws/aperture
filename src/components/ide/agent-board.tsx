@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
 import { MemoryReceipt } from "./memory-receipt";
-import { jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
+import { RunFiguresLine } from "./run-figures";
+import { figuresLine } from "@/lib/agent/figures-text";
+import { endedFigures, jobOpened, openJobInComposer } from "@/lib/jobs/open-job";
 import type { JobRecord } from "@/lib/jobs/types";
 import { listJobEvents, retryJob } from "@/lib/jobs/api";
 import type { JobEventRecord } from "@/lib/jobs/types";
@@ -73,7 +75,10 @@ function jobStatus(job: JobRecord): string {
   if (job.status === "queued") return "Queued in the background";
   if (job.status === "running") return "Running in the background";
   if (job.status === "paused") return "Paused — resume it from the Composer jobs tray";
-  if (job.status === "failed") return "Failed — retry available";
+  if (job.status === "failed")
+    return job.savedSteps
+      ? `Failed — retry goes on after ${job.savedSteps} finished ${job.savedSteps === 1 ? "step" : "steps"}`
+      : "Failed — retry available";
   if (job.status === "stopped") return "Stopped";
   const n = job.edits?.length ?? 0;
   return n > 0 ? `${n} ${n === 1 ? "file" : "files"} ready to open` : "Finished with no changes";
@@ -141,6 +146,11 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
             </span>
           )}
         </p>
+        {run.figures && run.stage !== "working" && (
+          <p className="mt-0.5 break-words text-xs text-subtle tabular-nums">
+            {figuresLine(run.figures)}
+          </p>
+        )}
         {run.stage === "review" && (
           <p className="mt-1.5 text-xs">
             <CheckChip state={checks} />
@@ -222,6 +232,7 @@ function JobCard({ job }: { job: JobRecord }) {
           )}
         </div>
       )}
+      <RunFiguresLine figures={endedFigures(job)} />
       <MemoryReceipt receipt={receipt} projectId={projectId} />
     </li>
   );

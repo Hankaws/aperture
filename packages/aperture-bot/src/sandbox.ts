@@ -277,15 +277,16 @@ export function localSandbox(): Sandbox {
   };
 }
 
+/** True when there is a Docker daemon that runs Linux containers. On Windows it can be set to run Windows ones, which the image is not. */
 export function dockerAvailable(): boolean {
-  const run = spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], {
+  const run = spawnSync("docker", ["version", "--format", "{{.Server.Os}}"], {
     encoding: "utf8",
     timeout: 15_000,
   });
-  return run.status === 0 && Boolean(run.stdout?.trim());
+  return run.status === 0 && run.stdout?.trim() === "linux";
 }
 
-/** `auto` is docker when there is a Docker daemon, and no sandbox (tests not run) otherwise. */
+/** `auto` is docker when there is a Docker daemon for it, and no sandbox (tests not run) otherwise. */
 export function chooseSandbox(kind: "auto" | "docker" | "none", image?: string): Sandbox | null {
   if (kind === "none") return localSandbox();
   if (kind === "docker") return dockerSandbox(image);

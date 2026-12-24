@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { HeldProject, HeldSettings } from "@/lib/agent/restored-policy";
+import { secondModelLabel } from "@/lib/agent/second-model";
 import { confirmRestoredSettings, listHeldSettings } from "@/lib/projects/api";
 
 const MODES = { manual: "Manual", supervised: "Supervised", autonomous: "Autonomous" };
@@ -23,6 +24,7 @@ function facts(project: HeldProject): Array<[string, string]> {
     ["Autonomy", project.mode ? MODES[project.mode] : "Account default"],
     ["Allowed", allowed.join(", ") || "Nothing"],
     ["Budget", limits.join(", ") || "No project limit"],
+    ["Second model", project.secondModel ? secondModelLabel(project.secondModel) : "None"],
   ];
 }
 
@@ -100,7 +102,8 @@ export function RestoredSettings() {
         <p className="mt-1 max-w-xl text-sm text-muted">
           Aperture's database was restored from a backup, so changes you made after it may be
           missing. Until you confirm a project, it runs as Manual, without scripts, external
-          network, MCP or background jobs. To change something, save it below, then confirm it here.
+          network, MCP, background jobs or a second model. To change something, save it below, then
+          confirm it here.
         </p>
       </div>
       <ul className="space-y-3">

@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, sep } from "node:path";
-import { git, repoPrefix } from "./git.ts";
+import { foldersToRoot, git, repoPrefix } from "./git.ts";
 import { Install } from "./installed.ts";
 
 /**
@@ -213,6 +213,15 @@ export function runTests(cwd: string, plan: TestPlan, timeoutMs: number): TestRu
   };
 }
 
+/** Deletes a folder of ours, or leaves it: on Windows a process that a test left running can still hold it, and the result counts more. */
+function discard(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // It is in the temp folder.
+  }
+}
+
 /**
  * The same tests on the base, in a throwaway worktree that borrows this
  * checkout's node_modules: the repository's, the project's and the test
@@ -229,29 +238,35 @@ export function runTestsAtBase(
   try {
     git(["worktree", "add", "--detach", "--force", dir, rev], cwd);
   } catch {
-    rmSync(dir, { recursive: true, force: true });
+    discard(dir);
     return null;
   }
+  const links: string[] = [];
   try {
     const modules = join(cwd, "node_modules");
     if (runner) return runner(dir, plan.script, timeoutMs, modules);
     // The worktree is the whole repository: the project is where it is in this checkout.
     const prefix = repoPrefix(cwd).replace(/\/$/, "");
     const project = prefix ? join(dir, prefix) : dir;
-    const root = prefix ? join(cwd, ...prefix.split("/").map(() => "..")) : cwd;
+    const root = foldersToRoot(cwd).at(-1)!;
     const borrowed = new Set(["", prefix, plan.dir ? join(prefix, plan.dir) : prefix]);
     for (const rel of borrowed) {
       const from = join(root, rel, "node_modules");
       const to = join(dir, rel, "node_modules");
-      if (existsSync(from) && existsSync(join(dir, rel)) && !existsSync(to))
-        symlinkSync(from, to, "dir");
+      if (existsSync(from) && existsSync(join(dir, rel)) && !existsSync(to)) {
+        // A junction on Windows, where a symbolic link needs a right most people do not have.
+        symlinkSync(from, to, "junction");
+        links.push(to);
+      }
     }
     return runTests(project, plan, timeoutMs);
   } finally {
     try {
+      // The links first, so nothing that empties this folder can reach the project's own node_modules.
+      for (const link of links) rmSync(link, { force: true });
       git(["worktree", "remove", "--force", dir], cwd);
     } catch {
-      rmSync(dir, { recursive: true, force: true });
+      discard(dir);
     }
   }
 }

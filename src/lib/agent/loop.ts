@@ -1,6 +1,7 @@
 import { withProjectContext } from "./project-memory";
 import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
-import { indexFiles, semanticSearch } from "@/lib/indexer/search";
+import { subjectOf } from "./subject";
+import { filesAbout, indexFiles, semanticSearch, showHits } from "@/lib/indexer/search";
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
 import { applySearchReplace } from "./apply-edit";
@@ -8,7 +9,8 @@ import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { AgentToolDef } from "./tools";
 import type { AgentStreamEvent } from "./events";
 import { executeTool, toolsForStep, type ToolContext } from "./tools";
-import { MAX_CALLS, parseCall, partitionCalls, runBatch } from "./parallel";
+import { MAX_CALLS, parseCall, partitionCalls, runBatch, TORN_CALL } from "./parallel";
+import { failureOf, ProviderFailure } from "./provider-failure";
 import { OutputStore, RepeatGuard, withTimeLimit } from "./guards";
 import { checkWebUrl, MAX_FETCHES, pastedHosts } from "./web";
 import { questionReply, type AgentQuestion } from "./ask";
@@ -76,11 +78,12 @@ import {
   type SkillCheckResult,
 } from "./skill-checks";
 
+/** Said when the model's length limit ended its last words. */
+const CUT_OFF =
+  'The model reached the length limit of a reply here. Say "continue" to get the rest.';
+
 const MAX_PLAN_STEPS = 8;
 const MAX_BUILD_STEPS = 12;
-// The semantic index costs about 0.6 ms per KB (1.3 s for a 2.2 MB project, measured at 4dd8fcf):
-// it covers the files the person is working on first, within this budget. grep and read_file see everything.
-const SEARCH_INDEX_CHARS = 220_000;
 
 function flavorOf(input: AgentInput) {
   const id = input.agentId;
@@ -209,7 +212,6 @@ function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
 function buildContextMessage(
   input: AgentInput,
   files: Record<string, string>,
-  chunks: ReturnType<typeof indexFiles>,
   leftOut: string[] = [],
 ): string {
   const mentioned = parseMentions(input.instruction, files);
@@ -224,12 +226,17 @@ function buildContextMessage(
           mentioned,
         })
   ).filter((path) => files[path] !== undefined && !mentioned.includes(path));
+  const map = repoMap(files, () => [
+    ...mentioned,
+    ...auto,
+    ...filesAbout(indexFiles(files), subjectOf(input)),
+  ]);
   const parts = [
     `Workspace files:\n${fileTree(files)}`,
     leftOut.length
       ? `Too large to include (do not create, edit, move or delete these): ${leftOut.slice(0, 50).join(", ")}${leftOut.length > 50 ? ", …" : ""}`
       : "",
-    `Repo map:\n${repoMap(files) || "(no symbols)"}`,
+    `Repo map:\n${map || "(no symbols)"}`,
     input.activePath ? `Active file: ${input.activePath}` : "",
     input.selection
       ? `Selection in ${input.selection.path} L${input.selection.fromLine}-L${input.selection.toLine}:\n${input.selection.text}`
@@ -242,18 +249,8 @@ function buildContextMessage(
   }
   if (mentioned.includes("codebase")) {
     const query = mentionQuery(input.instruction) || input.instruction;
-    const hits = semanticSearch(chunks, query, 6);
-    parts.push(
-      hits.length === 0
-        ? "Attached @codebase: no matching chunks."
-        : "Attached @codebase:\n" +
-            hits
-              .map((h) => {
-                const c = h.chunk;
-                return `# ${c.path}  ${c.name}  L${c.startLine}-${c.endLine}\n${c.text.split("\n").slice(0, 18).join("\n")}`;
-              })
-              .join("\n\n---\n\n"),
-    );
+    const hits = semanticSearch(indexFiles(files), query, 6, 18);
+    parts.push(`Attached @codebase:${hits.length ? `\n${showHits(hits)}` : " nothing matches."}`);
   }
   if (extra.length > 0) {
     parts.push(
@@ -335,6 +332,8 @@ export type LoopHost = {
   language?: () => Promise<LanguageHost>;
   /** The same answers from a compiler elsewhere: the tab's worker, for a model on this machine. */
   askCode?: CodeAsk;
+  /** True while an earlier attempt's saved steps are played back (`journal.ts`): that takes no time. */
+  replaying?: () => boolean;
 };
 
 export async function runLoop(
@@ -387,7 +386,6 @@ export async function runLoop(
           ...entries.map((e) => e.path).filter((path) => files[path] === undefined),
         ]),
       ];
-  const chunks = reviewing ? [] : indexFiles(pickLoopFiles(entries, first, SEARCH_INDEX_CHARS));
   const phase = resolveAgentPhase(input.mode, input.phase);
   const requirePlan = (input.mode === "composer" || Boolean(flavor)) && phase !== "skip";
   const approved = input.approvedPlan?.length ? input.approvedPlan : [];
@@ -455,7 +453,6 @@ export async function runLoop(
   };
   const ctx: ToolContext = {
     files,
-    chunks,
     edits: (input.pendingEdits ?? []).map((edit) => ({ ...edit, notes: [...(edit.notes ?? [])] })),
     plan: approved,
     requirePlan,
@@ -528,7 +525,7 @@ export async function runLoop(
                 ran: false,
               };
             }
-            const allowed = runAllowance(deadline);
+            const allowed = host.replaying?.() ? null : runAllowance(deadline);
             if (allowed === 0) {
               emit({ type: "status", text: `Could not run ${script}` });
               return { text: noTimeToRunText(script), passed: false, ran: false };
@@ -669,7 +666,7 @@ export async function runLoop(
   }));
   const userCtx = reviewing
     ? [reviewContext(shownEdits), input.userMove ?? ""].filter(Boolean).join("\n\n")
-    : [buildContextMessage(input, files, chunks, leftOut), mcpNote].filter(Boolean).join("\n\n");
+    : [buildContextMessage(input, files, leftOut), mcpNote].filter(Boolean).join("\n\n");
   // Keep the reference block out of the debug copy of the user's prompt.
   const context = withProjectContext(userCtx, cfg.projectContext);
   let messages: ChatMessage[] = [
@@ -701,6 +698,10 @@ export async function runLoop(
   const userBlob = `${userCtx}\n\n${input.instruction}`;
 
   let completedModelStep = false;
+  /** What the person must be told about how this reply was made. */
+  const notes = new Set<string>();
+  /** The model's last reply lost its end to the length limit. */
+  let cut = false;
   const succeed = async (
     body: {
       text: string;
@@ -733,7 +734,16 @@ export async function runLoop(
           ? failedLine(verify.script)
           : "";
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
-    const verifiedText = [text, line, skillLines, writes.lines()].filter(Boolean).join("\n\n");
+    const verifiedText = [
+      text,
+      cut && !body.incomplete ? CUT_OFF : "",
+      line,
+      skillLines,
+      writes.lines(),
+      ...notes,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     if (skillResults?.length)
       verify = {
         ...(verify ?? { script: null, status: "not_run", detail: "No project check ran." }),
@@ -886,7 +896,7 @@ export async function runLoop(
   try {
     for (let step = 0; step < maxSteps; step++) {
       if (signal?.aborted) return { ok: false, error: "Stopped." };
-      const left = timeLeft(deadline);
+      const left = host.replaying?.() ? null : timeLeft(deadline);
       if (left !== null && left < MIN_STEP_MS) return await stopEarly("time", step);
       stepsTaken = step + 1;
       const hasPlan = ctx.plan.length > 0;
@@ -915,9 +925,16 @@ export async function runLoop(
         toolsForStep(kind),
       );
       completedModelStep = true;
+      cut = completion.cut === true;
+      if (completion.note) notes.add(completion.note);
       // Any more are left out: the model sees which ones ran, and can ask again.
       const calls = (completion.tool_calls ?? []).slice(0, MAX_CALLS);
       const callNames = calls.map((c) => c.function.name);
+      const said: ChatMessage = {
+        role: "assistant",
+        content: completion.content ?? "",
+        ...(completion.blocks && { blocks: completion.blocks }),
+      };
 
       if (calls.length === 0) {
         if (reviewing) {
@@ -933,7 +950,7 @@ export async function runLoop(
         }
         if (phase === "plan" && requirePlan && !hasPlan && !planNudged) {
           planNudged = true;
-          messages.push({ role: "assistant", content: completion.content ?? "" });
+          messages.push(said);
           messages.push({
             role: "user",
             content:
@@ -959,21 +976,29 @@ export async function runLoop(
         // Only a real failure of the edits is worth a fix. Hand it back as
         // this turn's task, once, before the person ever sees the diff.
         if (fix) {
-          messages.push({ role: "assistant", content: completion.content ?? "" });
+          messages.push(said);
           messages.push({ role: "user", content: fix });
           continue;
         }
-        const text = completion.content.trim() || "Done.";
+        const silence = cut
+          ? ""
+          : staged.length > 0
+            ? "Done."
+            : "The model ended its turn without an answer. Send the task again, or pick another model.";
+        const text = completion.content.trim() || silence;
         return await succeed({ text, traces, edits: staged, plan: ctx.plan }, step + 1);
       }
 
+      const parsed = calls.map(parseCall);
+      const torn = parsed.some((call) => call.torn);
       messages.push({
-        role: "assistant",
-        content: completion.content ?? "",
-        tool_calls: calls,
+        ...said,
+        // A provider refuses a conversation with half a JSON object in it.
+        tool_calls: calls.map((call, i) =>
+          parsed[i]!.torn ? { ...call, function: { ...call.function, arguments: "{}" } } : call,
+        ),
       });
 
-      const parsed = calls.map(parseCall);
       const editResults: string[] = [];
       for (const batch of partitionCalls(parsed)) {
         const parallel = batch.length > 1;
@@ -981,6 +1006,7 @@ export async function runLoop(
 
         const runOne = async (call: (typeof parsed)[number]) => {
           const started = Date.now();
+          if (call.torn) return { call, result: TORN_CALL, ms: 0 };
           // The same read, nothing staged since: the same answer, and a nudge to move on.
           const state = String(editCalls);
           const repeated = repeats.before(call.name, call.args, state);
@@ -1079,7 +1105,8 @@ export async function runLoop(
       }
       if (phase !== "plan") {
         const stop = editTurnStop(editResults);
-        if (stop === "stop" || stop === "settle") {
+        // A reply that was cut short may have had more to do than the edit that did arrive.
+        if (stop === "stop" || (stop === "settle" && !torn && !cut)) {
           const staged = mergeEdits(ctx.edits);
           if (stop === "settle" && !checkedInTurn) {
             const prompt = inTurnCheckPrompt(ctx.files, staged);
@@ -1149,9 +1176,10 @@ export async function runLoop(
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: "Stopped." };
     if (timeUp.signal.aborted) return await stopEarly("time", stepsTaken);
-    const message = failureLine(error, "Agent failed");
+    if (error instanceof ProviderFailure && error.note) notes.add(error.note);
+    const message = [failureLine(error, "Agent failed"), ...notes].join("\n\n");
     emit({ type: "error", error: message });
-    return { ok: false, error: message };
+    return { ok: false, error: message, failure: failureOf(error) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1190,6 +1218,13 @@ async function runInline(
 
   try {
     const data = await host.complete(cfg, messages, false, signal);
+    // Half a replacement would take the place of the whole selection.
+    if (data.cut)
+      return {
+        ok: false,
+        error:
+          "The replacement is longer than a reply of this model may be. Select less code, or ask Composer.",
+      };
     let text = data.content.trim();
     if (text.startsWith("```")) {
       text = text
@@ -1220,12 +1255,14 @@ async function runInline(
     );
     return {
       ok: true,
-      text: "Inline replacement ready.",
+      text: ["Inline replacement ready.", data.note].filter(Boolean).join(" "),
       traces: [],
       edits: [edit],
       ...(debug ? { debug } : {}),
     };
   } catch (error) {
-    return { ok: false, error: failureLine(error, "Inline edit failed") };
+    const note = error instanceof ProviderFailure ? error.note : undefined;
+    const message = [failureLine(error, "Inline edit failed"), note].filter(Boolean).join(" ");
+    return { ok: false, error: message, failure: failureOf(error) };
   }
 }

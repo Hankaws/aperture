@@ -9,9 +9,11 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { claimQueuedJob, holdsClaim } from "../src/lib/jobs/claim.ts";
+import { recoverAbandonedJobs } from "../src/lib/jobs/recover.ts";
 import { completeComposerJob } from "../src/lib/jobs/results.server.ts";
 import { enqueueOccurrence } from "../src/lib/jobs/schedule.ts";
 import { insertQueuedJob, retryQueuedJob } from "../src/lib/jobs/slots.ts";
+import { loadProgress, saveStep } from "../src/lib/jobs/steps.ts";
 import { createRuntimePostgresPool, guardedAuthPool } from "../src/lib/runtime-postgres.server.ts";
 import {
   checkoutRuntimeConnection,
@@ -175,6 +177,41 @@ try {
     assert.deepEqual(published, [false, true]);
     await clear();
   }
+  console.log("Stop, retry and stale worker passed.");
+
+  // Every worker notices that a job's server is gone, while that server wakes up and
+  // tries to save. One takes the job over, with every step saved until then and none after.
+  for (let round = 0; round < ROUNDS; round++) {
+    const next = job("ann", ann);
+    await insertQueuedJob(workers[0], next, 3);
+    await claimQueuedJob(workers[0], next, null);
+    const [{ at }] = await db.rows(
+      "update user_jobs set job_seen_at=now()-interval '61 seconds',job_claimed_at=now()-interval '90 seconds' returning job_claimed_at::text as at",
+    );
+    const old = { ...next, claimedAt: at };
+    assert.equal(await saveStep(workers[0], old, "model#1", 1), true);
+    const scope = { userId: "ann", projectId: ann };
+    const errors = { stale: "stale", agent: "agent" };
+    const [late, ...found] = await Promise.all([
+      saveStep(workers[0], old, "model#2", 2),
+      ...workers.slice(1).map((q, i) => recoverAbandonedJobs(q, i % 2 ? scope : null, errors)),
+    ]);
+    // A row the late save had locked is skipped: the next look finds it.
+    const taken =
+      found.flat().length || (await recoverAbandonedJobs(workers[1], null, errors)).length;
+    assert.equal(taken, 1);
+    assert.equal(found.flat().length <= 1, true);
+    assert.equal(await one("select recoveries from user_jobs"), 1);
+    const claims = await all((q) => claimQueuedJob(q, next, null));
+    assert.equal(wins(claims), 1);
+    const fresh = { ...next, claimedAt: claims.find(Boolean) };
+    const { steps } = await loadProgress(workers[2], fresh);
+    assert.deepEqual([...steps.values()].sort(), late ? [1, 2] : [1]);
+    assert.equal(await saveStep(workers[0], old, "model#3", 3), false);
+    await clear();
+  }
+  console.log("Taking over a lost server's job passed.");
+
   // Deleting the account ends a claim held by another worker.
   const last = job("bob", bob);
   await insertQueuedJob(workers[0], last, 3);
@@ -182,7 +219,7 @@ try {
   assert.equal(await holdsClaim(workers[1], held), true);
   await db.rows("select * from aperture_purge_account('bob')");
   assert.equal(await holdsClaim(workers[1], held), false);
-  console.log("Stop, retry, stale worker and account deletion passed.");
+  console.log("Account deletion passed.");
 
   // Lost connections: idle, inside a statement, and between a transaction's statements.
   const lossy = worker("aperture_lossy");

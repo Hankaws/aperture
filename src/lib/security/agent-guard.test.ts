@@ -117,6 +117,36 @@ test("the live preview's errors are capped and their secrets hidden; an empty re
   assert.equal((sanitizeAgentInput({ ...sent, runtime: "  " }) as AgentInput).runtime, undefined);
   assert.equal((sanitizeAgentInput({ ...sent, runtime: 7 }) as AgentInput).runtime, undefined);
 });
+
+test("a rule for every project is one line, with its keys hidden, also one the cut goes through", () => {
+  const key = "sk-live-" + "a".repeat(40);
+  const long = `Always sign in ${"x".repeat(214)} ${key}`;
+  const { standing } = sanitizeAgentInput({
+    ...sent,
+    standing: [`Never print\n${key}`, "Always use password: correct-horse", long],
+  }) as AgentInput;
+  assert.deepEqual(standing?.slice(0, 2), [
+    "Never print [redacted]",
+    "Always use password: [redacted]",
+  ]);
+  assert.equal(standing?.[2]?.length, 240);
+  assert.equal(standing?.[2]?.includes("sk-"), false);
+});
+
+test("a selection says when it is only the cursor's line, and when only its start was kept", () => {
+  const of = (selection: object) =>
+    (sanitizeAgentInput({ ...sent, selection: { ...sent.selection, ...selection } }) as AgentInput)
+      .selection;
+  assert.deepEqual(of({ empty: false }), sent.selection);
+  assert.deepEqual(of({ empty: true }), { ...sent.selection, empty: true });
+  const text = "x".repeat(12_000);
+  assert.deepEqual(of({ text }), { ...sent.selection, text });
+  const long = of({ text: `${text}y` });
+  assert.deepEqual(long, { ...sent.selection, text, cut: true });
+  // Cleaned again, as a background job's is.
+  assert.deepEqual(of(long!), long);
+});
+
 test("an invalid project identifier is rejected by the agent guard", () => {
   const result = sanitizeAgentInput({ ...sent, projectId: "../another-user" });
   assert.deepEqual(result, { error: "Invalid project." });

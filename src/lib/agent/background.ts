@@ -10,6 +10,7 @@
  *
  * Pure: the state and the rules. background-runner.ts does the work.
  */
+import { figuresFrom, type RunFigures } from "./figures.ts";
 import { backgroundReceiptsForProject, type BackgroundMemoryReceipt } from "./memory-receipt.ts";
 import { restoreRedacted } from "./unredact.ts";
 import { fitEdits } from "../workspace/fit.ts";
@@ -54,6 +55,8 @@ export type BackgroundRun = {
   text: string;
   /** A ready run may have one receipt per completed model turn. */
   memoryReceipts?: BackgroundMemoryReceipt[];
+  /** What it has used so far, its automatic fix too. */
+  figures?: RunFigures;
   /** Staged against the snapshot the run started from. */
   edits: ProposedEdit[];
   /** The checks on the change, once it was checked. */
@@ -209,7 +212,7 @@ export function restoreRuns(raw: unknown, workspace?: string): BackgroundRun[] {
         restored.state === "ready"
           ? backgroundReceiptsForProject(restored.memoryReceipts, restored.projectId)
           : undefined;
-      return { ...restored, memoryReceipts };
+      return { ...restored, memoryReceipts, figures: figuresFrom(restored.figures) };
     });
 }
 

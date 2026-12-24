@@ -61,7 +61,7 @@ import type {
   AgentMode,
   ChatMessage,
   Checkpoint,
-  IndexedChunk,
+  ProjectSymbol,
   LocalCommit,
   ProposedEdit,
 } from "./types";
@@ -89,7 +89,8 @@ type WorkspaceState = {
   previewPath: string | null;
   pinned: string[];
   dirtyPaths: string[];
-  chunks: IndexedChunk[];
+  /** Every name the project declares, for autocomplete. */
+  symbols: ProjectSymbol[];
   indexing: boolean;
   messages: ChatMessage[];
   checkpoints: Checkpoint[];
@@ -308,9 +309,9 @@ export function flushWorkspacePersist() {
   persist(useWorkspace.getState());
 }
 
-function safeIndex(files: Record<string, string>): IndexedChunk[] {
+function safeIndex(files: Record<string, string>): ProjectSymbol[] {
   try {
-    return buildIndex(files);
+    return symbolIndex(files);
   } catch {
     return [];
   }
@@ -322,11 +323,6 @@ function scheduleReindex() {
   reindexTimer = setTimeout(() => {
     useWorkspace.getState().reindex();
   }, 420);
-}
-
-// The editor reads only symbol names (autocomplete); semantic search runs in the agent loop on its own index.
-function buildIndex(files: Record<string, string>): IndexedChunk[] {
-  return symbolIndex(files);
 }
 
 function syncTabs(files: Record<string, string>, openTabs: string[], activePath: string | null) {
@@ -561,7 +557,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       previewPath: get().previewPath === edit.path ? null : get().previewPath,
       // Applying is the save: the change already ran its checks and stage hooks as staged.
       dirtyPaths: get().dirtyPaths.filter((p) => p !== edit.path),
-      chunks: buildIndex(files),
+      symbols: symbolIndex(files),
       messages: marked(get().messages),
       fileList: keepFileList(get().fileList, files),
     });
@@ -577,7 +573,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       pinned: get().pinned.filter(there),
       previewPath: preview && there(preview) ? preview : null,
       dirtyPaths: [...new Set(dirtyPaths)].filter(there),
-      chunks: buildIndex(files),
+      symbols: symbolIndex(files),
     };
   }
 
@@ -663,7 +659,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     previewPath: null,
     pinned: [],
     dirtyPaths: [],
-    chunks: buildIndex(DEMO_FILES),
+    symbols: symbolIndex(DEMO_FILES),
     indexing: false,
     messages: [],
     checkpoints: [],
@@ -745,7 +741,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               commits: validCommits(parsed.commits, storedFiles ?? {}),
               copies: validCopies(parsed.copies),
               activeCopyId: typeof parsed.activeCopyId === "string" ? parsed.activeCopyId : null,
-              chunks: safeIndex(nextFiles),
+              symbols: safeIndex(nextFiles),
               indexing: false,
               agentRunning: false,
               runningMode: null,
@@ -760,7 +756,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         // keep demo
       }
       const files = get().files;
-      set({ chunks: buildIndex(files), indexing: false });
+      set({ symbols: symbolIndex(files), indexing: false });
     },
 
     loadDemo: () => {
@@ -777,7 +773,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         previewPath: null,
         pinned: [],
         dirtyPaths: [],
-        chunks: buildIndex(files),
+        symbols: symbolIndex(files),
         messages: [],
         checkpoints: [],
         commits: [],
@@ -840,7 +836,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         github: source ? { ...source, stamps: stampFiles(nextFiles) } : null,
       });
       set({
-        chunks: buildIndex(nextFiles),
+        symbols: symbolIndex(nextFiles),
         indexing: false,
       });
       schedulePersist();
@@ -849,8 +845,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     reindex: () => {
       const files = get().files;
       set({ indexing: true });
-      const chunks = buildIndex(files);
-      set({ chunks, indexing: false });
+      set({ symbols: symbolIndex(files), indexing: false });
     },
 
     openFile: (path) => {
@@ -955,7 +950,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         activePath: clean,
         previewPath: get().previewPath === clean ? null : get().previewPath,
         dirtyPaths: withPath(get().dirtyPaths, clean),
-        chunks: buildIndex(files),
+        symbols: symbolIndex(files),
       });
       schedulePersist();
     },
@@ -977,7 +972,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         pinned,
         previewPath,
         dirtyPaths,
-        chunks: buildIndex(files),
+        symbols: symbolIndex(files),
       });
       schedulePersist();
     },
@@ -1005,7 +1000,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           get().dirtyPaths.filter((p) => p !== from),
           clean,
         ),
-        chunks: buildIndex(files),
+        symbols: symbolIndex(files),
       });
       schedulePersist();
       return true;
@@ -1381,7 +1376,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         previewPath: null,
         pinned: [],
         dirtyPaths: [],
-        chunks: buildIndex(seeded),
+        symbols: symbolIndex(seeded),
         revision,
         workspaceInstanceId: crypto.randomUUID(),
         projectId,

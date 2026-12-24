@@ -24,6 +24,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isMainModule } from "./with-app-env.mjs";
 
 const STEPS = ["typecheck", "lint", "unit", "bundles", "e2e", "smoke", "a11y"];
 const FAST = ["typecheck", "lint", "unit"];
@@ -84,6 +85,8 @@ function run(log, command, args, env = {}) {
       cwd: root,
       env: { ...process.env, ...env },
       stdio: ["ignore", "pipe", "pipe"],
+      // On Windows npm is a .cmd file, which only a shell can start.
+      shell: process.platform === "win32" && command === "npm",
     });
     const write = (chunk) => writeFileSync(log, chunk, { flag: "a" });
     child.stdout.on("data", write);
@@ -258,4 +261,4 @@ async function main() {
   return failed.length ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().then((code) => process.exit(code));
+if (isMainModule(import.meta.url)) main().then((code) => process.exit(code));

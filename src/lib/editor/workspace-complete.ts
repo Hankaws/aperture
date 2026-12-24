@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
-import type { ChunkKind, IndexedChunk } from "../workspace/types.ts";
+import type { ProjectSymbol, SymbolKind } from "../workspace/types.ts";
 
 const KEYWORDS = new Set([
   "break",
@@ -39,7 +39,7 @@ const KEYWORDS = new Set([
 
 export type SymbolHit = {
   name: string;
-  kind: ChunkKind | "identifier";
+  kind: SymbolKind | "identifier";
   path: string;
 };
 
@@ -59,7 +59,7 @@ export function identifiersIn(doc: string, cap = 80): string[] {
 }
 
 export function collectSymbols(
-  chunks: IndexedChunk[],
+  symbols: ProjectSymbol[],
   activePath: string | null,
   doc = "",
 ): SymbolHit[] {
@@ -72,10 +72,7 @@ export function collectSymbols(
     hits.push(hit);
   };
   for (const name of identifiersIn(doc)) add({ name, kind: "identifier", path: activePath ?? "" });
-  for (const chunk of chunks) {
-    if (chunk.name === "module" || chunk.kind === "block") continue;
-    add({ name: chunk.name, kind: chunk.kind, path: chunk.path });
-  }
+  for (const symbol of symbols) add(symbol);
   return hits;
 }
 
@@ -115,12 +112,14 @@ function completionType(kind: SymbolHit["kind"]): string {
   if (kind === "class") return "class";
   if (kind === "function") return "function";
   if (kind === "method") return "method";
+  if (kind === "type") return "type";
+  if (kind === "constant") return "constant";
   if (kind === "heading") return "text";
   return "variable";
 }
 
 export function workspaceSource(
-  getChunks: () => IndexedChunk[],
+  getSymbols: () => ProjectSymbol[],
   getPath: () => string | null,
 ): (context: CompletionContext) => CompletionResult | null {
   return (context) => {
@@ -130,7 +129,7 @@ export function workspaceSource(
     if (word && word.text.length < 2 && !context.explicit) return null;
     const path = getPath();
     const hits = filterSymbols(
-      collectSymbols(getChunks(), path, context.state.doc.toString()),
+      collectSymbols(getSymbols(), path, context.state.doc.toString()),
       word?.text ?? "",
       path,
     );
@@ -150,12 +149,12 @@ export function workspaceSource(
 }
 
 export function workspaceComplete(
-  getChunks: () => IndexedChunk[],
+  getSymbols: () => ProjectSymbol[],
   getPath: () => string | null,
   /** True where a better source answers (TypeScript, once loaded): this one then stays out of the list. */
   stepAside: () => boolean = () => false,
 ) {
-  const source = workspaceSource(getChunks, getPath);
+  const source = workspaceSource(getSymbols, getPath);
   return EditorState.languageData.of(() => [
     { autocomplete: (context: CompletionContext) => (stepAside() ? null : source(context)) },
   ]);

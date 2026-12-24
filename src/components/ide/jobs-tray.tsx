@@ -7,10 +7,11 @@ import { cancelJob, pauseJob, resumeJob } from "@/lib/jobs/api";
 import type { JobRecord } from "@/lib/jobs/types";
 import { importPatch } from "@/lib/acp/import-patch";
 import { useWorkspace } from "@/lib/workspace/store";
-import { openJobInComposer } from "@/lib/jobs/open-job";
+import { endedFigures, openJobInComposer } from "@/lib/jobs/open-job";
 import { cn } from "@/lib/utils";
 import { jobMemoryReceipt } from "@/lib/jobs/memory-receipt";
 import { MemoryReceipt } from "./memory-receipt";
+import { RunFiguresLine } from "./run-figures";
 import { acpAgentNames } from "@/lib/acp/kinds";
 
 export function JobsTray({
@@ -176,6 +177,7 @@ export function JobsTray({
                       </Button>
                     )}
                   </div>
+                  <RunFiguresLine figures={endedFigures(job)} />
                   <MemoryReceipt receipt={jobMemoryReceipt(job, projectId)} projectId={projectId} />
                 </li>
               ))}

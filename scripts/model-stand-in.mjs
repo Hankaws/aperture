@@ -6,6 +6,7 @@
  * - Loaded with `node --import` into the server under test, with
  *   APERTURE_TEST_MODEL_URL set: sends xAI's address there and refuses every other
  *   outside address, so no real provider can be reached. The app has no such setting.
+ *   APERTURE_TEST_SECOND_MODEL_URL does the same for OpenAI's address.
  *
  * `startToolStandIn()` and APERTURE_TEST_TOOLS_URL do the same for someone's MCP
  * server at TOOLS_URL: the app takes only a public https address.
@@ -17,10 +18,12 @@ import { syncBuiltinESMExports } from "node:module";
 export const TOOLS_URL = "https://tools.example/mcp";
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-const { APERTURE_TEST_MODEL_URL, APERTURE_TEST_TOOLS_URL } = process.env;
+const { APERTURE_TEST_MODEL_URL, APERTURE_TEST_SECOND_MODEL_URL, APERTURE_TEST_TOOLS_URL } =
+  process.env;
 if (APERTURE_TEST_MODEL_URL) {
   const targets = {
     "https://api.x.ai": APERTURE_TEST_MODEL_URL,
+    "https://api.openai.com": APERTURE_TEST_SECOND_MODEL_URL,
     [new URL(TOOLS_URL).origin]: APERTURE_TEST_TOOLS_URL,
   };
   for (const target of Object.values(targets))
@@ -43,7 +46,7 @@ if (APERTURE_TEST_MODEL_URL) {
   syncBuiltinESMExports();
 }
 
-const chunk = (delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`;
+const line = (data) => `data: ${JSON.stringify(data)}\n\n`;
 
 /** What the model does with a call. */
 export const answer = (content) => ({ delta: { content } });
@@ -54,9 +57,20 @@ export const callTool = (name, args) => ({
 });
 /** Starts to answer, then works until the caller hangs up. */
 export const keepWorking = { delta: { content: "Working on it" }, open: true };
+/** Thinks until the promise settles, then does it. */
+export const after = (until, next) => ({ ...next, until });
 export const refuse = (status, message) => ({ status, message });
+/** What a call used, said after its answer. Without it the model keeps that to itself. */
+export const USED = { prompt_tokens: 9_000, completion_tokens: 200, total_tokens: 9_200 };
+export const told = (next) => ({ ...next, usage: USED });
 
-/** `calls` lists every request: its key, its body, and whether the caller hung up before the end. */
+/** How Tab's prompt begins. It asks by itself after something was typed, at any moment. */
+const TAB = "You complete code at the cursor";
+
+/**
+ * `calls` lists every request: its key, its body, and whether the caller hung up before the end.
+ * Tab's are left out and get an empty answer, so that none takes what the test planned.
+ */
 export async function startModelStandIn(port = 0) {
   const calls = [];
   const plan = [];
@@ -66,14 +80,26 @@ export async function startModelStandIn(port = 0) {
     response.on("close", () => (call.hungUp = !response.writableFinished));
     request.setEncoding("utf8");
     request.on("data", (part) => (call.body += part));
-    request.on("end", () => {
-      const next = plan.shift() ?? refuse(500, "The test did not expect this call");
+    request.on("end", async () => {
+      const byTab = call.body.includes(TAB);
+      if (byTab) calls.splice(calls.indexOf(call), 1);
+      const next = byTab
+        ? answer("")
+        : (plan.shift() ?? refuse(400, "The test did not expect this call"));
+      await next.until;
       if (next.status) {
         response.writeHead(next.status, { "content-type": "application/json" });
         return response.end(JSON.stringify({ error: { message: next.message } }));
       }
+      if (call.body && !JSON.parse(call.body).stream) {
+        response.writeHead(200, { "content-type": "application/json" });
+        return response.end(
+          JSON.stringify({ choices: [{ message: next.delta }], usage: next.usage }),
+        );
+      }
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.write(chunk(next.delta));
+      response.write(line({ choices: [{ delta: next.delta }] }));
+      if (next.usage) response.write(line({ choices: [], usage: next.usage }));
       if (!next.open) response.end("data: [DONE]\n\n");
     });
   });

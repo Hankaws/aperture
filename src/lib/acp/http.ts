@@ -7,7 +7,15 @@ import {
   type JsonRpcId,
   type JsonRpcMessage,
 } from "./protocol.ts";
-import { conversation, projectOf, withWaiting } from "./context.ts";
+import { agentFigures } from "../agent/figures.ts";
+import {
+  conversation,
+  everyProject,
+  projectOf,
+  selected,
+  selectedCode,
+  withWaiting,
+} from "./context.ts";
 import { askOnly, listFiles, pathRefusal, type AcpProject } from "./files.ts";
 import { followRun, legacyEdits, type AcpMapped } from "./map.ts";
 import { parseUnifiedDiff } from "./patch.ts";
@@ -75,12 +83,15 @@ export async function runRemoteAcp(
   const reach: Reach = { ...address, headers: {} };
   const project = projectOf(input);
   const mayWrite = input.mode !== "chat";
+  const selection = selected(input);
   /** Goes beside the task, for a bridge that reads it. The official kit passes on the prompt alone. */
   const beside = {
     mode: input.mode,
     files: Object.entries(project.files).map(([path, content]) => ({ path, content })),
     activePath: input.activePath ?? null,
+    selection,
     history: input.history,
+    rules: input.standing ?? [],
   };
   const run = followRun(project, emit, mayWrite);
   /** What the agent waits for a person to allow, by the id of its request. */
@@ -162,9 +173,16 @@ export async function runRemoteAcp(
     else return false;
     return true;
   };
+  /** Said when the task leaves, and again when the agent says what the session has cost by now. */
+  const cost = (usd: number | null) => emit({ type: "figures", models: [agentFigures(name, usd)] });
   const onMessage = (message: unknown) => {
     if (onAsk(message)) return;
     for (const update of collectSessionUpdates(message)) {
+      if (update.sessionUpdate === "usage_update") {
+        const { amount, currency } = asRecord(update.cost) ?? {};
+        if (currency === "USD" && typeof amount === "number" && amount >= 0) cost(amount);
+        continue;
+      }
       run.add(update);
       if (!("toolCallId" in update) || !update.status || update.status === "pending") continue;
       for (const [id, { callId }] of open) if (callId === update.toolCallId) settle(id);
@@ -189,6 +207,7 @@ export async function runRemoteAcp(
   const hello = init.ok ? rpcReply(init.body) : null;
   if (!hello) {
     emit({ type: "status", text: `${name} · aperture.acp.v1` });
+    cost(null);
     const res = await exchange(
       reach,
       { protocol: "aperture.acp.v1", instruction: input.instruction, ...beside },
@@ -222,6 +241,7 @@ export async function runRemoteAcp(
     deaf = await streams?.listen();
     if (deaf) return failed(deaf.error);
     emit({ type: "status", text: "session/prompt…" });
+    cost(null);
     const task = rpcCall(
       "session/prompt",
       {
@@ -230,8 +250,10 @@ export async function runRemoteAcp(
         // joins the parts as they are, so each of the others starts on a line of its own.
         prompt: [
           input.instruction,
+          everyProject(input),
           conversation(input),
           listFiles(project, input.activePath),
+          selectedCode(selection, project),
           mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
         ]
           .filter(Boolean)

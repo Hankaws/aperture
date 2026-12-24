@@ -345,5 +345,10 @@ export function clearStanding(id: string) {
 
 export function subscribeStanding(listener: () => void) {
   standingListeners.add(listener);
-  return () => standingListeners.delete(listener);
+  // Another tab may have changed them: they are read again at every send.
+  window.addEventListener("storage", listener);
+  return () => {
+    standingListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
 }

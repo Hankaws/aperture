@@ -1,6 +1,7 @@
 import { ProjectMemorySettings } from "./project-memory-settings";
 import { ProjectSchedules } from "./project-schedules";
 import { ProjectBudget } from "./project-budget";
+import { ProjectSecondModel } from "./project-second-model";
 import { Fragment, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -238,6 +239,7 @@ export function ProjectExecutionSettings() {
           {projectId && (
             <Fragment key={projectId}>
               <ProjectBudget projectId={projectId} />
+              <ProjectSecondModel projectId={projectId} />
               <ProjectMemorySettings projectId={projectId} />
               <ProjectSchedules projectId={projectId} />
             </Fragment>

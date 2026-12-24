@@ -1,0 +1,74 @@
+{
+  "fix-pagination": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 0,
+    "inputTokens": 12918
+  },
+  "missing-task-404": {
+    "finished": true,
+    "modelCalls": 6,
+    "retries": 1,
+    "inputTokens": 22525
+  },
+  "title-length": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 12426
+  },
+  "delete-route": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 0,
+    "inputTokens": 13902
+  },
+  "new-helper": {
+    "finished": true,
+    "modelCalls": 3,
+    "retries": 0,
+    "inputTokens": 7514
+  },
+  "optional-argument": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 0,
+    "inputTokens": 10041
+  },
+  "clear-cart": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 11650
+  },
+  "rename-function": {
+    "finished": true,
+    "modelCalls": 3,
+    "retries": 0,
+    "inputTokens": 7966
+  },
+  "move-file": {
+    "finished": true,
+    "modelCalls": 3,
+    "retries": 0,
+    "inputTokens": 7860
+  },
+  "dedupe-tags": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 0,
+    "inputTokens": 10540
+  },
+  "count-tags": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 11149
+  },
+  "remove-legacy": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 10988
+  }
+}

@@ -201,7 +201,7 @@ This is worked out at Anthropic's prices for a run that reads one file of 6,000 
 - Nobody can read the thoughts, Aperture included, and it shows none. They go to Anthropic only, never to a project's second model. While a server job runs they are kept with its steps, encrypted like those.
 - Only Claude has this. Grok thinks between steps as well and loses it, because xAI takes thoughts back only through its newer Responses API, which Aperture does not use. The other providers' models are asked not to think, or, like Gemini, need only a signature back, which they get.
 
-**Evidence:** `claude-blocks.test.ts` runs the real loop against a stand-in that seals every thought to all that came before it: runs of several steps, one long enough to be shortened, one where another model steps in halfway, one where the seals become void, one that changes servers, and the bots' chat. The same was done by hand in the built app, signed in.
+**Evidence:** `claude-blocks.test.ts` runs the real loop against a stand-in that seals every thought to all that came before it: runs of several steps, one long enough to be shortened, one where another model steps in halfway, one where the seals become void, one that changes servers, and the bots' chat. In the built app, signed in, a run of three steps, a second one in the same chat and one whose seals became void were tried the same way.
 
 ## Going live with this phase, and going back
 

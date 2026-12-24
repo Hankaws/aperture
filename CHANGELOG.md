@@ -18,6 +18,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **A test script that only swaps its quotes still counts.** With `'` or with `"` the same tests run, but the checks refused to count them as a pass. ([#648](https://github.com/Hankaws/aperture/pull/648))

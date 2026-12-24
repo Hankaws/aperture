@@ -73,6 +73,7 @@ import {
 } from "@/lib/workspace/lessons";
 import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
+import { answersFromReplay } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { billedWorkers } from "@/lib/agent/fanout";
@@ -305,7 +306,7 @@ export function AgentPanel({
   const signedOut = mounted && !isPending && !user;
   const suggestions = name === DEMO_WORKSPACE_NAME ? DEMO_SUGGESTIONS : GENERIC_SUGGESTIONS;
   const source = target.kind === "model" ? target.source : (account?.modelSource ?? "hosted");
-  const replay = useIdeUi((s) => s.aiReplay);
+  const replay = useIdeUi((s) => answersFromReplay(s.aiMode, s.aiAccount, source));
   // Recorded runs cost nothing, so on a replay deployment a signed-out visitor can send too.
   const canSend = Boolean(user) || replay;
   const quote = replay ? replayQuote(quoteRun(account, source)) : quoteRun(account, source);
@@ -1427,10 +1428,10 @@ const DEMO_NEXT_KEY = "aperture-demo-next-dismissed";
 
 /**
  * After a change is applied on the replay demo: what ran here was recorded,
- * on a sample project, and Composer on this host replays for everyone, signed
- * in or not. What runs on the visitor's own code is the GitHub side, in their
- * own Actions (Aperture Bot on their own key, Agent Check on none), so that is
- * where this points. Dismissed once, it stays dismissed in this browser.
+ * on a sample project. Someone who picked a model of their own does not see it.
+ * What runs on the visitor's own code is the GitHub side, in their own Actions
+ * (Aperture Bot on their own key, Agent Check on none), so that is where this
+ * points. Dismissed once, it stays dismissed in this browser.
  */
 function DemoNext() {
   const [dismissed, setDismissed] = useState(true);
@@ -1722,7 +1723,7 @@ function MessageList({
     if (msg) notesRef.current(msg.edits);
   }, []);
 
-  const replay = useIdeUi((s) => s.aiReplay);
+  const replay = useIdeUi((s) => answersFromReplay(s.aiMode, s.aiAccount, source));
   const activeCopyId = useWorkspace((s) => s.activeCopyId);
   const shownCopy = activeCopyOf(openCopyIds(messages.flatMap((m) => m.edits ?? [])), activeCopyId);
   return (

@@ -26,7 +26,7 @@ import { useAccount, modelCaption } from "@/lib/billing/use-account";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { pendingForRun } from "@/lib/workspace/copies";
 import { jumpReview } from "@/lib/editor/review-jump";
-import { useIdeUi, hydrateAppearance } from "@/lib/ui-store";
+import { useIdeUi, hydrateAppearance, noteAnswers } from "@/lib/ui-store";
 import {
   hydrateProjectOnce,
   projectFaceNow,
@@ -243,7 +243,7 @@ export function IdeShell({
     void getAiStatus()
       .then((s) => {
         setAiAvailable(s.available);
-        useIdeUi.setState({ aiReplay: s.replay });
+        noteAnswers({ aiMode: s.mode });
       })
       .catch(() => setAiAvailable(false));
   }, []);

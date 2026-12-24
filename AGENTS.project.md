@@ -270,9 +270,14 @@ tests and demos. The UI labels it "Replay model" and it costs nothing.
   The bad-change tape (`again`) is never an inline answer. Inline runs go
   through the `runAgent` server function, whose `agentCallerMiddleware` lets
   signed-out visitors through on replay the same way `/api/agent` does.
+- The public demo host (`aperturesais.grok.me`, or `APERTURE_PUBLIC_DEMO=1`)
+  replays too, except for a signed-in person who saved a key or endpoint for
+  the model they picked: they get that model, and Tab, on their own bill. The
+  one rule is `answersFromReplay` in `src/lib/agent/own-model.ts`, used by the
+  server (`resolveModel`, `resolveTabModel`) and by the editor's labels.
+  `APERTURE_MODEL=replay` replays for everyone, key or not.
 - After an Apply on the replay demo, Composer shows a card (`DemoNext`):
-  that run was recorded, on a sample project, and Composer on this host
-  replays for everyone. What runs on a visitor's own code is Aperture Bot and
+  that run was recorded, on a sample project. What runs on a visitor's own code is Aperture Bot and
   Agent Check in their GitHub Actions, so the card links there. It stays
   dismissed per browser.
 - Signed out, a replay deployment still runs Composer: `/api/agent` asks
@@ -530,7 +535,8 @@ VITE_AUTH_ENABLED=false npm run preview -- --port 8095`, then
 visitor)") covers what only the signed-in site does, on a build with sign-in
 on: every public page on a laptop and a phone with a clean console, sign-up,
 Composer replaying on the public demo host (posed with `x-forwarded-host:
-aperturesais.grok.me`), the server refusing a forced paid plan, the project
+aperturesais.grok.me`) until a signed-in person saves an endpoint of their own,
+which then answers, the server refusing a forced paid plan, the project
 opening on a second device, and Composer off the demo host asking for the
 visitor's own key. It serves the build itself on port 8096 with
 `BETTER_AUTH_URL` set to that URL (Better Auth rejects origins it does not

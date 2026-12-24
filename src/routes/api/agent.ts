@@ -172,7 +172,11 @@ export const Route = createFileRoute("/api/agent")({
                 request.signal,
                 (n) => canAffordRuns(userId, resolved.source, n),
                 async (source) => {
-                  const extra = await resolveModel(userId, source ?? resolved.source);
+                  // A recorded run stays recorded, and a real one never gets a recorded helper.
+                  const extra =
+                    resolved.provider === "replay"
+                      ? resolved
+                      : await resolveModel(userId, source ?? resolved.source, { replay: false });
                   if (!extra.ok) throw new Error(extra.error);
                   return {
                     provider: extra.provider,

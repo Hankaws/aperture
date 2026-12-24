@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { readLocalModel } from "@/lib/agent/local-model";
+import { noteAnswers } from "@/lib/ui-store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getAccount, type AccountSnapshot } from "./api";
 import { providerShort } from "./plans";
@@ -34,8 +35,15 @@ function sameAccount(a: AccountSnapshot, b: AccountSnapshot): boolean {
 export function useAccount() {
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id ?? null;
-  const [account, setAccount] = useState<AccountSnapshot | null>(null);
+  const [account, keepAccount] = useState<AccountSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Every read or change of the account goes through here, so the editor's label for what
+  // answers follows a new key or a switched model at once.
+  const setAccount = useCallback((next: AccountSnapshot | null) => {
+    noteAnswers({ aiAccount: next });
+    keepAccount(next);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!userId) {
@@ -45,15 +53,16 @@ export function useAccount() {
     setLoading(true);
     try {
       const next = await getAccount();
-      setAccount((prev) => (prev && sameAccount(prev, next) ? prev : next));
+      noteAnswers({ aiAccount: next });
+      keepAccount((prev) => (prev && sameAccount(prev, next) ? prev : next));
       return next;
     } catch {
-      setAccount(null);
+      keepAccount(null);
       return null;
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, setAccount]);
 
   useEffect(() => {
     if (isPending) return;

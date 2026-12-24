@@ -9,7 +9,7 @@ and what it could not check.
 
 **[▶ Watch the 30-second demo on YouTube](https://www.youtube.com/watch?v=4nLOAsB6W8A)**
 
-**Demo:** [aperturesais.grok.me](https://aperturesais.grok.me). It plays recorded runs. It does not call Grok, so it does not spend anyone's API quota. A key you add in Settings is yours alone.
+**Demo:** [aperturesais.grok.me](https://aperturesais.grok.me). It plays recorded runs, which call no model and cost nothing. Sign in and add your own key in Settings to use a real model there: the key is yours alone, and your provider bills you.
 
 ## Try it in a minute, no API key needed
 

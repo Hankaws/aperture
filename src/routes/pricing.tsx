@@ -57,7 +57,7 @@ function PricingPage() {
               Tests that need real Node run in your own CI: Agent Check runs them on your GitHub
               Actions runner.
             </li>
-            <li>The public demo plays recorded runs. It calls no model and uses no key.</li>
+            <li>The public demo plays recorded runs until you sign in with your own key.</li>
             <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>
           </ul>
           <Link

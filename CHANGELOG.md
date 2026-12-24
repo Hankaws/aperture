@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- Check Polar sandbox checkout prices and preview subscription access locally. Optional storage remembers duplicate deliveries across restarts. Public sales stay disabled.
+
 - **An outside agent is told which code you selected, and your rules for every project.** "Fix this" used to mean nothing to it: it got your files, but not the lines you meant. The line under the box now says all that goes to the agent. Rules you gave once, such as "Always write tests", are listed there too, for every agent, and you can remove them. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **One command shows the demo, on Linux, macOS and Windows.** `npm run demo` needs no key and no account, and only your own computer can open it. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Every run says what it used and cost.** One line under the reply, and on a background job, gives the model, the tokens, an estimate of the cost, retries and the time. Open it for each model's own figures. They are the numbers the provider reported, they are there for a run that failed or was stopped too, and what was not reported is said to be missing. A project's daily token limit now counts the same numbers instead of an estimate. ([#640](https://github.com/Hankaws/aperture/pull/640))

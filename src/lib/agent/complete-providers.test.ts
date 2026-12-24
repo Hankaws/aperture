@@ -7,7 +7,13 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 
-type Providers = typeof import("./complete.server.ts") & typeof import("./tab.server.ts");
+type Providers = typeof import("./complete.server.ts") &
+  typeof import("./tab.server.ts") &
+  typeof import("./budget.server.ts");
+
+/** The database, where a test needs one. */
+const database: { sql?: (parts: readonly string[], ...values: unknown[]) => Promise<unknown[]> } =
+  {};
 
 /** The modules import without extensions, as the app does: load them from a bundle. */
 async function load(): Promise<Providers> {
@@ -15,16 +21,31 @@ async function load(): Promise<Providers> {
   const out = mkdtempSync(join(tmpdir(), "aperture-complete-"));
   process.on("exit", () => rmSync(out, { recursive: true, force: true }));
   await build({
-    input: { complete: join(here, "complete.server.ts"), tab: join(here, "tab.server.ts") },
+    input: {
+      complete: join(here, "complete.server.ts"),
+      tab: join(here, "tab.server.ts"),
+      budget: join(here, "budget.server.ts"),
+    },
+    plugins: [
+      {
+        name: "test-database",
+        resolveId: (id) => (id === "@/lib/db" ? id : null),
+        load: (id) =>
+          id === "@/lib/db"
+            ? "export const getSql = async () => globalThis.testDatabase.sql;"
+            : null,
+      },
+    ],
     platform: "node",
     cwd: join(here, "../../.."),
     output: { dir: out, format: "cjs", entryFileNames: "[name].cjs" },
     logLevel: "silent",
   });
   const built = createRequire(join(out, "complete.cjs"));
-  return { ...built("./complete.cjs"), ...built("./tab.cjs") };
+  Object.assign(globalThis, { testDatabase: database });
+  return { ...built("./complete.cjs"), ...built("./tab.cjs"), ...built("./budget.cjs") };
 }
-const { complete, completeStreaming, completeTab } = await load();
+const { complete, completeStreaming, completeTab, budgetHost } = await load();
 
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -243,6 +264,43 @@ test("each provider is asked on a model it serves, with only what that model tak
       assert.deepEqual(messages, ask, name);
     } finally {
       stream.restore();
+    }
+  }
+});
+
+test("a project's budget sets aside as much as the model may write", async () => {
+  let reserved = 0;
+  database.sql = async (parts, ...values) => {
+    if (!parts.join("").includes("reserve_project_call")) return [];
+    reserved = Number(values[2]);
+    return [{ day: "2026-12-24" }];
+  };
+  const prompt = Math.ceil(JSON.stringify([ask, null]).length / 4);
+  const whole = {
+    choices: [{ message: { content: "Done." } }],
+    content: [{ type: "text", text: "Done." }],
+  };
+  const streamed = [
+    { type: "message_start", message: {}, choices: [{ delta: { content: "Done." } }] },
+    { type: "message_stop", choices: [{ delta: {}, finish_reason: "stop" }] },
+  ];
+  const stream = [...streamed.map((event) => JSON.stringify(event)), "[DONE]"]
+    .map((data) => `data: ${data}\n\n`)
+    .join("");
+  for (const provider of ["grok", "openai", "anthropic", "gemini", "deepseek"] as const) {
+    const host = budgetHost({ complete, completeStreaming }, "u", "p", Date.now() + 60_000);
+    const own = { provider, apiKey: "test-key" };
+    for (const streaming of [false, true]) {
+      const api = anthropic(streaming ? stream : whole);
+      try {
+        await (streaming
+          ? host.completeStreaming(own, ask, false, () => {})
+          : host.complete(own, ask, false));
+        const { max_tokens, max_completion_tokens } = api.sent[0]!.body;
+        assert.equal(reserved - prompt, max_tokens ?? max_completion_tokens, provider);
+      } finally {
+        api.restore();
+      }
     }
   }
 });

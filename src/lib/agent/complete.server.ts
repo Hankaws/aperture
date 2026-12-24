@@ -1,6 +1,6 @@
 import { ProviderRefusal } from "./provider-retry";
 import { AGENT_TOOLS, type AgentToolDef } from "./tools";
-import { cachedText } from "./cost";
+import { cachedText, replyLimit } from "./cost";
 import type { ProviderId } from "@/lib/billing/plans";
 import { replayCompletion, replayInline, streamPieces } from "./replay";
 import { iterateSseData, readOpenAiStream } from "./openai-stream";
@@ -160,18 +160,19 @@ function modelOf(provider: ProviderId) {
 
 /** What an OpenAI-style request asks for besides the model, the messages and the tools. */
 function settingsOf(provider: EngineId): Record<string, unknown> {
+  const limit = replyLimit(provider);
   // GPT-6 takes tools and a temperature on this API only without reasoning, and
   // refuses `max_tokens`.
   if (provider === "openai")
-    return { reasoning_effort: "none", temperature: 0.2, max_completion_tokens: 1800 };
+    return { reasoning_effort: "none", temperature: 0.2, max_completion_tokens: limit };
   // DeepSeek's model thinks first unless told not to, and then refuses the next
   // step of a run that does not send its thoughts back.
   if (provider === "deepseek")
-    return { thinking: { type: "disabled" }, temperature: 0.2, max_tokens: 1800 };
+    return { thinking: { type: "disabled" }, temperature: 0.2, max_tokens: limit };
   // Gemini's thinking cannot be turned off and counts toward the limit, as Claude's does.
   // It ignores a temperature, and Google says that later models will refuse one.
-  if (provider === "gemini") return { max_tokens: 16000 };
-  return { temperature: 0.2, max_tokens: 1800 };
+  if (provider === "gemini") return { max_tokens: limit };
+  return { temperature: 0.2, max_tokens: limit };
 }
 
 export function openaiCompatBase(provider: ProviderId) {
@@ -305,7 +306,7 @@ async function completeAnthropic(
   const { system, converted } = toAnthropic(messages);
   const body: Record<string, unknown> = {
     model: ANTHROPIC_MODEL,
-    max_tokens: 16000,
+    max_tokens: replyLimit("anthropic"),
     output_config: { effort: "medium" },
     fallbacks: "default",
     system,
@@ -359,7 +360,7 @@ async function streamAnthropic(
   const { system, converted } = toAnthropic(messages);
   const body: Record<string, unknown> = {
     model: ANTHROPIC_MODEL,
-    max_tokens: 32000,
+    max_tokens: replyLimit("anthropic", true),
     output_config: { effort: "medium" },
     fallbacks: "default",
     system,

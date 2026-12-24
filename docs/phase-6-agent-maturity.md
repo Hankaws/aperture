@@ -173,10 +173,10 @@ An outside agent got your message, the chat before it and the project's files. I
 
 ## Going live with this phase, and going back
 
-The phase adds three migrations, 0051, 0052 and 0055, and the database is migrated while people still use the version before. 0.55.1 goes on working on the new schema, before the switch and after going back to it:
+The phase adds three migrations, 0051, 0052 and 0055, and the database is migrated while people still use the version before, 0.55.2. That one goes on working on the new schema, before the switch and after going back to it, and so does 0.55.1:
 
-- **People keep working through the switch.** A tab that was open goes on with the new version, and one opened on the new version goes on with 0.55.1. A job that 0.55.1 has started is finished by it. If that server is lost, the job fails after 15 minutes and can be retried, as before.
-- **Going back keeps what was made in this phase**: files, chats, runs, jobs, and more project notes than 0.55.1 itself saves. 0.55.1 shows no figures and has no second model, and a retried job starts from the beginning there. An account it deletes leaves nothing in the new tables either.
-- **Go live with 0.55.1 first, and do not go back past it.** 0.55.0 cannot open the chat of a project with more notes than it allows (see 6.4).
+- **People keep working through the switch.** A tab that was open goes on with the new version, and one opened on the new version goes on with the one before. A job that the version before has started is finished by it. If that server is lost, the job fails after 15 minutes and can be retried, as before.
+- **Going back keeps what was made in this phase**: files, chats, runs, jobs, and more project notes than the version before itself saves. That version shows no figures and has no second model, and a retried job starts from the beginning there. An account it deletes leaves nothing in the new tables either.
+- **Do not go back past 0.55.1.** 0.55.0 cannot open the chat of a project with more notes than it allows (see 6.4).
 
 **Evidence:** `scripts/test-upgrade-and-back-postgres.mjs` runs both built apps behind one address, signed in, with a job at work and a tab left open during the switch. Then the new version saves 60 project notes, and the older one opens them. It is part of the CI job "upgrade to this version and back".

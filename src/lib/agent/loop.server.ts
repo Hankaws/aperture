@@ -14,6 +14,7 @@ import type { AgentStreamEvent } from "./events";
 import { runLoop, type LoopHost } from "./loop";
 import { tsParseCheck } from "@/lib/workspace/ts-parse";
 import { TSC_LIMITS } from "@/lib/workspace/tsc-core";
+import { serverTs } from "@/lib/workspace/typescript.server";
 import type { AgentInput, AgentResult } from "./types";
 import { turnDeadline } from "./turn-budget";
 import { loadProjectExecutionPolicy } from "./execution-policy.server";
@@ -56,13 +57,9 @@ const SERVER_HOST: LoopHost = {
     };
   },
   // Loaded only once an edit looks like it does not parse: the compiler is large.
-  parser: async () => {
-    const mod = await import("typescript");
-    return tsParseCheck(mod.default ?? mod);
-  },
+  parser: async () => tsParseCheck(await serverTs()),
   language: async () => {
-    const mod = await import("typescript");
-    const ts = mod.default ?? mod;
+    const ts = await serverTs();
     const { serverLibs } = await import("@/lib/workspace/ts-libs.server");
     return {
       ts,

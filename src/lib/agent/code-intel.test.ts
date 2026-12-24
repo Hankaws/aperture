@@ -348,3 +348,25 @@ test("planMove moves a folder: every file under its new path, imports into and o
   );
   assert.match(plan.changed["src/use.ts"]!, /from "\.\/util\/lib\/fmt"/);
 });
+
+test("a project that takes TypeScript too long gets the reason, and the run asks no more", async () => {
+  let asked = 0;
+  const host = {
+    ts,
+    libs: async (options: ts.CompilerOptions) => {
+      asked += 1;
+      return libFilesFor(ts, options, readLib);
+    },
+  };
+  const question = { kind: "references", path: "src/tasks.ts", name: "listTasks" } as const;
+  const hurried = askInProcess(async () => ({ ...host, ms: 5 }));
+  const tooLong = { unavailable: "TypeScript took too long on this project." };
+  assert.deepEqual(await hurried(PROJECT, question), tooLong);
+  const before = asked;
+  assert.deepEqual(await hurried(PROJECT, question), tooLong);
+  assert.equal(asked, before);
+
+  const next = await askInProcess(async () => host)(PROJECT, question);
+  assert.ok("answer" in next);
+  assert.match(next.answer, /^listTasks: 6 places in 3 files/);
+});

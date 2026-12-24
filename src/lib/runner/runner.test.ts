@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { DEMO_FILES } from "../workspace/demo-repo.ts";
 import { TAPES } from "../agent/replay.ts";
 import { applySearchReplace } from "../agent/apply-edit.ts";
+import { quickly } from "../test-helpers.ts";
 import { buildBundle, resolveImport } from "./bundle.ts";
-import { globToRegExp, planBrowserRun } from "./plan.ts";
+import { fileGlob, planBrowserRun } from "./plan.ts";
 import { compareRuns } from "./compare.ts";
 import { executeBundle as execute, type NodeRunDone as Done } from "./node-exec.ts";
 
@@ -357,9 +358,35 @@ test("planBrowserRun reads the script the way npm and Node would", () => {
   );
 });
 
-test("globToRegExp", () => {
-  assert.ok(globToRegExp("src/**/*.test.ts").test("src/a.test.ts"));
-  assert.ok(globToRegExp("src/**/*.test.ts").test("src/x/y/a.test.ts"));
-  assert.ok(!globToRegExp("src/*.test.ts").test("src/x/a.test.ts"));
-  assert.ok(globToRegExp("**/*.{js,ts}").test("a/b.ts"));
+test("patterns that take too long to pick the test files are said to, and hold nothing up", () => {
+  const long = `src/${"a".repeat(60)}.test.ts`;
+  const plan = (pkg: object, script = "jest") =>
+    quickly(() =>
+      planBrowserRun({
+        "package.json": JSON.stringify({
+          scripts: { test: script },
+          devDependencies: { jest: "30.0.0" },
+          ...pkg,
+        }),
+        [long]: "",
+        "src/b.test.ts": "",
+      }),
+    );
+  const reason = (result: ReturnType<typeof plan>) => (result.ok ? "" : result.reason);
+  const slow = "^src/(?:a+)+$";
+  assert.match(reason(plan({ jest: { testRegex: slow } })), /take too long to match/);
+  assert.match(
+    reason(plan({}, `jest --testPathIgnorePatterns '${slow}'`)),
+    /take too long to match/,
+  );
+  // A pattern as people write them, on the same files.
+  const fine = plan({ jest: { testRegex: "b\\.test\\.ts$" } });
+  assert.deepEqual(fine.ok && fine.entries, ["src/b.test.ts"]);
+});
+
+test("fileGlob", () => {
+  assert.ok(fileGlob("src/**/*.test.ts").test("src/a.test.ts"));
+  assert.ok(fileGlob("src/**/*.test.ts").test("src/x/y/a.test.ts"));
+  assert.ok(!fileGlob("src/*.test.ts").test("src/x/a.test.ts"));
+  assert.ok(fileGlob("**/*.{js,ts}").test("a/b.ts"));
 });

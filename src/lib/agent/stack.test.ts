@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { DEMO_FILES } from "../workspace/demo-repo.ts";
 import {
   STACK_END,
@@ -30,6 +31,24 @@ test("mergeStackSection replaces the managed block and keeps user rules", () => 
   assert.equal(twice.split(STACK_START).length, 2);
   assert.match(twice, /Runtime: TypeScript/);
   assert.equal(twice.includes(STACK_END), true);
+});
+
+test("a Stack section somebody wrote keeps all but its first line", () => {
+  const block = `${STACK_START}\n- Project: demo\n${STACK_END}`;
+  const merged = (text: string) => mergeStackSection(text, "- Project: demo");
+  assert.equal(
+    merged("# Rules\n\n##  Stack \nReact 19  \n- Vite\n\n## Style\n"),
+    `# Rules\n\n## Stack\n${block}\n  \n- Vite\n\n## Style\n`,
+  );
+  assert.equal(merged("## Stacks\n"), `## Stacks\n\n## Stack\n${block}\n`);
+  // The end before the start: nothing of ours to replace.
+  const turned = `${STACK_END}\n${STACK_START}`;
+  assert.equal(merged(turned), turned);
+  quickly(() => {
+    merged(STACK_START.repeat(10_000) + STACK_END);
+    merged(`## Stack\n${" ".repeat(200_000)}x`);
+    merged(`## Stack\n${"\n".repeat(200_000)}x`);
+  });
 });
 
 test("applyStackMemory writes the section into .aperture.md", () => {

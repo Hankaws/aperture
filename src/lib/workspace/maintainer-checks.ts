@@ -224,14 +224,15 @@ export function linesOfHunks(hunks: Array<{ lines: string[] }>): {
   return { added, removed };
 }
 
-/** Issue or pull request numbers named the way GitHub links them. */
+/** Issue or pull request numbers named the way GitHub links them: its names have 39 and 100 characters at most. */
 export function linkedIssues(text: string): number[] {
   const found = new Set<number>();
   const take = (raw: string | undefined) => {
     const n = Number(raw);
     if (Number.isSafeInteger(n) && n > 0) found.add(n);
   };
-  for (const match of text.matchAll(/(?:^|[^\w./])(?:[\w.-]+\/[\w.-]+)?#(\d+)\b/g)) take(match[1]);
+  for (const match of text.matchAll(/(?:^|[^\w./])(?:[\w.-]{1,39}\/[\w.-]{1,100})?#(\d+)\b/g))
+    take(match[1]);
   for (const match of text.matchAll(/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/(\d+)\b/gi))
     take(match[1]);
   return [...found].sort((a, b) => a - b);

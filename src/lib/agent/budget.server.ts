@@ -3,6 +3,7 @@ import { TURN_COST_CENTS } from "@/lib/billing/cost";
 import type { Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { turnDeadline } from "./turn-budget";
+import { replyLimit } from "./cost";
 
 export async function projectWindow(
   userId: string | undefined,
@@ -81,11 +82,8 @@ export function budgetHost(
     complete: (cfg, msg, use, signal, tools) =>
       withProviderRetry(
         () =>
-          dispatch(
-            cfg.provider,
-            [msg, use ? tools : null],
-            cfg.provider === "anthropic" ? 16000 : 1800,
-            () => host.complete(cfg, msg, use, signal, tools),
+          dispatch(cfg.provider, [msg, use ? tools : null], replyLimit(cfg.provider), () =>
+            host.complete(cfg, msg, use, signal, tools),
           ),
         deadline,
         signal,
@@ -94,11 +92,8 @@ export function budgetHost(
     completeStreaming: (cfg, msg, use, onText, signal, tools) =>
       withProviderRetry(
         () =>
-          dispatch(
-            cfg.provider,
-            [msg, use ? tools : null],
-            cfg.provider === "anthropic" ? 32000 : 1800,
-            () => host.completeStreaming(cfg, msg, use, onText, signal, tools),
+          dispatch(cfg.provider, [msg, use ? tools : null], replyLimit(cfg.provider, true), () =>
+            host.completeStreaming(cfg, msg, use, onText, signal, tools),
           ),
         deadline,
         signal,

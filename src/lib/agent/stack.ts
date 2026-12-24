@@ -95,20 +95,20 @@ export function formatStackBody(stack: StackMemory): string {
     .join("\n");
 }
 
-function escapeRe(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export function mergeStackSection(text: string, body: string): string {
   const block = `${STACK_START}\n${body.trim()}\n${STACK_END}`;
   if (text.includes(STACK_START) && text.includes(STACK_END)) {
-    return text.replace(
-      new RegExp(`${escapeRe(STACK_START)}[\\s\\S]*?${escapeRe(STACK_END)}`),
-      block,
-    );
+    const start = text.indexOf(STACK_START);
+    const end = text.indexOf(STACK_END, start);
+    return end < 0 ? text : text.slice(0, start) + block + text.slice(end + STACK_END.length);
   }
   if (/^##\s+Stack\s*$/m.test(text)) {
-    return text.replace(/^##\s+Stack\s*\n[\s\S]*?(?=\n##\s|\s*$)/m, `## Stack\n${block}\n`);
+    // The heading and the line below it make way for the block; the rest stays as it is.
+    const heading = /^##\s+Stack\s*\n/m.exec(text);
+    if (!heading) return text;
+    const from = heading.index + heading[0].length;
+    const line = /^.*/.exec(text.slice(from))![0].trimEnd();
+    return `${text.slice(0, heading.index)}## Stack\n${block}\n${text.slice(from + line.length)}`;
   }
   return `${text.trimEnd()}\n\n## Stack\n${block}\n`;
 }

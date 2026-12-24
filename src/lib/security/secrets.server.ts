@@ -103,8 +103,9 @@ export function validateProviderKey(provider: ProviderId, key: string): string {
   if (provider === "grok" && !(next.startsWith("xai-") || next.startsWith("sk-"))) {
     throw new Error("xAI keys start with xai-");
   }
-  if (provider === "gemini" && !next.startsWith("AIza")) {
-    throw new Error("Gemini keys start with AIza");
+  // Google AI Studio has made the first kind since 28 May 2026. Many of the second still work.
+  if (provider === "gemini" && !(next.startsWith("AQ.") || next.startsWith("AIza"))) {
+    throw new Error("Gemini keys start with AQ. or AIza");
   }
   if (provider === "deepseek" && !next.startsWith("sk-")) {
     throw new Error("DeepSeek keys start with sk-");

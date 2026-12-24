@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quickly } from "../test-helpers.ts";
 import {
   collectExports,
   collectImports,
@@ -680,4 +681,34 @@ test("an Nx app's aliases come from the tsconfig it extends, exact ones too, lon
     }),
   };
   assert.deepEqual(readAliases(fromPackage, "apps/videos-admin/src/page.tsx"), []);
+});
+
+test("a tsconfig is read again when one that it extends has changed", () => {
+  const paths = (value: object) => JSON.stringify({ compilerOptions: { paths: value } });
+  const files: Record<string, string> = {
+    "tsconfig.json": JSON.stringify({ extends: "./tsconfig.base.json" }),
+    "tsconfig.base.json": paths({ "@/*": ["./src/*"] }),
+  };
+  assert.deepEqual(readAliases(files), [["@/", "src/"]]);
+  files["tsconfig.base.json"] = paths({ "~/*": ["./app/*"] });
+  assert.deepEqual(readAliases(files), [["~/", "app/"]]);
+  delete files["tsconfig.base.json"];
+  assert.deepEqual(readAliases(files), []);
+});
+
+test("long files are read quickly: many imports, long lists, a list without an end", () => {
+  const count = 12_000;
+  const lines = Array.from({ length: count }, (_, i) => `import { a${i} } from "./m";\n`);
+  const files = { "a.ts": lines.join(""), "m.ts": "export const z = 1;\n" };
+  const refs = quickly(() => collectImports("a.ts", files["a.ts"]));
+  assert.equal(refs.length, count);
+  assert.deepEqual(refs.at(-1), { spec: "./m", names: [`a${count - 1}`], line: count });
+  const issues = quickly(() => importIssues("a.ts", files));
+  assert.equal(issues.length, 4);
+  assert.equal(issues[3], 'imports { a3 } from "./m" at line 4, which does not export it');
+
+  const names = Array.from({ length: 30_000 }, (_, i) => `b${i}`);
+  const listed = quickly(() => collectExports("b.ts", `export { ${names.join(", ")} };\n`));
+  assert.deepEqual([...listed.names], names);
+  quickly(() => collectExports("c.ts", "export { ".repeat(40_000)));
 });

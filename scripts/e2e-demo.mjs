@@ -1340,6 +1340,16 @@ try {
       await waiting(first, second),
       "a double click on Apply applies the change on screen, and the others go on waiting",
     );
+    const said = page.locator("[data-sonner-toast]").filter({ hasText: "Applied 1 file" }).first();
+    await said.waitFor();
+    check(
+      await said.evaluate((message) => {
+        const { x, y, width, height } = message.getBoundingClientRect();
+        const under = document.elementFromPoint(x + width / 2, y + height / 2);
+        return under !== null && !under.closest("[data-sonner-toaster]");
+      }),
+      "a message with nothing to press does not take the click meant for what lies under it",
+    );
     check(
       (await strip.locator("[data-drops]").innerText()) ===
         `Drops “${first}”, which changes the same lines`,

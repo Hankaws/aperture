@@ -195,6 +195,7 @@ function ProviderPanel({
   const locked = !status.set && slotsLeft <= 0;
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pulse, setPulse] = useState(0);
   const preferred = account.modelSource === provider;
 
   async function save() {
@@ -205,6 +206,7 @@ function ProviderPanel({
       const next = await saveProviderKey({ data: { provider, key } });
       onAccount(next);
       setValue("");
+      setPulse((n) => n + 1);
       toast.success(`${label} key saved`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save key");
@@ -243,7 +245,10 @@ function ProviderPanel({
           <p className="mt-1 text-sm text-subtle">{hint}</p>
         </div>
         {status.set ? (
-          <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
+          <span
+            key={pulse}
+            className={`rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok ${pulse > 0 ? "connected-pulse" : ""}`}
+          >
             Linked · {status.last4}
           </span>
         ) : (

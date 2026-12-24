@@ -104,10 +104,14 @@ before(async () => {
   outsider = await startAgentStandIn();
   for (const path of [
     "acp/http",
+    "acp/import-patch",
+    "agent/background-runner",
     "agent/run",
     "agent/loop",
     "jobs/open-job",
+    "jobs/results.server",
     "security/agent-guard.server",
+    "security/redact",
     "ui-store",
     "workspace/edits",
     "workspace/lessons",
@@ -378,32 +382,308 @@ test("a value hidden from the agent is still there after follow-ups, and after a
   assert.equal(row("app.yml").newText, `${file("two").replace("red", "blue")}size: 1\n`);
 });
 
+let jobs = 0;
+/** The agents a background job can go to: a built-in one, and one on someone else's server. */
+const AGENTS = ["builtin:claude-code", OUTSIDER];
+/** Queues a job as Composer does, with what waits now. `finish` runs it, and gives its record as the server keeps it. */
+function queue(instruction, agent, ...change) {
+  const sent = app.agentPayload(instruction, "composer", null, agent, { phase: "skip" });
+  const input = app.sanitizeAgentInput(JSON.parse(JSON.stringify(sent)));
+  const { projectId } = ws();
+  return async () => {
+    script = [[edit(...change)], "Done."];
+    outsider.will(() => [edits(`/${change[0]}`, ...change.slice(1))]);
+    const done = await answer(sent, () => undefined);
+    const kept = { text: done.text, edits: app.jobEdits(done.edits, input) };
+    const job = { id: `job_${(jobs += 1)}`, instruction, status: "done", projectId, ...kept };
+    return JSON.parse(JSON.stringify(job));
+  };
+}
+const asked = () => shown().filter((change) => change.clash).length;
+const fresh = (files) =>
+  app.useWorkspace.setState({ files, messages: [], copies: [], activeCopyId: null });
+
 test("a background job's change to a file with a hidden value keeps it, whatever became of the one that waited", async () => {
   const file = (name, color) =>
     `password: "correct-horse-battery"\nname: ${name}\ncolor: ${color}\n`;
   const decided = {
-    "still waits": () => undefined,
-    "was applied": () => applyOne("app.yml"),
-    "was rejected": () => ws().rejectEdit(row("app.yml").id),
+    "still waits": [() => undefined, "two"],
+    "was applied": [() => applyOne("app.yml"), "two"],
+    "was rejected": [() => ws().rejectEdit(row("app.yml").id), "one"],
   };
   // As Composer queues it, with the change that waits: for the built-in Claude Code, Codex or
   // OpenCode, and for an agent on someone else's server.
-  for (const agent of ["builtin:claude-code", OUTSIDER])
-    for (const [fate, decide] of Object.entries(decided)) {
-      app.useWorkspace.setState({ files: { "app.yml": file("one", "red") }, messages: [] });
+  for (const agent of AGENTS)
+    for (const [fate, [decide, name]] of Object.entries(decided)) {
+      fresh({ "app.yml": file("one", "red") });
       await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
-      const sent = app.agentPayload("Recolor", "composer", null, agent, { phase: "skip" });
-      script = [[edit("app.yml", "color: red", "color: blue")], "Done."];
-      outsider.will(() => [edits("/app.yml", "color: red", "color: blue")]);
-      const done = await answer(sent, () => undefined);
+      const finish = queue("Recolor", agent, "app.yml", "color: red", "color: blue");
       decide();
-      const why = `${agent}: the change ${fate}`;
-      const job = { id: why, status: "done", projectId: ws().projectId, ...done };
-      app.openJobInComposer(JSON.parse(JSON.stringify(job)));
+      app.openJobInComposer(await finish());
       const { newText, notes } = row("app.yml");
-      if (fate === "was applied") assert.match(notes?.[0]?.text ?? "", /hid from the agent/, why);
-      else assert.equal(newText, file("two", "blue"), why);
+      const why = `${agent}: the change ${fate}`;
+      assert.equal(newText, file(name, "blue"), why);
+      assert.equal(notes?.length ?? 0, 0, why);
     }
+});
+
+test("a finished job and the change that waits both end up in the file, whichever came first", async () => {
+  const again = ["notes.txt", "ONE", "ONE!"];
+  const waits = () => say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  for (const agent of AGENTS) {
+    const opened = async (what, finish, text) => {
+      app.openJobInComposer(await finish());
+      const why = `${agent}: ${what}`;
+      assert.equal(asked(), 0, why);
+      assert.deepEqual(ws().copies, [], why);
+      applyAll();
+      assert.equal(ws().files["notes.txt"], text, why);
+      fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    };
+
+    let finish = queue("Raise three", agent, "notes.txt", "three", "THREE");
+    await waits();
+    await opened("the change was made after the job began", finish, "ONE\ntwo\nTHREE\n");
+
+    await waits();
+    finish = queue("Louder", agent, ...again);
+    await opened("the job went on from the change", finish, "ONE!\ntwo\nthree\n");
+
+    await waits();
+    finish = queue("Louder", agent, ...again);
+    await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+    await opened("and so did a follow-up", finish, "ONE!\nTWO\nthree\n");
+
+    await waits();
+    finish = queue("Louder", agent, ...again);
+    applyAll();
+    await opened("the change was applied meanwhile", finish, "ONE!\ntwo\nthree\n");
+
+    await waits();
+    finish = queue("Raise three", agent, "notes.txt", "three", "THREE");
+    ws().rejectAllPending();
+    await opened("the change was rejected meanwhile", finish, "one\ntwo\nTHREE\n");
+
+    await waits();
+    type("notes.txt", "three", "three, typed");
+    finish = queue("Louder", agent, "notes.txt", "three, typed", "THREE, TYPED");
+    await opened("the job went on from what was typed since", finish, "ONE\ntwo\nTHREE, TYPED\n");
+  }
+});
+
+test("a job that came back with the waiting change to another file does not bring that one again", async () => {
+  for (const agent of AGENTS)
+    for (const decide of [applyAll, () => ws().rejectAllPending()]) {
+      fresh({ "notes.txt": "one\n", "other.txt": "other\n" });
+      await say("Raise other", [[edit("other.txt", "other", "OTHER")]]);
+      const finish = queue("Raise one", agent, "notes.txt", "one", "ONE");
+      decide();
+      app.openJobInComposer(await finish());
+      assert.deepEqual(
+        shown().map((change) => change.path),
+        ["notes.txt"],
+      );
+    }
+});
+
+test("a job that changed the lines the waiting change did is a copy of its own, and the person keeps one", async () => {
+  const both = async () => {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    const finish = queue("Spell one out", "builtin:claude-code", "notes.txt", "one", "uno");
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    app.openJobInComposer(await finish());
+    assert.deepEqual(
+      ws().copies.map((copy) => copy.label),
+      ["Earlier run", "Spell one out"],
+    );
+  };
+  await both();
+  assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
+  applyAll();
+  assert.equal(text("notes.txt"), "uno\ntwo\nthree\n");
+  assert.deepEqual(statuses("notes.txt"), ["rejected", "applied"]);
+
+  await both();
+  ws().setActiveCopy(ws().copies[0].id);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nthree\n");
+  assert.deepEqual(statuses("notes.txt"), ["applied", "rejected"]);
+});
+
+test("on a copy of its own a job has the change it was given only while that waits", async () => {
+  const decided = {
+    waits: () => undefined,
+    applied: applyAll,
+    rejected: () => ws().rejectAllPending(),
+  };
+  const opened = {};
+  for (const [fate, decide] of Object.entries(decided)) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    const finish = queue("Raise two", AGENTS[0], "notes.txt", "two", "TWO");
+    const louder = queue("Louder", AGENTS[0], "notes.txt", "ONE", "ONE!");
+    decide();
+    const [one] = text("notes.txt").split("\n");
+    const waiting = row("notes.txt") ? "ONE" : one;
+    await say("Spell both", [[edit("notes.txt", waiting, "uno"), edit("notes.txt", "two", "due")]]);
+    app.openJobInComposer(await finish());
+    opened[fate] = [row("notes.txt").newText, asked()];
+    app.openJobInComposer(await louder());
+    opened[fate].push(row("notes.txt").newText, asked());
+    assert.deepEqual(
+      ws().copies.map((copy) => copy.label),
+      ["Earlier run", "Raise two", "Louder"],
+    );
+  }
+  assert.deepEqual(opened, {
+    waits: ["ONE\nTWO\nthree\n", 0, "ONE!\ntwo\nthree\n", 0],
+    applied: ["ONE\nTWO\nthree\n", 0, "ONE!\ntwo\nthree\n", 0],
+    // The line it went on from is not in the file, so the person is asked.
+    rejected: ["one\nTWO\nthree\n", 0, "ONE!\ntwo\nthree\n", 1],
+  });
+});
+
+test("what is asked about the waiting change is still asked with a job's on top", async () => {
+  await say("Raise two lines", [
+    [edit("notes.txt", "one", "ONE"), edit("notes.txt", "two", "TWO")],
+  ]);
+  type("notes.txt", "one", "one, typed");
+  const finish = queue("Raise three", AGENTS[0], "notes.txt", "three", "THREE");
+  app.openJobInComposer(await finish());
+  assert.match(row("notes.txt").clash.text, /^also changed at line 1 /);
+  assert.deepEqual(ws().copies, []);
+  ws().settleClash(row("notes.txt").id, "mine");
+  applyAll();
+  assert.equal(text("notes.txt"), "one, typed\nTWO\nTHREE\n");
+});
+
+test("a patch goes on top of the change that waits, and is a copy of its own where it cannot", async () => {
+  const patch = (from, to) =>
+    `--- a/notes.txt\n+++ b/notes.txt\n@@ -${from === "one" ? 1 : 3} +${from === "one" ? 1 : 3} @@\n-${from}\n+${to}\n`;
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  assert.equal(app.importPatch(patch("three", "THREE")), true);
+  assert.equal(row("notes.txt").newText, "ONE\ntwo\nTHREE\n");
+  assert.deepEqual(ws().copies, []);
+  assert.equal(app.importPatch(patch("one", "uno")), true);
+  assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
+  ws().setActiveCopy(ws().copies[0].id);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nTHREE\n");
+});
+
+test("nothing is opened beside a change the agent is still making", async () => {
+  const finish = queue("Raise three", "builtin:claude-code", "notes.txt", "three", "THREE");
+  const job = await finish();
+  const tried = () => {
+    assert.equal(app.openJobInComposer(job), false);
+    assert.equal(
+      app.importPatch("--- a/other.txt\n+++ b/other.txt\n@@ -1 +1 @@\n-other\n+x\n"),
+      false,
+    );
+    return [edit("notes.txt", "one", "ONE")];
+  };
+  await say("Raise one", [tried]);
+  assert.equal(ws().messages.length, 2);
+  assert.equal(app.openJobInComposer(job), true);
+  assert.equal(app.openJobInComposer(job), true);
+  assert.equal(ws().messages.length, 3);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nTHREE\n");
+});
+
+/** A background run in this tab, to its end. */
+async function runInBackground(instruction, ...steps) {
+  script = [...steps, "Done."];
+  assert.equal(app.startBackgroundRun(instruction, "hosted"), null);
+  const { id } = app.useBackgroundRuns.getState().runs[0];
+  const run = () => app.useBackgroundRuns.getState().runs.find((each) => each.id === id);
+  while (!["ready", "failed", "stopped"].includes(run().state)) await new Promise(setImmediate);
+  assert.equal(run().state, "ready", run().status);
+  return run();
+}
+
+test("a background run opens where the person changed the same lines, and they pick", async () => {
+  const outcome = {};
+  for (const keep of ["mine", "change"]) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    const run = await runInBackground("Raise both", [
+      edit("notes.txt", "one", "ONE"),
+      edit("notes.txt", "three", "THREE"),
+    ]);
+    type("notes.txt", "one", "one, typed");
+    assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+    assert.match(row("notes.txt").clash.text, /^also changed at line 1 /);
+    ws().settleClash(row("notes.txt").id, keep);
+    applyAll();
+    outcome[keep] = text("notes.txt");
+  }
+  assert.deepEqual(outcome, {
+    mine: "one, typed\ntwo\nTHREE\n",
+    change: "ONE\ntwo\nTHREE\n",
+  });
+});
+
+test("a background run opens onto what was typed beside its change, on its own copy while another waits", async () => {
+  fresh({ "notes.txt": "one\ntwo\nthree\n", "gone.txt": "gone\n" });
+  const run = await runInBackground("Raise one", [
+    edit("notes.txt", "one", "ONE"),
+    ["delete_file", { path: "gone.txt", description: "Remove gone.txt", confidence: 1 }],
+  ]);
+  assert.deepEqual(
+    run.edits.map((change) => change.path),
+    ["notes.txt", "gone.txt"],
+  );
+  type("notes.txt", "three", "three, typed");
+  ws().deleteFile("gone.txt");
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: ["notes.txt"] });
+  assert.match(ws().messages.at(-1).content, /Carried onto your newer notes\.txt\.$/);
+  assert.deepEqual(
+    shown().map((change) => [change.path, change.newText]),
+    [["notes.txt", "ONE\ntwo\nthree, typed\n"]],
+  );
+  assert.equal(ws().copies.length, 2);
+});
+
+test("a background run's change is checked and opened with the values hidden from the agent", async () => {
+  const config = (color) =>
+    `export const password = "correct-horse-battery";\nexport const color = "${color}";\n`;
+  const tested = [];
+  globalThis.runInTab = (files) => {
+    tested.push(files["config.js"]);
+    return { kind: "done", passed: true, output: "ok", detail: "", pass: 1, fail: 0 };
+  };
+  fresh({
+    "package.json": JSON.stringify({ scripts: { test: "node --test" } }),
+    "config.test.js": 'import { test } from "node:test";\ntest("reads", () => {});\n',
+    "config.js": config("red"),
+  });
+  const run = await runInBackground("Recolor", [edit("config.js", '"red"', '"blue"')]);
+  assert.deepEqual(tested, [config("blue")]);
+  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+  applyAll();
+  assert.equal(text("config.js"), config("blue"));
+});
+
+test("what 0.54.8 finished is on the agent's copy of the files, and opens on the real ones", async () => {
+  const config = (color) => `password: "correct-horse-battery"\ncolor: ${color}\n`;
+  const recolor = ["app.yml", "color: red", "color: blue"];
+  const asKept = ({ edits: [made] }) => {
+    const hide = (content) => app.redactSecrets(content, made.path);
+    assert.match(hide(made.oldText), /\[redacted\]/);
+    return [{ ...made, oldText: hide(made.oldText), newText: hide(made.newText) }];
+  };
+  fresh({ "app.yml": config("red") });
+  const job = await queue("Recolor", AGENTS[0], ...recolor)();
+  app.openJobInComposer({ ...job, edits: asKept(job) });
+  assert.equal(row("app.yml").newText, config("blue"));
+  assert.equal(row("app.yml").carried, undefined);
+
+  fresh({ "app.yml": config("red") });
+  const run = await runInBackground("Recolor", [edit(...recolor)]);
+  app.useBackgroundRuns.setState({ runs: [{ ...run, edits: asKept(run) }] });
+  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+  assert.equal(row("app.yml").newText, config("blue"));
 });
 
 test("an outside agent's follow-up knows what was said and what waits, and is one change with it", async () => {
@@ -1016,15 +1296,10 @@ test("clearing the chat leaves the run whose change still waits, until that is a
   assert.deepEqual(ws().messages, []);
 });
 
-test("clearing the chat while the agent works leaves that run, also when a finished job was opened since", async () => {
+test("clearing the chat while the agent works leaves that run", async () => {
   await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
   applyAll();
-  const cleared = () => {
-    app.openJobInComposer({ id: "job_1", text: "Nothing to change." });
-    ws().clearChat();
-    return [edit("notes.txt", "two", "TWO")];
-  };
-  await say("Raise two", [cleared]);
+  await say("Raise two", [() => (ws().clearChat(), [edit("notes.txt", "two", "TWO")])]);
   assert.equal(ws().messages.length, 2);
   assert.equal(said()[0], "Raise two");
   applyAll();

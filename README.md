@@ -59,10 +59,12 @@ open it.
   - **Open** brings it into Composer as its own run, staged and unapplied.
     If you changed the same file meanwhile, your edits and the run's are
     merged.
-  - If you changed the very same lines, the run waits under Needs you with
-    **Run again**, which starts the task over on your current files.
+  - If you changed the very same lines, you pick whose to keep before you
+    apply.
   - A run that was working when the tab closed says so after the reload; it
     does not resume. External agents (ACP) still run as server jobs on Pro.
+    A finished job's change joins the one that waits for Apply, or gets its
+    own copy where both changed the same lines.
 - **Best of 3, judged by the checks.** Type a task and pick **Best of 3**
   from the + menu: it shows what three runs cost on your key, then runs the
   task three times in the background, each checked like any other run. The

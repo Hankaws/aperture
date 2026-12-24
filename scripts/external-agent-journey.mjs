@@ -134,13 +134,45 @@ export async function externalAgentJourney(browser, base, [owner, stranger], { c
   console.log("An outside agent's words showed while it was still working.");
   console.log("An outside agent's one-line change was applied, and the rest of the file stayed.");
 
+  // A job goes on from the change that waits. Opened, the two are one change, and Apply writes both.
+  const NOTED = `${FIXED} Was one too far.`;
+  const COUNT = "export function countTasks()";
+  const LIMIT = "export const MOST_TASKS = 100;";
+  agent.will([says("Said why."), edits("/src/store.ts", FIXED, NOTED)]);
+  await send("Enter");
+  await page.getByText("Said why.").first().waitFor();
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await apply.waitFor();
+  await mode(page).selectOption("autonomous");
+  agent.will([
+    says("Set a limit."),
+    edits(
+      "/src/store.ts",
+      `${NOTED}\n}\n\n${COUNT}`,
+      `${NOTED} And ran on.\n}\n\n${LIMIT}\n${COUNT}`,
+    ),
+  ]);
+  await send("Control+Shift+Enter");
+  await latest("done", "The job did not finish");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByText("Set a limit.").first().waitFor();
+  await apply.click({ timeout: 60_000 });
+  await waitFor("A finished job was not applied with the change that waited", async () => {
+    const lines = await editor(page).locator(".cm-line").allInnerTexts();
+    for (const line of [`${NOTED} And ran on.`, LIMIT])
+      assert(
+        lines.some((text) => text.includes(line)),
+        `The file has no "${line}"`,
+      );
+  });
+  console.log("A finished job opened beside a waiting change, and both were applied.");
+
   // Stop reaches the agent, in the Composer and for a job.
   agent.will(keepsWorking);
   await send("Enter");
   await working("The Composer did not reach the agent");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await stopped();
-  await mode(page).selectOption("autonomous");
   agent.will(keepsWorking);
   await send("Control+Shift+Enter");
   await working("The job did not reach the agent");

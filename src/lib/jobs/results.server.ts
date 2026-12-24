@@ -1,6 +1,10 @@
 import { isSealed } from "../security/secret-box.ts";
 import { openText, sealText } from "../security/at-rest.ts";
-import type { AgentResult } from "../agent/types.ts";
+import type { AgentInput, AgentResult } from "../agent/types.ts";
+import { restoreRedacted } from "../agent/unredact.ts";
+import { withoutUnchanged, type ApartEdit } from "../workspace/edits.ts";
+import { changesIn } from "../workspace/merge3.ts";
+import type { ProposedEdit } from "../workspace/types.ts";
 import type { Query } from "./retention.ts";
 import { serverReceiptForProject } from "./memory-receipt.ts";
 
@@ -25,6 +29,23 @@ export function readJobMemoryReceipt(row: {
     // An unreadable or legacy receipt cannot make the rest of the result unavailable.
     return undefined;
   }
+}
+
+/**
+ * A job's edits as they are kept until it is opened: on the real text and without those that came back as they were
+ * sent, like a reply's in the chat. One to a file with a change that waited holds that change too, and says so.
+ */
+export function jobEdits(
+  edits: ProposedEdit[],
+  { files, pendingEdits: sent = [] }: Pick<AgentInput, "files" | "pendingEdits">,
+): ApartEdit[] {
+  const texts = Object.fromEntries(files.map(({ path, content }) => [path, content]));
+  const waited = new Map(sent.map((edit) => [edit.path, edit]));
+  return withoutUnchanged(restoreRedacted(edits, texts, sent), sent).map((edit) => {
+    const under = waited.get(edit.path);
+    const changes = under && changesIn(edit.oldText, under.newText);
+    return changes ? { ...edit, given: { id: under.id, changes } } : edit;
+  });
 }
 
 /** Publish the result and receipt in one owner/project/attempt-scoped update.

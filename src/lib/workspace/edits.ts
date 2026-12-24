@@ -1,7 +1,7 @@
 import type { ChatMessage, ProposedEdit } from "./types";
-import { pendingForRun } from "./copies.ts";
+import { openCopyIds, pendingForRun } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
-import { mergeThree } from "./merge3.ts";
+import { mergeThree, withChanges, type Hunk } from "./merge3.ts";
 
 export function listPendingEdits(messages: ChatMessage[]): ProposedEdit[] {
   const out: ProposedEdit[] = [];
@@ -62,6 +62,57 @@ export function settledBy(messages: ChatMessage[], edit: ProposedEdit): string[]
 }
 
 type Chat = { messages: ChatMessage[]; files: Record<string, string> };
+
+/**
+ * An edit made apart from the chat. `given` is the change that waited for its file when that began: the edit holds it
+ * too, as `changes` to `oldText`.
+ */
+export type ApartEdit = ProposedEdit & { given?: { id: string; changes: Hunk[] } };
+
+/** Only what was done apart: the change it was given may be applied, rejected or changed again by now. */
+function sinceGiven({ given, ...edit }: ApartEdit): ProposedEdit {
+  return given ? { ...edit, oldText: withChanges(edit.oldText, given.changes) } : edit;
+}
+
+/** An edit on top of one that waits for its file, so it holds both. Null where both changed the same lines. */
+function onTop(edit: ProposedEdit, under: ProposedEdit): ProposedEdit | null {
+  const [both] = fitEdits([edit], under.deleted ? {} : { [under.path]: under.newText });
+  return both!.clash ? null : { ...edit, oldText: under.oldText, newText: both!.newText };
+}
+
+/**
+ * A change made apart from the chat (a finished job, a patch) as it goes beside what waits there. Of the edits that
+ * wait for one file on a copy the last one counts, so it has to hold those before it. `copyId` is the copy that
+ * waits, null when it has no id. Undefined: both changed the same lines, or more copies than one are open, and this
+ * change needs its own.
+ */
+export function besideWaiting(
+  edits: ApartEdit[],
+  { messages, files }: Chat,
+): { edits: ProposedEdit[]; copyId?: string | null } {
+  const waiting = listPendingEdits(messages);
+  const copies = openCopyIds(waiting);
+  if (copies.length < 2 || edits.length === 0) {
+    const made = new Map(waiting.map((edit) => [edit.path, edit]));
+    const fitted = new Map(fitEdits(waiting, files).map((edit) => [edit.path, edit]));
+    const joined = edits.map((apart) => {
+      const edit = sinceGiven(apart);
+      const [under, now] = [made.get(edit.path), fitted.get(edit.path)];
+      if (!under || !now) return edit;
+      // On the change as it was made, so what is asked about it stays asked. Or as it fits what was typed since: a job
+      // may have gone on from that.
+      return onTop(edit, under) ?? (now.clash ? null : onTop(edit, now));
+    });
+    if (joined.every((edit) => edit !== null)) return { edits: joined, copyId: copies[0] ?? null };
+  }
+  // On a copy of its own it keeps the change it was given for as long as that waits: it was made on it.
+  return {
+    edits: edits.map((apart) => {
+      const { given, ...whole } = apart;
+      return waiting.some((edit) => edit.id === given?.id) ? whole : sinceGiven(apart);
+    }),
+  };
+}
 
 /** Where an edit goes: edits to the same file on another copy have nothing to do with it. */
 const placeOf = (edit: ProposedEdit) => `${edit.copyId ?? ""}\n${edit.path}`;

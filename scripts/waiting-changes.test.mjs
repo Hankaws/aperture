@@ -816,8 +816,8 @@ test("of a Best of 3 one answer is kept, whatever the others changed", async () 
   };
   const [first, second, third] = await attempts();
   const finish = queue("Raise two", AGENTS[0], "notes.txt", "two", "TWO");
-  // The first one to be opened, with nothing waiting, is one to choose from already.
-  assert.equal(app.openBackgroundRun(first.id).ownCopy, true);
+  // The first one to be opened is one to choose from already, though nothing else waits yet.
+  assert.equal(app.openBackgroundRun(first.id).ownCopy, false);
   assert.deepEqual(labels(), ["Attempt 1 · Raise something"]);
   // So a job that has nothing to do with it does not join it, to be dropped with it.
   app.openJobInComposer(await finish());

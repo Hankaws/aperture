@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { besideWaiting, type ApartEdit } from "./edits";
+import { besideWaiting, listPendingEdits, type ApartEdit } from "./edits";
 import { useWorkspace } from "./store";
 import type { ChatMessage, ProposedEdit } from "./types";
 
@@ -13,7 +13,8 @@ type On = { copyId?: string };
 
 /**
  * Finds a place for a change made apart from the chat. It joins the one that waits, or gets a copy named `label` where
- * the two do not fit together. One answer of several to a `task` always gets its own, or the next would join it.
+ * the two do not fit together. One answer of several to a `task` always gets one, or the next would join it. `ownCopy`:
+ * it is on a copy apart from what already waits.
  */
 export function place(
   edits: ApartEdit[],
@@ -22,8 +23,9 @@ export function place(
 ): { edits: ProposedEdit[]; on: On; ownCopy: boolean } {
   const ws = useWorkspace.getState();
   const placed: ReturnType<typeof besideWaiting> = task ? { edits } : besideWaiting(edits, ws);
-  const ownCopy = edits.length > 0 && placed.copyId === undefined;
-  const copyId = ownCopy ? ws.forkCopy(label, task) : placed.copyId;
+  const apart = edits.length > 0 && placed.copyId === undefined;
+  const ownCopy = apart && listPendingEdits(ws.messages).length > 0;
+  const copyId = apart ? ws.forkCopy(label, task) : placed.copyId;
   const on = copyId && edits.length > 0 ? { copyId } : {};
   return { edits: placed.edits.map((edit) => ({ ...edit, ...on })), on, ownCopy };
 }

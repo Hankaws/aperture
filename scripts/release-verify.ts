@@ -29,13 +29,10 @@ import {
   compareVersions,
   type ActionFacts,
   type Finding,
-  type SiteFacts,
 } from "../src/lib/release-verify.ts";
 import { GH_MAX_BUFFER, GhRefused, ghRead, type GhRun } from "../src/lib/release-publish.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
-
-/** The live site; APERTURE_SITE_URL checks another deployment instead. */
-const SITE_URL = "https://aperturesais.grok.me";
+import { siteHealth, siteUrl } from "./site-health.ts";
 
 /** The GitHub CLI with the person's own sign-in, when it is installed and can read the repository. */
 function signedInGh(): GhRun | null {
@@ -174,20 +171,10 @@ async function actionFindings(
   return judgeAction(facts);
 }
 
-/** The live site's /api/health, read the way a visitor's browser would; null when unreachable. */
-async function siteHealth(url: string): Promise<SiteFacts["health"]> {
-  try {
-    const res = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(15_000) });
-    return { status: res.status, body: (await res.json().catch(() => null)) as never };
-  } catch {
-    return null;
-  }
-}
-
 async function main(): Promise<number> {
   const app = await appFindings();
   const findings = [...app.findings];
-  const site = (process.env.APERTURE_SITE_URL ?? SITE_URL).replace(/\/$/, "");
+  const site = siteUrl();
   findings.push(
     ...judgeSite({
       url: site,

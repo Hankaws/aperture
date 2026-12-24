@@ -8,7 +8,7 @@
  */
 import type { ProposedEdit, VerifyReport } from "./types";
 import { importersOf, importIssues } from "./module-graph.ts";
-import { plural } from "../plural.ts";
+import { nameList, plural } from "../plural.ts";
 import { issuesForText, isCheckablePath, isPreviewPath, mergeEdits } from "./preview-check.ts";
 import type { ParseCheck } from "./ts-parse.ts";
 import { isScriptPath } from "./syntax-check.ts";
@@ -56,7 +56,16 @@ export type CheckRow = {
 export type RenderResult =
   | null
   | { state: "pending" }
-  | { state: "done"; errors: string[]; blank: boolean; evidence?: string }
+  | {
+      state: "done";
+      errors: string[];
+      blank: boolean;
+      evidence?: string;
+      /** The other sites it wanted something from. It gets nothing from them while the change waits (`sealed-page.ts`). */
+      outside?: string[];
+      /** Its scripts asked its own server for something, and no server of its own runs here. */
+      ownServer?: boolean;
+    }
   | { state: "timeout" };
 
 /** The project's tests, run in this browser tab against the staged files. */
@@ -411,6 +420,14 @@ export function importersOfRemoved(files: Record<string, string>, edits: Propose
   return importersOf(files, mergeEdits(files, edits), removed).filter((path) => !edited.has(path));
 }
 
+/** What the page asked for and did not get, for the end of what a row says: "" when it got everything. */
+function unanswered(render: { outside?: string[]; ownServer?: boolean }): string {
+  const outside = render.outside?.length
+    ? ` Until you apply the change, it loads nothing from ${nameList(render.outside)}.`
+    : "";
+  return `${outside}${render.ownServer ? " Its own server does not run here." : ""}`;
+}
+
 export function changeChecks(input: {
   files: Record<string, string>;
   edits: ProposedEdit[];
@@ -564,20 +581,26 @@ export function changeChecks(input: {
                 label: "Preview renders",
                 status: "fail",
                 detail: `${render.errors[0]}${render.errors.length > 1 ? ` (+${render.errors.length - 1} more)` : ""}`,
-                evidence: render.evidence || render.errors.join("\n"),
+                evidence: [render.evidence || render.errors.join("\n"), unanswered(render).trim()]
+                  .filter(Boolean)
+                  .join("\n"),
               }
             : render.blank
               ? {
                   id: "preview",
                   label: "Preview renders",
-                  status: "fail",
-                  detail: "The staged page renders blank.",
+                  ...(unanswered(render)
+                    ? {
+                        status: "skip",
+                        detail: `Not judged: the page stays empty.${unanswered(render)}`,
+                      }
+                    : { status: "fail", detail: "The staged page renders blank." }),
                 }
               : {
                   id: "preview",
                   label: "Preview renders",
                   status: "pass",
-                  detail: "The staged page renders with no errors.",
+                  detail: `The staged page renders with no errors.${unanswered(render)}`,
                 };
 
   const tests = tamperedRow(

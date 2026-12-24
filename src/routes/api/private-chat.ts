@@ -61,6 +61,7 @@ export const Route = createFileRoute("/api/private-chat")({
               images: input.data.images,
               files: input.data.files,
               editor: input.data.editor,
+              provider: input.data.provider,
             });
             if (!request.signal.aborted)
               emit(
@@ -71,7 +72,11 @@ export const Route = createFileRoute("/api/private-chat")({
                       memories: out.memories,
                       ...(out.aside ? { aside: out.aside } : {}),
                     }
-                  : { type: "error", error: out.error },
+                  : {
+                      type: "error",
+                      error: out.error,
+                      ...(out.other ? { other: out.other } : {}),
+                    },
               );
           } catch (error) {
             if (!request.signal.aborted)

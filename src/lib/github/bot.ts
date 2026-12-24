@@ -29,6 +29,8 @@ import { openedPulls } from "@/lib/bot/usage";
 import { waitingPulls, type WaitingPull } from "@/lib/bot/next-up";
 import { addLearned, EMPTY_LEARNED, learnedFrom, type Learned } from "@/lib/bot/learned";
 import { failureLine } from "@/lib/billing/link-check";
+import type { ProviderId } from "@/lib/billing/plans";
+import { noteFirst } from "@/lib/bot/model-fallback";
 import {
   LESSON_DAYS,
   LESSON_PULLS,
@@ -1596,7 +1598,8 @@ export type BotChatReply =
       /** A slow answer, or a certificate about to expire. Not part of the reply. */
       aside?: string;
     }
-  | Failure;
+  /** `other`: another model they saved a key for, to offer. It has been sent nothing. */
+  | (Failure & { other?: ProviderId });
 
 /** What a chat turn reports as it goes, for `botChat`'s stream. */
 type Live = {
@@ -1622,6 +1625,8 @@ async function chatTurn(
     /** Pictures and text files attached to the newest message, as sent: checked here. */
     images?: unknown;
     files?: unknown;
+    /** Another saved model than the bot's, for this answer: the person pressed for it. */
+    provider?: ProviderId;
   },
   live?: Live,
 ): Promise<BotChatReply> {
@@ -1643,12 +1648,18 @@ async function chatTurn(
   const bot = data.botId
     ? await (await import("@/lib/bot/team.server")).botFor(userId, data.botId, repo)
     : null;
-  const { resolveModel, recordAgentRun } = await import("@/lib/billing/api");
-  const resolved = await resolveModel(userId, bot?.model || null, { replay: false });
-  if (!resolved.ok) return { ok: false, error: resolved.error };
-  if (resolved.provider === "replay")
-    return { ok: false, error: "Add your own model key in Settings to talk to the bot." };
+  const { recordAgentRun } = await import("@/lib/billing/api");
+  const { chatModel, otherModel } = await import("@/lib/bot/model-fallback.server");
+  const model = await chatModel(userId, bot?.model || null, data.provider);
+  if (!model.ok) return model;
+  const { resolved, note } = model;
   const { complete, completeStreaming } = await import("@/lib/agent/complete.server");
+  const cfg = {
+    provider: resolved.provider,
+    apiKey: resolved.apiKey,
+    base: resolved.base,
+    model: resolved.model,
+  };
   const get: Get = (url) => githubJson(url, token);
   const must = async (url: string) => {
     const got = await get(url);
@@ -1750,67 +1761,30 @@ async function chatTurn(
       resolved.base || (resolved.provider === "custom" ? "" : openaiCompatBase(resolved.provider));
     const cert = watchCert(host || undefined);
     const started = Date.now();
-    let active = resolved;
-    let note: string | null = null;
-    let wrote = false;
-    const say = (text: string) => {
-      if (text) wrote = true;
-      live?.onText(text);
-    };
-    const ask = (chosen: typeof resolved, onText: (text: string) => void) =>
-      runBotChat(
-        repo,
-        data.turns,
-        (messages, useTools, tools) =>
-          live
-            ? completeStreaming(
-                {
-                  provider: chosen.provider,
-                  apiKey: chosen.apiKey,
-                  base: chosen.base,
-                  model: chosen.model,
-                },
-                messages,
-                useTools,
-                onText,
-                live.signal,
-                tools,
-              )
-            : complete(
-                {
-                  provider: chosen.provider,
-                  apiKey: chosen.apiKey,
-                  base: chosen.base,
-                  model: chosen.model,
-                },
-                messages,
-                useTools,
-                undefined,
-                tools,
-              ),
-        lookups,
-        undefined,
-        bot ? { name: bot.name, instructions: bot.personality } : null,
-        known,
-        live?.onLook,
-        { images: images.images, files: files.files },
-        teammates,
-      );
-    let out;
-    try {
-      out = await ask(resolved, say);
-    } catch (error) {
-      const { hostIsDown, fallbackNote, modelLabel } = await import("@/lib/bot/model-fallback");
-      if (wrote || live?.signal?.aborted || !hostIsDown(error)) throw error;
-      const { fallbackResolved } = await import("@/lib/bot/model-fallback.server");
-      const next = await fallbackResolved(userId, resolved, images.images.length > 0);
-      if (!next) throw error;
-      note = fallbackNote(modelLabel(resolved), modelLabel(next));
-      active = next;
-      say(`${note}\n\n`);
-      out = await ask(next, say);
-    }
-    await recordAgentRun(userId, active.hosted, active.cents);
+    const out = await runBotChat(
+      repo,
+      data.turns,
+      (messages, useTools, tools) =>
+        live
+          ? completeStreaming(
+              cfg,
+              messages,
+              useTools,
+              // Each step anew: what was written before a lookup is dropped, the note with it.
+              noteFirst(note, live.onText),
+              live.signal,
+              tools,
+            )
+          : complete(cfg, messages, useTools, undefined, tools),
+      lookups,
+      undefined,
+      bot ? { name: bot.name, instructions: bot.personality } : null,
+      known,
+      live?.onLook,
+      { images: images.images, files: files.files },
+      teammates,
+    );
+    await recordAgentRun(userId, resolved.hosted, resolved.cents);
     const { text, proposed } = replyMemories(out.reply);
     const memories =
       bot && store && q && known && proposed.length
@@ -1827,13 +1801,15 @@ async function chatTurn(
       ...(aside ? { aside } : {}),
     };
   } catch (error) {
-    // Stopped partway: the model worked until then, so it counts as a run.
-    if (live?.signal?.aborted)
+    const failed = { ok: false as const, error: failureLine(error, "The model could not answer.") };
+    if (live?.signal?.aborted) {
+      // Stopped partway: the model worked until then, so it counts as a run.
       await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
-    return {
-      ok: false,
-      error: failureLine(error, "The model could not answer."),
-    };
+      return failed;
+    }
+    const pictures = images.images.length > 0;
+    const other = await otherModel(userId, error, model, pictures).catch(() => null);
+    return { ...failed, ...(other ? { other } : {}) };
   }
 }
 

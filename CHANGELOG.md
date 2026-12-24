@@ -13,6 +13,10 @@ release notes are every line from there down to the previous version.
 
 - **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.20 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
 
+### Fixed
+
+- **The Aperture logo in the app goes to the front page.** In the sidebar, on a computer and in the phone menu, pressing **Aperture** opened the editor again. Now it takes you to the front page, as the Aperture name on the site does. The project name under it and **Editor** still open the editor. On a phone, the name at the top of the other app pages does the same: it goes to the front page when it says Aperture, and still opens the editor when it shows your project. ([#665](https://github.com/Hankaws/aperture/pull/665))
+
 ### Added
 
 - **Your own model on aperturesais.grok.me.** The live site answered everybody from recordings, also people who had saved a key. Sign in, save a key or an endpoint in Settings and pick that model, and Composer, inline edits, background jobs and Tab use it there; your provider bills you. Without a key it stays the free recorded demo, and the editor says which of the two you have. ([#671](https://github.com/Hankaws/aperture/pull/671))
@@ -31,6 +35,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A free OpenRouter model no longer looks like it works without a key.** The field said the key was optional, then the test came back "No cookie auth credentials found." OpenRouter still needs a key for a free model. The field now says so, save refuses to pretend it worked, and the test says to paste a free OpenRouter key.
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))

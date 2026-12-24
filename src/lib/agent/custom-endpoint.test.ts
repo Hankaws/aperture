@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   cleanCustomModel,
   endpointKeyHint,
+  endpointNeedsKey,
   endpointModelHint,
   isMetadataAddress,
   isPrivateAddress,
@@ -70,9 +71,15 @@ test("loopback endpoints are for local dev only, unless the server opts in", asy
 });
 
 test("an endpoint that turns the key away says what to do: add one, or check the one sent", () => {
+  assert.equal(endpointNeedsKey("http://127.0.0.1:11434/v1"), false);
+  assert.equal(endpointNeedsKey("https://openrouter.ai/api/v1"), true);
   assert.equal(
     endpointKeyHint(401, false),
     " It needs an API key: add the endpoint's key in Settings, on the Models tab.",
+  );
+  assert.match(
+    endpointKeyHint(401, false, "https://openrouter.ai/api/v1"),
+    /still needs a key for a free model/,
   );
   assert.equal(
     endpointKeyHint(403, true),

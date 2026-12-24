@@ -13,7 +13,7 @@ import {
 import { listCustomModels } from "@/lib/billing/list-models.api";
 import { testModel } from "@/lib/billing/model-test.api";
 import { testView, type ModelTest } from "@/lib/billing/model-test";
-import { CUSTOM_PRESETS } from "@/lib/agent/custom-endpoint";
+import { CUSTOM_PRESETS, endpointNeedsKey } from "@/lib/agent/custom-endpoint";
 import { modelListKind, type ListedModel, type ModelListKind } from "@/lib/agent/free-models";
 import {
   LOCAL_DEFAULT_BASE,
@@ -383,6 +383,8 @@ function CustomPanel({
   const [listError, setListError] = useState<string | null>(null);
   const selected = account.modelSource === "custom";
   const kind = modelListKind(base);
+  const needsKey = endpointNeedsKey(base);
+  const keyMissing = needsKey && !key.trim() && !saved?.keySet;
 
   function applyPreset(id: (typeof CUSTOM_PRESETS)[number]["id"]) {
     const preset = CUSTOM_PRESETS.find((item) => item.id === id);
@@ -427,6 +429,14 @@ function CustomPanel({
   }
 
   async function save(clearKey = false) {
+    if (!clearKey && endpointNeedsKey(base) && !key.trim() && !saved?.keySet) {
+      toast.error(
+        kind === "free"
+          ? "OpenRouter still needs a key for a free model. Paste it above, then save."
+          : "This host needs an API key. Paste it above, then save.",
+      );
+      return;
+    }
     setBusy(true);
     try {
       const next = await saveCustomEndpoint({
@@ -553,11 +563,42 @@ function CustomPanel({
             placeholder={
               saved?.keySet
                 ? `Leave blank to keep ····${saved.last4 ?? ""}`
-                : "Optional — leave blank for Ollama"
+                : needsKey
+                  ? kind === "free"
+                    ? "Required — a free model still needs a key"
+                    : "Required for this host"
+                  : "Optional — leave blank for Ollama"
             }
             className="mt-1 font-mono"
           />
         </label>
+        <p className="text-xs leading-relaxed text-subtle">
+          {needsKey ? (
+            kind === "free" ? (
+              <>
+                A free model still needs a key. Get a free one at{" "}
+                <a
+                  href="https://openrouter.ai/keys"
+                  className="text-muted underline underline-offset-2 hover:text-fg"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  openrouter.ai/keys
+                </a>
+                , paste it here, then save.
+              </>
+            ) : (
+              "This host needs an API key. Only Ollama and LM Studio on this machine can be left blank."
+            )
+          ) : (
+            "No key is needed for Ollama or LM Studio on this machine."
+          )}
+        </p>
+        {keyMissing && (
+          <p className="text-xs text-danger">
+            Paste an API key before saving. The test cannot run without one.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button
             type="submit"

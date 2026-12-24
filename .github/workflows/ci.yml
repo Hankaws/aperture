@@ -237,7 +237,6 @@ jobs:
     name: setup, tests and Agent Check (${{ matrix.system }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

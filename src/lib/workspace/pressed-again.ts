@@ -34,8 +34,7 @@ if (typeof window !== "undefined")
 export function pressedAgain(now = window.event?.timeStamp ?? performance.now()): boolean {
   const again = now - at < 700 && !elsewhere;
   at = now;
-  decided = latest ?? decided;
-  latest = null;
+  decided = latest;
   elsewhere = false;
   return again;
 }

@@ -1357,6 +1357,75 @@ try {
     );
     await context.close();
   }
+
+  // 15. A change your bot hands to Composer is applied from its own panel, and only that one.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const task = "Fix the off-by-one in listTasks";
+    // An earlier answer of the bot, which has a change for Composer.
+    await context.addInitScript((task) => {
+      if (window !== window.top || localStorage.getItem("aperture-summon-chat")) return;
+      localStorage.setItem("aperture-summon-chat", "abcdef012345");
+      localStorage.setItem(
+        "aperture-bot-chat:private:abcdef012345",
+        JSON.stringify([
+          { id: "q", role: "user", text: "Why is the first task missing?" },
+          { id: "a", role: "assistant", text: `It starts one too late.\n\n[[composer: ${task}]]` },
+        ]),
+      );
+    }, task);
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    for (const word of ["first", "second"]) {
+      await page.getByRole("button", { name: "Import patch" }).first().click();
+      await page
+        .getByPlaceholder(/Paste a unified diff/)
+        .fill(`--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# harbor-api\n+# ${word}\n`);
+      await page.getByRole("button", { name: "Stage diffs" }).click();
+    }
+    await page.keyboard.press("Control+j");
+    await page.getByRole("button", { name: "Have Composer do it" }).click();
+    const card = page.getByRole("region", { name: "The change, in Composer" });
+    const ready = card.getByText(/^Ready: 2 files changed/);
+    const buttons = async () => (await card.getByRole("button").allInnerTexts()).join();
+    await ready.waitFor({ timeout: 45_000 });
+    check(
+      (await card
+        .getByText("Drops “Patch to README.md”, which changes the same lines.")
+        .count()) === 1 && (await buttons()) === "Keep this,Show in Composer,Discard",
+      "your bot names what goes with its change before you keep it",
+    );
+    await page.locator('[data-review-strip] button[aria-pressed="false"]').click();
+    await card.getByText("Another one is on screen now.").waitFor({ timeout: 5_000 });
+    check(
+      (await buttons()) === "Show it in Composer",
+      "it does not offer to apply or discard another change that is on screen",
+    );
+    await card.getByRole("button", { name: "Show it in Composer" }).click();
+    await ready.waitFor({ timeout: 15_000 });
+    await card.getByRole("button", { name: "Keep this" }).click();
+    await card.getByText(/^Applied to your files/).waitFor({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+    await page
+      .locator(".file-tree")
+      .getByRole("button", { name: /^README\.md/ })
+      .click();
+    check(
+      await eventually(
+        page,
+        async () => (await page.locator(".cm-line").first().innerText()) === "# second",
+        5_000,
+      ),
+      "and Keep this applies the change it is about",
+    );
+    check(
+      errors.length === 0,
+      `your bot's change console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

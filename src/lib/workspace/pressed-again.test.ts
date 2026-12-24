@@ -43,7 +43,18 @@ test("a press is meant, however quick, when something else was pressed in betwee
       apply,
     ),
   );
+  // The same keys, with the way to another change between them.
+  start(() => key("Enter"));
+  assert.ok(
+    heeded(
+      200,
+      () => key("F8"),
+      () => key("Enter"),
+    ),
+  );
   // What came in between belongs to that press alone.
+  start(apply);
+  assert.ok(heeded(200, () => click(300, 80), apply));
   assert.ok(!heeded(150, apply));
 });
 

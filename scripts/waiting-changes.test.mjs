@@ -1490,6 +1490,16 @@ test("the bot follows the change it handed over, and no other that waits", async
     ["notes.txt"],
   );
   assert.deepEqual(seen(), [[], false]);
+  await say("Raise three", [[edit("notes.txt", "three", "THREE")]]);
+  assert.deepEqual(seen(), [[], false]);
+
+  // What the editor sends itself, a test's result say, goes on with the same task.
+  await say("Raise other", []);
+  await say("Test result: passed", [[edit("other.txt", "OTHER", "Other")]], {
+    phase: "skip",
+    automatic: true,
+  });
+  assert.deepEqual(seen(), [["notes.txt", "other.txt"], false]);
 });
 
 test("the bot says what applying its change drops, and only of its change", async () => {

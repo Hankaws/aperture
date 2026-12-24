@@ -9,6 +9,7 @@ import { create } from "zustand";
 import type { ModelSource } from "@/lib/billing/plans";
 import { useIdeUi } from "@/lib/ui-store";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
+import { WAIT_FOR_TURN } from "@/lib/workspace/bring-in";
 import { listPendingEdits } from "@/lib/workspace/edits";
 import { runIdFor } from "@/lib/workspace/board";
 import { mergeEdits } from "@/lib/workspace/preview-check";
@@ -29,6 +30,7 @@ import {
 } from "@/lib/workspace/checks";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
 import { agentPayload, openAgentStream } from "./run";
+import { restoreRedacted } from "./unredact";
 import {
   receiptForProject,
   backgroundReceiptsForProject,
@@ -39,12 +41,12 @@ import { BEST_OF, bestOfBlocked } from "./best-of";
 import {
   MAX_BACKGROUND_RUNS,
   canContinueBackgroundTurn,
+  editsToOpen,
   fixInstruction,
   isLive,
   liveCount,
   pendingEdits,
   readyLine,
-  rebaseEdits,
   restoreRuns,
   runMatchesWorkspace,
   runsToKeep,
@@ -164,6 +166,8 @@ async function turn(
   let result: TurnResult | null = null;
   let error: string | null = null;
   let text = "";
+  /** On the real text: what is hidden from the agent is hidden from it alone. */
+  const real = (edits: ProposedEdit[]) => restoreRedacted(edits, snapshot, input.pendingEdits);
   await opened.run((event) => {
     const run = get(id);
     if (!run) return;
@@ -178,11 +182,11 @@ async function turn(
     } else if (event.type === "trace") {
       const path = typeof event.trace.args?.path === "string" ? ` · ${event.trace.args.path}` : "";
       patch(id, { steps: run.steps + 1, status: `${event.trace.name}${path}` }, false);
-    } else if (event.type === "edits") patch(id, { edits: event.edits }, false);
+    } else if (event.type === "edits") patch(id, { edits: real(event.edits) }, false);
     else if (event.type === "done")
       result = {
         text: event.text,
-        edits: event.edits,
+        edits: real(event.edits),
         verify: event.verify,
         rules: event.rules,
         skills: event.skills,
@@ -509,28 +513,20 @@ export type OpenOutcome = { ok: true; merged: string[] } | { ok: false; error: s
 
 /**
  * Brings a finished run into Composer as a run of its own: its reply, and its
- * change carried onto the files as they are now, staged on its own copy when
- * another change is already waiting.
+ * change staged on the files as they are now, on its own copy when another
+ * change is already waiting. Lines the person changed since are theirs or the
+ * run's to keep, as for any change that waits.
  */
 export function openBackgroundRun(id: string): OpenOutcome {
   const run = get(id);
   if (!run) return { ok: false, error: "That run is gone." };
-  if (useWorkspace.getState().agentRunning)
-    return { ok: false, error: "Wait until the Composer turn finishes." };
+  if (useWorkspace.getState().agentRunning) return { ok: false, error: WAIT_FOR_TURN };
   const ws = useWorkspace.getState();
   if (run.state !== "ready") return { ok: false, error: "This run is not ready to open." };
   if (!runMatchesWorkspace(run, ws.name, ws.projectId, ws.workspaceInstanceId))
     return { ok: false, error: "Open this run's project first." };
   const memoryReceipts = backgroundReceiptsForProject(run.memoryReceipts, run.projectId);
-  const rebased = rebaseEdits(pendingEdits(run), ws.files);
-  if (rebased.conflicts.length > 0) {
-    const files = rebased.conflicts.join(", ");
-    patch(id, {
-      conflicts: rebased.conflicts,
-      status: `You changed the same lines of ${files} since this run started. Run it again on the current files.`,
-    });
-    return { ok: false, error: `${files} changed in the same places since this run started.` };
-  }
+  const { edits, merged } = editsToOpen(run, ws.files);
   const copyId =
     listPendingEdits(ws.messages).length > 0 ? ws.forkCopy(run.instruction) : undefined;
   const stamp = Date.now();
@@ -541,8 +537,7 @@ export function openBackgroundRun(id: string): OpenOutcome {
     followUp: false,
     copyId,
   });
-  const note =
-    rebased.merged.length > 0 ? `\n\nCarried onto your newer ${rebased.merged.join(", ")}.` : "";
+  const note = merged.length > 0 ? `\n\nCarried onto your newer ${merged.join(", ")}.` : "";
   ws.addMessage({
     id: userId,
     role: "user",
@@ -555,7 +550,7 @@ export function openBackgroundRun(id: string): OpenOutcome {
     id: `a_${run.id}`,
     role: "assistant",
     content: `${run.text.trim() || "Done."}${note}`,
-    edits: rebased.edits.map((edit, i) => ({
+    edits: edits.map((edit, i) => ({
       ...edit,
       id: `${run.id}_${i}_${edit.path}`,
       ...(copyId ? { copyId } : {}),
@@ -574,9 +569,9 @@ export function openBackgroundRun(id: string): OpenOutcome {
   if (run.attempt && (run.checks ?? []).some((row) => row.status === "fail")) {
     useIdeUi.getState().setFailedAttempt(run.attempt);
   }
-  const first = rebased.edits[0];
+  const first = edits[0];
   if (first) ws.openFile(first.path);
   useBackgroundRuns.setState((state) => ({ runs: state.runs.filter((item) => item.id !== id) }));
   save();
-  return { ok: true, merged: rebased.merged };
+  return { ok: true, merged };
 }

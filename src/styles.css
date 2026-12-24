@@ -1661,6 +1661,122 @@ html[data-theme="contrast"][data-accent="pink"] {
     opacity: 0;
   }
 }
+
+/* Meeting the bot: a dot springs up and our own face takes its place. Lines of what it can do take turns above it. */
+.meet-lines {
+  position: relative;
+  height: 2.75rem;
+}
+.meet-line {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+  opacity: 0;
+  animation: meet-line 16s ease-in-out infinite;
+}
+.meet-line:nth-child(2) {
+  animation-delay: -12s;
+}
+.meet-line:nth-child(3) {
+  animation-delay: -8s;
+}
+.meet-line:nth-child(4) {
+  animation-delay: -4s;
+}
+@keyframes meet-line {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  6% {
+    opacity: 1;
+    transform: none;
+  }
+  20% {
+    opacity: 1;
+    transform: none;
+  }
+  26% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+.meet-stage {
+  position: relative;
+  display: grid;
+  height: 5.5rem;
+  place-items: center;
+}
+.meet-dot {
+  position: absolute;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  box-shadow: 0 0 18px var(--color-accent);
+  animation: meet-dot 1.05s cubic-bezier(0.22, 1.45, 0.36, 1) both;
+}
+@keyframes meet-dot {
+  0% {
+    opacity: 0;
+    transform: scale(0.15) translateY(16px);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1) translateY(6px);
+  }
+  68% {
+    opacity: 0.65;
+    transform: scale(1.4) translateY(-8px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8) translateY(-18px);
+  }
+}
+.meet-face {
+  animation: meet-face 0.9s cubic-bezier(0.22, 1.35, 0.36, 1) 0.38s both;
+}
+@keyframes meet-face {
+  from {
+    opacity: 0;
+    transform: scale(0.35) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.meet-in {
+  animation: meet-in 0.5s ease 0.72s both;
+}
+.meet-in-2 {
+  animation-delay: 0.86s;
+}
+.meet-in-3 {
+  animation-delay: 1s;
+}
+@keyframes meet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mascot-blink,
   .mascot-turn,
@@ -1673,8 +1789,27 @@ html[data-theme="contrast"][data-accent="pink"] {
   .agent-live,
   .thinking-phrase,
   .typing-dot,
+  .meet-dot,
+  .meet-face,
+  .meet-in,
+  .meet-line,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
+  }
+  .meet-dot {
+    display: none;
+  }
+  .meet-face,
+  .meet-in {
+    opacity: 1;
+    transform: none;
+  }
+  .meet-line {
+    opacity: 0;
+  }
+  .meet-line:first-child {
+    opacity: 1;
+    transform: none;
   }
 }

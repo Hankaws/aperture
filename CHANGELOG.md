@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Meeting the bot starts as a dot.** On the chat gate and the bot gate, a glowing dot springs up and Aperture's own face takes its place. The title, the sentence and Sign in follow, and Sign in can be pressed the whole time. Above the face, four things the bot can do take turns. Reduced motion shows the face and one line, still.
+
 ### Fixed
 
 - **A check with a very slow pattern no longer holds up the work.** Your project's own patterns now have a time limit. When it is over, the Project checks row is red and names the check that took longest, so you know which one to make simpler. File patterns with many stars are read as fast as any other. ([#652](https://github.com/Hankaws/aperture/pull/652))

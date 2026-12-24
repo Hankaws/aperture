@@ -73,3 +73,39 @@ export function MascotSplash({ className }: { className?: string }) {
     </div>
   );
 }
+
+/** What the bot can do, said the way Aperture says it. They take turns above the face. */
+const MEET_LINES = [
+  "Name the cause, then the smallest fix.",
+  "Plan first. Nothing lands before Apply.",
+  "What was already failing?",
+  "Look this over.",
+] as const;
+
+/**
+ * One of our faces arrives. A dot springs up and the face takes its place.
+ * Not a drawn cloud: the same mascot as everywhere else. The lines above it
+ * take turns. The button under it is tappable the whole time.
+ */
+export function MeetSplash({ className }: { className?: string }) {
+  return (
+    <div className={cn("meet mx-auto w-full max-w-xs", className)}>
+      <div className="meet-lines" aria-hidden>
+        {MEET_LINES.map((line) => (
+          <p key={line} className="meet-line">
+            {line}
+          </p>
+        ))}
+      </div>
+      <div className="meet-stage" aria-hidden>
+        <span className="meet-dot" />
+        <MascotAvatar
+          mascot={mascotFor("aperture-meet")}
+          size={72}
+          label=""
+          className="meet-face"
+        />
+      </div>
+    </div>
+  );
+}

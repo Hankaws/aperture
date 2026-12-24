@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **A check with a very slow pattern no longer holds up the work.** Your project's own patterns now have a time limit. When it is over, the Project checks row is red and names the check that took longest, so you know which one to make simpler. File patterns with many stars are read as fast as any other. ([#652](https://github.com/Hankaws/aperture/pull/652))
+
 ## 0.55.0 - 2026-12-24
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

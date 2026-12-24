@@ -526,6 +526,9 @@ const SEARCH_NAMED = 8;
 /** The most files one move_file stages: a bigger folder is moved in parts, or from the file tree. */
 export const MAX_MOVED_FILES = 40;
 
+/** As much of a name as is looked up, which TypeScript compares with every name it knows. */
+const MAX_NAME_CHARS = 200;
+
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -625,7 +628,9 @@ export async function executeTool(
   }
 
   if (name === "find_symbol") {
-    const query = String(args.query ?? "").trim();
+    const query = String(args.query ?? "")
+      .trim()
+      .slice(0, MAX_NAME_CHARS);
     if (!query) return "find_symbol needs query.";
     const found = ctx.intel
       ? await ctx.intel({ kind: "symbols", query })

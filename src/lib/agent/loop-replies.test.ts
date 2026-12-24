@@ -123,6 +123,26 @@ test("arguments that are JSON but not an object do not end the turn with a crash
   assert.equal(text(result), "Nothing to change.");
 });
 
+test("of very many calls in one reply the first 200 run, and only those are sent back", async () => {
+  const many = Array.from({ length: 250 }, () => call("list_dir", { path: "src" })![0]!);
+  const { result, asked } = await turn([
+    { content: "", tool_calls: many },
+    { content: "Nothing to change." },
+  ]);
+  assert.equal(text(result), "Nothing to change.");
+  const ran = many.slice(0, 200).map(({ id }) => id);
+  const sent = asked[1]!.find((message) => message.tool_calls);
+  assert.deepEqual(
+    sent!.tool_calls!.map(({ id }) => id),
+    ran,
+  );
+  const answers = asked[1]!.filter(({ role }) => role === "tool");
+  assert.deepEqual(
+    answers.map((message) => message.tool_call_id),
+    ran,
+  );
+});
+
 test("last words that were cut off say so", async () => {
   const { result } = await turn([{ content: "The price is set in", cut: true }]);
   assert.equal(

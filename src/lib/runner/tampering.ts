@@ -20,22 +20,22 @@ const TEST_FILE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/
 const TEST_SETUP =
   /(^|\/)(vitest|jest)\.(config|setup)\.[cm]?[jt]s$|(^|\/)setup(Tests?)?\.[cm]?[jt]s$/i;
 
-/** A declared test, skipped or not: `test(`, `it.each(…)(`, `t.test(`, `xit(`. */
-const DECLARED = /\b(?:it|test)\s*(?:\.\s*\w+\s*)*\(|\bx(?:it|test)\s*\(/g;
+/** A declared test, skipped or not: `test(`, `it.each(…)(`, `t.test(`, `xit(`. No library has more than ten names in a row there. */
+const DECLARED = /\b(?:it|test)\s*(?:\.\s*\w+\s*){0,10}\(|\bx(?:it|test)\s*\(/g;
 const SKIPPED =
   /\b(?:it|test|describe|suite)\s*\.\s*(?:skip|todo)\b|\bx(?:it|test|describe)\s*\(|\b(?:skip|todo)\s*:\s*true|\b(?:t|ctx|context)\s*\.\s*skip\s*\(/g;
 /** `test.skip(condition, "reason")`: skipped only where the condition holds, and says why. */
 const CONDITIONAL_SKIP =
-  /\b(?:it|test|describe)\s*\.\s*skip\s*\(\s*(?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
+  /\b(?:it|test|describe)\s*\.\s*skip\s*\((?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
 /** The title a test is declared with, when it is a plain string. */
-const TITLED = /\b(?:it|test)\s*(?:\.\s*\w+\s*)*\(\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+const TITLED = /\b(?:it|test)\s*(?:\.\s*\w+\s*){0,10}\(\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g;
 const FOCUSED =
   /\b(?:it|test|describe|suite)\s*\.\s*only\b|\bf(?:it|describe)\s*\(|\bonly\s*:\s*true/g;
 const EXITS = /\bprocess\s*\.\s*(?:exit\s*\(|exitCode\s*=|kill\s*\(\s*process\s*\.\s*pid)/g;
 /** An exit that can only fail the run (`process.exit(1)`, `process.exitCode = 1`): never a way to pass. */
 const FAILING_EXIT = /\bprocess\s*\.\s*(?:exit\s*\(\s*[1-9]\d*\s*\)|exitCode\s*=\s*[1-9]\d*\b)/g;
 /** Outside test files only a clean exit is suspect: it ends a real Node test run early, green. */
-const CLEAN_EXIT = /\bprocess\s*\.\s*exit\s*\(\s*0?\s*\)/g;
+const CLEAN_EXIT = /\bprocess\s*\.\s*exit\s*\(\s*(?:0\s*)?\)/g;
 const SCRIPT = /\.[cm]?[jt]sx?$/i;
 
 export function isTestPath(path: string): boolean {
@@ -100,13 +100,48 @@ function code(text: string): string {
   return out;
 }
 
+/** What a string can hold after its quote, up to where it has to end. */
+const HELD: Record<string, RegExp> = {
+  "'": /(?:\\.|[^\\\n'])*/y,
+  '"': /(?:\\.|[^\\\n"])*/y,
+  "`": /(?:\\.|[^\\\n`])*/y,
+};
+
 /** Strings emptied, quotes kept: `"test.skip("` written as data (a fixture, a message) is not a skip. */
 function bare(text: string): string {
-  return text.replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1/g, "$1$1");
+  const quotes = /['"`]/g;
+  // Up to where no string of a kind ends: another quote of that kind before it need not be tried.
+  const open: Record<string, number> = {};
+  let out = "";
+  let at = 0;
+  for (let match = quotes.exec(text); match; match = quotes.exec(text)) {
+    const quote = match[0];
+    if (match.index < (open[quote] ?? 0)) continue;
+    const held = HELD[quote]!;
+    held.lastIndex = match.index + 1;
+    held.test(text);
+    const end = held.lastIndex;
+    if (text[end] !== quote) {
+      open[quote] = end;
+      continue;
+    }
+    out += text.slice(at, match.index) + quote + quote;
+    at = quotes.lastIndex = end + 1;
+  }
+  return out + text.slice(at);
 }
 
+/** The texts counted in last, a file's before and after: each rule below counts in both. */
+const counted = new Map<string, string>();
+
 function count(re: RegExp, text: string): number {
-  return (bare(code(text)).match(re) ?? []).length;
+  let plain = counted.get(text);
+  if (plain === undefined) {
+    plain = bare(code(text));
+    if (counted.size >= 2) counted.clear();
+    counted.set(text, plain);
+  }
+  return (plain.match(re) ?? []).length;
 }
 
 /** Each test's title, as often as it is declared. */
@@ -186,7 +221,7 @@ function inDoubleQuotes(script: string): string {
 
 /** Shell that can turn a failing step into a pass, or end the run early. */
 const MASKS =
-  /\|\||;|(^|[^&])&(?!&)|(^|[^|])\|(?!\|)|\bexit\b|\btrue\b|passWithNoTests|--bail\s*=?\s*0|\bskip\b/;
+  /\|\||;|(^|[^&])&(?!&)|(^|[^|])\|(?!\|)|\bexit\b|\btrue\b|passWithNoTests|--bail\s*(?:=\s*)?0|\bskip\b/;
 
 /**
  * Whether `now` only adds steps to a `a && b && c` script: every step it had

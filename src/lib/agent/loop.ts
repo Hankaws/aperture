@@ -9,7 +9,7 @@ import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { AgentToolDef } from "./tools";
 import type { AgentStreamEvent } from "./events";
 import { executeTool, toolsForStep, type ToolContext } from "./tools";
-import { isReadTool, parseCall, partitionCalls, TORN_CALL } from "./parallel";
+import { MAX_CALLS, parseCall, partitionCalls, runBatch, TORN_CALL } from "./parallel";
 import { failureOf, ProviderFailure } from "./provider-failure";
 import { OutputStore, RepeatGuard, withTimeLimit } from "./guards";
 import { checkWebUrl, MAX_FETCHES, pastedHosts } from "./web";
@@ -927,7 +927,8 @@ export async function runLoop(
       completedModelStep = true;
       cut = completion.cut === true;
       if (completion.note) notes.add(completion.note);
-      const calls = completion.tool_calls ?? [];
+      // Any more are left out: the model sees which ones ran, and can ask again.
+      const calls = (completion.tool_calls ?? []).slice(0, MAX_CALLS);
       const callNames = calls.map((c) => c.function.name);
 
       if (calls.length === 0) {
@@ -996,8 +997,7 @@ export async function runLoop(
 
       const editResults: string[] = [];
       for (const batch of partitionCalls(parsed)) {
-        if (signal?.aborted) return { ok: false, error: "Stopped." };
-        const parallel = batch.length > 1 && batch.every((c) => isReadTool(c.name));
+        const parallel = batch.length > 1;
         if (parallel) emit({ type: "status", text: `Reading ${batch.length} files…` });
 
         const runOne = async (call: (typeof parsed)[number]) => {
@@ -1030,13 +1030,16 @@ export async function runLoop(
           }
           return { call, result, ms: Date.now() - started };
         };
-        // Reads fan out; anything that mutates or bills stays strictly ordered.
-        const outcomes = parallel
-          ? await Promise.all(batch.map((c) => runOne(c)))
-          : await batch.reduce<Promise<Array<Awaited<ReturnType<typeof runOne>>>>>(
-              async (acc, call) => [...(await acc), await runOne(call)],
-              Promise.resolve([]),
-            );
+        // Reads fan out; anything that mutates or bills is in a batch of its own, so it stays strictly ordered.
+        const outcomes = await runBatch(
+          batch,
+          runOne,
+          () => Boolean(signal?.aborted) || (timeLeft(deadline) ?? 1) <= 0,
+        );
+        if (!outcomes) {
+          if (signal?.aborted) return { ok: false, error: "Stopped." };
+          return await stopEarly("time", step + 1);
+        }
 
         for (const outcome of outcomes) {
           const display = acpTraceName(outcome.call.name, flavor?.kind);

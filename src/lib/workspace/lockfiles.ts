@@ -8,6 +8,7 @@
  * project's settings hoist. Read line by line: the lockfiles are YAML (pnpm, Yarn 2 and later) or
  * Yarn 1's own format, and only the dependency lists matter here.
  */
+import { INDENT } from "./syntax-check.ts";
 
 /** Where an undeclared package is, for an import in the project. */
 export type Reach =
@@ -85,26 +86,31 @@ function dependentOf(
   pkg: string,
   declared: Iterable<string>,
 ): string | null {
-  const byName = new Map<string, string[][]>();
+  // Several keys can share one block: `"a@^1.0.0", "a@^1.2.0":`.
+  const byName = new Map<string, Set<string[]>>();
   for (const [key, lines] of found) {
     const name = nameOf(key);
-    byName.set(name, [...(byName.get(name) ?? []), lines]);
+    byName.set(name, (byName.get(name) ?? new Set()).add(lines));
   }
   for (const name of declared) {
     if (name === pkg) continue;
-    if ((byName.get(name) ?? []).some((lines) => dependenciesIn(lines).has(pkg))) return name;
+    if ([...(byName.get(name) ?? [])].some((lines) => dependenciesIn(lines).has(pkg))) return name;
   }
   return null;
 }
 
+const HOIST_ALL = [
+  new RegExp(String.raw`^${INDENT}(node-linker\s*=\s*hoisted|nodeLinker:\s*['"]?hoisted)`, "m"),
+  new RegExp(String.raw`^${INDENT}(shamefully-hoist\s*=\s*true|shamefullyHoist:\s*true)`, "m"),
+];
+const HOIST_SOME = new RegExp(`^${INDENT}(public-hoist-pattern|publicHoistPattern)`, "m");
+
 /** pnpm's settings that hoist everything to the top, in `.npmrc` or `pnpm-workspace.yaml`. */
 function pnpmHoists(npmrc: string, workspace: string): "all" | "some" | "none" {
   const settings = `${npmrc}\n${workspace}`;
-  if (/^\s*(node-linker\s*=\s*hoisted|nodeLinker:\s*['"]?hoisted)/m.test(settings)) return "all";
-  if (/^\s*(shamefully-hoist\s*=\s*true|shamefullyHoist:\s*true)/m.test(settings)) return "all";
+  if (HOIST_ALL.some((pattern) => pattern.test(settings))) return "all";
   // A pattern of its own may hoist this package; what it matches is not worked out here.
-  if (/^\s*(public-hoist-pattern|publicHoistPattern)/m.test(settings)) return "some";
-  return "none";
+  return HOIST_SOME.test(settings) ? "some" : "none";
 }
 
 /**
@@ -131,6 +137,13 @@ export function pnpmReach(
     : { kind: "kept-out", through, manager: "pnpm" };
 }
 
+const YARN_LINKER = new RegExp(String.raw`^${INDENT}nodeLinker:\s*['"]?([\w-]+)`, "m");
+
+/** The version a block of a `yarn.lock` gives its package. */
+function versionIn(lines: string[]): string | undefined {
+  return lines.map((line) => /^\s*version:?\s+['"]?([^'"\s]+)/.exec(line)?.[1]).find(Boolean);
+}
+
 /**
  * The reach of `pkg`, undeclared, by a `yarn.lock` (with the `.yarnrc.yml` beside it). Yarn 1, or
  * a later Yarn set to `nodeLinker: node-modules`, hoists a package with one version in the lockfile
@@ -148,16 +161,14 @@ export function yarnReach(
   const through = dependentOf(found, pkg, declared);
   if (!through) return null;
   const berry = /^__metadata:/m.test(lock);
-  const linker =
-    /^\s*nodeLinker:\s*['"]?([\w-]+)/m.exec(yarnrc)?.[1] ?? (berry ? "pnp" : "node-modules");
+  const linker = YARN_LINKER.exec(yarnrc)?.[1] ?? (berry ? "pnp" : "node-modules");
   if (linker !== "node-modules") return { kind: "kept-out", through, manager: "Yarn" };
+  const read = new Map<string[], string | undefined>();
   const versions = new Set<string>();
   for (const [key, lines] of found) {
     if (nameOf(key) !== pkg) continue;
-    const version = lines
-      .map((line) => /^\s*version:?\s+['"]?([^'"\s]+)/.exec(line)?.[1])
-      .find(Boolean);
-    versions.add(version ?? key);
+    if (!read.has(lines)) read.set(lines, versionIn(lines));
+    versions.add(read.get(lines) ?? key);
   }
   return versions.size === 1 ? { kind: "runs", through, manager: "Yarn" } : null;
 }

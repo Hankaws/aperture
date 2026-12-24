@@ -12,7 +12,13 @@ import type { ChatMessage, CompletionCfg } from "./complete.server.ts";
 import { listPrice } from "./prices.ts";
 import type { TokenUsage } from "./usage.ts";
 
-type Providers = typeof import("./complete.server.ts") & typeof import("./tab.server.ts");
+type Providers = typeof import("./complete.server.ts") &
+  typeof import("./tab.server.ts") &
+  typeof import("./budget.server.ts");
+
+/** The database, where a test needs one. */
+const database: { sql?: (parts: readonly string[], ...values: unknown[]) => Promise<unknown[]> } =
+  {};
 
 /** The modules import without extensions, as the app does: load them from a bundle. */
 async function load(): Promise<Providers> {
@@ -20,16 +26,31 @@ async function load(): Promise<Providers> {
   const out = mkdtempSync(join(tmpdir(), "aperture-complete-"));
   process.on("exit", () => rmSync(out, { recursive: true, force: true }));
   await build({
-    input: { complete: join(here, "complete.server.ts"), tab: join(here, "tab.server.ts") },
+    input: {
+      complete: join(here, "complete.server.ts"),
+      tab: join(here, "tab.server.ts"),
+      budget: join(here, "budget.server.ts"),
+    },
+    plugins: [
+      {
+        name: "test-database",
+        resolveId: (id) => (id === "@/lib/db" ? id : null),
+        load: (id) =>
+          id === "@/lib/db"
+            ? "export const getSql = async () => globalThis.testDatabase.sql;"
+            : null,
+      },
+    ],
     platform: "node",
     cwd: join(here, "../../.."),
     output: { dir: out, format: "cjs", entryFileNames: "[name].cjs" },
     logLevel: "silent",
   });
   const built = createRequire(join(out, "complete.cjs"));
-  return { ...built("./complete.cjs"), ...built("./tab.cjs") };
+  Object.assign(globalThis, { testDatabase: database });
+  return { ...built("./complete.cjs"), ...built("./tab.cjs"), ...built("./budget.cjs") };
 }
-const { complete, completeStreaming, completeTab, modelOf } = await load();
+const { complete, completeStreaming, completeTab, budgetHost, modelOf } = await load();
 
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -188,8 +209,9 @@ const OPENAI_STYLE = {
   },
   gemini: {
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    agent: { model: "gemini-3.8-flash", temperature: 0.2, max_tokens: 1800 },
-    tab: { model: "gemini-3.8-flash", temperature: 0.05, max_tokens: 40, stop: ["\n"] },
+    // Thinking is always on, and counts toward the limit.
+    agent: { model: "gemini-3.8-flash", max_tokens: 16000 },
+    tab: { model: "gemini-3.5-flash-lite", max_tokens: 256 },
   },
   deepseek: {
     url: "https://api.deepseek.com/v1/chat/completions",
@@ -249,6 +271,90 @@ test("each provider is asked on a model it serves, with only what that model tak
     } finally {
       stream.restore();
     }
+  }
+});
+
+test("a project's budget sets aside as much as the model may write", async () => {
+  let reserved = 0;
+  database.sql = async (parts, ...values) => {
+    if (!parts.join("").includes("reserve_project_call")) return [];
+    reserved = Number(values[2]);
+    return [{ day: "2026-12-24" }];
+  };
+  const prompt = Math.ceil(JSON.stringify([ask, null]).length / 4);
+  const whole = {
+    choices: [{ message: { content: "Done." } }],
+    content: [{ type: "text", text: "Done." }],
+  };
+  const streamed = [
+    { type: "message_start", message: {}, choices: [{ delta: { content: "Done." } }] },
+    { type: "message_stop", choices: [{ delta: {}, finish_reason: "stop" }] },
+  ];
+  const stream = [...streamed.map((event) => JSON.stringify(event)), "[DONE]"]
+    .map((data) => `data: ${data}\n\n`)
+    .join("");
+  for (const provider of ["grok", "openai", "anthropic", "gemini", "deepseek"] as const) {
+    const host = budgetHost({ complete, completeStreaming }, "u", "p");
+    const own = { provider, apiKey: "test-key" };
+    for (const streaming of [false, true]) {
+      const api = anthropic(streaming ? stream : whole);
+      try {
+        await (streaming
+          ? host.completeStreaming(own, ask, false, () => {})
+          : host.complete(own, ask, false));
+        const { max_tokens, max_completion_tokens } = api.sent[0]!.body;
+        assert.equal(reserved - prompt, max_tokens ?? max_completion_tokens, provider);
+      } finally {
+        api.restore();
+      }
+    }
+  }
+});
+
+test("Gemini gets its calls back as it made them, with its signature", async () => {
+  const call = (id: string, path: string, extra = {}) => ({
+    id,
+    type: "function" as const,
+    function: { name: "read_file", arguments: JSON.stringify({ path }) },
+    ...extra,
+  });
+  const calls = [
+    call("one", "a.ts", { extra_content: { google: { thought_signature: "abc" } } }),
+    call("two", "b.ts"),
+  ];
+  // Google numbers no calls in a stream, and refuses the next step (400) without the signature.
+  const chunks = [
+    ...calls.map((part) => ({ delta: { tool_calls: [part] } })),
+    { delta: {}, finish_reason: "tool_calls" },
+  ].map((choice) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+  const api = anthropic([...chunks, "data: [DONE]\n\n"].join(""));
+  const own = { provider: "gemini" as const, apiKey: "test-key" };
+  try {
+    const { tool_calls } = await completeStreaming(own, ask, true, () => {});
+    assert.deepEqual(tool_calls, calls);
+    const next = [
+      ...ask,
+      { role: "assistant" as const, content: "", tool_calls },
+      ...calls.map(({ id }) => ({ role: "tool" as const, tool_call_id: id, content: "code" })),
+    ];
+    await completeStreaming(own, next, true, () => {});
+    assert.deepEqual(api.sent[1]!.body.messages, next);
+  } finally {
+    api.restore();
+  }
+});
+
+test("Tab on Claude asks with nothing that Claude refuses, and keeps the first line", async () => {
+  const api = anthropic({ content: [{ type: "text", text: "total * 1.25;\nreturn price;" }] });
+  try {
+    const line = { path: "src/price.ts", prefix: "const price = ", suffix: "" };
+    assert.equal(await completeTab(cfg, line), "total * 1.25;");
+    const { messages, ...rest } = api.sent[0]!.body;
+    // A stop sequence of only white space is a 400: "each stop sequence must contain non-whitespace".
+    assert.deepEqual(rest, { model: "claude-haiku-4-5", max_tokens: 40, temperature: 0.05 });
+    assert.equal((messages as unknown[]).length, 1);
+  } finally {
+    api.restore();
   }
 });
 

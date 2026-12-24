@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createServer } from "node:http";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("./site-watch.ts", import.meta.url));
+const WELL = [200, { ok: true, version: "0.55.1", problems: [] }];
+const SICK = [503, { ok: false, version: "0.55.1", problems: ["The database cannot be reached."] }];
+const MINE = { number: 7, body: "<!-- aperture-site-watch -->\nThe live site…" };
+
+async function serve(handle) {
+  const server = createServer(async (req, res) => {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const [status, body] = handle(req, text && JSON.parse(text));
+    res.writeHead(status).end(typeof body === "string" ? body : JSON.stringify(body));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+/** Runs the script against a site that gives these answers in turn, and a GitHub with these issues open. */
+async function watch({ answers, issues = [], github = true, refuses = false }) {
+  let looks = 0;
+  const calls = [];
+  const site = await serve(() => answers[Math.min(looks++, answers.length - 1)] ?? WELL);
+  const api = await serve((req, body) => {
+    calls.push({ call: `${req.method} ${req.url}`, body, auth: req.headers.authorization });
+    if (refuses && req.method !== "GET") return [403, {}];
+    return [200, req.method === "GET" ? issues : { number: 8 }];
+  });
+  // Nothing listens there any more: that is a site nobody can reach.
+  if (answers.length === 0) site.close();
+  const { PATH } = process.env;
+  const env = { PATH, APERTURE_SITE_URL: site.url, GITHUB_API_URL: api.url };
+  if (github) Object.assign(env, { GITHUB_TOKEN: "t0", GITHUB_REPOSITORY: "o/r" });
+  const args = ["--experimental-strip-types", "--no-warnings", SCRIPT, "--wait", "0"];
+  const [code, out] = await new Promise((resolve) =>
+    execFile(process.execPath, args, { env }, (error, stdout, stderr) =>
+      resolve([error?.code ?? 0, stdout + stderr]),
+    ),
+  );
+  site.close();
+  api.close();
+  return { code, out, looks, calls, wrote: calls.filter(({ call }) => !call.startsWith("GET")) };
+}
+
+test("a site that answers is left alone", async () => {
+  const { code, looks, wrote, calls } = await watch({ answers: [WELL] });
+  assert.deepEqual([code, looks, wrote], [0, 1, []]);
+  assert.match(
+    calls[0].call,
+    /^GET \/repos\/o\/r\/issues\?state=open&creator=github-actions%5Bbot%5D/,
+  );
+});
+
+test("one bad answer is no outage", async () => {
+  const { code, looks, wrote } = await watch({ answers: [SICK, SICK, WELL] });
+  assert.deepEqual([code, looks, wrote], [0, 3, []]);
+});
+
+test("a site without its database gets one issue, with the problem and the guide", async () => {
+  const { code, looks, wrote } = await watch({ answers: [SICK] });
+  assert.deepEqual([code, looks, wrote.length], [0, 3, 1]);
+  assert.equal(wrote[0].call, "POST /repos/o/r/issues");
+  assert.equal(wrote[0].auth, "Bearer t0");
+  assert.match(wrote[0].body.body, /is not healthy: The database cannot be reached\./);
+  assert.match(wrote[0].body.body, /docs\/live-site\.md/);
+  assert.ok(wrote[0].body.body.startsWith("<!-- aperture-site-watch -->"));
+});
+
+test("so do a site that is gone, and one with something else in its place", async () => {
+  const gone = await watch({ answers: [] });
+  assert.match(gone.wrote[0].body.body, /cannot be reached/);
+  const other = await watch({ answers: [[200, "<html>Site not found</html>"]] });
+  assert.match(other.wrote[0].body.body, /answered 200 at \/api\/health with no health report/);
+});
+
+test("an outage that lasts is not reported again", async () => {
+  const { code, wrote } = await watch({ answers: [SICK], issues: [MINE] });
+  assert.deepEqual([code, wrote], [0, []]);
+});
+
+test("the issue closes once the site answers, and no other one does", async () => {
+  const other = { number: 3, body: "A bug" };
+  const pull = { ...MINE, number: 4, pull_request: {} };
+  const { code, wrote } = await watch({ answers: [WELL], issues: [other, pull, MINE] });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    wrote.map(({ call }) => call),
+    ["PATCH /repos/o/r/issues/7", "POST /repos/o/r/issues/7/comments"],
+  );
+  assert.equal(wrote[0].body.state, "closed");
+});
+
+test("an outage it cannot report fails the run", async () => {
+  const { code, out } = await watch({ answers: [SICK], refuses: true });
+  assert.equal(code, 2);
+  assert.match(out, /cannot be reached[\s\S]*GitHub answered 403/);
+});
+
+test("by hand, without a token, it only looks", async () => {
+  const sick = await watch({ answers: [SICK], github: false });
+  assert.deepEqual([sick.code, sick.calls], [1, []]);
+  assert.equal((await watch({ answers: [WELL], github: false })).code, 0);
+});

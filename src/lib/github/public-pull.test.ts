@@ -29,6 +29,8 @@ afterEach(() => {
 
 const notHere = () => new Response("Not Found", { status: 404 });
 const pull = (number: number) => ({ owner: "acme", repo: "app", number });
+/** Without an account, and with one whose token GitHub's API is asked with. */
+const CALLERS = [null, "token-for-api"];
 
 const CLEAN_DIFF = `diff --git a/src/sum.ts b/src/sum.ts
 new file mode 100644
@@ -103,12 +105,30 @@ test("a file that does not parse makes the result red", async () => {
 
 test("a pull request GitHub does not show publicly is said to be missing, and how to check a private one", async () => {
   serve(notHere);
-  const result = await readAndCheck(pull(9), null);
-  assert.deepEqual(result, {
-    ok: false,
-    error:
-      "GitHub shows no public pull request #9 in acme/app. Private repositories cannot be checked here: add Agent Check to them instead.",
+  for (const token of CALLERS)
+    assert.deepEqual(await readAndCheck(pull(9), token), {
+      ok: false,
+      error:
+        "GitHub shows no public pull request #9 in acme/app. Private repositories cannot be checked here: add Agent Check to them instead.",
+    });
+});
+
+test("a private repository is not checked here with an account that can see it either", async () => {
+  // GitHub's API shows it with that account's token; anyone else hears that there is none.
+  serve((url, init) => {
+    if (!new Headers(init?.headers).has("authorization")) return notHere();
+    if (url === "https://api.github.com/repos/acme/app") return Response.json({ private: true });
+    if (url === "https://api.github.com/repos/acme/app/pulls/16") return new Response(CLEAN_DIFF);
+    return notHere();
   });
+  for (const token of ["token-for-api", null])
+    assert.deepEqual(await readAndCheck(pull(16), token), {
+      ok: false,
+      error:
+        "GitHub shows no public pull request #16 in acme/app. Private repositories cannot be checked here: add Agent Check to them instead.",
+    });
+  const read = calls.filter((call) => call.auth && call.url.includes("/pulls/"));
+  assert.deepEqual(read, [], "nothing of it was read with the token");
 });
 
 test("GitHub's hourly limit is marked as limited, for the caller to word", async () => {
@@ -117,10 +137,10 @@ test("GitHub's hourly limit is marked as limited, for the caller to word", async
       ? new Response("rate limited", { status: 403, headers: { "x-ratelimit-remaining": "0" } })
       : new Response("busy", { status: 503 }),
   );
-  const result = await readAndCheck(pull(10), null);
-  assert.equal(result.ok, false);
-  if (result.ok) return;
-  assert.equal(result.limited, true);
+  for (const token of CALLERS) {
+    const result = await readAndCheck(pull(10), token);
+    assert.equal(result.ok ? null : result.limited, true);
+  }
 });
 
 test("a diff bigger than the page reads is refused, not read", async () => {
@@ -141,16 +161,17 @@ test("GitHub out of reach says to try again", async () => {
   serve(() => {
     throw new TypeError("fetch failed");
   });
-  const result = await readAndCheck(pull(12), null);
-  assert.deepEqual(result, {
-    ok: false,
-    error: "Could not read that pull request from GitHub. Try again in a moment.",
-  });
+  for (const token of CALLERS)
+    assert.deepEqual(await readAndCheck(pull(12), token), {
+      ok: false,
+      error: "Could not read that pull request from GitHub. Try again in a moment.",
+    });
 });
 
 test("when the diff host refuses, the API's diff is read instead, with the token only on the API", async () => {
   serve((url) => {
     if (url.endsWith("/pull/13.diff")) return new Response("busy", { status: 503 });
+    if (url === "https://api.github.com/repos/acme/app") return Response.json({ private: false });
     if (url === "https://api.github.com/repos/acme/app/pulls/13") return new Response(CLEAN_DIFF);
     return notHere();
   });

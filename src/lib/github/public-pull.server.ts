@@ -15,6 +15,7 @@
 import { getRequest } from "@tanstack/react-start/server";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "../bot/scorecard.ts";
+import { isRecord } from "../guards.ts";
 import { stretch, within } from "../security/time-limit.ts";
 import { addedDependencies, lookupPackages, skipReason } from "../workspace/package-registry.ts";
 import { applyLookupsToSafety, replaceSafetyRow } from "../workspace/package-safety.ts";
@@ -140,6 +141,22 @@ async function textOf(res: Response | null, max: number): Promise<string | null>
   return new TextDecoder().decode(bytes);
 }
 
+/** What a request to GitHub's API says of itself; `accept` is the form of the answer. */
+function apiHeaders(token: string | null, accept = "application/vnd.github+json") {
+  return {
+    Accept: accept,
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+/** Whether GitHub's API refused because its hourly limit is used up. */
+function isLimited(res: Response | null): boolean {
+  return (
+    (res?.status === 403 || res?.status === 429) && res.headers.get("x-ratelimit-remaining") === "0"
+  );
+}
+
 type DiffGot = { text: string } | { error: "missing" | "limited" | "large" | "failed" };
 
 async function readDiff(link: PullLink, token: string | null): Promise<DiffGot> {
@@ -149,22 +166,26 @@ async function readDiff(link: PullLink, token: string | null): Promise<DiffGot> 
     const text = await textOf(plain, DIFF_BYTES);
     return text === null ? { error: "large" } : { text };
   }
-  // The diff host refused or could not be reached: the API serves the same diff.
-  const api = await get(`${API}/repos/${owner}/${repo}/pulls/${number}`, {
-    Accept: "application/vnd.github.diff",
-    "X-GitHub-Api-Version": "2022-11-28",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  });
+  // The diff host refused or could not be reached: the API serves the same diff. A token may see
+  // private repositories too, and this page is for public ones, so ask which this one is first.
+  if (token) {
+    const about = await get(`${API}/repos/${owner}/${repo}`, apiHeaders(token));
+    if (isLimited(about)) return { error: "limited" };
+    const repository = await jsonOf(about);
+    if (!isRecord(repository))
+      return { error: [about, plain].some((res) => res?.status === 404) ? "missing" : "failed" };
+    if (repository.private !== false) return { error: "missing" };
+  }
+  const api = await get(
+    `${API}/repos/${owner}/${repo}/pulls/${number}`,
+    apiHeaders(token, "application/vnd.github.diff"),
+  );
   if (!api) return { error: "failed" };
   if (api.status === 200) {
     const text = await textOf(api, DIFF_BYTES);
     return text === null ? { error: "large" } : { text };
   }
-  if (
-    (api.status === 403 || api.status === 429) &&
-    api.headers.get("x-ratelimit-remaining") === "0"
-  )
-    return { error: "limited" };
+  if (isLimited(api)) return { error: "limited" };
   if (api.status === 404 || plain?.status === 404) return { error: "missing" };
   if (api.status === 406 || api.status === 422) return { error: "large" };
   return { error: "failed" };
@@ -246,20 +267,12 @@ async function jsonOf(res: Response | null): Promise<unknown> {
 /** The pull request's own check runs and commit statuses at the head, when GitHub will serve them. */
 async function readPrCi(link: PullLink, sha: string | null, token: string | null): Promise<PrCi> {
   const ref = sha ?? `pull/${link.number}/head`;
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  const headers = apiHeaders(token);
   const [runsRes, statusRes] = await Promise.all([
     get(`${API}/repos/${link.owner}/${link.repo}/commits/${ref}/check-runs?per_page=100`, headers),
     get(`${API}/repos/${link.owner}/${link.repo}/commits/${ref}/status`, headers),
   ]);
-  const limited = (res: Response | null) =>
-    res !== null &&
-    (res.status === 403 || res.status === 429) &&
-    res.headers.get("x-ratelimit-remaining") === "0";
-  if (limited(runsRes) && limited(statusRes)) return prCiUnread();
+  if (isLimited(runsRes) && isLimited(statusRes)) return prCiUnread();
   const [runs, statuses] = await Promise.all([jsonOf(runsRes), jsonOf(statusRes)]);
   if (runs === null && statuses === null) return prCiUnread();
   const { checks } = checksFromGithub(runs, statuses);

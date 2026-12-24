@@ -262,7 +262,7 @@ export function runTestsAtBase(
     return runTests(project, plan, timeoutMs);
   } finally {
     try {
-      // The links first: git on Windows can follow a junction and empty the project's own node_modules.
+      // The links first, so nothing that empties this folder can reach the project's own node_modules.
       for (const link of links) rmSync(link, { force: true });
       git(["worktree", "remove", "--force", dir], cwd);
     } catch {

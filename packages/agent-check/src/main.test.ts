@@ -5,6 +5,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -1595,6 +1596,27 @@ test("a real test failure with a finished install stays red", () => {
   const result = check(options(dir, { runTests: true }));
   assert.equal(rowOf(result, "tests").status, "fail");
   assert.equal(result.verdict, "red");
+});
+
+test("the base's tests borrow the project's packages and leave them where they are", () => {
+  const failing = JSON.parse(declared["package.json"]) as { scripts: Record<string, string> };
+  failing.scripts.test = 'node -e "process.exit(1)"';
+  const dir = repo(
+    { ...declared, "package.json": JSON.stringify(failing) },
+    { "src/a.ts": "export const a = 2;\n" },
+  );
+  installKit(dir);
+  mkdirSync(join(dir, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  const installed = () => readdirSync(join(dir, "node_modules"), { recursive: true }).sort();
+  const before = installed();
+  // Amber, not red: the base's tests failed too, and without the packages they would not have run.
+  assert.equal(rowOf(check(options(dir, { runTests: true })), "tests").status, "warn");
+  assert.deepEqual(installed(), before);
+  assert.equal(git(dir, "worktree", "list").trim().split("\n").length, 1);
 });
 
 test("a finished install runs the tests as before, also when a monorepo hoists the packages to its root", () => {

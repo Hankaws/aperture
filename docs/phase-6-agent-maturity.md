@@ -9,7 +9,7 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | 6.3 | Provider failures | Draft |
 | 6.4 | Finding the right code and notes | Draft |
 | 6.5 | Show what a run used and cost | Draft |
-| 6.6 | Outside agents and other computers | Next |
+| 6.6 | Outside agents and other computers | Draft |
 
 ## Phase 6.1 — Measure the agent
 
@@ -137,3 +137,32 @@ Before a run Aperture shows a fixed price, such as "~$0.08". Nothing said afterw
 - Tab, the Chat page and the bots do not show figures.
 
 **Evidence:** `complete-providers.test.ts`, `openai-stream.test.ts` and `usage.test.ts` read replies in each provider's documented format, whole, broken off and declined. No real provider was asked. `figures.test.ts`, `figures-text.test.ts` and `src/lib/jobs/figures.test.ts` cover the sums, the words and a job that changes servers. `scripts/session-cap.test.mjs` runs jobs that finish, fail halfway, are refused and are stopped. `scripts/test-spending-postgres.mjs` uses the built app, signed in: after a reload, finished, failed and stopped runs show their figures in Composer and on the agent board, also when two models shared a run.
+
+## Phase 6.6 — Outside agents and other computers
+
+### What an outside agent is told
+
+An outside agent got your message, the chat before it and the project's files. It did not get the code you had selected, so "fix this" meant nothing to it, and it never heard of the rules you gave for every project. Both go along now.
+
+- **The code you selected**: the file, the lines and what they say, as they are when you send. If a change to that file waits for Apply, the agent has the file with that change, so it is told that the lines are the ones from before it.
+- **Your rules for every project.** A message that starts with Always, Never or Do not adds one, such as "Always write tests". They come right after the task.
+- **You read it before you send.** The line under the box names all of it: "This chat, the project's files, the code you selected (lines 3 to 5) and your 2 rules for every project go to Bridge".
+- **You can see the rules and take them out.** They were kept in the browser and sent with every task, and no screen showed them. Composer now lists them under the box, whichever agent does the work.
+- **Keys stay hidden** in both, as they are in the files. If you select part of a hidden value, or more than 12,000 characters, the agent is told which lines you mean and not what they say.
+
+### Windows and macOS
+
+`npm run demo` shows the demo on Linux, macOS and Windows. Before, the README's own command failed on Windows, and so did `npm run dev`, `npm run build` and `npm test`.
+
+- **Agent Check finds a monorepo's packages** there. One folder can have two names on both systems, so it could say that nothing was installed and leave the tests out.
+- **A code search stays quick.** A pattern's first run on one long line took 3.6 seconds on Windows and 0.14 seconds on Linux. It takes 0.02 seconds now.
+- **CI runs setup, all unit tests, Agent Check, the production build and the demo on both**, for every pull request. "Linux, macOS and Windows" in `AGENTS.project.md` lists what had broken, and what to write instead.
+
+**Know before you use it:**
+
+- No real Claude Code or Gemini CLI was asked, only a stand-in that speaks the same protocol.
+- Project notes, and the changes you skipped, still do not go to an outside agent.
+- Your rules stay in the browser you gave them in. Another browser does not have them.
+- The browser tests run on Linux only, and so does Aperture Bot, whose sandbox needs Docker with Linux containers.
+
+**Evidence:** `src/lib/acp/context.test.ts` and `src/lib/acp/http.test.ts` cover what is said and what is held back, in the agent protocol and in the older one. `scripts/test-external-agents-postgres.mjs` uses the built app, signed in: it selects code, gives a rule, reads the line under the box, sends, and compares it with what the agent received. The job "setup, tests and Agent Check" in `.github/workflows/ci.yml` runs on Windows and macOS.

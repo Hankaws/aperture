@@ -7,15 +7,20 @@ import {
   checkSyncLimits,
   decideSync,
   isDisposable,
+  isSentSave,
+  sentSave,
   withoutSecrets,
+  withSentSave,
   workspaceHash,
   type LocalSnapshot,
+  type SentSave,
   type SyncState,
 } from "./sync.ts";
 
 export type SyncView = LocalSnapshot & {
   workspaceInstanceId: string;
   projectId: string | null;
+  sentSaves?: readonly SentSave[];
   agentRunning: boolean;
   messages?: readonly unknown[];
   checkpoints?: readonly unknown[];
@@ -31,6 +36,7 @@ type Ports = {
   subscribe: (listener: (state: SyncView, previous: SyncView) => void) => () => void;
   bind: (projectId: string | null, revision: number | null, syncedHash: string | null) => void;
   markSynced: (revision: number, hash: string) => void;
+  sent: (saves: SentSave[]) => void;
   state: (state: SyncState) => void;
   adopt: (remote: ProjectWorkspace) => void;
   confirmDeparture: (targetId: string) => boolean;
@@ -51,14 +57,6 @@ type Ports = {
 /** Pauses before a save without an answer is tried again; the last one repeats. */
 const RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
-/** How many saves without an answer are kept to recognise. */
-const UNANSWERED = 10;
-
-const sameText = (a: Record<string, string>, b: Record<string, string>) => {
-  const paths = Object.keys(a);
-  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
-};
-
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the
  * exact workspace instance and project it started in, never to a name or
@@ -74,8 +72,6 @@ export function createWorkspaceSync(ports: Ports) {
   let unsubscribe: (() => void) | null = null;
   let blocked: string | null = null;
   const flights = new Map<string, Promise<boolean>>();
-  // Saves that got no answer: the server may have kept one of them.
-  let unanswered: Parameters<Ports["save"]>[0][] = [];
   // Saves in a row without an answer. One outage gets one message, however often it is tried.
   let misses = 0;
   let refusal = "";
@@ -180,26 +176,24 @@ export function createWorkspaceSync(ports: Ports) {
     await saveOnce();
   }
 
+  /**
+   * Notes the save before it goes out, in what the browser keeps: its answer can get lost with the
+   * connection, or with the page. One the server refused is no longer noted. One it took may stay:
+   * the next version is then no other's. A browser can also send a save twice, and only the
+   * refusal of the second comes back: the saved copy then shows that the first one was taken.
+   */
   async function send(data: Parameters<Ports["save"]>[0]) {
-    try {
-      const answer = await ports.save(data);
-      misses = 0;
-      return answer;
-    } catch (error) {
-      unanswered = [...unanswered, data].slice(-UNANSWERED);
-      throw error;
-    }
+    const before = ports.read().sentSaves ?? [];
+    ports.sent(withSentSave(before, sentSave(data.projectId, data.baseRevision, data.files)));
+    const answer = await ports.save(data);
+    misses = 0;
+    const taken =
+      "conflict" in answer && isOwnSave(data.projectId, data.baseRevision, answer.workspace);
+    if (!answer.ok && !taken) ports.sent([...before]);
+    return answer;
   }
-
-  /** Whether the saved copy is this browser's own save, whose answer never came. */
-  const isOwnSave = (projectId: string, baseRevision: number, saved: ProjectWorkspace) =>
-    saved.revision === baseRevision + 1 &&
-    unanswered.some(
-      (sent) =>
-        sent.projectId === projectId &&
-        sent.baseRevision === baseRevision &&
-        sameText(sent.files, saved.files),
-    );
+  const isOwnSave = (projectId: string, baseRevision: number | null, saved: ProjectWorkspace) =>
+    isSentSave(ports.read().sentSaves ?? [], projectId, baseRevision, saved);
 
   async function write(view: SyncView, token: number): Promise<boolean> {
     let scope = view;
@@ -451,6 +445,14 @@ export function createWorkspaceSync(ports: Ports) {
         ports.bind(target.id, remote.revision, latest.syncedHash);
         ready = true;
         await saveOnce();
+      } else if (decision.kind === "conflict" && isOwnSave(target.id, latest.revision, remote)) {
+        // The page went away before this save was answered. Go on from it.
+        const saved = workspaceHash(remote.project.name, remote.files);
+        ports.bind(target.id, remote.revision, saved);
+        remember(ports.read(), token, { revision: remote.revision, files: remote.files });
+        ready = true;
+        if (clean(ports.read())) ports.markSynced(remote.revision, saved);
+        else await saveOnce();
       } else if (decision.kind === "conflict") {
         fail(latest, token, "A different copy of this project is saved to your account.", true);
       } else {

@@ -18,6 +18,10 @@ const engine = createWorkspaceSync({
     flushWorkspacePersist();
   },
   markSynced: (revision, hash) => useWorkspace.getState().markSynced(revision, hash),
+  sent: (sentSaves) => {
+    useWorkspace.setState({ sentSaves });
+    flushWorkspacePersist();
+  },
   state: (state) => useWorkspace.getState().setSyncState(state),
   adopt: ({ project, files, revision }) =>
     useWorkspace.getState().adoptRemote(project.name, files, revision, project.id),

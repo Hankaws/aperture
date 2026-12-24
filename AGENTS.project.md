@@ -861,7 +861,8 @@ too few costs work. `dropNote` names what goes, and has to be on screen
 wherever Apply is. The commit keeps what went (`rejectedIds`), so that Undo and
 Revert bring it back. The next change's button is where Apply was a moment ago,
 so a button that decides about a change asks `pressedAgain` first: a double
-click is not meant for the one nobody has read.
+click is not meant for the one nobody has read. A control that names a task (the
+bot's card, a sidebar row) acts only while that task's copy is on screen.
 
 A change made apart from the chat (a finished job, a background run, a pasted
 patch) finds its place with `place` (`src/lib/workspace/bring-in.ts`), and not

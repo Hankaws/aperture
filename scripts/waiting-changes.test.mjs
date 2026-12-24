@@ -122,6 +122,7 @@ before(async () => {
     "workspace/verify-id",
   ])
     Object.assign(app, await vite.ssrLoadModule(`/src/lib/${path}.ts`));
+  Object.assign(app, await vite.ssrLoadModule("/src/components/ide/summon-bridge.ts"));
 });
 
 after(async () => {
@@ -1465,6 +1466,42 @@ test("a change that waits is still there after a reload, however long the chat g
   // Nothing waits in it any more: it goes with the other old ones.
   reload();
   assert.equal(said()[0], "Question 2");
+});
+
+test("the bot follows the change it handed over, and no other that waits", async () => {
+  const card = () => app.composerOf(ws(), app.useIdeUi.getState(), "Raise other");
+  const seen = () => [card().staged, card().aside];
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]], build);
+  assert.deepEqual(seen(), [[], false]);
+
+  // It joins what is on screen, as anything typed does.
+  await say("Raise other", [[edit("other.txt", "other", "OTHER")]]);
+  assert.deepEqual(seen(), [["notes.txt", "other.txt"], false]);
+  const its = ws().activeCopyId;
+  ws().setActiveCopy(app.openCopyIds(ws().messages.flatMap((m) => m.edits ?? []))[0]);
+  assert.deepEqual(seen(), [[], true]);
+
+  // Once it is applied, the one that goes on waiting is not taken for it.
+  ws().setActiveCopy(its);
+  applyAll();
+  assert.deepEqual(
+    shown().map((change) => change.path),
+    ["notes.txt"],
+  );
+  assert.deepEqual(seen(), [[], false]);
+});
+
+test("the bot says what applying its change drops, and only of its change", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise it so", [[edit("notes.txt", "one", "Eins")]], build);
+  const card = (task) => app.composerOf(ws(), app.useIdeUi.getState(), task);
+  assert.equal(card("Raise it so").drops, "Drops “Raise one”, which changes the same lines");
+  assert.equal(card("Raise one").drops, null);
+  // The same words twice: the later one is meant.
+  await say("Raise it so", [[edit("notes.txt", "one", "Un")]], build);
+  assert.deepEqual(card("Raise it so").staged, ["notes.txt"]);
+  assert.equal(shown()[0].newText, "Un\ntwo\nthree\n");
 });
 
 test("a test run in the browser gets the files as typed, with the change", async () => {

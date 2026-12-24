@@ -65,6 +65,17 @@ test("what goes wrong is said, and stops the steps where it did", () => {
   assert.deepEqual(states(blocked), ["failed", "todo", "todo", "todo"]);
 });
 
+test("while another change is on screen the bot says so, and calls it neither ready nor failed", () => {
+  // Its own files count again once it is back on screen.
+  const aside = at({ aside: true, checks: "clear", replies: 5, latest: "Done." });
+  assert.equal(handoffView(aside, 4).stage, "aside");
+  assert.equal(handoffView(aside, 4).title, "The change is made. Another one is on screen now.");
+  assert.deepEqual(states(aside), ["done", "done", "todo", "todo"]);
+  assert.equal(handoffView({ ...aside, checks: "failed" }, 4).stage, "aside");
+  assert.equal(handoffView({ ...aside, running: true }, 4).stage, "working");
+  assert.equal(handoffView(aside, 4, "applied").stage, "applied");
+});
+
 test("Composer answering without a change is told apart from not having started", () => {
   // A reply from before the hand-off is not its answer.
   assert.equal(handoffView(at({ latest: "Old reply" }), 4).stage, "sent");

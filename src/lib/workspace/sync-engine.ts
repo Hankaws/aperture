@@ -47,6 +47,14 @@ type Ports = {
   debounceMs?: number;
 };
 
+/** How many saves without an answer are kept to recognise. */
+const UNANSWERED = 10;
+
+const sameText = (a: Record<string, string>, b: Record<string, string>) => {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
+};
+
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the
  * exact workspace instance and project it started in, never to a name or
@@ -62,6 +70,8 @@ export function createWorkspaceSync(ports: Ports) {
   let unsubscribe: (() => void) | null = null;
   let blocked: string | null = null;
   const flights = new Map<string, Promise<boolean>>();
+  // Saves that got no answer: the server may have kept one of them.
+  let unanswered: Parameters<Ports["save"]>[0][] = [];
   let baseline: { epoch: number; view: Scope; copy: Baseline } | null = null;
 
   const local = (view: SyncView): LocalSnapshot => ({
@@ -131,6 +141,25 @@ export function createWorkspaceSync(ports: Ports) {
     if (message) ports.notify(message, "Your local files are untouched.");
   }
 
+  async function send(data: Parameters<Ports["save"]>[0]) {
+    try {
+      return await ports.save(data);
+    } catch (error) {
+      unanswered = [...unanswered, data].slice(-UNANSWERED);
+      throw error;
+    }
+  }
+
+  /** Whether the saved copy is this browser's own save, whose answer never came. */
+  const isOwnSave = (projectId: string, baseRevision: number, saved: ProjectWorkspace) =>
+    saved.revision === baseRevision + 1 &&
+    unanswered.some(
+      (sent) =>
+        sent.projectId === projectId &&
+        sent.baseRevision === baseRevision &&
+        sameText(sent.files, saved.files),
+    );
+
   async function write(view: SyncView, token: number): Promise<boolean> {
     let scope = view;
     const files = withoutSecrets(view.files);
@@ -154,7 +183,11 @@ export function createWorkspaceSync(ports: Ports) {
         return false;
       }
       if (!live(token)) return false;
-      const result = await ports.save({ projectId, files, baseRevision: revision });
+      let result = await send({ projectId, files, baseRevision: revision });
+      if ("conflict" in result && isOwnSave(projectId, revision, result.workspace)) {
+        if (!live(token)) return false;
+        result = await send({ projectId, files, baseRevision: result.workspace.revision });
+      }
       if (!result.ok) {
         fail(
           scope,

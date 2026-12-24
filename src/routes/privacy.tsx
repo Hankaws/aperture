@@ -35,6 +35,11 @@ const SEES = [
     "It gets the prompt only when the first provider cannot answer, and the reply says so.",
   ],
   [
+    "Another model, in a bot's chat",
+    "The provider named on the button, if you press it",
+    "The chat offers one you saved a key for when yours cannot answer. It then gets that chat, with what the bot looks up for it, and the answer says who wrote it.",
+  ],
+  [
     "Replay, including the public demo without a key of your own",
     "Nobody",
     "A recorded answer. No provider is called.",
@@ -81,7 +86,8 @@ function PrivacyPage() {
           <li>Signed out, the project stays in this browser. It is not uploaded.</li>
           <li>
             Parse, import, and type checks, and the page preview, run in the tab. They do not call a
-            model.
+            model. The page of a change you have not applied loads nothing from other sites; the
+            preview names the ones it asks for, and loads them if you say so.
           </li>
           <li>
             <span className="text-fg">npm run test</span> in the built-in runner is a Worker with no
@@ -147,8 +153,9 @@ function PrivacyPage() {
           <li>The browser is only sent the last four characters. The full key is not returned.</li>
           <li>
             On a send, the server decrypts the key you chose and calls that provider. It calls
-            another one only if you gave the project a second model. There is no shared Grok key. If
-            the key is missing, the send stops.
+            another one only if you gave the project a second model, or if you press the button for
+            it in a bot&apos;s chat. There is no shared Grok key. If the key is missing, the send
+            stops.
           </li>
         </ul>
 

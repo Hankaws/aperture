@@ -1479,11 +1479,21 @@ html[data-theme="contrast"][data-accent="pink"] {
   .reveal.is-in,
   .how-rail,
   .plan-tick,
-  .demo-line {
+  .demo-line,
+  .rise-in > li,
+  .rise-in > button,
+  .rise-once,
+  .connected-pulse {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
     animation: none !important;
+    box-shadow: none !important;
+  }
+
+  .ide-stack[data-menu-open] .aperture-scroll {
+    filter: none !important;
+    transition: none !important;
   }
 
   * {
@@ -1491,6 +1501,65 @@ html[data-theme="contrast"][data-accent="pink"] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* A suggestion or a start action arrives after the one before it. The control is tappable the whole time. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise-in > li,
+.rise-in > button {
+  animation: rise-in 0.42s ease both;
+}
+.rise-in > :nth-child(2) {
+  animation-delay: 0.06s;
+}
+.rise-in > :nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+/* A link that just succeeded: one soft ring, then it rests. */
+@keyframes connected-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-ok) 50%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+.connected-pulse {
+  animation: connected-pulse 0.9s ease-out 2;
+}
+
+/* While a Composer menu is open, the thread steps back. The menu and the box stay sharp. */
+.ide-stack[data-menu-open] .aperture-scroll {
+  filter: blur(2px);
+  opacity: 0.62;
+  pointer-events: none;
+  transition:
+    filter 0.2s ease,
+    opacity 0.2s ease;
+}
+
+@keyframes rise-once {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise-once {
+  animation: rise-once 0.35s ease both;
 }
 
 /* Aperture Bot's mascot (src/lib/bot/mascot.ts): it blinks, turns its blades while it works, bobs and looks while it thinks, and a ring breathes around a busy face. */

@@ -13,6 +13,7 @@ export function McpServersCard() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pulseId, setPulseId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancel = false;
@@ -37,7 +38,9 @@ export function McpServersCard() {
         setError(next.error);
         return;
       }
+      const added = next.servers.find((server) => !servers.some((had) => had.id === server.id));
       setServers(next.servers);
+      setPulseId(added?.id ?? null);
       setName("");
       setUrl("");
       setToken("");
@@ -76,7 +79,7 @@ export function McpServersCard() {
           {servers.map((server) => (
             <li
               key={server.id}
-              className="flex items-center justify-between gap-2 px-2 py-2 text-[13px]"
+              className={`flex items-center justify-between gap-2 px-2 py-2 text-[13px] ${pulseId === server.id ? "connected-pulse" : ""}`}
             >
               <span className="min-w-0">
                 <span className="font-medium">{server.name}</span>

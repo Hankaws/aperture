@@ -61,6 +61,7 @@ function useMenu() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [fit, setFit] = useState<CSSProperties>({});
   useLayoutEffect(() => {
     const el = menu.current;
@@ -78,6 +79,22 @@ function useMenu() {
       overflowY: "auto",
       transform: at.left + width > right ? `translateX(${right - (at.left + width)}px)` : undefined,
     });
+    el.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')?.focus({
+      preventScroll: true,
+    });
+  }, [open]);
+  useEffect(() => {
+    const stack = box.current?.closest(".ide-stack");
+    if (!stack || !open) return;
+    const button = trigger.current;
+    const count = Number(stack.getAttribute("data-menu-open") || "0") + 1;
+    stack.setAttribute("data-menu-open", String(count));
+    return () => {
+      const left = Number(stack.getAttribute("data-menu-open") || "1") - 1;
+      if (left <= 0) stack.removeAttribute("data-menu-open");
+      else stack.setAttribute("data-menu-open", String(left));
+      button?.focus({ preventScroll: true });
+    };
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -85,10 +102,38 @@ function useMenu() {
       if (!box.current?.contains(event.target as Node)) setOpen(false);
     };
     const key = (event: KeyboardEvent) => {
+      if (!box.current?.contains(event.target as Node) && event.key !== "Escape") return;
       if (event.key === "Escape") {
         event.stopPropagation();
         setOpen(false);
+        return;
       }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      )
+        return;
+      const items = [
+        ...(menu.current?.querySelectorAll<HTMLElement>(
+          '[role="menuitem"], [role="menuitemradio"]',
+        ) ?? []),
+      ];
+      if (items.length === 0) return;
+      event.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : event.key === "ArrowDown"
+              ? (at + 1) % items.length
+              : at <= 0
+                ? items.length - 1
+                : at - 1;
+      items[next]?.focus();
     };
     window.addEventListener("pointerdown", away);
     window.addEventListener("keydown", key, true);
@@ -97,7 +142,7 @@ function useMenu() {
       window.removeEventListener("keydown", key, true);
     };
   }, [open]);
-  return { open, setOpen, box, menu, fit };
+  return { open, setOpen, box, menu, trigger, fit };
 }
 
 const PANEL =
@@ -117,11 +162,12 @@ export function ModeMenu({
   onPick: (mode: ComposerMode) => void;
   disabled?: boolean;
 }) {
-  const { open, setOpen, box, menu, fit } = useMenu();
+  const { open, setOpen, box, menu, trigger, fit } = useMenu();
   const current = MODES.find((m) => m.id === mode)!;
   return (
     <div ref={box} className="relative">
       <button
+        ref={trigger}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
@@ -195,7 +241,7 @@ export function PlusMenu({
   /** More, under the actions: the crew, the quick actions. */
   children?: ReactNode;
 }) {
-  const { open, setOpen, box, menu, fit } = useMenu();
+  const { open, setOpen, box, menu, trigger, fit } = useMenu();
   const act = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -203,6 +249,7 @@ export function PlusMenu({
   return (
     <div ref={box} className="relative">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"

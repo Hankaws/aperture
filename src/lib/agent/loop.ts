@@ -5,6 +5,7 @@ import { filesAbout, indexFiles, semanticSearch, showHits } from "@/lib/indexer/
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
 import { applySearchReplace } from "./apply-edit";
+import { REDACTED_RULE } from "./unredact";
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { AgentToolDef } from "./tools";
 import type { AgentStreamEvent } from "./events";
@@ -122,6 +123,7 @@ function systemPrompt(
     "The user may attach files with @path, @codebase (indexed search), or @repo-map. Treat those as the primary context.",
     "mcp_call uses MCP servers from Settings → Agents. Read-only tools return now. Anything that changes state waits for the user to confirm.",
     "Never repeat API keys, tokens, passwords, private keys, or secret-looking strings. If one appears, write [redacted].",
+    REDACTED_RULE,
     "For UI work, reuse tokens and classes from the UI context. Do not invent a palette.",
     "The ## Stack section in project rules is auto-maintained. Reuse that runtime, layout, and tokens.",
     mode === "composer" && role !== "review" && phase !== "plan"
@@ -317,6 +319,8 @@ export type LoopHost = {
     /** The person allowed this script to reach hosts named in its body. */
     approvalId?: string,
     projectId?: string | null,
+    /** The edits staged so far, one a file: `files` has them already, with what is hidden from the agent left out. */
+    edits?: ProposedEdit[],
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -539,6 +543,7 @@ export async function runLoop(
               allowed ?? undefined,
               approvalId,
               input.projectId ?? null,
+              mergeEdits(ctx.edits),
             );
             if (ask && approvalId && !result.ran && result.text.includes(APPROVAL_EXPIRED))
               await hold();

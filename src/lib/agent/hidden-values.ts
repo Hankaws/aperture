@@ -86,7 +86,7 @@ export type PutBack = {
   text: string;
   /** The values it no longer has, because the agent replaced them or took them out. */
   gone: string[];
-  /** Whether it has a [redacted] where the agent copied a hidden value to a second place. */
+  /** Whether it has a [redacted] where the agent put a hidden value a second time under its name. */
   copied: boolean;
 };
 
@@ -126,10 +126,6 @@ export function putBack(path: string, real: string, next: string): PutBack | nul
     ({ key, value }) => !has?.some((other) => other.key === key && other.value === value),
   );
   if (gone.length > 0 && places.size > 0) return null;
-  // Under a new name, with nothing lost: a copy as well, where a value of its own would be hidden.
-  const secret = ({ line }: Place) =>
-    MARK.test(redactSecrets(now.lines[line]!.replace(MARKS, "a-value-of-its-own"), path));
-  copied ||= [...places.values()].flat().some(secret);
   const text = now.lines.map((line, at) => {
     let nth = 0;
     return line.replace(MARKS, (mark) => found.get(`${at}:${nth++}`) ?? mark);

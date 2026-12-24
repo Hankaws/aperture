@@ -10,19 +10,11 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { summarizeOutput, type TestRun, type TestRunner } from "../../agent-check/src/tests.ts";
+import { writeTexts, type Draft } from "./files.ts";
 
 /** Docker Hub's official Node image, through Google's mirror: no pull limits on shared runners. */
 export const DEFAULT_IMAGE = "mirror.gcr.io/library/node:22-slim";
@@ -86,35 +78,26 @@ export type Sandbox = {
   kind: "docker" | "none";
   /** Where the run happened, for the report. */
   where: string;
-  /** Runs `npm run <script>` on a copy of `dir` with `overlay` written over it. */
+  /** Runs `npm run <script>` on a copy of `dir` with `texts` written over it. */
   run(
     dir: string,
-    overlay: Record<string, string> | null,
+    texts: Draft["texts"] | null,
     script: string,
     timeoutMs: number,
     modules: string,
   ): TestRun;
 };
 
-/** A copy of the project in `dir`, minus `.git` and `node_modules`, with `overlay` written over it. */
-export function copyProject(dir: string, overlay: Record<string, string> | null): string {
+/** A copy of the project in `dir`, minus `.git` and `node_modules`, with `texts` written over it. */
+export function copyProject(dir: string, texts: Draft["texts"] | null): string {
   const work = mkdtempSync(join(tmpdir(), "aperture-bot-run-"));
   cpSync(dir, work, {
     recursive: true,
+    // A link in the project stays inside the copy, instead of leading back into `dir`.
+    verbatimSymlinks: true,
     filter: (src) => !["node_modules", ".git"].includes(basename(src)),
   });
-  for (const [path, text] of Object.entries(overlay ?? {})) {
-    const target = join(work, path);
-    let current: string | null = null;
-    try {
-      current = readFileSync(target, "utf8");
-    } catch {
-      // A file the agent added.
-    }
-    if (current === text) continue;
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, text);
-  }
+  if (texts) writeTexts(work, texts);
   return work;
 }
 
@@ -201,8 +184,8 @@ export function dockerSandbox(image = DEFAULT_IMAGE): Sandbox {
   return {
     kind: "docker",
     where: "in a container with no network",
-    run(dir, overlay, script, timeoutMs, modules) {
-      const work = copyProject(dir, overlay);
+    run(dir, texts, script, timeoutMs, modules) {
+      const work = copyProject(dir, texts);
       try {
         const why = cannotRun(work, script, modules);
         if (why) return { ran: false, reason: why };
@@ -246,8 +229,8 @@ export function localSandbox(): Sandbox {
   return {
     kind: "none",
     where: "on this machine, with no secrets in its environment",
-    run(dir, overlay, script, timeoutMs, modules) {
-      const work = copyProject(dir, overlay);
+    run(dir, texts, script, timeoutMs, modules) {
+      const work = copyProject(dir, texts);
       try {
         const why = cannotRun(work, script, modules);
         if (why) return { ran: false, reason: why };

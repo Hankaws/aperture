@@ -10,6 +10,10 @@ export const REDACTED_COPY_NOTE =
 export const REDACTED_GONE_NOTE =
   "This edit takes out a value Aperture hid from the agent. Check that nothing needs it before you apply.";
 
+/** What the agent is told about the hidden values in the files it is shown. */
+export const REDACTED_RULE =
+  "[redacted] in a file stands for a real value that is kept from you. Leave it in its place, under the name it has, and the value stays. Do not copy it anywhere else: have the code read the value from where it is.";
+
 /** An edit that waits with the reason on it: a note holds up Apply until it is read. */
 function held<T extends ProposedEdit>(
   edit: T,
@@ -66,12 +70,36 @@ function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record
   return next;
 }
 
-/** Whether `text` has a line, not yet in the file (`was`), that the agent was shown in one of the files with a value taken out. */
-function copiesHidden(text: string, was: string, files: Record<string, string>): boolean {
+/** Whether `text` says [redacted] on its line `at` where a value would be hidden, by the name before it. */
+function isBlank(lines: string[], at: number, path: string): boolean {
+  const filled = lines[at]!.replace(/\[redacted[^\]\n]*\]/g, "a-value-of-its-own");
+  // The name can be on the line above.
+  const shown = redactSecrets(`${lines[at - 1] ?? ""}\n${filled}`, path);
+  return shown.split("\n").at(-1)!.includes("[redacted");
+}
+
+/**
+ * Whether the agent wrote [redacted] into the file at `path` for a value it was not shown: on a line
+ * that was not there (`was`), and that it saw like this in one of the files, or where a secret stands.
+ */
+function copiesHidden(
+  path: string,
+  text: string,
+  was: string,
+  files: Record<string, string>,
+): boolean {
   if (!text.includes("[redacted")) return false;
   const lines = (from: string) => from.split("\n").map((line) => line.trim());
   const there = new Set(lines(was));
-  const copied = lines(text).filter((line) => line.includes("[redacted") && !there.has(line));
+  const now = lines(text);
+  const copied = now.filter((line) => line.includes("[redacted") && !there.has(line));
+  if (copied.length === 0) return false;
+  // A project that says [redacted] itself may well have more of it, as in the tests of its own log.
+  if (
+    !Object.values(files).some((real) => real.includes("[redacted")) &&
+    now.some((line, at) => copied.includes(line) && isBlank(now, at, path))
+  )
+    return true;
   return Object.entries(files).some(([path, real]) => {
     // Hiding every file again would take long, and a hidden line still has what is before its value.
     const near = copied.filter((line) => real.includes(line.slice(0, line.indexOf("[redacted"))));
@@ -109,7 +137,7 @@ export function restoreRedacted<T extends ProposedEdit>(
   const settled = (edit: T, was: string): T => {
     if (losesValue(edit)) return edit;
     working[edit.path] = edit.newText;
-    return copiesHidden(edit.newText, was, seen) ? lost(edit, REDACTED_COPY_NOTE) : edit;
+    return copiesHidden(edit.path, edit.newText, was, seen) ? lost(edit, REDACTED_COPY_NOTE) : edit;
   };
   return edits.map((edit) => {
     if (edit.deleted) return edit;

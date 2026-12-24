@@ -100,12 +100,9 @@ test("a copy of a hidden value stays [redacted], and the first one keeps its val
     text.replace(/( {2}password: ).*\n/, '$&  // again\n  other: { password: "[redacted]" },\n');
   const real = one.replace('battery"\n', 'battery",\n');
   assert.deepEqual(put(real, twice), { text: twice(real), gone: [], copied: true });
-  // Under another name too, but a [redacted] that is no value of anything is the agent's own.
-  const last = (line: string) => (text: string) => text + line;
-  const renamed = last('export const spareToken = { secret: "[redacted]" };\n');
-  assert.deepEqual(put(one, renamed), { text: renamed(one), gone: [], copied: true });
-  const own = last('log("[redacted]");\n');
-  assert.deepEqual(put(one, own), { text: own(one), gone: [], copied: false });
+  // Under another name it is not this file that tells whether it is one (`restoreRedacted` does).
+  const other = (text: string) => `${text}export const spareToken = { secret: "[redacted]" };\n`;
+  assert.deepEqual(put(one, other), { text: other(one), gone: [], copied: false });
 });
 
 test("nothing is guessed where the text does not tell", () => {
@@ -211,7 +208,7 @@ password = live-horse-battery
 test("a value in an address is another one than the setting of that name", () => {
   const env = "DB_PASSWORD=dev-horse-battery\n";
   const url = (text: string) => `URL=https://db.example.com/?DB_PASSWORD=[redacted]\n${text}`;
-  assert.deepEqual(put(env, url, "deploy.txt"), { text: url(env), gone: [], copied: true });
+  assert.deepEqual(put(env, url, "deploy.txt"), { text: url(env), gone: [], copied: false });
   assert.equal(
     put(env, () => url(""), "deploy.txt"),
     null,

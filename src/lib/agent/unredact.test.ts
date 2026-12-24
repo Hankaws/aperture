@@ -242,3 +242,39 @@ test("a new file that copies a hidden line is held up, and one with its own [red
   const own = edit("", 'log("[redacted]");\n', { path: "src/log.ts" });
   assert.equal(restoreRedacted([own], { "src/login.tsx": real })[0], own);
 });
+
+test("a hidden value on its way to another file is held up, however the agent writes it there", () => {
+  const files = { "src/login.tsx": real, "src/use.ts": "export const uses = 1;\n" };
+  const written = (path: string, text: string) =>
+    restoreRedacted([edit(files[path as keyof typeof files] ?? "", text, { path })], files)[0]!;
+  for (const [path, text, line] of [
+    ["src/env.ts", 'export default { API_KEY: "[redacted]" };\n', /API_KEY/],
+    ["deploy.yml", "env:\n  API_KEY:\n    [redacted]\n", /^ {4}\[redacted\]$/],
+    [
+      "src/use.ts",
+      'export const uses = 1;\nexport const token = { secret: "[redacted]" };\n',
+      /token/,
+    ],
+    ["deploy.txt", "URL=https://api.example.com/?API_KEY=[redacted]\n", /URL/],
+  ] as const) {
+    const out = written(path, text);
+    assert.equal(out.notes?.[0]?.text, REDACTED_COPY_NOTE, path);
+    assert.match(out.notes![0]!.excerpt, line);
+    assert.equal(out.newText, text);
+  }
+});
+
+test("a project that says [redacted] itself may get more of it", () => {
+  const files = {
+    "src/login.tsx": real,
+    "src/log.ts": 'export const hide = () => "[redacted]";\n',
+  };
+  const shown = redactSecrets(real, "src/login.tsx");
+  const own = edit("", 'assert.deepEqual(hidden, { password: "[redacted]" });\n', {
+    path: "src/log.test.ts",
+  });
+  assert.equal(restoreRedacted([own], files)[0], own);
+  // A line as the agent was shown it is still a value that is not its own.
+  const copied = edit("", `${shown.split("\n")[0]}\n`, { path: "src/config.ts" });
+  assert.ok(losesValue(restoreRedacted([copied], files)[0]!));
+});

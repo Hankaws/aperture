@@ -6,7 +6,7 @@ import type { Model } from "./model.ts";
 import { dockerAvailable, dockerSandbox, localSandbox, type Sandbox } from "./sandbox.ts";
 import { bundled } from "./test-bundle.ts";
 import type { BotOptions } from "./run.ts";
-import { dollars, repo, scripted, shop } from "./test-helpers.ts";
+import { dollars, repo, scripted, shop, type Edit } from "./test-helpers.ts";
 
 const options = (cwd: string, more: Partial<BotOptions> = {}): BotOptions => ({
   cwd,
@@ -147,6 +147,185 @@ test("workflows, secrets files and lockfiles are never written", async () => {
   assert.equal(existsSync(join(dir, ".github")), false);
   assert.equal(readFileSync(join(dir, "package-lock.json"), "utf8"), "{}\n");
   assert.equal(existsSync(join(dir, ".env.local")), false);
+});
+
+const PASSWORD = "correct-horse-battery";
+const config = `export const password = "${PASSWORD}";\nexport const retries = 3;\n`;
+const hiding = { ...shop, "src/config.ts": config };
+
+/** `model`, with everything it is sent, and what its tools answered. */
+function heard(model: Model): { model: Model; sent: string[]; answers: string[] } {
+  const sent: string[] = [];
+  const answers: string[] = [];
+  return {
+    sent,
+    answers,
+    model: async (cfg, messages, ...rest) => {
+      for (const { role, content } of messages) {
+        sent.push(String(content ?? ""));
+        if (role === "tool") answers.push(String(content ?? ""));
+      }
+      return model(cfg, messages, ...rest);
+    },
+  };
+}
+
+test("a value hidden from the agent stays in a file it edits, and the model is never sent it", async () => {
+  const { run } = await bundled();
+  const dir = repo(hiding);
+  const { model, sent } = heard(
+    scripted([[{ path: "src/config.ts", search: "retries = 3", replace: "retries = 4" }]]).model,
+  );
+  const result = await run.runTask(
+    options(dir, { task: "Try it four times, see @src/config.ts" }),
+    {
+      model,
+    },
+  );
+  assert.equal(result.outcome, "clear", result.text);
+  assert.deepEqual(result.written, ["src/config.ts"]);
+  assert.equal(
+    readFileSync(join(dir, "src/config.ts"), "utf8"),
+    config.replace("retries = 3", "retries = 4"),
+  );
+  assert.ok(sent.some((text) => text.includes('password = "[redacted]"')));
+  assert.ok(!sent.some((text) => text.includes(PASSWORD)));
+});
+
+/** Takes the password out of its file, and writes the word it stands for into another one. */
+const losing: Edit[] = [
+  { path: "src/config.ts", search: 'export const password = "[redacted]";\n', replace: "" },
+  { path: "src/login.ts", search: "", replace: 'export const password = "[redacted]";\n' },
+  dollars,
+];
+
+test("an edit that would lose a hidden value is not written, and the agent makes it another way", async () => {
+  const { run } = await bundled();
+  const dir = repo(hiding);
+  const { model, asked } = scripted([
+    losing,
+    [{ path: "src/login.ts", search: "", replace: 'export { password } from "./config";\n' }],
+  ]);
+  const result = await run.runTask(options(dir), { model });
+  assert.equal(result.outcome, "clear", result.text);
+  assert.equal(result.checks, 2);
+  assert.match(asked[1]!, /src\/login\.ts cannot be written: it would put \[redacted\] in place/);
+  assert.match(asked[1]!, /src\/config\.ts cannot be written: it takes out a value/);
+  assert.match(asked[1]!, /\[redacted\] in a file stands for a real value that is kept from you/);
+  assert.deepEqual(result.written.sort(), ["src/login.ts", "src/price.ts"]);
+  assert.deepEqual(result.refused, []);
+  assert.equal(readFileSync(join(dir, "src/config.ts"), "utf8"), config);
+});
+
+test("with no round left, a change that lost an edit is red, and the value is still in its file", async () => {
+  const { run } = await bundled();
+  const dir = repo(hiding);
+  const result = await run.runTask(options(dir, { rounds: 1 }), {
+    model: scripted([losing]).model,
+  });
+  assert.equal(result.outcome, "red", result.text);
+  assert.deepEqual(result.written, ["src/price.ts"]);
+  assert.match(result.text, /✗ Not written: src\/login\.ts: it would put \[redacted\] in place/);
+  assert.equal(readFileSync(join(dir, "src/config.ts"), "utf8"), config);
+  assert.equal(existsSync(join(dir, "src/login.ts")), false);
+});
+
+test("a run none of whose edits could be written changes nothing, and says why", async () => {
+  const { run } = await bundled();
+  const dir = repo(hiding);
+  const { model, asked } = scripted([[losing[1]!]]);
+  const result = await run.runTask(options(dir), { model });
+  assert.match(asked[1]!, /^None of your edits was written/);
+  assert.equal(result.outcome, "no-change", result.text);
+  assert.equal(result.checks, 0);
+  assert.deepEqual(
+    result.refused.map((r) => r.path),
+    ["src/login.ts"],
+  );
+  assert.match(result.text, /Refused to write src\/login\.ts: it would put \[redacted\]/);
+});
+
+test("the agent's own test run has the files as they would be written", async () => {
+  const { run } = await bundled();
+  const dir = repo({
+    "package.json": JSON.stringify({ name: "x", private: true, scripts: { test: "node test.js" } }),
+    "package-lock.json": "{}\n",
+    "src/config.js": `exports.password = "${PASSWORD}";\n`,
+    "src/unused.js": "exports.old = 1;\n",
+    "src/price.js": "exports.price = 1;\n",
+    "test.js": [
+      'const assert = require("node:assert");',
+      'const { existsSync, readFileSync } = require("node:fs");',
+      `assert.equal(require("./src/config.js").password, "${PASSWORD}");`,
+      'assert.equal(require("./src/price.js").price, 2);',
+      'assert.equal(existsSync("src/unused.js"), false);',
+      'assert.equal(readFileSync("package-lock.json", "utf8"), "{}\\n");',
+    ].join("\n"),
+  });
+  const { model } = scripted(
+    [
+      [
+        { path: "src/price.js", search: "price = 1", replace: "price = 2" },
+        { path: "package-lock.json", search: "{}", replace: '{ "lockfileVersion": 3 }' },
+        { remove: "src/unused.js" },
+      ],
+    ],
+    { runTests: true },
+  );
+  const result = await run.runTask(options(dir, { sandbox: localSandbox() }), { model });
+  assert.equal(result.outcome, "clear", result.text);
+  assert.match(result.summary, /Verified: `npm run test` passed against these edits/);
+  assert.deepEqual(result.written.sort(), ["src/price.js", "src/unused.js"]);
+});
+
+test("a run that fails names the files it was made without", async () => {
+  const { run } = await bundled();
+  const dir = repo({
+    ...shop,
+    "package.json": JSON.stringify({ name: "x", private: true, scripts: { test: "exit 1" } }),
+    "package-lock.json": "{}\n",
+  });
+  const lockfile = { path: "package-lock.json", search: "{}", replace: '{ "lockfileVersion": 3 }' };
+  const { model, answers } = heard(scripted([[dollars, lockfile]], { runTests: true }).model);
+  await run.runTask(options(dir, { sandbox: localSandbox(), rounds: 1 }), { model });
+  assert.ok(
+    answers.some((text) =>
+      text.endsWith(
+        "\nRun without package-lock.json: a lockfile, which the package manager writes.",
+      ),
+    ),
+    answers.join("\n---\n"),
+  );
+});
+
+test("a run on edits that cannot be written says so, without running half the change", async () => {
+  const { run } = await bundled();
+  const dir = repo({
+    ...hiding,
+    "package.json": JSON.stringify({ name: "x", private: true, scripts: { test: "node test.js" } }),
+    "test.js": "",
+  });
+  const { model, answers } = heard(scripted([losing], { runTests: true }).model);
+  await run.runTask(options(dir, { sandbox: localSandbox(), rounds: 1 }), { model });
+  assert.ok(answers.some((text) => /^src\/login\.ts cannot be written: it would put/m.test(text)));
+  assert.ok(!answers.some((text) => /npm run test passed/.test(text)));
+});
+
+test("a file the first round made is there in the second, and one that is gone again is no change", async () => {
+  const { run } = await bundled();
+  const dir = repo(shop);
+  const { model } = scripted([
+    [
+      { path: "src/rate.ts", search: "", replace: "export const rate: string = 1;\n" },
+      { path: "src/spare.ts", search: "", replace: "export const spare = 1;\n" },
+    ],
+    [{ path: "src/rate.ts", search: "string", replace: "number" }, { remove: "src/spare.ts" }],
+  ]);
+  const result = await run.runTask(options(dir), { model });
+  assert.equal(result.outcome, "clear", result.text);
+  assert.deepEqual(result.written, ["src/rate.ts"]);
+  assert.equal(readFileSync(join(dir, "src/rate.ts"), "utf8"), "export const rate: number = 1;\n");
+  assert.equal(existsSync(join(dir, "src/spare.ts")), false);
 });
 
 test("the bot can add a file", async () => {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
+import { stretch } from "../security/time-limit.ts";
 import { scriptIssues } from "./syntax-check.ts";
-import { parseErrorLines, tsParseCheck, tsParseIssues } from "./ts-parse.ts";
+import { askTs, parseErrorLines, tsParseCheck, tsParseIssues } from "./ts-parse.ts";
 
 test("TypeScript's parser passes what Lezer cannot read, in every script kind", () => {
   const cases: Array<[string, string]> = [
@@ -60,4 +61,27 @@ test("an unclosed JSX tag is a parse error to TypeScript too, whatever its code"
   );
   assert.ok(issues.length > 0);
   assert.match(issues[0]!, /^parse error at line \d+: /);
+});
+
+test("TypeScript is stopped when the time is over, and reads the next file as it is", () => {
+  const long = "export const total = [1, 2, 3].map((n) => n * 2);\n".repeat(40_000);
+  for (const ms of [5, 20, 60]) {
+    assert.equal(
+      askTs(ts, stretch(ms), () => tsParseIssues(ts, "long.ts", long)),
+      null,
+    );
+    const next = (text: string) =>
+      askTs(ts, stretch(5_000), () => tsParseIssues(ts, "a.tsx", text))?.value;
+    assert.deepEqual(next("export const A = () => <p>{total}</p>;\n"), []);
+    assert.deepEqual(next("\nconst a = (;\n"), ["parse error at line 2: Expression expected."]);
+  }
+});
+
+test("a file that TypeScript gives up on leaves it as it was", () => {
+  const deep = `${"(".repeat(60_000)}1${")".repeat(60_000)}`;
+  assert.throws(() => askTs(ts, stretch(20_000), () => tsParseIssues(ts, "deep.ts", deep)));
+  assert.deepEqual(
+    askTs(ts, stretch(5_000), () => tsParseIssues(ts, "a.ts", "const a = 1;\n")),
+    { value: [] },
+  );
 });

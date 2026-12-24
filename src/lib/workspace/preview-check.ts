@@ -42,6 +42,44 @@ export function checkLabel(path: string): string {
   return "Syntax check";
 }
 
+/**
+ * The tags of a page in order, without its comments and its doctype. Goes through the page once: where
+ * a comment or a tag has no end, there is none for those after it either.
+ */
+function* tagsOf(html: string): Generator<{ name: string; end: boolean; alone: boolean }> {
+  const closing = /<\/([a-zA-Z][\w:-]*)\s*>/y;
+  const opening = /<([a-zA-Z](?:[\w:-]*\w)?)/y;
+  let comments = true;
+  for (let at = html.indexOf("<"); at >= 0; at = html.indexOf("<", at)) {
+    if (html.startsWith("<!--", at)) {
+      const end: number = comments ? html.indexOf("-->", at + 4) : -1;
+      comments = end >= 0;
+      at = comments ? end + 3 : at + 1;
+      continue;
+    }
+    closing.lastIndex = opening.lastIndex = at;
+    const close = closing.exec(html);
+    if (close) {
+      yield { name: close[1]!.toLowerCase(), end: true, alone: false };
+      at = closing.lastIndex;
+      continue;
+    }
+    const open = opening.exec(html);
+    if (!open && !/^<!doctype/i.test(html.slice(at, at + 9))) {
+      at += 1;
+      continue;
+    }
+    const from = open ? opening.lastIndex : at;
+    const end = html.indexOf(">", from);
+    if (end < 0) return;
+    if (open) {
+      const alone = html.slice(from, end).trimEnd().endsWith("/");
+      yield { name: open[1]!.toLowerCase(), end: false, alone };
+    }
+    at = end + 1;
+  }
+}
+
 export function htmlIssues(html: string): string[] {
   const issues: string[] = [];
   if (!html.trim()) return ["empty HTML"];
@@ -55,22 +93,23 @@ export function htmlIssues(html: string): string[] {
     }
   }
   const stack: string[] = [];
-  const re =
-    /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)\b[^>]*?(\/?)\s*>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html))) {
-    if (match[0].startsWith("<!--") || match[0].toLowerCase().startsWith("<!doctype")) continue;
-    if (match[1]) {
-      const close = match[1].toLowerCase();
-      let i = stack.length - 1;
-      while (i >= 0 && stack[i] !== close) i -= 1;
-      if (i < 0) issues.push(`unexpected </${close}>`);
-      else stack.length = i;
+  /** How many of each name are open, so that a closing tag without its opening one is known at once. */
+  const open = new Map<string, number>();
+  for (const { name, end, alone } of tagsOf(html)) {
+    if (!end) {
+      if (alone || VOID.has(name)) continue;
+      stack.push(name);
+      open.set(name, (open.get(name) ?? 0) + 1);
       continue;
     }
-    const tag = (match[2] ?? "").toLowerCase();
-    const self = match[3] === "/" || VOID.has(tag);
-    if (!self) stack.push(tag);
+    if (!open.get(name)) {
+      issues.push(`unexpected </${name}>`);
+      continue;
+    }
+    for (let last = ""; last !== name;) {
+      last = stack.pop()!;
+      open.set(last, open.get(last)! - 1);
+    }
   }
   const leftover = stack.filter((tag) => tag !== "html" && tag !== "head" && tag !== "body");
   if (leftover.length) issues.push(`unclosed <${leftover.slice(-3).join(">, <")}>`);

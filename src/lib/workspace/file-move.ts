@@ -3,6 +3,7 @@
  * it: where the file goes, and what the move writes once TypeScript has said
  * how the imports change (`TsService.fileRenameEdits`).
  */
+import { withoutEndSlash } from "../path-parts.ts";
 import { isSecretPath, safeRelPath } from "../security/redact.ts";
 import { applyFileChanges, type FileChange } from "./ts-service.ts";
 
@@ -35,7 +36,7 @@ export function folderTarget(
   from: string,
   typed: string,
 ): { to: string } | { error: string } | null {
-  const raw = typed.trim().replace(/\/+$/, "");
+  const raw = withoutEndSlash(typed.trim());
   if (!raw) return { error: "Give the folder a path." };
   const to = safeRelPath(raw);
   if (!to) return { error: "That path is outside the workspace." };

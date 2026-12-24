@@ -86,13 +86,14 @@ function useMenu() {
   useEffect(() => {
     const stack = box.current?.closest(".ide-stack");
     if (!stack || !open) return;
+    const button = trigger.current;
     const count = Number(stack.getAttribute("data-menu-open") || "0") + 1;
     stack.setAttribute("data-menu-open", String(count));
     return () => {
       const left = Number(stack.getAttribute("data-menu-open") || "1") - 1;
       if (left <= 0) stack.removeAttribute("data-menu-open");
       else stack.setAttribute("data-menu-open", String(left));
-      trigger.current?.focus({ preventScroll: true });
+      button?.focus({ preventScroll: true });
     };
   }, [open]);
   useEffect(() => {

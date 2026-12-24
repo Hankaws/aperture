@@ -1386,7 +1386,7 @@ function ConnectedRow({ account }: { account: AccountSnapshot }) {
     pulse === which ? "connected-pulse rounded-full px-1" : undefined;
   return (
     <p
-      className="mb-1.5 flex flex-wrap items-center gap-x-1.5 px-1 text-[11px] text-subtle"
+      className="mb-1.5 flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-subtle"
       aria-label="Connected"
     >
       <span className={mark("model")}>{model}</span>

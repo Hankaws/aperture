@@ -33,6 +33,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A free OpenRouter model no longer looks like it works without a key.** The field said the key was optional, then the test came back "No cookie auth credentials found." OpenRouter still needs a key for a free model. The field now says so, save refuses to pretend it worked, and the test says to paste a free OpenRouter key.
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))
@@ -77,7 +78,6 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **A free OpenRouter model no longer looks like it works without a key.** The field said the key was optional, then the test came back "No cookie auth credentials found." OpenRouter still needs a key for a free model. The field now says so, save refuses to pretend it worked, and the test says to paste a free OpenRouter key.
 - **Opening a finished background job no longer drops the change that waits for Apply.** Where both changed the same file, Apply wrote only the newer one and called the other applied as well. Now it writes both. Where both changed the same lines, the job's change gets its own copy and you keep one of the two. A patch you import works the same way, and one made of several commits no longer loses the earlier ones. Neither can be opened while Composer is still working. A background run opens even if you changed its lines since, and asks whose to keep: before, you had to run it again. ([#641](https://github.com/Hankaws/aperture/pull/641))
 - **Deleting your account works on Grok's hosting.** This version asks for a second, separate record before it deletes an account, and that hosting has no place for one, so every deletion would have been refused. ([#634](https://github.com/Hankaws/aperture/pull/634))
 - **OpenAI and DeepSeek keys work with today's models.** DeepSeek ended the model Aperture asked for on 24 July, so the agent, Tab and bots could not use a DeepSeek key. OpenAI ends both of ours on 14 January, and refuses a field that we sent it. The agent now uses DeepSeek Flash and GPT-6 Sol, and Tab uses DeepSeek Flash, GPT-6 Luna and Grok 4.3. ([#636](https://github.com/Hankaws/aperture/pull/636))

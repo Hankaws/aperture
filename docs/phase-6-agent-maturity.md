@@ -1,16 +1,16 @@
 # Phase 6 — Agent maturity
 
-Phase 6 makes the agent more reliable and easier to measure. The owner accepted the order below on 23 December 2026. Everything here is a draft on top of `main`, which has Phase 5 since #608: building it is not a reason to merge or deploy, and the release checks in [phase-5-integration.md](phase-5-integration.md) still come first.
+Phase 6 makes the agent more reliable and easier to measure. The owner accepted the order below on 23 December 2026, and it was merged into `main` a day later. The release checks in [phase-5-integration.md](phase-5-integration.md) come before it goes live.
 
 | Slice | What | State |
 | --- | --- | --- |
-| 6.1 | Measure whether the agent finishes a task | Draft |
-| 6.2 | Jobs that survive a server restart | Draft |
-| 6.3 | Provider failures | Draft |
-| 6.4 | Finding the right code and notes | Draft |
-| 6.5 | Show what a run used and cost | Draft |
-| 6.6 | Outside agents and other computers | Draft |
-| 6.7 | Claude keeps its train of thought | Draft |
+| 6.1 | Measure whether the agent finishes a task | In `main` |
+| 6.2 | Jobs that survive a server restart | In `main` |
+| 6.3 | Provider failures | In `main` |
+| 6.4 | Finding the right code and notes | In `main` |
+| 6.5 | Show what a run used and cost | In `main` |
+| 6.6 | Outside agents and other computers | In `main` |
+| 6.7 | Claude keeps its train of thought | In `main` |
 
 ## Phase 6.1 — Measure the agent
 

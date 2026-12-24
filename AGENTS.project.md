@@ -852,11 +852,24 @@ Chats saved before runs had ids are grouped by `groupRuns`. A new place that
 adds chat messages must set `runId` too, or the message joins whatever run came
 before it.
 
-A change made apart from the chat (a finished job, a pasted patch) comes in
-through `bringIn` (`src/lib/workspace/bring-in.ts`), and not while the agent
-works. Of the edits that wait for one file on a copy only the last is applied,
-so `besideWaiting` (`edits.ts`) puts the new one on top of the one that waits.
-Where both changed the same lines, or two copies are open, it gets its own copy.
+Changes that wait apart from each other are on copies (`copies.ts`): the edits
+carry a `copyId`, and one copy is on screen. Applying it leaves the others
+waiting. `keepSet` says which go with it: another answer to the same task
+(`RunCopy.task`), and a change that has nothing left to put in beside the one
+that is applied. When in doubt it stays: a change too many costs a click, one
+too few costs work. `dropNote` names what goes, and has to be on screen
+wherever Apply is. The commit keeps what went (`rejectedIds`), so that Undo and
+Revert bring it back. The next change's button is where Apply was a moment ago,
+so a button that decides about a change asks `pressedAgain` first: a double
+click is not meant for the one nobody has read. A control that names a task (the
+bot's card, a sidebar row) acts only while that task's copy is on screen.
+
+A change made apart from the chat (a finished job, a background run, a pasted
+patch) finds its place with `place` (`src/lib/workspace/bring-in.ts`), and not
+while the agent works. Of the edits that wait for one file on a copy only the
+last is applied, so `besideWaiting` (`edits.ts`) puts the new one on top of the
+one that waits. It gets its own copy where both changed the same lines, where
+two copies are open, and where the one that waits answers a task with others.
 
 A change that waits is kept in its run's messages, so what drops messages
 leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
@@ -881,9 +894,10 @@ files.
   back (`restoreRedacted`) before anything is checked or staged.
 - `openBackgroundRun` stages the edits as the run made them (`editsToOpen`).
   `fit.ts` puts them on the current files, as it does any waiting change, and
-  asks where the person changed the same lines. It always forks a copy when
-  another change is pending (runs can be alternatives, as in Best of 3), and
-  adds the user and assistant messages with their own `runId`.
+  asks where the person changed the same lines. The change goes where `place`
+  puts it, and the user and assistant messages get their own `runId`. The
+  attempts of a Best of 3 are alternatives: each is on its own copy, with the
+  group's id as the `task`.
 - Runs are saved in `localStorage` (`aperture-background-runs`) per workspace
   name; one that was working when the page closed is restored as stopped.
 

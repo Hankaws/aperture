@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { toast } from "sonner";
 import { createServer } from "vite";
 import { edits, reads, says, startAgentStandIn, writes } from "./agent-stand-in.mjs";
 
@@ -113,12 +114,15 @@ before(async () => {
     "security/agent-guard.server",
     "security/redact",
     "ui-store",
+    "workspace/board",
+    "workspace/copies",
     "workspace/edits",
     "workspace/lessons",
     "workspace/store",
     "workspace/verify-id",
   ])
     Object.assign(app, await vite.ssrLoadModule(`/src/lib/${path}.ts`));
+  Object.assign(app, await vite.ssrLoadModule("/src/components/ide/summon-bridge.ts"));
 });
 
 after(async () => {
@@ -156,6 +160,10 @@ const applyAll = () => (checked(), ws().applyAllPending());
 /** Undo last, or Undo anyway with the words that were shown. */
 const undoLast = (agreed) => ws().undoCheckpoint(ws().checkpoints.at(-1)?.id, agreed);
 const revertLast = () => ws().revertCommit(ws().commits.at(-1).id);
+/** What is said beside the button before a change goes, and what was said last once something did. */
+const drops = () => app.dropNote(ws());
+const told = () => toast.getHistory().at(-1)?.description ?? "";
+const labels = () => ws().copies.map((copy) => copy.label);
 
 const edit = (path, search, replace) => [
   "propose_edit",
@@ -360,6 +368,7 @@ test("a copy decided long ago does not take a later follow-up", async () => {
   await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
   await say("A task of its own", [[edit("other.txt", "other", "OTHER")]], build);
   applyAll();
+  ws().rejectAllPending();
   await say("Two files", [[edit("notes.txt", "one", "ONE"), edit("other.txt", "OTHER", "Other")]]);
   await say("Fix one of them", [[edit("notes.txt", "two", "TWO")]], {
     phase: "skip",
@@ -368,6 +377,117 @@ test("a copy decided long ago does not take a later follow-up", async () => {
   applyAll();
   assert.equal(text("notes.txt"), "ONE\nTWO\nthree\n");
   assert.equal(text("other.txt"), "Other\n");
+});
+
+test("applying one task's change leaves another's waiting, and that still goes in after it", async () => {
+  const second = {
+    "in another file": [edit("other.txt", "other", "OTHER"), "ONE\ntwo\nthree\n", "OTHER\n"],
+    "on other lines": [edit("notes.txt", "three", "THREE"), "ONE\ntwo\nTHREE\n", "other\n"],
+  };
+  for (const [where, [change, notes, other]] of Object.entries(second)) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n", "other.txt": "other\n" });
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    await say("A task of its own", [[change]], build);
+    assert.equal(drops(), null, where);
+    assert.equal(applyAll(), true);
+    assert.equal(told(), "“Raise one” still waits, and is shown now.");
+    assert.equal(row("notes.txt").newText.startsWith("ONE\n"), true, where);
+    // The checks were for the other change: this one waits for its own.
+    assert.equal(ws().applyAllPending(), false);
+    assert.equal(applyAll(), true);
+    assert.deepEqual([text("notes.txt"), text("other.txt")], [notes, other], where);
+  }
+});
+
+test("a change to the very lines that are applied goes, by name, and comes back with Undo and Revert", async () => {
+  const back = {
+    undone: () => undoLast(),
+    reverted: () => revertLast(),
+    "undone after a reload": () => (reload(), undoLast()),
+  };
+  for (const [how, takeBack] of Object.entries(back)) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    await say("Spell one out", [[edit("notes.txt", "one", "uno")]], build);
+    assert.equal(drops(), "Drops “Raise one”, which changes the same lines");
+    applyAll();
+    assert.deepEqual(statuses("notes.txt"), ["rejected", "applied"]);
+    assert.equal(told(), "Dropped “Raise one”: Undo brings it back.");
+    assert.equal(takeBack().ok, true, how);
+    assert.deepEqual(statuses("notes.txt"), ["pending", "pending"], how);
+    // The one that was applied is on screen again, and the other can still be the one to keep.
+    assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
+    ws().setActiveCopy(ws().copies[0].id);
+    assert.equal(drops(), "Drops “Spell one out”, which changes the same lines");
+    applyAll();
+    assert.equal(text("notes.txt"), "ONE\ntwo\nthree\n", how);
+  }
+});
+
+test("undoing a change brings back what went with it, not what went with an earlier one", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Spell one out", [[edit("notes.txt", "one", "uno")]], build);
+  applyAll();
+  await say("Raise the other", [[edit("other.txt", "other", "OTHER")]]);
+  applyAll();
+  undoLast();
+  assert.deepEqual(statuses("other.txt"), ["pending"]);
+  assert.deepEqual(statuses("notes.txt"), ["rejected", "applied"]);
+  undoLast();
+  assert.deepEqual(statuses("notes.txt"), ["pending", "pending"]);
+});
+
+test("a change with more than the lines that are applied goes on waiting, and the person picks", async () => {
+  const picked = {};
+  for (const keep of ["mine", "change"]) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    await say("Raise two lines", [
+      [edit("notes.txt", "one", "ONE"), edit("notes.txt", "three", "THREE")],
+    ]);
+    await say("Spell one out", [[edit("notes.txt", "one", "uno")]], build);
+    assert.equal(drops(), null);
+    applyAll();
+    assert.match(row("notes.txt").clash.text, /^also changed at line 1 /);
+    assert.equal(applyAll(), false);
+    ws().settleClash(row("notes.txt").id, keep);
+    assert.equal(applyAll(), true);
+    picked[keep] = text("notes.txt");
+  }
+  assert.deepEqual(picked, { mine: "uno\ntwo\nTHREE\n", change: "ONE\ntwo\nTHREE\n" });
+});
+
+test("applying one file decides about other copies once it is the last of its change", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise three", [[edit("notes.txt", "three", "THREE")]], build);
+  await say(
+    "Spell both out",
+    [[edit("notes.txt", "one", "uno"), edit("other.txt", "other", "otro")]],
+    build,
+  );
+  // The app's own note on the change is none of its files.
+  const { id, edits: made, copyId } = ws().messages.at(-1);
+  const lesson = { id: "lesson", path: app.LESSONS_PATH, oldText: "", newText: "- Spell it.\n" };
+  ws().patchMessage(id, {
+    edits: [...made, { ...lesson, description: "Remember this", status: "pending", copyId }],
+  });
+  applyOne("other.txt");
+  assert.deepEqual(statuses("notes.txt"), ["pending", "pending", "pending"]);
+  applyOne("notes.txt");
+  assert.deepEqual(statuses("notes.txt"), ["rejected", "pending", "applied"]);
+  assert.deepEqual(statuses(app.LESSONS_PATH), ["pending"]);
+});
+
+test("a change that waits keeps its name, however many tasks came after it", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  for (let i = 1; i <= 8; i += 1) {
+    await say(`Task ${i}`, [[edit("other.txt", i === 1 ? "other" : `${i - 1}`, `${i}`)]], build);
+    applyAll();
+  }
+  reload();
+  assert.equal(text("other.txt"), "8\n");
+  assert.deepEqual(labels(), ["Raise one", ...[3, 4, 5, 6, 7, 8].map((i) => `Task ${i}`)]);
+  applyAll();
+  assert.equal(text("notes.txt"), "ONE\ntwo\nthree\n");
 });
 
 test("a value hidden from the agent is still there after follow-ups, and after an edit by hand", async () => {
@@ -492,10 +612,7 @@ test("a job that changed the lines the waiting change did is a copy of its own, 
     const finish = queue("Spell one out", "builtin:claude-code", "notes.txt", "one", "uno");
     await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
     app.openJobInComposer(await finish());
-    assert.deepEqual(
-      ws().copies.map((copy) => copy.label),
-      ["Earlier run", "Spell one out"],
-    );
+    assert.deepEqual(labels(), ["Raise one", "Spell one out"]);
   };
   await both();
   assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
@@ -530,10 +647,9 @@ test("on a copy of its own a job has the change it was given only while that wai
     opened[fate] = [row("notes.txt").newText, asked()];
     app.openJobInComposer(await louder());
     opened[fate].push(row("notes.txt").newText, asked());
-    assert.deepEqual(
-      ws().copies.map((copy) => copy.label),
-      ["Earlier run", "Raise two", "Louder"],
-    );
+    // Named after the task whose change waits.
+    const first = fate === "waits" ? "Raise one" : "Spell both";
+    assert.deepEqual(labels(), [first, "Raise two", "Louder"]);
   }
   assert.deepEqual(opened, {
     waits: ["ONE\nTWO\nthree\n", 0, "ONE!\ntwo\nthree\n", 0],
@@ -562,13 +678,21 @@ test("a patch goes on top of the change that waits, and is a copy of its own whe
     `--- a/notes.txt\n+++ b/notes.txt\n@@ -${from === "one" ? 1 : 3} +${from === "one" ? 1 : 3} @@\n-${from}\n+${to}\n`;
   await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
   assert.equal(app.importPatch(patch("three", "THREE")), true);
+  assert.equal(told(), "");
   assert.equal(row("notes.txt").newText, "ONE\ntwo\nTHREE\n");
   assert.deepEqual(ws().copies, []);
   assert.equal(app.importPatch(patch("one", "uno")), true);
+  assert.equal(told(), "On its own copy, next to what already waits.");
   assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
+  assert.deepEqual(labels(), ["Raise one", "Patch to notes.txt"]);
   ws().setActiveCopy(ws().copies[0].id);
   applyAll();
   assert.equal(text("notes.txt"), "ONE\ntwo\nTHREE\n");
+  // No message in the chat asked for a job's change: it is called by its task all the same.
+  fresh({ "notes.txt": "one\ntwo\nthree\n" });
+  app.openJobInComposer(await queue("Shout one", AGENTS[0], "notes.txt", "one", "ONE")());
+  app.importPatch(patch("one", "uno"));
+  assert.deepEqual(labels(), ["Shout one", "Patch to notes.txt"]);
 });
 
 test("nothing is opened beside a change the agent is still making", async () => {
@@ -611,7 +735,7 @@ test("a background run opens where the person changed the same lines, and they p
       edit("notes.txt", "three", "THREE"),
     ]);
     type("notes.txt", "one", "one, typed");
-    assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+    assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [], ownCopy: false });
     assert.match(row("notes.txt").clash.text, /^also changed at line 1 /);
     ws().settleClash(row("notes.txt").id, keep);
     applyAll();
@@ -623,7 +747,7 @@ test("a background run opens where the person changed the same lines, and they p
   });
 });
 
-test("a background run opens onto what was typed beside its change, on its own copy while another waits", async () => {
+test("a background run opens onto what was typed beside its change, with the change that waits", async () => {
   fresh({ "notes.txt": "one\ntwo\nthree\n", "gone.txt": "gone\n" });
   const run = await runInBackground("Raise one", [
     edit("notes.txt", "one", "ONE"),
@@ -636,13 +760,78 @@ test("a background run opens onto what was typed beside its change, on its own c
   type("notes.txt", "three", "three, typed");
   ws().deleteFile("gone.txt");
   await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
-  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: ["notes.txt"] });
+  assert.deepEqual(app.openBackgroundRun(run.id), {
+    ok: true,
+    merged: ["notes.txt"],
+    ownCopy: false,
+  });
   assert.match(ws().messages.at(-1).content, /Carried onto your newer notes\.txt\.$/);
   assert.deepEqual(
     shown().map((change) => [change.path, change.newText]),
-    [["notes.txt", "ONE\ntwo\nthree, typed\n"]],
+    [["notes.txt", "ONE\nTWO\nthree, typed\n"]],
   );
-  assert.equal(ws().copies.length, 2);
+  assert.deepEqual(ws().copies, []);
+  // Two runs on the board all the same, each with its own part of the change.
+  const runs = app.boardRuns(ws().messages, null).map((each) => [each.title, each.stage]);
+  assert.deepEqual(runs, [
+    ["Raise one", "review"],
+    ["Raise two", "review"],
+  ]);
+});
+
+test("a background run that set the lines of the waiting change is a copy of its own", async () => {
+  fresh({ "notes.txt": "one\ntwo\nthree\n" });
+  const spell = await runInBackground("Spell one out", [edit("notes.txt", "one", "uno")]);
+  const three = await runInBackground("Raise three", [edit("notes.txt", "three", "THREE")]);
+  const nothing = await runInBackground("Look around");
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  assert.equal(app.openBackgroundRun(spell.id).ownCopy, true);
+  assert.equal(row("notes.txt").newText, "uno\ntwo\nthree\n");
+  // With two to choose from it cannot be told which one a third belongs to.
+  assert.equal(app.openBackgroundRun(three.id).ownCopy, true);
+  assert.equal(app.openBackgroundRun(nothing.id).ownCopy, false);
+  assert.deepEqual(labels(), ["Raise one", "Spell one out", "Raise three"]);
+  assert.equal(row("notes.txt").newText, "one\ntwo\nTHREE\n");
+  assert.equal(drops(), null);
+  applyAll();
+  assert.equal(drops(), "Drops “Raise one”, which changes the same lines");
+  applyAll();
+  assert.equal(text("notes.txt"), "uno\ntwo\nTHREE\n");
+  assert.deepEqual(shown(), []);
+});
+
+test("of a Best of 3 one answer is kept, whatever the others changed", async () => {
+  const attempts = async () => {
+    script = [
+      [edit("notes.txt", "one", "ONE")],
+      [edit("other.txt", "other", "OTHER")],
+      [edit("notes.txt", "three", "THREE")],
+      "Done.",
+      "Done.",
+      "Done.",
+    ];
+    assert.equal(app.startBestOf("Raise something", "hosted"), null);
+    const runs = () => app.useBackgroundRuns.getState().runs.filter((run) => run.group);
+    while (!runs().every((run) => run.state === "ready")) await new Promise(setImmediate);
+    return runs().sort((a, b) => a.group.index - b.group.index);
+  };
+  const [first, second, third] = await attempts();
+  const finish = queue("Raise two", AGENTS[0], "notes.txt", "two", "TWO");
+  // The first one to be opened is one to choose from already, though nothing else waits yet.
+  assert.equal(app.openBackgroundRun(first.id).ownCopy, false);
+  assert.deepEqual(labels(), ["Attempt 1 · Raise something"]);
+  // So a job that has nothing to do with it does not join it, to be dropped with it.
+  app.openJobInComposer(await finish());
+  assert.equal(app.openBackgroundRun(second.id).ownCopy, true);
+  assert.equal(app.openBackgroundRun(third.id).ownCopy, true);
+  assert.equal(drops(), "Drops “Attempt 1 · Raise something” and “Attempt 2 · Raise something”");
+  ws().setActiveCopy(ws().copies[2].id);
+  applyAll();
+  assert.deepEqual([text("notes.txt"), text("other.txt")], ["one\ntwo\nthree\n", "OTHER\n"]);
+  assert.equal(told().endsWith("“Raise two” still waits, and is shown now."), true, told());
+  applyAll();
+  assert.equal(text("notes.txt"), "one\nTWO\nthree\n");
+  assert.deepEqual(shown(), []);
 });
 
 test("a background run's change is checked and opened with the values hidden from the agent", async () => {
@@ -660,7 +849,7 @@ test("a background run's change is checked and opened with the values hidden fro
   });
   const run = await runInBackground("Recolor", [edit("config.js", '"red"', '"blue"')]);
   assert.deepEqual(tested, [config("blue")]);
-  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [], ownCopy: false });
   applyAll();
   assert.equal(text("config.js"), config("blue"));
 });
@@ -682,7 +871,7 @@ test("what 0.54.8 finished is on the agent's copy of the files, and opens on the
   fresh({ "app.yml": config("red") });
   const run = await runInBackground("Recolor", [edit(...recolor)]);
   app.useBackgroundRuns.setState({ runs: [{ ...run, edits: asKept(run) }] });
-  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [] });
+  assert.deepEqual(app.openBackgroundRun(run.id), { ok: true, merged: [], ownCopy: false });
   assert.equal(row("app.yml").newText, config("blue"));
 });
 
@@ -1277,6 +1466,52 @@ test("a change that waits is still there after a reload, however long the chat g
   // Nothing waits in it any more: it goes with the other old ones.
   reload();
   assert.equal(said()[0], "Question 2");
+});
+
+test("the bot follows the change it handed over, and no other that waits", async () => {
+  const card = () => app.composerOf(ws(), app.useIdeUi.getState(), "Raise other");
+  const seen = () => [card().staged, card().aside];
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]], build);
+  assert.deepEqual(seen(), [[], false]);
+
+  // It joins what is on screen, as anything typed does.
+  await say("Raise other", [[edit("other.txt", "other", "OTHER")]]);
+  assert.deepEqual(seen(), [["notes.txt", "other.txt"], false]);
+  const its = ws().activeCopyId;
+  ws().setActiveCopy(app.openCopyIds(ws().messages.flatMap((m) => m.edits ?? []))[0]);
+  assert.deepEqual(seen(), [[], true]);
+
+  // Once it is applied, the one that goes on waiting is not taken for it.
+  ws().setActiveCopy(its);
+  applyAll();
+  assert.deepEqual(
+    shown().map((change) => change.path),
+    ["notes.txt"],
+  );
+  assert.deepEqual(seen(), [[], false]);
+  await say("Raise three", [[edit("notes.txt", "three", "THREE")]]);
+  assert.deepEqual(seen(), [[], false]);
+
+  // What the editor sends itself, a test's result say, goes on with the same task.
+  await say("Raise other", []);
+  await say("Test result: passed", [[edit("other.txt", "OTHER", "Other")]], {
+    phase: "skip",
+    automatic: true,
+  });
+  assert.deepEqual(seen(), [["notes.txt", "other.txt"], false]);
+});
+
+test("the bot says what applying its change drops, and only of its change", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise it so", [[edit("notes.txt", "one", "Eins")]], build);
+  const card = (task) => app.composerOf(ws(), app.useIdeUi.getState(), task);
+  assert.equal(card("Raise it so").drops, "Drops “Raise one”, which changes the same lines");
+  assert.equal(card("Raise one").drops, null);
+  // The same words twice: the later one is meant.
+  await say("Raise it so", [[edit("notes.txt", "one", "Un")]], build);
+  assert.deepEqual(card("Raise it so").staged, ["notes.txt"]);
+  assert.equal(shown()[0].newText, "Un\ntwo\nthree\n");
 });
 
 test("a test run in the browser gets the files as typed, with the change", async () => {

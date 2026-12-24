@@ -3,14 +3,28 @@
  *
  * A follow-up (Iterate, a check repair, a review) stays on the run it answers.
  * A new plan or build, started while another run still has unapplied edits,
- * gets its own copy. Applying that copy keeps it and drops the other.
+ * gets its own copy. Applying one copy leaves the others waiting, and drops
+ * only those it takes the place of (`keepSet`).
  */
-import type { ProposedEdit } from "./types";
+import { groupRuns, runTitle } from "./board.ts";
+import { fitEdits } from "./fit.ts";
+import { LESSONS_PATH } from "./lessons.ts";
+import type { ChatMessage, ProposedEdit } from "./types";
 
 export type RunCopy = {
   id: string;
   label: string;
   createdAt: number;
+  /** The same on copies that answer one task, as the attempts of a Best of 3 do: only one of them is kept. */
+  task?: string;
+};
+
+/** The chat with what waits in it, and the files as they are now. */
+type Chat = {
+  messages: ChatMessage[];
+  copies: RunCopy[];
+  activeCopyId: string | null;
+  files: Record<string, string>;
 };
 
 const LABEL_MAX = 42;
@@ -52,7 +66,7 @@ export function activeCopyOf(ids: Array<string | null>, active: string | null): 
 /**
  * The copy a follow-up stays on: that of the edits it was sent with, else the one
  * on screen. Without it the follow-up's change is on no copy: it is not shown
- * with what it follows up on, and keeping that copy drops it.
+ * with what it follows up on, nor applied with it.
  */
 export function copyForFollowUp(
   sent: Array<Pick<ProposedEdit, "status" | "copyId">> | undefined,
@@ -77,19 +91,125 @@ export function pendingForRun<T extends Pick<ProposedEdit, "status" | "copyId">>
   return pending.filter((edit) => (edit.copyId ?? null) === active);
 }
 
+/** The app writes the lessons itself, beside a change: they are no change to choose. */
+const isChange = (edit: ProposedEdit) => edit.path !== LESSONS_PATH;
+
+/** Whether a waiting edit still has something to put in its file, without taking out what is there. */
+function goesIn(edit: ProposedEdit, files: Record<string, string>): boolean {
+  const there = Object.hasOwn(files, edit.path);
+  return fitEdits([edit], files).every(({ clash, deleted, oldText, newText }) => {
+    if (clash) return clash.mine !== null;
+    return deleted ? there : !there || newText !== oldText;
+  });
+}
+
 /**
- * Keep one copy. With a single open copy this is every pending edit.
- * With two, apply the one on screen and reject the rest.
+ * Applying the copy on screen: its edits, and the copies that go with that, since it takes their place. Another answer
+ * to the same task goes, and so does a change that could go in before and has nothing left to put in beside this one.
+ * Every other copy goes on waiting: about lines that both changed the person is asked there.
  */
-export function keepSet<T extends Pick<ProposedEdit, "id" | "status" | "copyId">>(
-  edits: T[],
-  activeCopyId: string | null,
-): { apply: T[]; rejectIds: string[] } {
-  const pending = edits.filter((edit) => edit.status === "pending");
-  const visible = pendingForRun(pending, undefined, activeCopyId);
-  const visibleIds = new Set(visible.map((edit) => edit.id));
-  return {
-    apply: visible,
-    rejectIds: pending.filter((edit) => !visibleIds.has(edit.id)).map((edit) => edit.id),
+export function keepSet({ messages, copies, activeCopyId, files }: Chat): {
+  shown: string | null;
+  apply: ProposedEdit[];
+  drops: Array<{ id: string | null; sameTask: boolean }>;
+  rejectIds: string[];
+} {
+  const pending = messages
+    .flatMap((message) => message.edits ?? [])
+    .filter((edit) => edit.status === "pending");
+  const ids = openCopyIds(pending);
+  const apply = pendingForRun(pending, undefined, activeCopyId);
+  const shown = activeCopyOf(ids, activeCopyId);
+  if (ids.length < 2 || !apply.some(isChange)) return { shown, apply, drops: [], rejectIds: [] };
+
+  const on = (id: string | null) => pending.filter((edit) => (edit.copyId ?? null) === id);
+  const taskOf = (id: string | null) => copies.find((copy) => copy.id === id)?.task;
+  const kept = new Map(fitEdits(apply, files).map((edit) => [edit.path, edit]));
+  const takesPlaceOf = (edits: ProposedEdit[]) => {
+    // The last edit to a file holds those before it.
+    const last = [...new Map(edits.map((edit) => [edit.path, edit])).values()];
+    const could = last.filter((edit) => isChange(edit) && goesIn(edit, files));
+    return (
+      could.length > 0 &&
+      could.every((edit) => {
+        const by = kept.get(edit.path);
+        return by && !goesIn(edit, by.deleted ? {} : { [by.path]: by.newText });
+      })
+    );
   };
+  const drops = ids.flatMap((id) => {
+    if (id === shown) return [];
+    const sameTask = taskOf(id) !== undefined && taskOf(id) === taskOf(shown);
+    return sameTask || takesPlaceOf(on(id)) ? [{ id, sameTask }] : [];
+  });
+  const rejectIds = drops.flatMap(({ id }) => on(id).map((edit) => edit.id));
+  return { shown, apply, drops, rejectIds };
+}
+
+/** The tasks whose change waits on a copy, oldest first. */
+function tasksOn(messages: ChatMessage[], id: string | null): string[] {
+  return groupRuns(messages)
+    .filter((run) =>
+      run.messages.some((message) =>
+        message.edits?.some((edit) => edit.status === "pending" && (edit.copyId ?? null) === id),
+      ),
+    )
+    .map((run) => runTitle(run.messages));
+}
+
+/** Whether applying a copy is about one task and no other: none has a change on it too, and none is dropped. */
+export function appliesAlone(chat: Chat, id: string | null): boolean {
+  if (tasksOn(chat.messages, id).length !== 1) return false;
+  return keepSet({ ...chat, activeCopyId: id }).drops.length === 0;
+}
+
+/** The label of a new copy. The same task can be sent twice: a number tells it from an open copy that is called so. */
+export function newLabel(task: string, { messages, copies }: Pick<Chat, "messages" | "copies">) {
+  const open = openCopyIds(messages.flatMap((message) => message.edits ?? []));
+  const taken = copies.filter((copy) => open.includes(copy.id)).map((copy) => copy.label);
+  const label = copyLabel(task);
+  let free = label;
+  for (let n = 2; taken.includes(free); n += 1) free = `${label} (${n})`;
+  return free;
+}
+
+/** The label of a copy that has none yet: the first of the tasks whose change waits on it. */
+export function labelOf(messages: ChatMessage[], id: string | null): string {
+  return copyLabel(tasksOn(messages, id)[0] ?? "");
+}
+
+/** What a copy is called on screen: its label, and how many other tasks have a change on it. */
+export function copyName(
+  { messages, copies }: Pick<Chat, "messages" | "copies">,
+  id: string | null,
+) {
+  const label = copies.find((copy) => copy.id === id)?.label ?? labelOf(messages, id);
+  const more = tasksOn(messages, id).length - 1;
+  return more > 0 ? `${label} + ${more} more` : label;
+}
+
+/** “A”, “A” and “B”, or “A”, “B” and 2 more. */
+export function copyNames(chat: Pick<Chat, "messages" | "copies">, ids: Array<string | null>) {
+  const names = ids.map((id) => `“${copyName(chat, id)}”`);
+  const said = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+  return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}` : (said[0] ?? "");
+}
+
+/** What applying the copy on screen drops, in words. Null when it drops nothing. */
+export function dropNote(chat: Chat): string | null {
+  const { drops } = keepSet(chat);
+  const [only, ...more] = drops;
+  if (!only) return null;
+  const names = copyNames(
+    chat,
+    drops.map((drop) => drop.id),
+  );
+  if (more.length > 0) return `Drops ${names}`;
+  return `Drops ${names}, ${only.sameTask ? "another answer to this task" : "which changes the same lines"}`;
+}
+
+/** The copies worth saving: every one whose change waits, and the newest others, for an Undo. */
+export function copiesToKeep(copies: RunCopy[], messages: ChatMessage[]): RunCopy[] {
+  const open = openCopyIds(messages.flatMap((message) => message.edits ?? []));
+  return copies.filter((copy, at) => at >= copies.length - 6 || open.includes(copy.id));
 }

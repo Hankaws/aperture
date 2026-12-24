@@ -65,8 +65,8 @@ function SecurityPage() {
             the same way, so a stolen database without the key is not readable. The server still
             decrypts them to do its work: anyone who takes the running server and the key can read
             them. On a send, the server decrypts the key you chose and calls that provider. It calls
-            another one only if you gave the project a second model. There is no shared Grok key on
-            the hosted demo.
+            another one only if you gave the project a second model, or if you press the button for
+            it in a bot&apos;s chat. There is no shared Grok key on the hosted demo.
           </li>
           <li>
             <span className="text-fg">An agent&apos;s code running on Aperture&apos;s server.</span>{" "}

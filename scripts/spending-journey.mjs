@@ -1,9 +1,9 @@
 /**
  * Signed-in checks of stopping work that costs money, of the limits on it, of a project's
- * second model, and of what each run says it used, against a site whose paid models are
- * model-stand-in.mjs. What each model saw is the evidence: a stop counts when it hangs up,
- * a limit when no call is made, and code has only gone to a provider the owner picked when
- * no other was called.
+ * second model and of another model in the bot's chat, and of what each run says it used,
+ * against a site whose paid models are model-stand-in.mjs. What each model saw is the
+ * evidence: a stop counts when it hangs up, a limit when no call is made, and code has only
+ * gone to a provider the owner picked when no other was called.
  */
 import assert from "node:assert/strict";
 import { answer, callTool, keepWorking, refuse, told, USED } from "./model-stand-in.mjs";
@@ -383,5 +383,58 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   await stops("The job went on with a second model that was taken away");
   console.log("Without one, or once it was taken away, no other provider was called.");
 
+  await otherModelInChat(page, base, { model, second });
   await page.context().close();
+}
+
+/** The bot's chat, on an account that chose Grok and has an OpenAI key as well. */
+export async function otherModelInChat(page, base, { model, second }) {
+  await page.goto(base + "/chat", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Start chatting with/ }).click();
+  const chat = page.getByRole("region", { name: /^Private chat with/ });
+  const ask = async (question, ...behaviour) => {
+    model.will(...behaviour);
+    model.calls.length = 0;
+    second.calls.length = 0;
+    await chat.getByRole("textbox", { name: /^Message to/ }).fill(question);
+    await page.keyboard.press("Enter");
+  };
+  const askGpt = chat.getByRole("button", { name: "Ask GPT this time" });
+  const question = "Which hat suits a Tuesday?";
+  const busy = refuse(503, "The model is overloaded");
+
+  await ask(question, busy);
+  await askGpt.waitFor();
+  await chat.getByText("Asking GPT sends this chat to OpenAI GPT, on the key you saved.").waitFor();
+  assert.deepEqual([model.calls.length, second.calls.length], [1, 0], "The chat went elsewhere");
+  // Busy as well, and there is no third key: the chat has nobody left to offer.
+  second.will(refuse(503, "OpenAI is overloaded"));
+  await askGpt.click();
+  await chat.getByText(/OpenAI is overloaded/).waitFor();
+  assert.equal(await askGpt.count(), 0);
+  assert.deepEqual([model.calls.length, second.calls.length], [1, 1]);
+
+  await ask(question, busy);
+  second.will(answer("A straw one."));
+  await askGpt.click();
+  await chat.getByText("Grok could not answer, so this is from GPT.").waitFor();
+  await chat.getByText("A straw one.").waitFor();
+  assert.deepEqual(
+    second.calls.map((call) => [call.key, call.body.includes(question)]),
+    [[`Bearer ${SECOND_KEY}`, true]],
+  );
+  // The answer took the place of the error, and the press was for that answer only.
+  assert.equal(await chat.getByText(/The model is overloaded/).count(), 0);
+  await ask("And on a Wednesday?", answer("The same one."));
+  await chat.getByText("The same one.").waitFor();
+  assert.deepEqual([model.calls.length, second.calls.length], [1, 0]);
+
+  // A wrong key is something to put right, not to work around.
+  await ask("And on a Thursday?", refuse(401, "Incorrect API key provided"));
+  await chat.getByText(/Incorrect API key provided/).waitFor();
+  assert.equal(await askGpt.count(), 0);
+  assert.equal(second.calls.length, 0);
+  console.log(
+    "The bot's chat offered the other model, and sent it nothing before it was asked for.",
+  );
 }

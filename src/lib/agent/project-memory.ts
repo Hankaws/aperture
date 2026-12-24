@@ -51,18 +51,21 @@ export function activeContext(notes: MemoryNote[]) {
   return active.length ? JSON.stringify(active) : "";
 }
 
-export const memoryNotes = z
-  .array(note)
-  .max(MAX_NOTES)
-  .superRefine((notes, ctx) => {
-    if (new Set(notes.map((n) => n.id)).size !== notes.length)
-      ctx.addIssue({ code: "custom", message: "Each note needs a distinct ID." });
-    if (activeContext(notes).length > CONTEXT_LIMIT)
-      ctx.addIssue({
-        code: "custom",
-        message: "Disable or shorten notes to fit the shared context.",
-      });
-  });
+/**
+ * What is read back from the database, without the limits on saving: a later version may
+ * keep more notes, and going back to this one must not lock a project out of its own.
+ */
+export const savedNotes = z.array(note);
+
+export const memoryNotes = savedNotes.max(MAX_NOTES).superRefine((notes, ctx) => {
+  if (new Set(notes.map((n) => n.id)).size !== notes.length)
+    ctx.addIssue({ code: "custom", message: "Each note needs a distinct ID." });
+  if (activeContext(notes).length > CONTEXT_LIMIT)
+    ctx.addIssue({
+      code: "custom",
+      message: "Disable or shorten notes to fit the shared context.",
+    });
+});
 
 export function withProjectContext(context: string, memory?: string) {
   return memory

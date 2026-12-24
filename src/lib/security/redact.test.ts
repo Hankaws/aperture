@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { redactSecrets, sanitizeFileMap } from "./redact.ts";
 
 const CODE = "src/a.ts";
@@ -21,6 +22,7 @@ const MUST_REDACT: Array<[line: string, path: string | undefined, secret: string
     "abcdefghijklmnopqrstuvwxyz0123",
   ],
   ['const t = "ghp_abcdefghijklmnopqrstuvwxyz0123";', CODE, "ghp_abcdefghijklmnopqrstuvwxyz0123"],
+  [`use("${"AQ."}Ab8abcdefghijklmnop-0123_4567")`, CODE, "Ab8abcdefghijklmnop-0123_4567"],
   ['  "password": "hunter2hunter2",', "config.json", "hunter2hunter2"],
   ["PASSWORD=hunter2hunter2", ".env.example", "hunter2hunter2"],
   ["DB_PASSWORD=pa55w0rd!", ".env.example", "pa55w0rd!"],
@@ -78,6 +80,31 @@ test("a private key block is hidden whole", () => {
   const pem =
     "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
   assert.equal(redactSecrets(`const k = \`${pem}\`;`, CODE), "const k = `[redacted private key]`;");
+});
+
+/** Put together here, so that this file's own text holds no line that starts a key. */
+const keyLine = (which: string) => `${"-".repeat(5)}${which} PRIVATE KEY${"-".repeat(5)}`;
+
+test("a private key without its last line stays, and so does what comes after it", () => {
+  const begin = keyLine("BEGIN RSA");
+  const end = keyLine("END RSA");
+  assert.equal(redactSecrets(`${begin}\nMIIE\n`), `${begin}\nMIIE\n`);
+  assert.equal(
+    redactSecrets(`a\n${begin}\nMII\n${end}\nb\n${begin}\n${begin}\n${end}\nc\n${begin}`),
+    `a\n[redacted private key]\nb\n[redacted private key]\nc\n${begin}`,
+  );
+});
+
+test("long texts are read in one pass, however they are written", () => {
+  const n = 200_000;
+  const pieces = ["\n", " ", "\t", "{ ", ", ", "'", "a", "secret", "password_", "secret ", "-"];
+  pieces.push(keyLine("BEGIN"), "-----BEGIN ", "Bearer ", "sk-", "secret: '", "a: ");
+  quickly(() => {
+    for (const piece of pieces) {
+      const text = piece.repeat(n / piece.length);
+      for (const path of [CODE, "app.ini"]) redactSecrets(text, path);
+    }
+  });
 });
 
 test("redacting twice gives the same text as once", () => {

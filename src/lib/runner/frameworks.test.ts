@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { buildBundle } from "./bundle.ts";
-import { readTestConfig, testGlobToRegExp } from "./config.ts";
+import { readTestConfig, testGlob } from "./config.ts";
 import { planBrowserRun } from "./plan.ts";
 
 type Done = {
@@ -289,14 +289,14 @@ module.exports = {
   assert.equal(refusedJs.ok, false);
 });
 
-test("testGlobToRegExp reads the extglobs in Jest's and Vitest's defaults", () => {
-  const jestDefault = testGlobToRegExp("**/?(*.)+(spec|test).[jt]s?(x)");
+test("testGlob reads the extglobs in Jest's and Vitest's defaults", () => {
+  const jestDefault = testGlob("**/?(*.)+(spec|test).[jt]s?(x)");
   assert.ok(jestDefault.test("src/a.test.ts"));
   assert.ok(jestDefault.test("a.spec.jsx"));
   assert.ok(jestDefault.test("test.js"));
   assert.ok(!jestDefault.test("src/a.test.mts"));
   assert.ok(!jestDefault.test("src/a.ts"));
-  const vitestDefault = testGlobToRegExp("**/*.{test,spec}.?(c|m)[jt]s?(x)");
+  const vitestDefault = testGlob("**/*.{test,spec}.?(c|m)[jt]s?(x)");
   assert.ok(vitestDefault.test("src/deep/a.test.cts"));
   assert.ok(!vitestDefault.test("src/a.tests.ts"));
 });

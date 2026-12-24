@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
+import { quickly } from "../test-helpers.ts";
 import { tsParseCheck } from "../workspace/ts-parse.ts";
 import { headline, shareMarkdown, verdictOf } from "./check-summary.ts";
 import { assemble, firstReads, importProbes, isMonorepo, publicRows } from "./public-check.ts";
@@ -320,6 +321,22 @@ test("the project's own checks judge the pull request", () => {
   const project = rows.find((row) => row.id === "project")!;
   assert.equal(project.status, "fail");
   assert.match(project.detail, /no await test inside describe/);
+});
+
+test("a check of the project that takes too long does not hold up the page", () => {
+  const checks = JSON.stringify({
+    checks: [{ name: "slow", forbid: "^(?:a+)+$", why: "it never ends." }],
+  });
+  const line = `// ok\n${"a".repeat(60)}!\n`;
+  const rows = quickly(
+    () =>
+      check([["src/cart.ts", CART_AFTER, `${CART_AFTER}${line}`]], {
+        ".aperture/checks.json": checks,
+      }),
+    5_000,
+  );
+  assert.match(rows.find((row) => row.id === "project")!.detail, /not enough time/);
+  assert.equal(rows.find((row) => row.id === "safety")!.status, "pass");
 });
 
 test("a moved file is judged as a change, not as a new file with every line new", () => {

@@ -39,7 +39,12 @@ import {
   parseHooks,
   type HookRun,
 } from "@/lib/workspace/hooks";
-import { CHECKS_PATH, checkFromMistakePrompt, mistakeRow } from "@/lib/workspace/project-checks";
+import {
+  CHECKS_PATH,
+  OWN_CHECKS_MS,
+  checkFromMistakePrompt,
+  mistakeRow,
+} from "@/lib/workspace/project-checks";
 import {
   EMPTY_LOG,
   mistakeKinds,
@@ -510,7 +515,17 @@ export function CheckResults({
   /** The row whose output is open: the tests, or a hook. */
   const [openOutput, setOpenOutput] = useState<string | null>(null);
   const rows = useMemo(
-    () => changeChecks({ files, edits, render: result, verify, browser, tsc, hooks }),
+    () =>
+      changeChecks({
+        files,
+        edits,
+        render: result,
+        verify,
+        browser,
+        tsc,
+        hooks,
+        projectMs: OWN_CHECKS_MS,
+      }),
     [files, edits, result, verify, browser, tsc, hooks],
   );
   const failed = rows.find((r) => r.status === "fail");

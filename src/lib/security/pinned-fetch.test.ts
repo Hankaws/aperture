@@ -2,17 +2,25 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { customAddressAllowed } from "../agent/custom-endpoint.ts";
 import { customEndpointFetch } from "../agent/custom-endpoint.server.ts";
 import { neverSent, pinnedFetch, resolveAll } from "./pinned-fetch.server.ts";
 
-/** A local server that records what reached it. `/hop` redirects, `/drop` and `/hang` never answer. */
+/**
+ * A local server that records what reached it. `/hop` redirects, `/drop` and `/hang` never
+ * answer, and `/big` sends 20 MB, packed into 20 KB.
+ */
 async function server() {
   const seen: IncomingMessage[] = [];
   const srv = createServer((req, res) => {
     seen.push(req);
     if (req.url === "/drop") return void req.socket.destroy();
     if (req.url === "/hang") return;
+    if (req.url === "/big") {
+      res.writeHead(999, "No", { "Content-Encoding": "gzip", "Set-Cookie": ["a=1", "b=2"] });
+      return void res.end(gzipSync(Buffer.alloc(20_000_000)));
+    }
     if (req.url === "/hop") {
       res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" });
       res.end();
@@ -93,6 +101,22 @@ test("never follows a redirect", async () => {
   await close();
   await s.close();
   assert.equal(s.seen.length, 1);
+});
+
+test("a reply that would fill this server's memory is not read to its end", async () => {
+  const s = await server();
+  const { response, close } = await pinnedFetch(
+    `http://models.example:${s.port}/big`,
+    {},
+    loopback,
+    async () => ["127.0.0.1"],
+  );
+  const { ok, status, statusText } = response;
+  assert.deepEqual({ ok, status, statusText }, { ok: false, status: 999, statusText: "No" });
+  assert.deepEqual(response.headers.getSetCookie(), ["a=1", "b=2"]);
+  await assert.rejects(response.text(), /more than 16 MB/);
+  await close();
+  await s.close();
 });
 
 test("a loopback custom endpoint stays on loopback; any other host must resolve public", () => {

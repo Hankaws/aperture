@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import {
   cssIssues,
   filesForPreview,
@@ -20,6 +21,29 @@ test("htmlIssues accepts balanced markup", () => {
     htmlIssues("<!doctype html><html><body><div class='cta'>Go</div></body></html>"),
     [],
   );
+});
+
+test("htmlIssues names what does not fit, whatever is written inside a tag", () => {
+  assert.deepEqual(htmlIssues("<div><b></div></b></i>"), ["unexpected </b>", "unexpected </i>"]);
+  assert.deepEqual(htmlIssues("<p><br><img src='a.png' /><x-icon /><wbr ></p>"), []);
+  assert.deepEqual(htmlIssues("<!-- <b> --><!DOCTYPE html><a\n href='/'>x</a\n>"), []);
+  assert.deepEqual(htmlIssues("<div><!-- never closed <b></b></div>"), []);
+  assert.deepEqual(htmlIssues("<ul><li>a<li>b<li>c</ul><p"), []);
+  assert.deepEqual(htmlIssues("<main><ul><li><em><i>"), ["unclosed <li>, <em>, <i>"]);
+});
+
+test("a long page is checked in one pass, however it is written", () => {
+  const n = 200_000;
+  quickly(() => {
+    for (const piece of ["<!--", "<!doctype ", "<a ", "<a", "</a ", "< ", "<a/ ", "<a-"])
+      htmlIssues(piece.repeat(n / piece.length));
+    htmlIssues(`<a${" ".repeat(n)}`);
+    htmlIssues(`<a${"/ ".repeat(n / 2)}x>`);
+    assert.deepEqual(htmlIssues("<a>".repeat(n / 7) + "</b>".repeat(n / 7)), [
+      "unexpected </b>",
+      "unclosed <a>, <a>, <a>",
+    ]);
+  });
 });
 
 test("cssIssues flags unmatched braces", () => {

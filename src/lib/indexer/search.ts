@@ -239,7 +239,7 @@ function rank(index: CodeIndex, question: string, asked: Asked): Ranked[] {
     .map(({ file, score }) => {
       const parts = file.parts.map((part) => bm25(asked, part, index.partLength, 0.75));
       bestFile = Math.max(bestFile, score);
-      bestPart = Math.max(bestPart, ...parts);
+      for (const part of parts) bestPart = Math.max(bestPart, part);
       return { file, score, parts };
     });
   return scored

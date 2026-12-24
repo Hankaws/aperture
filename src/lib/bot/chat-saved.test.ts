@@ -215,6 +215,20 @@ test("an edit or a new answer keeps what it replaced, and each version can be sh
   assert.equal(showVersion(chat, 0, 0), chat);
 });
 
+test("an answer that never came is not kept as a version, only the ones it had", () => {
+  const asked: Entry = { id: "u1", role: "user", text: "Plan a trip" };
+  const failed: Entry = { id: "e1", role: "assistant", text: "Grok is busy", error: true };
+  const answer: Entry = { id: "a2", role: "assistant", text: "Lisbon" };
+  assert.deepEqual(withVersion([asked, failed], 1, [answer]), [asked, answer]);
+  // Written again, and that failed: the earlier answer is still there once another one comes.
+  const rome: Entry = { id: "a1", role: "assistant", text: "Rome" };
+  const again = withVersion([asked, rome], 1, [failed]);
+  assert.deepEqual(withVersion(again, 1, [answer]), [
+    asked,
+    { ...answer, versions: { others: [[rome]], at: 1 } },
+  ]);
+});
+
 test("an entry keeps at most five versions, the oldest going first", () => {
   let chat: Entry[] = [{ id: "a0", role: "assistant", text: "0" }];
   for (let n = 1; n <= 7; n++)

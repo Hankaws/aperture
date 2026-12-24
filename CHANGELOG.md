@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A change you have not applied yet loads nothing from other sites.** The page check, the pictures before and after, and the preview draw its page from your files alone. The preview names what is missing, such as fonts from Google, and loads it when you press Load them now or apply the change. ([#674](https://github.com/Hankaws/aperture/pull/674))
 - **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.20 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
 
 ### Fixed
@@ -20,7 +21,7 @@ release notes are every line from there down to the previous version.
 
 - **Your own model on aperturesais.grok.me.** The live site answered everybody from recordings, also people who had saved a key. Sign in, save a key or an endpoint in Settings and pick that model, and Composer, inline edits, background jobs and Tab use it there; your provider bills you. Without a key it stays the free recorded demo, and the editor says which of the two you have. ([#671](https://github.com/Hankaws/aperture/pull/671))
 - **A pull request link in chat becomes a card.** It shows the title, whether it is open, closed or merged, the repository, the author, and the lines added and removed. A link inside a code block stays text.
-- **When the chosen model is down, the bot answers on another key you already saved, and says so.** A wrong key does not switch. A picture is not sent to a model that cannot see one.
+- **When your model cannot answer, the bot's chat offers another one.** If yours is busy, down or out of credit, a button names the next model you saved a key for. Press it, and that one gets the same question, this once, and the answer says who wrote it. Nothing goes there before you press. After a wrong key the chat offers nobody else, and a model that cannot see pictures is not offered for one. ([#677](https://github.com/Hankaws/aperture/pull/677))
 - **A reply can be read aloud.** Read aloud is under the answer, and Stop reading while it is being read. Selecting text in the chat offers Add to chat, which quotes it in the box.
 - **A look-over that starts again within fifteen minutes continues from the last one.** It is told what it just posted, and not to start over. On a thread, if someone has already answered after the ask, the bot stays quiet.
 - **An outside agent is told which code you selected, and your rules for every project.** "Fix this" used to mean nothing to it: it got your files, but not the lines you meant. The line under the box now says all that goes to the agent. Rules you gave once, such as "Always write tests", are listed there too, for every agent, and you can remove them. ([#648](https://github.com/Hankaws/aperture/pull/648))

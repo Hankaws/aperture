@@ -181,7 +181,8 @@ function ColorValue({
                 "size-5 rounded-full border transition-transform hover:scale-110",
                 ref === t.name ? "border-accent ring-2 ring-accent/40" : "border-border",
               )}
-              style={{ background: t.value }}
+              // A colour and nothing else: `background` would also take a picture from an address in the token.
+              style={{ backgroundColor: t.value }}
             />
           ))}
         </div>

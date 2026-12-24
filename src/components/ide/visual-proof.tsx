@@ -4,6 +4,7 @@ import { useIdeUi } from "@/lib/ui-store";
 import { renderEntry } from "@/lib/workspace/checks";
 import { snapshotDocument } from "@/lib/workspace/design-mode";
 import { mergeEdits } from "@/lib/workspace/preview-check";
+import { sealedFrame } from "@/lib/workspace/sealed-page";
 import type { ProposedEdit } from "@/lib/workspace/types";
 import { diffLine, visualDiff, type VisualDiff } from "@/lib/workspace/visual-diff";
 
@@ -142,7 +143,8 @@ function Picture({
  * Visual proof: the page before and after the staged change, side by side,
  * at desktop or phone width, with what changed outlined. The checks say the
  * page renders; this shows what it renders, and a page that starts to scroll
- * sideways. Drawn in this tab from the files: no model, nothing sent.
+ * sideways. Drawn in this tab from the files: no model, nothing sent, and
+ * nothing loaded from other sites (`sealed-page.ts`).
  */
 export function VisualProof({
   files,
@@ -159,8 +161,10 @@ export function VisualProof({
     const merged = mergeEdits(files, edits);
     const existed = files[entry] !== undefined;
     return {
-      beforeDoc: existed ? snapshotDocument(files, entry, { runScripts }) : null,
-      afterDoc: snapshotDocument(merged, entry, { runScripts }),
+      beforeDoc: existed
+        ? sealedFrame(snapshotDocument(files, entry, { runScripts }), { runScripts })
+        : null,
+      afterDoc: sealedFrame(snapshotDocument(merged, entry, { runScripts }), { runScripts }),
       isNew: !existed,
     };
   }, [files, edits, runScripts]);

@@ -11,6 +11,7 @@ import {
   pickHtmlEntry,
   PICKER_SCRIPT,
   previewMarkupKey,
+  RENDER_PROBE_SCRIPT,
   renderProbeDocument,
   SNAPSHOT_SCRIPT,
   snapshotDocument,
@@ -65,19 +66,20 @@ test("assembleHtmlPreview does not keep page scripts", () => {
 test("isDesignPayload rejects junk", () => {
   assert.equal(isDesignPayload(null), false);
   assert.equal(isDesignPayload({ selector: "a" }), false);
-  assert.equal(
-    isDesignPayload({
-      selector: "button.cta",
-      tag: "button",
-      text: "Go",
-      html: "<button>",
-      neighborhood: "",
-      css: "color: red",
-      bounds: { x: 0, y: 0, w: 8, h: 8 },
-      screenshot: null,
-    }),
-    true,
-  );
+  const picked = {
+    selector: "button.cta",
+    tag: "button",
+    text: "Go",
+    html: "<button>",
+    neighborhood: "",
+    css: "color: red",
+    bounds: { x: 0, y: 0, w: 8, h: 8 },
+    screenshot: null,
+  };
+  assert.equal(isDesignPayload(picked), true);
+  // The editor shows the picture itself: only one that is in the message, never an address.
+  assert.equal(isDesignPayload({ ...picked, screenshot: "data:image/png;base64,AAAA" }), true);
+  assert.equal(isDesignPayload({ ...picked, screenshot: "https://a.example/x.png" }), false);
 });
 
 test("guessSource finds class in css", () => {
@@ -257,11 +259,12 @@ test("with scripts off, a policy first in the document admits only the preview's
     "<!doctype html><html><head></head><body><svg/onload=go()></svg><script>go()</script></body></html>";
   for (const [name, out] of [
     ["preview", assembleHtmlPreview({ "index.html": page }, "index.html")],
+    ["waiting page", assembleHtmlPreview({ "index.html": page }, "index.html", { sealed: true })],
     ["render check", renderProbeDocument({ "index.html": page }, "index.html")],
     ["visual proof", snapshotDocument({ "index.html": page }, "index.html")],
   ] as const) {
     const policy =
-      /^<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-([0-9a-f]{32})'; object-src 'none'; base-uri 'none'">/.exec(
+      /^<!doctype html><meta http-equiv="Content-Security-Policy" content="(?:default-src 'none'; )?script-src 'nonce-([0-9a-f]{32})'; /.exec(
         out,
       );
     assert.ok(policy, `${name}: the policy is not first: ${out.slice(0, 120)}`);
@@ -289,6 +292,50 @@ test("with scripts off, a policy first in the document admits only the preview's
     assembleHtmlPreview({ "index.html": page }, "index.html", { runScripts: true }),
     /Content-Security-Policy/,
   );
+});
+
+test("a waiting page loads nothing from other sites, with its scripts on or off", () => {
+  // What a policy refuses is in sealed-page.test.ts. Here: every document of a change that waits has it.
+  const project = {
+    "index.html":
+      '<!doctype html><html><head><link rel="stylesheet" href="style.css"><link rel="prerender" href="https://a.example/">' +
+      '<script src="app.js"></script></head><body><img src="https://a.example/x.png"></body></html>',
+    "style.css": "h1 { color: red }",
+    "app.js": "document.title = 'on';",
+  };
+  for (const runScripts of [false, true]) {
+    for (const [name, out] of [
+      ["preview", assembleHtmlPreview(project, "index.html", { runScripts, sealed: true })],
+      ["render check", renderProbeDocument(project, "index.html", { runScripts })],
+      ["visual proof", snapshotDocument(project, "index.html", { runScripts })],
+    ] as const) {
+      const said = `${name}, scripts ${runScripts ? "on" : "off"}`;
+      assert.match(
+        out,
+        /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; /,
+        said,
+      );
+      assert.doesNotMatch(out, /<link/, said);
+      assert.match(out, /<style data-from="style\.css">/, `${said}: the project's own styles stay`);
+      assert.equal(out.includes("document.title = 'on';"), runScripts, `${said}: and its scripts`);
+      assert.match(out, /aperture-preview-outside/, `${said}: it says what it asked for`);
+    }
+    // The page the project has is drawn as before.
+    const kept = assembleHtmlPreview(project, "index.html", { runScripts });
+    assert.match(kept, /<link rel="prerender"/);
+    assert.doesNotMatch(kept, /default-src/);
+  }
+});
+
+test("the scripts that go into a page are valid script", () => {
+  assert.doesNotThrow(() => new Function(RENDER_PROBE_SCRIPT));
+  for (const sealed of [false, true]) {
+    const page = assembleHtmlPreview({ "index.html": "<p>hi</p>" }, "index.html", { sealed });
+    const ours = [...page.matchAll(/<script nonce="[^"]+">([\s\S]*?)<\/script>/g)];
+    assert.equal(ours.length, 2, "the error reporter and the picker");
+    for (const [, body] of ours)
+      assert.doesNotThrow(() => new Function(body!), `sealed: ${sealed}`);
+  }
 });
 
 test("inline handlers and javascript: URLs follow the switch", () => {

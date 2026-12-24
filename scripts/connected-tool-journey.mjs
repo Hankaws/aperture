@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { answer, callTool, TOOLS_URL } from "./model-stand-in.mjs";
 import {
+  compose,
   mode,
   openSettings,
   pickSettings,
@@ -52,8 +53,7 @@ export async function connectedToolJourney(browser, base, owner, { model, tools 
     const call = { server: "tracker", tool, arguments: JSON.stringify(args) };
     // The Composer asks once whether there is a plan.
     model.will(callTool("mcp_call", call), answer("No plan."), answer("That is all."));
-    await page.getByPlaceholder(/^Describe the change/).fill(task);
-    await page.keyboard.press(keys);
+    await compose(page, task, keys);
   };
   const card = page.getByRole("listitem").filter({ hasText: "Tracker / create_issue" }).last();
   const confirm = card.getByRole("button", { name: "Confirm" });

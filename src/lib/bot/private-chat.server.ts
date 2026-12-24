@@ -1,9 +1,11 @@
 import { overLimit } from "@/lib/security/rate-limit";
 import type { ChatTurn } from "./chat";
 import { replyMemories, type Memory } from "./memory";
+import { noteFirst } from "./model-fallback";
 import { cleanBotName } from "./my-bot";
 import { privateChatId, privateMessages, privateReply } from "./private-chat";
 import { failureLine } from "@/lib/billing/link-check";
+import type { ProviderId } from "@/lib/billing/plans";
 
 export type PrivateChatReply =
   | {
@@ -14,7 +16,8 @@ export type PrivateChatReply =
       /** A slow answer, or a certificate about to expire. Not part of the reply. */
       aside?: string;
     }
-  | { ok: false; error: string };
+  /** `other`: another model they saved a key for, to offer. It has been sent nothing. */
+  | { ok: false; error: string; other?: ProviderId };
 
 /** A sign-in-off visitor has no account to keep it on: their browser keeps it. */
 export async function isVisitor(userId: string): Promise<boolean> {
@@ -39,6 +42,7 @@ export async function runPrivateChat(
     images: rawImages,
     files: rawFiles,
     editor: rawEditor,
+    provider,
   }: {
     onText?: (delta: string) => void;
     signal?: AbortSignal;
@@ -49,6 +53,8 @@ export async function runPrivateChat(
     files?: unknown;
     /** Summoned in the editor: what it shows (`editor-context.ts`), as sent: checked here. */
     editor?: unknown;
+    /** Another saved model than the chosen one, for this answer: the person pressed for it. */
+    provider?: ProviderId;
   } = {},
 ): Promise<PrivateChatReply> {
   const busy = await overLimit("botChat", userId);
@@ -62,11 +68,11 @@ export async function runPrivateChat(
   const { validEditorContext } = await import("./editor-context");
   const editor = rawEditor == null ? null : validEditorContext(rawEditor);
   if (rawEditor != null && !editor) return { ok: false, error: "Invalid request" };
-  const { resolveModel, recordAgentRun } = await import("@/lib/billing/api");
-  const resolved = await resolveModel(userId, null, { replay: false });
-  if (!resolved.ok) return { ok: false, error: resolved.error };
-  if (resolved.provider === "replay")
-    return { ok: false, error: "Add your own model key in Settings to talk to the bot." };
+  const { recordAgentRun } = await import("@/lib/billing/api");
+  const { chatModel, otherModel } = await import("./model-fallback.server");
+  const model = await chatModel(userId, null, provider);
+  if (!model.ok) return model;
+  const { resolved, note } = model;
   const { complete, completeStreaming } = await import("@/lib/agent/complete.server");
   const cfg = {
     provider: resolved.provider,
@@ -100,39 +106,11 @@ export async function runPrivateChat(
     },
     editor,
   );
-  let active = resolved;
-  let note: string | null = null;
-  let wrote = false;
-  const say = (delta: string) => {
-    if (delta) wrote = true;
-    onText?.(delta);
-  };
   try {
-    let out;
-    try {
-      out = onText
-        ? await completeStreaming(cfg, messages, false, say, signal, [])
-        : await complete(cfg, messages, false, signal, []);
-    } catch (error) {
-      const { hostIsDown, fallbackNote, modelLabel } = await import("./model-fallback");
-      if (wrote || signal?.aborted || !hostIsDown(error)) throw error;
-      const { fallbackResolved } = await import("./model-fallback.server");
-      const next = await fallbackResolved(userId, resolved, images.images.length > 0);
-      if (!next) throw error;
-      note = fallbackNote(modelLabel(resolved), modelLabel(next));
-      active = next;
-      const nextCfg = {
-        provider: next.provider,
-        apiKey: next.apiKey,
-        base: next.base,
-        model: next.model,
-      };
-      onText?.(`${note}\n\n`);
-      out = onText
-        ? await completeStreaming(nextCfg, messages, false, say, signal, [])
-        : await complete(nextCfg, messages, false, signal, []);
-    }
-    await recordAgentRun(userId, active.hosted, active.cents);
+    const out = onText
+      ? await completeStreaming(cfg, messages, false, noteFirst(note, onText), signal, [])
+      : await complete(cfg, messages, false, signal, []);
+    await recordAgentRun(userId, resolved.hosted, resolved.cents);
     const { text, proposed } = replyMemories(privateReply(out.content));
     const memories =
       q && known && proposed.length
@@ -142,12 +120,14 @@ export async function runPrivateChat(
     const reply = note ? `${note}\n\n${privateReply(text)}` : privateReply(text);
     return { ok: true, reply, memories, ...(aside ? { aside } : {}) };
   } catch (error) {
-    // Stopped partway: the model worked until then, so it counts as a run.
-    if (signal?.aborted)
+    const failed = { ok: false as const, error: failureLine(error, "The model could not answer.") };
+    if (signal?.aborted) {
+      // Stopped partway: the model worked until then, so it counts as a run.
       await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
-    return {
-      ok: false,
-      error: failureLine(error, "The model could not answer."),
-    };
+      return failed;
+    }
+    const pictures = images.images.length > 0;
+    const other = await otherModel(userId, error, model, pictures).catch(() => null);
+    return { ...failed, ...(other ? { other } : {}) };
   }
 }

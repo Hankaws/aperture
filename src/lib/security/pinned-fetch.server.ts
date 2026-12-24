@@ -16,6 +16,30 @@ export function neverSent(error: unknown): boolean {
 
 export type PinnedResponse = { response: Response; close: () => Promise<void> };
 
+/**
+ * The most that is read of one reply, once unpacked. No honest one comes near it, but the
+ * other side is a server that someone else runs, and all of it is held in memory here. A
+ * caller can have a lower limit of its own.
+ */
+const MAX_REPLY_BYTES = 16_000_000;
+
+function limited(response: Response): Response {
+  if (!response.body) return response;
+  let read = 0;
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(part, controller) {
+      read += part.byteLength;
+      if (read <= MAX_REPLY_BYTES) return controller.enqueue(part);
+      controller.error(new Error("The server sent more than 16 MB. The rest was not read."));
+    },
+  });
+  const reply = new Response(response.body.pipeThrough(limit));
+  // All else as it came: a new Response does not take every status, such as LinkedIn's 999.
+  for (const name of ["status", "statusText", "ok", "headers", "url"] as const)
+    Object.defineProperty(reply, name, { value: response[name] });
+  return reply;
+}
+
 /** Every address a name resolves to right now. */
 export async function resolveAll(host: string): Promise<string[]> {
   try {
@@ -70,7 +94,7 @@ export async function pinnedFetch(
       redirect: "manual",
       dispatcher,
     } as RequestInit);
-    return { response, close: () => dispatcher.close() };
+    return { response: limited(response), close: () => dispatcher.close() };
   } catch (err) {
     await dispatcher.close();
     throw err;

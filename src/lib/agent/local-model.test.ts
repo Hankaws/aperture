@@ -112,6 +112,31 @@ test("a streamed turn from a local model: text as it arrives, tool calls assembl
   }
 });
 
+test("the numbers a server gives its calls only tell them apart", async () => {
+  const part = (index: unknown, call: object) => ({
+    choices: [{ delta: { tool_calls: [{ index, ...call }] } }],
+  });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    sse([
+      part(4_000_000_000, { id: "a", function: { name: "grep", arguments: '{"pattern":' } }),
+      part("length", { id: "b", function: { name: "read_file", arguments: '{"path":' } }),
+      part(4_000_000_000, { function: { arguments: '"x"}' } }),
+      part("length", { function: { arguments: '"a.ts"}' } }),
+    ])) as unknown as typeof fetch;
+  try {
+    const host = localHost({ base: "http://127.0.0.1:11434/v1", model: "llama3.1" });
+    const cfg = { provider: "custom" as const, apiKey: "" };
+    const { tool_calls } = await host.completeStreaming(cfg, [], true, () => {});
+    assert.deepEqual(tool_calls, [
+      { id: "a", type: "function", function: { name: "grep", arguments: '{"pattern":"x"}' } },
+      { id: "b", type: "function", function: { name: "read_file", arguments: '{"path":"a.ts"}' } },
+    ]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("a missing model and an unreachable server each say what to do", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () =>

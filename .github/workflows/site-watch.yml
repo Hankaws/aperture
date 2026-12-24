@@ -1,10 +1,11 @@
-# Looks at the live site every half hour. When it is down, or cannot reach its
-# database, an issue is opened; it is closed once the site answers again.
+# Looks at the live site. When it is down, or cannot reach its database, an issue
+# is opened; it is closed once the site answers again. It asks to run every half
+# hour, but GitHub can start it hours late.
 # GitHub mails issues to whoever watches the repository. What to do then:
 # docs/live-site.md. "Release check" looks at the version, once a day.
 #
-# GitHub may start a scheduled run late, and switches the schedule off after
-# 60 days without a commit: Actions → Site watch → Enable workflow.
+# GitHub switches the schedule off after 60 days without a commit:
+# Actions → Site watch → Enable workflow.
 name: Site watch
 
 on:

@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+- Preview how signed Polar sandbox deliveries affect plan access. Repeated deliveries count once per run, and older updates cannot undo a cancellation.
+
 - Polar sandbox checks now verify signed subscription updates and customer portal ownership without changing account access.
 
 - Added a sandbox check for Polar founding prices. It verifies Pro and single-seat Team checkout totals without enabling paid plans.

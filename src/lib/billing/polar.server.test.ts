@@ -1,3 +1,5 @@
+import { PGlite } from "@electric-sql/pglite";
+import { polarPreview } from "./polar-preview.server.ts";
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -141,13 +143,13 @@ const record = {
   created_at: "2029-12-01T00:00:00Z",
   modified_at: "2030-01-01T00:00:00Z",
 };
-function signed(body = raw, age = 0) {
+function signed(body = raw, age = 0, delivery = "evt") {
   const stamp = String(Math.floor(Date.now() / 1000) - age);
   const signature = createHmac("sha256", key)
-    .update("evt." + stamp + "." + body)
+    .update(delivery + "." + stamp + "." + body)
     .digest("base64");
   return new Headers({
-    "webhook-id": "evt",
+    "webhook-id": delivery,
     "webhook-timestamp": stamp,
     "webhook-signature": "v1,old v1," + signature,
   });
@@ -209,4 +211,51 @@ test("only returns a sandbox portal for the stored customer", async () => {
   assert.equal(await portal(url).portal("owner", "cust"), url);
   await assert.rejects(portal(url).portal("owner", "another"));
   await assert.rejects(portal("https://sandbox.polar.sh.example.org").portal("owner", "cust"));
+});
+
+test("sandbox applies signed deliveries atomically and projects the account plan", async () => {
+  const db = new PGlite();
+  try {
+    let current = { ...record };
+    const account = { ...expected, customerId: "cust", subscriptionId: "sub" };
+    const preview = await polarPreview(
+      db,
+      polarSandbox(config, async () => Response.json(current)),
+    );
+    const send = (delivery: string) => preview.receive(signed(raw, 0, delivery), raw, account);
+    const plan = (day: string) => preview.plan("owner", Date.parse(day + "T00:00:00Z"));
+    await assert.rejects(preview.receive(new Headers(), raw, account));
+    assert.equal(await plan("2030-01-02"), "hobby");
+    assert.deepEqual((await Promise.all([send("a"), send("a")])).sort(), ["applied", "duplicate"]);
+    assert.equal(await plan("2030-01-02"), "pro");
+    assert.equal(await preview.plan("another"), "hobby");
+    current = { ...record, cancel_at_period_end: true, modified_at: "2030-01-02T00:00:00.000002Z" };
+    assert.equal(await send("scheduled"), "applied");
+    assert.equal(await plan("2030-01-31"), "pro");
+    assert.equal(await plan("2030-02-01"), "hobby");
+    current = { ...record, modified_at: "2030-01-02T00:00:00.000001Z" };
+    assert.equal(await send("late"), "stale");
+    current = { ...record, status: "past_due", modified_at: "2030-01-03T00:00:00Z" };
+    await send("past");
+    current.modified_at = "2030-01-09T00:00:00Z";
+    await send("reminder");
+    assert.equal(await plan("2030-01-11"), "hobby");
+    current = { ...record, modified_at: "2030-01-12T00:00:00Z" };
+    assert.equal(await send("paid"), "applied");
+    assert.equal(await plan("2030-01-13"), "pro");
+    current.status = "canceled";
+    assert.equal(await send("cancel"), "applied");
+    current.status = "active";
+    assert.equal(await send("tie"), "stale");
+    assert.equal(await plan("2030-01-13"), "hobby");
+    await db.exec(
+      "alter table pg_temp.polar_access add constraint no_active check(status <> 'active')",
+    );
+    current.modified_at = "2030-01-14T00:00:00Z";
+    await assert.rejects(send("retry"), /no_active/);
+    await db.exec("alter table pg_temp.polar_access drop constraint no_active");
+    assert.equal(await send("retry"), "applied");
+  } finally {
+    await db.close();
+  }
 });

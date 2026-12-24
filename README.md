@@ -255,7 +255,7 @@ open it.
 
 Start the app with `npm run dev` instead of `npm run demo`. Sign in and add your own key under **Settings → Models**.
 
-New accounts are made only with "Continue with Google" or "Continue with X", which need the `GROK_AUTH_*` variables that Grok App Builder provides. Self-hosted sign-up isn't available yet: on your own server, only accounts that already have a password can sign in.
+Self-hosted registration can use Google directly. Set `VITE_AUTH_ENABLED=true` at build and runtime, `BETTER_AUTH_URL` to your public HTTPS origin and `BETTER_AUTH_SECRET` to a stable random secret of at least 32 characters. Set `APERTURE_GOOGLE_CLIENT_ID` and `APERTURE_GOOGLE_CLIENT_SECRET` on the server only. Register `https://YOUR_HOST/api/auth/callback/google` as the Google web client redirect URI. Restart and verify sign-in and sign-out with a test account before inviting users. Existing Grok broker credentials take precedence. Email/password registration remains closed.
 
 ## Configuration
 

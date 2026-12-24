@@ -280,6 +280,20 @@ test("Gemini gets its calls back as it made them, with its signature", async () 
   }
 });
 
+test("Tab on Claude asks with nothing that Claude refuses, and keeps the first line", async () => {
+  const api = anthropic({ content: [{ type: "text", text: "total * 1.25;\nreturn price;" }] });
+  try {
+    const line = { path: "src/price.ts", prefix: "const price = ", suffix: "" };
+    assert.equal(await completeTab(cfg, line), "total * 1.25;");
+    const { messages, ...rest } = api.sent[0]!.body;
+    // A stop sequence of only white space is a 400: "each stop sequence must contain non-whitespace".
+    assert.deepEqual(rest, { model: "claude-haiku-4-5", max_tokens: 40, temperature: 0.05 });
+    assert.equal((messages as unknown[]).length, 1);
+  } finally {
+    api.restore();
+  }
+});
+
 test("Tab offers one line, and nothing when the provider refuses", async () => {
   const own = { provider: "openai" as const, apiKey: "test-key" };
   const line = { path: "src/price.ts", prefix: "const price = ", suffix: "" };

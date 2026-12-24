@@ -69,7 +69,7 @@ export async function completeTab(
         model: "claude-haiku-4-5",
         max_tokens: 40,
         temperature: 0.05,
-        stop_sequences: ["\n"],
+        // No stop at the line's end: Anthropic refuses a stop sequence of only white space.
         messages: [{ role: "user", content: prompt }],
       }),
       signal,

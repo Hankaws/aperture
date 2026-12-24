@@ -449,6 +449,25 @@ test("the bot's chat gives thoughts back too, and asks for its last word without
   }
 });
 
+test("a reply with more calls than a step runs goes back only as far as those", async () => {
+  const many = Array.from({ length: 230 }, () => calls("list_dir", { path: "src" }));
+  const api = anthropic([
+    [thinks, ...many, thinks, reads("src/shop.ts")],
+    [thinks, edits],
+  ]);
+  try {
+    const { result } = await run();
+    assert(result.ok, "ok" in result && !result.ok ? result.error : "");
+    assert.equal(result.edits.length, 1);
+    assert.deepEqual(api.refused, []);
+    const [reply, results] = api.asked[1]!.wire.messages.slice(-2);
+    assert.equal(reply!.content.length, 201, "a thought and 200 calls");
+    assert.equal(results!.content.length, 200);
+  } finally {
+    api.restore();
+  }
+});
+
 test("a reply in which Claude said nothing is not sent back empty", async () => {
   const api = anthropic([[says("Here is the plan.")]]);
   try {

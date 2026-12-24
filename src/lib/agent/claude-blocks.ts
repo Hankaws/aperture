@@ -5,6 +5,7 @@
  * platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use.
  */
 import type { ChatMessage, Completion } from "./complete.server.ts";
+import { MAX_CALLS } from "./parallel.ts";
 
 /** One part of a reply, with whatever fields Anthropic gave it. */
 export type ClaudeBlock = { type?: string; [field: string]: unknown };
@@ -23,11 +24,14 @@ export function claudeReply(
   // Claude declined partway and another model went on: its thoughts and calls up to there are
   // void. Its words count, and the mark between the two has to stay where it is.
   const handedOver = content.map((block) => block.type).lastIndexOf("fallback");
-  const blocks = content.filter((block, i) => {
+  const kept = content.filter((block, i) => {
     // Anthropic refuses a text with nothing in it.
     if (block.type === "text") return String(block.text ?? "").trim();
     return block.type === "fallback" || i >= handedOver;
   });
+  // A step runs no more calls than this, and Anthropic refuses one without its result.
+  const surplus = kept.filter((block) => block.type === "tool_use")[MAX_CALLS];
+  const blocks = surplus ? kept.slice(0, kept.indexOf(surplus)) : kept;
   const calls = blocks.filter((block) => block.type === "tool_use");
   // The reply reached its length limit in the middle of a thought: without its seal, it is none.
   const broken = blocks.some((block) => block.type === "thinking" && !block.signature);

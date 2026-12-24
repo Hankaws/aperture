@@ -775,10 +775,10 @@ one call.
   overlay (`mergeEdits` in `preview-check.ts`, which the checks, tsc and the
   verify id use) drops the path, `applyOne` calls `deleteFile`, the loop's
   `mergeEdits` drops a file created and moved on in the same run, saving
-  (`persist.ts`) and the server's guard keep it, a background run's rebase
-  calls a removed file changed since a conflict, and the bot removes the
-  file (`finalTexts` gives null; `commitFiles` adds with `-A`; `diffOf`
-  marks only files that are there, so git shows a rename).
+  (`persist.ts`) and the server's guard keep it, `fit.ts` asks about a removed
+  file changed since, and the bot removes the file (`finalTexts` gives null;
+  `commitFiles` adds with `-A`; `diffOf` marks only files that are there, so
+  git shows a rename).
 - A staged new file (a move's new path, or `propose_edit` with an empty
   search on a path that is not there) is applied like any edit and labelled
   "new file"; Apply all checks each file among the rest of the change, so an
@@ -872,8 +872,14 @@ the plan's run; the editor's own turns (`automatic`) and turns kept to a copy
 join the run they answer; other follow-ups (Iterate, Fix this) join the latest
 run only while it still has a staged change; anything else starts a run.
 Chats saved before runs had ids are grouped by `groupRuns`. A new place that
-adds chat messages must set `runId` too (see `openJobInComposer`), or the
-message joins whatever run came before it.
+adds chat messages must set `runId` too, or the message joins whatever run came
+before it.
+
+A change made apart from the chat (a finished job, a pasted patch) comes in
+through `bringIn` (`src/lib/workspace/bring-in.ts`), and not while the agent
+works. Of the edits that wait for one file on a copy only the last is applied,
+so `besideWaiting` (`edits.ts`) puts the new one on top of the one that waits.
+Where both changed the same lines, or two copies are open, it gets its own copy.
 
 A change that waits is kept in its run's messages, so what drops messages
 leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
@@ -894,9 +900,13 @@ files.
 - `checkInBackground` runs the strip's checks without the strip. The page
   render needs the editor, so the Preview row says it renders when opened.
 - A red result gets the one automatic fix (not under replay).
-- `openBackgroundRun` rebases the edits onto the current files with
-  `mergeThree` (`merge3.ts`), forks a copy when another change is pending,
-  and adds the user and assistant messages with their own `runId`.
+- The agent works on a redacted copy of the files. `turn` puts the hidden values
+  back (`restoreRedacted`) before anything is checked or staged.
+- `openBackgroundRun` stages the edits as the run made them (`editsToOpen`).
+  `fit.ts` puts them on the current files, as it does any waiting change, and
+  asks where the person changed the same lines. It always forks a copy when
+  another change is pending (runs can be alternatives, as in Best of 3), and
+  adds the user and assistant messages with their own `runId`.
 - Runs are saved in `localStorage` (`aperture-background-runs`) per workspace
   name; one that was working when the page closed is restored as stopped.
 
@@ -919,6 +929,11 @@ gets a step. `holdsClaim` also marks the job as alive. After
 fails it when it may not be continued (an outside agent, or too many tries).
 Every write by a worker must match its `job_claimed_at`. A running job with no
 mark was claimed by an older version and fails after `JOB_STALE_MINUTES`.
+
+A job is sent the change that waits when it is queued, and its edits hold that
+change too. By the time it is opened that one may be applied, rejected or changed
+again, so `jobEdits` (`results.server.ts`) keeps with each edit which change it
+was `given`, and only what the job did itself goes on top of what waits now.
 
 ## What is sent to GitHub
 

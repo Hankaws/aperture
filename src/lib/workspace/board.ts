@@ -107,7 +107,6 @@ function runsWith(messages: ChatMessage[], picks: (message: ChatMessage) => bool
 
 /** What Clear chat leaves: a change that waits is kept in its run's messages, and a run at work writes to them. */
 export function clearedChat(messages: ChatMessage[], running: boolean): ChatMessage[] {
-  // The last request, not the last reply: a finished job can be opened while a turn runs.
   const asked = running ? messages.filter((m) => m.role === "user").at(-1) : undefined;
   const stay = runsWith(messages, (m) => m === asked || waits(m));
   return messages.filter((m) => stay.has(m));

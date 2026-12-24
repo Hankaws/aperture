@@ -136,7 +136,8 @@ export function parseUnifiedDiff(
   const patches = parseFilePatches(diff);
   if ("error" in patches) return patches;
 
-  const edits: ProposedEdit[] = [];
+  // Each file as the patch leaves it. One made of several commits may change a file more than once.
+  const left = new Map<string, string | undefined>();
   for (const patch of patches) {
     const deleting = patch.newPath === "/dev/null";
     const path = deleting ? patch.oldPath : patch.newPath;
@@ -144,24 +145,16 @@ export function parseUnifiedDiff(
     if (path.split("/").includes("..") || path.startsWith("/")) {
       return { error: `${path} is outside the project.` };
     }
-    const existed = files[path] !== undefined;
-    const oldText = existed ? files[path]! : "";
+    const now = left.has(path) ? left.get(path) : files[path];
     if (deleting) {
-      if (!existed) return { error: `${path} cannot be deleted: it is not in the project.` };
-      edits.push({
-        id: `patch_${edits.length + 1}_${path}`,
-        path,
-        oldText,
-        newText: "",
-        description: `Delete ${path}`,
-        status: "pending",
-        deleted: true,
-      });
+      if (now === undefined)
+        return { error: `${path} cannot be deleted: it is not in the project.` };
+      left.set(path, undefined);
       continue;
     }
     if (patch.hunks.length === 0) continue;
     // "" is one empty line: a new file's text ends in a newline, as files usually do.
-    let current = splitLines(oldText);
+    let current = splitLines(now ?? "");
     let shift = 0;
     let noNewline = false;
     for (const hunk of patch.hunks) {
@@ -172,15 +165,22 @@ export function parseUnifiedDiff(
       noNewline = hunk.noNewlineAtEnd;
     }
     if (noNewline && current.at(-1) === "") current = current.slice(0, -1);
-    const newText = current.join("\n");
-    if (newText === oldText) continue;
+    left.set(path, current.join("\n"));
+  }
+
+  const edits: ProposedEdit[] = [];
+  for (const [path, text] of left) {
+    const was = files[path];
+    if (text === was) continue;
+    const verb = text === undefined ? "Delete" : was === undefined ? "Create" : "Patch";
     edits.push({
       id: `patch_${edits.length + 1}_${path}`,
       path,
-      oldText,
-      newText,
-      description: existed ? `Patch ${path}` : `Create ${path}`,
+      oldText: was ?? "",
+      newText: text ?? "",
+      description: `${verb} ${path}`,
       status: "pending",
+      ...(text === undefined ? { deleted: true } : {}),
     });
   }
 

@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import {
   boardStage,
   canContinueBackgroundTurn,
+  editsToOpen,
   KEEP_FINISHED,
   MAX_BACKGROUND_RUNS,
   readyLine,
-  rebaseEdits,
   restoreRuns,
   runsToKeep,
   runMatchesWorkspace,
@@ -57,17 +57,13 @@ test("at most MAX_BACKGROUND_RUNS work at once; finished runs do not count", () 
   );
 });
 
-test("boardStage: working while the agent, the checks or the fix run; review with a change; needs you on a conflict", () => {
+test("boardStage: working while the agent, the checks or the fix run; review with a change", () => {
   assert.equal(boardStage(run({ state: "working" })), "working");
   assert.equal(boardStage(run({ state: "checking" })), "working");
   assert.equal(boardStage(run({ state: "fixing" })), "working");
   assert.equal(boardStage(run({ edits: [edit("a.ts", "1", "2")] })), "review");
   assert.equal(boardStage(run({ edits: [] })), "done");
   assert.equal(boardStage(run({ state: "failed" })), "done");
-  assert.equal(
-    boardStage(run({ edits: [edit("a.ts", "1", "2")], conflicts: ["a.ts"] })),
-    "needs-you",
-  );
 });
 
 test("readyLine says what changed and how the checks ended, the fix included", () => {
@@ -87,7 +83,7 @@ test("readyLine says what changed and how the checks ended, the fix included", (
   );
 });
 
-test("rebaseEdits keeps an edit whose file did not change, merges one that changed elsewhere, refuses an overlap", () => {
+test("editsToOpen keeps every edit as it was made, and names a file that changed elsewhere, not one with an overlap", () => {
   const base = "a\nb\nc\nd\n";
   const edits = [
     edit("same.ts", base, "a\nB\nc\nd\n"),
@@ -95,31 +91,17 @@ test("rebaseEdits keeps an edit whose file did not change, merges one that chang
     edit("clash.ts", base, "a\nB\nc\nd\n"),
   ];
   const files = { "same.ts": base, "moved.ts": "a\nb\nc\nD\n", "clash.ts": "a\nX\nc\nd\n" };
-  const rebased = rebaseEdits(edits, files);
-  assert.deepEqual(rebased.conflicts, ["clash.ts"]);
-  assert.deepEqual(rebased.merged, ["moved.ts"]);
-  assert.equal(rebased.edits.length, 2);
-  assert.equal(rebased.edits[0], edits[0], "unchanged file: the edit as it was");
-  assert.deepEqual(
-    { oldText: rebased.edits[1]!.oldText, newText: rebased.edits[1]!.newText },
-    { oldText: "a\nb\nc\nD\n", newText: "a\nB\nc\nD\n" },
-  );
+  assert.deepEqual(editsToOpen({ edits }, files), { edits, merged: ["moved.ts"] });
 });
 
-test("rebaseEdits: a new file is still new; applied and rejected edits are left out", () => {
-  const rebased = rebaseEdits(
-    [
-      edit("new.ts", "", "x"),
-      { ...edit("old.ts", "1", "2"), status: "applied" },
-      { ...edit("no.ts", "1", "2"), status: "rejected" },
-    ],
-    {},
-  );
-  assert.deepEqual(
-    rebased.edits.map((e) => e.path),
-    ["new.ts"],
-  );
-  assert.deepEqual(rebased.conflicts, []);
+test("editsToOpen: a new file is still new; applied and rejected edits are left out", () => {
+  const added = edit("new.ts", "", "x");
+  const edits = [
+    added,
+    { ...edit("old.ts", "1", "2"), status: "applied" as const },
+    { ...edit("no.ts", "1", "2"), status: "rejected" as const },
+  ];
+  assert.deepEqual(editsToOpen({ edits }, {}), { edits: [added], merged: [] });
 });
 
 test("restoreRuns: a run that was working when the tab closed says it stopped; other workspaces are filtered", () => {
@@ -142,6 +124,15 @@ test("restoreRuns: a run that was working when the tab closed says it stopped; o
   assert.deepEqual(restoreRuns("nope"), []);
 });
 
+test("restoreRuns: a run that 0.54.8 did not open, for lines changed since, is one to review", () => {
+  const edits = [edit("a.ts", "1", "2")];
+  const refused = { ...run({ edits, status: "Run it again." }), conflicts: ["a.ts"] };
+  const restored = restoreRuns([refused])[0]!;
+  assert.equal(restored.status, "1 file changed. Checks clear.");
+  assert.equal(boardStage(restored), "review");
+  assert.equal("conflicts" in restored, false);
+});
+
 test("runsToKeep keeps every live run and the latest finished ones", () => {
   const finished = Array.from({ length: KEEP_FINISHED + 3 }, (_, i) =>
     run({ id: `f${i}`, finishedAt: i }),
@@ -152,7 +143,7 @@ test("runsToKeep keeps every live run and the latest finished ones", () => {
   assert.ok(!kept.some((r) => r.id === "f0"), "the oldest finished run goes first");
 });
 
-test("rebaseEdits keeps a move away from an unchanged file, drops one already gone, refuses one changed since", () => {
+test("editsToOpen keeps a move away from a file, also from one changed since, and drops one already gone", () => {
   const removal = {
     id: "m",
     path: "src/a.ts",
@@ -162,11 +153,13 @@ test("rebaseEdits keeps a move away from an unchanged file, drops one already go
     status: "pending" as const,
     deleted: true,
   };
-  assert.deepEqual(rebaseEdits([removal], { "src/a.ts": removal.oldText }).edits, [removal]);
-  assert.deepEqual(rebaseEdits([removal], {}), { edits: [], merged: [], conflicts: [] });
-  assert.deepEqual(rebaseEdits([removal], { "src/a.ts": "export const a = 2;\n" }).conflicts, [
-    "src/a.ts",
-  ]);
+  const run = { edits: [removal] };
+  assert.deepEqual(editsToOpen(run, { "src/a.ts": removal.oldText }).edits, [removal]);
+  assert.deepEqual(editsToOpen(run, {}), { edits: [], merged: [] });
+  assert.deepEqual(editsToOpen(run, { "src/a.ts": "export const a = 2;\n" }), {
+    edits: [removal],
+    merged: [],
+  });
 });
 
 test("background run identity is pinned to a saved project, not a reused workspace name", () => {

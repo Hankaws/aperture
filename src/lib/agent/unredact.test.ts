@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { redactSecrets } from "../security/redact.ts";
-import { REDACTED_LINE_NOTE, restoreRedacted } from "./unredact.ts";
+import {
+  REDACTED_COPY_NOTE,
+  REDACTED_GONE_NOTE,
+  REDACTED_LINE_NOTE,
+  losesValue,
+  restoreRedacted,
+  takesValue,
+} from "./unredact.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 
 const KEY = 'const apiKey = "sk-live-abcdefghijklmnop1234";';
@@ -106,20 +113,51 @@ test("a staged edit sent back unchanged stays as it is", () => {
   assert.equal(out!.notes, undefined);
 });
 
-test("an edit that rewrites the hidden line is blocked with a note on that line", () => {
+test("an edit on the hidden line that leaves its value alone keeps it", () => {
   const shown = redactSecrets(real, "src/login.tsx");
-  const changed = shown.replace(
-    /^const apiKey = .*$/m,
-    'const apiKey = "[redacted]"; // rotate me',
-  );
+  const beside = (text: string) =>
+    text.replace(/^const (apiKey.*)$/m, "  export const $1 // rotate me");
+  const [out] = restoreRedacted([edit(shown, beside(shown))], { "src/login.tsx": real });
+  assert.equal(out!.newText, beside(real));
+  assert.equal(out!.notes, undefined);
+});
+
+test("an edit that gives a hidden value another name is blocked with a note on that line", () => {
+  const shown = redactSecrets(real, "src/login.tsx");
+  const changed = shown.replace("const apiKey", "const serviceToken");
   const [out] = restoreRedacted([edit(shown, changed)], { "src/login.tsx": real });
   assert.equal(out!.newText, changed);
   assert.equal(out!.notes?.length, 1);
   assert.equal(out!.notes![0]!.text, REDACTED_LINE_NOTE);
   assert.equal(out!.notes![0]!.type, "add");
-  assert.match(out!.notes![0]!.excerpt, /rotate me/);
+  assert.match(out!.notes![0]!.excerpt, /serviceToken/);
+  assert.ok(losesValue(out!));
   // Seen twice (a streamed update, then done), it still has one note.
   assert.equal(restoreRedacted(out ? [out] : [], { "src/login.tsx": real })[0]!.notes?.length, 1);
+});
+
+test("an edit that takes a hidden value out says so, without the value", () => {
+  const shown = redactSecrets(real, "src/login.tsx");
+  const lookup = (text: string) => text.replace(/^const apiKey.*$/m, "const apiKey = env.API_KEY;");
+  const [out] = restoreRedacted([edit(shown, lookup(shown))], { "src/login.tsx": real });
+  assert.equal(out!.oldText, real);
+  assert.equal(out!.newText, lookup(real));
+  assert.deepEqual(
+    out!.notes?.map(({ text, type, excerpt }) => ({ text, type, excerpt })),
+    [{ text: REDACTED_GONE_NOTE, type: "add", excerpt: "const apiKey = env.API_KEY;" }],
+  );
+  assert.ok(takesValue(out!) && !losesValue(out!));
+  // Seen again on the real text, it still has one note.
+  assert.equal(restoreRedacted([out!], { "src/login.tsx": real })[0]!.notes?.length, 1);
+});
+
+test("a second [redacted] in the same file is held up, and the first keeps its value", () => {
+  const shown = redactSecrets(real, "src/login.tsx");
+  const copied = shown.replace("return", 'const spare = { apiKey: "[redacted]" };\n  return');
+  const [out] = restoreRedacted([edit(shown, copied)], { "src/login.tsx": real });
+  assert.ok(out!.newText.startsWith(KEY));
+  assert.ok(losesValue(out!));
+  assert.match(out!.notes![0]!.excerpt, /spare/);
 });
 
 test("edits on files with nothing redacted, or changed for another reason, pass through", () => {
@@ -147,4 +185,60 @@ test("a private key block above an edit comes back whole", () => {
     { "src/k.ts": pem },
   );
   assert.equal(out!.newText, pem.replace("Sign in", "Log in"));
+});
+
+test("a moved file keeps its hidden value, with its new imports and what was edited since", () => {
+  const file = `import { a } from "./a";\n${real}`;
+  const shown = redactSecrets(file, "src/login.tsx");
+  const removed = edit(shown, "", { id: "e0", deleted: true });
+  const moved = shown.replace("./a", "../a").replace("Sign in", "Log in");
+  const arrived = edit("", moved, { path: "src/ui/login.tsx", movedFrom: "src/login.tsx" });
+  const [gone, out] = restoreRedacted([removed, arrived], { "src/login.tsx": file });
+  assert.equal(gone, removed);
+  assert.equal(out!.newText, file.replace("./a", "../a").replace("Sign in", "Log in"));
+  assert.equal(out!.oldText, "");
+  assert.equal(out!.notes, undefined);
+  // Seen again on the real text (a job that is opened), it stays as it is.
+  assert.equal(restoreRedacted([out!], { "src/login.tsx": file })[0], out);
+});
+
+test("each file of a moved folder gets its own value back", () => {
+  const files = {
+    "config/dev.ts": 'export const password = "dev-horse-battery";\n',
+    "config/live.ts": 'export const password = "live-horse-battery";\n',
+  };
+  const edits = Object.keys(files).map((from) =>
+    edit("", redactSecrets(files[from as keyof typeof files], from), {
+      path: `src/${from}`,
+      movedFrom: from,
+    }),
+  );
+  assert.deepEqual(
+    restoreRedacted(edits, files).map((out) => out.newText),
+    Object.values(files),
+  );
+});
+
+test("a new file that copies a hidden line is held up, and one with its own [redacted] is not", () => {
+  const shown = redactSecrets(real, "src/login.tsx");
+  const hidden = shown.split("\n")[0]!;
+  // Copied by hand, or given another name on the way: the value cannot be told.
+  const copied = edit("", `  ${hidden}\n`, { path: "src/config.ts" });
+  const changed = edit("", shown.replace("const apiKey", "const serviceToken"), {
+    path: "src/ui/login.tsx",
+    movedFrom: "src/login.tsx",
+  });
+  for (const [file, note, name] of [
+    [copied, REDACTED_COPY_NOTE, /apiKey/],
+    [changed, REDACTED_LINE_NOTE, /serviceToken/],
+  ] as const) {
+    const [out] = restoreRedacted([file], { "src/login.tsx": real });
+    assert.equal(out!.newText, file.newText);
+    assert.equal(out!.notes?.[0]?.text, note, file.path);
+    assert.match(out!.notes![0]!.excerpt, name);
+    // Seen twice (a streamed update, then done), it still has one note.
+    assert.equal(restoreRedacted([out!], { "src/login.tsx": real })[0]!.notes!.length, 1);
+  }
+  const own = edit("", 'log("[redacted]");\n', { path: "src/log.ts" });
+  assert.equal(restoreRedacted([own], { "src/login.tsx": real })[0], own);
 });

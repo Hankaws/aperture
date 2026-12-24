@@ -722,10 +722,19 @@ export async function executeTool(
         status: "pending",
         ...edit,
       });
-    const arrived = new Set(moving.map(newPath));
+    // Where a file is in the project: one that this run moved before was somewhere else then.
+    const inProject = (path: string) =>
+      ctx.edits.filter((edit) => edit.path === path && edit.movedFrom).at(-1)?.movedFrom ?? path;
+    const arrived = new Map(moving.map((path) => [newPath(path), inProject(path)]));
     for (const path of moving) stage({ path, oldText: basis[path]!, newText: "", deleted: true });
     for (const path of Object.keys(changed).sort()) {
-      stage({ path, oldText: arrived.has(path) ? "" : basis[path]!, newText: changed[path]! });
+      const movedFrom = arrived.get(path);
+      stage({
+        path,
+        oldText: movedFrom ? "" : basis[path]!,
+        newText: changed[path]!,
+        ...(movedFrom && { movedFrom }),
+      });
     }
     for (const path of moving) delete ctx.files[path];
     Object.assign(ctx.files, changed);

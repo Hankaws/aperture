@@ -204,6 +204,7 @@ function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
       oldText: prev.oldText,
       newText: edit.newText,
       description: `${prev.description}; ${edit.description}`,
+      ...(prev.movedFrom && { movedFrom: prev.movedFrom }),
     });
   }
   return [...byPath.values()];

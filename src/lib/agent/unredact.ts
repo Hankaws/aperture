@@ -1,23 +1,59 @@
 import { redactSecrets } from "../security/redact.ts";
-import { mergeThree } from "../workspace/merge3.ts";
 import { lineDiff } from "./apply-edit.ts";
+import { putBack } from "./hidden-values.ts";
 import type { DiffNote, ProposedEdit } from "../workspace/types.ts";
 
 export const REDACTED_LINE_NOTE =
   "This edit changes a line Aperture hid from the agent ([redacted]). Applying it would replace the real value. Make this change by hand.";
+export const REDACTED_COPY_NOTE =
+  "This edit writes [redacted] where Aperture hid a value from the agent. Applying it leaves the real value out, so put that in by hand.";
+export const REDACTED_GONE_NOTE =
+  "This edit takes out a value Aperture hid from the agent. Check that nothing needs it before you apply.";
 
-/** The note for an edit that rewrote a hidden line, on the first changed line that shows it. */
-function redactedNote(edit: ProposedEdit): DiffNote {
+/** An edit that waits with the reason on it: a note holds up Apply until it is read. */
+function held<T extends ProposedEdit>(
+  edit: T,
+  text: string,
+  line?: Omit<DiffNote, "id" | "text">,
+): T {
+  const notes = edit.notes ?? [];
+  if (notes.some((note) => note.text === text)) return edit;
+  const at = line ?? { excerpt: "", type: "eq" as const };
+  return { ...edit, notes: [...notes, { id: `redacted_${edit.id}`, ...at, text }] };
+}
+
+/** Held up for a [redacted] it would write, on the first changed line that shows it. */
+function lost<T extends ProposedEdit>(edit: T, text = REDACTED_LINE_NOTE): T {
   const rows = lineDiff(edit.oldText, edit.newText).filter((row) => row.text.includes("[redacted"));
   // The line it would write, else the line it would remove.
   const line = rows.find((row) => row.type === "add") ?? rows.find((row) => row.type === "del");
-  return {
-    id: `redacted_${edit.id}`,
-    excerpt: line ? line.text.slice(0, 80) : "",
-    type: line?.type ?? "eq",
-    text: REDACTED_LINE_NOTE,
-  };
+  return held(edit, text, line && { excerpt: line.text.slice(0, 80), type: line.type });
 }
+
+/** Held up for a value it takes out, on the line that comes instead or after it: a note never holds the value. */
+function taken<T extends ProposedEdit>(edit: T, gone: string[]): T {
+  const rows = lineDiff(edit.oldText, edit.newText);
+  const starts = gone.map((value) => value.split("\n")[0]!);
+  const at = rows.findIndex(
+    (row) => row.type === "del" && starts.some((start) => row.text.includes(start)),
+  );
+  const line = rows
+    .slice(Math.max(at, 0))
+    .find((row) => row.type !== "del" && redactSecrets(row.text, edit.path) === row.text);
+  return held(
+    edit,
+    REDACTED_GONE_NOTE,
+    line && { excerpt: line.text.slice(0, 80), type: line.type },
+  );
+}
+
+const says = (edit: ProposedEdit, ...texts: string[]) =>
+  (edit.notes ?? []).some((note) => texts.includes(note.text));
+/** Whether applying this edit would write [redacted] where a real value belongs. */
+export const losesValue = (edit: ProposedEdit): boolean =>
+  says(edit, REDACTED_LINE_NOTE, REDACTED_COPY_NOTE);
+/** Whether applying it takes a hidden value out of the file, and writes nothing in its place that is not the agent's own. */
+export const takesValue = (edit: ProposedEdit): boolean => says(edit, REDACTED_GONE_NOTE);
 
 /** The files as the agent had them: the staged edits a follow-up turn sends are on top (`runLoop`). */
 function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record<string, string> {
@@ -30,10 +66,29 @@ function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record
   return next;
 }
 
-/** An edit that cannot be applied as it is, with the reason on it: a note holds up Apply until it is read. */
-function held<T extends ProposedEdit>(edit: T): T {
-  if (edit.notes?.some((note) => note.text === REDACTED_LINE_NOTE)) return edit;
-  return { ...edit, notes: [...(edit.notes ?? []), redactedNote(edit)] };
+/** Whether `text` has a line, not yet in the file (`was`), that the agent was shown in one of the files with a value taken out. */
+function copiesHidden(text: string, was: string, files: Record<string, string>): boolean {
+  if (!text.includes("[redacted")) return false;
+  const lines = (from: string) => from.split("\n").map((line) => line.trim());
+  const there = new Set(lines(was));
+  const copied = lines(text).filter((line) => line.includes("[redacted") && !there.has(line));
+  return Object.entries(files).some(([path, real]) => {
+    // Hiding every file again would take long, and a hidden line still has what is before its value.
+    const near = copied.filter((line) => real.includes(line.slice(0, line.indexOf("[redacted"))));
+    if (near.length === 0) return false;
+    const own = new Set(lines(real));
+    const shown = new Set(lines(redactSecrets(real, path)));
+    return near.some((line) => shown.has(line) && !own.has(line));
+  });
+}
+
+/** An edit made on what the agent saw of `real` (the file at `path`), carried onto that real text. */
+function onReal<T extends ProposedEdit>(edit: T, path: string, real: string, oldText: string): T {
+  const put = putBack(path, real, edit.newText);
+  if (!put) return lost(edit);
+  const next = { ...edit, oldText, newText: put.text };
+  const rest = put.gone.length > 0 ? taken(next, put.gone) : next;
+  return put.copied ? lost(rest, REDACTED_COPY_NOTE) : rest;
 }
 
 /**
@@ -48,13 +103,23 @@ export function restoreRedacted<T extends ProposedEdit>(
   pending: ProposedEdit[] = [],
 ): T[] {
   // What the agent edited: the sent files with the staged edits on top, then redacted.
+  const seen = overlay(files, pending);
   // Walked in order, so a second edit to a file merges onto the first one's real text.
-  const working = overlay(files, pending);
+  const working = { ...seen };
+  const settled = (edit: T, was: string): T => {
+    if (losesValue(edit)) return edit;
+    working[edit.path] = edit.newText;
+    return copiesHidden(edit.newText, was, seen) ? lost(edit, REDACTED_COPY_NOTE) : edit;
+  };
   return edits.map((edit) => {
+    if (edit.deleted) return edit;
     const now = working[edit.path];
-    if (edit.deleted || now === undefined) {
-      if (!edit.deleted) working[edit.path] = edit.newText;
-      return edit;
+    if (now === undefined) {
+      // A file the agent moved was another one: what was hidden in it is put back from there.
+      const from = edit.movedFrom ?? "";
+      const was = seen[from];
+      const moved = was !== undefined && edit.newText.includes("[redacted");
+      return settled(moved ? onReal(edit, from, was, edit.oldText) : edit, "");
     }
     const shown = redactSecrets(now, edit.path);
     // An edit to a staged file starts from that edit's real text: the loop folds the two into
@@ -68,14 +133,10 @@ export function restoreRedacted<T extends ProposedEdit>(
           staged.path === edit.path &&
           staged.oldText === edit.oldText,
       );
-    if (shown === now || (edit.oldText !== shown && !folded)) {
-      working[edit.path] = edit.newText;
-      const writesRedacted = edit.newText.includes("[redacted") && !now.includes("[redacted");
-      return writesRedacted && edit.oldText !== now ? held(edit) : edit;
-    }
-    const merged = mergeThree(shown, now, edit.newText);
-    if (!merged.ok) return held(edit);
-    working[edit.path] = merged.text;
-    return { ...edit, oldText: folded ? edit.oldText : now, newText: merged.text };
+    if (shown !== now && (edit.oldText === shown || folded))
+      return settled(onReal(edit, edit.path, now, folded ? edit.oldText : now), now);
+    if (edit.oldText === now) return settled(edit, now);
+    working[edit.path] = edit.newText;
+    return edit.newText.includes("[redacted") && !now.includes("[redacted") ? lost(edit) : edit;
   });
 }

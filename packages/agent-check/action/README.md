@@ -9,7 +9,7 @@ Copilot, Codex, Claude Code, Grok Bot and other agents now open pull requests on
 - **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
 - **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change. When the tests run on the project's packages, `package.json` declares some, and the install is missing or did not finish (some of them are not in `node_modules`), Tests is amber and names what is missing, rather than a skip that would read as clear. It is red only when this change edits what gets installed (a lockfile, `.npmrc`, or the packages in a `package.json`, in the project's folder, above it or below it): then the base installs and this change's install is the one that fails. A failed install the base shares (a stale lockfile, a native package that will not build on this runner's Node) is not blamed on the change, as with a timeout the base shares; Types then checks without the half-installed packages' types, as it does with none, so it does not blame the change for them.
 - **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. A new dependency that does not exist on the npm registry is red (likely a made-up name). One published in the last 7 days, or with very few downloads, is amber. Established packages are checked and not held. Amber, to look at and not held, also for a package installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Turn the registry lookup off with `check-registry: false`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
-- **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept.
+- **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept. Patterns that take too long are stopped: the row is then red and names the slowest.
 
 A red check puts an annotation on the line in the pull request's **Files changed** tab and fails the step; the run's summary lists everything, under a badge that says how it went:
 
@@ -60,22 +60,22 @@ jobs:
 
 Without the permission, or on a pull request from a fork (whose token GitHub keeps read-only), the run says it could not post and the checks stand as they are.
 
-| Input               | Default                 |                                              |
-| ------------------- | ----------------------- | -------------------------------------------- |
-| `run-tests`         | `true`                  | Run `npm run <test-script>`.                 |
-| `test-script`       | `test`                  | The package.json script that runs the tests. |
-| `test-command`      | detected (below)        | A shell command that runs the tests, such as `pnpm -r test` or `npx turbo run test`. |
-| `test-directory`    | the project's folder    | The folder the tests run in, relative to `working-directory`. |
-| `timeout-minutes`   | `10`                    | How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time. |
-| `fail-on`           | `red`                   | `never` reports without failing the step.    |
-| `base`              | the pull request's base | Branch, tag or commit to compare against.    |
-| `working-directory` | repository root         | The project's folder in a monorepo.          |
-| `baseline`          | `recompute`             | `cache` stores the base test result by commit and reuses it while that commit stays the base. |
-| `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`. |
-| `comment`           | `false`                 | `true` keeps one comment on the pull request with the result. |
-| `github-token`      | the workflow's token    | What the comment is posted with, and what maintainer mode uses to list other open pull requests. |
-| `check-registry`    | `true`                  | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
-| `mode`              | off                     | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`. |
+| Input               | Default                    |                                                                                                                        |
+| ------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `run-tests`         | `true`                     | Run `npm run <test-script>`.                                                                                           |
+| `test-script`       | `test`                     | The package.json script that runs the tests.                                                                           |
+| `test-command`      | detected (below)           | A shell command that runs the tests, such as `pnpm -r test` or `npx turbo run test`.                                   |
+| `test-directory`    | the project's folder       | The folder the tests run in, relative to `working-directory`.                                                          |
+| `timeout-minutes`   | `10`                       | How long one test run may take. A run that does not finish is amber, and red only when the base finishes in that time. |
+| `fail-on`           | `red`                      | `never` reports without failing the step.                                                                              |
+| `base`              | the pull request's base    | Branch, tag or commit to compare against.                                                                              |
+| `working-directory` | repository root            | The project's folder in a monorepo.                                                                                    |
+| `baseline`          | `recompute`                | `cache` stores the base test result by commit and reuses it while that commit stays the base.                          |
+| `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`.                                                                |
+| `comment`           | `false`                    | `true` keeps one comment on the pull request with the result.                                                          |
+| `github-token`      | the workflow's token       | What the comment is posted with, and what maintainer mode uses to list other open pull requests.                       |
+| `check-registry`    | `true`                     | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
+| `mode`              | off                        | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`.                   |
 
 ### Which tests run
 
@@ -130,9 +130,9 @@ Each one can be turned off, and the size can be set, in the same file as project
 `"maintainer": true` turns them all on with those defaults. The base branch's file is the one in force, so a pull request cannot turn the mode off to get past it. `/check` reads the same file and runs the same reviews on a public pull request.
 
 ```yaml
-      - uses: hankaws/aperture-agent-check@v1
-        with:
-          mode: maintainer
+- uses: hankaws/aperture-agent-check@v1
+  with:
+    mode: maintainer
 ```
 
 ## On your machine

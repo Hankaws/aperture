@@ -7,7 +7,10 @@
  * `config.ts`). Anything else (a build step, a DOM environment, plugins)
  * needs a real Node, and the answer says so rather than guessing.
  */
-import { readTestConfig, testGlobToRegExp, type Framework } from "./config.ts";
+import { readGlob, type Glob } from "../glob.ts";
+import { withoutEndSlash } from "../path-parts.ts";
+import { matchEach, stretch, timeLeft, type Stretch } from "../security/timed-match.ts";
+import { readTestConfig, testGlob, type Framework, type PathPattern } from "./config.ts";
 
 export type TestFramework = "node" | Framework;
 
@@ -53,35 +56,9 @@ const DEFAULT_TEST_FILES = new RegExp(
   `(^|/)(test|[^/]*[._-]test|test-[^/]*)\\.${CODE_EXT}$|(^|/)test/.+\\.${CODE_EXT}$`,
 );
 
-export function globToRegExp(glob: string): RegExp {
-  let out = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === "*" && glob[i + 1] === "*") {
-      if (glob[i + 2] === "/") {
-        out += "(?:.*/)?";
-        i += 2;
-      } else {
-        out += ".*";
-        i += 1;
-      }
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else if (c === "{") {
-      const end = glob.indexOf("}", i);
-      if (end < 0) {
-        out += "\\{";
-        continue;
-      }
-      out += `(?:${glob
-        .slice(i + 1, end)
-        .split(",")
-        .map((part) => part.replace(/[.+^$()|[\]\\]/g, "\\$&"))
-        .join("|")})`;
-      i = end;
-    } else out += c.replace(/[.+^$()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${out}$`);
+/** A glob as `node --test` takes them, and the rules and checks in `.aperture/`: `**`, `*`, `?`, `{a,b}`. */
+export function fileGlob(glob: string): Glob {
+  return readGlob(glob, { noFolder: true, braces: true });
 }
 
 function words(command: string): string[] {
@@ -91,7 +68,7 @@ function words(command: string): string[] {
 }
 
 function cleanPath(path: string): string {
-  return path.replace(/^\.\//, "").replace(/\/+$/, "");
+  return withoutEndSlash(path.replace(/^\.\//, ""));
 }
 
 function projectFiles(files: Record<string, string>): string[] {
@@ -100,13 +77,51 @@ function projectFiles(files: Record<string, string>): string[] {
     .sort();
 }
 
-const VITEST_DEFAULT = [testGlobToRegExp("**/*.{test,spec}.?(c|m)[jt]s?(x)")];
+const VITEST_DEFAULT = [testGlob("**/*.{test,spec}.?(c|m)[jt]s?(x)")];
 const VITEST_EXCLUDE =
   /(^|\/)(dist|cypress|\.(idea|git|cache|output|temp))\/|(^|\/)(karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\./;
 const JEST_DEFAULT = [
-  testGlobToRegExp("**/__tests__/**/*.[jt]s?(x)"),
-  testGlobToRegExp("**/?(*.)+(spec|test).[jt]s?(x)"),
+  testGlob("**/__tests__/**/*.[jt]s?(x)"),
+  testGlob("**/?(*.)+(spec|test).[jt]s?(x)"),
 ];
+/** Time for a project's own patterns to pick its test files. */
+const PATTERNS_MS = 500;
+
+const asIs = (path: string) => path;
+const fromRoot = (path: string) => `/${path}`;
+const holds = (text: string): Glob => ({ test: (path) => path.includes(text) });
+
+function jestFilter(filter: string): PathPattern {
+  try {
+    return new RegExp(filter);
+  } catch {
+    return holds(filter);
+  }
+}
+
+/** The paths that any of the patterns takes, in any of its forms; null when there was not enough time. */
+function takenBy(
+  patterns: PathPattern[],
+  paths: string[],
+  forms: Array<(path: string) => string>,
+  time: Stretch,
+): Set<string> | null {
+  const out = new Set<string>();
+  for (const pattern of patterns)
+    for (const form of forms) {
+      if (timeLeft(time) <= 0) return null;
+      const texts = paths.map(form);
+      const hits =
+        pattern instanceof RegExp
+          ? matchEach(pattern, texts, time)
+          : texts.map((text) => pattern.test(text));
+      if (!hits) return null;
+      paths.forEach((path, i) => {
+        if (hits[i]) out.add(path);
+      });
+    }
+  return out;
+}
 
 type FlagSpec = { takesValue: boolean; check?: (value: string) => string | null };
 
@@ -317,10 +332,7 @@ function planFramework(
   }
 
   const include = config.include ?? (framework === "vitest" ? VITEST_DEFAULT : JEST_DEFAULT);
-  // Jest matches testRegex and ignore patterns against the absolute path.
-  const matchPath = (re: RegExp, path: string) =>
-    re.test(path) || (framework === "jest" && re.test(`/${path}`));
-  let ignore: RegExp[];
+  let ignore: PathPattern[];
   try {
     ignore = [...config.exclude, ...parsed.ignore.map((p) => new RegExp(p))];
   } catch {
@@ -328,25 +340,29 @@ function planFramework(
       reason: `\`npm run ${script}\` passes an ignore pattern that is not a valid regular expression.`,
     };
   }
-  let entries = projectFiles(files).filter(
-    (p) =>
-      include.some((re) => matchPath(re, p)) &&
-      !ignore.some((re) => matchPath(re, p)) &&
-      !(framework === "vitest" && VITEST_EXCLUDE.test(p)),
-  );
-  if (parsed.filters.length) {
-    const filters = parsed.filters.map((f) => {
-      // Vitest filters by substring, Jest by regular expression.
-      if (framework === "vitest") return (p: string) => p.includes(cleanPath(f));
-      try {
-        const re = new RegExp(f);
-        return (p: string) => re.test(`/${p}`);
-      } catch {
-        return (p: string) => p.includes(f);
-      }
-    });
-    entries = entries.filter((p) => filters.some((match) => match(p)));
+  const paths = projectFiles(files);
+  const time = stretch(PATTERNS_MS);
+  // Jest matches testRegex and ignore patterns against the absolute path.
+  const forms = framework === "jest" ? [asIs, fromRoot] : [asIs];
+  const included = takenBy(include, paths, forms, time);
+  const ignored = takenBy(ignore, paths, forms, time);
+  // Vitest filters by substring, Jest by regular expression.
+  const wanted =
+    framework === "vitest"
+      ? takenBy(parsed.filters.map(cleanPath).map(holds), paths, [asIs], time)
+      : takenBy(parsed.filters.map(jestFilter), paths, [fromRoot], time);
+  if (!included || !ignored || !wanted) {
+    return {
+      reason: `\`npm run ${script}\` picks its test files with patterns that take too long to match, which the browser runner does not support.`,
+    };
   }
+  const entries = paths.filter(
+    (p) =>
+      included.has(p) &&
+      !ignored.has(p) &&
+      !(framework === "vitest" && VITEST_EXCLUDE.test(p)) &&
+      (parsed.filters.length === 0 || wanted.has(p)),
+  );
   return {
     entries,
     options: {
@@ -453,8 +469,8 @@ export function planBrowserRun(files: Record<string, string>, script = "test"): 
     for (const arg of args) {
       const path = cleanPath(arg);
       if (/[*?{]/.test(path)) {
-        const re = globToRegExp(path);
-        found.push(...all.filter((p) => re.test(p)));
+        const glob = fileGlob(path);
+        found.push(...all.filter((p) => glob.test(p)));
       } else if (files[path] !== undefined) {
         found.push(path);
       } else if (testMode && all.some((p) => p.startsWith(`${path}/`))) {

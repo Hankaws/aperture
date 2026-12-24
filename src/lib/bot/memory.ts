@@ -17,7 +17,7 @@ const MARKER = /\[\[remember:\s*([^\]]*)\]\]/gi;
 
 /** What a line looks like if it holds a secret: a bot never offers to keep one. */
 const SECRET =
-  /\b(sk-[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{12,}|password|passcode|api[ _-]?key|secret key|private key|credit card|social security)\b/i;
+  /\b(sk-[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{12,}|AIza[A-Za-z0-9_-]{12,}|AQ\.[A-Za-z0-9_-]{12,}|password|passcode|api[ _-]?key|secret key|private key|credit card|social security)\b/i;
 
 /** A line made fit to keep: one line, trimmed, short; null when empty or a secret. */
 export function cleanMemory(raw: string): string | null {

@@ -133,7 +133,7 @@ export const PROVIDERS: Array<{
     label: "Google Gemini",
     short: "Gemini",
     hint: "aistudio.google.com",
-    placeholder: "AIza…",
+    placeholder: "AQ.…",
   },
   {
     id: "deepseek",

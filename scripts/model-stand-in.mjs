@@ -57,6 +57,8 @@ export const callTool = (name, args) => ({
 });
 /** Starts to answer, then works until the caller hangs up. */
 export const keepWorking = { delta: { content: "Working on it" }, open: true };
+/** Thinks until the promise settles, then does it. */
+export const after = (until, next) => ({ ...next, until });
 export const refuse = (status, message) => ({ status, message });
 /** What a call used, said after its answer. Without it the model keeps that to itself. */
 export const USED = { prompt_tokens: 9_000, completion_tokens: 200, total_tokens: 9_200 };
@@ -72,8 +74,9 @@ export async function startModelStandIn(port = 0) {
     response.on("close", () => (call.hungUp = !response.writableFinished));
     request.setEncoding("utf8");
     request.on("data", (part) => (call.body += part));
-    request.on("end", () => {
+    request.on("end", async () => {
       const next = plan.shift() ?? refuse(400, "The test did not expect this call");
+      await next.until;
       if (next.status) {
         response.writeHead(next.status, { "content-type": "application/json" });
         return response.end(JSON.stringify({ error: { message: next.message } }));

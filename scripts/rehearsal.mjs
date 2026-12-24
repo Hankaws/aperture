@@ -41,18 +41,22 @@ export async function query(url, text) {
   }
 }
 
-/** Migrates the database and serves it. Returns the address, the server's last output and a way to kill it. */
-export async function serve(port, url, extra = {}) {
-  const at = `http://127.0.0.1:${port}`;
-  await run("node", ["--experimental-strip-types", "scripts/migrate.mjs"], {
-    cwd: ROOT,
+/** What a deploy does to the database first, with the migrations of the checkout at `root`. */
+export const migrate = (url, root = ROOT) =>
+  run("node", ["--experimental-strip-types", "scripts/migrate.mjs"], {
+    cwd: root,
     env: { PATH: process.env.PATH, DATABASE_URL: url.href },
   });
+
+/** Migrates the database and serves it. Returns the address, the server's last output and a way to kill it. */
+export async function serve(port, url, extra = {}, root = ROOT) {
+  const at = `http://127.0.0.1:${port}`;
+  await migrate(url, root);
   const child = spawn(
     "npm",
     ["run", "preview", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
     {
-      cwd: ROOT,
+      cwd: root,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: {

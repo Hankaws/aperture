@@ -437,7 +437,21 @@ jobs:
         run: node scripts/test-project-notes-postgres.mjs
 
   upgrade-postgres:
-    name: upgrade from the released version (PostgreSQL 16)
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The version people are running now, 0.54.7. Move this and RELEASED in
+          # the script when a newer one has been released.
+          - name: upgrade from the released version (PostgreSQL 16)
+            ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+            script: scripts/test-upgrade-postgres.mjs
+          # 0.55.0, the version before Phase 6. It cannot read more than 24 project
+          # notes. Move this to a release with #650 and let the script save more.
+          - name: upgrade to this version and back (PostgreSQL 16)
+            ref: 1d7970a9e0842274db6ade3be0afad3859e503eb
+            script: scripts/test-upgrade-and-back-postgres.mjs
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -457,11 +471,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The version people are running now, 0.54.7. Move this and RELEASED in
-      # scripts/test-upgrade-postgres.mjs when a newer one has been released.
       - uses: actions/checkout@v4
         with:
-          ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+          ref: ${{ matrix.ref }}
           path: released
 
       - uses: actions/setup-node@v4
@@ -486,7 +498,7 @@ jobs:
         working-directory: released
 
       - name: Upgrade in place, with people using it
-        run: node scripts/test-upgrade-postgres.mjs released
+        run: node ${{ matrix.script }} released
         env:
           APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
 

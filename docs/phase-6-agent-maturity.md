@@ -169,3 +169,13 @@ An outside agent got your message, the chat before it and the project's files. I
 - The browser tests run on Linux only, and so does Aperture Bot, whose sandbox needs Docker with Linux containers.
 
 **Evidence:** `src/lib/acp/context.test.ts` and `src/lib/acp/http.test.ts` cover what is said and what is held back, in the agent protocol and in the older one. `scripts/test-external-agents-postgres.mjs` uses the built app, signed in: it selects code, gives a rule, reads the line under the box, sends, and compares it with what the agent received. The job "setup, tests and Agent Check" in `.github/workflows/ci.yml` runs on Windows and macOS.
+
+## Going live with this phase, and going back
+
+The phase adds three migrations, 0051, 0052 and 0055, and the database is migrated while people still use the version before. 0.55.0 goes on working on the new schema, before the switch and after going back to it:
+
+- **People keep working through the switch.** A tab that was open goes on with the new version, and one opened on the new version goes on with 0.55.0. A job that 0.55.0 has started is finished by it. If that server is lost, the job fails after 15 minutes and can be retried, as before.
+- **Going back keeps what was made in this phase**: files, chats, runs and jobs. 0.55.0 shows no figures and has no second model, and a retried job starts from the beginning there. An account it deletes leaves nothing in the new tables either.
+- **Release a version with [#650](https://github.com/Hankaws/aperture/pull/650) first.** 0.55.0 itself cannot open the chat of a project with more notes than it allows (see 6.4).
+
+**Evidence:** `scripts/test-upgrade-and-back-postgres.mjs` runs both built apps behind one address, signed in, with a job at work and a tab left open during the switch, and then goes back. It is part of the CI job "upgrade to this version and back".

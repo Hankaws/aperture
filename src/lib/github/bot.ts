@@ -1649,12 +1649,6 @@ async function chatTurn(
   if (resolved.provider === "replay")
     return { ok: false, error: "Add your own model key in Settings to talk to the bot." };
   const { complete, completeStreaming } = await import("@/lib/agent/complete.server");
-  const cfg = {
-    provider: resolved.provider,
-    apiKey: resolved.apiKey,
-    base: resolved.base,
-    model: resolved.model,
-  };
   const get: Get = (url) => githubJson(url, token);
   const must = async (url: string) => {
     const got = await get(url);
@@ -1756,31 +1750,77 @@ async function chatTurn(
       resolved.base || (resolved.provider === "custom" ? "" : openaiCompatBase(resolved.provider));
     const cert = watchCert(host || undefined);
     const started = Date.now();
-    const out = await runBotChat(
-      repo,
-      data.turns,
-      (messages, useTools, tools) =>
-        live
-          ? completeStreaming(cfg, messages, useTools, live.onText, live.signal, tools)
-          : complete(cfg, messages, useTools, undefined, tools),
-      lookups,
-      undefined,
-      bot ? { name: bot.name, instructions: bot.personality } : null,
-      known,
-      live?.onLook,
-      { images: images.images, files: files.files },
-      teammates,
-    );
-    await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    let active = resolved;
+    let note: string | null = null;
+    let wrote = false;
+    const say = (text: string) => {
+      if (text) wrote = true;
+      live?.onText(text);
+    };
+    const ask = (chosen: typeof resolved, onText: (text: string) => void) =>
+      runBotChat(
+        repo,
+        data.turns,
+        (messages, useTools, tools) =>
+          live
+            ? completeStreaming(
+                {
+                  provider: chosen.provider,
+                  apiKey: chosen.apiKey,
+                  base: chosen.base,
+                  model: chosen.model,
+                },
+                messages,
+                useTools,
+                onText,
+                live.signal,
+                tools,
+              )
+            : complete(
+                {
+                  provider: chosen.provider,
+                  apiKey: chosen.apiKey,
+                  base: chosen.base,
+                  model: chosen.model,
+                },
+                messages,
+                useTools,
+                undefined,
+                tools,
+              ),
+        lookups,
+        undefined,
+        bot ? { name: bot.name, instructions: bot.personality } : null,
+        known,
+        live?.onLook,
+        { images: images.images, files: files.files },
+        teammates,
+      );
+    let out;
+    try {
+      out = await ask(resolved, say);
+    } catch (error) {
+      const { hostIsDown, fallbackNote, modelLabel } = await import("@/lib/bot/model-fallback");
+      if (wrote || live?.signal?.aborted || !hostIsDown(error)) throw error;
+      const { fallbackResolved } = await import("@/lib/bot/model-fallback.server");
+      const next = await fallbackResolved(userId, resolved, images.images.length > 0);
+      if (!next) throw error;
+      note = fallbackNote(modelLabel(resolved), modelLabel(next));
+      active = next;
+      say(`${note}\n\n`);
+      out = await ask(next, say);
+    }
+    await recordAgentRun(userId, active.hosted, active.cents);
     const { text, proposed } = replyMemories(out.reply);
     const memories =
       bot && store && q && known && proposed.length
         ? await store.proposeMemories(q, userId, bot.id, proposed).catch(() => [])
         : [];
     const aside = await asideFrom(Date.now() - started, cert);
+    const reply = note ? `${note}\n\n${text || "Noted."}` : text || "Noted.";
     return {
       ok: true,
-      reply: text || "Noted.",
+      reply,
       proposals: out.proposals,
       looked: out.looked,
       memories,

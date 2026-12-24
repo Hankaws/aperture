@@ -100,18 +100,47 @@ export async function runPrivateChat(
     },
     editor,
   );
+  let active = resolved;
+  let note: string | null = null;
+  let wrote = false;
+  const say = (delta: string) => {
+    if (delta) wrote = true;
+    onText?.(delta);
+  };
   try {
-    const out = onText
-      ? await completeStreaming(cfg, messages, false, onText, signal, [])
-      : await complete(cfg, messages, false, signal, []);
-    await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    let out;
+    try {
+      out = onText
+        ? await completeStreaming(cfg, messages, false, say, signal, [])
+        : await complete(cfg, messages, false, signal, []);
+    } catch (error) {
+      const { hostIsDown, fallbackNote, modelLabel } = await import("./model-fallback");
+      if (wrote || signal?.aborted || !hostIsDown(error)) throw error;
+      const { fallbackResolved } = await import("./model-fallback.server");
+      const next = await fallbackResolved(userId, resolved, images.images.length > 0);
+      if (!next) throw error;
+      note = fallbackNote(modelLabel(resolved), modelLabel(next));
+      active = next;
+      const nextCfg = {
+        provider: next.provider,
+        apiKey: next.apiKey,
+        base: next.base,
+        model: next.model,
+      };
+      onText?.(`${note}\n\n`);
+      out = onText
+        ? await completeStreaming(nextCfg, messages, false, say, signal, [])
+        : await complete(nextCfg, messages, false, signal, []);
+    }
+    await recordAgentRun(userId, active.hosted, active.cents);
     const { text, proposed } = replyMemories(privateReply(out.content));
     const memories =
       q && known && proposed.length
         ? await store.proposeMemories(q, userId, botId, proposed).catch(() => [])
         : [];
     const aside = await asideFrom(Date.now() - started, cert);
-    return { ok: true, reply: privateReply(text), memories, ...(aside ? { aside } : {}) };
+    const reply = note ? `${note}\n\n${privateReply(text)}` : privateReply(text);
+    return { ok: true, reply, memories, ...(aside ? { aside } : {}) };
   } catch (error) {
     // Stopped partway: the model worked until then, so it counts as a run.
     if (signal?.aborted)

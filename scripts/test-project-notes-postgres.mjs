@@ -8,7 +8,15 @@ import { chromium } from "playwright";
 import pg from "pg";
 import { answer, callTool, startModelStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, serve } from "./rehearsal.mjs";
-import { memory, openSettings, profile, signIn, switcher, waitFor } from "./smoke-projects.mjs";
+import {
+  memory,
+  openSettings,
+  profile,
+  restoreNotes,
+  signIn,
+  switcher,
+  waitFor,
+} from "./smoke-projects.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
 import { savedDemo } from "./work-journey.mjs";
 
@@ -22,20 +30,14 @@ const LIMIT = 4000;
  * The oldest and longest note is the one that is needed. Between equals a run gets the newer
  * one, and room left over goes to a shorter one, so it is not there by chance.
  */
-const backup = {
-  format: "aperture.project-memory",
-  version: 1,
-  sourceRevision: 0,
-  notes: Array.from({ length: NOTES }, (_, i) => ({
-    id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-    kind: i === 0 ? "Solution" : ["Decision", "Convention", "Failure"][i % 3],
-    text:
-      i === 0
-        ? NEEDED
-        : `Screen ${i} keeps its header, its menu and its footer. Ask before a move.`,
-    enabled: true,
-  })),
-};
+const notes = Array.from({ length: NOTES }, (_, i) =>
+  i === 0
+    ? { kind: "Solution", text: NEEDED }
+    : {
+        kind: ["Decision", "Convention", "Failure"][i % 3],
+        text: `Screen ${i} keeps its header, its menu and its footer. Ask before a move.`,
+      },
+);
 
 /** The notes in the last request the model got. */
 function sentNotes({ body }) {
@@ -52,17 +54,9 @@ async function notesJourney(browser, base, owner, model) {
   await signIn(page, base, owner);
   const project = await savedDemo(page);
 
-  const notes = memory(await openSettings(page, base, project));
-  await notes.getByText("Memory backup and restore", { exact: true }).click();
-  await notes.getByLabel("Choose backup JSON").setInputFiles({
-    name: "backup.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(backup)),
-  });
-  await notes.getByRole("radio", { name: /^Restore entire backup/ }).check();
-  await notes.getByRole("checkbox", { name: /^I reviewed the changes/ }).check();
-  await notes.getByRole("button", { name: "Restore backup" }).click();
-  await notes
+  const settings = await openSettings(page, base, project);
+  await restoreNotes(settings, notes);
+  await memory(settings)
     .getByText(/60\/100 notes .* characters enabled, up to 4000 go with each run/)
     .waitFor();
 

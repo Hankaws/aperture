@@ -1,0 +1,3 @@
+# Text is LF on every computer. Git for Windows would check it out as CRLF, and then the formatter
+# and the tests that read files of this repository see a change on every line.
+* text=auto eol=lf

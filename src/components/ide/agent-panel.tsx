@@ -1,4 +1,5 @@
 import { BackgroundMemoryReceipts, MemoryReceipt } from "./memory-receipt";
+import { RunFiguresLine } from "./run-figures";
 import { MemorySuggestion } from "./memory-suggestion";
 import { MemoryContextPreview } from "./memory-context-preview";
 import { suggestMemory } from "@/lib/agent/memory-suggestions";
@@ -65,6 +66,7 @@ import { sendBack } from "./send-back";
 import { startBackgroundRun, startBestOf } from "@/lib/agent/background-runner";
 import { BEST_OF } from "@/lib/agent/best-of";
 import { BackgroundTray } from "./background-runs";
+import { StandingRules, WhatGoes } from "./standing-rules";
 import {
   clearStanding,
   readStanding,
@@ -1264,26 +1266,30 @@ export function AgentPanel({
               className="mt-1.5 flex min-w-0 items-start gap-3 px-1 text-xs text-subtle"
               data-composer-meta
             >
-              {autoPaths.length > 0 && (
-                <p className="max-w-[45%] min-w-0 shrink-0 truncate" title={autoPaths.join(" · ")}>
-                  With {autoPaths.map((p) => basename(p)).join(" · ")}
-                </p>
+              {/* What an agent on someone else's server costs is not known here, but what it gets is. */}
+              {target.kind === "acp" && target.remote ? (
+                <WhatGoes agent={target.name} />
+              ) : (
+                <>
+                  {autoPaths.length > 0 && (
+                    <p
+                      className="max-w-[45%] min-w-0 shrink-0 truncate"
+                      title={autoPaths.join(" · ")}
+                    >
+                      With {autoPaths.map((p) => basename(p)).join(" · ")}
+                    </p>
+                  )}
+                  {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
+                  <p
+                    className="ml-auto min-w-0 text-right leading-snug text-balance"
+                    title={`${quote.label} · ${quote.sub}`}
+                  >
+                    {`${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
+                  </p>
+                </>
               )}
-              {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". What an
-                  agent on someone else's server costs is not known here, but what it gets is. */}
-              <p
-                className="ml-auto min-w-0 text-right leading-snug text-balance"
-                title={
-                  target.kind === "acp" && target.remote
-                    ? undefined
-                    : `${quote.label} · ${quote.sub}`
-                }
-              >
-                {target.kind === "acp" && target.remote
-                  ? `This chat and the project's files go to ${target.name}`
-                  : `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
-              </p>
             </div>
+            <StandingRules />
             {user && activeProjectId && !agentRunning && target.kind === "model" && (
               <MemoryContextPreview
                 key={`${user.id}:${activeProjectId}`}
@@ -1912,7 +1918,7 @@ function LessonBar({
   if (standing && !missed) {
     return (
       <div className="mt-2 flex items-center gap-2 text-xs text-subtle">
-        <span title="On this account, for every project. Not written into the repository, and not a bot rule.">
+        <span title="Kept in this browser and sent with every task. Not written into the repository, and not a bot rule.">
           Saved for every project
         </span>
         <button
@@ -2311,6 +2317,8 @@ const MessageBlock = memo(function MessageBlock({
           ))}
         </p>
       )}
+      {/* The run that is on has no time yet, and its last call is never told of whole. */}
+      {(message.figures?.ms || !running) && <RunFiguresLine figures={message.figures} />}
       {analyzing && <AnalyzingCard status={message.status} />}
       {live && !analyzing && (
         <p className="shimmer-text mt-2 text-sm text-muted">

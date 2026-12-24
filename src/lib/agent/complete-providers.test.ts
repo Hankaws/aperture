@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
+import type { ChatMessage, CompletionCfg } from "./complete.server.ts";
+import { listPrice } from "./prices.ts";
+import type { TokenUsage } from "./usage.ts";
 
 type Providers = typeof import("./complete.server.ts") &
   typeof import("./tab.server.ts") &
@@ -45,7 +50,7 @@ async function load(): Promise<Providers> {
   Object.assign(globalThis, { testDatabase: database });
   return { ...built("./complete.cjs"), ...built("./tab.cjs"), ...built("./budget.cjs") };
 }
-const { complete, completeStreaming, completeTab, budgetHost } = await load();
+const { complete, completeStreaming, completeTab, budgetHost, modelOf } = await load();
 
 type Sent = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -228,7 +233,8 @@ const OPENAI_STYLE = {
 } as const;
 
 test("each provider is asked on a model it serves, with only what that model takes", async () => {
-  const marked = ask.map((message) => ({ ...message, cache: true }));
+  const forClaude = { cache: true, blocks: [{ type: "thinking", signature: "sealed" }] };
+  const marked = ask.map((message) => ({ ...message, ...forClaude }));
   for (const [name, { url, agent, tab }] of Object.entries(OPENAI_STYLE)) {
     const provider = name as keyof typeof OPENAI_STYLE;
     const own = { provider, apiKey: "test-key" };
@@ -238,7 +244,7 @@ test("each provider is asked on a model it serves, with only what that model tak
       const { messages, tools, tool_choice, ...rest } = whole.sent[0]!.body;
       assert.equal(whole.sent[0]!.url, url);
       assert.deepEqual(rest, agent, name);
-      // Our cache marker is Anthropic's: OpenAI refuses a message with a field it does not know.
+      // Claude's thoughts are for Anthropic alone, and OpenAI refuses a field it does not know.
       assert.deepEqual(messages, ask, name);
       assert.ok(Array.isArray(tools) && tools.length > 0);
       assert.equal(tool_choice, "auto");
@@ -260,7 +266,8 @@ test("each provider is asked on a model it serves, with only what that model tak
       await completeStreaming(own, marked, false, (delta) => (text += delta));
       assert.equal(text, "Done.");
       const { messages, ...rest } = stream.sent[0]!.body;
-      assert.deepEqual(rest, { ...agent, stream: true }, name);
+      const asked = { ...agent, stream: true, stream_options: { include_usage: true } };
+      assert.deepEqual(rest, asked, name);
       assert.deepEqual(messages, ask, name);
     } finally {
       stream.restore();
@@ -288,7 +295,7 @@ test("a project's budget sets aside as much as the model may write", async () =>
     .map((data) => `data: ${data}\n\n`)
     .join("");
   for (const provider of ["grok", "openai", "anthropic", "gemini", "deepseek"] as const) {
-    const host = budgetHost({ complete, completeStreaming }, "u", "p", Date.now() + 60_000);
+    const host = budgetHost({ complete, completeStreaming }, "u", "p");
     const own = { provider, apiKey: "test-key" };
     for (const streaming of [false, true]) {
       const api = anthropic(streaming ? stream : whole);
@@ -373,14 +380,397 @@ test("Tab offers one line, and nothing when the provider refuses", async () => {
 
 test("a reply that is not JSON says what came back, not 'Unexpected token'", async () => {
   const real = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response("OK\r\n", { headers: { "content-type": "text/plain" } })) as typeof fetch;
+  const answer = (said: string) => {
+    globalThis.fetch = (async () => new Response(said)) as typeof fetch;
+  };
   try {
+    answer("OK\r\n");
     await assert.rejects(
       complete({ provider: "openai", apiKey: "k" }, ask, false),
       /^Error: openai answered with something that is not a model's reply: "OK"\. Check the address and the model name\.$/,
     );
+    // A server that repeats what it was sent.
+    answer(JSON.stringify({ headers: { authorization: "Bearer sk-secret" } }));
+    await assert.rejects(
+      complete({ provider: "openai", apiKey: "sk-secret" }, ask, false),
+      /reply: "\{"headers":\{"authorization":"Bearer \[key\]"\}\}"\./,
+    );
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+/** What a failure is, as the retry and the second model see it. The bundle has its own classes. */
+const failure = (kind: string, message: RegExp) => (error: Error & { kind?: string }) => {
+  assert.equal(error.kind, kind);
+  assert.match(error.message, message);
+  return true;
+};
+
+const event = (data: unknown) => `data: ${JSON.stringify(data)}\n\n`;
+const HALF = event({ choices: [{ delta: { content: "Hel" } }] });
+
+/** Asks a provider whose address is answered by `listen`, over a real connection. */
+async function overTheWire(listen: RequestListener, stream: boolean) {
+  const server = createServer(listen).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address() as AddressInfo;
+  const real = globalThis.fetch;
+  globalThis.fetch = ((_url: string, init: RequestInit) =>
+    real(`http://127.0.0.1:${port}/`, init)) as typeof fetch;
+  const grok = { provider: "grok" as const, apiKey: "k" };
+  try {
+    return await (stream
+      ? completeStreaming(grok, ask, false, () => {})
+      : complete(grok, ask, false));
+  } finally {
+    globalThis.fetch = real;
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
+test("a connection lost after the request was sent may have been charged for", async () => {
+  const lost = failure(
+    "broken",
+    /^The connection to xAI Grok was lost before its reply was finished\. It may still charge for that step\.$/,
+  );
+  for (const stream of [true, false]) {
+    // Before a word of the reply, and halfway through it.
+    await assert.rejects(
+      overTheWire((req) => req.socket.destroy(), stream),
+      lost,
+    );
+    await assert.rejects(
+      overTheWire((_req, res) => {
+        res.writeHead(200, { "content-length": "9999" });
+        res.write(HALF, () => setTimeout(() => res.destroy(), 20));
+      }, stream),
+      lost,
+    );
+  }
+  // Closed in good order, but without the end of the reply.
+  await assert.rejects(
+    overTheWire((_req, res) => res.end(HALF), true),
+    lost,
+  );
+});
+
+test("a provider that was never reached was sent nothing", async () => {
+  const real = globalThis.fetch;
+  const to = (url: string) =>
+    ((_url: string, init: RequestInit) => real(url, init)) as unknown as typeof fetch;
+  const grok = { provider: "grok" as const, apiKey: "k" };
+  const gone = createServer().listen(0, "127.0.0.1");
+  await new Promise((resolve) => gone.once("listening", resolve));
+  const { port } = gone.address() as AddressInfo;
+  await new Promise((resolve) => gone.close(resolve));
+  try {
+    globalThis.fetch = to(`http://127.0.0.1:${port}/`);
+    await assert.rejects(complete(grok, ask, false), (error: Error & { cause?: unknown }) => {
+      // The cause stays the connection's own error: Aperture Bot reads its code.
+      assert.equal((error.cause as { code?: string }).code, "ECONNREFUSED");
+      return failure("unreachable", /^Could not reach xAI Grok\.$/)(error);
+    });
+    globalThis.fetch = to("http://nowhere.invalid/");
+    await assert.rejects(complete(grok, ask, false), failure("unreachable", /xAI Grok/));
+    globalThis.fetch = (async () => {
+      throw new TypeError("fetch failed", { cause: { code: "CERT_HAS_EXPIRED" } });
+    }) as typeof fetch;
+    await assert.rejects(complete(grok, ask, false), failure("untrusted", /xAI Grok/));
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("a stop is a stop, not a lost connection", async () => {
+  const real = globalThis.fetch;
+  const ctrl = new AbortController();
+  globalThis.fetch = (async () => {
+    ctrl.abort();
+    throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(
+      complete({ provider: "grok", apiKey: "k" }, ask, false, ctrl.signal),
+      /^TypeError: fetch failed$/,
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("an answer of 200 that carries an error is a failure, and not a free one", async () => {
+  const body = { error: { code: 502, message: "Provider returned error for k-secret" } };
+  const api = anthropic(body);
+  try {
+    await assert.rejects(
+      complete({ provider: "openai", apiKey: "k-secret" }, ask, false),
+      failure(
+        "broken",
+        /^OpenAI GPT stopped partway: Provider returned error for \[key\]\. It may/,
+      ),
+    );
+  } finally {
+    api.restore();
+  }
+});
+
+test("Claude's stream: an error, a missing end and the length limit are each told apart", async () => {
+  const start = { type: "message_start", message: {} };
+  const said = { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hi" } };
+  const busy = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
+  const ended = (stop_reason: string) => [
+    { type: "message_delta", delta: { stop_reason } },
+    { type: "message_stop" },
+  ];
+  const stream = async (...events: unknown[]) => {
+    const api = anthropic(events.map(event).join(""));
+    try {
+      return await completeStreaming(cfg, ask, false, () => {});
+    } finally {
+      api.restore();
+    }
+  };
+  assert.equal((await stream(start, said, ...ended("end_turn"))).content, "Hi");
+  assert.equal((await stream(start, said, ...ended("max_tokens"))).cut, true);
+  await assert.rejects(
+    stream(busy),
+    failure("busy", /^Anthropic Claude refused the request \(529\)/),
+  );
+  await assert.rejects(stream(start, said, busy), failure("broken", /stopped partway: Overloaded/));
+  await assert.rejects(stream(start, said), failure("broken", /was lost before its reply/));
+});
+
+/** A run that a model of `provider` began, handed to another provider's. */
+async function handedTo(
+  provider: "anthropic" | "openai" | "gemini" | "grok",
+  steps: ChatMessage[],
+) {
+  const api = anthropic({
+    choices: [{ message: { content: "ok" }, finish_reason: "stop" }],
+    content: [{ type: "text", text: "ok" }],
+  });
+  try {
+    await complete({ provider, apiKey: "k" }, [...ask, ...steps], false);
+    return api.sent[0]!.body.messages as Array<Record<string, unknown>>;
+  } finally {
+    api.restore();
+  }
+}
+const step = (id: string, args: string, extra_content?: unknown): ChatMessage[] => [
+  {
+    role: "assistant",
+    content: "",
+    tool_calls: [
+      {
+        id,
+        type: "function",
+        function: { name: "grep", arguments: args },
+        ...(extra_content ? { extra_content } : {}),
+      },
+    ],
+  },
+  { role: "tool", tool_call_id: id, content: `found for ${args}` },
+];
+
+test("Claude takes over a run whose calls have ids and arguments it would refuse", async () => {
+  // Kimi numbers its calls per tool, and starts again in every step.
+  const messages = await handedTo("anthropic", [
+    ...step("functions.grep:0", '{"q":"a"}'),
+    ...step("functions.grep:0", '{"q":"b"}'),
+    ...step("toolu_01", '{"q":'),
+  ]);
+  const blocks = messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
+  const calls = blocks.filter((b) => b.type === "tool_use");
+  const results = blocks.filter((b) => b.type === "tool_result");
+  assert.deepEqual(
+    calls.map((c) => c.input),
+    [{ q: "a" }, { q: "b" }, {}],
+  );
+  assert.equal(new Set(calls.map((c) => c.id)).size, 3);
+  for (const [i, call] of calls.entries()) {
+    assert.match(call.id, /^[a-zA-Z0-9_-]+$/);
+    assert.equal(results[i]!.tool_use_id, call.id);
+  }
+  assert.equal(calls[2]!.id, "toolu_01", "an id that fits is left alone");
+});
+
+test("OpenAI takes over a run whose call ids are too long for it", async () => {
+  const long = `call_${"x".repeat(60)}`;
+  const messages = await handedTo(
+    "openai",
+    step(long, "{}", { google: { thought_signature: "s" } }),
+  );
+  const [asked, answer] = messages.slice(-2) as [ChatMessage, ChatMessage];
+  assert(asked.tool_calls![0]!.id.length <= 40);
+  assert.equal(answer.tool_call_id, asked.tool_calls![0]!.id);
+  assert(!("extra_content" in asked.tool_calls![0]!), "Google's signature is for Google");
+});
+
+test("Gemini gets its signatures back, and a stand-in for the calls of another model", async () => {
+  const signature = { google: { thought_signature: "abc" } };
+  const messages = await handedTo("gemini", [
+    ...step("one", "{}", signature),
+    ...step("two", "{}"),
+  ]);
+  const sent = messages.flatMap((m) => (m as ChatMessage).tool_calls ?? []);
+  assert.deepEqual(
+    sent.map((call) => call.extra_content),
+    [signature, { google: { thought_signature: "skip_thought_signature_validator" } }],
+  );
+});
+
+test("the prompt-cache marker is only sent where it means something", async () => {
+  const marked: ChatMessage[] = [{ role: "user", content: "Go on", cache: true }];
+  const plain = await handedTo("grok", marked);
+  assert(plain.every((message) => !("cache" in message)));
+  const [last] = (await handedTo("anthropic", marked)).slice(-1);
+  assert.deepEqual(last!.content, [
+    { type: "text", text: "Go on", cache_control: { type: "ephemeral" } },
+  ]);
+});
+
+/** What a call told of its use while it ran, and how it ended. */
+async function useOf(
+  own: CompletionCfg,
+  reply: Record<string, unknown> | string,
+): Promise<{ told: TokenUsage[]; last?: TokenUsage; error?: Error & { kind?: string } }> {
+  const api = anthropic(reply);
+  const told: TokenUsage[] = [];
+  const heard = { ...own, onUsage: (usage: TokenUsage) => told.push(usage) };
+  try {
+    const { usage } = await (typeof reply === "string"
+      ? completeStreaming(heard, ask, false, () => {})
+      : complete(heard, ask, false));
+    return { told, last: usage };
+  } catch (error) {
+    return { told, error: error as Error };
+  } finally {
+    api.restore();
+  }
+}
+const chunk = (content: string, usage: unknown = null, finish_reason: string | null = null) =>
+  event({ choices: [{ delta: { content }, finish_reason }], usage });
+const DONE = "data: [DONE]\n\n";
+const GPT = { provider: "openai" as const, apiKey: "k" };
+
+test("a reply says what it used, whole or as a stream", async () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
+  const used = { input: 100, output: 20 };
+  const choices = [{ message: { content: "Hello" }, finish_reason: "stop" }];
+  assert.deepEqual(await useOf(GPT, { choices, usage }), { told: [used], last: used });
+  // It comes after the end of the text, in a chunk of its own.
+  const own = [chunk("Hello"), chunk("", null, "stop"), event({ choices: [], usage }), DONE];
+  assert.deepEqual(await useOf(GPT, own.join("")), { told: [used], last: used });
+  // Or in every chunk, each time for the whole reply so far.
+  const first = chunk("Hel", { prompt_tokens: 100, completion_tokens: 3 });
+  const each = await useOf(GPT, [first, chunk("lo", usage, "stop"), DONE].join(""));
+  assert.deepEqual(each, { told: [{ input: 100, output: 3 }, used], last: used });
+  assert.deepEqual(await useOf(GPT, { choices }), { told: [], last: undefined });
+});
+
+test("a reply that nobody gets still says what it used", async () => {
+  const usage = { prompt_tokens: 100, completion_tokens: 3 };
+  const used = [{ input: 100, output: 3 }];
+  const filtered = [{ message: { content: "" }, finish_reason: "content_filter" }];
+  const declined = await useOf(GPT, { choices: filtered, usage });
+  assert.deepEqual([declined.told, declined.error?.kind], [used, "declined"]);
+  const cut = await useOf(GPT, chunk("Hel", usage));
+  assert.deepEqual([cut.told, cut.error?.kind], [used, "broken"]);
+});
+
+test("Claude counts the prompt when it begins and the rest when it ends", async () => {
+  const start = event({
+    type: "message_start",
+    message: {
+      model: "claude-opus-5-5",
+      usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 1 },
+    },
+  });
+  const said = event({
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: "Hi" },
+  });
+  const end = (usage: unknown, stop_reason = "end_turn") =>
+    event({ type: "message_delta", delta: { stop_reason }, usage }) +
+    event({ type: "message_stop" });
+  const begun = { input: 100, output: 1, cached: 90, model: "claude-opus-5-5" };
+
+  // A field that says nothing does not undo what was said before.
+  const usage = { output_tokens: 40, input_tokens: null };
+  const whole = await useOf(cfg, start + said + end(usage));
+  assert.deepEqual(whole, { told: [begun, { ...begun, output: 40 }], last: whole.told[1] });
+  const cut = await useOf(cfg, start + said);
+  assert.deepEqual([cut.told, cut.error?.kind], [[begun], "broken"]);
+  const refused = await useOf(cfg, start + end(usage, "refusal"));
+  assert.deepEqual([refused.told.length, refused.error?.kind], [2, "declined"]);
+
+  // Declined halfway, and answered by the model that stands in.
+  const fallback = event({
+    type: "content_block_start",
+    index: 1,
+    content_block: { type: "fallback", to: { model: "claude-opus-4-8" } },
+  });
+  const tries = [
+    { type: "message", input_tokens: 100, output_tokens: 7 },
+    { type: "fallback_message", input_tokens: 110, output_tokens: 40 },
+  ];
+  const both = await useOf(cfg, start + said + fallback + end({ iterations: tries }));
+  assert.deepEqual(both.last, { input: 210, output: 47, model: "claude-opus-4-8" });
+});
+
+test("someone's own server that takes no extra field is asked without it from then on", async () => {
+  const asked: boolean[] = [];
+  let refusal = (field: boolean): number => (field ? 422 : 200);
+  const listen: RequestListener = async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    const field = "stream_options" in (JSON.parse(body) as object);
+    asked.push(field);
+    const status = refusal(field);
+    res.writeHead(status);
+    if (status === 200) res.end(chunk("Hello", null, "stop") + DONE);
+    else res.end(JSON.stringify({ error: { message: field ? "extra field" : "no such model" } }));
+  };
+  const servers = [createServer(listen), createServer(listen)];
+  const say = async (server: (typeof servers)[number]) => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    const own = { provider: "custom" as const, apiKey: "k", base, model: "mine" };
+    return (await completeStreaming(own, ask, false, () => {})).content;
+  };
+  try {
+    for (const server of servers)
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const [strict, other] = servers as [(typeof servers)[number], (typeof servers)[number]];
+    assert.equal(await say(strict), "Hello");
+    assert.equal(await say(strict), "Hello");
+    assert.deepEqual(asked.splice(0), [true, false, false]);
+    // Refused without it too: the first refusal stands, and nothing is learned.
+    refusal = () => 400;
+    await assert.rejects(say(other), /extra field/);
+    await assert.rejects(say(other), /extra field/);
+    assert.deepEqual(asked, [true, false, true, false]);
+  } finally {
+    for (const server of servers) server.close();
+  }
+  // One of the five providers knows the field. A refusal is about something else.
+  const api = anthropic({ error: { message: "no such model" } }, 400);
+  try {
+    await assert.rejects(
+      completeStreaming(GPT, ask, false, () => {}),
+      /no such model/,
+    );
+    assert.equal(api.sent.length, 1);
+  } finally {
+    api.restore();
+  }
+});
+
+test("every model the agent asks for has a price", () => {
+  for (const provider of ["grok", "openai", "anthropic", "gemini", "deepseek"] as const) {
+    const price = listPrice(modelOf(provider), { input: 1000, output: 1000 });
+    assert.ok(price && price > 0, `${modelOf(provider)} is missing in prices.ts`);
   }
 });

@@ -9,6 +9,7 @@ import { journey } from "./smoke-projects.mjs";
 import { workJourney } from "./work-journey.mjs";
 import {
   createStagingAccounts,
+  ownedRows,
   stagingConfiguration,
   stagingReady,
   withStagingDatabase,
@@ -52,20 +53,7 @@ await withStagingDatabase(config, async (client, connect) => {
     await browser.close();
   }
 
-  const owned = async (id) => {
-    const tables = await rows(
-      `select c.table_name as name from information_schema.columns c
-       join information_schema.tables t using (table_schema, table_name)
-       where c.table_schema = 'public' and c.column_name = 'user_id' and t.table_type = 'BASE TABLE'`,
-    );
-    assert(tables.length > 20, "The list of owned tables is incomplete");
-    const kept = [];
-    for (const { name } of tables)
-      if ((await rows(`select 1 from "${name}" where user_id = $1 limit 1`, [id])).length)
-        kept.push(name);
-    if ((await rows('select 1 from "user" where "id" = $1', [id])).length) kept.push("user");
-    return kept;
-  };
+  const owned = (id) => ownedRows(client, id);
   const [first, second] = accounts;
   assert((await owned(second.id)).includes("project_workspaces"), "The other owner lost data");
   if (journalless) {

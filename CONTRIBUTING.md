@@ -6,10 +6,10 @@ Thanks for helping. Small, focused pull requests get merged fastest.
 
 ```sh
 npm ci
-APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev
+npm run demo
 ```
 
-The replay model lets you exercise the whole Composer flow without an API key:
+This works on Linux, macOS and Windows. The replay model lets you exercise the whole Composer flow without an API key:
 plan, Build it, staged diffs, checks and apply. Open
 <http://localhost:8080/app>.
 

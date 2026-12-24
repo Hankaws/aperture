@@ -1,0 +1,13 @@
+{
+  "commit": "2b788225926c9289c7a4d1fa9771c621c24d428c",
+  "dev": {
+    "top5": 11,
+    "shown": 13,
+    "named": 14
+  },
+  "heldOut": {
+    "top5": 10,
+    "shown": 10,
+    "named": 12
+  }
+}

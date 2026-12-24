@@ -39,6 +39,7 @@ test("account purge is atomic, covers the complete schema, and preserves another
         insert into project_execution_policy_events(user_id,project_id,allow_scripts,allow_external_network,allow_mcp,allow_background_jobs)
           values ('${owner}','${p}',true,false,true,true);
         insert into project_budgets(user_id,project_id,daily_tokens) values ('${owner}','${p}',100);
+        insert into project_second_models(user_id,project_id,source) values ('${owner}','${p}','openai');
         insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run)
           values ('schedule-${owner}','${owner}','${p}','Fixture',15,now());
         insert into project_agent_teams(id,user_id,project_id,definition)

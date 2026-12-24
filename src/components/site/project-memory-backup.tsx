@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  BACKUP_TOO_LARGE,
   exportMemoryBackup,
   MEMORY_BACKUP_MAX_BYTES,
   parseMemoryBackup,
@@ -98,7 +99,7 @@ export function ProjectMemoryBackup({
     if (!file) return;
     const sequence = request.current;
     if (file.size > MEMORY_BACKUP_MAX_BYTES) {
-      setError("Backup exceeds the 128 KiB file limit.");
+      setError(BACKUP_TOO_LARGE);
       return;
     }
     setReading(true);

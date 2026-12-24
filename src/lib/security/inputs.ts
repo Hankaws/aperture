@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { MAX_OPTION, MAX_TICKET } from "../acp/permission.ts";
 import type { BrowserRuns } from "../agent/browser-handoff.ts";
+import { SECOND_SOURCES } from "../agent/second-model.ts";
 import { EVENTS, type CountEvent } from "../event-counts.ts";
 import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "../bot/mascot.ts";
 import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
@@ -354,6 +355,11 @@ export const projectExecutionPolicyInput = projectIdInput.extend({
   allowExternalNetwork: z.boolean(),
   allowMcp: z.boolean(),
   allowBackgroundJobs: z.boolean(),
+});
+
+/** Null takes the second model away. */
+export const projectSecondModelInput = projectIdInput.extend({
+  source: z.enum(SECOND_SOURCES).nullable(),
 });
 
 /** Confirms settings restored from a backup. A null project is the account default. */

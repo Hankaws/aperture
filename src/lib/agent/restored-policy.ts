@@ -5,6 +5,7 @@
  */
 import { operatorCredentialFloor } from "../security/credential-floor.ts";
 import { normalizeAutonomyMode, type AutonomyMode } from "./autonomy.ts";
+import type { SecondSource } from "./second-model.ts";
 
 type Queryable = { query<T>(text: string, params?: unknown[]): Promise<T[]> };
 
@@ -49,6 +50,7 @@ export type HeldProject = {
   dailyCents: number | null;
   seconds: number | null;
   parallelJobs: number | null;
+  secondModel: SecondSource | null;
   /** Names exactly these settings: confirming any others is refused. */
   version: string;
 };
@@ -66,14 +68,15 @@ const PROJECT_SETTINGS = `
     coalesce(ep.allow_mcp,true) as "allowMcp",
     coalesce(ep.allow_background_jobs,true) as "allowBackgroundJobs",
     b.daily_tokens as "dailyTokens", b.daily_cents as "dailyCents",
-    b.seconds, b.parallel_jobs as "parallelJobs",
+    b.seconds, b.parallel_jobs as "parallelJobs", sm.source as "secondModel",
     md5(row(pp.mode, coalesce(ep.allow_scripts,true), coalesce(ep.allow_external_network,true),
       coalesce(ep.allow_mcp,true), coalesce(ep.allow_background_jobs,true),
-      b.daily_tokens, b.daily_cents, b.seconds, b.parallel_jobs)::text) as version
+      b.daily_tokens, b.daily_cents, b.seconds, b.parallel_jobs, sm.source)::text) as version
   from user_projects p
   left join project_autonomy_policies pp on pp.user_id=p.user_id and pp.project_id=p.id
   left join project_execution_policies ep on ep.user_id=p.user_id and ep.project_id=p.id
   left join project_budgets b on b.user_id=p.user_id and b.project_id=p.id
+  left join project_second_models sm on sm.user_id=p.user_id and sm.project_id=p.id
   where p.user_id=$1 and aperture_project_held(p.user_id,p.id,$2::timestamptz)`;
 
 /** Everything this owner still has to confirm. Empty unless there was a recovery. */
@@ -86,7 +89,7 @@ export async function heldSettings(sql: Queryable, userId: string): Promise<Held
   );
   const projects = await sql.query<HeldProject>(
     `select id,name,mode,"allowScripts","allowExternalNetwork","allowMcp","allowBackgroundJobs",
-       "dailyTokens","dailyCents",seconds,"parallelJobs",version
+       "dailyTokens","dailyCents",seconds,"parallelJobs","secondModel",version
      from (${PROJECT_SETTINGS}) held order by updated_at desc, id`,
     params,
   );

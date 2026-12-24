@@ -303,6 +303,26 @@ test("opened browser-background replies retain the separate receipts but never s
   );
 });
 
+test("what a run used is there after a reload, a failed one's too, and no model is told", () => {
+  const counts = { calls: 3, retries: 1, input: 9000, cached: 100, output: 300, unreported: 1 };
+  const figures: ChatMessage["figures"] = {
+    models: [{ provider: "grok", model: "grok-4.5", ...counts, usd: 0.02 }],
+    ms: 4200,
+  };
+  const reply: ChatMessage = {
+    id: "reply",
+    role: "assistant",
+    content: "The model was busy.",
+    createdAt: 1,
+    failed: true,
+    figures,
+  };
+  const loaded = validMessages(JSON.parse(JSON.stringify(trimHistory([reply], []))));
+  assert.deepEqual(loaded[0]?.figures, figures);
+  assert.doesNotMatch(JSON.stringify(compactHistory(loaded)), /grok/);
+  assert.equal(validMessages([{ ...reply, figures: { models: "x" } }])[0]?.figures, undefined);
+});
+
 test("only a complete scoped approval card is restored, and a grant is never part of the saved card", () => {
   const message = { id: "approval", role: "assistant", content: "Review run", createdAt: 1 };
   const card = {

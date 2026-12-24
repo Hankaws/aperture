@@ -114,8 +114,10 @@ function ProjectMemorySettingsPanel({ projectId }: { projectId: string }) {
       <h3 className="text-sm font-medium">Shared project memory</h3>
       <p className="text-xs text-muted">
         Enabled notes go to this project’s Composer models, including reviewers and scheduled runs.
-        Archive notes to keep them out of future runs without deleting them. Archived notes still
-        count toward the note limit. Keep secrets out. Changes apply on the next run.
+        When they are longer than {CONTEXT_LIMIT} characters together, each run gets the ones
+        closest to its task. Archive notes to keep them out of future runs without deleting them.
+        Archived notes still count toward the note limit. Keep secrets out. Changes apply on the
+        next run.
       </p>
       <p className="text-xs text-muted">
         Server retrievals count context selections, not successful runs or model attention. Local
@@ -131,7 +133,11 @@ function ProjectMemorySettingsPanel({ projectId }: { projectId: string }) {
           {busy
             ? "Loading or saving…"
             : data
-              ? `${status} ${notes.length}/${MAX_NOTES} notes (${archivedCount} archived) · ${used}/${CONTEXT_LIMIT} context characters`
+              ? `${status} ${notes.length}/${MAX_NOTES} notes (${archivedCount} archived) · ${
+                  used > CONTEXT_LIMIT
+                    ? `${used} characters enabled, up to ${CONTEXT_LIMIT} go with each run`
+                    : `${used}/${CONTEXT_LIMIT} characters${used ? ", all go with each run" : ""}`
+                }`
               : ""}
         </p>
         <Button

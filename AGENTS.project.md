@@ -281,7 +281,7 @@ tests and demos. The UI labels it "Replay model" and it costs nothing.
   cookie (set on the response when missing). These runs record no billing,
   may not use an external agent, and share a `demo` rate limit on top of each
   visitor's `composer` one. Anything else signed out is still a 401.
-- Try it: `APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev`.
+- Try it: `npm run demo`, which sets that and `VITE_AUTH_ENABLED=false`.
 
 ## Check results on every staged change
 
@@ -548,6 +548,29 @@ results and fails when they differ: a change to any check that changes what is
 caught means running `npm run bench` and committing the new `results.json`, so
 the page never claims more than the checks do. Add a case when a check learns
 something new, and keep the cases it misses: they are part of the claim.
+
+## The agent has a benchmark too
+
+`npm run bench:agent` (`src/lib/bench/agent/`) puts twelve small jobs through
+the real loop, a plan turn and then a build turn, and grades the files it
+leaves: tests the agent never sees, the project's own tests, and the static
+checks. CI runs it and fails when a task stops finishing, takes another model
+call, or the prompts grow by more than a tenth. After an intended change run it
+with `-- --update`, commit `baseline.json`, and say why in the pull request.
+
+- **It is a scripted model** (`scripted.ts`), so it is free and repeatable, and
+  it measures the loop, not a model. Each script stumbles the way models do (a
+  search that does not match, a failing test, a repeated read) and goes on only
+  when the loop said what it had to (`when`). Never quote its score as how good
+  the agent is.
+- **A new task** needs a `solution` and a believable `wrong` answer;
+  `tasks.test.ts` requires the grader to accept one and refuse the other.
+- **A real model costs money**: `--real <provider> --max-usd <n>` with the key in
+  `APERTURE_BENCH_KEY`. It is refused in CI and without a limit, which it keeps
+  at list prices (`paidModel` in `drive.ts`). Ask the owner for the amount first.
+- **Code a model wrote runs in a process of its own** (`executeApart` in
+  `grade.ts`): no environment, and no files but the runner. It could still reach
+  the network, which Node 22 cannot refuse.
 
 ## Types is real tsc, in a worker
 
@@ -915,10 +938,17 @@ The server jobs in `src/lib/jobs` remain for external agents (ACP) only.
 frozen once it has answered, so the job is registered with `waitUntil`
 (`keepAlive` in `src/lib/jobs/keep-alive.server.ts`). It takes `waitUntil`
 from the request, which nitro's Vercel entry sets, or from Vercel's global
-request context. It is still bound by the function's time limit. A job that
-still says queued or running after `JOB_STALE_MINUTES` was ended by the
-platform. `failStaleJobs` marks it failed, so it neither spins forever nor
-holds a queue slot.
+request context. It is still bound by the function's time limit.
+
+Another server can finish a job. `journaledHost` (`src/lib/agent/journal.ts`)
+saves what every model call, script run and read returned
+(`src/lib/jobs/steps.ts`) and plays it back later, so the loop itself must stay
+deterministic: anything new it asks of the outside goes through `LoopHost` and
+gets a step. `holdsClaim` also marks the job as alive. After
+`ABANDONED_SECONDS` without a mark, `recoverAbandonedJobs` queues it again, or
+fails it when it may not be continued (an outside agent, or too many tries).
+Every write by a worker must match its `job_claimed_at`. A running job with no
+mark was claimed by an older version and fails after `JOB_STALE_MINUTES`.
 
 A job is sent the change that waits when it is queued, and its edits hold that
 change too. By the time it is opened that one may be applied, rejected or changed
@@ -993,12 +1023,34 @@ left out, so a later rule is never cut off halfway. The project-wide rules file 
 
 ## Tests are globbed
 
-`npm test` takes `'scripts/**/*.test.mjs' 'src/**/*.test.ts'`. Do not reintroduce
+`npm test` takes `"scripts/**/*.test.mjs" "src/**/*.test.ts" "packages/*/src/**/*.test.ts"`,
+in double quotes: see "Linux, macOS and Windows". Do not reintroduce
 a hardcoded file list — one previously hid 167 tests behind a `&&`
 short-circuit, and new test files were silently never run.
 
 One process runs both suites, so a failure in either is reported and neither is
 skipped.
+
+## Linux, macOS and Windows
+
+The `other-systems` job in `.github/workflows/ci.yml` runs setup, the tests, Agent Check, the
+production build and the demo on Windows and macOS. What had broken there, so what to write instead:
+
+- **npm runs a script in `cmd.exe` on Windows.** There `'` is an ordinary character and
+  `NAME=value command` starts nothing. Quote with `"`, and give variables to
+  `scripts/with-app-env.mjs`, which takes `NAME=value` words before the command.
+- **`npm`, `npx` and installed commands are `.cmd` files**, which only a shell starts:
+  `shell: process.platform === "win32"`. Put a path with spaces in quotes, but never a bare `npm`:
+  in quotes it looks for its own files in the current folder.
+- **A link to a folder** is made with the type `"junction"`. A symbolic link needs a right on
+  Windows that most people do not have.
+- **git answers with `/`, `path.join` with `\`**, and one folder can have two names: a short one on
+  Windows (`RUNNER~1`), and a link on macOS (`/var` is `/private/var`). Bring paths to one form
+  before comparing them, and say a file's name as the repository has it.
+- **"Was this file started, or imported?"** is `isMainModule` from `scripts/with-app-env.mjs`
+  (in a `.ts` script, `import.meta.url === pathToFileURL(process.argv[1]).href`), not a string
+  built from `process.argv[1]`.
+- **Text is checked out with `\n`** (`.gitattributes`), so a test may compare a file's lines.
 
 ## Verification that CI cannot do
 
@@ -1310,23 +1362,46 @@ the owner confirms them. Use `backgroundPolicy`, `loadProjectExecutionPolicy`, o
 
 ## Search ranking has a benchmark — use it
 
-`semantic_search` is measured, not assumed. Before and after any change to
-tokenizing, chunking or scoring in `src/lib/indexer/` or `src/lib/parser/chunk.ts`:
+`semantic_search` and the choice of project notes are measured, not assumed.
+Before and after any change to tokenizing, cutting or scoring in
+`src/lib/indexer/`, `src/lib/parser/chunk.ts` or
+`src/lib/agent/memory-retrieval.ts`:
 
 ```sh
-node --experimental-strip-types scripts/retrieval-bench.ts             # DEV
-node --experimental-strip-types scripts/retrieval-bench.ts --held-out  # final check only
+node --experimental-strip-types scripts/retrieval-bench.ts             # code, DEV
+node --experimental-strip-types scripts/retrieval-bench.ts --history   # past changes as questions
+node --experimental-strip-types scripts/memory-bench.ts                # notes, DEV
+node --experimental-strip-types scripts/memory-bench.ts --history      # past fixes as notes
 ```
 
-Tune against DEV. Run HELD-OUT once, at the end, and do not change anything in
+`--held-out` on either is the final check only. CI runs `npm run bench:search`
+and `npm run bench:memory`: both sets, the code always as it was at the commit
+in `scripts/retrieval-baseline.json`, so a new file cannot move the numbers.
+They fail when less is found. After an improvement, run them with `-- --update`
+and commit the file, so the gain is kept.
+
+Tune against DEV and `--history`: 18 questions alone cannot tell a better
+ranking from luck. Run HELD-OUT once, at the end, and do not change anything in
 response to what it shows — a held-out set used to make a decision is no longer
 held out. Queries are fixed; add new cases rather than rewording existing ones.
 
-Tried and rejected, with numbers, so it is not rediscovered: chunking on Lezer
-declaration boundaries with their doc comments attached. Neutral on retrieval
-(three queries better, five worse, no pattern) and twice the index time, so it
-was not shipped. Long doc comments seem to help conceptual queries and dilute
-BM25 for code-term ones through length normalization.
+`chunk.ts` finds declarations by keyword and indentation, not with a parser: it
+reads a whole project on every search and for the editor's autocomplete.
+`chunk.test.ts` compares it with the Lezer parser on this repository.
+
+Tried and rejected, with numbers where they say something, so it is not
+rediscovered:
+
+- Code search: chunking on Lezer declaration boundaries (neutral, and twice the
+  index time), hashed vectors, word vectors (GloVe), matching the start of
+  words, extra weight for word pairs or for comments, less weight for
+  `scripts/`, words taken from the first results, overlapping pieces of long
+  functions. None helped on both DEV and past changes.
+- Notes: decisions and conventions always first (31 of 61 instead of 45), word
+  vectors (two more of 61, for a download of many megabytes), parts of words
+  (one to three more of 61, but fewer on past fixes), score per character (no
+  difference). A list of synonyms was left out on purpose: whoever writes it
+  has read the held-out tasks.
 
 ## This repository is also edited outside Grok
 

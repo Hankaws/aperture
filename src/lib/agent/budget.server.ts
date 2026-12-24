@@ -1,15 +1,18 @@
-import { ProviderRefusal, withProviderRetry } from "./provider-retry";
+import { nextFor, ProviderFailure } from "./provider-failure";
 import { TURN_COST_CENTS } from "@/lib/billing/cost";
-import type { Completion, EngineId } from "./complete.server";
+import type { ChatMessage, Completion, EngineId } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { turnDeadline } from "./turn-budget";
 import { replyLimit } from "./cost";
+import { isRecord } from "@/lib/guards";
 
 export async function projectWindow(
   userId: string | undefined,
   projectId: string | null | undefined,
   deadline = turnDeadline(),
   remote = false,
+  /** Seconds that earlier servers already ran this same job. */
+  ran = 0,
 ) {
   if (!userId || !projectId) return deadline;
   const { getSql } = await import("@/lib/db");
@@ -21,21 +24,23 @@ export async function projectWindow(
   if (!row) throw new Error("Project not found.");
   if (remote && row.metered)
     throw new Error("Remote agents cannot report usage for this project's daily limits.");
-  return row.seconds ? Math.min(deadline, Date.now() + row.seconds * 1000) : deadline;
+  return row.seconds ? Math.min(deadline, Date.now() + (row.seconds - ran) * 1000) : deadline;
 }
+
+/** A reply of Claude's goes back as its blocks, which hold its words and calls too. */
+const sent = (messages: ChatMessage[]) => messages.map((m) => m.blocks ?? m);
 
 // A single worker may take many steps. Reserve the turn price once and tokens per step.
 export function budgetHost(
   host: LoopHost,
   userId: string | undefined,
   projectId: string | null | undefined,
-  deadline: number,
-  notify?: (message: string) => void,
+  /** The turn price was already reserved, by an earlier server that ran this same job. */
+  charged = false,
 ): LoopHost {
   if (!userId || !projectId) return host;
   const owner = userId;
   const pid = projectId;
-  let charged = false;
   async function dispatch(
     provider: EngineId,
     prompt: unknown,
@@ -49,17 +54,25 @@ export function budgetHost(
     const reserved = input + maxOutput;
     const cents = charged ? 0 : provider === "custom" ? null : TURN_COST_CENTS[provider];
     const [ticket] = await sql<{ day: string | null }>`
-     select reserve_project_call(${owner},${pid},${reserved},${cents})::text as day`;
+     select reserve_project_call(${owner},${pid},${reserved},${cents})::text as day`.catch(
+      (error: unknown) => {
+        // The function's own words: this budget cannot price that model.
+        if (isRecord(error) && error.code === "P0001")
+          throw new ProviderFailure("limit", String(error.message));
+        throw error;
+      },
+    );
     if (!ticket?.day)
-      throw new Error(
+      throw new ProviderFailure(
+        "limit",
         "Project budget cannot cover this step. Check daily token and cost limits or wait for midnight UTC.",
       );
     let reply: Completion;
     try {
       reply = await send();
     } catch (error) {
-      // Only an explicit refusal is safe to refund. Interrupted streams keep their reservation.
-      if (error instanceof ProviderRefusal) {
+      // Only what the provider cannot charge for is refunded. A reply that broke off keeps its reservation.
+      if (!nextFor(error).billed) {
         await sql`update project_budgets set used_tokens=used_tokens-${reserved}::bigint,
       used_cents=used_cents-${cents ?? 0}::bigint
       where user_id=${owner} and project_id=${pid} and usage_day=${ticket.day}::date`;
@@ -77,24 +90,12 @@ export function budgetHost(
   return {
     ...host,
     complete: (cfg, msg, use, signal, tools) =>
-      withProviderRetry(
-        () =>
-          dispatch(cfg.provider, [msg, use ? tools : null], replyLimit(cfg.provider), () =>
-            host.complete(cfg, msg, use, signal, tools),
-          ),
-        deadline,
-        signal,
-        notify,
+      dispatch(cfg.provider, [sent(msg), use ? tools : null], replyLimit(cfg.provider), () =>
+        host.complete(cfg, msg, use, signal, tools),
       ),
     completeStreaming: (cfg, msg, use, onText, signal, tools) =>
-      withProviderRetry(
-        () =>
-          dispatch(cfg.provider, [msg, use ? tools : null], replyLimit(cfg.provider, true), () =>
-            host.completeStreaming(cfg, msg, use, onText, signal, tools),
-          ),
-        deadline,
-        signal,
-        notify,
+      dispatch(cfg.provider, [sent(msg), use ? tools : null], replyLimit(cfg.provider, true), () =>
+        host.completeStreaming(cfg, msg, use, onText, signal, tools),
       ),
   };
 }

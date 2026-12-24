@@ -45,6 +45,22 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm test
 
+      # The real agent loop with a scripted model: free, no key, no network.
+      - name: The agent finishes its benchmark tasks
+        if: ${{ !cancelled() }}
+        run: npm run bench:agent
+
+      # Always asked of the same commit, so only a change to the search moves it.
+      - name: Code search answers as many questions as before
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch --depth=1 origin "$(node -p 'require("./scripts/retrieval-baseline.json").commit')"
+          npm run bench:search
+
+      - name: Runs get as many of the project notes they need as before
+        if: ${{ !cancelled() }}
+        run: npm run bench:memory
+
       - name: The Chromium install script retries and skips apt
         if: ${{ !cancelled() }}
         run: bash scripts/ci-install-chromium.test.sh
@@ -215,6 +231,77 @@ jobs:
           run-tests: false
           comment: true
 
+  # The jobs above and below run on Linux. People also set Aperture up on Windows and macOS, run the
+  # tests there and check their own changes with Agent Check, so this does the same on both.
+  other-systems:
+    name: setup, tests and Agent Check (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-latest
+          - system: macOS
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Agent Check compares against the pull request's base.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
+
+      - name: Build the action's bundle
+        if: ${{ !cancelled() }}
+        run: npm run build:agent-check
+
+      - name: The bundle catches a broken change and passes a correct one
+        if: ${{ !cancelled() }}
+        run: node packages/agent-check/smoke.mjs packages/agent-check/dist/index.cjs
+
+      - name: Pack the CLI and run it from the tarball
+        if: ${{ !cancelled() }}
+        run: node packages/agent-check/pack-smoke.mjs
+
+      - name: Put the bundle beside its action.yml
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: cp -r packages/agent-check/dist packages/agent-check/action/dist
+
+      - name: Check this pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: ./packages/agent-check/action
+        with:
+          run-tests: false
+
+      - name: Production build
+        if: ${{ !cancelled() }}
+        run: npm run build
+
+      # Last, as it goes on running until the job ends.
+      - name: The demo starts, as the README says to
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          npm run demo > demo.log 2>&1 &
+          for _ in $(seq 60); do
+            if curl -sf -o /dev/null http://localhost:8080/app; then break; fi
+            sleep 2
+          done
+          cat demo.log
+          curl -sSf http://localhost:8080/api/health
+
   aperture-bot:
     name: Aperture Bot (bundle)
     runs-on: ubuntu-latest
@@ -337,14 +424,34 @@ jobs:
       - name: Stopping paid work, and spending limits
         run: node scripts/test-spending-postgres.mjs
 
+      - name: Finishing a killed server's job
+        run: node scripts/test-job-recovery-postgres.mjs
+
       - name: Agents on someone else's server
         run: node scripts/test-external-agents-postgres.mjs
 
       - name: Writes through a connected tool
         run: node scripts/test-connected-tools-postgres.mjs
 
+      - name: The project notes a run is sent
+        run: node scripts/test-project-notes-postgres.mjs
+
   upgrade-postgres:
-    name: upgrade from the released version (PostgreSQL 16)
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The version people are running now, 0.54.7. Move this and RELEASED in
+          # the script when a newer one has been released.
+          - name: upgrade from the released version (PostgreSQL 16)
+            ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+            script: scripts/test-upgrade-postgres.mjs
+          # 0.55.2, the version before Phase 6. Move this when a newer one has been
+          # released.
+          - name: upgrade to this version and back (PostgreSQL 16)
+            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
+            script: scripts/test-upgrade-and-back-postgres.mjs
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -364,11 +471,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The version people are running now, 0.54.7. Move this and RELEASED in
-      # scripts/test-upgrade-postgres.mjs when a newer one has been released.
       - uses: actions/checkout@v4
         with:
-          ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+          ref: ${{ matrix.ref }}
           path: released
 
       - uses: actions/setup-node@v4
@@ -393,7 +498,7 @@ jobs:
         working-directory: released
 
       - name: Upgrade in place, with people using it
-        run: node scripts/test-upgrade-postgres.mjs released
+        run: node ${{ matrix.script }} released
         env:
           APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
 

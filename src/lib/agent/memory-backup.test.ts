@@ -6,7 +6,12 @@ import {
   parseMemoryBackup,
   planMemoryImport,
 } from "./memory-backup.ts";
-import { MAX_NOTES, type MemoryNote, type ProjectMemoryOverview } from "./project-memory.ts";
+import {
+  MAX_NOTES,
+  NOTE_LENGTH,
+  type MemoryNote,
+  type ProjectMemoryOverview,
+} from "./project-memory.ts";
 
 function note(text: string, extras: Partial<MemoryNote> = {}): MemoryNote {
   return { id: crypto.randomUUID(), kind: "Decision", text, enabled: true, ...extras };
@@ -59,12 +64,20 @@ test("backup parser rejects invalid JSON, schema versions, extra fields, secrets
       ...valid,
       notes: Array.from({ length: MAX_NOTES + 1 }, () => note("Safe note", { enabled: false })),
     },
-    { ...valid, notes: Array.from({ length: 7 }, () => note("x".repeat(800))) },
+    { ...valid, notes: [note("x".repeat(NOTE_LENGTH + 1))] },
   ])
     assert.throws(() => parseMemoryBackup(JSON.stringify(raw)), /Unsupported or invalid/);
   assert.throws(() => parseMemoryBackup("{"), /valid Aperture/);
-  assert.throws(() => parseMemoryBackup(" ".repeat(MEMORY_BACKUP_MAX_BYTES + 1)), /128 KiB/);
-  assert.throws(() => parseMemoryBackup("界".repeat(50000)), /128 KiB/);
+  assert.throws(() => parseMemoryBackup(" ".repeat(MEMORY_BACKUP_MAX_BYTES + 1)), /512 KiB/);
+  assert.throws(() => parseMemoryBackup("界".repeat(200000)), /512 KiB/);
+});
+
+test("the most a project may keep survives an export, also when every character is escaped", () => {
+  const notes = Array.from({ length: MAX_NOTES }, () =>
+    note(`x${"\u0001".repeat(NOTE_LENGTH - 1)}`),
+  );
+  const memory = { revision: 1, notes, usage: {} };
+  assert.deepEqual(parseMemoryBackup(exportMemoryBackup(memory)).notes, notes);
 });
 
 test("default merge never overwrites IDs, skips normalized duplicates, and disables new notes", () => {
@@ -101,7 +114,7 @@ test("default merge never overwrites IDs, skips normalized duplicates, and disab
 test("merge refuses an over-capacity result rather than importing a partial set", () => {
   const notes = Array.from({ length: MAX_NOTES }, (_, i) => note("Note " + i, { enabled: false }));
   const plan = planMemoryImport({ revision: 2, notes }, backup([note("Another note")]), "merge");
-  assert.match(plan.error ?? "", /24-note limit/);
+  assert.match(plan.error ?? "", /100-note limit/);
   assert.equal(plan.next.length, MAX_NOTES + 1);
   assert.equal(notes.length, MAX_NOTES);
 });

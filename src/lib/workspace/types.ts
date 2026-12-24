@@ -1,28 +1,17 @@
 import type { AgentPermission } from "../acp/permission.ts";
 import type { BackgroundMemoryReceipt, MemoryContextReceipt } from "../agent/memory-receipt.ts";
 import type { AgentQuestion } from "../agent/ask.ts";
+import type { RunFigures } from "../agent/figures.ts";
 import type { AgentImage } from "../agent/images.ts";
 import type { SkillCheckResult } from "../agent/skill-checks.ts";
 import type { ModelSource } from "../billing/plans.ts";
 export type LanguageId =
   "typescript" | "javascript" | "json" | "markdown" | "python" | "html" | "css" | "text";
 
-export type ChunkKind = "function" | "class" | "method" | "block" | "module" | "heading";
+export type SymbolKind = "function" | "class" | "method" | "type" | "constant" | "heading";
 
-export type SyntaxChunk = {
-  name: string;
-  kind: ChunkKind;
-  startLine: number;
-  endLine: number;
-  text: string;
-};
-
-export type IndexedChunk = SyntaxChunk & {
-  id: string;
-  path: string;
-  embedding: number[];
-  tokens: string[];
-};
+/** A name a project file declares, for autocomplete. */
+export type ProjectSymbol = { path: string; name: string; kind: SymbolKind };
 
 export type DiffNote = {
   id: string;
@@ -135,6 +124,8 @@ export type ChatMessage = {
   /** True when Composer posted a plan and is waiting for Build it. */
   awaitingBuild?: boolean;
   debug?: AgentDebug;
+  /** On a reply: what its run used, for each model, and how long it took. */
+  figures?: RunFigures;
   /** Set when Composer staged edits and checked (or could not check) them. */
   verify?: VerifyReport;
   /** The model a Composer run used, so a follow-up (a test fix) can use the same one. */

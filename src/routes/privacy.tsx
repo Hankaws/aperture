@@ -22,12 +22,17 @@ const SEES = [
   [
     "An external agent you added",
     "The server you typed",
-    "It gets your instruction, the recent chat and all the project's files, with the changes that wait for Apply.",
+    "It gets your instruction, the recent chat, all the project's files with the changes that wait for Apply, the code you have selected and your rules for every project.",
   ],
   [
     "A model on this computer",
     "Only your machine",
     "Your browser tab calls Ollama or LM Studio on localhost. The turn does not pass through Aperture's server.",
+  ],
+  [
+    "A project's second model",
+    "The provider you picked for that project, if you picked one",
+    "It gets the prompt only when the first provider cannot answer, and the reply says so.",
   ],
   ["Replay, including the public demo", "Nobody", "A recorded answer. No provider is called."],
 ] as const;
@@ -91,11 +96,14 @@ function PrivacyPage() {
           the account in Settings to remove it, with your keys and your GitHub token. That also
           removes the copy in this browser, so the next sign-in does not save it again. If a secret
           file was saved earlier, the next save removes it and does not load it back. A background
-          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest. Chats with
-          your bots are kept until you remove the bot. The project, those chats, a memory line, and
-          a job's instruction and reply are encrypted at rest. A copy of the database without the
-          key cannot be read. The account's name and email are not encrypted, so sign-in can find
-          them.
+          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest, with the
+          models it asked, how many tokens they used, an estimate of the cost and the time it took.
+          While it runs, what each finished step returned is saved too, so that another server can
+          go on with it. That goes when the job is done or stopped, and with the job if it failed.
+          Chats with your bots are kept until you remove the bot. The project, those chats, a memory
+          line, and a job's instruction, steps and reply are encrypted at rest. A copy of the
+          database without the key cannot be read. The account's name and email are not encrypted,
+          so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
@@ -111,13 +119,13 @@ function PrivacyPage() {
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Composer, Chat, Inline, and Tab each take a server hop. The browser uploads a snapshot for
-          that turn to Aperture's server. That snapshot is your instruction, recent chat, the file
-          tree, a symbol map, the open file, the selection, a short note of the cursor line and
-          anything you just typed or dismissed, files you attach with @, and files the agent reads
-          with its tools. The server uses that snapshot to run the tools, then forwards the prompt
-          to the provider you picked. The saved project is the other copy. A model on this computer
-          (Ollama / LM Studio on localhost) is the exception: that turn does not pass through
-          Aperture's server.
+          that turn to Aperture's server. That snapshot is your instruction, your rules for every
+          project, recent chat, the file tree, a symbol map, the open file, the selection, a short
+          note of the cursor line and anything you just typed or dismissed, files you attach with @,
+          and files the agent reads with its tools. The server uses that snapshot to run the tools,
+          then forwards the prompt to the provider you picked. The saved project is the other copy.
+          A model on this computer (Ollama / LM Studio on localhost) is the exception: that turn
+          does not pass through Aperture's server.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Secret-looking files are dropped before the send: <span className="text-fg">.env</span>{" "}
@@ -134,8 +142,9 @@ function PrivacyPage() {
           </li>
           <li>The browser is only sent the last four characters. The full key is not returned.</li>
           <li>
-            On a send, the server decrypts the key you chose and calls that provider. There is no
-            shared Grok key. If the key is missing, the send stops.
+            On a send, the server decrypts the key you chose and calls that provider. It calls
+            another one only if you gave the project a second model. There is no shared Grok key. If
+            the key is missing, the send stops.
           </li>
         </ul>
 

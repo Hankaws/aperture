@@ -18,6 +18,10 @@
  *
  * Vite picks the values up because `loadEnv` prefix-matches entries already in
  * `process.env`, which is why the merge has to happen before Vite starts.
+ *
+ * It is also what makes these scripts start on Windows, where npm runs them in
+ * cmd.exe: `NAME=value` words before the command are taken here, and a package's
+ * command is run by this Node instead of through its `.cmd` file.
  */
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -65,6 +69,35 @@ export function mergeAppEnv(appEnv, processEnv) {
   return { ...appEnv, ...processEnv };
 }
 
+/** The command in `argv`, its arguments, and the `NAME=value` words before it, as a Unix shell reads them. */
+export function readCommand(argv) {
+  const env = {};
+  let at = 0;
+  for (; at < argv.length; at++) {
+    const [, name, value] = /^([A-Za-z_]\w*)=(.*)$/s.exec(argv[at]) ?? [];
+    if (name === undefined) break;
+    env[name] = value;
+  }
+  return { env, command: argv[at], args: argv.slice(at + 1) };
+}
+
+/**
+ * What to start for `command`: the script a package under `root` names for it, run by this Node,
+ * or the command itself. npm would find the first on its path too, but on Windows as a `.cmd`
+ * file, which Node starts only through a shell.
+ */
+export function programFor(command, args, root) {
+  try {
+    const folder = join(root, "node_modules", command);
+    const { bin } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+    const script = typeof bin === "string" ? bin : bin?.[command];
+    if (script) return { file: process.execPath, args: [join(folder, script), ...args] };
+  } catch {
+    // Not a package here: a program of the computer's.
+  }
+  return { file: command, args };
+}
+
 /**
  * Translate a child's `exit` `(code, signal)` into this process's exit status.
  *
@@ -105,13 +138,15 @@ export function isMainModule(moduleUrl) {
 }
 
 function main(argv) {
-  const [command, ...args] = argv;
+  const { env: given, command, args } = readCommand(argv);
   if (!command) {
-    console.error("usage: node scripts/with-app-env.mjs <command> [args…]");
+    console.error("usage: node scripts/with-app-env.mjs [NAME=value…] <command> [args…]");
     process.exit(2);
   }
-  const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
-  const child = spawn(command, args, { stdio: "inherit", env });
+  const root = projectRoot();
+  const env = { ...mergeAppEnv(readAppEnv(root), process.env), ...given };
+  const program = programFor(command, args, root);
+  const child = spawn(program.file, program.args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => child.kill(signal));

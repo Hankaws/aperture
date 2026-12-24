@@ -1,6 +1,7 @@
 import type { Query } from "../jobs/retention.ts";
 import { openText, sealText } from "../security/at-rest.ts";
 import { prepareMemoryContext } from "./memory-receipt.ts";
+import type { MemoryTask } from "./memory-retrieval.ts";
 import {
   memoryNotes,
   savedNotes,
@@ -83,7 +84,7 @@ export async function writeMemory(
  * attention or successful completion. A revision check prevents a stale load
  * from restoring analytics for a removed note. The edit revision is unchanged.
  */
-export async function retrieveProjectMemorySnapshot(query: Query, scope: Owner, task: string) {
+export async function retrieveProjectMemorySnapshot(query: Query, scope: Owner, task: MemoryTask) {
   const memory = await readMemory(query, scope);
   const snapshot = prepareMemoryContext(memory, scope.projectId, task, "server");
   const noteIds = snapshot.receipt.entries.map((entry) => entry.id);
@@ -107,7 +108,7 @@ export async function retrieveProjectMemorySnapshot(query: Query, scope: Owner, 
   return snapshot;
 }
 
-export async function retrieveProjectMemory(query: Query, scope: Owner, task: string) {
+export async function retrieveProjectMemory(query: Query, scope: Owner, task: MemoryTask) {
   return (await retrieveProjectMemorySnapshot(query, scope, task)).context;
 }
 
@@ -115,7 +116,7 @@ export async function loadProjectMemorySnapshot(
   userId: string | undefined,
   projectId: string | undefined,
   mode: string,
-  task = "",
+  task: MemoryTask = "",
 ) {
   if (!userId || !projectId || mode === "inline") return undefined;
   const { getSql } = await import("@/lib/db");
@@ -131,7 +132,7 @@ export async function loadProjectContext(
   userId: string | undefined,
   projectId: string | undefined,
   mode: string,
-  task = "",
+  task: MemoryTask = "",
 ) {
   return (await loadProjectMemorySnapshot(userId, projectId, mode, task))?.context ?? "";
 }

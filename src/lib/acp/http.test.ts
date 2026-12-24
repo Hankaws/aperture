@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
+import type { ModelFigures } from "../agent/figures.ts";
 import type { AgentInput } from "../agent/types.ts";
 import { runRemoteAcp } from "./http.ts";
 
@@ -49,6 +50,7 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/acp`;
   const events: string[] = [];
   const said: string[] = [];
+  const figures: ModelFigures[][] = [];
   /** Resolves once this text or status has come through. */
   const heard = async (text: string) => {
     while (!said.includes(text)) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -67,10 +69,11 @@ async function agent(t: TestContext, prompt: Handler, start: Record<string, Hand
         events.push(event.type);
         if (event.type === "text") said.push(event.delta);
         if (event.type === "status") said.push(event.text);
+        if (event.type === "figures") figures.push(event.models);
       },
       opts,
     );
-  return { calls, bodies, events, said, heard, run };
+  return { calls, bodies, events, said, figures, heard, run };
 }
 
 const PROTOCOL = ["initialize", "session/new", "session/prompt"];
@@ -107,6 +110,44 @@ test("a streamed run stages the change and sends every file whole", async (t) =>
   assert.equal(a.events.at(-1), "done");
   assert.deepEqual(a.bodies[2]?.params?.files, files);
   assert.equal(a.bodies[2]?.params?.sessionId, "s1");
+});
+
+test("what an agent says a run cost is passed on, and nothing is made of the rest", async (t) => {
+  const a = await agent(t, (_, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const cost of [
+      undefined,
+      { amount: 0.02, currency: "USD" },
+      { amount: 0.045, currency: "USD" },
+      { amount: 7, currency: "credits" },
+      { amount: "9", currency: "USD" },
+    ]) {
+      const update = { sessionUpdate: "usage_update", used: 53_000, size: 200_000, cost };
+      const params = { sessionId: "s1", update };
+      res.write(
+        `data: ${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params })}\n\n`,
+      );
+    }
+    res.end(`data: ${JSON.stringify({ ...rpc({ stopReason: "end_turn" }), id: 3 })}\n\n`);
+  });
+  assert((await a.run()).ok);
+  assert.deepEqual(
+    a.figures.map((models) => models[0]!.usd),
+    [null, 0.02, 0.045],
+  );
+  assert.deepEqual(a.figures.at(-1), [
+    {
+      provider: "agent",
+      model: "Helper",
+      calls: 1,
+      retries: 0,
+      input: 0,
+      cached: 0,
+      output: 0,
+      unreported: 1,
+      usd: 0.045,
+    },
+  ]);
 });
 
 test("an agent's error is a failed run, and the task is not sent again", async (t) => {
@@ -290,6 +331,7 @@ test("a follow-up knows what was said and builds on the change that waits, in ei
     const got = params ?? body;
     assert.deepEqual(got.files, files);
     assert.deepEqual(got.history, history);
+    assert.deepEqual([got.selection, got.rules], [null, []]);
     assert.doesNotMatch(JSON.stringify(a.bodies), /correct-horse/);
   }
 
@@ -305,6 +347,37 @@ test("a follow-up knows what was said and builds on the change that waits, in ei
     /^\n\n.*\na\.yml\n\nOpen in the editor: a\.yml\n\nChanged already, .*: a\.yml$/,
   );
   assert.match(answerOnly!, /^\n\nAnswer only/);
+  assert.deepEqual(more, []);
+});
+
+test("selected code and the rules for every project reach the agent, in either protocol", async (t) => {
+  const standing = ["Always answer in Thai.", "Keep money in cents."];
+  const selection = { path: "a.ts", text: "two", fromLine: 2, toLine: 2 };
+  const input: Partial<AgentInput> = {
+    history: [{ role: "user", content: "Hello" }],
+    standing,
+    selection,
+  };
+  const reply: Handler = (_, res) => json(res, { text: "Hi" });
+  const speaks = await agent(t, reply);
+  const old = await agent(t, reply, { initialize: (_, res) => json(res, {}, 400) });
+  for (const a of [speaks, old]) {
+    assert((await a.run({ input })).ok);
+    const { params, ...body } = a.bodies.at(-1)!;
+    const got = params ?? body;
+    assert.deepEqual([got.selection, got.rules], [selection, standing]);
+  }
+  // The official kit passes on the prompt alone. The task is first, and the person's rules are next to it.
+  const { prompt } = speaks.bodies.at(-1)!.params as { prompt: Array<{ text: string }> };
+  const [task, rules, said, list, code, ...more] = prompt.map(({ text }) => text);
+  assert.equal(task, "Fix it");
+  assert.match(
+    rules!,
+    /^\n\nThe person's rules .*:\n- Always answer in Thai\.\n- Keep money in cents\.$/,
+  );
+  assert.match(said!, /^\n\nWhat was said before /);
+  assert.match(list!, /^\n\nThe project's files, .*:\na\.ts$/);
+  assert.equal(code, "\n\nSelected in the editor: line 2 of a.ts\n> two");
   assert.deepEqual(more, []);
 });
 
@@ -421,6 +494,9 @@ test("an agent that asks for many files at once gets them a few at a time, and n
     let running = 0;
     let most = 0;
     let finish = () => {};
+    // Answered once eight wait together, not after a fixed time: a busy machine is slow to send them.
+    const held: Array<() => void> = [];
+    let release: NodeJS.Timeout | undefined;
     const a = await agent(t, (body, res) => {
       if (body.method) {
         res.writeHead(200, { "content-type": "text/event-stream" });
@@ -432,15 +508,22 @@ test("an agent that asks for many files at once gets them a few at a time, and n
       assert.deepEqual(body.result, { content: "one\ntwo\n" });
       most = Math.max(most, ++running);
       if (turn === "stopped" && most === 8) stop.abort();
-      setTimeout(() => {
+      held.push(() => {
         running--;
         res.writeHead(202).end();
         if (++answered === 40) finish();
-      }, 20);
+      });
+      clearTimeout(release);
+      release = setTimeout(
+        () => held.splice(0).forEach((answer) => answer()),
+        held.length === 8 ? 20 : 1000,
+      );
     });
     const result = await a.run({ signal: stop.signal });
     assert.equal(result.ok, turn !== "stopped", JSON.stringify(result));
     // The first eight may still be on their way. No other follows them.
+    for (let i = 0; i < 100 && answered < sent; i++)
+      await new Promise((resolve) => setTimeout(resolve, 20));
     await new Promise((resolve) => setTimeout(resolve, 150));
     assert.deepEqual([most, answered], [8, sent]);
   }

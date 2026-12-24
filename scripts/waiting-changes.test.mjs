@@ -922,6 +922,46 @@ test("an outside agent's follow-up knows what was said and what waits, and is on
   assert.equal(text("new.txt"), "new\n");
 });
 
+test("an outside agent is told what is selected, for as long as the open file has it", async () => {
+  const file = `password: "correct-horse-battery"\nname: one\ncolor: red\n`;
+  app.useWorkspace.setState({ files: { "app.yml": file, "notes.txt": "one\n" }, messages: [] });
+  ws().openFile("app.yml");
+  const last = async (message, ...steps) => {
+    outsider.will(() => steps);
+    await app.submitAgent(message, "composer", null, { phase: "skip", agentId: OUTSIDER });
+    const { params } = outsider.calls.find((call) => call.method === "session/prompt");
+    assert.equal(JSON.stringify(outsider.calls).includes("correct-horse"), false);
+    return params.prompt.at(-1).text.trim();
+  };
+  const select = (text, line, empty = false) =>
+    ws().setSelection({ path: "app.yml", text, fromLine: line, toLine: line, empty });
+
+  select("red", 3);
+  assert.equal(
+    await last("Another color", edits("/app.yml", "color: red", "color: blue")),
+    "Selected in the editor: line 3 of app.yml\n> red",
+  );
+  // The change waits, and the editor still shows the line as it is.
+  assert.equal(
+    await last("Darker"),
+    "Selected in the editor: line 3 of app.yml, as it was before the change that waits\n> red",
+  );
+  // Of a password picked without its name only the place is told.
+  select("correct-horse-battery", 1);
+  assert.match(await last("Longer"), /^Selected in the editor: line 1 of app\.yml, as .* waits$/);
+
+  // Nothing is selected: the cursor stands in a line, that line is not there any more, or another file is open.
+  const nothing = /^The project's files, /;
+  select("name: one", 2, true);
+  assert.match(await last("Go on"), nothing);
+  select("color: red", 3);
+  applyAll();
+  assert.match(await last("Go on"), nothing);
+  select("one", 2);
+  ws().openFile("notes.txt");
+  assert.match(await last("Go on"), nothing);
+});
+
 test("an outside agent works on the file as typed, with your lines where both changed the same", async () => {
   const typed = { three: "ONE\ntwo\nthree, typed\n", one: "one, typed\ntwo\nthree\n" };
   for (const [word, given] of Object.entries(typed)) {

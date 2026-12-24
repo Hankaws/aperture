@@ -215,13 +215,14 @@ export function endpointModelHint(
   base: string | undefined,
   model: string | undefined,
 ): string {
-  if (status !== 400 || !base || !model || model.includes("/")) return "";
-  let host = "";
-  try {
-    host = new URL(base).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-  if (host !== "openrouter.ai") return "";
+  if (status !== 400 || !model || model.includes("/") || !isOpenRouter(base)) return "";
   return ` "${model}" is an Ollama name. OpenRouter ids look like google/gemma-4-31b-it:free.`;
+}
+
+export function isOpenRouter(base: string | undefined): boolean {
+  try {
+    return new URL(base ?? "").hostname === "openrouter.ai";
+  } catch {
+    return false;
+  }
 }

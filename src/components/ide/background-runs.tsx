@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
 import { BackgroundMemoryReceipts } from "./memory-receipt";
+import { RunFiguresLine } from "./run-figures";
 import { useIdeUi } from "@/lib/ui-store";
 import { boardStage, isLive, pendingEdits, type BackgroundRun } from "@/lib/agent/background";
 import {
@@ -142,6 +143,7 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
           <CheckDots rows={run.checks.filter((row) => row.status !== "skip")} />
         </div>
       )}
+      {!isLive(run) && <RunFiguresLine figures={run.figures} />}
       {run.state === "ready" && (
         <BackgroundMemoryReceipts receipts={run.memoryReceipts} projectId={projectId} />
       )}

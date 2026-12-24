@@ -1,15 +1,21 @@
 import { loadProjectMemorySnapshot } from "./memory-store.server";
+import { memoryTask } from "./subject";
 import type { MemoryContextReceipt } from "./memory-receipt";
 import { withAccountRunFence } from "./account-run-fence.server";
 import { budgetHost, projectWindow } from "./budget.server";
-import { spendingHost } from "./spending";
+import { spendingHost, type Bill } from "./spending";
+import { retryingHost } from "./provider-retry";
+import { secondModelHost } from "./second-model";
+import { currentSecondModel } from "./second-model-store";
+import { journaledHost, sameMemory, type StepJournal } from "./journal";
 /**
  * The agent loop as the server runs it: its model clients, its sandbox, and
  * the account's MCP servers. The loop itself is `loop.ts`, shared with the
  * browser, which runs it for a model on the person's own machine.
  */
-import { complete, completeStreaming, type CompletionCfg } from "./complete.server";
+import { complete, completeStreaming, modelOf, type CompletionCfg } from "./complete.server";
 import type { AgentStreamEvent } from "./events";
+import { measuredHost, newMeter, type Meter } from "./figures";
 import { runLoop, type LoopHost } from "./loop";
 import { tsParseCheck } from "@/lib/workspace/ts-parse";
 import { TSC_LIMITS } from "@/lib/workspace/tsc-core";
@@ -76,12 +82,86 @@ type ServerLoopCfg = CompletionCfg & {
   executionPolicy?: ProjectExecutionPolicy;
   projectContext?: string;
   memoryReceipt?: MemoryContextReceipt;
-  /** Called when the run has cost something, even if it then fails or is stopped. */
-  onSpend?: () => void;
+  /**
+   * Called when the run has cost something, even if it then fails or is stopped: without
+   * a bill for the model it was started with, with one for the project's second model.
+   */
+  onSpend?: (second?: Bill) => void;
+  /** Cents this request has spent that its account does not show yet. */
+  owed?: () => number;
+  /** Adds up what the run uses. Without one, the result of `runAgentLoop` says it. */
+  meter?: Meter;
+  /** For a job that another server may have to finish, or that one already started. */
+  resume?: {
+    journal: StepJournal;
+    ranSeconds: number;
+    /** What an earlier server already counted: the job's own model, and the second one. */
+    charged: boolean;
+    secondCharged: boolean;
+  };
 };
 
-const serverHost = (cfg: ServerLoopCfg) =>
-  cfg.onSpend ? spendingHost(SERVER_HOST, cfg.onSpend) : SERVER_HOST;
+/** Which model a call goes to, for the figures of its run. A replay has none. */
+const askedOf = ({ provider, model = "" }: CompletionCfg) =>
+  provider === "custom" || provider === "replay"
+    ? { provider: "custom" as const, model }
+    : { provider, model: modelOf(provider) };
+
+/**
+ * The run's models. Each has its price, the project's budget and its own retries; the
+ * project's second one, if there is one, goes on where the first cannot.
+ */
+function modelHost(
+  cfg: ServerLoopCfg,
+  projectId: string | undefined,
+  deadline: number,
+  meter: Meter,
+  emit: (event: AgentStreamEvent) => void = () => undefined,
+): LoopHost {
+  const { userId, resume } = cfg;
+  const paid = (host: LoopHost, spent: () => void, charged?: boolean) =>
+    retryingHost(
+      budgetHost(
+        spendingHost(measuredHost(host, meter, askedOf), spent),
+        userId,
+        projectId,
+        charged,
+      ),
+      deadline,
+      (text) => emit({ type: "status", text }),
+    );
+  const first = paid(SERVER_HOST, () => cfg.onSpend?.(), resume?.charged);
+  if (!userId || !projectId) return first;
+  return secondModelHost(
+    first,
+    {
+      chosen: async () => {
+        const { getSql } = await import("@/lib/db");
+        return currentSecondModel(await getSql(), userId, projectId);
+      },
+      open: async (source, sending) => {
+        const { resolveModel } = await import("@/lib/billing/api");
+        const model = await resolveModel(userId, source, {
+          counted: resume?.secondCharged,
+          owed: cfg.owed?.(),
+        });
+        if (!model.ok) return { error: model.error };
+        const { provider, apiKey, base, hosted, cents } = model;
+        const host: LoopHost = {
+          ...SERVER_HOST,
+          complete: (...args) => (sending(), complete(...args)),
+          completeStreaming: (...args) => (sending(), completeStreaming(...args)),
+        };
+        return {
+          cfg: { provider, apiKey, base, model: model.model },
+          host: paid(host, () => cfg.onSpend?.({ hosted, cents }), resume?.secondCharged),
+        };
+      },
+    },
+    deadline,
+    (text) => emit({ type: "note", text }),
+  );
+}
 
 async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   return (
@@ -90,27 +170,44 @@ async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
 }
 
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
-  const { signal, ...completionCfg } = cfg;
+  const { signal, resume, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
-  const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
+  const deadline = await projectWindow(
+    cfg.userId,
+    input.projectId,
+    cfg.deadline ?? turnDeadline(),
+    false,
+    resume?.ranSeconds,
+  );
   const snapshot =
     cfg.projectContext === undefined
-      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
   const combined = cutoff ? (signal ? AbortSignal.any([signal, cutoff]) : cutoff) : signal;
-  return withAccountRunFence(cfg.userId, combined, (runSignal) =>
+  const meter = cfg.meter ?? newMeter();
+  const paid = modelHost(cfg, input.projectId, deadline, meter);
+  const host = resume ? journaledHost(paid, resume.journal) : paid;
+  const receiptHolds = !resume || (await sameMemory(resume.journal, memoryReceipt));
+  const result = await withAccountRunFence(cfg.userId, combined, (runSignal) =>
     runLoop(
       input,
-      { ...completionCfg, executionPolicy, deadline, projectContext, memoryReceipt },
+      {
+        ...completionCfg,
+        executionPolicy,
+        deadline,
+        projectContext,
+        memoryReceipt: receiptHolds ? memoryReceipt : undefined,
+      },
       () => undefined,
       runSignal,
-      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline),
+      host,
     ),
   );
+  return { ...result, figures: meter.models() };
 }
 
 export async function runAgentLoopStreaming(
@@ -123,7 +220,7 @@ export async function runAgentLoopStreaming(
   const deadline = await projectWindow(cfg.userId, input.projectId, cfg.deadline ?? turnDeadline());
   const snapshot =
     cfg.projectContext === undefined
-      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, input.instruction)
+      ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
@@ -139,9 +236,7 @@ export async function runAgentLoopStreaming(
       { ...cfg, executionPolicy, deadline, projectContext, memoryReceipt },
       guardedEmit,
       runSignal,
-      budgetHost(serverHost(cfg), cfg.userId, input.projectId, deadline, (text) =>
-        guardedEmit({ type: "status", text }),
-      ),
+      modelHost(cfg, input.projectId, deadline, cfg.meter ?? newMeter(), guardedEmit),
     );
   });
 }

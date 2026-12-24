@@ -6,6 +6,7 @@
  * Everything here is read off the chat; the board stores nothing of its own.
  */
 import { diffStats, lineDiff } from "../agent/apply-edit.ts";
+import { together, type RunFigures } from "../agent/figures.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
 import { plural } from "../plural.ts";
 
@@ -37,6 +38,8 @@ export type BoardRun = {
   focusId: string;
   /** Turns the editor sent itself: test results handed back, the automatic fix. */
   automaticTurns: number;
+  /** What all its turns have used together. */
+  figures?: RunFigures;
 };
 
 /** A typed "Build it" carries on the plan before it, in chats saved before runs had ids. */
@@ -173,6 +176,7 @@ function summarize(id: string, messages: ChatMessage[], liveId: string | null): 
     copyId: [...messages].reverse().find((m) => m.copyId)?.copyId ?? null,
     focusId: last.id,
     automaticTurns: messages.filter((m) => m.role === "user" && m.automatic).length,
+    figures: together(replies.map((reply) => reply.figures)),
   };
 
   if (working) {

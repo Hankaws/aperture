@@ -5,13 +5,14 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
 import {
@@ -1198,7 +1199,11 @@ test("with pnpm's linked install, a package's own dependencies are found beside 
     [`${store}/inner/index.d.ts`]:
       "export interface Base<T> {\n  not: { toBe(value: T): void };\n}\n",
   });
-  symlinkSync(".pnpm/matchers@1.0.0/node_modules/matchers", join(dir, "node_modules/matchers"));
+  symlinkSync(
+    ".pnpm/matchers@1.0.0/node_modules/matchers",
+    join(dir, "node_modules/matchers"),
+    "junction",
+  );
   assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
   // And the types are the real ones: a wrong argument is still red.
   writeFileSync(
@@ -1340,6 +1345,10 @@ test("a Python project's tests run on a Python-only change, when nothing else na
     '#!/bin/sh\nif grep -q "a - b" calc.py; then echo "FAIL test_add"; exit 1; fi\necho passed\n',
   );
   chmodSync(join(bin, "tox"), 0o755);
+  writeFileSync(
+    join(bin, "tox.cmd"),
+    '@findstr /C:"a - b" calc.py >nul && (echo FAIL test_add& exit /b 1)\r\n@echo passed\r\n',
+  );
   const path = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${path ?? ""}`;
   try {
@@ -1589,6 +1598,27 @@ test("a real test failure with a finished install stays red", () => {
   assert.equal(result.verdict, "red");
 });
 
+test("the base's tests borrow the project's packages and leave them where they are", () => {
+  const failing = JSON.parse(declared["package.json"]) as { scripts: Record<string, string> };
+  failing.scripts.test = 'node -e "process.exit(1)"';
+  const dir = repo(
+    { ...declared, "package.json": JSON.stringify(failing) },
+    { "src/a.ts": "export const a = 2;\n" },
+  );
+  installKit(dir);
+  mkdirSync(join(dir, "node_modules", "other"), { recursive: true });
+  writeFileSync(
+    join(dir, "node_modules", "other", "package.json"),
+    JSON.stringify({ name: "other" }),
+  );
+  const installed = () => readdirSync(join(dir, "node_modules"), { recursive: true }).sort();
+  const before = installed();
+  // Amber, not red: the base's tests failed too, and without the packages they would not have run.
+  assert.equal(rowOf(check(options(dir, { runTests: true })), "tests").status, "warn");
+  assert.deepEqual(installed(), before);
+  assert.equal(git(dir, "worktree", "list").trim().split("\n").length, 1);
+});
+
 test("a finished install runs the tests as before, also when a monorepo hoists the packages to its root", () => {
   const dir = repo(declared, { "src/a.ts": "export const a = 2;\n" });
   installKit(dir);
@@ -1629,7 +1659,7 @@ test("settings come from flags, then action inputs, then the pull request event"
     "INPUT_FAIL-ON": "never",
   });
   assert.equal(fromEnv.base, "abc123");
-  assert.equal(fromEnv.cwd, "/repo");
+  assert.equal(fromEnv.cwd, resolve("/repo"));
   assert.equal(fromEnv.runTests, false);
   assert.equal(fromEnv.testScript, "test:unit");
   assert.equal(fromEnv.failOn, "never");
@@ -1654,7 +1684,7 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.throws(() => parseOptions(["--baseline", "branch"], {}), /baseline/);
   const cached = parseOptions(["--baseline", "cache"], { GITHUB_WORKSPACE: "/repo" });
   assert.equal(cached.baseline, "cache");
-  assert.equal(cached.baselineDir, join("/repo", ".aperture", "check-baseline"));
+  assert.equal(cached.baselineDir, resolve("/repo", ".aperture", "check-baseline"));
   assert.equal(fromEnv.checkRegistry, true);
   assert.equal(parseOptions(["--no-registry"], { GITHUB_WORKSPACE: "/repo" }).checkRegistry, false);
   assert.equal(parseOptions([], { "INPUT_CHECK-REGISTRY": "false" }).checkRegistry, false);

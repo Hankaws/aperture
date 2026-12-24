@@ -1,4 +1,4 @@
-import { selectMemory } from "./memory-retrieval.ts";
+import { selectMemory, type MemoryTask } from "./memory-retrieval.ts";
 import { CONTEXT_LIMIT, type MemoryNote } from "./project-memory.ts";
 
 type ContextEntry = { category: MemoryNote["kind"]; note: string };
@@ -14,7 +14,7 @@ export type MemoryContextPreview = {
  */
 export function previewMemoryContext(
   notes: MemoryNote[],
-  task: string,
+  task: MemoryTask,
   limit = CONTEXT_LIMIT,
 ): MemoryContextPreview {
   const { context, noteIds } = selectMemory(notes, task, limit);

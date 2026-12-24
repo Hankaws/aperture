@@ -9,6 +9,7 @@ import {
   normalizeLocalBase,
   parseLocalModel,
 } from "./local-model.ts";
+import { retryingHost } from "./provider-retry.ts";
 
 test("only an address on this machine is accepted", () => {
   assert.equal(normalizeLocalBase("http://127.0.0.1:11434/v1/"), "http://127.0.0.1:11434/v1");
@@ -161,6 +162,74 @@ test("a missing model and an unreachable server each say what to do", async () =
   );
   assert.match(unreachable, /Could not reach your model at http:\/\/127\.0\.0\.1:11434\/v1/);
   assert.match(unreachable, /OLLAMA_ORIGINS=https:\/\/aperture\.example/);
+});
+
+test("a busy local server is asked again, one that cannot be reached is not", async () => {
+  const realFetch = globalThis.fetch;
+  const model = { base: "http://127.0.0.1:11434/v1", model: "qwen2.5-coder:7b" };
+  const said: string[] = [];
+  const host = retryingHost(localHost(model), null, (text) => said.push(text));
+  const ask = () => host.complete({ provider: "custom", apiKey: "" }, [], false);
+  let calls = 0;
+  try {
+    globalThis.fetch = (async () =>
+      ++calls === 1
+        ? new Response('{"error":"server busy"}', { status: 503 })
+        : Response.json({ choices: [{ message: { content: "Hello" } }] })) as typeof fetch;
+    assert.equal((await ask()).content, "Hello");
+    assert.equal(calls, 2);
+    assert.match(said[0]!, /^Model temporarily unavailable\. Retry 1 of 2 in \ds\.$/);
+
+    // A browser gives the same error whether the request got through or not.
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await assert.rejects(
+      ask(),
+      /^Error: Could not reach your model at http:\/\/127\.0\.0\.1:11434/,
+    );
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a local model's reply says what it used, also from a server that knows no such field", async () => {
+  const realFetch = globalThis.fetch;
+  const usage = { prompt_tokens: 100, completion_tokens: 20 };
+  const used = { input: 100, output: 20 };
+  const fields: boolean[] = [];
+  let strict = false;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as { stream: boolean; stream_options?: object };
+    if (!body.stream) return Response.json({ choices: [{ message: { content: "Hi" } }], usage });
+    fields.push(Boolean(body.stream_options));
+    if (strict && body.stream_options) return new Response('{"error":"unknown"}', { status: 400 });
+    return sse([{ choices: [{ delta: { content: "Hi" } }] }, { choices: [], usage }]);
+  }) as typeof fetch;
+  const told: unknown[] = [];
+  const cfg = { provider: "custom" as const, apiKey: "", onUsage: (u: unknown) => told.push(u) };
+  const stream = (port: number) =>
+    localHost({ base: `http://127.0.0.1:${port}/v1`, model: "llama3.1" }).completeStreaming(
+      cfg,
+      [],
+      false,
+      () => {},
+    );
+  try {
+    const here = localHost({ base: "http://127.0.0.1:11434/v1", model: "llama3.1" });
+    assert.deepEqual((await here.complete(cfg, [], false)).usage, used);
+    assert.deepEqual((await stream(11434)).usage, used);
+    assert.deepEqual(told, [used]);
+    strict = true;
+    assert.equal((await stream(1234)).content, "Hi");
+    assert.equal((await stream(1234)).content, "Hi");
+    assert.deepEqual(fields, [true, true, false, false]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("the model list comes from the server's /models", async () => {

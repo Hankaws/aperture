@@ -34,6 +34,8 @@ export type AcpSessionUpdate =
   | { sessionUpdate: "agent_message_chunk"; content: AcpContentBlock }
   | { sessionUpdate: "agent_thought_chunk"; content: AcpContentBlock }
   | { sessionUpdate: "plan"; entries: AcpPlanEntry[] }
+  /** Its `used` is how full the agent's memory is, not what the run has used. */
+  | { sessionUpdate: "usage_update"; cost?: { amount?: unknown; currency?: unknown } | null }
   | AcpToolCallUpdate;
 
 export type JsonRpcId = string | number;
@@ -89,6 +91,7 @@ export function sessionUpdateFrom(raw: unknown): AcpSessionUpdate | null {
     kind === "agent_message_chunk" ||
     kind === "agent_thought_chunk" ||
     kind === "plan" ||
+    kind === "usage_update" ||
     kind === "tool_call" ||
     kind === "tool_call_update"
   ) {

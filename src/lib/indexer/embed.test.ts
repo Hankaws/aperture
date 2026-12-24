@@ -47,3 +47,15 @@ test("known collision: settings and set share a stem", () => {
   // change is a decision rather than an accident; see the note on `stem`.
   assert.equal(stem("settings"), stem("set"));
 });
+
+test("words of other languages are found, also where they are not set apart by spaces", () => {
+  // Every letter past z used to be dropped: "für" was "f" and "r", and Thai left nothing.
+  assert.deepEqual(tokenize("Beträge für Übersicht"), ["beträg", "für", "übersicht"]);
+  assert.deepEqual(tokenize("Сохранять черновик"), ["сохранять", "черновик"]);
+  assert.deepEqual(tokenize("เก็บเวลาเป็น UTC"), ["เก็บ", "เวลา", "เป็น", "utc"]);
+  assert.deepEqual(tokenize("数据库连接"), ["数据", "连接"]);
+  // The same letter typed as one character or as two.
+  assert.deepEqual(tokenize("cafe\u0301"), tokenize("caf\u00e9"));
+  // Dashes and curly quotes are not letters.
+  assert.deepEqual(tokenize("saveDraft — “twice”"), tokenize("saveDraft twice"));
+});

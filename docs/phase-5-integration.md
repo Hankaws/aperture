@@ -432,7 +432,7 @@ Each message to an outside agent starts a new session with it, and the message u
 - The agent still starts anew with each message. Of what it read or ran before, it knows only what its answer said.
 - The agent sees a file with the change that waits, not the text before it. To take a change back, Reject is safer than asking for it.
 
-Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project still do not reach an outside agent.
+Not covered: a real Claude Code or Gemini CLI. The code you have selected and your rules for every project go along since [Phase 6.6](phase-6-agent-maturity.md).
 
 ## Phase 5.27 — The first run on real hosting
 

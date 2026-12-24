@@ -1,7 +1,8 @@
 /**
  * Signed-in checks of an outside agent that opens and writes the project's files by the
- * protocol's own requests, and is sent a second message, played by agent-stand-in.mjs. What
- * it was given, and what the project holds after Apply, is the evidence.
+ * protocol's own requests, and is sent a second message, selected code and a rule for every
+ * project, played by agent-stand-in.mjs. What it was given, what the person was told of that
+ * before, and what the project holds after Apply, is the evidence.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -12,12 +13,14 @@ import { savedDemo, TASK } from "./work-journey.mjs";
 const NAME = "Protocol agent";
 // The file that saving the demo made.
 const FILE = "rehearsal.txt";
-const TEXT = "password = not-a-real-password\nlast line";
-const HIDDEN = TEXT.replace("not-a-real-password", "[redacted]");
+const SECRET = "not-a-real-password";
+const TEXT = `password = ${SECRET}\nlast line`;
+const HIDDEN = TEXT.replace(SECRET, "[redacted]");
 const ADDED = "\nadded by the agent";
 const SHORTER = "\nadded";
 const NEW = "from-the-agent.txt";
 const NOTES = "Notes on the store";
+const RULE = "Always leave the first line alone.";
 
 export async function agentFilesJourney(browser, base, owner, { client, agent }) {
   const [streams, bridge] = [agent.streamsUrl, agent.url].map((url) => [`ag_${randomUUID()}`, url]);
@@ -55,6 +58,12 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
       .find((call) => call.method === "session/prompt")
       .params.prompt.map(({ type, text }) => (assert.equal(type, "text"), text));
   const mayDo = () => agent.calls[0].params.clientCapabilities.fs;
+  /** The line under the box says that these go to the agent, beside the chat. */
+  const goes = (...along) =>
+    page
+      .locator("[data-composer-meta]")
+      .getByText(`This chat${along.join("")} go to ${NAME}`, { exact: true })
+      .waitFor();
   /** Every answer the agent got, in order. */
   const got = [];
   const keep = (then) => (answer) => {
@@ -67,6 +76,10 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
 
   // On the protocol's own transport, by an agent that knows the files only by what it asks for.
   await pick(streams);
+  await goes(" and the project's files");
+  await editor(page).focus();
+  await page.keyboard.press("Shift+Home");
+  await goes(", the project's files", " and the code you selected (line 2)");
   await send(
     "Enter",
     reads("/.env", keep()),
@@ -82,9 +95,10 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
     says("Added a line."),
   );
   await page.getByText("Staged 1 file").first().waitFor();
-  const [task, files] = told();
+  const [task, files, code] = told();
   assert.equal(task, TASK);
   assert.match(files, new RegExp(`^${FILE}$`, "m"), "The files were not named");
+  assert.equal(code.trim(), `Selected in the editor: line 2 of ${FILE}\n> last line`);
   assert.deepEqual(got.splice(0), [
     "Not read: .env is a secrets file, which Aperture does not keep.",
     HIDDEN,
@@ -117,8 +131,31 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await shows(FILE, TEXT + SHORTER, "What the agent wrote was not applied once, with its password");
   console.log("An outside agent changed a file, then its own change, and the project waited.");
 
+  // A password picked without its name does not look like one: the agent learns only where it is.
+  await editor(page).focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  for (let i = 0; i < SECRET.length; i += 1) await page.keyboard.press("Shift+ArrowLeft");
+  await goes(", the project's files", " and the code you selected (line 1)");
+  await say("What is this?", "Enter", says("It is hidden from me."));
+  await page.getByText("It is hidden from me.").first().waitFor();
+  assert.equal(told().at(-1).trim(), `Selected in the editor: line 1 of ${FILE}`);
+  assert(!JSON.stringify(agent.calls).includes(SECRET), "The password was sent");
+
+  // A rule kept from an answer goes with every task, and can be read and taken out before that.
+  const rules = page.locator("[data-standing-rules]");
+  assert.equal(await rules.count(), 0);
+  await page.getByRole("button", { name: "Missed", exact: true }).last().click();
+  await page.getByPlaceholder("What should it do next time?").fill(RULE);
+  await page.getByRole("button", { name: "Every project", exact: true }).click();
+  await page.getByText("Saved for every project").waitFor();
+  await rules.getByText("1 rule for every project").click();
+  await rules.getByText(RULE, { exact: true }).waitFor();
+
   // In the background, through a bridge that has only its reply to ask in.
   await pick(bridge);
+  const picked = ", the code you selected (line 1)";
+  await goes(", the project's files", picked, " and your rule for every project");
   await mode(page).selectOption("autonomous");
   await send(
     "Control+Shift+Enter",
@@ -134,6 +171,7 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
     assert.deepEqual(rows, [{ status: "done" }]);
   });
   assert.deepEqual(got.splice(0), [HIDDEN + SHORTER, null]);
+  assert.equal(told()[1].trim(), `The person's rules for every project. Follow them:\n- ${RULE}`);
   await page.keyboard.press("Control+Shift+B");
   await page
     .getByRole("region", { name: "Review" })
@@ -145,6 +183,11 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   console.log(
     "A file an outside agent made in the background was applied when its job was opened.",
   );
+
+  // Taken out, the rule goes nowhere, and nor does what was selected in the file before this one.
+  await rules.getByRole("button", { name: `Remove the rule: ${RULE}` }).click();
+  await rules.waitFor({ state: "detached" });
+  await goes(" and the project's files");
 
   // Ask is for questions: the agent is not offered to write, and may not.
   await page.getByRole("button", { name: /^Mode: / }).click();
@@ -161,8 +204,12 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
     await page.getByText(`Not staged: ${path}. Ask mode does not edit.`).waitFor();
   assert.deepEqual(got, [NOTES, `Not staged: ${FILE}. Ask mode does not edit.`]);
   assert.deepEqual(mayDo(), { readTextFile: true, writeTextFile: false });
+  assert.doesNotMatch(told().join(), /rules for every project|Selected in the editor/);
   assert.equal(await page.getByRole("button", { name: "Apply", exact: true }).count(), 0);
   console.log("In Ask mode an outside agent changed nothing, and was told so.");
+  console.log(
+    "Selected code and a rule for every project went along, and the person was told first.",
+  );
 
   await page.context().close();
 }

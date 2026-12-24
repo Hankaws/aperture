@@ -4,9 +4,15 @@ import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { completeComposerJob, jobEdits } from "./results.server";
 import { claimQueuedJob, holdsClaim } from "./claim";
 import { monitorClaim } from "./claim-monitor";
+import { dropSteps, loadProgress, markCounted, modelSteps, saveStep } from "./steps";
+import { jobFigures } from "./figures";
+import { addUp, newMeter } from "@/lib/agent/figures";
+import { MODEL_STEP, type StepJournal } from "@/lib/agent/journal";
 import { canStartBackgroundRun } from "@/lib/agent/autonomy";
 import { backgroundPolicy } from "@/lib/agent/restored-policy";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
+import type { Bill } from "@/lib/agent/spending";
+import type { FailureKind } from "@/lib/agent/provider-failure";
 
 type GlobalJobs = typeof globalThis & {
   __apertureJobs?: Map<string, AbortController>;
@@ -33,8 +39,9 @@ export async function runJob(id: string, userId: string) {
     payload: string | null;
     agent_id: string | null;
     project_id: string | null;
+    figures: unknown;
   }>`
-    select schedule_id, payload, agent_id, project_id from user_jobs
+    select schedule_id, payload, agent_id, project_id, figures from user_jobs
     where id = ${id} and user_id = ${userId} and status = 'queued'
   `;
   const row = queued[0];
@@ -129,6 +136,15 @@ export async function runJob(id: string, userId: string) {
   }
   const claim = { id, userId, claimedAt };
   const monitor = monitorClaim(ctrl, () => holdsClaim(query, claim));
+  const figures = jobFigures(query, claim, row.figures);
+  const failRun = async (message: string) => {
+    await sql`
+      update user_jobs
+      set status = 'failed', error = ${sealText(message)}, finished_at = now()
+      where id = ${id} and user_id = ${userId} and status = 'running'
+        and job_claimed_at = ${claimedAt}::timestamptz
+    `;
+  };
 
   try {
     if (!(await monitor.check())) return;
@@ -162,16 +178,18 @@ export async function runJob(id: string, userId: string) {
       if (!(await monitor.check())) return;
       const result = await runAcpSession(
         { ...input, agentId },
-        { userId, emit: () => undefined, signal: ctrl.signal },
+        {
+          userId,
+          emit: (event) => {
+            if (event.type === "figures")
+              void figures.save(addUp([...figures.before, ...event.models]));
+          },
+          signal: ctrl.signal,
+        },
       );
       if (!(await monitor.check())) return;
       if (!result.ok) {
-        await sql`
-          update user_jobs
-          set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
-          where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-        `;
+        await failRun(result.error);
         return;
       }
       const edits = JSON.stringify(jobEdits(result.edits, input));
@@ -185,19 +203,46 @@ export async function runJob(id: string, userId: string) {
     }
 
     const { resolveModel, recordAgentRun } = await import("@/lib/billing/api");
-    const resolved = await resolveModel(userId, input.source);
+    const progress = await loadProgress(query, claim);
+    const resolved = await resolveModel(userId, input.source, { counted: progress.counted });
     if (!resolved.ok) {
-      await sql`
-        update user_jobs
-        set status = 'failed', error = ${sealText(resolved.error)}, finished_at = now()
-        where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-      `;
+      await failRun(resolved.error);
       return;
     }
     const { runAgentLoop } = await import("@/lib/agent/loop.server");
     if (!(await monitor.check())) return;
-    let spent = false;
+    // Until the run gets a step further than the servers before it.
+    let stuck = modelSteps(progress.steps) > 0;
+    const { hosted, cents } = resolved;
+    const bills: { first?: Bill; second?: Bill } = {};
+    const counted = { first: progress.counted, second: progress.secondCounted };
+    // Each model once for this attempt, however many servers it takes. Marked first: a server
+    // that ends in between leaves the run uncounted rather than counted twice.
+    const count = async () => {
+      for (const model of ["first", "second"] as const) {
+        const bill = bills[model];
+        if (!bill || counted[model]) continue;
+        counted[model] = true;
+        await markCounted(query, claim, model);
+        await recordAgentRun(userId, bill.hosted, bill.cents);
+      }
+    };
+    const journal: StepJournal = {
+      saved: progress.steps,
+      save: async (step, stepResult) => {
+        let saved = false;
+        try {
+          saved = await saveStep(query, claim, step, stepResult);
+        } finally {
+          // Not ours any more, or no way to tell. The job is stopped or handed over, not failed.
+          if (!saved) ctrl.abort();
+        }
+        if (!saved) throw new Error("This job is no longer this server's to finish.");
+        if (!step.startsWith(MODEL_STEP)) return;
+        stuck = false;
+        await count();
+      },
+    };
     const result = await runAgentLoop(input, {
       provider: resolved.provider,
       apiKey: resolved.apiKey,
@@ -206,20 +251,27 @@ export async function runJob(id: string, userId: string) {
       userId,
       signal: ctrl.signal,
       executionPolicy,
-      onSpend: () => {
-        spent = true;
+      onSpend: (second) => {
+        if (second) bills.second = second;
+        else bills.first = { hosted, cents };
+      },
+      meter: newMeter(figures.save, figures.before),
+      resume: {
+        journal,
+        ranSeconds: progress.ranSeconds,
+        charged: progress.counted,
+        secondCharged: progress.secondCounted,
       },
     });
     // Before the claim is checked: a job that failed or was stopped has cost something too.
-    if (spent) await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    await count();
     if (!(await monitor.check())) return;
     if (!result.ok) {
-      await sql`
-        update user_jobs
-        set status = 'failed', error = ${sealText(result.error)}, finished_at = now()
-        where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-      `;
+      // The saved steps led straight to this failure, and would again: Retry starts over. A
+      // provider's bad moment or a limit is not their doing, and Retry goes on from them.
+      const theirs: FailureKind[] = ["request", "declined", "other"];
+      if (stuck && theirs.includes(result.failure ?? "other")) await dropSteps(query, claim);
+      await failRun(result.error);
       return;
     }
     await completeComposerJob(
@@ -229,16 +281,11 @@ export async function runJob(id: string, userId: string) {
     );
   } catch (error) {
     if (ctrl.signal.aborted) return;
-    const message = error instanceof Error ? error.message : "Job failed";
-    await sql`
-      update user_jobs
-      set status = 'failed', error = ${sealText(message)}, finished_at = now()
-      where id = ${id} and user_id = ${userId} and status = 'running'
-          and job_claimed_at = ${claimedAt}::timestamptz
-    `;
+    await failRun(error instanceof Error ? error.message : "Job failed");
   } finally {
     monitor.release();
     release();
+    await figures.save();
   }
 }
 

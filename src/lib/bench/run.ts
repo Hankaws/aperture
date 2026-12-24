@@ -14,7 +14,7 @@ import ts from "typescript";
 import { applySearchReplace } from "../agent/apply-edit.ts";
 import { buildBundle } from "../runner/bundle.ts";
 import { compareRuns } from "../runner/compare.ts";
-import { executeBundle } from "../runner/node-exec.ts";
+import { executeBundle, type NodeRunDone } from "../runner/node-exec.ts";
 import { planBrowserRun } from "../runner/plan.ts";
 import { changeChecks, type BrowserTests, type CheckId } from "../workspace/checks.ts";
 import { typecheckChange } from "../workspace/static-checks.ts";
@@ -58,7 +58,7 @@ export type BenchResults = { summary: BenchSummary; cases: CaseResult[] };
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
 const libText = new Map<string, string | undefined>();
-function readLib(name: string): string | undefined {
+export function readLib(name: string): string | undefined {
   if (!libText.has(name)) {
     try {
       libText.set(name, readFileSync(join(libDir, name), "utf8"));
@@ -84,8 +84,12 @@ function applyEdits(
 }
 
 /** A run as runTestsInBrowser (browser.ts) reports it: unsupported, or done and passed or not. */
-async function runTests(files: Record<string, string>) {
-  const plan = planBrowserRun(files);
+export async function runTests(
+  files: Record<string, string>,
+  execute: (code: string, timeoutMs: number) => Promise<NodeRunDone> = executeBundle,
+  script?: string,
+) {
+  const plan = planBrowserRun(files, script);
   if (!plan.ok) return { ok: false as const, reason: plan.reason };
   const bundle = buildBundle(files, plan.entries, plan);
   if (!bundle.ok) {
@@ -99,7 +103,7 @@ async function runTests(files: Record<string, string>) {
     };
   }
   try {
-    const done = await executeBundle(bundle.code, 10_000);
+    const done = await execute(bundle.code, 10_000);
     // The tests reached code the browser cannot run: not a pass, and not this change's failure.
     if (done.unsupported) return { ok: false as const, reason: done.unsupported };
     return {

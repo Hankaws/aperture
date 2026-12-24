@@ -34,3 +34,12 @@ export async function readCapped(
   add(decoder.decode());
   return parts.join("");
 }
+
+/** The same for a limit in characters: one takes at most four bytes, so no body within it is cut short. */
+export async function readText(
+  request: Pick<Request, "headers" | "body">,
+  maxChars: number,
+): Promise<string | null> {
+  const text = await readCapped(request, maxChars * 4);
+  return text === null || text.length > maxChars ? null : text;
+}

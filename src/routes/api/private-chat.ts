@@ -29,8 +29,9 @@ export const Route = createFileRoute("/api/private-chat")({
           if (!(error instanceof UnauthorizedError)) throw error;
           return Response.json({ error: "Sign in to talk to the bot." }, { status: 401 });
         }
-        const raw = await request.text();
-        if (raw.length > MAX_BODY)
+        const { readText } = await import("@/lib/security/read-capped");
+        const raw = await readText(request, MAX_BODY);
+        if (raw === null)
           return Response.json({ error: "That conversation is too long." }, { status: 413 });
         const { privateChatInput } = await import("@/lib/security/inputs");
         let body: unknown;

@@ -35,8 +35,9 @@ export const Route = createFileRoute("/api/tab")({
           });
         }
 
-        const raw = await request.text();
-        if (raw.length > 20_000) {
+        const { readText } = await import("@/lib/security/read-capped");
+        const raw = await readText(request, 20_000);
+        if (raw === null) {
           return Response.json({ error: "Too large" }, { status: 413 });
         }
         let body: { path?: string; prefix?: string; suffix?: string };

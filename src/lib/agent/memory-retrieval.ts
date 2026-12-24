@@ -21,9 +21,11 @@ const lasts = ({ kind }: MemoryNote) => kind === "Decision" || kind === "Convent
 
 /** Whether a note names this file or folder, not just one whose path begins or ends like it. */
 function names(text: string, path: string): boolean {
-  const at = text.indexOf(path);
-  const next = text.charAt(at + path.length);
-  return at >= 0 && !/[\w./-]/.test(text.charAt(at - 1)) && !/[\w-]/.test(next);
+  for (let at = text.indexOf(path); path && at >= 0; at = text.indexOf(path, at + 1)) {
+    const next = text.charAt(at + path.length);
+    if (!/[\w./-]/.test(text.charAt(at - 1)) && !/[\w-]/.test(next)) return true;
+  }
+  return false;
 }
 
 /**

@@ -11,11 +11,14 @@ export function stagedEditSettled(results: string[]): boolean {
   return staged.length > 0 && staged.every((text) => !text.includes(" failed:"));
 }
 
-/** A guess stops the turn. A sure, clean edit settles. A red check may be repaired once. */
+/**
+ * A guess stops the turn. Sure, clean edits settle it. A red check may be repaired once, and where
+ * only some of the edits went in, the model has to hear of the others: it thinks that all did.
+ */
 export function editTurnStop(results: string[]): "stop" | "settle" | "continue" {
   const dropped = results.some((text) => text.startsWith("Edit dropped"));
   const staged = results.filter((text) => text.startsWith("Edit staged"));
   if (dropped && staged.length === 0) return "stop";
-  if (stagedEditSettled(results)) return "settle";
+  if (staged.length === results.length && stagedEditSettled(results)) return "settle";
   return "continue";
 }

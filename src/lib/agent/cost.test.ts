@@ -18,6 +18,15 @@ test("a guess stops the turn and a sure edit settles", () => {
     "settle",
   );
   assert.equal(editTurnStop(["Edit staged for a.ts, but syntax check failed: bad."]), "continue");
+  const staged = "Edit staged for a.ts. The user must accept it in the UI.";
+  assert.equal(editTurnStop([staged, staged]), "settle");
+  for (const other of [
+    "Edit rejected: search string not found in file",
+    "Edit dropped. Confidence is below 0.8, so nothing was staged.",
+    "File not found: b.ts",
+  ])
+    assert.equal(editTurnStop([staged, other]), "continue", other);
+  assert.equal(editTurnStop([]), "continue");
   assert.equal(
     stagedEditSettled(["Edit staged for a.ts. The user must accept it in the UI."]),
     true,

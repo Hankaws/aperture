@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The agent finishes a change when a part of it did not go in.** A model often sends several edits at once. When one of them matched nothing in the file, the run ended with the others, and neither the model nor you were told. Now the model hears which one was refused and can put it right. ([#612](https://github.com/Hankaws/aperture/pull/612))
+
 ## 0.55.0 - 2026-12-24
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

@@ -10,6 +10,7 @@ Phase 6 makes the agent more reliable and easier to measure. The owner accepted 
 | 6.4 | Finding the right code and notes | Draft |
 | 6.5 | Show what a run used and cost | Draft |
 | 6.6 | Outside agents and other computers | Draft |
+| 6.7 | Claude keeps its train of thought | Draft |
 
 ## Phase 6.1 — Measure the agent
 
@@ -66,7 +67,7 @@ Only a busy provider was asked again, and only in a saved project. A reply that 
 | A certificate that cannot be trusted, so nothing was sent | No | Yes | No |
 | Out of credit, or at a spending limit (402, or in its words) | No | Yes | No |
 | Wrong key, or a key that may not do this (401, 403) | No | No | No |
-| A request the provider does not take (400, 404 and others) | No | No | No |
+| A request the provider does not take (400, 404 and others) | No (but see 6.7) | No | No |
 | The provider gave up while working on it (408, 504, 524) | No | No | Yes |
 | The reply broke off, or never came | No | No | Yes |
 | The model declined to answer | No | No | Yes |
@@ -170,6 +171,37 @@ An outside agent got your message, the chat before it and the project's files. I
 - The browser tests run on Linux only, and so does Aperture Bot, whose sandbox needs Docker with Linux containers.
 
 **Evidence:** `src/lib/acp/context.test.ts` and `src/lib/acp/http.test.ts` cover what is said and what is held back, in the agent protocol and in the older one. `scripts/test-external-agents-postgres.mjs` uses the built app, signed in: it selects code, gives a rule, reads the line under the box, sends, and compares it with what the agent received. The job "setup, tests and Agent Check" in `.github/workflows/ci.yml` runs on Windows and macOS.
+
+## Phase 6.7 — Claude keeps its train of thought
+
+This was not in the plan. It came up while the providers were checked, and nothing is built on it.
+
+Claude thinks before every step of a run. Anthropic sends those thoughts along, sealed, and asks for them back with the result of a tool. Aperture threw them away. At each step Claude saw what it had called, but not why, and Aperture paid the full price for everything the run had already sent.
+
+- **Its thoughts go back as they came**, in their place among its words and calls: in the editor, in server jobs, in Aperture Bot and in the bots' chats. A server that takes over a job has them too.
+- **What was already sent is read back from Anthropic's cache**, at a twentieth of the price. The results of one step go back together, because Anthropic says that Claude otherwise asks for fewer files at once.
+- **A run never depends on them.** A thought is tied to every word before it. When a long run shortens its older results, the thoughts from there on are left out, and only those. If Anthropic turns the others down all the same, the run asks once more without them and goes on as it used to. The server's log says so. Any other request that a provider does not take still ends the run (6.3).
+
+What a run pays for its input, compared to before:
+
+| Steps | With thoughts of 400 tokens a step | With thoughts of 1,500 |
+| --- | --- | --- |
+| 2 | 16% more | 41% more |
+| 4 | 14% less | 17% more |
+| 6 | 37% less | 12% less |
+| 10 | 42% less | 18% less |
+
+This is worked out at Anthropic's prices for a run that reads one file of 6,000 characters in each step. A run of two steps has 2 cents of input, so the 16% and 41% are less than a cent.
+
+**Know before you use it:**
+
+- It has not been tried with a real key. The stand-in used here refuses what Anthropic's documents say is refused, and nobody has checked it against Anthropic itself.
+- Thoughts count as input tokens each time they go back, from the cache too. So a project's daily token limit and Aperture Bot's token budget are reached a little sooner.
+- Whether Claude finishes more tasks this way is not measured. That needs the benchmark on a real model, and so a limit in dollars from the owner.
+- Nobody can read the thoughts, Aperture included, and it shows none. They go to Anthropic only, never to a project's second model. While a server job runs they are kept with its steps, encrypted like those.
+- Only Claude has this. Grok thinks between steps as well and loses it, because xAI takes thoughts back only through its newer Responses API, which Aperture does not use. The other providers' models are asked not to think, or, like Gemini, need only a signature back, which they get.
+
+**Evidence:** `claude-blocks.test.ts` runs the real loop against a stand-in that seals every thought to all that came before it: runs of several steps, one long enough to be shortened, one where another model steps in halfway, one where the seals become void, one that changes servers, and the bots' chat. The same was done by hand in the built app, signed in.
 
 ## Going live with this phase, and going back
 

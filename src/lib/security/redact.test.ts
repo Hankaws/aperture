@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { redactSecrets, sanitizeFileMap } from "./redact.ts";
 
 const CODE = "src/a.ts";
@@ -78,6 +79,28 @@ test("a private key block is hidden whole", () => {
   const pem =
     "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
   assert.equal(redactSecrets(`const k = \`${pem}\`;`, CODE), "const k = `[redacted private key]`;");
+});
+
+test("a private key without its last line stays, and so does what comes after it", () => {
+  const begin = "-----BEGIN RSA PRIVATE KEY-----";
+  const end = "-----END RSA PRIVATE KEY-----";
+  assert.equal(redactSecrets(`${begin}\nMIIE\n`), `${begin}\nMIIE\n`);
+  assert.equal(
+    redactSecrets(`a\n${begin}\nMII\n${end}\nb\n${begin}\n${begin}\n${end}\nc\n${begin}`),
+    `a\n[redacted private key]\nb\n[redacted private key]\nc\n${begin}`,
+  );
+});
+
+test("long texts are read in one pass, however they are written", () => {
+  const n = 200_000;
+  const pieces = ["\n", " ", "\t", "{ ", ", ", "'", "a", "secret", "password_", "secret ", "-"];
+  pieces.push("-----BEGIN PRIVATE KEY-----", "-----BEGIN ", "Bearer ", "sk-", "secret: '", "a: ");
+  quickly(() => {
+    for (const piece of pieces) {
+      const text = piece.repeat(n / piece.length);
+      for (const path of [CODE, "app.ini"]) redactSecrets(text, path);
+    }
+  });
 });
 
 test("redacting twice gives the same text as once", () => {

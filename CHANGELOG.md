@@ -35,11 +35,17 @@ release notes are every line from there down to the previous version.
 - **You hear about it when the live site is down.** Until now the only check ran once a day, and a site that could not be reached was no failure to it. A new one opens a GitHub issue when the site or its database does not answer, and closes it when they do. It asks to run every half hour, but GitHub can start it hours late, so it is no fast alarm. A guide, `docs/live-site.md`, says what to look at, how to go back a version, and what Grok's hosting cannot do. ([#663](https://github.com/Hankaws/aperture/pull/663))
 - **Meeting the bot starts as a dot.** On the chat gate and the bot gate, a glowing dot springs up and Aperture's own face takes its place. The title, the sentence and Sign in follow, and Sign in can be pressed the whole time. Above the face, four things the bot can do take turns. Reduced motion shows the face and one line, still. ([#660](https://github.com/Hankaws/aperture/pull/660))
 
+### Changed
+
+- **Tab with a Claude key uses Claude Haiku 5.5.** It is the newer small Claude model and costs a tenth of the old one, which Anthropic promised only until 15 October. ([#670](https://github.com/Hankaws/aperture/pull/670))
+
 ### Fixed
 
 - **A free OpenRouter model no longer looks like it works without a key.** The field said the key was optional, then the test came back "No cookie auth credentials found." OpenRouter still needs a key for a free model. The field now says so, save refuses to pretend it worked, and the test says to paste a free OpenRouter key.
 - **Staging sign-in failures report immediately with one bounded retry.** The staging smoke check reports a failed email sign-in right away and waits once when the server asks it to try again. ([#661](https://github.com/Hankaws/aperture/pull/661))
 - **Bounded semantic search queries and deterministic event-loop yield tests.** `semantic_search` caps long queries at 2,000 characters, and `parallel.test.ts` verifies yields and delay caps deterministically without runner-throughput flakes. ([#661](https://github.com/Hankaws/aperture/pull/661))
+- **The key of a custom endpoint stays with its own server.** When you saved another address and left the key blank, the old key went along to the new server. Now it is removed, and Settings says so before you save. ([#670](https://github.com/Hankaws/aperture/pull/670))
+- **A request that is too large is turned away sooner.** Aperture stops reading where the limit is, instead of taking in the rest first. ([#670](https://github.com/Hankaws/aperture/pull/670))
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))

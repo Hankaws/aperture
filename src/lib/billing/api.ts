@@ -35,7 +35,7 @@ import {
   type BillingView,
 } from "./subscription";
 import type { ChangeQuote } from "./paddle.server";
-import { cleanCustomModel, normalizeCustomBase } from "@/lib/agent/custom-endpoint";
+import { cleanCustomModel, normalizeCustomBase, sameEndpoint } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
 import {
   checkoutInput,
@@ -662,7 +662,8 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
     const row = await loadSettings(context.userId);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const key = data.clearKey ? null : typed ? encryptSecret(typed) : row.custom_key;
+    const kept = sameEndpoint(row.custom_base, base) ? row.custom_key : null;
+    const key = data.clearKey ? null : typed ? encryptSecret(typed) : kept;
     await sql`
       update user_settings
       set custom_base = ${base}, custom_model = ${model}, custom_key = ${key},

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { quickly } from "../test-helpers.ts";
 import { cleanMemory, MEMORY_LIMITS, MEMORY_RULES, memoryPrompt, replyMemories } from "./memory.ts";
 import {
   forgetAll,
@@ -36,6 +37,8 @@ test("a line is cleaned to keep: one line, short, and never a key", () => {
   assert.equal(cleanMemory("  - Works\n in  Bangkok "), "Works in Bangkok");
   assert.equal(cleanMemory("   "), null);
   assert.equal(cleanMemory("Their OpenRouter key is sk-or-v1-abcdefgh1234"), null);
+  for (const google of ["AIza", "AQ."])
+    assert.equal(cleanMemory(`They use ${google}Ab8Zx9Yw8Vu7Ts6-Rq5`), null);
   assert.equal(cleanMemory("The api key is in 1Password"), null);
   assert.ok(cleanMemory("x".repeat(400))!.length <= MEMORY_LIMITS.chars);
 });
@@ -107,4 +110,15 @@ test("past the limit of waiting lines, the oldest go", async () => {
   } finally {
     await close();
   }
+});
+
+test("a long reply is read quickly, whatever its markers look like", () => {
+  const open = "[[remember: ".repeat(30_000);
+  assert.deepEqual(
+    quickly(() => replyMemories(open)),
+    { text: open.trim(), proposed: [] },
+  );
+  const out = quickly(() => replyMemories(`Noted.\n[[remember: Ships on Fridays.]]\n${open}`));
+  assert.deepEqual(out.proposed, ["Ships on Fridays."]);
+  assert.ok(out.text.startsWith("Noted.\n[[remember: [["));
 });

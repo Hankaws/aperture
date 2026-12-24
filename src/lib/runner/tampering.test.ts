@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { quickly } from "../test-helpers.ts";
 import { testChanges, testTampering, widensTestScript } from "./tampering.ts";
 
 const TESTS = [
@@ -336,4 +337,33 @@ test("a /* or // inside a string, a template or a regular expression is not a co
   assert.deepEqual(testTampering(both, edit("tests/glob.test.ts", blocked)), [
     "removes 1 test from tests/glob.test.ts",
   ]);
+});
+
+test("a quote that nothing closes on its line leaves the rest of the text as it is", () => {
+  const before = "const re = /don\\'t/;\n";
+  const skip = (line: string) =>
+    testTampering({ "a.test.ts": before }, edit("a.test.ts", `${before}${line}\n`));
+  assert.deepEqual(skip("test.skip('b', () => {});"), ["skips 1 test in a.test.ts"]);
+  assert.deepEqual(skip("const text = 'test.skip(';"), []);
+  assert.deepEqual(skip("const it = \"it's 'test.skip(' \";"), []);
+});
+
+test("a long test file is read in one pass, however it is written", () => {
+  const n = 200_000;
+  const pieces = ["it.", "\\'", "test.skip(", "process.exit(", "it('"].map((piece) =>
+    piece.repeat(n / piece.length),
+  );
+  const spaces = " ".repeat(n);
+  const texts = [...pieces, `test.skip(${spaces}`, `process.exit(${spaces}`, `it${spaces}`];
+  quickly(() => {
+    for (const text of texts)
+      testChanges({}, [
+        { path: "a.test.ts", newText: text },
+        { path: "src/a.ts", newText: text },
+      ]);
+    const script = (test: string) => JSON.stringify({ scripts: { test } });
+    testChanges({ "package.json": script("vitest") }, [
+      { path: "package.json", newText: script(`vitest && a --bail${spaces}`) },
+    ]);
+  });
 });

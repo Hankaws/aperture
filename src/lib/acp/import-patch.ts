@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { bringIn } from "@/lib/workspace/bring-in";
 import { ownEditIds } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
+import { basename } from "@/lib/utils";
 import { parseUnifiedDiff } from "./patch";
 
 /** Stages a pasted patch as a run of its own. False when it cannot be, with the reason said. */
@@ -12,6 +13,7 @@ export function importPatch(patch: string): boolean {
     return false;
   }
   const id = `a_patch_${Date.now()}`;
+  const more = edits.length > 1 ? ` + ${edits.length - 1} more` : "";
   return bringIn(
     {
       id,
@@ -20,7 +22,7 @@ export function importPatch(patch: string): boolean {
       agentLabel: "ACP patch",
       createdAt: Date.now(),
     },
-    "Imported patch",
+    `Patch to ${basename(edits[0]!.path)}${more}`,
     `${edits.length} staged ${edits.length === 1 ? "diff" : "diffs"}`,
   );
 }

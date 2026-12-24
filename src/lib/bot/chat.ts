@@ -9,6 +9,7 @@
  */
 import type { ChatMessage, Completion } from "../agent/complete.server.ts";
 import type { AgentToolDef } from "../agent/tools.ts";
+import { MAX_CALLS } from "../agent/parallel.ts";
 import { followUpRules } from "./follow-ups.ts";
 import type { AgentImage } from "../agent/images.ts";
 import { withFiles, type ChatFile } from "./attachments.ts";
@@ -280,7 +281,7 @@ export async function runBotChat(
   for (let step = 1; ; step += 1) {
     const last = step >= CHAT_LIMITS.steps;
     const out = await model(messages, !last, BOT_CHAT_TOOLS);
-    const calls = last ? [] : (out.tool_calls ?? []);
+    const calls = last ? [] : (out.tool_calls ?? []).slice(0, MAX_CALLS);
     if (calls.length === 0) {
       const reply =
         out.content.trim() ||

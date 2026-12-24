@@ -4,6 +4,7 @@ import { prepareMemoryContext } from "./memory-receipt.ts";
 import type { MemoryTask } from "./memory-retrieval.ts";
 import {
   memoryNotes,
+  savedNotes,
   type MemoryNote,
   type ProjectMemory,
   type ProjectMemoryOverview,
@@ -43,7 +44,7 @@ export async function readMemory(query: Query, scope: Owner): Promise<ProjectMem
   );
   if (!row) throw new Error("Project not found.");
   if (row.revision == null) return { revision: 0, notes: [], usage: {} };
-  const notes = memoryNotes.parse(JSON.parse(openText(String(row.sealed_notes))));
+  const notes = savedNotes.parse(JSON.parse(openText(String(row.sealed_notes))));
   return { revision: Number(row.revision), notes, usage: readUsage(row.retrieval_stats, notes) };
 }
 

@@ -1,4 +1,6 @@
 /** OpenAI-compatible endpoints. Local ones are http on loopback; everything else is https. */
+import { withoutEndSlash } from "../path-parts.ts";
+
 export type CustomPreset = {
   id: "ollama" | "lmstudio" | "openrouter";
   label: string;
@@ -161,7 +163,7 @@ export function normalizeCustomBase(raw: string): string | null {
   } else if (isPrivateAddress(host)) {
     return null;
   }
-  let path = url.pathname.replace(/\/+$/, "");
+  let path = withoutEndSlash(url.pathname);
   if (path.endsWith("/chat/completions")) path = path.slice(0, -"/chat/completions".length);
   return `${url.protocol}//${url.host}${path}`;
 }

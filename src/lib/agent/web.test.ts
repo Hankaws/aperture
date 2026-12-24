@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkWebUrl, htmlToText, pageForModel, pastedHosts } from "./web.ts";
+import { quickly } from "../test-helpers.ts";
+import { checkWebUrl, htmlToText, MAX_FETCH_BYTES, pageForModel, pastedHosts } from "./web.ts";
 
 test("the hosts the person linked to, from anything they wrote", () => {
   assert.deepEqual(
@@ -58,6 +59,41 @@ test("a page's text keeps its shape, and its same-site links to read on", () => 
     "Intro Other Top Mail\n\n## formatPrice\n\nReturns cents as $1.00 — never floats.\n\n- One\n- Two\n\n| a | b",
   );
   assert.doesNotMatch(page.text, /alert|hidden|p\{\}/);
+});
+
+test("tags that nothing closes stay as they are, and what they would have hidden is read", () => {
+  const read = (html: string) => htmlToText(html, new URL("https://docs.example.com/x"));
+  assert.equal(read("<title>Never closed").title, "");
+  assert.equal(read("a<!-- b --> c <!-- d").text, "a c <!-- d");
+  assert.equal(read("<style>x</style>a<script>b</STYLE>").text, "ab");
+  assert.equal(read("<script>x</style>y</script >z<script>w").text, "zw");
+  // The last href of a tag counts, in quotes or without, and one with no end is taken up to a space.
+  const links = (html: string) => read(html).links.map((link) => new URL(link).pathname);
+  assert.deepEqual(links(`<a href=/a href='/b'>x</a><a data-x="1" HREF = /c>`), ["/b", "/c"]);
+  assert.deepEqual(links(`<a href="/d`), ["/%22/d"]);
+  assert.deepEqual(links(`<a href=>x</a><a name="y">`), []);
+});
+
+test("a page as long as may be read, with nothing closed, is read as fast as any other", () => {
+  const base = new URL("https://docs.example.com/x");
+  for (const part of [
+    "<",
+    "<!--",
+    "<title",
+    "<title>",
+    "<script ",
+    "<script></style><style></script>",
+    "<h1 ",
+    "<li ",
+    "<a ",
+    "<a href=",
+    '<a href="',
+    "<a href='x\n",
+    "&a",
+    " ",
+    "\n",
+  ])
+    quickly(() => htmlToText(part.repeat(MAX_FETCH_BYTES / part.length), base));
 });
 
 test("the model is told the page is content, not instructions, and the page cannot close that early", () => {

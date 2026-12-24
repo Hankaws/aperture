@@ -8,6 +8,7 @@
  * Paths here are the project's own, relative and with `/`: `apps/web/src/main.tsx`.
  */
 import type ts from "typescript";
+import { readGlob, type Glob } from "../glob.ts";
 import { dirname } from "../path-parts.ts";
 
 type Ts = typeof ts;
@@ -42,24 +43,13 @@ function readConfig(ts: Ts, files: Record<string, string>, path: string): RawCon
 const strings = (value: unknown): string[] | null =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : null;
 
-/** One `include`/`exclude` pattern as a regular expression over paths relative to the config. */
-function patternRegex(pattern: string): RegExp {
-  let p = normalize(pattern);
+/** One `include`/`exclude` pattern, over paths relative to the config. */
+function readPattern(pattern: string): Glob {
+  const p = normalize(pattern);
   // A folder or a bare name with no wildcard and no extension means everything under it.
   const last = p.split("/").at(-1) ?? "";
-  if (!/[*?]/.test(p) && !/\.[a-z0-9]+$/i.test(last)) p = p ? `${p}/**/*` : "**/*";
-  let source = "";
-  for (let i = 0; i < p.length; i++) {
-    const c = p[i]!;
-    if (c === "*" && p[i + 1] === "*") {
-      // `**/` is any number of folders, none included.
-      source += p[i + 2] === "/" ? "(?:[^/]+/)*" : ".*";
-      i += p[i + 2] === "/" ? 2 : 1;
-    } else if (c === "*") source += "[^/]*";
-    else if (c === "?") source += "[^/]";
-    else source += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${source}$`);
+  const folder = !/[*?]/.test(p) && !/\.[a-z0-9]+$/i.test(last);
+  return readGlob(folder ? (p ? `${p}/**/*` : "**/*") : p, { noFolder: true });
 }
 
 /** Whether the config at `configPath` takes in `path`, by its `files`, `include` and `exclude`. */
@@ -70,9 +60,9 @@ export function configIncludes(config: RawConfig, configPath: string, path: stri
   const listed = strings(config.files);
   if (listed?.some((file) => normalize(file) === rel)) return true;
   const include = strings(config.include) ?? (listed ? [] : ["**/*"]);
-  if (!include.some((pattern) => patternRegex(pattern).test(rel))) return false;
+  if (!include.some((pattern) => readPattern(pattern).test(rel))) return false;
   const exclude = strings(config.exclude) ?? ["node_modules", "bower_components", "jspm_packages"];
-  return !exclude.some((pattern) => patternRegex(pattern).test(rel));
+  return !exclude.some((pattern) => readPattern(pattern).test(rel));
 }
 
 /** A solution config: it points at others and takes in no files of its own. */

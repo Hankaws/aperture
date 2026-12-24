@@ -211,12 +211,8 @@ export function useSummonBridge() {
       context: editorContext,
       toComposer: (instruction) => useIdeUi.getState().handToComposer(instruction),
       open: openRef,
-      apply: () => {
-        useWorkspace.getState().applyAllPending();
-        // Apply refuses quietly when the checks no longer match the change: say so by what is left.
-        const ws = useWorkspace.getState();
-        return editsUnderCheck(ws).length === 0;
-      },
+      // Apply refuses quietly when the checks no longer match the change: say so.
+      apply: () => useWorkspace.getState().applyAllPending(),
       discard: () => useWorkspace.getState().rejectAllPending(),
       showComposer,
     });

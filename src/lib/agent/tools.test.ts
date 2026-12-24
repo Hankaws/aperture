@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { indexFiles } from "../indexer/search.ts";
+import { quickly } from "../test-helpers.ts";
 import { ASKED, ASKED_ALREADY, NO_ONE_TO_ASK } from "./ask.ts";
 import {
   AGENT_TOOLS,
@@ -409,4 +411,19 @@ test("tools with nothing behind them say what to do instead", async () => {
     /No MCP servers are connected/,
   );
   assert.equal(await executeTool("teleport", {}, c), "Unknown tool: teleport");
+});
+
+test("semantic_search looks up the start of a very long question, and quickly", async () => {
+  const files = Object.fromEntries(
+    Array.from({ length: 150 }, (_, i) => [
+      `src/part${i}.ts`,
+      `export function part${i}(cart: number) {\n  return cart + ${i};\n}\n`,
+    ]),
+  );
+  const chunks = indexFiles(files);
+  const words = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(" ");
+  const answer = await quickly(() =>
+    executeTool("semantic_search", { query: `part7 cart ${words}` }, ctx({ files, chunks })),
+  );
+  assert.match(answer, /^# src\/part7\.ts {2}part7/);
 });

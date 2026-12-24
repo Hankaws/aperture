@@ -16,6 +16,7 @@ import {
   upsertLesson,
 } from "./lessons";
 import { useIdeUi } from "@/lib/ui-store";
+import { plural } from "@/lib/plural";
 import { markProjectStarted } from "./project";
 import {
   savedStep,
@@ -35,7 +36,16 @@ import {
 } from "./take-back";
 import { toast } from "sonner";
 import { clearedChat, savedChat } from "./board";
-import { copyLabel, keepSet, type RunCopy } from "./copies";
+import {
+  activeCopyOf,
+  copiesToKeep,
+  copyNames,
+  keepSet,
+  labelOf,
+  newLabel,
+  openCopyIds,
+  type RunCopy,
+} from "./copies";
 import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
 import { hunkAnchorLines, hunkIndexAt } from "@/lib/editor/review-nav";
 import { moveFileKey } from "@/lib/editor/session";
@@ -129,7 +139,8 @@ type WorkspaceState = {
   applyEdit: (edit: Pick<ProposedEdit, "id">) => void;
   rejectEdit: (editId: string) => void;
   /** `anyway`: the person chose to keep a red change (Apply anyway); a running check still blocks. */
-  applyAllPending: (opts?: { anyway?: boolean }) => void;
+  /** False when it is refused: the checks, a note or a choice hold it, or nothing waits. */
+  applyAllPending: (opts?: { anyway?: boolean }) => boolean;
   rejectAllPending: () => void;
   dropHunkAt: (editId: string, line: number) => void;
   /** Lines both the person and a waiting edit changed: `mine` keeps the file's, `change` takes the edit's. */
@@ -154,7 +165,7 @@ type WorkspaceState = {
   revertCommit: (
     id: string,
   ) => { ok: true; commit: LocalCommit; newer: string[] } | { ok: false; error: string };
-  forkCopy: (label: string) => string;
+  forkCopy: (label: string, task?: string) => string;
   setActiveCopy: (id: string | null) => void;
   /** All but the runs whose change still waits, and the one at work. */
   clearChat: () => void;
@@ -236,7 +247,7 @@ function persist(state: WorkspaceState) {
         ...base,
         checkpoints: state.checkpoints.slice(-6).map((step) => savedStep(step, state.files)),
         commits: state.commits.slice(-20).map((step) => savedStep(step, state.files)),
-        copies: state.copies.slice(-6),
+        copies: copiesToKeep(state.copies, state.messages),
         activeCopyId: state.activeCopyId,
         refusals: state.refusals.slice(-8),
         kept: state.kept.slice(-8),
@@ -372,13 +383,11 @@ function validCommits(value: unknown, files: Record<string, string>): LocalCommi
 
 function validCopies(value: unknown): RunCopy[] {
   if (!Array.isArray(value)) return [];
-  return value
-    .filter((row): row is RunCopy => {
-      if (!row || typeof row !== "object") return false;
-      const copy = row as RunCopy;
-      return typeof copy.id === "string" && typeof copy.label === "string";
-    })
-    .slice(-6);
+  return value.filter((row): row is RunCopy => {
+    if (!row || typeof row !== "object") return false;
+    const copy = row as RunCopy;
+    return typeof copy.id === "string" && typeof copy.label === "string";
+  });
 }
 
 function validGithub(value: GithubOrigin | null | undefined): value is GithubOrigin {
@@ -465,6 +474,37 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     set({ commits: [...get().commits, commit].slice(-20) });
   }
 
+  /** Takes out the changes one took the place of. Gives their names. */
+  function dropCopies({ drops, rejectIds }: ReturnType<typeof keepSet>): string {
+    if (drops.length === 0) return "";
+    const names = copyNames(
+      get(),
+      drops.map((drop) => drop.id),
+    );
+    const drop = new Set(rejectIds);
+    set({
+      messages: get().messages.map((m) => ({
+        ...m,
+        edits: m.edits?.map((e) => (drop.has(e.id) ? { ...e, status: "rejected" as const } : e)),
+      })),
+    });
+    return names;
+  }
+
+  /** A whole change was applied. Says what went with that, and whose change is on screen now where there is another. */
+  function sayApplied(files: number, { shown }: ReturnType<typeof keepSet>, dropped: string) {
+    const open = openCopyIds(get().messages.flatMap((m) => m.edits ?? []));
+    const next = activeCopyOf(open, get().activeCopyId);
+    const said = [
+      ...(dropped ? [`Dropped ${dropped}: Undo brings it back.`] : []),
+      ...(open.length > 0 && next !== shown
+        ? [`${copyNames(get(), [next])} still waits, and is shown now.`]
+        : []),
+    ];
+    if (said.length > 0)
+      toast.success(`Applied ${plural(files, "file")}`, { description: said.join(" ") });
+  }
+
   function noteRefusal(path: string, description: string) {
     if (path === LESSONS_PATH) return;
     const line = refusalLine(path, description);
@@ -549,9 +589,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     // The replies with a change that was applied in this very write: this one's, and those it settled too.
     const replies = (path: string) =>
       get().checkpoints.flatMap((c) => (sameWrite(c, ck, path) ? c.messageId : []));
+    const commits = withoutWrites(get().commits, ck);
+    // Dropped for a change of which nothing is left in the files now: it waits again too, as after Revert.
+    const rejectedIds = get()
+      .commits.filter((was) => !commits.some((commit) => commit.id === was.id))
+      .flatMap((commit) => commit.rejectedIds ?? []);
     const undone = get().messages.map((m) => ({
       ...m,
-      edits: m.edits?.map((e) =>
+      edits: editsAfterRevert(m.edits, { paths: [], editIds: [], rejectedIds }, m.id)?.map((e) =>
         e.status === "applied" && replies(e.path).includes(m.id) ? stagedAgain(e, ck) : e,
       ),
     }));
@@ -559,7 +604,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       ...putBack(files, [...get().dirtyPaths, ...typedIn]),
       messages: waitAgain(get(), { files, messages: undone }),
       checkpoints: withoutWrites(get().checkpoints, ck).filter((c) => c.id !== id),
-      commits: withoutWrites(get().commits, ck),
+      commits,
     });
     schedulePersist();
     return { ok: true, label: ck.label, newer };
@@ -1023,41 +1068,24 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       }
       const message = get().messages.find((m) => m.edits?.some((e) => e.id === edit.id));
       const before = snapshotPaths(get().files, [edit.path]);
-      const rejectedIds = edit.copyId
-        ? get()
-            .messages.flatMap((m) => m.edits ?? [])
-            .filter(
-              (row) =>
-                row.status === "pending" &&
-                row.path === edit.path &&
-                row.id !== edit.id &&
-                row.copyId !== edit.copyId,
-            )
-            .map((row) => row.id)
-        : [];
       const settled = settledBy(get().messages, edit);
+      // With files of its change still waiting nothing is decided about the other copies.
+      const whole = keepSet(get());
+      const last = whole.apply.every((e) => settled.includes(e.id) || e.path === LESSONS_PATH);
+      const kept = last ? whole : null;
       applyWithUndo(settled, () => applyOne(edit));
-      if (rejectedIds.length > 0) {
-        const drop = new Set(rejectedIds);
-        set({
-          messages: get().messages.map((m) => ({
-            ...m,
-            edits: m.edits?.map((row) =>
-              drop.has(row.id) ? { ...row, status: "rejected" as const } : row,
-            ),
-          })),
-        });
-      }
       recordCommit(
         [edit.description],
         [edit.path],
         before,
         message?.id ?? null,
         settled,
-        rejectedIds,
+        kept?.rejectIds,
       );
       previewForce.delete(edit.id);
+      const dropped = kept ? dropCopies(kept) : "";
       if (edit.path !== LESSONS_PATH) rememberFailedCheck(message?.id ?? null, edit.copyId);
+      if (kept) sayApplied(1, kept, dropped);
       schedulePersist();
     },
 
@@ -1077,15 +1105,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     applyAllPending: (opts) => {
-      if (!mayApply(useIdeUi.getState().checkHint?.state, opts?.anyway)) return;
+      if (!mayApply(useIdeUi.getState().checkHint?.state, opts?.anyway)) return false;
       const judged = editsUnderCheck(get());
-      if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged)) return;
-      const flat = get().messages.flatMap((m) => m.edits ?? []);
-      const { apply: pending, rejectIds } = keepSet(flat, get().activeCopyId);
-      if (pending.length === 0) return;
+      if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged))
+        return false;
+      const kept = keepSet(get());
+      const pending = kept.apply;
+      if (pending.length === 0) return false;
       // The last edit to each file is the one on screen, and holds those that waited before it:
       // a note a follow-up answered, or a break it fixed, must not hold up the change.
-      if (judged.some((e) => e.clash || (e.notes?.length ?? 0) > 0)) return;
+      if (judged.some((e) => e.clash || (e.notes?.length ?? 0) > 0)) return false;
       const bounced: Record<string, ProposedEdit["notes"]> = {};
       // Each file as it will be among the rest of this change: an import of a file the
       // change moves resolves once the moved file is written too.
@@ -1104,7 +1133,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           })),
         });
         schedulePersist();
-        return;
+        return false;
       }
       const owned = pending.map((edit) => edit.id);
       const paths = judged.map((edit) => edit.path);
@@ -1122,33 +1151,22 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           .reverse()
           .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)))?.id ?? null,
         owned,
-        rejectIds,
+        kept.rejectIds,
       );
-      if (rejectIds.length > 0) {
-        const drop = new Set(rejectIds);
-        set({
-          messages: get().messages.map((m) => ({
-            ...m,
-            edits: m.edits?.map((e) =>
-              drop.has(e.id) && e.status === "pending" ? { ...e, status: "rejected" as const } : e,
-            ),
-          })),
-        });
-      }
+      const dropped = dropCopies(kept);
       if (!paths.every((path) => path === LESSONS_PATH)) {
         const owner = [...get().messages]
           .reverse()
           .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)));
         rememberFailedCheck(owner?.id ?? null, pending.find((edit) => edit.copyId)?.copyId);
       }
+      sayApplied(paths.length, kept, dropped);
       schedulePersist();
+      return true;
     },
 
     rejectAllPending: () => {
-      const { apply } = keepSet(
-        get().messages.flatMap((m) => m.edits ?? []),
-        get().activeCopyId,
-      );
+      const { apply } = keepSet(get());
       for (const edit of apply) noteRefusal(edit.path, edit.description);
       const ids = new Set(apply.map((edit) => edit.id));
       set({
@@ -1381,7 +1399,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       schedulePersist();
     },
 
-    forkCopy: (label) => {
+    forkCopy: (label, task) => {
       const id = `cp_${crypto.randomUUID()}`;
       const copies = [...get().copies];
       let messages = get().messages;
@@ -1390,7 +1408,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         .some((e) => e.status === "pending" && !e.copyId);
       if (pending) {
         const legacy = `cp_${crypto.randomUUID()}`;
-        copies.push({ id: legacy, label: "Earlier run", createdAt: Date.now() });
+        const label = newLabel(labelOf(messages, null), { messages, copies });
+        copies.push({ id: legacy, label, createdAt: Date.now() });
         messages = messages.map((m) => {
           if (!m.edits?.some((e) => e.status === "pending" && !e.copyId)) return m;
           return {
@@ -1402,8 +1421,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           };
         });
       }
-      copies.push({ id, label: copyLabel(label), createdAt: Date.now() });
-      set({ copies: copies.slice(-6), messages, activeCopyId: id });
+      const name = newLabel(label, { messages, copies });
+      copies.push({ id, label: name, createdAt: Date.now(), ...(task && { task }) });
+      set({ copies: copiesToKeep(copies, messages), messages, activeCopyId: id });
       schedulePersist();
       return id;
     },

@@ -17,7 +17,8 @@ type Revertable = { id: string; path: string; status: string; trimmed?: boolean 
  * Put a commit's edits back to pending.
  *
  * `editIds` are the ones that were applied, including when they came from
- * more than one message. `rejectedIds` are the other copy, dropped by Keep.
+ * more than one message. `rejectedIds` are those of the copies it took the
+ * place of (`keepSet`).
  * A commit saved before those ids existed falls back to its own message.
  */
 export function editsAfterRevert<T extends Revertable>(

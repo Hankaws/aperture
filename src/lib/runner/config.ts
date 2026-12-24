@@ -9,7 +9,12 @@
  * doubt this refuses: a key it does not know is a key it cannot honour.
  */
 
+import { readGlob, type Glob } from "../glob.ts";
+
 export type Framework = "vitest" | "jest";
+
+/** What picks test files: a glob, or a regular expression as Jest takes them. */
+export type PathPattern = Glob | RegExp;
 
 export type TestConfig = {
   /** Where the settings came from, for messages. */
@@ -17,8 +22,8 @@ export type TestConfig = {
   /** Vitest: `test.globals`. Jest always has globals. */
   globals: boolean;
   /** Globs (Vitest `include`, Jest `testMatch`) or regexes (Jest `testRegex`) picking test files. */
-  include: RegExp[] | null;
-  exclude: RegExp[];
+  include: PathPattern[] | null;
+  exclude: PathPattern[];
   testTimeout: number | null;
   clearMocks: boolean;
   resetMocks: boolean;
@@ -167,14 +172,28 @@ function withoutBlock(source: string, key: string): string {
   return source;
 }
 
+/** What stands between `key: [` (or `{`) and the first bracket that closes it. */
+function between(source: string, key: string, open: string, close: string): string | null {
+  const head = new RegExp(`\\b${key}\\s*:\\s*\\${open}`).exec(source);
+  const from = head ? head.index + head[0].length : -1;
+  const to = head ? source.indexOf(close, from) : -1;
+  return to === -1 ? null : source.slice(from, to);
+}
+
+/**
+ * A string with its quotes; or an escaped character outside of one, so that a quote after a
+ * backslash opens nothing.
+ */
+const STRING = /\\.|(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+
 function stringList(source: string, key: string): string[] | null {
-  const m = source.match(new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`));
-  if (!m) {
-    const single = source.match(new RegExp(`\\b${key}\\s*:\\s*(["'\`])([^"'\`]*)\\1`));
-    return single ? [single[2]!] : null;
+  const items = between(source, key, "[", "]");
+  if (items === null) {
+    const single = stringValue(source, key);
+    return single === null ? null : [single];
   }
-  return [...m[1]!.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)].map((s) =>
-    s[2]!.replace(/\\\\/g, "\\"),
+  return [...items.matchAll(STRING)].flatMap((s) =>
+    s[1] === undefined ? [] : [s[2]!.replace(/\\\\/g, "\\")],
   );
 }
 
@@ -223,63 +242,12 @@ function findFile(files: Record<string, string>, stems: string[]): string | null
 }
 
 /**
- * Glob to RegExp, with the extglob and class syntax Vitest and Jest defaults use:
+ * A glob as Vitest and Jest take them, with the extglob and class syntax of their defaults:
  * `**`, `*`, `?`, `{a,b}`, `[jt]`, `?(x)`, `+(a|b)`, `*(x)`, `@(x)`.
  */
-export function testGlobToRegExp(glob: string): RegExp {
-  let out = "";
-  const src = glob.replace(/^<rootDir>\//, "").replace(/^\.\//, "");
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
-    const next = src[i + 1];
-    if ((c === "?" || c === "+" || c === "*" || c === "@") && next === "(") {
-      const end = src.indexOf(")", i);
-      if (end > i) {
-        const body = src
-          .slice(i + 2, end)
-          .split("|")
-          .map((part) => testGlobToRegExp(part).source.slice(1, -1))
-          .join("|");
-        out += `(?:${body})${c === "@" ? "" : c}`;
-        i = end;
-        continue;
-      }
-    }
-    if (c === "*" && next === "*") {
-      if (src[i + 2] === "/") {
-        out += "(?:.*/)?";
-        i += 2;
-      } else {
-        out += ".*";
-        i += 1;
-      }
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else if (c === "[") {
-      const end = src.indexOf("]", i);
-      if (end < 0) out += "\\[";
-      else {
-        out += `[${src
-          .slice(i + 1, end)
-          .replace(/^!/, "^")
-          .replace(/\\/g, "\\\\")}]`;
-        i = end;
-      }
-    } else if (c === "{") {
-      const end = src.indexOf("}", i);
-      if (end < 0) {
-        out += "\\{";
-        continue;
-      }
-      out += `(?:${src
-        .slice(i + 1, end)
-        .split(",")
-        .map((part) => testGlobToRegExp(part).source.slice(1, -1))
-        .join("|")})`;
-      i = end;
-    } else out += c.replace(/[.+^$()|\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${out}$`);
+export function testGlob(glob: string): Glob {
+  const inProject = glob.replace(/(^|[{,(|])(?:<rootDir>\/)?(?:\.\/)?/g, "$1");
+  return readGlob(inProject, { noFolder: true, braces: true, extended: true });
 }
 
 const DEFAULTS: TestConfig = {
@@ -332,8 +300,8 @@ function readVitestConfig(files: Record<string, string>): ConfigResult {
     ok: true,
     source: file,
     globals: isTrue(settings, "globals"),
-    include: include ? include.map(testGlobToRegExp) : null,
-    exclude: (exclude ?? []).map(testGlobToRegExp),
+    include: include ? include.map(testGlob) : null,
+    exclude: (exclude ?? []).map(testGlob),
     testTimeout: numberValue(settings, "testTimeout"),
     clearMocks: isTrue(settings, "clearMocks"),
     resetMocks: isTrue(settings, "mockReset"),
@@ -368,9 +336,9 @@ function jestFromObject(file: string, config: JestShape): ConfigResult {
     Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : null;
   const match = list(config.testMatch);
   const regex = list(config.testRegex);
-  let include: RegExp[] | null = null;
+  let include: PathPattern[] | null = null;
   try {
-    if (match) include = match.map(testGlobToRegExp);
+    if (match) include = match.map(testGlob);
     else if (regex) include = regex.map((r) => new RegExp(r));
   } catch {
     return refuse(file, "sets a testRegex that is not a valid regular expression");
@@ -400,6 +368,9 @@ function jestFromObject(file: string, config: JestShape): ConfigResult {
   };
 }
 
+/** `"a pattern": "a string"`, or `["a string"`. An escaped character is passed over as in `STRING`. */
+const KEYED_STRING = /\\.|(["'])(?:\\.|(?!\1)[^\\\n])*\1(?:\s*:\s*(?:\[\s*)?(["'])([^"']+)\2)?/g;
+
 /** A JS Jest config read as far as a regex can: keys, plus the few values the runner uses. */
 function jestFromSource(file: string, raw: string): ConfigResult {
   const source = stripComments(raw);
@@ -408,11 +379,11 @@ function jestFromSource(file: string, raw: string): ConfigResult {
   const config: JestShape = {};
   for (const key of keysOf(source)) config[key] = true;
   // Keys inside `transform: { "^.+\\.tsx?$": "ts-jest" }` are patterns, not settings.
-  const transform = source.match(/\btransform\s*:\s*\{([^}]*)\}/);
-  if (transform) {
+  const transform = between(source, "transform", "{", "}");
+  if (transform !== null) {
     config.transform = Object.fromEntries(
-      [...transform[1]!.matchAll(/(["'])(?:\\.|(?!\1).)*\1\s*:\s*\[?\s*(["'])([^"']+)\2/g)].map(
-        (m, i) => [String(i), m[3]!],
+      [...transform.matchAll(KEYED_STRING)].flatMap((m, i) =>
+        m[3] === undefined ? [] : [[String(i), m[3]]],
       ),
     );
   }

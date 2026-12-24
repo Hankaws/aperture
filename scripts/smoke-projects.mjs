@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { chromium } from "playwright";
+import { submitSignIn } from "./submit-sign-in.mjs";
 
 const NAME = "Same name";
 const FILE = "isolation-marker.txt";
@@ -118,7 +119,7 @@ export async function signIn(page, base, account) {
   await page.getByRole("button", { name: "Have an Aperture password? Sign in with email" }).click();
   await page.getByPlaceholder("you@studio.dev").fill(account.email);
   await page.getByPlaceholder("Password").fill(account.password);
-  await page.locator("form").getByRole("button", { name: "Sign in with email" }).click();
+  await submitSignIn(page, base);
   await page.waitForURL(/\/app$/, { timeout: WAIT });
 }
 

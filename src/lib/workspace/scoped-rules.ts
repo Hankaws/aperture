@@ -12,7 +12,8 @@
  * true`, is for every turn. A pattern without a slash matches the file name
  * anywhere in the tree, as in .gitignore.
  */
-import { globToRegExp } from "../runner/plan.ts";
+import { fileGlob } from "../runner/plan.ts";
+import type { Glob } from "../glob.ts";
 
 export const RULES_DIR = ".aperture/rules/";
 
@@ -113,19 +114,22 @@ export function scopedRules(files: Record<string, string>): ScopedRule[] {
     .filter((rule): rule is ScopedRule => rule !== null);
 }
 
-const compiled = new Map<string, RegExp>();
+const compiled = new Map<string, Glob>();
+/** Kept at most: a server reads the rules of many projects. */
+const COMPILED = 500;
 
 export function globMatches(glob: string, path: string): boolean {
   const clean = glob.replace(/^\.?\//, "");
   if (!clean) return false;
-  let re = compiled.get(clean);
-  if (!re) {
-    re = globToRegExp(clean.endsWith("/") ? `${clean}**` : clean);
-    compiled.set(clean, re);
+  let read = compiled.get(clean);
+  if (!read) {
+    read = fileGlob(clean.endsWith("/") ? `${clean}**` : clean);
+    if (compiled.size >= COMPILED) compiled.clear();
+    compiled.set(clean, read);
   }
-  if (re.test(path)) return true;
+  if (read.test(path)) return true;
   // No slash: the name anywhere in the tree, like .gitignore.
-  return !clean.includes("/") && re.test(path.split("/").pop() ?? path);
+  return !clean.includes("/") && read.test(path.split("/").pop() ?? path);
 }
 
 /** The first path a rule is for, or null. A rule for every turn matches without a path. */

@@ -44,6 +44,11 @@ open it.
   arrive as staged diffs you keep or skip file by file. Nothing touches your
   files until you apply. Turn off **Plan first** to have Composer edit
   straight away; either way, nothing is applied until you Apply.
+- **Changes wait side by side.** A task you start while another's change waits
+  gets its own copy, with a tab above the files. Applying one leaves the others
+  waiting. It drops one only when that answers the same task, or has nothing
+  left to put in. You see its name before you press Apply, and Undo brings it
+  back.
 - **An agent board.** Every run (its plan, Build it, the test runs and
   automatic fix that answer it) is one card: working, needs you, review or
   done, with background jobs alongside. Two runs with staged changes can be
@@ -58,20 +63,21 @@ open it.
   Then the run waits on the agent board under Review.
   - **Open** brings it into Composer as its own run, staged and unapplied.
     If you changed the same file meanwhile, your edits and the run's are
-    merged.
+    merged. Its change joins the one that waits for Apply, or gets its own
+    copy where both changed the same lines.
   - If you changed the very same lines, you pick whose to keep before you
     apply.
   - A run that was working when the tab closed says so after the reload; it
     does not resume. External agents (ACP) still run as server jobs on Pro.
-    A finished job's change joins the one that waits for Apply, or gets its
-    own copy where both changed the same lines.
+    A finished job opens the same way.
 - **Best of 3, judged by the checks.** Type a task and pick **Best of 3**
   from the + menu: it shows what three runs cost on your key, then runs the
   task three times in the background, each checked like any other run. The
   agent board ranks the attempts by what the checks found (fewer red, clear
   on the first try, fewer amber, more checks passed, then the smaller
   change) and says why the best one won. Compare any two side by side, or
-  open the best for review and Apply.
+  open the best for review and Apply. Each one you open is a copy, and
+  keeping one drops the others.
 - **Check results on every change.** Six checks, each computed from the
   staged change itself:
   - **Parses**: the changed code, markup and JSON files parse.
@@ -100,7 +106,7 @@ open it.
   - **Preview renders**: the staged page renders, without errors and not blank.
   - **Tests**: the project's tests pass.
   - **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. Amber, to look at and not held, for a new dependency, one installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
-  - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a change adds is read against them, code or not, so a mistake you have seen once is red every time after; Agent Check and Aperture Bot read the same file. The checks in force are the ones the project already has, so a change cannot remove one to get past it, and Safety says when one is removed or changed. **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept.
+  - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a change adds is read against them, code or not, so a mistake you have seen once is red every time after; Agent Check and Aperture Bot read the same file. The checks in force are the ones the project already has, so a change cannot remove one to get past it, and Safety says when one is removed or changed. **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept. Patterns that take too long are stopped: the row is then red and names the slowest.
 
   A check that could not run says why. It never shows as a pass.
 
@@ -139,6 +145,7 @@ open it.
   TypeScript and plain JavaScript, put through these checks. Every case is
   listed there, misses and false alarms included, and `npm run bench`
   reproduces it.
+
 - **Tests in the browser.** `npm run test` runs in a sandboxed Worker in your
   tab. This covers `node`, `node --test` and `tsx` scripts, with `node:test`
   and `node:assert`. It also covers Vitest and Jest: `describe`, `it`,
@@ -174,6 +181,7 @@ open it.
     script that needs a real Node is shown as not run.
   - Hooks are read from the applied files, so a staged change cannot switch
     off the hook that judges it.
+
 - **Rules for some files.** A Markdown file in `.aperture/rules/` with
   `files: tests/**` in its front matter is given to Composer only when a turn
   touches a matching file: the open file, an `@` mention, or a file the agent
@@ -251,24 +259,24 @@ New accounts are made only with "Continue with Google" or "Continue with X", whi
 Everything is optional for local use. Set these in your shell or your host's
 environment settings, never in a committed file.
 
-| Variable | What it does |
-| --- | --- |
-| `APERTURE_MODEL=replay` | Recorded runs instead of a model; no key, no cost |
-| `VITE_AUTH_ENABLED=false` | No sign-in. Each browser gets its own anonymous workspace, settings and keys; the plan and usage limits are shared by all anonymous visitors |
-| `DATABASE_URL` | Postgres for accounts and saved work. Without it, an in-process PGlite database |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Session signing and the public URL when sign-in is on |
-| `APERTURE_SECRETS_KEY` | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database |
-| `APERTURE_SECRETS_KEY_PREVIOUS` | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key |
-| `APERTURE_CREDENTIALS_NOT_BEFORE` | Only after restoring the database without the isolated replay: a past UTC time (`2026-01-31T09:00:00Z`). Sessions, agent tokens and sandbox approvals issued earlier are refused. A malformed value refuses all of them. See `docs/credential-recovery.md` |
-| `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET` | "Continue with Google" and "Continue with X", the only way to make a new account. Only apps hosted by Grok App Builder have these. Email and password sign-up is closed; accounts that already have a password still sign in without them |
-| `APERTURE_TEST_PASSWORD_ACCOUNTS` | Test only. A JSON list of `{ "email", "password", "name" }` password accounts the launch smoke signs in with, since it cannot sign up. Ignored unless there is no `DATABASE_URL` and `BETTER_AUTH_URL` is a loopback address, so it cannot turn on in a deployment |
-| `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET` | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
-| `APERTURE_LOCAL_ENDPOINTS` | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine |
-| `APERTURE_SANDBOX=vercel-oidc` | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel |
-| `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | Vercel Sandbox from any other host |
-| `PADDLE_ENVIRONMENT`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | Unused. These belong to a Paddle billing integration that remains in the codebase. Paid plans are not sold, and setting them does not open checkout |
-| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM` | Unused. Polar checkout URLs for when paid plans are sold. The pricing page does not use them, and setting them does not open checkout |
+| Variable                                                                                                                                                                                               | What it does                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APERTURE_MODEL=replay`                                                                                                                                                                                | Recorded runs instead of a model; no key, no cost                                                                                                                                                                                                                                             |
+| `VITE_AUTH_ENABLED=false`                                                                                                                                                                              | No sign-in. Each browser gets its own anonymous workspace, settings and keys; the plan and usage limits are shared by all anonymous visitors                                                                                                                                                  |
+| `DATABASE_URL`                                                                                                                                                                                         | Postgres for accounts and saved work. Without it, an in-process PGlite database                                                                                                                                                                                                               |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                                                                                                                                                                | Session signing and the public URL when sign-in is on                                                                                                                                                                                                                                         |
+| `APERTURE_SECRETS_KEY`                                                                                                                                                                                 | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database                                  |
+| `APERTURE_SECRETS_KEY_PREVIOUS`                                                                                                                                                                        | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key                                                                                                                                                                                      |
+| `APERTURE_CREDENTIALS_NOT_BEFORE`                                                                                                                                                                      | Only after restoring the database without the isolated replay: a past UTC time (`2026-01-31T09:00:00Z`). Sessions, agent tokens and sandbox approvals issued earlier are refused. A malformed value refuses all of them. See `docs/credential-recovery.md`                                    |
+| `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET`                                                                                                                                   | "Continue with Google" and "Continue with X", the only way to make a new account. Only apps hosted by Grok App Builder have these. Email and password sign-up is closed; accounts that already have a password still sign in without them                                                     |
+| `APERTURE_TEST_PASSWORD_ACCOUNTS`                                                                                                                                                                      | Test only. A JSON list of `{ "email", "password", "name" }` password accounts the launch smoke signs in with, since it cannot sign up. Ignored unless there is no `DATABASE_URL` and `BETTER_AUTH_URL` is a loopback address, so it cannot turn on in a deployment                            |
+| `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET`                                                                                                                                                 | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged                                     |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                                                                                                                                                             | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
+| `APERTURE_LOCAL_ENDPOINTS`                                                                                                                                                                             | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine                                                         |
+| `APERTURE_SANDBOX=vercel-oidc`                                                                                                                                                                         | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel                                                                                                                                                                                                                        |
+| `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`                                                                                                                                          | Vercel Sandbox from any other host                                                                                                                                                                                                                                                            |
+| `PADDLE_ENVIRONMENT`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | Unused. These belong to a Paddle billing integration that remains in the codebase. Paid plans are not sold, and setting them does not open checkout                                                                                                                                           |
+| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM`                                                                                                                                                  | Unused. Polar checkout URLs for when paid plans are sold. The pricing page does not use them, and setting them does not open checkout                                                                                                                                                         |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
@@ -308,14 +316,14 @@ Read [`AGENTS.project.md`](AGENTS.project.md) before changing things. It lists
 the traps in this codebase that type-check cleanly and then fail at runtime,
 and how each one is verified.
 
-| Path | What lives there |
-| --- | --- |
-| `src/components/ide/` | The editor UI: panels, review strip, checks, Composer |
-| `src/lib/agent/` | The agent loop, tools, plan/build phases and the replay model |
-| `src/lib/runner/` | The in-browser test runner |
-| `src/lib/workspace/` | Files, staged edits, checks, preview rendering |
-| `src/lib/sandbox/` | Verify runs in Vercel Sandbox |
-| `src/lib/indexer/` | Code search that the agent uses |
+| Path                  | What lives there                                              |
+| --------------------- | ------------------------------------------------------------- |
+| `src/components/ide/` | The editor UI: panels, review strip, checks, Composer         |
+| `src/lib/agent/`      | The agent loop, tools, plan/build phases and the replay model |
+| `src/lib/runner/`     | The in-browser test runner                                    |
+| `src/lib/workspace/`  | Files, staged edits, checks, preview rendering                |
+| `src/lib/sandbox/`    | Verify runs in Vercel Sandbox                                 |
+| `src/lib/indexer/`    | Code search that the agent uses                               |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
 

@@ -8,7 +8,7 @@
  * `LanguageHost`; the rest leave the tools answering that they cannot.
  */
 import type ts from "typescript";
-import { stretch } from "../security/time-limit.ts";
+import { stretch, type Stretch } from "../security/time-limit.ts";
 import { filesIn, movedFolderTexts, movedTexts } from "../workspace/file-move.ts";
 import { askTs } from "../workspace/ts-parse.ts";
 import { compilerOptions, isTsPath, TSC_LIMITS, type TscLimits } from "../workspace/tsc-core.ts";
@@ -34,19 +34,23 @@ export type LanguageHost = {
 };
 
 /** The service with the project as `files` holds it, or why it cannot answer. */
-export type CodeIntel = (files: Record<string, string>) => Promise<TsService | string>;
+export type CodeIntel = (
+  files: Record<string, string>,
+  time?: Stretch,
+) => Promise<TsService | string>;
 
 /** How long TypeScript may work on one answer: a server has other people waiting for it meanwhile. */
 const ASK_MS = 20_000;
+/** And on all the answers of one run. */
+const RUN_MS = 60_000;
 const TOO_LONG = "TypeScript took too long on this project.";
 
 /** One service for a run: each call brings it up to date, and unchanged files keep their parse. */
 export function codeIntel(host: LanguageHost): CodeIntel {
   const service = createTsService(host.ts);
-  return async (files) => {
+  return async (files, time = stretch(ASK_MS)) => {
     const reason = serviceUnavailable(files, host.limits ?? TSC_LIMITS);
     if (reason) return reason;
-    const time = stretch(host.ms ?? ASK_MS);
     const options = askTs(host.ts, time, () => compilerOptions(host.ts, files))?.value;
     if (!options) return TOO_LONG;
     service.update(files, await host.libs(options), options);
@@ -334,6 +338,7 @@ export function answerCode<Q extends CodeQuestion>(
 export function askInProcess(load: () => Promise<LanguageHost>): CodeAsk {
   let loading: Promise<{ host: LanguageHost; intel: CodeIntel } | null> | undefined;
   let stopped = false;
+  let left = RUN_MS;
   return async (files, question) => {
     loading ??= load().then(
       (host) => ({ host, intel: codeIntel(host) }),
@@ -343,18 +348,21 @@ export function askInProcess(load: () => Promise<LanguageHost>): CodeAsk {
     if (!loaded) return { unavailable: "TypeScript could not load here." };
     // What it had worked out of the project is half done, so this run asks it nothing more.
     if (stopped) return { unavailable: TOO_LONG };
+    const time = stretch(Math.min(loaded.host.ms ?? ASK_MS, left));
+    const started = performance.now();
     try {
-      const service = await loaded.intel(files);
+      const service = await loaded.intel(files, time);
       if (typeof service === "string") {
         stopped = service === TOO_LONG;
         return { unavailable: service };
       }
-      const { ts, ms = ASK_MS } = loaded.host;
-      const found = askTs(ts, stretch(ms), () => answerCode(service, files, question));
+      const found = askTs(loaded.host.ts, time, () => answerCode(service, files, question));
       stopped = !found;
       return found ? { answer: found.value } : { unavailable: TOO_LONG };
     } catch {
       return { unavailable: "TypeScript could not read this project." };
+    } finally {
+      left -= performance.now() - started;
     }
   };
 }

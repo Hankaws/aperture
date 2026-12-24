@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { answer, callTool, keepWorking, refuse, told, USED } from "./model-stand-in.mjs";
 import {
   budgetForm,
+  compose,
   mode,
   openSettings,
   profile,
@@ -187,10 +188,7 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   model.will(keepWorking);
   model.calls.length = 0;
   const sent = page.waitForRequest(`${base}/api/agent`);
-  const send = async () => {
-    await page.getByPlaceholder(/^Describe the change/).fill(TASK);
-    await page.keyboard.press("Enter");
-  };
+  const send = () => compose(page, TASK);
   await send();
   await working("The Composer did not reach the model");
   await page.getByRole("button", { name: "Stop", exact: true }).click();

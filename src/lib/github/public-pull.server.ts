@@ -116,8 +116,8 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<R
 }
 
 /**
- * A body as text when it is no bigger than `max`, else null. It is read piece by piece up to there:
- * what it says of its length is the length it has packed, and a huge file can pack small.
+ * A body as text when it is no bigger than `max`, else null. It is read piece by piece up to there,
+ * since a `content-length` is the length as sent, which is not that of the text when it came packed.
  */
 async function textOf(res: Response | null, max: number): Promise<string | null> {
   if (!res || res.status !== 200) return null;

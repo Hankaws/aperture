@@ -1340,14 +1340,20 @@ try {
       await waiting(first, second),
       "a double click on Apply applies the change on screen, and the others go on waiting",
     );
-    const said = page.locator("[data-sonner-toast]").filter({ hasText: "Applied 1 file" }).first();
-    await said.waitFor();
-    check(
-      await said.evaluate((message) => {
+    /** What is at the middle of the message on Apply, once it has slid into the window. */
+    const underMessage = () =>
+      page.evaluate(() => {
+        const message = [...document.querySelectorAll("[data-sonner-toast]")].find((toast) =>
+          toast.textContent.includes("Applied 1 file"),
+        );
+        if (!message) return "no message";
         const { x, y, width, height } = message.getBoundingClientRect();
         const under = document.elementFromPoint(x + width / 2, y + height / 2);
-        return under !== null && !under.closest("[data-sonner-toaster]");
-      }),
+        if (!under) return "not in the window yet";
+        return under.closest("[data-sonner-toaster]") ? "the message" : "the page";
+      });
+    check(
+      await eventually(page, async () => (await underMessage()) === "the page", 3_000),
       "a message with nothing to press does not take the click meant for what lies under it",
     );
     check(

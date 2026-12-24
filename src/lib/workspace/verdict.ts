@@ -142,9 +142,9 @@ export function pictureKey(picture: CheckPicture | null | undefined): string {
   return `${picture.red}:${picture.before}:${picture.fine}:${picture.waiting}`;
 }
 
-/** The one Apply button's words: how many files it writes, or which copy it keeps. */
-export function applyLabel(files: number, copies: number): string {
-  if (copies > 1) return "Keep this copy";
+/** The one Apply button's words: how many files it writes, or that it is a choice, since another change goes with it. */
+export function applyLabel(files: number, drops: boolean): string {
+  if (drops) return "Keep this copy";
   return `Apply ${files} ${nounFor(files, "file", "files")}`;
 }
 
@@ -169,9 +169,9 @@ export function applyBlockReason(input: {
 
 /**
  * Apply anyway on a held change asks once, naming what you would be keeping,
- * so the override is a choice rather than a slip.
+ * and what goes with that (`dropNote`), so the override is a choice rather than a slip.
  */
-export function applyAnywayQuestion(failed: number): string {
+export function applyAnywayQuestion(failed: number, drops: string | null = null): string {
   const n = Math.max(1, failed);
-  return `Apply with ${n} failing ${nounFor(n, "check", "checks")}? The change goes into your files as it is.`;
+  return `Apply with ${n} failing ${nounFor(n, "check", "checks")}? The change goes into your files as it is.${drops ? ` ${drops}.` : ""}`;
 }

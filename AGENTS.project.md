@@ -559,9 +559,9 @@ with `-- --update`, commit `baseline.json`, and say why in the pull request.
   the agent is.
 - **A new task** needs a `solution` and a believable `wrong` answer;
   `tasks.test.ts` requires the grader to accept one and refuse the other.
-- **A real model costs money**: `--real <provider> --max-tokens <n>` with the key
-  in `APERTURE_BENCH_KEY`. It is refused in CI and without a limit. Ask the
-  owner for the amount first.
+- **A real model costs money**: `--real <provider> --max-usd <n>` with the key in
+  `APERTURE_BENCH_KEY`. It is refused in CI and without a limit, which it keeps
+  at list prices (`paidModel` in `drive.ts`). Ask the owner for the amount first.
 - **Code a model wrote runs in a process of its own** (`executeApart` in
   `grade.ts`): no environment, and no files but the runner. It could still reach
   the network, which Node 22 cannot refuse.

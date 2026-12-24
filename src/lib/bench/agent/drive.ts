@@ -3,9 +3,16 @@
  * (a plan turn, then a build turn with that plan approved and the project's tests to run),
  * and is then graded on the files it left. `scripts/agent-bench.mjs` is the command.
  */
-import type { CompletionCfg } from "../../agent/complete.server.ts";
+import {
+  complete,
+  completeStreaming,
+  modelOf,
+  type CompletionCfg,
+} from "../../agent/complete.server.ts";
+import { measuredHost, newMeter } from "../../agent/figures.ts";
 import { runLoop } from "../../agent/loop.ts";
 import type { AgentInput, AgentResult } from "../../agent/types.ts";
+import type { ProviderId } from "../../billing/plans.ts";
 import {
   Budget,
   BudgetSpent,
@@ -26,26 +33,47 @@ export type TaskResult = {
   retries: number;
   inputTokens: number;
   outputTokens: number;
-  /** Model calls whose provider did not say what they used: the token counts leave them out. */
-  unreported: number;
   ms: number;
 };
 
 const EDITS = new Set(["propose_edit", "rename_symbol", "move_file", "delete_file"]);
+
+/**
+ * A real provider, held to an amount of money: at the price it gives with a reply, or else
+ * its list price. `over` says why no further call may start, once none may.
+ */
+export function paidModel(provider: ProviderId, maxUsd: number) {
+  const meter = newMeter();
+  const measured = measuredHost({ complete, completeStreaming }, meter, () => ({
+    provider,
+    model: modelOf(provider),
+  }));
+  const spent = () => meter.models().reduce((sum, { usd }) => sum + (usd ?? 0), 0);
+  const over = () => {
+    if (meter.models().some(({ usd, unreported }) => usd === null || unreported > 0))
+      return "Stopped: the provider did not say what a call used, so the limit cannot be kept.";
+    if (spent() < maxUsd) return "";
+    return `Stopped at the limit: $${spent().toFixed(2)} of $${maxUsd.toFixed(2)} used.`;
+  };
+  const model: Model = async (...args) => {
+    if (over()) throw new BudgetSpent(over());
+    return measured.complete(...args);
+  };
+  return { model, spent, over };
+}
 
 export async function runTask(
   root: string,
   task: AgentTask,
   cfg: CompletionCfg,
   model: Model,
-  maxTokens: number,
 ): Promise<TaskResult> {
   const started = Date.now();
   const before: Record<string, string> = { ...FIXTURES[task.fixture] };
-  const budget = new Budget(maxTokens);
+  const budget = new Budget(Infinity);
   let edited = 0;
-  // The loop reports an error as text, so remember when it was our own limit.
-  let outOfTokens = false;
+  // A turn that has staged edits can end well without its next call, so remember our limit.
+  let stopped = "";
   const counted: Model = async (...args) => {
     const reply = await model(...args);
     if (reply.tool_calls?.some((call) => EDITS.has(call.function.name))) edited += 1;
@@ -58,7 +86,7 @@ export async function runTask(
       try {
         return await inner.completeStreaming(...args);
       } catch (error) {
-        outOfTokens ||= error instanceof BudgetSpent;
+        if (error instanceof BudgetSpent) stopped = error.message;
         throw error;
       }
     },
@@ -90,7 +118,7 @@ export async function runTask(
       else after[edit.path] = edit.newText;
     }
   const why = out.ok ? await grade(root, task, after) : [out.error];
-  if (outOfTokens) why.unshift("Stopped at the token limit.");
+  if (stopped && !why.includes(stopped)) why.unshift(stopped);
   return {
     id: task.id,
     finished: why.length === 0,
@@ -99,12 +127,10 @@ export async function runTask(
     retries: Math.max(0, edited - 1),
     inputTokens: budget.input,
     outputTokens: budget.output,
-    unreported: budget.unreported,
     ms: Date.now() - started,
   };
 }
 
-export { providerModel } from "../../../../packages/aperture-bot/src/model.ts";
 export { PROVIDERS, isProvider } from "../../billing/plans.ts";
 export { scriptedModel } from "./scripted.ts";
 export { AGENT_TASKS } from "./tasks.ts";

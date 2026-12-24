@@ -78,6 +78,12 @@ export async function startModelStandIn(port = 0) {
         response.writeHead(next.status, { "content-type": "application/json" });
         return response.end(JSON.stringify({ error: { message: next.message } }));
       }
+      if (call.body && !JSON.parse(call.body).stream) {
+        response.writeHead(200, { "content-type": "application/json" });
+        return response.end(
+          JSON.stringify({ choices: [{ message: next.delta }], usage: next.usage }),
+        );
+      }
       response.writeHead(200, { "content-type": "text/event-stream" });
       response.write(line({ choices: [{ delta: next.delta }] }));
       if (next.usage) response.write(line({ choices: [], usage: next.usage }));

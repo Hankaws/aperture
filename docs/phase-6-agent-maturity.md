@@ -23,7 +23,8 @@ The check benchmark says whether a bad edit is caught. Nothing said whether the 
 **Know before you use it:**
 
 - The scripted score, 12 of 12, says that the loop works. It says nothing about how good a real model is.
-- A real model runs only by hand, with a key and a token limit, and never in CI. None has been run: that needs a spending limit from the owner. The limit stops the next call, so the last one can go past it.
+- A real model runs only by hand, with a key and a limit in dollars, and never in CI. None has been run: that needs the amount from the owner. The limit stops the next call, so the last one can go past it, and a call that does not say what it used ends the run.
+- The scripted steps would cost between 5 cents (DeepSeek) and 32 cents (OpenAI) at list prices. A real model takes more of them.
 - Tokens in a scripted run are an estimate, four characters each. Time is printed and not compared.
 - Code a real model writes runs in a separate process that has no environment and can read no files but the test runner. Node 22 cannot also close the network to it.
 

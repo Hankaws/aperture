@@ -69,7 +69,19 @@ async function load() {
   return { ...(await from("drive.mjs")), ...(await from("baseline.mjs")) };
 }
 
-const { AGENT_TASKS, baselineOf, drops, providerModel, runTask, scriptedModel } = await load();
+const {
+  AGENT_TASKS,
+  PROVIDERS,
+  baselineOf,
+  drops,
+  isProvider,
+  providerModel,
+  runTask,
+  scriptedModel,
+} = await load();
+// The app sends what it does not know to xAI, and the key would go along.
+if (provider && !isProvider(provider))
+  fail(`No such provider: ${provider}. Take ${PROVIDERS.map(({ id }) => id).join(", ")}.`);
 const only = values.only?.split(",");
 const unknown = only?.filter((id) => !AGENT_TASKS.some((task) => task.id === id));
 if (unknown?.length) fail(`No such task: ${unknown.join(", ")}`);

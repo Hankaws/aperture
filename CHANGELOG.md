@@ -44,6 +44,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The Aperture logo in the app goes to the front page.** In the sidebar, on a computer and in the phone menu, pressing **Aperture** opened the editor again. Now it takes you to the front page, as the Aperture name on the site does. The project name under it and **Editor** still open the editor. On a phone, the name at the top of the other app pages does the same: it goes to the front page when it says Aperture, and still opens the editor when it shows your project.
 - **Check a PR reads public pull requests only.** With a connected GitHub account it now asks GitHub first whether the repository is public. For a private repository, add Agent Check to it instead. ([#662](https://github.com/Hankaws/aperture/pull/662))
 - **Applying one change no longer throws away the others.** When two changes waited, **Keep this copy** rejected everything on the other one, even work in other files, and applying a single file did the same to every other change to that file. Now the others go on waiting. One is dropped only if it answers the same task, as in Best of 3, or if nothing of it is left to put in. You see its name before you press Apply, and Undo brings it back. A background run also joins the change that waits, unless both changed the same lines. And **Apply** and **Discard** in your bot's panel are only ever about the change it asked for, not about another one on screen. ([#653](https://github.com/Hankaws/aperture/pull/653))
 

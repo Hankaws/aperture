@@ -1,6 +1,6 @@
 {
   "name": "aperture",
-  "version": "0.55.1",
+  "version": "0.55.2",
   "description": "Open-source, deterministic checks for AI agents' pull requests: paste a link, or add one GitHub Action step.",
   "license": "MIT",
   "repository": {
@@ -36,6 +36,7 @@
     "release-url": "node --experimental-strip-types scripts/release-url.ts",
     "release:publish": "node --experimental-strip-types scripts/release-publish.ts",
     "release:verify": "node --experimental-strip-types scripts/release-verify.ts",
+    "site:watch": "node --experimental-strip-types scripts/site-watch.ts",
     "scoreboard": "node --experimental-strip-types scripts/agent-scoreboard.ts",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,css}\"",

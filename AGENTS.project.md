@@ -78,6 +78,12 @@ A release is one pull request and one tag:
    503, with the problems in `problems`. `npm run smoke -- <site URL>` checks
    it too, along with the rest of the launch smoke.
 
+When something is wrong on the live site, `docs/live-site.md` says what to do.
+A release that adds a migration, or that people cannot go back from, changes
+its table of ways back in the same pull request. "Site watch"
+(`scripts/site-watch.ts`, every half hour) opens an issue when the site or its
+database does not answer.
+
 ## Releasing Aperture Bot or Agent Check
 
 Each is published from its own repository, `Hankaws/aperture-bot` and

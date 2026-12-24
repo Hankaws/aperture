@@ -10,6 +10,9 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **Meeting the bot starts as a dot.** On the chat gate and the bot gate, a glowing dot springs up and Aperture's own face takes its place. The title, the sentence and Sign in follow, and Sign in can be pressed the whole time. Above the face, four things the bot can do take turns. Reduced motion shows the face and one line, still.
+- **You hear about it when the live site is down.** Until now the only check ran once a day, and a site that could not be reached was no failure to it. A new one looks every half hour, opens a GitHub issue when the site or its database does not answer, and closes it when they do. A guide, `docs/live-site.md`, says what to look at, how to go back a version, and what Grok's hosting cannot do. ([#663](https://github.com/Hankaws/aperture/pull/663))
+
+## 0.55.2 - 2026-12-24
 
 ### Fixed
 

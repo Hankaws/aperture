@@ -31,6 +31,7 @@ export async function* iterateSseData(res: Response): AsyncGenerator<string> {
   }
 }
 
+type ToolCall = NonNullable<ChatMessage["tool_calls"]>[number];
 type Delta = {
   content?: string | null;
   tool_calls?: Array<{
@@ -47,7 +48,9 @@ export async function readOpenAiStream(
   onText: (delta: string) => void,
 ): Promise<Completion> {
   const acc: Completion = { content: "" };
-  const calls: NonNullable<ChatMessage["tool_calls"]> = [];
+  const calls: ToolCall[] = [];
+  /** By the number a server gives them. It may send any number, so none is a place in a list. */
+  const numbered = new Map<number, ToolCall>();
   for await (const payload of iterateSseData(res)) {
     let json: { choices?: Array<{ delta?: Delta }> };
     try {
@@ -63,24 +66,25 @@ export async function readOpenAiStream(
     }
     for (const part of delta.tool_calls ?? []) {
       // Gemini sends no index. A part then belongs to the last call, unless it names another.
-      const last = calls.length - 1;
-      const goesOn = part.id ? part.id === calls[last]?.id : !part.function?.name;
-      const index = part.index ?? (last >= 0 && goesOn ? last : calls.length);
-      if (!calls[index]) {
-        calls[index] = {
-          id: part.id ?? `call_${index}`,
+      const last = calls.at(-1);
+      const goesOn = part.id ? part.id === last?.id : !part.function?.name;
+      const number = typeof part.index === "number" ? part.index : null;
+      let slot = number === null ? (goesOn ? last : undefined) : numbered.get(number);
+      if (!slot) {
+        slot = {
+          id: `call_${calls.length}`,
           type: "function",
           function: { name: "", arguments: "" },
         };
+        calls.push(slot);
+        if (number !== null) numbered.set(number, slot);
       }
-      const slot = calls[index]!;
       if (part.id) slot.id = part.id;
       if (part.function?.name) slot.function.name += part.function.name;
       if (part.function?.arguments) slot.function.arguments += part.function.arguments;
       if (part.extra_content) slot.extra_content = part.extra_content;
     }
   }
-  const toolCalls = calls.filter(Boolean);
-  if (toolCalls.length > 0) acc.tool_calls = toolCalls;
+  if (calls.length > 0) acc.tool_calls = calls;
   return acc;
 }

@@ -155,7 +155,7 @@ An outside agent got your message, the chat before it and the project's files. I
 `npm run demo` shows the demo on Linux, macOS and Windows. Before, the README's own command failed on Windows, and so did `npm run dev`, `npm run build` and `npm test`.
 
 - **Agent Check finds a monorepo's packages** there. One folder can have two names on both systems, so it could say that nothing was installed and leave the tests out.
-- **A code search stays quick.** A pattern's first run on one long line took 3.6 seconds on Windows and 0.14 seconds on Linux. It takes 0.02 seconds now.
+- **A code search stays quick.** A pattern's first run on one long line could take 3.6 seconds on Windows and 0.14 seconds on Linux. It takes less than 0.1 seconds on both now.
 - **CI runs setup, all unit tests, Agent Check, the production build and the demo on both**, for every pull request. "Linux, macOS and Windows" in `AGENTS.project.md` lists what had broken, and what to write instead.
 
 **Know before you use it:**

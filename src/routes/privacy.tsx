@@ -35,11 +35,6 @@ const SEES = [
     "It gets the prompt only when the first provider cannot answer, and the reply says so.",
   ],
   [
-    "A bot chat when your model is down",
-    "Another provider you saved a key for, if there is one",
-    "It gets the same chat, with what the bot looked up for it. It bills you, and the answer says which model wrote it.",
-  ],
-  [
     "Replay, including the public demo without a key of your own",
     "Nobody",
     "A recorded answer. No provider is called.",

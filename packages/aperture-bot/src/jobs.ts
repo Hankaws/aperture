@@ -32,6 +32,30 @@ export function jobFrom(scheduled: string | undefined): Job | null {
 /** The task a look-over's summary carries, as the Bot page shows it. */
 export const LOOK_TASK = "Look the repository over and suggest what to do next.";
 
+/** A look-over that starts again this soon continues from the last one. */
+export const CONTINUE_MS = 15 * 60_000;
+
+/**
+ * The look-over's task. When the last one was posted within fifteen minutes,
+ * this run continues from it instead of starting over.
+ */
+export function continueLook(
+  task: string,
+  last: { body: string; at: string } | null,
+  now: number,
+): string {
+  if (!last) return task;
+  const at = Date.parse(last.at);
+  if (!Number.isFinite(at) || now - at > CONTINUE_MS || now < at) return task;
+  const said = last.body
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 800);
+  if (!said) return task;
+  return `${task}\n\nContinue from the last look-over, posted moments ago. Do not start over.\n\n${said}`;
+}
+
 export function jobTitle(job: Job, branch: string): string {
   if (job.kind === "fix-ci") return `Aperture Bot: fix what is red on ${branch}`;
   if (job.kind === "look-over") return "Aperture Bot: looking things over";
@@ -102,6 +126,13 @@ export async function planJob(
       };
   }
   const number = existing?.number ?? (await gh.createIssue(title, body));
+  if (existing && job.kind === "look-over") {
+    const last = (await gh.comments(existing.number))
+      .filter((c) => c.authorType === "Bot" && c.createdAt)
+      .at(-1);
+    if (last?.createdAt)
+      task = continueLook(task, { body: last.body, at: last.createdAt }, Date.now());
+  }
   return {
     command: {
       number,

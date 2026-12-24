@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { AddToChat } from "@/components/bot/add-to-chat";
 import { Mentioned } from "@/components/bot/pull-card";
+import { SpeakButton } from "@/components/bot/speak-button";
 import { Inline } from "@/components/ide/md-preview";
 import {
   askBot,
@@ -497,6 +499,7 @@ export function BotChat({
 
       <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+          <AddToChat thread={thread} onAdd={quoting.quote} />
           {entries.length === 0 && !busy && (
             <div className="flex flex-col items-center px-2 py-6 text-center">
               <MascotAvatar mascot={bot.mascot} mood={mood} size={72} />
@@ -589,12 +592,15 @@ export function BotChat({
                     }
                   />
                 ) : (
-                  <Reply
-                    text={entry.text}
-                    open={setup.open}
-                    repo={repo}
-                    branch={setup.defaultBranch}
-                  />
+                  <>
+                    <Reply
+                      text={entry.text}
+                      open={setup.open}
+                      repo={repo}
+                      branch={setup.defaultBranch}
+                    />
+                    {!busy && <SpeakButton text={entry.text} />}
+                  </>
                 )}
                 {offers[entry.id]?.map((offerId) => (
                   <MemoryOffer key={offerId} id={offerId} store={memory} />

@@ -24,7 +24,9 @@ import { CheckPictureRow } from "@/components/ide/check-picture";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
+import { AddToChat } from "@/components/bot/add-to-chat";
 import { Mentioned } from "@/components/bot/pull-card";
+import { SpeakButton } from "@/components/bot/speak-button";
 import { Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import {
@@ -690,6 +692,7 @@ export function PrivateChat({
 
       <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+          <AddToChat thread={thread} onAdd={quoting.quote} />
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
             <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
@@ -1379,6 +1382,7 @@ function ReplyTools({
   return (
     <div className="-ml-1.5 flex items-center gap-0.5">
       {versions}
+      <SpeakButton text={text} />
       <button
         type="button"
         className={tool}

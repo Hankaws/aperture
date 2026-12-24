@@ -622,6 +622,25 @@ test("comments that are not commands cost no call at all", async () => {
   }
 });
 
+test("when someone already answered after the ask, the bot stays quiet", async () => {
+  const run = await act({
+    body: "/aperture why is the build red?",
+    thread: [
+      {
+        id: 55,
+        body: "/aperture why is the build red?",
+        user: { login: "maintainer", type: "User" },
+      },
+      { id: 56, body: "It is the lockfile.", user: { login: "ada", type: "User" } },
+    ],
+  });
+  assert.equal(run.code, 0, run.lines.join("\n"));
+  assert.match(run.lines.join("\n"), /someone already answered on #7/);
+  assert.match(run.output, /^outcome=ignored\n$/);
+  assert.equal(run.posted(/\/issues\/7\/comments$/).length, 0);
+  assert.equal(run.posted(/\/pulls$/).length, 0);
+});
+
 test("a missing model key is said on the thread, and nothing changes", async () => {
   const run = await act({ env: { "INPUT_MODEL-KEY": "" } });
   assert.equal(run.code, 1);

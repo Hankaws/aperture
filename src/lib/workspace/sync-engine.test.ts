@@ -498,3 +498,109 @@ test("typing while that project is being looked up is kept and saved on top of i
   assert.equal(f.creates.length, 0);
   stop();
 });
+
+/** An account's saved copy that answers like the server, but can lose a reply after saving. */
+function flakyServer(id: string) {
+  const server = { revision: 1, files: { "app.ts": id } as Record<string, string>, lose: 0 };
+  const save: Ports["save"] = async (data) => {
+    if (data.baseRevision !== server.revision)
+      return {
+        ok: false,
+        conflict: true,
+        // The database keeps an object's keys in its own order.
+        workspace: remote(
+          id,
+          server.revision,
+          Object.fromEntries(Object.entries(server.files).reverse()),
+        ),
+      };
+    server.files = data.files;
+    server.revision += 1;
+    if (server.lose > 0) {
+      server.lose -= 1;
+      throw new Error("Failed to fetch");
+    }
+    return ok(server.revision);
+  };
+  return { server, save };
+}
+
+test("a save whose reply was lost is not taken for another device's", async (t) => {
+  const { server, save } = flakyServer("a");
+  const f = fixture(savedView("a"), { save });
+  t.after(f.engine.start());
+  await tick();
+  server.lose = 1;
+  f.change({ files: { "app.ts": "one", "b.ts": "b" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.state(), "error");
+  // What is typed after that goes on top of the save that did arrive.
+  f.change({ files: { "app.ts": "two", "b.ts": "b" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(server.files, { "app.ts": "two", "b.ts": "b" });
+  assert.equal(f.read().revision, 3);
+  assert.deepEqual(f.notices, ["Could not save this project."]);
+});
+
+test("the save that arrived is recognised after a later one that did not", async (t) => {
+  const { server, save } = flakyServer("a");
+  let offline = false;
+  const f = fixture(savedView("a"), {
+    save: async (data) => {
+      if (offline) throw new Error("Failed to fetch");
+      return save(data);
+    },
+  });
+  t.after(f.engine.start());
+  await tick();
+  server.lose = 1;
+  f.change({ files: { "app.ts": "one" } });
+  assert.equal(await f.engine.flush(), false);
+  offline = true;
+  f.change({ files: { "app.ts": "two" } });
+  assert.equal(await f.engine.flush(), false);
+  offline = false;
+  f.change({ files: { "app.ts": "three" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.deepEqual(server.files, { "app.ts": "three" });
+});
+
+test("another device's save after a lost reply is still a conflict", async (t) => {
+  for (const theirs of [
+    { revision: 2, files: { "app.ts": "theirs" } },
+    // Ours arrived, then theirs, which happens to undo it.
+    { revision: 3, files: { "app.ts": "one" } },
+  ]) {
+    const { server, save } = flakyServer("a");
+    const f = fixture(savedView("a"), { save });
+    t.after(f.engine.start());
+    await tick();
+    server.lose = 1;
+    f.change({ files: { "app.ts": "one" } });
+    assert.equal(await f.engine.flush(), false);
+    Object.assign(server, theirs);
+    f.change({ files: { "app.ts": "two" } });
+    assert.equal(await f.engine.flush(), false);
+    assert.equal(f.state(), "conflict");
+    assert.deepEqual(server.files, theirs.files);
+  }
+});
+
+test("a refused save is not remembered as one that may have arrived", async (t) => {
+  const { server, save } = flakyServer("a");
+  let refuse = true;
+  const f = fixture(savedView("a"), {
+    save: async (data) => (refuse ? { ok: false, error: "Too many saves" } : save(data)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "one" } });
+  assert.equal(await f.engine.flush(), false);
+  refuse = false;
+  // Another device saved the same text.
+  Object.assign(server, { revision: 2, files: { "app.ts": "one" } });
+  f.change({ files: { "app.ts": "two" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.state(), "conflict");
+});

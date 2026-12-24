@@ -47,6 +47,7 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 - **Acceptance:** the workflow is green _and_ its log does not say `NOT TESTED`.
 - **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL 16 on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
 - **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
+- **Distance:** put the site and its database in the same region. One save makes about fifteen trips to the database, one after the other. Measured on one server on 2026-12-24 with a 300 KB project: with the database on the same machine, 100 people saving every two seconds took under 40 ms for 19 saves in 20. With 30 ms to the database, one save took half a second, and 100 people waited three to five seconds.
 
 ## Check by hand
 

@@ -951,7 +951,8 @@ test("an outside agent is told what is selected, for as long as the open file ha
   assert.match(await last("Longer"), /^Selected in the editor: line 1 of app\.yml, as .* waits$/);
 
   // Nothing is selected: the cursor stands in a line, that line is not there any more, or another file is open.
-  const nothing = /^The project's files, /;
+  // The last it hears is then about the files, and what is hidden in them.
+  const nothing = /^\[redacted\] in a file stands for /;
   select("name: one", 2, true);
   assert.match(await last("Go on"), nothing);
   select("color: red", 3);

@@ -12,9 +12,9 @@ const DEFINITION =
   /\[[^\]\n]+\]:[ \t]*(?:#|<#?>)[ \t]*(?:\((?:[^()\\]|\\.)*\)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')[ \t]*(?=\n|$)/y;
 
 /** Those with a place in some scripts' words, or that make an emoji, stay: joiners, direction marks and U+FE0F. */
-const UNSEEN = /(?![\n\t\u200C-\u200F\uFE0F])[\p{Cc}\p{Cf}\p{DI}]/gu;
+const UNSEEN = /(?![\n\t\u200C-\u200F]|\uFE0F)[\p{Cc}\p{Cf}\p{DI}]/gu;
 /** Words need no more than two of them in a row. */
-const MANY_JOINERS = /([\u200C-\u200F\uFE0F]{2})[\u200C-\u200F\uFE0F]+/g;
+const MANY_JOINERS = /((?:[\u200C-\u200F]|\uFE0F){2})(?:[\u200C-\u200F]|\uFE0F)+/g;
 
 /** A text without the characters nobody sees: a title is no Markdown, so they are all it can hide. */
 export const withoutUnseen = (text: string): string =>

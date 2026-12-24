@@ -12,7 +12,7 @@ import { CheckGuide } from "@/components/bot/check-guide";
 import { CheckPull } from "@/components/bot/check-pull";
 import { AgentScorecard } from "@/components/bot/agent-scorecard";
 import { BotAvatar } from "@/components/bot/bot-avatar";
-import { MascotSplash } from "@/components/bot/mascot";
+import { MeetSplash } from "@/components/bot/mascot";
 import { BotTeam, TeamPreview } from "@/components/bot/bot-team";
 import { MyBotCard } from "@/components/bot/my-bot-card";
 import { TryTeamBot } from "@/components/bot/try-team-bot";
@@ -296,12 +296,12 @@ function BotHeader({ tab }: { tab: BotTab }) {
 function SignedOut() {
   return (
     <div className="rounded-2xl border border-border bg-surface p-6 text-center">
-      <MascotSplash />
-      <h2 className="text-xl font-medium tracking-tight">Aperture Bot</h2>
-      <p className="mt-1 text-sm text-pretty text-muted">
+      <MeetSplash />
+      <h2 className="meet-in text-xl font-medium tracking-tight">Aperture Bot</h2>
+      <p className="meet-in meet-in-2 mt-1 text-sm text-pretty text-muted">
         Sign in to talk to it privately, or add it to a repository by hand.
       </p>
-      <div className="mt-5 flex flex-wrap justify-center gap-3">
+      <div className="meet-in meet-in-3 mt-5 flex flex-wrap justify-center gap-3">
         <Link to="/login" search={{ next: "/bot" }} className={cn(buttonVariants({ size: "md" }))}>
           Sign in
           <ArrowRight className="size-4" />

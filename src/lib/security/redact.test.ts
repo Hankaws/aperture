@@ -21,6 +21,7 @@ const MUST_REDACT: Array<[line: string, path: string | undefined, secret: string
     "abcdefghijklmnopqrstuvwxyz0123",
   ],
   ['const t = "ghp_abcdefghijklmnopqrstuvwxyz0123";', CODE, "ghp_abcdefghijklmnopqrstuvwxyz0123"],
+  [`use("${"AQ."}Ab8abcdefghijklmnop-0123_4567")`, CODE, "Ab8abcdefghijklmnop-0123_4567"],
   ['  "password": "hunter2hunter2",', "config.json", "hunter2hunter2"],
   ["PASSWORD=hunter2hunter2", ".env.example", "hunter2hunter2"],
   ["DB_PASSWORD=pa55w0rd!", ".env.example", "pa55w0rd!"],

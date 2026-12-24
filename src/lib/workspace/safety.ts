@@ -41,7 +41,7 @@ const KEYS: Array<[string, RegExp]> = [
   ["an xAI key", /\bxai-[A-Za-z0-9]{40,}\b/],
   ["an Anthropic key", /\bsk-ant-[A-Za-z0-9_-]{32,}/],
   ["an OpenAI key", /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}/],
-  ["a Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ["a Google API key", /\b(?:AIza[0-9A-Za-z_-]{35}\b|AQ\.[0-9A-Za-z_-]{40,})/],
   ["a Slack token", /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
   [
     "a Slack webhook",

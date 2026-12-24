@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **You can add a Gemini key made since 28 May.** Google AI Studio now makes keys that start with `AQ.`, and Aperture took only the older kind, which starts with `AIza`. It takes both now, and hides both wherever it hides keys. ([#649](https://github.com/Hankaws/aperture/pull/649))
+
 ## 0.55.0 - 2026-12-24
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

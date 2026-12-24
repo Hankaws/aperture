@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.20 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
+
 ### Added
 
 - **Your own model on aperturesais.grok.me.** The live site answered everybody from recordings, also people who had saved a key. Sign in, save a key or an endpoint in Settings and pick that model, and Composer, inline edits, background jobs and Tab use it there; your provider bills you. Without a key it stays the free recorded demo, and the editor says which of the two you have. ([#671](https://github.com/Hankaws/aperture/pull/671))

@@ -18,6 +18,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- Large JSX files with many comments no longer report spurious syntax errors when the parser runs out of time. TypeScript can still confirm errors in the full file.
+
 - **Applying one change no longer throws away the others.** When two changes waited, **Keep this copy** rejected everything on the other one, even work in other files, and applying a single file did the same to every other change to that file. Now the others go on waiting. One is dropped only if it answers the same task, as in Best of 3, or if nothing of it is left to put in. You see its name before you press Apply, and Undo brings it back. A background run also joins the change that waits, unless both changed the same lines. ([#653](https://github.com/Hankaws/aperture/pull/653))
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))

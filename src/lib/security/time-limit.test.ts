@@ -57,6 +57,17 @@ test("work is stopped when the time is over, and nothing after it starts", () =>
   );
 });
 
+test("the time is over once work was stopped for it, every time", () => {
+  for (let i = 0; i < 100; i++) {
+    const time = stretch(3 + i / 100);
+    assert.equal(
+      within(time, () => busy(60_000)),
+      null,
+    );
+    assert.ok(timeLeft(time) <= 0, `${timeLeft(time)} ms left`);
+  }
+});
+
 test("one limit inside another: the one that ends first counts", () => {
   quickly(() => {
     const inner = within(stretch(30_000), () => [within(stretch(50), () => busy(60_000)), busy(1)]);

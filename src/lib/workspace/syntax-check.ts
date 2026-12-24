@@ -134,29 +134,30 @@ const SINGLY_CHARS = 500_000;
  * What the parser makes of the rest can depend on one, so they are filled one at a time. In a long
  * file, or one with many, that would take too long: there, where the parser left the braces at the
  * error and read on as if they had held an expression, the empty ones after it are filled as well.
+ * `filled` is false where that came to no end: there may be empty ones left.
  */
 function parseFillingEmptyJsx(
   path: string,
   text: string,
-): { tree: Tree; whole: boolean; text: string } {
+): { tree: Tree; whole: boolean; text: string; filled: boolean } {
   const time = stretch(PARSE_MS);
   const rounds = Math.min(MAX_FILLS, MAX_FILL_CHARS / text.length);
   let source = text;
   for (let round = 0; ; round += 1) {
     const { tree, whole } = parseScript(path, source, time);
-    if (round >= rounds || !whole) return { tree, whole, text: source };
-    let filled = "";
+    if (round >= rounds || !whole) return { tree, whole, text: source, filled: false };
+    let next = "";
     let at = 0;
     const cursor = tree.cursor();
     do {
       const escape = cursor.type.isError ? isEmptyJsxExpression(source, cursor.node) : null;
       if (!escape || escape.from < at) continue;
-      filled += `${source.slice(at, escape.from + 1)}0`;
+      next += `${source.slice(at, escape.from + 1)}0`;
       at = escape.from + 1;
       if (escape.to !== cursor.from || (round + 1) * text.length < SINGLY_CHARS) break;
     } while (cursor.next());
-    if (at === 0) return { tree, whole, text: source };
-    source = filled + source.slice(at);
+    if (at === 0) return { tree, whole, text: source, filled: true };
+    source = next + source.slice(at);
   }
 }
 
@@ -166,40 +167,46 @@ function parseFillingEmptyJsx(
  * Lezer recovers and carries on, so a single mistake often yields a run of
  * adjacent error nodes; reporting each one would bury the real cause.
  *
- * Lezer does not know all of TypeScript. When it finds errors and `confirm`
- * is given (TypeScript's own parser, see ts-parse.ts), that has the last
- * word: its errors, or none, unless it has no opinion on the file.
+ * Lezer does not know all of TypeScript. When it finds errors, or did not get
+ * to the end of a file with many empty JSX expressions, and `confirm` is given
+ * (TypeScript's own parser, see ts-parse.ts), that has the last word: its
+ * errors, or none, unless it has no opinion on the file.
  */
 export function scriptIssues(path: string, text: string, confirm?: ParseCheck): string[] {
-  const found = lezerIssues(path, text);
-  if (found.length === 0 || !confirm) return found;
+  const { found, sure } = lezerIssues(path, text);
+  if (!confirm || (found.length === 0 && sure)) return found;
   return confirm(path, text) ?? found;
 }
 
-function lezerIssues(path: string, text: string): string[] {
-  if (!text.trim()) return [];
-  if (text.length > MAX_PARSE_CHARS) return [];
+function lezerIssues(path: string, text: string): { found: string[]; sure: boolean } {
+  const none = { found: [], sure: true };
+  if (!text.trim()) return none;
+  if (text.length > MAX_PARSE_CHARS) return none;
   let parsed;
   try {
     parsed = parseFillingEmptyJsx(path, TS_EXT.test(path) ? withIdentifierNames(text) : text);
   } catch (error) {
-    return [error instanceof Error ? error.message.slice(0, 160) : "parse error"];
+    const found = [error instanceof Error ? error.message.slice(0, 160) : "parse error"];
+    return { found, sure: true };
   }
-  const { tree, whole } = parsed;
+  const { tree, whole, filled } = parsed;
   // Positions are in the parsed text: the same lines, a few characters longer.
   const starts = lineStarts(parsed.text);
   const lines = new Set<number>();
+  let sure = true;
   const cursor = tree.cursor();
   do {
+    if (!cursor.type.isError) continue;
+    // From an empty JSX expression on, the errors may be Lezer's and not the file's.
+    sure = filled || !isEmptyJsxExpression(parsed.text, cursor.node);
+    if (!sure) break;
     // Where the parser ran out of time, what stood open there is no mistake of the file.
-    if (cursor.type.isError && (whole || cursor.from < tree.length))
-      lines.add(lineAt(starts, cursor.from));
+    if (whole || cursor.from < tree.length) lines.add(lineAt(starts, cursor.from));
   } while (cursor.next());
-  if (lines.size === 0) return [];
   const sorted = [...lines].sort((a, b) => a - b);
-  const shown = sorted.slice(0, MAX_ISSUES).map((line) => `parse error at line ${line}`);
-  if (sorted.length > MAX_ISSUES) shown.push(`+${sorted.length - MAX_ISSUES} more parse errors`);
-  return shown;
+  const found = sorted.slice(0, MAX_ISSUES).map((line) => `parse error at line ${line}`);
+  if (sorted.length > MAX_ISSUES) found.push(`+${sorted.length - MAX_ISSUES} more parse errors`);
+  return { found, sure };
 }
 
 /**

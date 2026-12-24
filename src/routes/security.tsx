@@ -122,6 +122,14 @@ function SecurityPage() {
           </li>
           <li>
             <span className="text-fg">
+              Scripts on, in the preview, covers a change you have not applied.
+            </span>{" "}
+            Its scripts then run in their sandbox before you apply it. Their requests to other sites
+            are refused, but a browser offers no way to refuse all of them, such as a WebRTC
+            connection. The switch is off until you turn it on.
+          </li>
+          <li>
+            <span className="text-fg">
               Server-side sandbox network is allowlisted, not air-gapped.
             </span>{" "}
             Package installs need registry access (
@@ -160,7 +168,8 @@ function SecurityPage() {
               <tr className="border-t border-border">
                 <td className="px-4 py-3 text-fg">Preview / render check</td>
                 <td className="px-4 py-3 text-muted">
-                  Script-sandboxed frame with an opaque origin.
+                  Script-sandboxed frame with an opaque origin. The page of a change you have not
+                  applied loads nothing from other sites unless you ask for it.
                 </td>
               </tr>
               <tr className="border-t border-border">

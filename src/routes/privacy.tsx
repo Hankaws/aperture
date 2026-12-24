@@ -81,7 +81,8 @@ function PrivacyPage() {
           <li>Signed out, the project stays in this browser. It is not uploaded.</li>
           <li>
             Parse, import, and type checks, and the page preview, run in the tab. They do not call a
-            model.
+            model. The page of a change you have not applied loads nothing from other sites; the
+            preview names the ones it asks for, and loads them if you say so.
           </li>
           <li>
             <span className="text-fg">npm run test</span> in the built-in runner is a Worker with no

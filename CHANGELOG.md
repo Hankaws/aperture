@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A change you have not applied yet loads nothing from other sites.** The page check, the pictures before and after, and the preview draw its page from your files alone. The preview names what is missing, such as fonts from Google, and loads it when you press Load them now or apply the change. ([#674](https://github.com/Hankaws/aperture/pull/674))
 - **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.20 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
 
 ### Fixed

@@ -13,7 +13,10 @@ export async function* iterateSseData(res: Response): AsyncGenerator<string> {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    const piece = decoder.decode(value, { stream: true });
+    buffer += piece;
+    // A line can come in many pieces: they are looked at once it has ended.
+    if (!piece.includes("\n")) continue;
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {

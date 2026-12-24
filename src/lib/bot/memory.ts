@@ -13,7 +13,33 @@ export type Memory = { id: string; text: string; status: MemoryStatus; at: strin
 /** Lines a bot keeps at most, and the longest one. */
 export const MEMORY_LIMITS = { kept: 60, pending: 20, chars: 300, perReply: 2 } as const;
 
-const MARKER = /\[\[remember:\s*([^\]]*)\]\]/gi;
+type Marker = { from: number; to: number; line: string };
+
+/** The `[[remember: …]]` markers in `text`: each goes up to the first `]`, if another follows it. */
+function markersIn(text: string): Marker[] {
+  const out: Marker[] = [];
+  const start = /\[\[remember:\s*/gi;
+  let end = -1;
+  for (let match = start.exec(text); match; match = start.exec(text)) {
+    const at = start.lastIndex;
+    if (end < at) end = text.indexOf("]", at);
+    if (end < 0) break;
+    if (text[end + 1] !== "]") continue;
+    start.lastIndex = end + 2;
+    out.push({ from: match.index, to: end + 2, line: text.slice(at, end) });
+  }
+  return out;
+}
+
+function withoutMarkers(line: string): string {
+  let out = "";
+  let at = 0;
+  for (const { from, to } of markersIn(line)) {
+    out += line.slice(at, from);
+    at = to;
+  }
+  return out + line.slice(at);
+}
 
 /** What a line looks like if it holds a secret: a bot never offers to keep one. */
 const SECRET =
@@ -36,15 +62,15 @@ export function cleanMemory(raw: string): string | null {
  */
 export function replyMemories(text: string): { text: string; proposed: string[] } {
   const proposed: string[] = [];
-  for (const [, raw] of text.matchAll(MARKER)) {
-    const line = cleanMemory(raw ?? "");
+  for (const marker of markersIn(text)) {
+    const line = cleanMemory(marker.line);
     if (!line || proposed.some((p) => p.toLowerCase() === line.toLowerCase())) continue;
     if (proposed.length < MEMORY_LIMITS.perReply) proposed.push(line);
   }
   const clean = text
     .split("\n")
     .flatMap((line) => {
-      const bare = line.replace(MARKER, "");
+      const bare = withoutMarkers(line);
       if (bare === line) return [line];
       return bare.trim() ? [bare.trimEnd()] : [];
     })

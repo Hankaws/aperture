@@ -62,7 +62,7 @@ const NAMED =
 
 /** Docs, tests and templates are full of these, on purpose. */
 const PLACEHOLDER =
-  /example|sample|dummy|fake|placeholder|changeme|your[_-]|xxxx|0000000|\*\*\*|<[^>]*>|\$\{|process\.env|import\.meta\.env/i;
+  /example|sample|dummy|fake|placeholder|changeme|your[_-]|xxxx|0000000|\*\*\*|<[^<>]*>|\$\{|process\.env|import\.meta\.env/i;
 
 const ENV_FILE = /(^|\/)\.env(\.[\w.-]+)?$/;
 const ENV_TEMPLATE = /\.(example|sample|template|dist|defaults)$/i;
@@ -84,7 +84,7 @@ const DEP_FIELDS = [
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"] as const;
 /** Scripts that check the code: emptied, they report green on anything. */
 const CHECK_SCRIPTS = /^(?:lint|typecheck|type-check|types|check|tsc|verify)(?::.*)?$/;
-const NO_OP = /^\s*(?:true|:|exit 0|echo\b.*)?\s*$/;
+const noOp = (script: string) => /^(?:true|:|exit 0|echo\b.*)?$/.test(script.trim());
 /** Installed from somewhere other than the registry: anyone who controls that place controls the code. */
 const FROM_URL =
   /^(?:https?:|git(?:\+[a-z]+)?:|github:|gitlab:|bitbucket:|file:|link:)|^[\w.-]+\/[\w.-]+(?:#.*)?$/i;
@@ -112,13 +112,16 @@ function json(text: string | undefined): Record<string, unknown> | null {
   }
 }
 
-/** tsconfig allows comments and trailing commas; strip them before JSON.parse. Strings are kept whole. */
+/**
+ * tsconfig allows comments and trailing commas; strip them before JSON.parse. Strings are kept
+ * whole, and so is all that follows a string or a comment without an end: that is no JSON.
+ */
 function jsonc(text: string | undefined): Record<string, unknown> | null {
   if (text === undefined) return null;
   const stripped = text
     .replace(
-      /("(?:[^"\\]|\\.)*")|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
-      (_, str: string | undefined) => str ?? "",
+      /("(?:[^"\\]|\\.)*")|\/\*[\s\S]*?\*\/|\/\/.*$|((?:"|\/\*)[\s\S]*)/gm,
+      (_, str: string | undefined, rest: string | undefined) => str ?? rest ?? "",
     )
     .replace(/,(\s*[}\]])/g, "$1");
   return json(stripped);
@@ -300,9 +303,9 @@ function packageChanges(
     (name) =>
       CHECK_SCRIPTS.test(name) &&
       typeof scriptsWas[name] === "string" &&
-      !NO_OP.test(scriptsWas[name] as string) &&
+      !noOp(scriptsWas[name]) &&
       (scriptsNow[name] === undefined ||
-        (typeof scriptsNow[name] === "string" && NO_OP.test(scriptsNow[name] as string))),
+        (typeof scriptsNow[name] === "string" && noOp(scriptsNow[name]))),
   );
   if (emptied.length > 0)
     findings.push({

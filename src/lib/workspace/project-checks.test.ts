@@ -6,6 +6,7 @@ import {
   CHECKS_TEMPLATE,
   checkFindings,
   checkFromMistakePrompt,
+  CheckReader,
   mistakeRow,
   newCheckProblems,
   parseChecks,
@@ -13,6 +14,7 @@ import {
 } from "./project-checks.ts";
 import { safetyFindings } from "./safety.ts";
 import type { ProposedEdit } from "./types.ts";
+import { quickly } from "../test-helpers.ts";
 
 // The mistake Agent Check caught in a real Copilot pull request: `await test(...)` in a describe callback that is not async.
 const AWAIT_CHECK = {
@@ -172,6 +174,56 @@ test("a new check proves itself: it must catch its example, and says what in the
   assert.deepEqual(newCheckProblems(config(wrong), config(wrong), project), []);
   // A broken file is red.
   assert.match(newCheckProblems(undefined, "{", {})[0]!.text, /not valid JSON/);
+});
+
+// A pattern with a repeat inside a repeat, and a line it tries in every way there is.
+const SLOW_CHECK = { name: "slow", forbid: "^(?:a+)+$", why: "it never ends." };
+const SLOW_LINE = `${"a".repeat(60)}!`;
+
+test("a check that takes too long is stopped, and the change is held: nothing has judged it", () => {
+  const files = { [CHECKS_PATH]: config(AWAIT_CHECK, SLOW_CHECK), "src/ci.test.ts": TEST_FILE };
+  const bad = TEST_FILE.replace('  test("reads the env"', '  await test("reads the env"');
+  const edits = [
+    edit("src/ci.test.ts", bad, TEST_FILE),
+    edit("src/a.ts", `// one\n${SLOW_LINE}\n`),
+  ];
+  const row = quickly(() => projectChecksRow(files, edits, 200))!;
+  assert.equal(row.status, "fail");
+  // What was found until then is still said.
+  assert.match(row.detail, /breaks the project check "no await test inside describe" at line 3/);
+  assert.match(row.evidence!, /not enough time to read this change with every check/);
+  assert.match(row.evidence!, /"slow" took longest/);
+  // The rest of the change's checks are not held up by it.
+  assert.equal(
+    quickly(() => changeChecks({ files, edits, render: null, projectMs: 200 })).find(
+      (r) => r.id === "project",
+    )!.status,
+    "fail",
+  );
+});
+
+test("a new check that takes too long is not said to miss its own example", () => {
+  const raw = config({ ...SLOW_CHECK, example: SLOW_LINE });
+  const reader = new CheckReader(100);
+  assert.deepEqual(
+    quickly(() => newCheckProblems(undefined, raw, { "src/a.ts": SLOW_LINE }, reader)),
+    [],
+  );
+  assert.equal(reader.late, true);
+  assert.equal(reader.slowest(), "slow");
+  const row = quickly(() =>
+    projectChecksRow({ "src/a.ts": SLOW_LINE }, [edit(CHECKS_PATH, raw)], 100),
+  )!;
+  assert.equal(row.status, "fail");
+  assert.equal(row.path, CHECKS_PATH);
+});
+
+test("lines too long to read count for nothing, and the place of a match is still right", () => {
+  const long = `await test(${"x".repeat(3_000)}`;
+  const project = { "src/a.test.ts": `${long}\nok\n  await test(x);\n`, "b.ts": "  await it(\n" };
+  const problems = newCheckProblems(undefined, config(AWAIT_CHECK), project);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!.text, /src\/a\.test\.ts at line 3/);
 });
 
 test("staging a new check shows its proof on the row", () => {

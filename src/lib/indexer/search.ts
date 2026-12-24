@@ -162,7 +162,7 @@ export function semanticSearch(
   const stats = corpusStats(chunks);
   const qVec = embedTokens(qTokens, stats.idf);
   const keywordScores = chunks.map((c) => bm25(qTokens, c.tokens, stats));
-  const maxKw = Math.max(0.0001, ...keywordScores);
+  const maxKw = keywordScores.reduce((most, score) => Math.max(most, score), 0.0001);
 
   const hits: SearchHit[] = chunks.map((chunk, i) => {
     const c = cosine(qVec, chunk.embedding);

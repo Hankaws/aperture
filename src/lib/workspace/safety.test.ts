@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { lockVersionBump, safetyFindings } from "./safety.ts";
 
 // Every fake key is put together here, at run time: this file's own text holds none, so the
@@ -301,4 +302,30 @@ test("red comes before look, whatever the order of the files", () => {
     edit("src/a.ts", `const t = "${GITHUB}";\n`),
   ]);
   assert.deepEqual(levels(found), ["red src/a.ts", "look package-lock.json"]);
+});
+
+test("a long script, setting or value is read quickly, and judged as a short one is", () => {
+  const blank = " ".repeat(200_000);
+  const lint = (script: string) =>
+    quickly(() =>
+      safetyFindings({ "package.json": '{"scripts":{"lint":"eslint ."}}' }, [
+        edit("package.json", JSON.stringify({ scripts: { lint: script } })),
+      ]),
+    ).length;
+  assert.equal(lint(`${blank}true${blank}`), 1);
+  assert.equal(lint(`${blank}eslint src`), 0);
+
+  const strict = '{"compilerOptions":{"strict":true}}';
+  const loose = (text: string) =>
+    quickly(() => safetyFindings({ "tsconfig.json": strict }, [edit("tsconfig.json", text)]))
+      .length;
+  const comments = "/* a */".repeat(30_000);
+  assert.equal(loose(`${comments}{"compilerOptions":{"strict":true}}`), 0);
+  assert.equal(loose(`${comments}{"compilerOptions":{"strict":false}}`), 1);
+  // Not JSON, so nothing says that type checking is still strict.
+  assert.equal(loose("/* ".repeat(70_000)), 1);
+  assert.equal(loose('\\"'.repeat(100_000)), 1);
+
+  const value = `const password = "${"<".repeat(200_000)}Zx9Yw8Vu7Ts6";\n`;
+  quickly(() => safetyFindings({}, [edit("src/a.ts", value)]));
 });

@@ -31,7 +31,7 @@ function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record
 }
 
 /** An edit that cannot be applied as it is, with the reason on it: a note holds up Apply until it is read. */
-function held(edit: ProposedEdit): ProposedEdit {
+function held<T extends ProposedEdit>(edit: T): T {
   if (edit.notes?.some((note) => note.text === REDACTED_LINE_NOTE)) return edit;
   return { ...edit, notes: [...(edit.notes ?? []), redactedNote(edit)] };
 }
@@ -42,11 +42,11 @@ function held(edit: ProposedEdit): ProposedEdit {
  * are what the request sent (real text). An edit whose file differs for any
  * other reason is returned as it is, held up when it would write [redacted].
  */
-export function restoreRedacted(
-  edits: ProposedEdit[],
+export function restoreRedacted<T extends ProposedEdit>(
+  edits: T[],
   files: Record<string, string>,
   pending: ProposedEdit[] = [],
-): ProposedEdit[] {
+): T[] {
   // What the agent edited: the sent files with the staged edits on top, then redacted.
   // Walked in order, so a second edit to a file merges onto the first one's real text.
   const working = overlay(files, pending);

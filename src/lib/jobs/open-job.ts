@@ -1,15 +1,23 @@
+import { toast } from "sonner";
+import { bringIn } from "@/lib/workspace/bring-in";
 import { useWorkspace } from "@/lib/workspace/store";
 import { restoreRedacted } from "@/lib/agent/unredact";
 import { jobMemoryReceipt } from "./memory-receipt";
 import type { JobRecord } from "./types";
 
-/** A finished background job's reply and staged edits, added to Composer as their own run. */
+/** A finished background job's reply and staged edits, added to Composer as their own run. False when they cannot be. */
 export function openJobInComposer(job: JobRecord): boolean {
   const ws = useWorkspace.getState();
-  if (job.status !== "done" || job.projectId !== ws.projectId) return false;
-  if (jobOpened(job, ws.messages)) return true;
+  if (job.status !== "done" || job.projectId !== ws.projectId) {
+    toast.error("Open this finished job's project first.");
+    return false;
+  }
+  if (jobOpened(job, ws.messages)) {
+    toast.success("Already open in Composer");
+    return true;
+  }
   const memoryReceipt = jobMemoryReceipt(job, ws.projectId);
-  // The job's files were the workspace's when it started; the edits come back on their redacted copy.
+  // A job that 0.54.8 or before finished has its edits on the redacted copy of its files.
   const edits = restoreRedacted(
     (job.edits ?? []).map((edit, i) => ({
       ...edit,
@@ -18,17 +26,18 @@ export function openJobInComposer(job: JobRecord): boolean {
     })),
     ws.files,
   );
-  ws.addMessage({
-    id: `a_${job.id}`,
-    runId: `a_${job.id}`,
-    role: "assistant",
-    content: job.text?.trim() || "Background job finished.",
-    edits,
-    agentLabel: job.agentName ?? "Aperture",
-    createdAt: Date.now(),
-    ...(memoryReceipt ? { memoryReceipt } : {}),
-  });
-  return true;
+  return bringIn(
+    {
+      id: `a_${job.id}`,
+      content: job.text?.trim() || "Background job finished.",
+      edits,
+      agentLabel: job.agentName ?? "Aperture",
+      createdAt: Date.now(),
+      ...(memoryReceipt ? { memoryReceipt } : {}),
+    },
+    job.instruction,
+    "Opened in Composer",
+  );
 }
 
 /** Whether this job's reply is already in Composer. */

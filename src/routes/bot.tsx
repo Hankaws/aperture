@@ -12,6 +12,7 @@ import { CheckGuide } from "@/components/bot/check-guide";
 import { CheckPull } from "@/components/bot/check-pull";
 import { AgentScorecard } from "@/components/bot/agent-scorecard";
 import { BotAvatar } from "@/components/bot/bot-avatar";
+import { MascotSplash } from "@/components/bot/mascot";
 import { BotTeam, TeamPreview } from "@/components/bot/bot-team";
 import { MyBotCard } from "@/components/bot/my-bot-card";
 import { TryTeamBot } from "@/components/bot/try-team-bot";
@@ -294,14 +295,13 @@ function BotHeader({ tab }: { tab: BotTab }) {
 
 function SignedOut() {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-6">
-      <p className="text-sm text-pretty text-muted">
-        Sign in to talk to the bot privately about anything, with no repository. Connect GitHub too,
-        to ask it for changes, follow each run as it goes, and see every task&apos;s plan, checks
-        and pull request in one place. The same bot checks pull requests with Aperture Agent Check,
-        and the Agents tab lets any agent check its own changes.
+    <div className="rounded-2xl border border-border bg-surface p-6 text-center">
+      <MascotSplash />
+      <h2 className="text-xl font-medium tracking-tight">Aperture Bot</h2>
+      <p className="mt-1 text-sm text-pretty text-muted">
+        Sign in to talk to it privately, or add it to a repository by hand.
       </p>
-      <div className="mt-5 flex flex-wrap gap-3">
+      <div className="mt-5 flex flex-wrap justify-center gap-3">
         <Link to="/login" search={{ next: "/bot" }} className={cn(buttonVariants({ size: "md" }))}>
           Sign in
           <ArrowRight className="size-4" />
@@ -310,6 +310,10 @@ function SignedOut() {
           Add it to a repo by hand
         </a>
       </div>
+      <p className="mt-4 text-xs leading-relaxed text-pretty text-subtle">
+        Connect GitHub to ask for changes and follow each run. The same bot checks pull requests,
+        and the Agents tab lets any agent check its own changes.
+      </p>
     </div>
   );
 }

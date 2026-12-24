@@ -138,7 +138,39 @@ test("with the checks in, skipping the review is Apply now, not Apply anyway", (
   assert.equal(next.cta, "Review");
   assert.equal(next.altKind, "apply");
   assert.equal(next.altCta, "Apply now");
-  assert.equal(nextAction({ ...clear, copies: 2 }).altCta, "Keep now");
+});
+
+test("what goes with the change is said first, and the button says Keep", () => {
+  const drops = "Drops “Fix login”, which changes the same lines";
+  const verdict = "Safe to apply: all 5 checks passed";
+  const clear = {
+    running: false,
+    awaiting: false,
+    pending: 2,
+    workerCount: 0,
+    crewModels: 1,
+    keyReady: 1,
+    messages: 4,
+    checks: "clear" as const,
+    verdict,
+    drops,
+  };
+  const review = nextAction(clear);
+  assert.equal(review.title, `${drops}. ${verdict}. Review the diff?`);
+  assert.equal(review.altCta, "Keep now");
+  // Green is for the checks: what is lost is not part of what they say.
+  assert.equal(review.tone, undefined);
+
+  const apply = nextAction({ ...clear, reviewed: true });
+  assert.deepEqual([apply.title, apply.cta], [`${drops}. ${verdict}`, "Keep this"]);
+  assert.equal(
+    nextAction({ ...clear, reviewed: true, verdict: undefined }).title,
+    `${drops}. Apply 2 staged files`,
+  );
+  assert.match(nextAction({ ...clear, checks: "failed" }).detail, /failure\. Drops “Fix login”/);
+
+  const alone = nextAction({ ...clear, reviewed: true, drops: null });
+  assert.deepEqual([alone.title, alone.tone, alone.cta], [verdict, "ok", "Apply"]);
 });
 
 test("nextAction keeps reviewing while checks are still running", () => {

@@ -61,7 +61,8 @@ function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
   };
 }
 
-const known = new WeakMap<ProposedEdit, { file: string | undefined; fitted: FittedEdit }>();
+/** On the last two texts of its file: as it is, and as applying another copy would leave it (copies.ts). */
+const known = new WeakMap<ProposedEdit, { file: string | undefined; fitted: FittedEdit }[]>();
 
 /**
  * Waiting edits, one per file and on the file as it is now: the last one, which
@@ -72,10 +73,11 @@ export function fitEdits(edits: ProposedEdit[], files: Record<string, string>): 
   const last = new Map(edits.map((edit) => [edit.path, edit]));
   return [...last].map(([path, edit]) => {
     const file = Object.hasOwn(files, path) ? files[path] : undefined;
-    const was = known.get(edit);
-    if (was && was.file === file) return was.fitted;
+    const seen = known.get(edit) ?? [];
+    const was = seen.find((one) => one.file === file);
+    if (was) return was.fitted;
     const fitted = fit(edit, file);
-    known.set(edit, { file, fitted });
+    known.set(edit, [{ file, fitted }, ...seen.slice(0, 1)]);
     return fitted;
   });
 }

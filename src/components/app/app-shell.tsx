@@ -32,8 +32,8 @@ import { DrawerContext } from "./sidebar-context";
 import { useModal } from "@/components/ui/use-modal";
 import { RulePull } from "@/components/bot/bot-rules";
 import { boardRuns } from "@/lib/workspace/board";
-import { pendingForRun } from "@/lib/workspace/copies";
-import { listPendingEdits } from "@/lib/workspace/edits";
+import { appliesAlone } from "@/lib/workspace/copies";
+import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { chatTarget, isProjectTalk } from "@/lib/workspace/project";
@@ -116,24 +116,7 @@ export function AppShell({
   );
   // A Needs you row that said Apply waits here until the checks for that run are clear.
   useEffect(() => {
-    if (!applyRunId || !checksReady) return;
-    const ws = useWorkspace.getState();
-    const run = boardRuns(ws.messages, null).find((item) => item.id === applyRunId);
-    if (!run) {
-      useIdeUi.getState().setApplyRunId(null);
-      return;
-    }
-    if (run.copyId) ws.setActiveCopy(run.copyId);
-    const count = () => {
-      const live = useWorkspace.getState();
-      return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
-    };
-    const before = count();
-    useWorkspace.getState().applyAllPending();
-    if (count() < before) {
-      useIdeUi.getState().setApplyRunId(null);
-      useIdeUi.getState().setBoardOpen(false);
-    }
+    if (applyRunId && checksReady) applyRun(applyRunId);
   }, [applyRunId, checksReady]);
 
   const fold = (next: boolean) => {
@@ -550,10 +533,9 @@ function NeedsYou({ folded }: { folded: boolean }) {
     .filter((run) => run.stage === "review")
     .slice(0, 4)
     .map((run) => {
-      const pending = run.files.filter((file) => file.status === "pending").length;
       const short = run.title.length > 48 ? `${run.title.slice(0, 47)}…` : run.title;
-      // Staged files are the next move. The click applies only once the checks are clear.
-      const apply = pending > 0;
+      // Applying is the next move, unless that does more than the row can say: then the click only opens the run.
+      const apply = appliesAlone(useWorkspace.getState(), run.copyId);
       return {
         id: `run:${run.id}`,
         title: run.title,
@@ -593,9 +575,20 @@ function NeedsYou({ folded }: { folded: boolean }) {
   );
 }
 
-function pendingCount(): number {
-  const live = useWorkspace.getState();
-  return pendingForRun(listPendingEdits(live.messages), undefined, live.activeCopyId).length;
+/** Applies the run a row named once its checks are clear, and only if that is all Apply does by then. */
+function applyRun(id: string) {
+  const ui = useIdeUi.getState();
+  const ws = useWorkspace.getState();
+  const run = boardRuns(ws.messages, null).find((item) => item.id === id);
+  if (run?.stage !== "review" || !appliesAlone(ws, run.copyId)) {
+    ui.setApplyRunId(null);
+    return;
+  }
+  ws.setActiveCopy(run.copyId);
+  const clear = ui.checkHint?.state === "clear" && ui.checkHint.settled !== false;
+  const applied = clear && ws.applyAllPending();
+  ui.setApplyRunId(applied ? null : id);
+  if (applied) ui.setBoardOpen(false);
 }
 
 /** Opens the run or the bot the row names. A page link is not the thing. */
@@ -608,31 +601,20 @@ function openNeed(row: NeedRow) {
     }
     window.dispatchEvent(new CustomEvent("aperture-bot-open", { detail: row.repo }));
   }
-  if (!row.runId) return;
+  if (!row.runId || (row.move === "apply" && pressedAgain())) return;
   const ws = useWorkspace.getState();
   if (ws.messages.length === 0) ws.hydrate();
   const run = boardRuns(useWorkspace.getState().messages, null).find(
     (item) => item.id === row.runId,
   );
   if (!run) return;
-  if (run.copyId) ws.setActiveCopy(run.copyId);
+  ws.setActiveCopy(run.copyId);
   const first = run.files.find((file) => file.status === "pending");
   if (first) ws.openFile(first.path);
   useIdeUi.getState().setBoardFocusId(run.id);
   useIdeUi.getState().setBoardOpen(true);
   useIdeUi.setState({ chatOpen: true });
-  if (row.move !== "apply") return;
-  const hint = useIdeUi.getState().checkHint;
-  if (hint?.state === "clear" && hint.settled !== false) {
-    const before = pendingCount();
-    useWorkspace.getState().applyAllPending();
-    if (pendingCount() < before) {
-      useIdeUi.getState().setBoardOpen(false);
-      useIdeUi.getState().setApplyRunId(null);
-      return;
-    }
-  }
-  useIdeUi.getState().setApplyRunId(run.id);
+  if (row.move === "apply") applyRun(run.id);
 }
 
 function NeedLink({ row }: { row: NeedRow }) {

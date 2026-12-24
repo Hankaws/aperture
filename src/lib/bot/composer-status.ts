@@ -11,8 +11,12 @@ export type ComposerStatus = {
   running: boolean;
   /** How many replies Composer's thread has: a hand-off follows those after its own count. */
   replies: number;
-  /** The files its change touches, waiting for Apply. */
+  /** The files its change touches, waiting for Apply. Empty while another change is on screen. */
   staged: string[];
+  /** Its change waits, and another one is on screen: that one is not for the bot to apply or discard. */
+  aside: boolean;
+  /** What applying the change drops, in the review strip's words. */
+  drops: string | null;
   /** Staged files Composer left a note on, to read before Apply. */
   notes: number;
   /** Staged files in which the person changed the same lines: they pick before Apply. */
@@ -33,6 +37,8 @@ export const IDLE_COMPOSER: ComposerStatus = {
   running: false,
   replies: 0,
   staged: [],
+  aside: false,
+  drops: null,
   notes: 0,
   choices: 0,
   checks: null,
@@ -45,6 +51,7 @@ export type HandoffStage =
   | "sent"
   | "working"
   | "checking"
+  | "aside"
   | "ready"
   | "failed"
   | "notes"
@@ -81,24 +88,27 @@ export function handoffView(
       ? "blocked"
       : s.running
         ? "working"
-        : s.staged.length > 0
-          ? s.checks === "failed"
-            ? "failed"
-            : s.checks === "clear"
-              ? s.choices > 0
-                ? "choose"
-                : s.notes > 0
-                  ? "notes"
-                  : "ready"
-              : "checking"
-          : s.replies > since
-            ? "answered"
-            : "sent";
+        : s.aside
+          ? "aside"
+          : s.staged.length > 0
+            ? s.checks === "failed"
+              ? "failed"
+              : s.checks === "clear"
+                ? s.choices > 0
+                  ? "choose"
+                  : s.notes > 0
+                    ? "notes"
+                    : "ready"
+                : "checking"
+            : s.replies > since
+              ? "answered"
+              : "sent";
   const n = s.staged.length;
   const title: Record<HandoffStage, string> = {
     sent: "Handing it to Composer…",
     working: "Composer is making the change…",
     checking: `Checking the change to ${files(n)}…`,
+    aside: "The change is made. Another one is on screen now.",
     // As Composer's own verdict: safe to apply, which is not every check green (one may have failed before).
     ready: `Ready: ${files(n)} changed and checked, safe to apply.`,
     failed: `A check failed on the change${s.detail ? `: ${s.detail}` : "."}`,
@@ -116,6 +126,7 @@ export function handoffView(
     sent: ["done", "active", "todo", "todo"],
     working: ["done", "active", "todo", "todo"],
     checking: ["done", "done", "active", "todo"],
+    aside: ["done", "done", "todo", "todo"],
     ready: ["done", "done", "done", "active"],
     notes: ["done", "done", "done", "active"],
     choose: ["done", "done", "done", "active"],

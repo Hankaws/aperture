@@ -44,6 +44,11 @@ open it.
   arrive as staged diffs you keep or skip file by file. Nothing touches your
   files until you apply. Turn off **Plan first** to have Composer edit
   straight away; either way, nothing is applied until you Apply.
+- **Changes wait side by side.** A task you start while another's change waits
+  gets its own copy, with a tab above the files. Applying one leaves the others
+  waiting. It drops one only when that answers the same task, or has nothing
+  left to put in. You see its name before you press Apply, and Undo brings it
+  back.
 - **An agent board.** Every run (its plan, Build it, the test runs and
   automatic fix that answer it) is one card: working, needs you, review or
   done, with background jobs alongside. Two runs with staged changes can be
@@ -58,20 +63,21 @@ open it.
   Then the run waits on the agent board under Review.
   - **Open** brings it into Composer as its own run, staged and unapplied.
     If you changed the same file meanwhile, your edits and the run's are
-    merged.
+    merged. Its change joins the one that waits for Apply, or gets its own
+    copy where both changed the same lines.
   - If you changed the very same lines, you pick whose to keep before you
     apply.
   - A run that was working when the tab closed says so after the reload; it
     does not resume. External agents (ACP) still run as server jobs on Pro.
-    A finished job's change joins the one that waits for Apply, or gets its
-    own copy where both changed the same lines.
+    A finished job opens the same way.
 - **Best of 3, judged by the checks.** Type a task and pick **Best of 3**
   from the + menu: it shows what three runs cost on your key, then runs the
   task three times in the background, each checked like any other run. The
   agent board ranks the attempts by what the checks found (fewer red, clear
   on the first try, fewer amber, more checks passed, then the smaller
   change) and says why the best one won. Compare any two side by side, or
-  open the best for review and Apply.
+  open the best for review and Apply. Each one you open is a copy, and
+  keeping one drops the others.
 - **Check results on every change.** Six checks, each computed from the
   staged change itself:
   - **Parses**: the changed code, markup and JSON files parse.

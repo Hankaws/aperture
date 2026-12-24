@@ -119,6 +119,8 @@ export type ChatMessage = {
   createdAt: number;
   checkpointId?: string;
   agentLabel?: string;
+  /** What was asked for, on a reply that no message in the chat asked for: a job's task, the name of a patch. */
+  title?: string;
   /** True when Composer posted a plan and is waiting for Build it. */
   awaitingBuild?: boolean;
   debug?: AgentDebug;
@@ -215,7 +217,7 @@ export type LocalCommit = {
   messageId?: string | null;
   /** Edits this commit applied. Revert puts these back, whichever message they are on. */
   editIds?: string[];
-  /** The other copy's edits that Keep dropped. Revert puts these back too. */
+  /** Edits of the copies it took the place of. Undo and Revert put these back too. */
   rejectedIds?: string[];
   /** The same files as the commit left them, as in a checkpoint. */
   left?: Record<string, string | null>;

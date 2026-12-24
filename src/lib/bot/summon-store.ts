@@ -25,11 +25,11 @@ export type EditorBridge = {
    * in the editor at that line; null when the project has no such file.
    */
   open: (ref: CodeRef) => (() => void) | null;
-  /** Applies Composer's checked change, as its own Apply does: only when every check passed. True when it did. */
+  /** Applies the change on screen, as Composer's own Apply does: only when every check passed. True when it did. */
   apply: () => boolean;
-  /** Puts Composer's change away, as its own Discard does. */
+  /** Puts the change on screen away, as Composer's own Discard does. */
   discard: () => void;
-  /** Shows Composer, where the change and its checks are in full. */
+  /** Shows Composer, where the change it was handed and its checks are in full. */
   showComposer: () => void;
 };
 
@@ -40,6 +40,8 @@ type SummonState = {
   editor: EditorBridge | null;
   /** Which file and lines the editor shows, as they change. */
   peek: EditorPeek | null;
+  /** The task the bot handed Composer last, in its words: the change it follows. */
+  handed: string | null;
   /** What Composer is doing, for the change the bot handed it. */
   composer: ComposerStatus;
   /** Grown to fill the window, over the page it is on. */
@@ -85,6 +87,7 @@ export const useSummon = create<SummonState>((set) => ({
   chat: null,
   editor: null,
   peek: null,
+  handed: null,
   composer: IDLE_COMPOSER,
   expanded: false,
   setOpen: (open) => set((s) => (open ? { open, chat: chatFor(s.chat) } : { open })),

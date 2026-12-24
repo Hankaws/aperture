@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **Aperture Agent Check on npm moves to 1.1.0.** The package version goes from 1.0.20 to 1.1.0, so the `agent-check-v1.1.0` tag publishes it ([#451](https://github.com/Hankaws/aperture/pull/451)).
 
+### Fixed
+
+- **The Aperture logo in the app goes to the front page.** In the sidebar, on a computer and in the phone menu, pressing **Aperture** opened the editor again. Now it takes you to the front page, as the Aperture name on the site does. The project name under it and **Editor** still open the editor. On a phone, the name at the top of the other app pages does the same: it goes to the front page when it says Aperture, and still opens the editor when it shows your project. ([#665](https://github.com/Hankaws/aperture/pull/665))
+
 ### Added
 
 - **Your own model on aperturesais.grok.me.** The live site answered everybody from recordings, also people who had saved a key. Sign in, save a key or an endpoint in Settings and pick that model, and Composer, inline edits, background jobs and Tab use it there; your provider bills you. Without a key it stays the free recorded demo, and the editor says which of the two you have. ([#671](https://github.com/Hankaws/aperture/pull/671))

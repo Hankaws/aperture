@@ -192,14 +192,25 @@ export function AppShell({
               >
                 <Menu className="size-5" />
               </button>
-              <Link
-                to="/app"
-                search={{}}
-                className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
-              >
-                <ApertureMark className="size-4 shrink-0" />
-                <span className="truncate">{face.label ?? "Aperture"}</span>
-              </Link>
+              {/* With no project open this is the Aperture brand, which goes home; a project's name still opens the editor. */}
+              {face.label ? (
+                <Link
+                  to="/app"
+                  search={{}}
+                  className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
+                >
+                  <ApertureMark className="size-4 shrink-0" />
+                  <span className="truncate">{face.label}</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/"
+                  className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
+                >
+                  <ApertureMark className="size-4 shrink-0" />
+                  <span className="truncate">Aperture</span>
+                </Link>
+              )}
               <NewChat onNewChat={onNewChat} className="ml-auto size-10" icon />
             </div>
           )}
@@ -311,8 +322,7 @@ function Sidebar({
         {!folded && (
           <div className="min-w-0 flex-1">
             <Link
-              to="/app"
-              search={{}}
+              to="/"
               className="flex min-h-6 min-w-0 items-center gap-2 text-sm font-medium tracking-tight"
             >
               <ApertureMark className="size-4 shrink-0" />
@@ -322,7 +332,7 @@ function Sidebar({
               <Link
                 to="/app"
                 search={{}}
-                className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg"
+                className="mt-0.5 flex min-h-6 items-center truncate pl-6 text-xs text-muted hover:text-fg"
                 title={projectLabel}
               >
                 {projectLabel}

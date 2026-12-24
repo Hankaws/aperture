@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   agentInput,
+  botChatInput,
   githubPublishInput,
   githubReviewInput,
   idInput,
   mcpConfirmInput,
   modelSourceInput,
+  privateChatInput,
   projectSecondModelInput,
   sessionCapInput,
   workspaceSaveInput,
@@ -147,6 +149,17 @@ test("nested input validation preserves server-issued grants for the guard, not 
     }).success,
     true,
   );
+});
+
+test("a chat answer by another model names one of the providers", () => {
+  const turns = [{ role: "user", text: "Hi" }];
+  for (const input of [privateChatInput, botChatInput]) {
+    const chat = { owner: "o", repo: "r", turns };
+    assert.equal(input.parse(chat).provider, undefined);
+    assert.equal(input.parse({ ...chat, provider: "anthropic" }).provider, "anthropic");
+    for (const provider of ["custom", "hosted", "https://models.example", "", null])
+      assert.equal(input.safeParse({ ...chat, provider }).success, false, String(provider));
+  }
 });
 
 test("a second model is a provider or an endpoint, or none, for one project", () => {

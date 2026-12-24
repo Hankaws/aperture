@@ -22,8 +22,9 @@ npm ci
 npm run demo
 ```
 
-Open <http://localhost:8080/app> and click **Fix the off-by-one in listTasks**,
-then **Build it**. Watch the plan, the staged diff and the checks. The demo
+Open <http://localhost:8080/app> and click **Try the demo**, then
+**Fix the off-by-one in listTasks**, then **Build it**.
+Watch the plan, the staged diff and the checks. The demo
 project ships with three known bugs and one failing test for each. The fix
 makes its own test pass, and the other two still fail, so the Tests check is
 amber: "already failing before this change", not blamed on the edit. Click the
@@ -104,6 +105,8 @@ open it.
     (13 Oct 2026) is 2,111 TypeScript files: the editor refuses it and Agent
     Check still reads it. `/benchmark` has the count.
   - **Preview renders**: the staged page renders, without errors and not blank.
+    Until you apply the change, it loads nothing from other sites. The row names
+    the ones it asks for, and the preview has **Load them now**.
   - **Tests**: the project's tests pass.
   - **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. Amber, to look at and not held, for a new dependency, one installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
   - **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a change adds is read against them, code or not, so a mistake you have seen once is red every time after; Agent Check and Aperture Bot read the same file. The checks in force are the ones the project already has, so a change cannot remove one to get past it, and Safety says when one is removed or changed. **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept. Patterns that take too long are stopped: the row is then red and names the slowest.

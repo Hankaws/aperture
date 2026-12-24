@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
 import { isVisitorUserId, spendOwnerId } from "@/lib/auth/visitor";
@@ -194,9 +194,11 @@ function planOfRow(row: BillingRow) {
   return planById(effectivePlan(row));
 }
 
-async function peek() {
-  return import("@/lib/security/secrets.server");
-}
+// Marked as the server's, or `npm run dev` warns at length that the browser would load them.
+const peek = createServerOnlyFn(() => import("@/lib/security/secrets.server"));
+const reencrypt = createServerOnlyFn(() => import("@/lib/security/reencrypt.server"));
+const paddle = createServerOnlyFn(() => import("./paddle.server"));
+const publicDemo = createServerOnlyFn(() => import("@/lib/agent/public-demo.server"));
 
 async function loadSettings(userId: string): Promise<SettingsRow> {
   const { getSql } = await import("@/lib/db");
@@ -260,7 +262,7 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
  */
 async function loadAccount(userId: string): Promise<SettingsRow> {
   // Moves saved secrets under APERTURE_SECRETS_KEY once per instance, when it is set.
-  (await import("@/lib/security/reencrypt.server")).startSecretsSweep();
+  (await reencrypt()).startSecretsSweep();
   const own = await loadSettings(userId);
   const payer = spendOwnerId(userId);
   if (payer === userId) return own;
@@ -388,7 +390,7 @@ function snapshot(
 
 async function snapshotOf(row: SettingsRow): Promise<AccountSnapshot> {
   const { peekLast4, protectionOf } = await peek();
-  const { checkoutOpen } = await import("./paddle.server");
+  const { checkoutOpen } = await paddle();
   return snapshot(
     row,
     peekLast4,
@@ -752,7 +754,7 @@ export async function resolveModel(
 ): Promise<ResolvedModel> {
   // A replay deployment answers every Composer run from recordings: no key,
   // no quota and no cost, and the UI labels it so nobody mistakes it for a model.
-  const { answerMode } = await import("@/lib/agent/public-demo.server");
+  const { answerMode } = await publicDemo();
   const { answersFromReplay, isSignedInUserId } = await import("@/lib/agent/own-model");
   const mode = options.replay === false ? "model" : await answerMode();
   const asked = requested && isModelSource(requested) ? requested : null;
@@ -832,7 +834,7 @@ export async function resolveModel(
 }
 
 export async function resolveTabModel(userId: string): Promise<ResolvedModel> {
-  const { answerMode } = await import("@/lib/agent/public-demo.server");
+  const { answerMode } = await publicDemo();
   const { answersFromReplay, isSignedInUserId } = await import("@/lib/agent/own-model");
   const mode = await answerMode();
   if (mode === "replay") {

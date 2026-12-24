@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { liveText, readPrivateChat, type PrivateChatEvent } from "./private-chat-stream.ts";
+import {
+  liveText,
+  readPrivateChat,
+  streamPrivateChat,
+  type PrivateChatEvent,
+} from "./private-chat-stream.ts";
 
 /** A streamed answer as the server sends it, cut into chunks at awkward places. */
 function streamed(events: PrivateChatEvent[], cut = 7): Response {
@@ -62,6 +67,32 @@ test("an error in the stream, a refusal, or a cut-off stream is never an answer"
     ok: false,
     error: "The bot could not answer (403).",
   });
+});
+
+test("a failed answer can name another saved model, and only a pressed one is asked for", async (t) => {
+  const none = () => {};
+  const busy: PrivateChatEvent = { type: "error", error: "Grok is busy", other: "anthropic" };
+  assert.deepEqual(await readPrivateChat(streamed([busy]), none), {
+    ok: false,
+    error: "Grok is busy",
+    other: "anthropic",
+  });
+  const odd = { ...busy, other: "somebody" } as unknown as PrivateChatEvent;
+  assert.deepEqual(await readPrivateChat(streamed([odd]), none), {
+    ok: false,
+    error: "Grok is busy",
+  });
+
+  const sent: Array<Record<string, unknown>> = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: { body: string }) => {
+    sent.push(JSON.parse(init.body) as Record<string, unknown>);
+    return streamed([{ type: "done", reply: "Hello", memories: [] }]);
+  });
+  const turns = [{ role: "user" as const, text: "Hi" }];
+  const ask = { onText: none, signal: new AbortController().signal, bearer: null };
+  await streamPrivateChat(turns, ask);
+  await streamPrivateChat(turns, { ...ask, provider: "anthropic" });
+  assert.deepEqual(sent, [{ turns }, { turns, provider: "anthropic" }]);
 });
 
 test("an answer being written hides its memory lines and any half-written marker", () => {

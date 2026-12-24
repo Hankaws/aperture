@@ -266,6 +266,47 @@ test("the preview row reads the staged render, never assumes it", () => {
   assert.equal(failed.detail, "ReferenceError: x is not defined (+1 more)");
 });
 
+test("the preview row names what a waiting page did not get, and does not blame the page for it", () => {
+  const edits = [edit("style.css", "h1 { color: blue; }")];
+  const at = (render: Partial<Extract<Parameters<typeof changeChecks>[0]["render"], object>>) =>
+    row(
+      changeChecks({
+        files: FILES,
+        edits,
+        render: { state: "done", errors: [], blank: false, ...render } as never,
+      }),
+      "preview",
+    );
+  const outside = ["fonts.example", "cdn.example"];
+  const drawn = at({ outside });
+  assert.equal(drawn.status, "pass");
+  assert.equal(
+    drawn.detail,
+    "The staged page renders with no errors. Until you apply the change, it loads nothing from fonts.example and cdn.example.",
+  );
+  // An empty page that waits for something says nothing about the change; one that has it all does.
+  const empty = at({ blank: true, outside: ["cdn.example"] });
+  assert.equal(empty.status, "skip");
+  assert.equal(
+    empty.detail,
+    "Not judged: the page stays empty. Until you apply the change, it loads nothing from cdn.example.",
+  );
+  const served = at({ blank: true, ownServer: true });
+  assert.deepEqual(
+    [served.status, served.detail],
+    ["skip", "Not judged: the page stays empty. Its own server does not run here."],
+  );
+  assert.equal(at({ blank: true, outside: [], ownServer: false }).status, "fail");
+  // An error is still one. Whoever fixes it reads what was missing.
+  const broken = at({ errors: ["TypeError: rows is undefined"], outside: ["api.example"] });
+  assert.equal(broken.status, "fail");
+  assert.equal(broken.detail, "TypeError: rows is undefined");
+  assert.equal(
+    broken.evidence,
+    "TypeError: rows is undefined\nUntil you apply the change, it loads nothing from api.example.",
+  );
+});
+
 test("the tests row reports the agent's run as it happened", () => {
   const at = (verify: VerifyReport | null) =>
     row(

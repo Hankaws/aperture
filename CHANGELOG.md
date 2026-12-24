@@ -7,6 +7,8 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+## 0.55.2 - 2026-12-24
+
 ### Fixed
 
 - **Check a PR reads public pull requests only.** With a connected GitHub account it now asks GitHub first whether the repository is public. For a private repository, add Agent Check to it instead. ([#662](https://github.com/Hankaws/aperture/pull/662))

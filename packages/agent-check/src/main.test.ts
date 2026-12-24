@@ -1198,7 +1198,11 @@ test("with pnpm's linked install, a package's own dependencies are found beside 
     [`${store}/inner/index.d.ts`]:
       "export interface Base<T> {\n  not: { toBe(value: T): void };\n}\n",
   });
-  symlinkSync(".pnpm/matchers@1.0.0/node_modules/matchers", join(dir, "node_modules/matchers"));
+  symlinkSync(
+    ".pnpm/matchers@1.0.0/node_modules/matchers",
+    join(dir, "node_modules/matchers"),
+    "junction",
+  );
   assert.equal(check(options(dir)).rows.find((row) => row.id === "types")!.status, "pass");
   // And the types are the real ones: a wrong argument is still red.
   writeFileSync(
@@ -1340,6 +1344,10 @@ test("a Python project's tests run on a Python-only change, when nothing else na
     '#!/bin/sh\nif grep -q "a - b" calc.py; then echo "FAIL test_add"; exit 1; fi\necho passed\n',
   );
   chmodSync(join(bin, "tox"), 0o755);
+  writeFileSync(
+    join(bin, "tox.cmd"),
+    '@findstr /C:"a - b" calc.py >nul && (echo FAIL test_add& exit /b 1)\r\n@echo passed\r\n',
+  );
   const path = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${path ?? ""}`;
   try {

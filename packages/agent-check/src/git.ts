@@ -4,6 +4,8 @@
  * developer's machine.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
 
 export type Change = { status: "A" | "M" | "D"; path: string };
 
@@ -25,6 +27,27 @@ export function repoPrefix(cwd: string): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * `cwd` and the folders above it, up to its repository's root; `cwd` alone outside a repository.
+ * Counted in steps, not compared with the root git names: git writes that its own way (`C:/…` on
+ * Windows, `/private/var/…` for a Mac's `/var/…`), so the two do not always look alike.
+ */
+export function foldersToRoot(cwd: string): string[] {
+  let dir = cwd;
+  try {
+    // Through a link, the folder above is the one above where the link leads.
+    dir = realpathSync(cwd);
+  } catch {
+    // Not there: it is looked at as it was given.
+  }
+  const folders = [dir];
+  for (const _step of repoPrefix(cwd).split("/").filter(Boolean)) {
+    dir = dirname(dir);
+    folders.push(dir);
+  }
+  return folders;
 }
 
 /** The commit the change grew from: where the base branch and this checkout meet. */

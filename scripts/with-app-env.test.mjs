@@ -9,8 +9,10 @@ import {
   APP_ENV_REL_PATH,
   mergeAppEnv,
   parseAppEnv,
+  programFor,
   projectRoot,
   readAppEnv,
+  readCommand,
 } from "./with-app-env.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -139,7 +141,7 @@ test("the CLI still runs when invoked through a symlinked path", async () => {
   // turns the wrapper into a no-op that exits 0 without starting anything.
   const root = makeWrapperWorkspace('{"VITE_AUTH_ENABLED":"false"}');
   const link = join(mkdtempSync(join(tmpdir(), "app-env-link-")), "scripts");
-  symlinkSync(join(root, "scripts"), link);
+  symlinkSync(join(root, "scripts"), link, "junction");
   const { stdout } = await execFileAsync(process.execPath, [
     join(link, "with-app-env.mjs"),
     process.execPath,
@@ -147,4 +149,52 @@ test("the CLI still runs when invoked through a symlinked path", async () => {
     PRINT_FLAG,
   ]);
   assert.equal(stdout, "false");
+});
+
+test("NAME=value words before the command are its environment, and win over everything", async () => {
+  assert.deepEqual(readCommand(["A=1", "B_2=x=y", "vite", "dev", "C=3"]), {
+    env: { A: "1", B_2: "x=y" },
+    command: "vite",
+    args: ["dev", "C=3"],
+  });
+  assert.deepEqual(readCommand(["vite"]), { env: {}, command: "vite", args: [] });
+  assert.equal(readCommand(["A=1"]).command, undefined);
+  const root = makeWrapperWorkspace('{"VITE_AUTH_ENABLED":"true"}');
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [
+      join(root, "scripts/with-app-env.mjs"),
+      "VITE_AUTH_ENABLED=false",
+      process.execPath,
+      "-e",
+      PRINT_FLAG,
+    ],
+    { env: { ...process.env, VITE_AUTH_ENABLED: "true" } },
+  );
+  assert.equal(stdout, "false");
+});
+
+test("a package's command is run by this Node, as Windows cannot start its .cmd file", async () => {
+  const root = makeWrapperWorkspace();
+  const tool = join(root, "node_modules/tool");
+  mkdirSync(tool, { recursive: true });
+  writeFileSync(join(tool, "package.json"), JSON.stringify({ bin: { tool: "bin/tool.cjs" } }));
+  mkdirSync(join(tool, "bin"));
+  writeFileSync(join(tool, "bin/tool.cjs"), "process.stdout.write(process.argv.slice(2).join());");
+  assert.deepEqual(programFor("tool", ["dev"], root), {
+    file: process.execPath,
+    args: [join(tool, "bin/tool.cjs"), "dev"],
+  });
+  const { stdout } = await execFileAsync(process.execPath, [
+    join(root, "scripts/with-app-env.mjs"),
+    "tool",
+    "dev",
+    "--port",
+    "8080",
+  ]);
+  assert.equal(stdout, "dev,--port,8080");
+  // Anything else is a program of the computer's, started as it is named.
+  assert.deepEqual(programFor("git", ["status"], root), { file: "git", args: ["status"] });
+  // What the scripts here start is a package that names its command.
+  assert.equal(programFor("vite", [], projectRoot()).file, process.execPath);
 });

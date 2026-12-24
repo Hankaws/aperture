@@ -16,6 +16,7 @@
   },
   "scripts": {
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080",
+    "demo": "node scripts/with-app-env.mjs APERTURE_MODEL=replay VITE_AUTH_ENABLED=false vite dev --host localhost --port 8080",
     "build": "node scripts/with-app-env.mjs vite build && node scripts/copy-pglite-assets.mjs && npm run db:migrate",
     "db:migrate": "node --experimental-strip-types scripts/migrate.mjs",
     "audit:encryption": "node --experimental-strip-types scripts/audit-encryption.mjs",
@@ -25,7 +26,7 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --experimental-strip-types --test 'scripts/**/*.test.mjs' 'src/**/*.test.ts' 'packages/*/src/**/*.test.ts'",
+    "test": "node --experimental-strip-types --test \"scripts/**/*.test.mjs\" \"src/**/*.test.ts\" \"packages/*/src/**/*.test.ts\"",
     "smoke": "node scripts/smoke-visitor.mjs",
     "qa": "node scripts/qa.mjs",
     "audit:a11y": "node scripts/a11y-audit.mjs",

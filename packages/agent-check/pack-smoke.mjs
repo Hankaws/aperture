@@ -16,20 +16,25 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
+/** npm and an installed bin are `.cmd` files on Windows, which only a shell can start. */
+function start(command, args, options) {
+  if (process.platform !== "win32") return spawnSync(command, args, options);
+  const quoted = [command, ...args].map((word) => `"${word}"`);
+  return spawnSync(quoted.join(" "), { ...options, shell: true });
+}
+
 execFileSync(process.execPath, [join(here, "build.mjs")], { cwd: here, stdio: "inherit" });
 
 const packDir = mkdtempSync(join(tmpdir(), "agent-check-pack-"));
-execFileSync("npm", ["pack", "--pack-destination", packDir], {
-  cwd: here,
-  stdio: "inherit",
-});
+start("npm", ["pack", "--pack-destination", packDir], { cwd: here, stdio: "inherit" });
 const packed = readdirSync(packDir).filter((name) => name.endsWith(".tgz"));
 check(packed.length === 1, `npm pack wrote one tarball in ${packDir}`);
 const tarball = join(packDir, packed[0] ?? "");
 check(/aperture-agent-check-1\.\d+\.\d+\.tgz$/.test(packed[0] ?? ""), `packed ${tarball}`);
 
 // prepack already rebuilt; confirm the tarball lists the bin, the libs and the hooks.
-const listing = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" });
+// By its name, from its folder: to some tars, `C:` in a path names another computer.
+const listing = execFileSync("tar", ["-tzf", packed[0] ?? ""], { cwd: packDir, encoding: "utf8" });
 for (const path of [
   "package/package.json",
   "package/dist/index.cjs",
@@ -42,19 +47,16 @@ for (const path of [
   "package/hooks/copilot/aperture-agent-check.json",
   "package/hooks/README.md",
 ]) {
-  check(listing.includes(`${path}\n`) || listing.split("\n").includes(path), `tarball has ${path}`);
+  check(listing.split(/\r?\n/).includes(path), `tarball has ${path}`);
 }
 
 const install = mkdtempSync(join(tmpdir(), "agent-check-install-"));
 writeFileSync(join(install, "package.json"), JSON.stringify({ name: "pack-smoke", private: true }));
-execFileSync("npm", ["install", "--no-fund", "--no-audit", tarball], {
-  cwd: install,
-  stdio: "inherit",
-});
+start("npm", ["install", "--no-fund", "--no-audit", tarball], { cwd: install, stdio: "inherit" });
 const bin = join(install, "node_modules", ".bin", "aperture-agent-check");
 
 function run(args, opts = {}) {
-  return spawnSync(bin, args, {
+  return start(bin, args, {
     encoding: "utf8",
     cwd: opts.cwd ?? root,
     input: opts.input,

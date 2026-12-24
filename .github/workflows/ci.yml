@@ -231,6 +231,78 @@ jobs:
           run-tests: false
           comment: true
 
+  # The jobs above and below run on Linux. People also set Aperture up on Windows and macOS, run the
+  # tests there and check their own changes with Agent Check, so this does the same on both.
+  other-systems:
+    name: setup, tests and Agent Check (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-latest
+          - system: macOS
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Agent Check compares against the pull request's base.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
+
+      - name: Build the action's bundle
+        if: ${{ !cancelled() }}
+        run: npm run build:agent-check
+
+      - name: The bundle catches a broken change and passes a correct one
+        if: ${{ !cancelled() }}
+        run: node packages/agent-check/smoke.mjs packages/agent-check/dist/index.cjs
+
+      - name: Pack the CLI and run it from the tarball
+        if: ${{ !cancelled() }}
+        run: node packages/agent-check/pack-smoke.mjs
+
+      - name: Put the bundle beside its action.yml
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        run: cp -r packages/agent-check/dist packages/agent-check/action/dist
+
+      - name: Check this pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: ./packages/agent-check/action
+        with:
+          run-tests: false
+
+      - name: Production build
+        if: ${{ !cancelled() }}
+        run: npm run build
+
+      # Last, as it goes on running until the job ends.
+      - name: The demo starts, as the README says to
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          npm run demo > demo.log 2>&1 &
+          for _ in $(seq 60); do
+            if curl -sf -o /dev/null http://localhost:8080/app; then break; fi
+            sleep 2
+          done
+          cat demo.log
+          curl -sSf http://localhost:8080/api/health
+
   aperture-bot:
     name: Aperture Bot (bundle)
     runs-on: ubuntu-latest

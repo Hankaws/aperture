@@ -275,7 +275,7 @@ tests and demos. The UI labels it "Replay model" and it costs nothing.
   cookie (set on the response when missing). These runs record no billing,
   may not use an external agent, and share a `demo` rate limit on top of each
   visitor's `composer` one. Anything else signed out is still a 401.
-- Try it: `APERTURE_MODEL=replay VITE_AUTH_ENABLED=false npm run dev`.
+- Try it: `npm run demo`, which sets that and `VITE_AUTH_ENABLED=false`.
 
 ## Check results on every staged change
 

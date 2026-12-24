@@ -11,6 +11,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **An outside agent is told which code you selected, and your rules for every project.** "Fix this" used to mean nothing to it: it got your files, but not the lines you meant. The line under the box now says all that goes to the agent. Rules you gave once, such as "Always write tests", are listed there too, for every agent, and you can remove them. ([#648](https://github.com/Hankaws/aperture/pull/648))
+- **One command shows the demo, on Linux, macOS and Windows.** `npm run demo` needs no key and no account, and only your own computer can open it. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Every run says what it used and cost.** One line under the reply, and on a background job, gives the model, the tokens, an estimate of the cost, retries and the time. Open it for each model's own figures. They are the numbers the provider reported, they are there for a run that failed or was stopped too, and what was not reported is said to be missing. A project's daily token limit now counts the same numbers instead of an estimate. ([#640](https://github.com/Hankaws/aperture/pull/640))
 - **Runs get the project notes their task needs, and a project can keep more of them.** You can now keep 100 notes instead of 24, and have more of them on than fit into one run. Each run then gets the ones closest to its task: by the words they share and the files they name. "Build it" counts what you asked before it. The preview in Composer shows the same choice. ([#618](https://github.com/Hankaws/aperture/pull/618))
 - **A project can have a second model for when the first cannot answer.** It is off until you pick one, for each project, under Settings → Agents. When your model is busy, down or out of credit, the second one goes on with the same run. Your code then goes to that provider too, so the reply says that it happened and why. Both count toward your limits. ([#615](https://github.com/Hankaws/aperture/pull/615))
@@ -22,6 +24,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
+- **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Aperture Bot's token budget counts what a model thinks.** Grok and Gemini report that apart from what they write, so a run could use more than the budget you set. ([#640](https://github.com/Hankaws/aperture/pull/640))
 - **The agent finds the right file more often.** Its search read only the first part of a large project and could answer with three pieces of the same file. It now looks through every file and shows one place in each, and it starts with a list of the files closest to your task instead of the first ones by the alphabet. Words in languages other than English count too. ([#618](https://github.com/Hankaws/aperture/pull/618))
 - **A reply that broke off is no longer taken for a whole one.** If the connection dropped or the provider sent an error halfway, the half you got was shown as the answer, and a change cut short could be offered to you. The run now stops and says that the step may still be charged. A reply that hit its length limit says so. ([#615](https://github.com/Hankaws/aperture/pull/615))

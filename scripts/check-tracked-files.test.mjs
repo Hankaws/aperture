@@ -55,7 +55,7 @@ test(".gitignore ignores node_modules as a directory and as a symlink", { skip: 
     cpSync(join(ROOT, ".gitignore"), join(dir, ".gitignore"));
     mkdirSync(join(dir, "packages/a/node_modules"), { recursive: true });
     writeFileSync(join(dir, "packages/a/node_modules/x.js"), "");
-    symlinkSync("/home/user/aperture/node_modules", join(dir, "node_modules"));
+    symlinkSync("/home/user/aperture/node_modules", join(dir, "node_modules"), "junction");
     const status = execFileSync("git", ["status", "--porcelain", "-uall"], {
       cwd: dir,
       encoding: "utf8",

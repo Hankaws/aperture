@@ -24,6 +24,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { filesAt, git, readAt } from "../packages/agent-check/src/git.ts";
 import { filesAbout, indexFiles } from "../src/lib/indexer/search.ts";
 
@@ -142,7 +143,7 @@ export const HELD_OUT: Case[] = [
   { q: "keyboard shortcut to search commands", expect: [`${C}command-palette.tsx`] },
 ];
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKIP = /^(node_modules|\.git|\.vercel|\.grok|dist|public|screenshots|attachments|artifacts)$/;
 
 // The benchmark itself contains every query verbatim and would rank first
@@ -326,15 +327,9 @@ function gate(update: boolean) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--check"))
-  gate(process.argv.includes("--update"));
-else if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes("--history"))
-  history();
-else if (import.meta.url === `file://${process.argv[1]}`) {
-  const files = loadRepo();
-  const heldOut = process.argv.includes("--held-out");
-  const result = score(files, heldOut ? HELD_OUT : DEV);
-  const { misses, ...metrics } = result;
+/** Both numbers and misses for one set, asked of the code as it is now. */
+function report(heldOut: boolean) {
+  const { misses, ...metrics } = score(loadRepo(), heldOut ? HELD_OUT : DEV);
   console.log(`${heldOut ? "HELD-OUT" : "DEV"} set`);
   for (const [k, v] of Object.entries(metrics)) {
     console.log(
@@ -342,4 +337,11 @@ else if (import.meta.url === `file://${process.argv[1]}`) {
     );
   }
   if (misses.length) console.log(`  not shown to agent:\n    ${misses.join("\n    ")}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const asked = (flag: string) => process.argv.includes(flag);
+  if (asked("--check")) gate(asked("--update"));
+  else if (asked("--history")) history();
+  else report(asked("--held-out"));
 }

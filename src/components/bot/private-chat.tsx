@@ -24,6 +24,9 @@ import { CheckPictureRow } from "@/components/ide/check-picture";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Textarea } from "@/components/ui/textarea";
+import { AddToChat } from "@/components/bot/add-to-chat";
+import { Mentioned } from "@/components/bot/pull-card";
+import { SpeakButton } from "@/components/bot/speak-button";
 import { Inline, type OpenRef } from "@/components/ide/md-preview";
 import { CHAT_LIMITS, type ChatTurn } from "@/lib/bot/chat";
 import {
@@ -689,6 +692,7 @@ export function PrivateChat({
 
       <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+          <AddToChat thread={thread} onAdd={quoting.quote} />
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
             <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
@@ -752,9 +756,12 @@ export function PrivateChat({
                 ) : (
                   <>
                     {entry.text && (
-                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                        {entry.text}
-                      </p>
+                      <Mentioned
+                        text={entry.text}
+                        paragraph
+                        className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        render={(part) => part}
+                      />
                     )}
                     {(entry.versions || (entry.text && !busy)) && (
                       <div className="flex items-center gap-1">
@@ -1071,7 +1078,10 @@ function Reply({
               >
                 {block.items.map((item, j) => (
                   <li key={j}>
-                    <Inline text={item} openRef={openRef} />
+                    <Mentioned
+                      text={item}
+                      render={(part) => <Inline text={part} openRef={openRef} />}
+                    />
                   </li>
                 ))}
               </List>
@@ -1086,12 +1096,19 @@ function Reply({
           </pre>
         ) : block.type === "quote" ? (
           <blockquote key={i} className="border-l-2 border-border pl-3 text-muted">
-            <Inline text={block.text} openRef={openRef} />
+            <Mentioned
+              text={block.text}
+              render={(part) => <Inline text={part} openRef={openRef} />}
+            />
           </blockquote>
         ) : (
-          <p key={i} className={block.type === "h" ? "font-medium" : undefined}>
-            <Inline text={block.text} openRef={openRef} />
-          </p>
+          <Mentioned
+            key={i}
+            text={block.text}
+            paragraph
+            className={block.type === "h" ? "font-medium" : undefined}
+            render={(part) => <Inline text={part} openRef={openRef} />}
+          />
         ),
       )}
       {!writing && instruction && onComposer && (
@@ -1365,6 +1382,7 @@ function ReplyTools({
   return (
     <div className="-ml-1.5 flex items-center gap-0.5">
       {versions}
+      <SpeakButton text={text} />
       <button
         type="button"
         className={tool}

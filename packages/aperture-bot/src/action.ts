@@ -38,7 +38,7 @@ import {
   projectLessonsContext,
 } from "./lessons.ts";
 import { DEFAULT_LABEL, DEFAULT_TRIGGER, parseEvent, type Command, type Parsed } from "./event.ts";
-import { askerOf, followKind, mentionsSomeone } from "./follow.ts";
+import { askerOf, followKind, mentionsSomeone, someoneAnswered } from "./follow.ts";
 import { canWrite, GitHub, GitHubError, type Fetch, type Pull } from "./github.ts";
 import {
   briefQuestion,
@@ -384,6 +384,11 @@ export async function runAction(env: NodeJS.ProcessEnv, deps: ActionDeps = {}): 
       );
       setOutput(env, { outcome: "ignored" });
       return 0;
+    }
+    if (command.commentId !== null && !command.check && !command.review && !command.ticked) {
+      const thread = await gh.comments(command.number);
+      if (someoneAnswered(thread, command.commentId))
+        return ignore(`someone already answered on #${command.number}.`);
     }
     if (command.commentId !== null)
       await gh.react(command.commentId, "eyes").catch(() => undefined);

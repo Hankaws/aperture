@@ -17,6 +17,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { AddToChat } from "@/components/bot/add-to-chat";
+import { Mentioned } from "@/components/bot/pull-card";
+import { SpeakButton } from "@/components/bot/speak-button";
 import { Inline } from "@/components/ide/md-preview";
 import {
   askBot,
@@ -496,6 +499,7 @@ export function BotChat({
 
       <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+          <AddToChat thread={thread} onAdd={quoting.quote} />
           {entries.length === 0 && !busy && (
             <div className="flex flex-col items-center px-2 py-6 text-center">
               <MascotAvatar mascot={bot.mascot} mood={mood} size={72} />
@@ -537,9 +541,12 @@ export function BotChat({
                 ) : (
                   <>
                     {entry.text && (
-                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                        {entry.text}
-                      </p>
+                      <Mentioned
+                        text={entry.text}
+                        paragraph
+                        className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        render={(part) => part}
+                      />
                     )}
                     {(entry.versions || (entry.text && !busy)) && (
                       <div className="flex items-center gap-1">
@@ -585,12 +592,15 @@ export function BotChat({
                     }
                   />
                 ) : (
-                  <Reply
-                    text={entry.text}
-                    open={setup.open}
-                    repo={repo}
-                    branch={setup.defaultBranch}
-                  />
+                  <>
+                    <Reply
+                      text={entry.text}
+                      open={setup.open}
+                      repo={repo}
+                      branch={setup.defaultBranch}
+                    />
+                    {!busy && <SpeakButton text={entry.text} />}
+                  </>
                 )}
                 {offers[entry.id]?.map((offerId) => (
                   <MemoryOffer key={offerId} id={offerId} store={memory} />
@@ -903,7 +913,10 @@ function Reply({
           <ul key={i} className="list-disc space-y-1 pl-5">
             {block.items.map((item, j) => (
               <li key={j}>
-                <Linked text={item} open={open} repo={repo} branch={branch} />
+                <Mentioned
+                  text={item}
+                  render={(part) => <Linked text={part} open={open} repo={repo} branch={branch} />}
+                />
               </li>
             ))}
           </ul>
@@ -915,9 +928,13 @@ function Reply({
             {block.text}
           </pre>
         ) : (
-          <p key={i} className={block.type === "h" ? "font-medium" : undefined}>
-            <Linked text={block.text} open={open} repo={repo} branch={branch} />
-          </p>
+          <Mentioned
+            key={i}
+            text={block.text}
+            paragraph
+            className={block.type === "h" ? "font-medium" : undefined}
+            render={(part) => <Linked text={part} open={open} repo={repo} branch={branch} />}
+          />
         ),
       )}
     </div>

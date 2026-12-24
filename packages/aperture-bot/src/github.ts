@@ -19,7 +19,14 @@ export type Pull = {
   baseRef: string;
 };
 
-export type ThreadComment = { id: number; author: string; authorType: string; body: string };
+export type ThreadComment = {
+  id: number;
+  author: string;
+  authorType: string;
+  body: string;
+  /** When it was posted, when GitHub said. Absent on comments read before this field. */
+  createdAt?: string;
+};
 
 /** A check or status that finished red, with what it reported. */
 export type CheckFailure = { name: string; detail: string; annotations: string[] };
@@ -120,6 +127,7 @@ export class GitHub {
     const out = await this.all<{
       id: number;
       body?: string;
+      created_at?: string;
       user?: { login?: string; type?: string };
     }>(`${this.base}/issues/${issue}/comments`);
     return out.map((c) => ({
@@ -127,6 +135,7 @@ export class GitHub {
       author: c.user?.login ?? "someone",
       authorType: c.user?.type ?? "User",
       body: c.body ?? "",
+      ...(c.created_at ? { createdAt: c.created_at } : {}),
     }));
   }
 

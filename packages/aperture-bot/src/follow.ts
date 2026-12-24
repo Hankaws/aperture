@@ -62,3 +62,20 @@ export function askerOf(
     return summary.by ?? null;
   return null;
 }
+
+/**
+ * Someone wrote on the thread after the comment that woke the bot, and it was
+ * not another request. The bot stays quiet: the thread is already answered.
+ */
+export function someoneAnswered(
+  comments: Array<{ id: number; authorType: string; body: string }>,
+  askedId: number,
+): boolean {
+  const at = comments.findIndex((c) => c.id === askedId);
+  if (at < 0) return false;
+  return comments.slice(at + 1).some((c) => {
+    if (c.authorType === "Bot") return false;
+    const text = c.body.trim();
+    return text.length > 0 && !text.startsWith("/aperture");
+  });
+}

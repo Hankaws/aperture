@@ -1308,8 +1308,12 @@ try {
         async () => (await page.locator(".cm-line").first().innerText()) === line,
         5_000,
       );
-    /** Press what keeps a change, once it was read: a press right after another one counts as the same. */
+    /**
+     * Press what keeps a change, once it was read: a press right after another one counts as the same. The messages
+     * about the last one lie over this button, and they stay for as long as the pointer rests on them, so it goes first.
+     */
     const keep = async () => {
+      await readme.hover();
       await page.waitForTimeout(800);
       await page.getByRole("button", { name: "Keep now" }).click();
     };

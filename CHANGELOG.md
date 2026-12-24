@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **You hear about it when the live site is down.** Until now the only check ran once a day, and a site that could not be reached was no failure to it. A new one looks every half hour, opens a GitHub issue when the site or its database does not answer, and closes it when they do. A guide, `docs/live-site.md`, says what to look at, how to go back a version, and what Grok's hosting cannot do. ([#663](https://github.com/Hankaws/aperture/pull/663))
+
 ### Fixed
 
 - **Applying one change no longer throws away the others.** When two changes waited, **Keep this copy** rejected everything on the other one, even work in other files, and applying a single file did the same to every other change to that file. Now the others go on waiting. One is dropped only if it answers the same task, as in Best of 3, or if nothing of it is left to put in. You see its name before you press Apply, and Undo brings it back. A background run also joins the change that waits, unless both changed the same lines. And **Apply** and **Discard** in your bot's panel are only ever about the change it asked for, not about another one on screen. ([#653](https://github.com/Hankaws/aperture/pull/653))

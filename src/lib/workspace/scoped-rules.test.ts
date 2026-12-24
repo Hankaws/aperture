@@ -9,6 +9,7 @@ import {
   rulesForPaths,
   scopedRules,
 } from "./scoped-rules.ts";
+import { quickly } from "../test-helpers.ts";
 
 const TESTS_RULE = `---
 files: "**/*.test.ts, **/*.spec.ts"
@@ -74,6 +75,22 @@ test("a pattern without a slash matches the file name anywhere; with one, from t
   assert.ok(!globMatches("server/*.ts", "src/server/app.ts"));
   assert.ok(!globMatches("src/routes/**", "src/lib/users.ts"));
   assert.ok(!globMatches("*.test.ts", "src/a.ts"));
+});
+
+test("a rule's pattern with many stars is read as fast as any other", () => {
+  const path = `src/${"a".repeat(230)}`;
+  assert.equal(
+    quickly(() => globMatches(`${"*a".repeat(100)}b`, path)),
+    false,
+  );
+  assert.equal(
+    quickly(() => globMatches(`${"**/*".repeat(100)}b/`, path)),
+    false,
+  );
+  assert.equal(
+    quickly(() => globMatches(`${"*a".repeat(100)}*`, path)),
+    true,
+  );
 });
 
 test("rulesForPaths: rules for every turn, then those a path matches", () => {

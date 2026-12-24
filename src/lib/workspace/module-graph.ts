@@ -10,7 +10,7 @@
  * path blocks an edit that would have worked, so anything the resolver cannot
  * be certain about is silently allowed.
  */
-import { jsParserFor } from "../parser/lezer.ts";
+import { parseScript } from "../parser/lezer.ts";
 import { isScriptPath, stripJsonc } from "./syntax-check.ts";
 import { pnpmReach, yarnReach, type Reach } from "./lockfiles.ts";
 import { builtOutput, gitignoredImport } from "./made-files.ts";
@@ -21,25 +21,30 @@ const MAX_PARSE_CHARS = 400_000;
 /**
  * The last answer per file path, for as long as the file's text is the same
  * string. The editor asks about every unchanged file again on each keystroke;
- * parsing them all again froze it on real projects.
+ * parsing them all again froze it on real projects. The texts it holds on to
+ * have a limit too: a server reads the files of many people.
  */
+type Memo<T> = { answers: Map<string, { text: string; value: T }>; chars: number };
 const MEMO_MAX = 4000;
-function memoByText<T>(
-  memo: Map<string, { text: string; value: T }>,
-  path: string,
-  text: string,
-  read: () => T,
-): T {
-  const hit = memo.get(path);
+const MEMO_CHARS = 32_000_000;
+function memoByText<T>(memo: Memo<T>, path: string, text: string, read: () => T): T {
+  const { answers } = memo;
+  const hit = answers.get(path);
   if (hit && hit.text === text) return hit.value;
   const value = read();
-  memo.delete(path);
-  memo.set(path, { text, value });
-  if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!);
+  const forget = (key: string) => {
+    memo.chars -= answers.get(key)?.text.length ?? 0;
+    answers.delete(key);
+  };
+  forget(path);
+  answers.set(path, { text, value });
+  memo.chars += text.length;
+  while (answers.size > MEMO_MAX || (memo.chars > MEMO_CHARS && answers.size > 1))
+    forget(answers.keys().next().value!);
   return value;
 }
-const importsMemo = new Map<string, { text: string; value: ImportRef[] }>();
-const exportsMemo = new Map<string, { text: string; value: ExportSet }>();
+const importsMemo: Memo<ImportRef[]> = { answers: new Map(), chars: 0 };
+const exportsMemo: Memo<ExportSet> = { answers: new Map(), chars: 0 };
 const MAX_ISSUES = 4;
 
 /** Tried in order against a relative specifier, longest-lived conventions first. */
@@ -147,13 +152,6 @@ export type ImportRef = {
   typeOnly?: true;
 };
 
-function lineNumberAt(text: string, pos: number): number {
-  let line = 1;
-  const end = Math.min(pos, text.length);
-  for (let i = 0; i < end; i++) if (text[i] === "\n") line += 1;
-  return line;
-}
-
 function unquote(raw: string): string {
   return raw.replace(/^['"`]|['"`]$/g, "");
 }
@@ -171,21 +169,38 @@ function groupNames(text: string, side: "left" | "right"): string[] {
     .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name));
 }
 
+/** The first `{` of `text` and all up to the next `}`, or null. */
+function firstGroup(text: string): string | null {
+  const open = text.indexOf("{");
+  const close = open < 0 ? -1 : text.indexOf("}", open);
+  return close < 0 ? null : text.slice(open, close + 1);
+}
+
 /** The file's imports. Callers must not change the array: it is shared while the text is unchanged. */
 export function collectImports(path: string, text: string): ImportRef[] {
   return memoByText(importsMemo, path, text, () => readImports(path, text));
 }
 
+/** An `import("…")` names its module near its start; what it holds beyond this is not looked at. */
+const MAX_DYNAMIC = 1_000;
+
 function readImports(path: string, text: string): ImportRef[] {
   if (text.length > MAX_PARSE_CHARS) return [];
   let tree;
   try {
-    tree = jsParserFor(path).parse(text);
+    ({ tree } = parseScript(path, text));
   } catch {
     return [];
   }
   const refs: ImportRef[] = [];
   let tries = 0;
+  // The nodes come in the order of the text, so its lines are counted once.
+  let line = 1;
+  let counted = 0;
+  const lineAt = (at: number) => {
+    for (; counted < at; counted += 1) if (text[counted] === "\n") line += 1;
+    return line;
+  };
   tree.iterate({
     enter(node) {
       if (node.name === "TryStatement") tries += 1;
@@ -196,7 +211,7 @@ function readImports(path: string, text: string): ImportRef[] {
           refs.push({
             spec: call[2],
             names: [],
-            line: lineNumberAt(text, node.from),
+            line: lineAt(node.from),
             require: true,
             ...(tries > 0 ? { guarded: true as const } : {}),
           });
@@ -210,7 +225,10 @@ function readImports(path: string, text: string): ImportRef[] {
         node.name !== "ExportDeclaration"
       )
         return;
-      const decl = text.slice(node.from, node.to);
+      const decl = text.slice(
+        node.from,
+        node.name === "DynamicImport" ? Math.min(node.to, node.from + MAX_DYNAMIC) : node.to,
+      );
       if (node.name === "ExportDeclaration") {
         // Only a re-export reads another module. `export function f() { … from "x" … }`
         // spans the whole function, and its body can say `from "…"` in a string.
@@ -226,7 +244,7 @@ function readImports(path: string, text: string): ImportRef[] {
         refs.push({
           spec: unquote(reexport[2]),
           names: group ? groupNames(group[1]!, "left") : [],
-          line: lineNumberAt(text, node.from),
+          line: lineAt(node.from),
           ...(/^export\s+type\b/.test(decl) ? { typeOnly: true as const } : {}),
         });
         return;
@@ -237,11 +255,11 @@ function readImports(path: string, text: string): ImportRef[] {
         // `import "./side-effect";` has neither a clause nor parentheses.
         /^import\s*(['"])([^'"]+)\1/.exec(decl);
       if (!source?.[2]) return;
-      const group = /\{[^}]*\}/.exec(decl);
+      const group = firstGroup(decl);
       refs.push({
         spec: unquote(source[2]),
-        names: group ? groupNames(group[0], "left") : [],
-        line: lineNumberAt(text, node.from),
+        names: group ? groupNames(group, "left") : [],
+        line: lineAt(node.from),
         // Not `import type from "x"` or `import type, { a } from "x"`, which import a default named `type`.
         ...(node.name === "ImportDeclaration" &&
         /^import\s+type(?:\s+(?!from\b|,)|\s*(?=[{*]))/.test(decl)
@@ -274,12 +292,13 @@ function readExports(path: string, text: string): ExportSet {
   // destructuring export binds names the grammar does not surface here.
   const unknownShape =
     /export\s+(?:type\s*)?\*/.test(text) || /export\s+(?:const|let|var)\s*\{/.test(text);
-  let tree;
+  let parsed;
   try {
-    tree = jsParserFor(path).parse(text);
+    parsed = parseScript(path, text);
   } catch {
     return { names, unknown: true };
   }
+  const { tree, whole } = parsed;
   let inExport = 0;
   let opaque = 0;
   tree.iterate({
@@ -288,8 +307,9 @@ function readExports(path: string, text: string): ExportSet {
         inExport += 1;
         const decl = text.slice(node.from, node.to);
         if (/^export\s+default\b/.test(decl)) names.add("default");
-        const group = /\{[^}]*\}/.exec(decl);
-        if (group) for (const name of groupNames(group[0], "right")) names.add(name);
+        // One inside another (in a namespace) is in the outer one's text, and no export of the file.
+        const group = inExport === 1 ? firstGroup(decl) : null;
+        if (group) for (const name of groupNames(group, "right")) names.add(name);
       }
       if (inExport > 0 && OPAQUE.has(node.name)) opaque += 1;
       if (
@@ -307,9 +327,10 @@ function readExports(path: string, text: string): ExportSet {
   });
   // The grammar stops at `export { type A, B }` (inline `type`, TypeScript 4.5), so the list is read
   // from the text as well. A name found this way can only quiet a report, never cause one.
-  for (const list of text.matchAll(/\bexport\s+(?:type\s+)?(\{[^}]*\})/g))
+  const closed = text.slice(0, text.lastIndexOf("}") + 1);
+  for (const list of closed.matchAll(/\bexport\s+(?:type\s+)?(\{[^}]*\})/g))
     for (const name of groupNames(list[1]!, "right")) names.add(name);
-  return { names, unknown: unknownShape };
+  return { names, unknown: unknownShape || !whole };
 }
 
 /** Join and flatten `.`/`..` without touching the host filesystem. */
@@ -344,7 +365,11 @@ type TsResolve = {
 };
 
 const NO_RESOLVE: TsResolve = { aliases: [], exact: [], baseDir: null };
-const tsconfigMemo = new Map<string, { text: string; value: TsResolve }>();
+/** By tsconfig, with every file it was read from: it is read again when one of them changed. */
+const tsconfigMemo = new WeakMap<
+  Record<string, string>,
+  Map<string, { read: Map<string, string | undefined>; value: TsResolve }>
+>();
 
 /** The `tsconfig.json` nearest `fromPath`, walking up to the project's root: the one TypeScript uses for it. */
 function nearestTsconfig(files: Record<string, string>, fromPath: string): string | null {
@@ -378,11 +403,13 @@ function parseTsconfig(raw: string): TsconfigJson | null {
 function tsconfigChain(
   files: Record<string, string>,
   path: string,
+  read: Map<string, string | undefined>,
 ): Array<{ path: string; json: TsconfigJson }> {
   const chain: Array<{ path: string; json: TsconfigJson }> = [];
   const visit = (at: string, depth: number) => {
-    if (depth > 5 || chain.some((entry) => entry.path === at)) return;
+    if (depth > 5 || read.has(at)) return;
     const raw = files[at];
+    read.set(at, raw);
     const json = raw === undefined ? null : parseTsconfig(raw);
     if (!json) return;
     chain.push({ path: at, json });
@@ -403,8 +430,12 @@ function tsconfigChain(
   return chain;
 }
 
-function readTsconfig(files: Record<string, string>, path: string): TsResolve {
-  const chain = tsconfigChain(files, path);
+function readTsconfig(
+  files: Record<string, string>,
+  path: string,
+  read: Map<string, string | undefined>,
+): TsResolve {
+  const chain = tsconfigChain(files, path, read);
   if (chain.length === 0) return NO_RESOLVE;
   // As TypeScript reads them: `paths` from the nearest config that sets them, `baseUrl` likewise.
   const withPaths = chain.find((entry) => entry.json.compilerOptions?.paths !== undefined);
@@ -436,11 +467,14 @@ function readTsconfig(files: Record<string, string>, path: string): TsResolve {
 function tsResolveFor(files: Record<string, string>, fromPath: string): TsResolve {
   const path = nearestTsconfig(files, fromPath);
   if (!path) return NO_RESOLVE;
-  // Read again when it or a config it extends changed.
-  const text = tsconfigChain(files, path)
-    .map((entry) => files[entry.path])
-    .join("\0");
-  return memoByText(tsconfigMemo, path, text, () => readTsconfig(files, path));
+  let configs = tsconfigMemo.get(files);
+  if (!configs) tsconfigMemo.set(files, (configs = new Map()));
+  const hit = configs.get(path);
+  if (hit && [...hit.read].every(([at, text]) => files[at] === text)) return hit.value;
+  const read = new Map<string, string | undefined>();
+  const value = readTsconfig(files, path, read);
+  configs.set(path, { read, value });
+  return value;
 }
 
 /**
@@ -777,14 +811,20 @@ export function importIssues(
   const text = files[path];
   if (text === undefined || !isScriptPath(path)) return [];
   const packages = declaredPackages(files, outside);
-  const issues: string[] = [];
+  const issues = new Set<string>();
+  const reaches = new Map<string, Reach | null>();
+  const reachOf = (pkg: string, declared: Set<string>) => {
+    if (!reaches.has(pkg)) reaches.set(pkg, installedThrough(pkg, path, files, declared));
+    return reaches.get(pkg)!;
+  };
   for (const ref of collectImports(path, text)) {
+    if (issues.size >= MAX_ISSUES) break;
     if (ref.guarded) continue;
     const resolved = resolveSpecifier(path, ref.spec, files);
     if (resolved.kind === "missing") {
       // A relative import, or an alias to a project path (`#/i18n/declaration` for `src/*`).
       const entry = gitignoredImport(resolved.path, files);
-      issues.push(
+      issues.add(
         entry
           ? `${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which is not in the repository: .gitignore leaves out "${entry}", so something must make it first (a build or a setup step)`
           : `${ref.require ? "requires" : "imports"} "${ref.spec}" at line ${ref.line}, which does not exist in the project`,
@@ -793,9 +833,9 @@ export function importIssues(
     }
     if (resolved.kind === "external") {
       if (packages && !isDeclared(resolved.pkg, packages)) {
-        issues.push(
+        issues.add(
           `${ref.require ? "requires" : "imports"} "${resolved.pkg}" at line ${ref.line}, which is not in package.json` +
-            reachNote(installedThrough(resolved.pkg, path, files, packages), ref.typeOnly),
+            reachNote(reachOf(resolved.pkg, packages), ref.typeOnly),
         );
       }
       continue;
@@ -812,13 +852,13 @@ export function importIssues(
     if (declared?.unknown) continue;
     for (const name of ref.names) {
       if (!exported.names.has(name) && !declared?.names.has(name)) {
-        issues.push(
+        issues.add(
           `imports { ${name} } from "${ref.spec}" at line ${ref.line}, which does not export it`,
         );
       }
     }
   }
-  return [...new Set(issues)].slice(0, MAX_ISSUES);
+  return [...issues].slice(0, MAX_ISSUES);
 }
 
 /** The declaration file beside a JavaScript module, when the snapshot has one. */

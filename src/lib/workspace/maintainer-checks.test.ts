@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import {
   asksForDisclosure,
   DEFAULT_MAX_FILES,
@@ -340,4 +341,16 @@ test("hunk lines are counted the way a unified diff writes them", () => {
   assert.deepEqual(filesOverlap(["src/a.ts", "yarn.lock"], ["src/a.ts", "src/b.ts"]).shared, [
     "src/a.ts",
   ]);
+});
+
+test("a long description is read quickly, and its issues found", () => {
+  const long = "-a".repeat(100_000);
+  assert.deepEqual(
+    quickly(() => linkedIssues(`${long} closes #12, see acme/shop.js#7`)),
+    [7, 12],
+  );
+  assert.deepEqual(
+    quickly(() => linkedIssues("a/a-".repeat(50_000))),
+    [],
+  );
 });

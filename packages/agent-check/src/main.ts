@@ -49,7 +49,7 @@ import {
   type MaintainerPull,
   type NeighborPull,
 } from "../../../src/lib/workspace/maintainer-checks.ts";
-import { CHECKS_PATH } from "../../../src/lib/workspace/project-checks.ts";
+import { CHECKS_PATH, OWN_CHECKS_MS } from "../../../src/lib/workspace/project-checks.ts";
 
 export type Options = {
   /** What a check reads at most; LOAD_LIMITS unless a test sets smaller ones. */
@@ -495,6 +495,7 @@ export function check(given: Options): Result {
       installed: install ? undefined : installedFiles(options.cwd),
       safetyOnly: others,
       outsidePackages: project.outsidePackages,
+      projectMs: OWN_CHECKS_MS,
     }),
   ).map((row) =>
     installProblem && row.id === "tests"

@@ -107,11 +107,15 @@ test("the editor's index has the same chunks, without embeddings, and is cheap o
     full.map((c) => [c.id, c.path, c.name, c.kind]),
   );
   assert.ok(symbols.every((c) => c.embedding.length === 0));
-  started = performance.now();
-  symbolIndex(files);
-  const ms = performance.now() - started;
+  let ms = Infinity;
+  for (let run = 0; run < 5; run++) {
+    started = performance.now();
+    symbolIndex(files);
+    ms = Math.min(ms, performance.now() - started);
+  }
   // Against the cold, embedding pass on the same machine, not a fixed number of
-  // milliseconds: a busy CI runner slows both. Measured 111x to 364x faster.
+  // milliseconds: a busy CI runner slows both. The best of a few runs, because a
+  // pause of the machine is longer than one of them. Measured 125x to 151x faster.
   assert.ok(
     ms < cold / 20,
     `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`,

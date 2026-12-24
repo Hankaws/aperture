@@ -26,10 +26,12 @@ const SKIP_SECRET_EXT = new Set(["pem", "p12", "pfx", "key", "kdbx", "jks", "key
  * A name that holds a secret, also inside a longer one (DB_PASSWORD, clientSecret,
  * STRIPE_SECRET_KEY), then `:` or `=` (never `==`, `===` or `=>`). A quoted name
  * counts only where an object key can stand, so `cond ? "new-password" : "x"` does not.
+ * What follows a word is looked at first, and what is before a quote only at a quote: long names
+ * and long white space are then read once.
  */
 const SECRET_NAME = String.raw`[\w$-]*(?:api[_-]?key|auth[_-]?token|authorization|secret|passwd|password|private[_-]?key|access[_-]?token|npm[_-]?token)[\w$-]*`;
 const SECRET_KEY = new RegExp(
-  String.raw`((?<![\w$-])${SECRET_NAME}|(?<=(?:^|[{,])\s*)(["'])${SECRET_NAME}\2)(\s*[:=](?![=>])\s*)`,
+  String.raw`((?<![\w$-])(?=[\w$-]+\s*[:=](?![=>]))${SECRET_NAME}|(?=["'])(?<=(?:^|[{,])\s*)(["'])(?=[\w$-]+\2\s*[:=](?![=>]))${SECRET_NAME}\2)(\s*[:=](?![=>])\s*)`,
   "gim",
 );
 /** A quoted value: the secret is between the quotes, which stay so the line still parses. */
@@ -109,8 +111,20 @@ function redactValues(text: string, code: boolean): string {
 const KEY_LIKE =
   /\b(sk-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|sk-proj-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+(?!\$\{)[A-Za-z0-9\-._~+/]{20,}=*)\b/g;
 
-const PEM_BLOCK =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+/** Text without its private keys, each from its first line to its last. */
+function withoutPrivateKeys(text: string): string {
+  const begin = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g;
+  const end = /-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+  let out = "";
+  let at = 0;
+  for (let match = begin.exec(text); match; match = begin.exec(text)) {
+    end.lastIndex = begin.lastIndex;
+    if (!end.test(text)) break;
+    out += `${text.slice(at, match.index)}[redacted private key]`;
+    at = begin.lastIndex = end.lastIndex;
+  }
+  return out + text.slice(at);
+}
 
 export function safeRelPath(path: string): string | null {
   const n = path.replace(/\\/g, "/").replace(/^\//, "").replace(/\0/g, "");
@@ -139,10 +153,7 @@ export function isSecretPath(path: string): boolean {
  */
 export function redactSecrets(text: string, path?: string): string {
   if (!text) return text;
-  return redactValues(text.replace(PEM_BLOCK, "[redacted private key]"), isCodePath(path)).replace(
-    KEY_LIKE,
-    "[redacted]",
-  );
+  return redactValues(withoutPrivateKeys(text), isCodePath(path)).replace(KEY_LIKE, "[redacted]");
 }
 
 export function sanitizeFileMap(files: Record<string, string>): Record<string, string> {

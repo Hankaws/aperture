@@ -10,6 +10,13 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **Applying one change no longer throws away the others.** When two changes waited, **Keep this copy** rejected everything on the other one, even work in other files, and applying a single file did the same to every other change to that file. Now the others go on waiting. One is dropped only if it answers the same task, as in Best of 3, or if nothing of it is left to put in. You see its name before you press Apply, and Undo brings it back. A background run also joins the change that waits, unless both changed the same lines. And **Apply** and **Discard** in your bot's panel are only ever about the change it asked for, not about another one on screen. ([#653](https://github.com/Hankaws/aperture/pull/653))
+
+## 0.55.1 - 2026-12-24
+
+### Fixed
+
+- **A check with a very slow pattern no longer holds up the work.** Your project's own patterns now have a time limit. When it is over, the Project checks row is red and names the check that took longest, so you know which one to make simpler. File patterns with many stars are read as fast as any other. ([#652](https://github.com/Hankaws/aperture/pull/652))
+- **Large pull requests and long files are checked faster.** A pull request with 100 large files now takes about 2 seconds to judge instead of 6.5. The checks that run on Aperture's server have a time limit too, and say so when they reach it. ([#652](https://github.com/Hankaws/aperture/pull/652))
 - **Project notes that a later version saved can be read.** This version keeps up to 24 notes for a project, a later one more. After going back from it, the agent refused to work in such a project and Settings could not show its notes. Now both can, and a run gets the notes that fit. ([#650](https://github.com/Hankaws/aperture/pull/650))
 - **Gemini can finish a task.** Each task stopped at its second step, because Google's model wants its own steps back with the signature they came with, and Aperture dropped it. The model also thinks before it answers. That used up the room for a long answer, and left Tab empty. Both have more room now, and Tab asks Gemini 3.5 Flash-Lite, which thinks the least. A project with a daily token limit sets that room aside before each step and gives back what was not used, as it does for Claude. ([#649](https://github.com/Hankaws/aperture/pull/649))
 - **You can add a Gemini key made since 28 May.** Google AI Studio now makes keys that start with `AQ.`, and Aperture took only the older kind, which starts with `AIza`. It takes both now, and hides both wherever it hides keys. ([#649](https://github.com/Hankaws/aperture/pull/649))

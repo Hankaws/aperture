@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
+import { quickly } from "../test-helpers.ts";
 import { configFor, configIncludes } from "./tsconfig-for.ts";
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -50,4 +51,12 @@ test("include, exclude and files are read as tsc reads them", () => {
   assert.ok(configIncludes({ files: ["main.ts"] }, "pkg/tsconfig.json", "pkg/main.ts"));
   assert.ok(!configIncludes({ files: ["main.ts"] }, "pkg/tsconfig.json", "pkg/other.ts"));
   assert.ok(!configIncludes({ include: ["src"] }, "pkg/tsconfig.json", "other/src/a.ts"));
+});
+
+test("a pattern with many stars is read as fast as any other", () => {
+  const path = `src/${"a/".repeat(100)}b.ts`;
+  const include = [`${"**/a*/".repeat(40)}c.ts`, `src/${"*a".repeat(60)}`, "src/**/b.ts"];
+  assert.ok(quickly(() => configIncludes({ include }, "tsconfig.json", path)));
+  const exclude = [`${"**/*".repeat(60)}!`];
+  assert.ok(quickly(() => configIncludes({ include, exclude }, "tsconfig.json", path)));
 });

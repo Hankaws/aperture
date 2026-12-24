@@ -8,10 +8,14 @@
  *
  * A result is kept for ten minutes per pull request, so a shared link
  * opened many times reads GitHub once.
+ *
+ * Judging a pull request takes the server's time, so each gets a few seconds
+ * (`workOn`), and all of them together a part of every minute.
  */
 import { getRequest } from "@tanstack/react-start/server";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "../bot/scorecard.ts";
+import { stretch, within } from "../security/time-limit.ts";
 import { addedDependencies, lookupPackages, skipReason } from "../workspace/package-registry.ts";
 import { applyLookupsToSafety, replaceSafetyRow } from "../workspace/package-safety.ts";
 import { safetyFindings } from "../workspace/safety.ts";
@@ -32,7 +36,8 @@ import { parseDiff } from "./pull-diff.ts";
 import { changeMap, type MappedFolder } from "./change-map.ts";
 import { pullFileLink } from "./diff-link.ts";
 import { pullPageFacts, type PullLink } from "./pull-link.ts";
-import { tsParseCheck, type ParseCheck } from "../workspace/ts-parse.ts";
+import { tsParseCheck } from "../workspace/ts-parse.ts";
+import { serverTs } from "../workspace/typescript.server.ts";
 import {
   parseMaintainerConfig,
   POLICY_PATHS,
@@ -110,13 +115,28 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<R
   }
 }
 
-/** A body as text when it is no bigger than `max`, else null. */
+/**
+ * A body as text when it is no bigger than `max`, else null. It is read piece by piece up to there,
+ * since a `content-length` is the length as sent, which is not that of the text when it came packed.
+ */
 async function textOf(res: Response | null, max: number): Promise<string | null> {
   if (!res || res.status !== 200) return null;
-  const length = Number(res.headers.get("content-length") ?? 0);
-  if (length > max) return null;
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength > max || bytes.subarray(0, 8_000).includes(0)) return null;
+  const pieces: Uint8Array[] = [];
+  let size = Number(res.headers.get("content-length") ?? 0) > max ? Infinity : 0;
+  const reader = res.body?.getReader();
+  try {
+    for (;;) {
+      if (size > max) return null;
+      const next = await reader?.read();
+      if (!next?.value) break;
+      size += next.value.byteLength;
+      pieces.push(next.value);
+    }
+  } finally {
+    await reader?.cancel();
+  }
+  const bytes = Buffer.concat(pieces);
+  if (bytes.subarray(0, 8_000).includes(0)) return null;
   return new TextDecoder().decode(bytes);
 }
 
@@ -211,16 +231,6 @@ async function firstThere(link: PullLink, candidates: string[]): Promise<[string
   return null;
 }
 
-let tsParser: Promise<ParseCheck | undefined> | undefined;
-/** TypeScript's parser, loaded once and only when the fast parser reports an error: the compiler is large. */
-function loadParser(): Promise<ParseCheck | undefined> {
-  tsParser ??= import("typescript").then(
-    (mod) => tsParseCheck(mod.default ?? mod),
-    () => undefined,
-  );
-  return tsParser;
-}
-
 async function jsonOf(res: Response | null): Promise<unknown> {
   if (!res || res.status !== 200) {
     await res?.body?.cancel();
@@ -256,6 +266,42 @@ async function readPrCi(link: PullLink, sha: string | null, token: string | null
   return prCiLine(checks);
 }
 
+/** How long the server may work on one pull request, waiting for GitHub not counted. */
+const PULL_MS = 8_000;
+/** How long it may work on all of them together in any minute. */
+const MINUTE_MS = 20_000;
+
+/** Work that was not done, or not to its end; the message is for the person. */
+class NotDone extends Error {}
+class TooLong extends NotDone {}
+
+let lately: Array<{ at: number; ms: number }> = [];
+
+/** Does the steps of one pull request, each only as long as there is time left for it. */
+export function workOn(pullMs = PULL_MS, minuteMs = MINUTE_MS): <T>(step: () => T) => T {
+  let left = pullMs;
+  return (step) => {
+    const at = performance.now();
+    lately = lately.filter((work) => at - work.at < 60_000);
+    if (lately.reduce((ms, work) => ms + work.ms, 0) >= minuteMs)
+      throw new NotDone(
+        "Many pull requests are being checked here right now. Try again in a minute.",
+      );
+    try {
+      const done = within(stretch(left), step);
+      if (done) return done.value;
+      left = 0;
+    } finally {
+      const ms = performance.now() - at;
+      left -= ms;
+      lately.push({ at, ms });
+    }
+    throw new TooLong(
+      "This pull request takes too long to check here. Agent Check reads any size in the repository's own CI.",
+    );
+  };
+}
+
 const kept = new Map<string, { at: number; result: PublicCheckResult }>();
 
 export async function readAndCheck(
@@ -266,13 +312,33 @@ export async function readAndCheck(
   const now = Date.now();
   const hit = kept.get(key);
   if (hit && now - hit.at < KEEP_MS) return hit.result;
+  const keep = (result: PublicCheckResult) => {
+    if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
+    kept.set(key, { at: now, result });
+    return result;
+  };
+  try {
+    const result = await check(asked, token, now);
+    return result.ok ? keep(result) : result;
+  } catch (error) {
+    if (!(error instanceof NotDone)) throw error;
+    const result = { ok: false as const, error: error.message };
+    return error instanceof TooLong ? keep(result) : result;
+  }
+}
 
+async function check(
+  asked: PullLink,
+  token: string | null,
+  now: number,
+): Promise<PublicCheckResult> {
+  const work = workOn();
   const pageUrl = `https://github.com/${asked.owner}/${asked.repo}/pull/${asked.number}`;
   const readPage = () => get(pageUrl).then((res) => textOf(res, 5_000_000));
   const [first, diffGot] = await Promise.all([readPage(), readDiff(asked, token)]);
   // The page is only for the title, author and state: one more try when GitHub did not serve it.
   const page = first ?? (await readPage());
-  const facts = page ? pullPageFacts(page, asked.number) : null;
+  const facts = page ? work(() => pullPageFacts(page, asked.number)) : null;
   if ("error" in diffGot) {
     const error =
       diffGot.error === "missing"
@@ -288,15 +354,22 @@ export async function readAndCheck(
     ? { owner: facts.owner, repo: facts.repo, number: asked.number }
     : asked;
 
-  const diff = parseDiff(diffGot.text);
-  const assembled = assemble(diff, await readAll(link, firstReads(diff)));
-  const { files, edits } = publicChange(diff, assembled);
-  const added = addedDependencies(files, edits);
-  const npmrc = assembled.head[".npmrc"] ?? assembled.known[".npmrc"] ?? assembled.base[".npmrc"];
-  const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
+  const { diff, reads } = work(() => {
+    const files = parseDiff(diffGot.text);
+    return { diff: files, reads: firstReads(files) };
+  });
+  const read = await readAll(link, reads);
+  const { assembled, files, edits, added, npmrc, toCheck, probes } = work(() => {
+    const assembled = assemble(diff, read);
+    const { files, edits } = publicChange(diff, assembled);
+    const added = addedDependencies(files, edits);
+    const npmrc = assembled.head[".npmrc"] ?? assembled.known[".npmrc"] ?? assembled.base[".npmrc"];
+    const toCheck = added.filter((dep) => !skipReason(dep, npmrc)).map((dep) => dep.name);
+    return { assembled, files, edits, added, npmrc, toCheck, probes: importProbes(assembled) };
+  });
   const registryPromise = toCheck.length > 0 ? lookupPackages(toCheck) : Promise.resolve(new Map());
-  const ciPromise = readPrCi(link, facts?.headSha ?? headShaFromPage(page ?? ""), token);
-  const probes = importProbes(assembled);
+  const sha = facts?.headSha ?? work(() => headShaFromPage(page ?? ""));
+  const ciPromise = readPrCi(link, sha, token);
   const looked = probes.slice(0, PUBLIC_LIMITS.importProbes);
   // The root package.json as the pull request leaves it; its lockfile says how to install.
   const packageJson = assembled.head["package.json"] ?? assembled.known["package.json"];
@@ -321,8 +394,8 @@ export async function readAndCheck(
     readAll(link, typings).then((texts) => Object.assign(assembled.known, texts)),
   ]);
   const partial = probes.length > looked.length;
-  const maintainer = parseMaintainerConfig(
-    assembled.base[CHECKS_PATH] ?? assembled.known[CHECKS_PATH],
+  const maintainer = work(() =>
+    parseMaintainerConfig(assembled.base[CHECKS_PATH] ?? assembled.known[CHECKS_PATH]),
   );
   const policies: Record<string, string> = {};
   let neighbors: NeighborPull[] | undefined;
@@ -349,27 +422,35 @@ export async function readAndCheck(
     if ("error" in listed) neighborsUnavailable = true;
     else neighbors = listed.pulls;
   }
+  const agent = facts ? work(() => agentOf({ author: facts.author, body: facts.body })) : null;
   const pull = {
     number: link.number,
     title: facts?.title.slice(0, 300) ?? `Pull request #${link.number}`,
     body: facts?.body ?? "",
     author: facts?.author ?? "",
-    agent: facts ? agentOf({ author: facts.author, body: facts.body }) : null,
+    agent,
   };
   const extra = { pull, neighbors, neighborsUnavailable, policies };
-  let rows = publicRows({ diff, assembled, partial, ...extra });
+  let rows = work(() => publicRows({ diff, assembled, partial, ...extra }));
   // The fast parser lags behind TypeScript; before a parse error is called red, TypeScript's own parser must agree.
   if (rows.some((row) => row.id === "parse" && row.status === "fail")) {
-    const parse = await loadParser();
-    if (parse) rows = publicRows({ diff, assembled, partial, parse, ...extra });
+    const ts = await serverTs().catch(() => null);
+    if (ts)
+      rows = work(() =>
+        publicRows({ diff, assembled, partial, parse: tsParseCheck(ts), ...extra }),
+      );
   }
-  if (added.length > 0 && toCheck.length > 0)
-    rows = replaceSafetyRow(
-      rows,
-      applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
-    );
-  const claims = facts ? claimsVsCi(facts.body, ci) : null;
-  if (claims) rows = [...rows, claims];
+  rows = work(() => {
+    const judged =
+      added.length > 0 && toCheck.length > 0
+        ? replaceSafetyRow(
+            rows,
+            applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
+          )
+        : rows;
+    const claims = facts ? claimsVsCi(facts.body, ci) : null;
+    return claims ? [...judged, claims] : judged;
+  });
 
   const notes: string[] = [];
   if (diff.length > PUBLIC_LIMITS.changedFiles)
@@ -380,7 +461,8 @@ export async function readAndCheck(
     notes.push(
       `The change imports more files than this page looks for (${PUBLIC_LIMITS.importProbes}); the rest are not judged.`,
     );
-  const result: PublicCheckResult = {
+  const installed = (await lockfiles).flat();
+  return work(() => ({
     ok: true,
     pull: {
       owner: link.owner,
@@ -388,12 +470,12 @@ export async function readAndCheck(
       number: link.number,
       title: facts?.title.slice(0, 300) ?? `Pull request #${link.number}`,
       author: facts?.author ?? "",
-      agent: facts ? agentOf({ author: facts.author, body: facts.body }) : null,
+      agent,
       state: facts?.state ?? null,
       changedFiles: diff.length,
     },
     setup: {
-      install: installOf(packageJson, (await lockfiles).flat()),
+      install: installOf(packageJson, installed),
       branch: facts?.defaultBranch ?? null,
     },
     rows,
@@ -414,8 +496,5 @@ export async function readAndCheck(
         ),
       })),
     })),
-  };
-  if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
-  kept.set(key, { at: now, result });
-  return result;
+  }));
 }

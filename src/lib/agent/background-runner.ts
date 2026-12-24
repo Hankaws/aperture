@@ -11,6 +11,7 @@ import { useIdeUi } from "@/lib/ui-store";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import { place, WAIT_FOR_TURN } from "@/lib/workspace/bring-in";
 import { mergeEdits } from "@/lib/workspace/preview-check";
+import { OWN_CHECKS_MS } from "@/lib/workspace/project-checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import { HOOKS_PATH, hookRunCommand, hooksFor, parseHooks } from "@/lib/workspace/hooks";
@@ -259,6 +260,7 @@ export async function checkInBackground(
     browser,
     tsc,
     hooks: hookRuns.map((run) => hookRunCommand(run, merged)),
+    projectMs: OWN_CHECKS_MS,
   });
   const page = renderEntry(snapshot, edits, { runScripts: useIdeUi.getState().runPreviewScripts });
   return rows.map((row) =>

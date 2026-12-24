@@ -249,6 +249,8 @@ export function staticChangeChecks(input: {
   safetyOnly?: Array<{ path: string; oldText: string; newText: string; deleted?: boolean }>;
   /** Packages declared above the project's root (a package checked on its own in a monorepo). */
   outsidePackages?: readonly string[];
+  /** How long the project's own checks may take together, where not as on a shared server. */
+  projectMs?: number;
 }): CheckRow[] {
   const description = input.description ?? "Staged change";
   const deleted = (input.deleted ?? []).filter((path) => input.before[path] !== undefined);
@@ -297,6 +299,7 @@ export function staticChangeChecks(input: {
     tsc: tscCheck,
     parse: tsParseCheck(input.tsc),
     ...(input.outsidePackages ? { outsidePackages: input.outsidePackages } : {}),
+    ...(input.projectMs ? { projectMs: input.projectMs } : {}),
   });
   const checked = withDeletedImports(rows, importers, input.before, after, input.outsidePackages);
   const others = input.safetyOnly ?? [];
@@ -305,7 +308,7 @@ export function staticChangeChecks(input: {
   for (const other of others) files[other.path] = other.oldText;
   const safety = safetyRow(safetyFindings(files, [...edits, ...emptied, ...others]));
   // The project's own checks can name any file, a workflow or a Python script as well as code.
-  const project = projectChecksRow(files, [...edits, ...others]);
+  const project = projectChecksRow(files, [...edits, ...others], input.projectMs);
   return checked.map((row) =>
     row.id === "safety" ? safety : row.id === "project" && project ? project : row,
   );

@@ -28,10 +28,16 @@
  *
  * Nothing runs: the same checks hold in the editor, in Aperture Agent Check
  * and Aperture Bot, and in `check_change`. Pure: tests import it directly.
+ *
+ * The patterns are the project's, so together they get a stretch of time
+ * (`timed-match.ts`). Past it the row is red: a change nothing judged has not
+ * passed.
  */
 import { globMatches } from "./scoped-rules.ts";
 import { addedLines } from "./safety.ts";
 import { isMaintainerOnlyConfig } from "./maintainer-checks.ts";
+import { stretch, timeLeft, type Stretch } from "../security/time-limit.ts";
+import { matchEach } from "../security/timed-match.ts";
 
 export const CHECKS_PATH = ".aperture/checks.json";
 export const CHECK_LIMIT = 50;
@@ -40,6 +46,10 @@ const MAX_FINDINGS = 40;
 const MAX_PATTERN = 500;
 /** Lines longer than this are minified or generated: not read. */
 const MAX_LINE = 2_000;
+/** Time for all of a project's checks on one change, on a server that has others waiting. */
+const CHECKS_MS = 1_000;
+/** The same where nobody else waits: in the person's own browser, and in the project's own CI. */
+export const OWN_CHECKS_MS = 30_000;
 
 export type ProjectCheck = {
   name: string;
@@ -168,9 +178,40 @@ export function parseChecks(raw: string | undefined): ChecksConfig {
   return { checks, error };
 }
 
-function applies(check: ProjectCheck, path: string): boolean {
-  if (path === CHECKS_PATH) return false;
-  return check.files.length === 0 || check.files.some((glob) => globMatches(glob, path));
+/** Reads lines with a project's checks while there is time, and knows which one took most of it. */
+export class CheckReader {
+  /** There was not enough time to read everything. */
+  late = false;
+  private readonly time: Stretch;
+  private readonly spent = new Map<string, number>();
+
+  constructor(ms = CHECKS_MS) {
+    this.time = stretch(ms);
+  }
+
+  applies(check: ProjectCheck, path: string): boolean {
+    if (path === CHECKS_PATH) return false;
+    if (check.files.length === 0) return true;
+    return check.files.some((glob) => {
+      if (timeLeft(this.time) <= 0) this.late = true;
+      return !this.late && globMatches(glob, path);
+    });
+  }
+
+  /** Where in `texts` the check finds what it forbids. */
+  forbidden(check: ProjectCheck, texts: string[]): number[] {
+    const started = performance.now();
+    const found = this.late ? null : matchEach(check.forbid, texts, this.time);
+    const ms = performance.now() - started;
+    this.spent.set(check.name, (this.spent.get(check.name) ?? 0) + ms);
+    if (!found) this.late = true;
+    return (found ?? []).flatMap((hit, i) => (hit ? [i] : []));
+  }
+
+  /** The check that took longest: the one to look at when there was not enough time. */
+  slowest(): string | undefined {
+    return [...this.spent].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }
 }
 
 /** Each line a change adds that a check forbids, in the order of the files. */
@@ -178,27 +219,58 @@ export function checkFindings(
   checks: ProjectCheck[],
   files: Record<string, string>,
   edits: Edit[],
+  reader = new CheckReader(),
 ): CheckFinding[] {
-  const out: CheckFinding[] = [];
-  for (const edit of edits) {
-    if (edit.deleted) continue;
-    const mine = checks.filter((check) => applies(check, edit.path));
-    if (mine.length === 0) continue;
-    const before = files[edit.path] ?? "";
-    if (before === edit.newText) continue;
-    for (const { text, line } of addedLines(before, edit.newText)) {
-      if (text.length > MAX_LINE) continue;
-      for (const check of mine) {
-        if (!check.forbid.test(text)) continue;
-        out.push({ level: check.level, path: edit.path, line, check: check.name, why: check.why });
-        if (out.length >= MAX_FINDINGS) return out;
-      }
+  const added = new Map<Edit, ReturnType<typeof addedLines>>();
+  const linesOf = (edit: Edit) => {
+    let lines = added.get(edit);
+    if (!lines) {
+      const before = files[edit.path] ?? "";
+      lines = edit.deleted || before === edit.newText ? [] : addedLines(before, edit.newText);
+      added.set(edit, lines);
     }
-  }
-  return out;
+    return lines;
+  };
+  // Each check reads all its lines at once, so the clock is started once for it, not once a line.
+  const found = checks.flatMap((check, nth) => {
+    const lines = edits.flatMap((edit, at) =>
+      reader.applies(check, edit.path)
+        ? linesOf(edit).flatMap(({ text, line }) =>
+            text.length <= MAX_LINE ? [{ at, line, text }] : [],
+          )
+        : [],
+    );
+    const hits = reader.forbidden(
+      check,
+      lines.map(({ text }) => text),
+    );
+    return hits.slice(0, MAX_FINDINGS).map((i) => ({ ...lines[i]!, check, nth }));
+  });
+  return found
+    .sort((a, b) => a.at - b.at || a.line - b.line || a.nth - b.nth)
+    .slice(0, MAX_FINDINGS)
+    .map(({ at, line, check }) => ({
+      level: check.level,
+      path: edits[at]!.path,
+      line,
+      check: check.name,
+      why: check.why,
+    }));
 }
 
 export type NewCheckProblem = { level: "red" | "look"; text: string };
+
+/** `path at line 12`, for the `nth` line of these files that is short enough to be read. */
+function placeOf(read: Array<{ path: string; lines: string[] }>, nth: number): string | null {
+  let left = nth;
+  for (const { path, lines } of read)
+    for (const [i, line] of lines.entries()) {
+      if (line.length > MAX_LINE) continue;
+      if (left === 0) return `${path} at line ${i + 1}`;
+      left -= 1;
+    }
+  return null;
+}
 
 /**
  * What is wrong with the checks a change adds or changes: the file itself,
@@ -211,33 +283,34 @@ export function newCheckProblems(
   before: string | undefined,
   after: string,
   project: Record<string, string>,
+  reader = new CheckReader(),
 ): NewCheckProblem[] {
   const now = parseChecks(after);
   const out: NewCheckProblem[] = [];
   if (now.error) out.push({ level: "red", text: `${CHECKS_PATH}: ${now.error}` });
   const had = new Set(parseChecks(before).checks.map((check) => check.raw));
-  for (const check of now.checks) {
-    if (had.has(check.raw)) continue;
+  const fresh = now.checks.filter((check) => !had.has(check.raw));
+  if (fresh.length === 0) return out;
+  for (const check of fresh) {
     if (check.example === undefined)
       out.push({
         level: "look",
         text: `The check "${check.name}" has no "example": the line it was made to catch, which proves it catches it.`,
       });
-    else if (!check.forbid.test(check.example))
+    else if (reader.forbidden(check, [check.example]).length === 0 && !reader.late)
       out.push({
         level: "red",
         text: `The check "${check.name}" does not catch its own example: its "forbid" pattern does not match ${JSON.stringify(check.example.slice(0, 120))}.`,
       });
-    let matches = 0;
-    let first: string | null = null;
-    for (const [path, text] of Object.entries(project)) {
-      if (!applies(check, path)) continue;
-      text.split("\n").forEach((line, i) => {
-        if (line.length > MAX_LINE || !check.forbid.test(line)) return;
-        matches += 1;
-        first ??= `${path} at line ${i + 1}`;
-      });
-    }
+    const read = Object.keys(project)
+      .filter((path) => reader.applies(check, path))
+      .map((path) => ({ path, lines: project[path]!.split("\n") }));
+    const hits = reader.forbidden(
+      check,
+      read.flatMap(({ lines }) => lines.filter((line) => line.length <= MAX_LINE)),
+    );
+    const matches = hits.length;
+    const first = matches > 0 ? placeOf(read, hits[0]!) : null;
     if (matches > 0)
       out.push({
         level: "look",
@@ -247,10 +320,14 @@ export function newCheckProblems(
   return out;
 }
 
-/** The project's own checks on a change, as one row; null when the project has none and the change adds none. */
+/**
+ * The project's own checks on a change, as one row; null when the project has none and the change
+ * adds none. `ms`: how long they may take together (`OWN_CHECKS_MS` where nobody else waits).
+ */
 export function projectChecksRow(
   files: Record<string, string>,
   edits: Edit[],
+  ms?: number,
 ): {
   id: "project";
   label: string;
@@ -263,14 +340,20 @@ export function projectChecksRow(
   const staged = edits.find((edit) => edit.path === CHECKS_PATH && !edit.deleted);
   if (config.checks.length === 0 && !config.error && !staged) return null;
   const label = "Project checks";
-  const findings = checkFindings(config.checks, files, edits);
+  const reader = new CheckReader(ms);
+  const findings = checkFindings(config.checks, files, edits, reader);
   // The project as it will be, without the checks file: what a new check is tried against.
   const project: Record<string, string> = { ...files };
   for (const edit of edits) {
     if (edit.deleted) delete project[edit.path];
     else project[edit.path] = edit.newText;
   }
-  const proof = staged ? newCheckProblems(files[CHECKS_PATH], staged.newText, project) : [];
+  const proof = staged ? newCheckProblems(files[CHECKS_PATH], staged.newText, project, reader) : [];
+  if (reader.late)
+    proof.unshift({
+      level: "red",
+      text: `${CHECKS_PATH}: there was not enough time to read this change with every check. "${reader.slowest() ?? "The first check"}" took longest: a simpler "forbid" pattern, with fewer repeats, is faster.`,
+    });
   const line = (f: CheckFinding) =>
     `${f.path}: breaks the project check "${f.check}" at line ${f.line}: ${f.why}`;
   const red = [
@@ -281,7 +364,7 @@ export function projectChecksRow(
     ...findings.filter((f) => f.level === "look").map(line),
     ...proof.filter((p) => p.level === "look").map((p) => p.text),
   ];
-  const firstPath = findings[0]?.path ?? (staged && proof.length > 0 ? CHECKS_PATH : undefined);
+  const firstPath = findings[0]?.path ?? (proof.length > 0 ? CHECKS_PATH : undefined);
   const more = (n: number) => (n > 0 ? ` (+${n} more)` : "");
   if (red.length > 0)
     return {

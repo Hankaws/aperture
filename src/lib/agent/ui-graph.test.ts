@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import {
   collectClassNames,
   collectCssTokens,
@@ -25,6 +26,14 @@ test("collects repo tokens and classes", () => {
   assert.ok(collectCssTokens(files).includes("--accent"));
   assert.ok(collectCssTokens(files).includes("#3b9eff"));
   assert.ok(collectClassNames(files).includes("cta"));
+});
+
+test("a token is a custom property where it is given its value", () => {
+  const css =
+    ":root { --a: 1; --Big-2 : 2; x--y: 3; ---z: 4; --5: 5; color: var(--b); --c_d\n: 6 }";
+  assert.deepEqual(collectCssTokens({ "a.css": css }), ["--a", "--Big-2", "--y", "--z", "--c_d"]);
+  const long = ["--a", "-", "a", "--a ", " "].map((piece) => piece.repeat(200_000 / piece.length));
+  quickly(() => long.forEach((text) => collectCssTokens({ "a.css": text })));
 });
 
 test("nearestUiFiles prefers html and query hits", () => {

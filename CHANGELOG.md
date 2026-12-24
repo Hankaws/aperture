@@ -33,6 +33,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A save that failed is tried again by itself.** Until now it waited for your next edit, so if you had finished typing, your last change stayed in this browser only. The editor now tries again after a few seconds, then less often, and at once when your connection is back. You get one message for the whole outage. "Not saved" now also shows on a phone, and a tap on it tries right away. ([#671](https://github.com/Hankaws/aperture/pull/671))
 - **A lost connection no longer looks like another device.** When a project was saved but the answer never came back, as on a weak phone connection, the editor did not know. It refused the next save with "This project was saved from another device" and saved nothing more until you chose a copy. It now recognises its own save and carries on. A real conflict with another device is still reported. ([#668](https://github.com/Hankaws/aperture/pull/668))
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))

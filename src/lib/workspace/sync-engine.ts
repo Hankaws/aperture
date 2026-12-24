@@ -45,7 +45,11 @@ type Ports = {
   notify: (message: string, description?: string) => void;
   demoHash: string;
   debounceMs?: number;
+  retryMs?: readonly number[];
 };
+
+/** Pauses before a save without an answer is tried again; the last one repeats. */
+const RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
 /** How many saves without an answer are kept to recognise. */
 const UNANSWERED = 10;
@@ -72,6 +76,9 @@ export function createWorkspaceSync(ports: Ports) {
   const flights = new Map<string, Promise<boolean>>();
   // Saves that got no answer: the server may have kept one of them.
   let unanswered: Parameters<Ports["save"]>[0][] = [];
+  // Saves in a row without an answer. One outage gets one message, however often it is tried.
+  let misses = 0;
+  let refusal = "";
   let baseline: { epoch: number; view: Scope; copy: Baseline } | null = null;
 
   const local = (view: SyncView): LocalSnapshot => ({
@@ -138,12 +145,46 @@ export function createWorkspaceSync(ports: Ports) {
     baseline = null;
     if (conflict) blocked = view.workspaceInstanceId;
     ports.state(conflict ? "conflict" : "error");
-    if (message) ports.notify(message, "Your local files are untouched.");
+    if (!message) return;
+    refusal = message;
+    ports.notify(message, "Your local files are untouched.");
+  }
+
+  /** Tries a save that got no answer again, after a pause that grows. */
+  function retryLater(view: Scope, token: number) {
+    // Without an ID the lost answer may have created the project: trying again by itself could
+    // make a second one. The next edit, going online or the person's click still tries.
+    if (!view.projectId || !sameScope(view, token)) return;
+    const pauses = ports.retryMs ?? RETRY_MS;
+    clearTimer();
+    timer = setTimeout(
+      () => {
+        timer = null;
+        if (sameScope(view, token)) void saveOnce();
+      },
+      pauses[Math.min(misses, pauses.length) - 1],
+    );
+  }
+
+  /** Tries a failed save again now: the browser is back online, or (`asked`) the person clicked. */
+  async function retry(asked = false): Promise<void> {
+    if (!active || !ready) return;
+    if (blocked === ports.read().workspaceInstanceId) {
+      if (asked && refusal) ports.notify(refusal, "Your local files are untouched.");
+      return;
+    }
+    // Being online starts nothing: a visitor without an account has no save to repeat.
+    if (!asked && !misses) return;
+    if (asked) misses = 0;
+    clearTimer();
+    await saveOnce();
   }
 
   async function send(data: Parameters<Ports["save"]>[0]) {
     try {
-      return await ports.save(data);
+      const answer = await ports.save(data);
+      misses = 0;
+      return answer;
     } catch (error) {
       unanswered = [...unanswered, data].slice(-UNANSWERED);
       throw error;
@@ -205,7 +246,9 @@ export function createWorkspaceSync(ports: Ports) {
       }
       return true;
     } catch {
-      fail(scope, token, "Could not save this project.");
+      misses += 1;
+      fail(scope, token, misses === 1 ? "Could not save this project." : undefined);
+      retryLater(scope, token);
       return false;
     }
   }
@@ -444,6 +487,7 @@ export function createWorkspaceSync(ports: Ports) {
     ++intent;
     baseline = null;
     blocked = null;
+    misses = 0;
     clearTimer();
     unsubscribe?.();
     unsubscribe = null;
@@ -495,6 +539,7 @@ export function createWorkspaceSync(ports: Ports) {
     start,
     halt,
     flush,
+    retry,
     flushForSignOut,
     savedBaseline,
     switchProject,

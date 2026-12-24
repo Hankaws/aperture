@@ -110,6 +110,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     notify: (message) => notices.push(message),
     demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
     debounceMs: 60_000,
+    retryMs: overrides.retryMs,
   });
   return { engine, change, read: () => view, state: () => state, writes, loads, creates, notices };
 }
@@ -603,4 +604,116 @@ test("a refused save is not remembered as one that may have arrived", async (t) 
   f.change({ files: { "app.ts": "two" } });
   assert.equal(await f.engine.flush(), false);
   assert.equal(f.state(), "conflict");
+});
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const offline = async (): Promise<never> => {
+  throw new Error("Failed to fetch");
+};
+
+test("a save without an answer is tried again by itself, with one message for the whole outage", async (t) => {
+  let down = true;
+  const f = fixture(savedView("a"), {
+    retryMs: [1],
+    save: async (data) => (down ? offline() : ok(data.baseRevision + 1)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  assert.equal(await f.engine.flush(), false);
+  while (f.writes.length < 4) await pause(1);
+  assert.deepEqual(f.notices, ["Could not save this project."]);
+  down = false;
+  while (f.state() !== "saved") await pause(1);
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "mine" });
+  // Saved: nothing is left to try.
+  const sent = f.writes.length;
+  await pause(20);
+  assert.equal(f.writes.length, sent);
+  // The next outage is a new one, with its own message.
+  down = true;
+  f.change({ files: { "app.ts": "more" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.notices.length, 2);
+});
+
+test("the pauses grow, and leaving the editor ends them", async () => {
+  const f = fixture(savedView("a"), { retryMs: [1, 60_000], save: offline });
+  const stop = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  await f.engine.flush();
+  await pause(30);
+  assert.equal(f.writes.length, 2);
+  stop();
+
+  const g = fixture(savedView("a"), { retryMs: [10], save: offline });
+  const leave = g.engine.start();
+  await tick();
+  g.change({ files: { "app.ts": "mine" } });
+  await g.engine.flush();
+  leave();
+  await pause(30);
+  assert.equal(g.writes.length, 1);
+});
+
+test("creating a project is never tried again by itself, only when asked or back online", async (t) => {
+  let down = true;
+  const f = fixture(localView("new"), {
+    retryMs: [1],
+    list: async () => [],
+    create: async () => (down ? offline() : summary("made")),
+  });
+  t.after(f.engine.start());
+  await tick();
+  await pause(20);
+  assert.equal(f.creates.length, 1);
+  assert.equal(f.state(), "error");
+  down = false;
+  await f.engine.retry();
+  assert.equal(f.creates.length, 2);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.read().projectId, "made");
+  // Nothing unsaved: being online again changes nothing.
+  await f.engine.retry();
+  assert.equal(f.writes.length, 1);
+});
+
+test("a refused or conflicting save waits for the person", async (t) => {
+  for (const answer of [
+    { ok: false, error: "Too many files to save" } as const,
+    { ok: false, conflict: true, workspace: remote("a", 7) } as const,
+  ]) {
+    const f = fixture(savedView("a"), { retryMs: [1], save: async () => answer });
+    t.after(f.engine.start());
+    await tick();
+    f.change({ files: { "app.ts": "mine" } });
+    await f.engine.flush();
+    await pause(20);
+    assert.equal(f.writes.length, 1);
+  }
+});
+
+test("asking to save a project that could not be opened says why it cannot be saved", async (t) => {
+  const f = fixture(savedView("a"), { load: offline });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  const why = "Could not safely load the saved project. Reload to retry.";
+  assert.deepEqual(f.notices, [why]);
+  await f.engine.retry();
+  assert.deepEqual(f.notices, [why]);
+  await f.engine.retry(true);
+  assert.deepEqual(f.notices, [why, why]);
+  assert.equal(f.writes.length, 0);
+});
+
+test("being online again starts no save when none failed", async (t) => {
+  const f = fixture(localView("visitor"), { list: offline, create: offline });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "local");
+  await f.engine.retry();
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
 });

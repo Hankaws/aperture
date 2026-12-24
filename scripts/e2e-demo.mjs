@@ -1276,6 +1276,87 @@ try {
     check(errors.length === 0, `Undo console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await context.close();
   }
+
+  // 14. Changes wait side by side. Applying one leaves the others. What goes with it is named first, and Undo brings it back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const strip = page.locator("[data-review-strip]").first();
+    const tabs = () => strip.locator("button[aria-pressed]").allInnerTexts();
+    /** Whether these copies, and no others, come to have a tab. */
+    const waiting = (...names) =>
+      eventually(page, async () => (await tabs()).join() === names.join(), 5_000);
+    const patch = async (path, from, to) => {
+      await page.getByRole("button", { name: "Import patch" }).first().click();
+      await page
+        .getByPlaceholder(/Paste a unified diff/)
+        .fill(`--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${from}\n+${to}\n`);
+      await page.getByRole("button", { name: "Stage diffs" }).click();
+    };
+    const [title, rules] = ["# harbor-api", "# Project rules"];
+    await patch("README.md", title, `${title}, first`);
+    await patch("README.md", title, `${title}, second`);
+    await patch(".aperture.md", rules, `${rules}, patched`);
+    const readme = page.locator(".file-tree").getByRole("button", { name: /^README\.md/ });
+    /** Whether the README's first line comes to be this. */
+    const reads = (line) =>
+      eventually(
+        page,
+        async () => (await page.locator(".cm-line").first().innerText()) === line,
+        5_000,
+      );
+    /** Press what keeps a change, once it was read: a press right after another one counts as the same. */
+    const keep = async () => {
+      await page.waitForTimeout(800);
+      await page.getByRole("button", { name: "Keep now" }).click();
+    };
+    await readme.click();
+
+    const [first, second] = ["Patch to README.md", "Patch to README.md (2)"];
+    check(
+      await waiting(first, second, "Patch to .aperture.md"),
+      "changes that do not fit together wait side by side, each with a name of its own",
+    );
+    await strip.getByText(/^Safe to apply/).waitFor({ timeout: 30_000 });
+    check(
+      (await page.locator("[data-staged-verdict]").count()) === 1 &&
+        (await strip.locator("[data-drops]").count()) === 0,
+      "the verdict is said of the change that was checked, and nothing goes with it",
+    );
+    check(
+      (await page.getByText("Apply Patch to .aperture.md").isVisible()) &&
+        (await page.getByText(/^Apply Patch to README/).count()) === 0,
+      "the sidebar offers Apply only for the change that takes no other one out",
+    );
+    await page.getByRole("button", { name: "Apply", exact: true }).dblclick();
+    check(
+      await waiting(first, second),
+      "a double click on Apply applies the change on screen, and the others go on waiting",
+    );
+    check(
+      (await strip.locator("[data-drops]").innerText()) ===
+        `Drops “${first}”, which changes the same lines`,
+      "a change that would have nothing left to put in is named before it goes",
+    );
+    await keep();
+    check(
+      (await reads(`${title}, second`)) && (await waiting()),
+      "Keep applies the one on screen, and the other is gone",
+    );
+    await page.getByRole("button", { name: "Undo last" }).click();
+    check((await reads(title)) && (await waiting(first, second)), "Undo brings both back");
+    await strip.getByRole("button", { name: first, exact: true }).click();
+    await keep();
+    check(await reads(`${title}, first`), "and the other one can be kept instead");
+    check(
+      errors.length === 0,
+      `side by side console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

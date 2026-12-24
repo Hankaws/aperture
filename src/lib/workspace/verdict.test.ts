@@ -105,10 +105,10 @@ test("the verdict agrees with the strip state that gates Apply", () => {
 });
 
 test("the Apply button names what it writes", () => {
-  assert.equal(applyLabel(1, 1), "Apply 1 file");
-  assert.equal(applyLabel(3, 1), "Apply 3 files");
-  assert.equal(applyLabel(1, 2), "Keep this copy");
-  assert.equal(applyLabel(4, 3), "Keep this copy");
+  assert.equal(applyLabel(1, false), "Apply 1 file");
+  assert.equal(applyLabel(3, false), "Apply 3 files");
+  assert.equal(applyLabel(1, true), "Keep this copy");
+  assert.equal(applyLabel(4, true), "Keep this copy");
 });
 
 test("the Apply button is blocked for the same reasons the store refuses", () => {
@@ -140,4 +140,8 @@ test("Apply anyway asks once, naming how many checks fail", () => {
     "Apply with 1 failing check? The change goes into your files as it is.",
   );
   assert.match(applyAnywayQuestion(0), /1 failing check\?/);
+  assert.equal(
+    applyAnywayQuestion(1, "Drops “Fix it”, which changes the same lines"),
+    "Apply with 1 failing check? The change goes into your files as it is. Drops “Fix it”, which changes the same lines.",
+  );
 });

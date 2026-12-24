@@ -20,7 +20,7 @@ import {
   type RunFile,
   type RunStage,
 } from "@/lib/workspace/board";
-import { activeCopyOf, openCopyIds } from "@/lib/workspace/copies";
+import { activeCopyOf, keepSet, openCopyIds } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
 import { boardStage, type BackgroundRun } from "@/lib/agent/background";
 import { attemptFiles, groupsOf, groupStage, rankAttempts } from "@/lib/agent/best-of";
@@ -44,7 +44,7 @@ type CheckState = "running" | "clear" | "failed" | null | undefined;
 function openRun(run: BoardRun) {
   const ws = useWorkspace.getState();
   const reviewing = run.stage === "review";
-  if (reviewing && run.copyId) ws.setActiveCopy(run.copyId);
+  if (reviewing) ws.setActiveCopy(run.copyId);
   const first = run.files.find((file) => file.status === "pending");
   if (reviewing && first) ws.openFile(first.path);
   useIdeUi.getState().setBoardOpen(false);
@@ -299,18 +299,28 @@ function Compare({
   const left = runs.find((run) => run.id === pair[0]) ?? runs[0]!;
   const right = runs.find((run) => run.id === pair[1]) ?? runs[1]!;
   const rows = compareFiles(left, right);
+  const messages = useWorkspace((s) => s.messages);
+  const copies = useWorkspace((s) => s.copies);
+  const files = useWorkspace((s) => s.files);
   const sides = [
-    { run: left, pick: (id: string) => onPair([id, right.id]), label: "Left run" },
-    { run: right, pick: (id: string) => onPair([left.id, id]), label: "Right run" },
+    { run: left, other: right, pick: (id: string) => onPair([id, right.id]), label: "Left run" },
+    { run: right, other: left, pick: (id: string) => onPair([left.id, id]), label: "Right run" },
   ];
+  /** What becomes of the other run once this one is applied. */
+  const then = (run: BoardRun, other: BoardRun) => {
+    if (run.copyId === other.copyId) return "Waits together with the other run: Apply writes both.";
+    const { drops } = keepSet({ messages, copies, files, activeCopyId: run.copyId });
+    return drops.some((drop) => drop.id === other.copyId)
+      ? "Keeping it drops the other run's changes."
+      : "The other run's changes go on waiting.";
+  };
   return (
     <div className="aperture-scroll min-h-0 flex-1 overflow-y-auto">
       <p className="mb-3 text-xs text-muted">
-        Both runs have staged changes. Review one in the editor; keeping it there drops the other
-        run&apos;s changes.
+        Both runs have staged changes. Review one in the editor.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        {sides.map(({ run, pick, label }) => (
+        {sides.map(({ run, other, pick, label }) => (
           <div key={label} className="min-w-0 rounded-xl border border-border bg-bg p-3">
             <RunPicker runs={runs} value={run.id} onChange={pick} label={label} />
             <p className="mt-2 text-xs text-muted">
@@ -319,6 +329,7 @@ function Compare({
             <Button size="sm" className="mt-2" onClick={() => openRun(run)}>
               Review this one
             </Button>
+            <p className="mt-2 text-xs text-muted">{then(run, other)}</p>
           </div>
         ))}
       </div>

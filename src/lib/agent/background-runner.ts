@@ -9,9 +9,7 @@ import { create } from "zustand";
 import type { ModelSource } from "@/lib/billing/plans";
 import { useIdeUi } from "@/lib/ui-store";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
-import { WAIT_FOR_TURN } from "@/lib/workspace/bring-in";
-import { listPendingEdits } from "@/lib/workspace/edits";
-import { runIdFor } from "@/lib/workspace/board";
+import { place, WAIT_FOR_TURN } from "@/lib/workspace/bring-in";
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
 import { isTsPath } from "@/lib/workspace/tsc-core";
@@ -505,13 +503,15 @@ export function rerunBackgroundRun(id: string): string | null {
   return blocked;
 }
 
-export type OpenOutcome = { ok: true; merged: string[] } | { ok: false; error: string };
+export type OpenOutcome =
+  { ok: true; merged: string[]; ownCopy: boolean } | { ok: false; error: string };
 
 /**
  * Brings a finished run into Composer as a run of its own: its reply, and its
- * change staged on the files as they are now, on its own copy when another
- * change is already waiting. Lines the person changed since are theirs or the
- * run's to keep, as for any change that waits.
+ * change staged on the files as they are now, with the change that waits or on
+ * its own copy (`place`). Lines the person changed since are theirs or the
+ * run's to keep, as for any change that waits. The attempts of a Best of 3 are
+ * copies to choose from.
  */
 export function openBackgroundRun(id: string): OpenOutcome {
   const run = get(id);
@@ -522,35 +522,29 @@ export function openBackgroundRun(id: string): OpenOutcome {
   if (!runMatchesWorkspace(run, ws.name, ws.projectId, ws.workspaceInstanceId))
     return { ok: false, error: "Open this run's project first." };
   const memoryReceipts = backgroundReceiptsForProject(run.memoryReceipts, run.projectId);
-  const { edits, merged } = editsToOpen(run, ws.files);
-  const copyId =
-    listPendingEdits(ws.messages).length > 0 ? ws.forkCopy(run.instruction) : undefined;
+  const { edits: made, merged } = editsToOpen(run, ws.files);
+  const { group } = run;
+  const { edits, on, ownCopy } = place(
+    made.map((edit, i) => ({ ...edit, id: `${run.id}_${i}_${edit.path}` })),
+    group ? `Attempt ${group.index + 1} · ${run.instruction}` : run.instruction,
+    group?.id,
+  );
   const stamp = Date.now();
-  const userId = `u_${run.id}`;
-  const runId = runIdFor(useWorkspace.getState().messages, {
-    id: userId,
-    build: false,
-    followUp: false,
-    copyId,
-  });
+  const runId = `u_${run.id}`;
   const note = merged.length > 0 ? `\n\nCarried onto your newer ${merged.join(", ")}.` : "";
   ws.addMessage({
-    id: userId,
+    id: runId,
     role: "user",
     content: run.instruction,
     createdAt: stamp,
     runId,
-    ...(copyId ? { copyId } : {}),
+    ...on,
   });
   ws.addMessage({
     id: `a_${run.id}`,
     role: "assistant",
     content: `${run.text.trim() || "Done."}${note}`,
-    edits: edits.map((edit, i) => ({
-      ...edit,
-      id: `${run.id}_${i}_${edit.path}`,
-      ...(copyId ? { copyId } : {}),
-    })),
+    edits,
     agentLabel: "Background",
     createdAt: stamp + 1,
     runId,
@@ -559,9 +553,9 @@ export function openBackgroundRun(id: string): OpenOutcome {
     ...(run.rules?.length ? { rules: run.rules } : {}),
     // Its one automatic fix was spent in the background.
     ...(run.fixed ? { autoFixed: true } : {}),
-    ...(copyId ? { copyId } : {}),
+    ...on,
   });
-  if (copyId) ws.setActiveCopy(copyId);
+  if (on.copyId) ws.setActiveCopy(on.copyId);
   if (run.attempt && (run.checks ?? []).some((row) => row.status === "fail")) {
     useIdeUi.getState().setFailedAttempt(run.attempt);
   }
@@ -569,5 +563,5 @@ export function openBackgroundRun(id: string): OpenOutcome {
   if (first) ws.openFile(first.path);
   useBackgroundRuns.setState((state) => ({ runs: state.runs.filter((item) => item.id !== id) }));
   save();
-  return { ok: true, merged };
+  return { ok: true, merged, ownCopy };
 }

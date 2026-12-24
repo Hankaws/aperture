@@ -137,11 +137,18 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
+/** What a run is called: what was asked for, else how its reply begins. */
+export function runTitle(messages: ChatMessage[]): string {
+  const asked = messages.find((m) => m.title || (m.role === "user" && !m.automatic));
+  if (asked) return oneLine(asked.title || asked.content);
+  const last = messages.filter((m) => m.role === "assistant").at(-1);
+  return oneLine(last?.content.split("\n")[0] ?? "") || last?.agentLabel || "Run";
+}
+
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {
   const replies = messages.filter((m) => m.role === "assistant");
   const last = replies.at(-1);
   if (!last) return null;
-  const asked = messages.find((m) => m.role === "user" && !m.automatic);
   const planned = [...replies].reverse().find((m) => (m.plan?.length ?? 0) > 0)?.plan ?? [];
   const files = latestFiles(messages);
   const working = liveId !== null && messages.some((m) => m.id === liveId);
@@ -154,9 +161,7 @@ function summarize(id: string, messages: ChatMessage[], liveId: string | null): 
     planned.find((e) => e.status === "in_progress") ?? planned.find((e) => e.status === "pending");
   const base = {
     id,
-    title: asked
-      ? oneLine(asked.content)
-      : oneLine(last.content.split("\n")[0] ?? "") || last.agentLabel || "Run",
+    title: runTitle(messages),
     agent: last.agentLabel || "Aperture",
     startedAt: messages[0]!.createdAt,
     plan: {
@@ -246,7 +251,7 @@ export const STAGES: Array<{ id: RunStage; label: string }> = [
   { id: "done", label: "Done" },
 ];
 
-/** Runs with staged changes, in different copies: the ones that compete for Keep. */
+/** Runs with staged changes: on different copies, or together on one. */
 export function comparable(runs: BoardRun[]): BoardRun[] {
   return runs.filter((run) => run.stage === "review");
 }

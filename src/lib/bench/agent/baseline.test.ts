@@ -13,7 +13,6 @@ const result = (id: string, more: Partial<TaskResult> = {}): TaskResult => ({
   retries: 0,
   inputTokens: 1000,
   outputTokens: 100,
-  unreported: 0,
   ms: 5,
   ...more,
 });

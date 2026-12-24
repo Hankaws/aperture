@@ -3,10 +3,11 @@
  *
  *   npm run bench:agent                 a scripted model, free, held to the saved baseline
  *   npm run bench:agent -- --update     the same, and saves the result as the baseline
- *   npm run bench:agent -- --real anthropic --max-tokens 400000 [--only id,id]
+ *   npm run bench:agent -- --real anthropic --max-usd 2 [--only id,id]
  *
  * --real spends money on your own key, read from APERTURE_BENCH_KEY. It never runs in CI
- * and needs a limit: no model call starts once the run has used --max-tokens.
+ * and needs a limit in dollars: no model call starts once those before it have cost that
+ * much, at the provider's list price (src/lib/agent/prices.ts).
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,19 +27,18 @@ const { values } = parseArgs({
   options: {
     update: { type: "boolean" },
     real: { type: "string" },
-    "max-tokens": { type: "string" },
+    "max-usd": { type: "string" },
     only: { type: "string" },
   },
 });
 const provider = values.real;
-const limit = Number(values["max-tokens"]);
+const limit = Number(values["max-usd"]);
 const key = process.env.APERTURE_BENCH_KEY;
 // Out of reach of everything started from here.
 delete process.env.APERTURE_BENCH_KEY;
 if (provider) {
   if (process.env.CI) fail("Real models do not run in CI.");
-  if (!Number.isSafeInteger(limit) || limit <= 0)
-    fail("--real needs a limit: --max-tokens <number>.");
+  if (!(limit > 0 && limit < Infinity)) fail("--real needs a limit: --max-usd <dollars>.");
   if (!key) fail("--real needs your key in APERTURE_BENCH_KEY.");
   if (values.update) fail("The baseline is for the scripted model only.");
 }
@@ -69,39 +69,43 @@ async function load() {
   return { ...(await from("drive.mjs")), ...(await from("baseline.mjs")) };
 }
 
-const { AGENT_TASKS, baselineOf, drops, providerModel, runTask, scriptedModel } = await load();
+const { AGENT_TASKS, PROVIDERS, baselineOf, drops, isProvider, paidModel, runTask, scriptedModel } =
+  await load();
+// The app sends what it does not know to xAI, and the key would go along.
+if (provider && !isProvider(provider))
+  fail(`No such provider: ${provider}. Take ${PROVIDERS.map(({ id }) => id).join(", ")}.`);
 const only = values.only?.split(",");
 const unknown = only?.filter((id) => !AGENT_TASKS.some((task) => task.id === id));
 if (unknown?.length) fail(`No such task: ${unknown.join(", ")}`);
 const tasks = AGENT_TASKS.filter((task) => !only || only.includes(task.id));
 
+const paid = provider && paidModel(provider, limit);
 const results = [];
 let used = 0;
 for (const task of tasks) {
-  if (provider && used >= limit) {
-    console.log(`  not run    ${task.id}: the token limit is spent`);
+  if (paid?.over()) {
+    console.log(`  not run    ${task.id}`);
     continue;
   }
+  const before = paid?.spent();
   const result = await runTask(
     root,
     task,
     { provider: provider ?? "replay", apiKey: key ?? "" },
-    provider ? providerModel : scriptedModel(task.id),
-    provider ? limit - used : Infinity,
+    paid?.model ?? scriptedModel(task.id),
   );
   used += result.inputTokens + result.outputTokens;
   results.push(result);
   console.log(
-    `  ${result.finished ? "finished  " : "UNFINISHED"} ${task.id.padEnd(18)} ${String(result.modelCalls).padStart(2)} calls  ${result.retries} retries  ${String(result.inputTokens).padStart(6)} in  ${String(result.outputTokens).padStart(5)} out  ${(result.ms / 1000).toFixed(1)} s`,
+    `  ${result.finished ? "finished  " : "UNFINISHED"} ${task.id.padEnd(18)} ${String(result.modelCalls).padStart(2)} calls  ${result.retries} retries  ${String(result.inputTokens).padStart(6)} in  ${String(result.outputTokens).padStart(5)} out  ${(result.ms / 1000).toFixed(1)} s${paid ? `  $${(paid.spent() - before).toFixed(3)}` : ""}`,
   );
   for (const line of result.why) console.log(`             ${line}`);
-  // A limit cannot be kept on numbers the provider does not give.
-  if (provider && result.unreported) fail("Stopped: the provider does not report its token use.");
 }
 
+if (results.length < tasks.length) console.log(paid.over());
 const finished = results.filter((result) => result.finished).length;
 console.log(
-  `${provider ?? "Scripted model"}: finished ${finished} of ${tasks.length} tasks, ${used} tokens${provider ? "" : " (estimated)"}.`,
+  `${provider ?? "Scripted model"}: finished ${finished} of ${tasks.length} tasks, ${used} tokens${paid ? `, $${paid.spent().toFixed(2)}` : ""} (estimated).`,
 );
 if (!provider) {
   if (values.update) {

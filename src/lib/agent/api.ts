@@ -5,10 +5,8 @@ import type { Bill } from "./spending";
 import { agentInput } from "@/lib/security/inputs";
 
 export const getAiStatus = createServerFn({ method: "POST" }).handler(async () => {
-  const { replayEnabled } = await import("./replay");
-  const { requestIsPublicDemo } = await import("./public-demo.server");
-  const replay = replayEnabled() || requestIsPublicDemo();
-  return { available: true, replay };
+  const { answerMode } = await import("./public-demo.server");
+  return { available: true, mode: await answerMode() };
 });
 
 export const runAgent = createServerFn({ method: "POST" })

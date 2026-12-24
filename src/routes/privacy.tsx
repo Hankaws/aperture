@@ -34,7 +34,11 @@ const SEES = [
     "The provider you picked for that project, if you picked one",
     "It gets the prompt only when the first provider cannot answer, and the reply says so.",
   ],
-  ["Replay, including the public demo", "Nobody", "A recorded answer. No provider is called."],
+  [
+    "Replay, including the public demo without a key of your own",
+    "Nobody",
+    "A recorded answer. No provider is called.",
+  ],
 ] as const;
 
 function PrivacyPage() {
@@ -214,10 +218,11 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">The public demo</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          On aperturesais.grok.me, and wherever the server is started with{" "}
-          <span className="text-fg">APERTURE_MODEL=replay</span>, a send is a recording. It does not
-          call a provider, even if you added your own key. The key is still saved on the account. On
-          any other host, the key you pick is the one that is called.
+          On aperturesais.grok.me a send is a recording, and no provider is called, unless you sign
+          in and pick a model you saved your own key or endpoint for. Then your send goes to that
+          provider, as in the table above, and it bills you. Where the server is started with{" "}
+          <span className="text-fg">APERTURE_MODEL=replay</span>, every send is a recording, even
+          with your own key saved. On any other host, the key you pick is the one that is called.
         </p>
 
         <p className="mt-10 text-sm text-muted">

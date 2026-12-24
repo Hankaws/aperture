@@ -88,7 +88,8 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     title: "7. The public demo",
     body: (
       <>
-        aperturesais.grok.me answers from recorded runs. It does not call a model provider. It is
+        aperturesais.grok.me answers from recorded runs, which call no model provider. If you sign
+        in and pick a model with your own key, that provider is called and bills you. The demo is
         for looking at the editor, not for keeping a private repository.
       </>
     ),

@@ -19,7 +19,7 @@ const benchmarkCopy = homepageBenchmarkCopy(bench.summary);
 const FAQ = [
   {
     q: "Can I try it without a key?",
-    a: "Yes. The public demo plays recorded runs. It calls no model.",
+    a: "Yes. The public demo plays recorded runs and calls no model. Sign in and add your own key to use a real one.",
   },
   {
     q: "Whose model is it?",

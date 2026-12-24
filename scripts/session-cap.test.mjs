@@ -101,6 +101,7 @@ before(async () => {
             return "export const assertSameSiteRequest = () => {};";
           if (id.endsWith("/src/lib/agent/public-demo.server.ts"))
             return `export const requestIsPublicDemo = () => false;
+              export const answerMode = async () => "model";
               export const agentCaller = async () => ({ userId: "${USER}", signedOut: null });`;
         },
       },

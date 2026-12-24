@@ -735,6 +735,9 @@ export type ResolvedModel =
   | { ok: false; error: string };
 
 /**
+ * On the public demo, a signed-in person with their own key or endpoint for the
+ * model they ask for gets that model; everyone else gets the recordings.
+ *
  * `replay: false` is for what a recording cannot answer (Aperture Bot's chat,
  * about a real repository): it always uses the person's own key or endpoint.
  */
@@ -749,17 +752,24 @@ export async function resolveModel(
 ): Promise<ResolvedModel> {
   // A replay deployment answers every Composer run from recordings: no key,
   // no quota and no cost, and the UI labels it so nobody mistakes it for a model.
-  const { replayEnabled } = await import("@/lib/agent/replay");
-  const { requestIsPublicDemo } = await import("@/lib/agent/public-demo.server");
-  if (options.replay !== false && (replayEnabled() || requestIsPublicDemo())) {
-    const source: ModelSource = requested && isModelSource(requested) ? requested : "hosted";
-    return { ok: true, provider: "replay", apiKey: "", hosted: false, source, cents: 0 };
-  }
+  const { answerMode } = await import("@/lib/agent/public-demo.server");
+  const { answersFromReplay, isSignedInUserId } = await import("@/lib/agent/own-model");
+  const mode = options.replay === false ? "model" : await answerMode();
+  const asked = requested && isModelSource(requested) ? requested : null;
+  const recorded: ResolvedModel = {
+    ok: true,
+    provider: "replay",
+    apiKey: "",
+    hosted: false,
+    source: asked ?? "hosted",
+    cents: 0,
+  };
+  if (mode === "replay" || (mode === "demo" && !isSignedInUserId(userId))) return recorded;
   const { decryptSecret } = await peek();
   const row = await loadAccount(userId);
   const account = await snapshotOf(row);
-  const source: ModelSource =
-    requested && isModelSource(requested) ? requested : account.modelSource;
+  const source: ModelSource = asked ?? account.modelSource;
+  if (answersFromReplay(mode, account, source)) return recorded;
   /** What the session must still have room for. */
   const due = (cents: number) => (options.counted ? 0 : cents) + (options.owed ?? 0);
 
@@ -822,14 +832,18 @@ export async function resolveModel(
 }
 
 export async function resolveTabModel(userId: string): Promise<ResolvedModel> {
-  const { replayEnabled } = await import("@/lib/agent/replay");
-  const { requestIsPublicDemo } = await import("@/lib/agent/public-demo.server");
-  if (replayEnabled() || requestIsPublicDemo()) {
+  const { answerMode } = await import("@/lib/agent/public-demo.server");
+  const { answersFromReplay, isSignedInUserId } = await import("@/lib/agent/own-model");
+  const mode = await answerMode();
+  if (mode === "replay") {
     return { ok: false, error: "Tab is off on this deployment. Replay does not call a provider." };
   }
+  const demoOff = "Tab is off in the recorded demo. Sign in and add your own model key to use it.";
+  if (mode === "demo" && !isSignedInUserId(userId)) return { ok: false, error: demoOff };
   const { decryptSecret } = await peek();
   const row = await loadAccount(userId);
   const account = await snapshotOf(row);
+  if (answersFromReplay(mode, account)) return { ok: false, error: demoOff };
   if (!account.tab) {
     return { ok: false, error: "Tab ghost-text is not on this plan." };
   }

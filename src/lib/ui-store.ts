@@ -8,6 +8,7 @@ import {
   type Density,
   type EditorTheme,
 } from "@/lib/appearance";
+import { answersFromReplay, type AnswerMode, type OwnModels } from "@/lib/agent/own-model";
 import type { AttemptSnap } from "@/lib/workspace/attempt";
 import {
   DEFAULT_LAYOUT_PREFS,
@@ -130,7 +131,11 @@ type IdeUiState = {
   swapSides: boolean;
   /** Bumped by `resetLayout` so resizable groups remount at their default sizes. */
   layoutEpoch: number;
-  /** The server answers Composer from recorded runs (APERTURE_MODEL=replay), not a model. */
+  /** What the server answers Composer from (own-model.ts). */
+  aiMode: AnswerMode;
+  /** The signed-in person's account as last read, for what the demo gives them. */
+  aiAccount: OwnModels | null;
+  /** Composer answers this person from recorded runs, not a model. Follows the two above. */
   aiReplay: boolean;
   /** Errors TypeScript finds in the open file; null when it has not looked (not TypeScript, or not loaded). */
   typeErrors: number | null;
@@ -239,6 +244,8 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   previewDock: DEFAULT_LAYOUT_PREFS.previewDock,
   swapSides: DEFAULT_LAYOUT_PREFS.swapSides,
   layoutEpoch: 0,
+  aiMode: "model",
+  aiAccount: null,
   aiReplay: false,
   typeErrors: null,
   captures: [],
@@ -482,4 +489,14 @@ export function hydrateAppearance() {
     ...readLayoutPrefs(),
   });
   persistLayoutPrefs();
+}
+
+/** Notes what the server answers from, or whose account is open, and works out `aiReplay` again. */
+export function noteAnswers(
+  next: Partial<{ aiMode: AnswerMode; aiAccount: OwnModels | null }>,
+): void {
+  useIdeUi.setState((s) => {
+    const { aiMode, aiAccount } = { ...s, ...next };
+    return { aiMode, aiAccount, aiReplay: answersFromReplay(aiMode, aiAccount) };
+  });
 }

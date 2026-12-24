@@ -40,6 +40,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { SignJWT, exportJWK } from "jose";
 import { chromium } from "playwright";
+import { answer, startModelStandIn } from "./model-stand-in.mjs";
 import { testBrowserOptions } from "./test-browser.mjs";
 
 const PUBLIC_DEMO_HOST = "aperturesais.grok.me";
@@ -170,6 +171,8 @@ async function startOwnServer() {
     XAI_API_KEY: "smoke-decoy-key-never-used",
     APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
     GROK_GATE_ORIGIN: gate.origin,
+    // So a person can save the stand-in model on this computer as their own endpoint.
+    APERTURE_LOCAL_ENDPOINTS: "1",
   };
   for (const name of [
     "APERTURE_MODEL",
@@ -229,6 +232,7 @@ const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
 const [visitor, other] = accounts;
 const gate = given ? null : await startGate();
 const server = given ? null : await startOwnServer();
+const ownModel = given ? null : await startModelStandIn();
 const browser = await chromium.launch(testBrowserOptions());
 const marker = `// smoke ${stamp}: saved to the account`;
 
@@ -715,6 +719,46 @@ try {
     await context.close();
   }
 
+  // 4a. On the demo host, a signed-in person's own endpoint answers instead of the recordings.
+  if (ownModel) {
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    check(await emailSignIn(page, other), "on the demo host, a person without a key signs in");
+    check(
+      await waitForText(page, /Replay model/, 15_000),
+      "without a key of their own, Composer says it is the replay model",
+    );
+    await page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Custom", exact: true }).click();
+    await page.getByLabel("Base URL").fill(`${ownModel.url}/v1`);
+    await page.getByLabel("Model", { exact: true }).fill("stand-in");
+    await page.getByLabel("API key").fill("smoke-own-key");
+    await page.getByRole("button", { name: "Save endpoint" }).click();
+    check(
+      await waitForText(page, /Composer is using this endpoint/, 15_000),
+      "they save an endpoint of their own",
+    );
+    check(ownModel.calls.length === 0, "until then, nobody's run called it");
+
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    check(await waitForText(page, /Custom · stand-in/, 15_000), "the editor names their model");
+    check(!/Replay model/.test(await bodyText(page)), "and no longer says it is the replay model");
+    const said = `Answered by their own model ${stamp}`;
+    ownModel.will(...Array.from({ length: 6 }, () => answer(said)));
+    const composer = page.locator("textarea").first();
+    await composer.fill("What does this project do?");
+    await composer.press("Enter");
+    check(await waitForText(page, new RegExp(said), 30_000), "their own model answers Composer");
+    check(
+      ownModel.calls.length > 0 &&
+        ownModel.calls.every((call) => call.key === "Bearer smoke-own-key"),
+      "with their own key, and never the server's",
+    );
+    clean(errors, "own model on the demo host");
+    await context.close();
+  }
+
   // 4b. Sign out takes the person's chats, bot and project with it: the next person on this browser sees none of them.
   {
     const botName = `Smokebot${stamp}`;
@@ -1041,6 +1085,7 @@ try {
   await browser.close();
   stopOwnServer(server);
   gate?.server.close();
+  ownModel?.close();
 }
 
 if (failures.length > 0) {

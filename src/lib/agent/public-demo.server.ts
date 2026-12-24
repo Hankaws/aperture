@@ -1,7 +1,8 @@
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
+import type { AnswerMode } from "./own-model.ts";
 import { isPublicDemoHost } from "./public-demo.ts";
 
-/** True on the public demo, where Composer must not spend the operator's Grok key. */
+/** True on the public demo, where only a person's own model may answer (own-model.ts). */
 export function requestIsPublicDemo(): boolean {
   if (process.env.APERTURE_PUBLIC_DEMO?.trim() === "1") return true;
   if (isPublicDemoHost(process.env.VITE_PUBLIC_HOSTNAME)) return true;
@@ -12,6 +13,13 @@ export function requestIsPublicDemo(): boolean {
   } catch {
     return false;
   }
+}
+
+/** What this request is answered from: recordings, a model, or on the demo whichever the person has. */
+export async function answerMode(): Promise<AnswerMode> {
+  const { replayEnabled } = await import("./replay");
+  if (replayEnabled()) return "replay";
+  return requestIsPublicDemo() ? "demo" : "model";
 }
 
 /**
@@ -27,8 +35,7 @@ export function requestIsPublicDemo(): boolean {
 export async function signedOutReplay(
   request: Request,
 ): Promise<{ userId: string; cookie: string | null } | null> {
-  const { replayEnabled } = await import("./replay");
-  if (!replayEnabled() && !requestIsPublicDemo()) return null;
+  if ((await answerMode()) === "model") return null;
   const { visitorCookieHeader, visitorIdFrom, visitorUserId } = await import("@/lib/auth/visitor");
   const known = visitorIdFrom(request.headers.get("cookie"));
   const id = known ?? crypto.randomUUID();

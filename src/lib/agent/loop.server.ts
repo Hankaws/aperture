@@ -142,6 +142,8 @@ function modelHost(
       open: async (source, sending) => {
         const { resolveModel } = await import("@/lib/billing/api");
         const model = await resolveModel(userId, source, {
+          // A real model that cannot answer is never followed by a recording.
+          replay: cfg.provider === "replay",
           counted: resume?.secondCharged,
           owed: cfg.owed?.(),
         });

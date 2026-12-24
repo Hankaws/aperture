@@ -36,6 +36,7 @@
     "release-url": "node --experimental-strip-types scripts/release-url.ts",
     "release:publish": "node --experimental-strip-types scripts/release-publish.ts",
     "release:verify": "node --experimental-strip-types scripts/release-verify.ts",
+    "site:watch": "node --experimental-strip-types scripts/site-watch.ts",
     "scoreboard": "node --experimental-strip-types scripts/agent-scoreboard.ts",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write \"**/*.{ts,tsx,mjs,js,css}\"",

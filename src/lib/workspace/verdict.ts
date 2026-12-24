@@ -6,7 +6,8 @@ import type { CheckStatus } from "./checks.ts";
  * them. It never changes what Apply allows: that stays `canApply`.
  */
 export type Verdict = {
-  state: "checking" | "safe" | "held";
+  /** "choose": nothing fails, but the person still has to pick lines, and the checks ran with one side only. */
+  state: "checking" | "safe" | "choose" | "held";
   /** Checks that ran or are running. A skipped check ("a dash") did not run, so it is not counted. */
   total: number;
   passed: number;
@@ -29,7 +30,8 @@ function nounFor(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
-export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
+/** `choices`: files in which the person and the change have the same lines, still to be picked. */
+export function checkVerdict(rows: Array<{ status: CheckStatus }>, choices = 0): Verdict {
   const count = (status: CheckStatus) => rows.filter((row) => row.status === status).length;
   const skipped = count("skip");
   const total = rows.length - skipped;
@@ -37,7 +39,8 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   const failed = count("fail");
   const alreadyFailing = count("warn");
   const running = count("running");
-  const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
+  const state: Verdict["state"] =
+    failed > 0 ? "held" : running > 0 ? "checking" : choices > 0 ? "choose" : "safe";
   const noun = nounFor(total, "check", "checks");
 
   // An amber check was failing before this change, so the headline never counts it
@@ -49,6 +52,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
   else if (state === "held")
     headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
+  else if (state === "choose") headline = "Choose which lines to keep";
   else if (total === 0) headline = "Nothing to check here";
   else if (alreadyFailing > 0)
     headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
@@ -57,6 +61,8 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>): Verdict {
 
   const notes: string[] = [];
   if (state === "held") notes.push("Apply is held until it is fixed.");
+  if (state === "choose" && total > 0)
+    notes.push("Nothing new fails with the change's lines. Yours were not checked yet.");
   if (state === "checking") notes.push("Apply unlocks when every check is in.");
   if (state === "held" && !settled) notes.push(`${running} still checking`);
   if (alreadyFailing > 0)

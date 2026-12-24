@@ -531,7 +531,10 @@ export function CheckResults({
   );
   const failed = rows.find((r) => r.status === "fail");
   const checkState = checkStripState(rows);
-  const verdict = useMemo(() => checkVerdict(rows), [rows]);
+  const choices = edits.filter((edit) => edit.clash).length;
+  const verdict = useMemo(() => checkVerdict(rows, choices), [rows, choices]);
+  // Said beside the message only once it is a verdict on what Apply would write.
+  const settled = verdict.settled && verdict.state !== "choose";
   const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
@@ -556,7 +559,7 @@ export function CheckResults({
             prompt: fixPrompt,
             verificationId: liveId,
             headline: verdict.headline,
-            settled: verdict.settled,
+            settled,
             picture,
           }
         : {
@@ -564,7 +567,7 @@ export function CheckResults({
             path: failedPath,
             verificationId: liveId,
             headline: verdict.headline,
-            settled: verdict.settled,
+            settled,
             picture,
           },
     );
@@ -577,7 +580,7 @@ export function CheckResults({
     fixPrompt,
     liveId,
     verdict.headline,
-    verdict.settled,
+    settled,
     picture,
   ]);
   useEffect(() => {

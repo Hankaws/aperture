@@ -24,6 +24,8 @@ import {
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 
+const LOOK_ICON = { safe: Check, held: X, choose: FileDiff, checking: LoaderCircle };
+
 /** How the headline looks: a red row that came in before the rest still reads as checking, not as a verdict. */
 function verdictLook(verdict: Verdict): Verdict["state"] {
   return verdict.state === "held" && !verdict.settled ? "checking" : verdict.state;
@@ -57,7 +59,7 @@ function ApplyDock({
   onSendBack?: () => void;
 }) {
   const look = verdictLook(verdict);
-  const Icon = look === "safe" ? Check : look === "held" ? X : LoaderCircle;
+  const Icon = LOOK_ICON[look];
   return (
     <div
       className="flex items-center gap-2 border-t border-border bg-elevated px-3 py-2"
@@ -70,7 +72,7 @@ function ApplyDock({
             "flex items-start gap-1.5 text-[13px] leading-tight font-medium",
             look === "safe" && "text-ok",
             look === "held" && "text-danger",
-            look === "checking" && "text-fg",
+            (look === "checking" || look === "choose") && "text-fg",
           )}
         >
           <Icon
@@ -146,7 +148,7 @@ function VerdictBar({
   // What a red check is kept with, but not without: an open note or choice.
   const open = applyBlockReason({ ...waits, checks: "clear" });
   const look = verdictLook(verdict);
-  const Icon = look === "safe" ? Check : look === "held" ? X : LoaderCircle;
+  const Icon = LOOK_ICON[look];
   const dock = useContext(ApplyDockContext);
   const label = applyLabel(fileCount, drops !== null);
   // Held, with a way forward: Send back leads, Make it a check is a real button beside it, and
@@ -175,7 +177,7 @@ function VerdictBar({
             dock && "max-md:sr-only",
             look === "safe" && "text-ok",
             look === "held" && "text-danger",
-            look === "checking" && "text-fg",
+            (look === "checking" || look === "choose") && "text-fg",
           )}
         >
           <Icon

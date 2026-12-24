@@ -19,6 +19,20 @@ test("all clear reads Safe to apply, counting the checks that passed out of thos
   assert.equal(v.detail, "");
 });
 
+test("while lines are still to be picked, nothing is called safe: your side was not checked", () => {
+  const v = checkVerdict(rows("pass", "pass", "warn"), 1);
+  assert.equal(v.state, "choose");
+  assert.equal(v.headline, "Choose which lines to keep");
+  assert.match(
+    v.detail,
+    /^Nothing new fails with the change's lines\. Yours were not checked yet\./,
+  );
+  assert.equal(checkVerdict(rows("pass", "fail"), 1).state, "held");
+  assert.equal(checkVerdict(rows("pass", "running"), 1).state, "checking");
+  assert.equal(checkVerdict(rows("skip"), 1).detail, "1 could not run");
+  assert.equal(checkVerdict(rows("pass", "pass"), 0).state, "safe");
+});
+
 test("an already-failing check is not a pass and not a block, and the headline does not count it against the change", () => {
   const v = checkVerdict(rows("pass", "pass", "pass", "skip", "warn", "pass"));
   assert.equal(v.state, "safe");
@@ -94,7 +108,7 @@ test("the verdict agrees with the strip state that gates Apply", () => {
     ["running", "fail"],
     ["skip"],
   ];
-  const map = { safe: "clear", held: "failed", checking: "running" } as const;
+  const map = { safe: "clear", choose: "clear", held: "failed", checking: "running" } as const;
   for (const statuses of cases) {
     assert.equal(
       map[checkVerdict(rows(...statuses)).state],

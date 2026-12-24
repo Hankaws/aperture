@@ -402,6 +402,13 @@ try {
         ),
       "a run whose line you changed meanwhile opens, and asks which of the two to keep",
     );
+    const bar = page.locator("[data-verdict-bar]");
+    await bar.getByText(/Yours were not checked yet/).waitFor({ timeout: 90_000 });
+    check(
+      /Choose which lines to keep/.test(await bar.innerText()) &&
+        !(await page.locator("body").innerText()).includes("Safe to apply"),
+      "until you pick, nothing says the change is safe: only the run's line was checked",
+    );
     await choice.getByRole("button", { name: "Use the change" }).click();
     await waitForText(page, /Safe to apply/, 90_000);
     await page

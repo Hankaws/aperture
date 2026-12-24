@@ -19,6 +19,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Isolated Polar sandbox checks and duplicate delivery detection.** Check Polar sandbox checkout prices and preview subscription access locally; optional storage remembers signed deliveries across restarts so duplicates are recognized without another subscription lookup. Public sales stay disabled. ([#661](https://github.com/Hankaws/aperture/pull/661))
 - **Your own model on aperturesais.grok.me.** The live site answered everybody from recordings, also people who had saved a key. Sign in, save a key or an endpoint in Settings and pick that model, and Composer, inline edits, background jobs and Tab use it there; your provider bills you. Without a key it stays the free recorded demo, and the editor says which of the two you have. ([#671](https://github.com/Hankaws/aperture/pull/671))
 - **A pull request link in chat becomes a card.** It shows the title, whether it is open, closed or merged, the repository, the author, and the lines added and removed. A link inside a code block stays text.
 - **When your model cannot answer, the bot's chat offers another one.** If yours is busy, down or out of credit, a button names the next model you saved a key for. Press it, and that one gets the same question, this once, and the answer says who wrote it. Nothing goes there before you press. After a wrong key the chat offers nobody else, and a model that cannot see pictures is not offered for one. ([#677](https://github.com/Hankaws/aperture/pull/677))
@@ -37,6 +38,8 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **A free OpenRouter model no longer looks like it works without a key.** The field said the key was optional, then the test came back "No cookie auth credentials found." OpenRouter still needs a key for a free model. The field now says so, save refuses to pretend it worked, and the test says to paste a free OpenRouter key.
+- **Staging sign-in failures report immediately with one bounded retry.** The staging smoke check reports a failed email sign-in right away and waits once when the server asks it to try again. ([#661](https://github.com/Hankaws/aperture/pull/661))
+- **Bounded semantic search queries and deterministic event-loop yield tests.** `semantic_search` caps long queries at 2,000 characters, and `parallel.test.ts` verifies yields and delay caps deterministically without runner-throughput flakes. ([#661](https://github.com/Hankaws/aperture/pull/661))
 - **Claude keeps its train of thought.** Claude thinks before every step of a run, and Aperture threw those thoughts away, so at the next step it saw what it had done but not why. They now go back to it. What a run has already sent is now read from Anthropic's cache for less, so a run of many steps costs less than before. A short one can cost a little more. ([#651](https://github.com/Hankaws/aperture/pull/651))
 - **Aperture can be set up on Windows.** `npm run dev`, `npm run build` and `npm test` stopped with an error there. ([#648](https://github.com/Hankaws/aperture/pull/648))
 - **Agent Check finds a monorepo's packages on Windows and macOS.** A folder can have two names there, so it could say that nothing was installed and not run the tests. ([#648](https://github.com/Hankaws/aperture/pull/648))

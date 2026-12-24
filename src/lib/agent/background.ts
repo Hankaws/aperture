@@ -5,14 +5,14 @@
  * touches the thread, your open files or another run's change. When the agent
  * finishes, the editor checks the change (parse, imports, tsc, the tests,
  * stage hooks), sends a red one back to the agent once, and leaves it waiting
- * for review on the agent board. Opening it carries the change onto the files
- * as they are now (merge3.ts) and stages it as its own run, with the usual
- * check strip and Apply.
+ * for review on the agent board. Opening it stages the change as its own run,
+ * on the files as they are now (fit.ts), with the usual check strip and Apply.
  *
  * Pure: the state and the rules. background-runner.ts does the work.
  */
 import { backgroundReceiptsForProject, type BackgroundMemoryReceipt } from "./memory-receipt.ts";
-import { mergeThree } from "../workspace/merge3.ts";
+import { restoreRedacted } from "./unredact.ts";
+import { fitEdits } from "../workspace/fit.ts";
 import type { ModelSource } from "../billing/plans.ts";
 import type { AttemptSnap } from "../workspace/attempt.ts";
 import type { CheckRow } from "../workspace/checks.ts";
@@ -67,8 +67,6 @@ export type BackgroundRun = {
   error?: string;
   /** Rules from .aperture/rules the agent was given. */
   rules?: string[];
-  /** Files you changed since the run started, in the same lines: it cannot be opened as it is. */
-  conflicts?: string[];
   /** One attempt of a Best of 3 (best-of.ts): the group, and which attempt (0-based) of how many. */
   group?: { id: string; index: number; of: number };
 };
@@ -106,7 +104,7 @@ export function canContinueBackgroundTurn(
   );
 }
 
-export type BoardStage = "working" | "needs-you" | "review" | "done";
+export type BoardStage = "working" | "review" | "done";
 
 export function isLive(run: Pick<BackgroundRun, "state">): boolean {
   return run.state === "working" || run.state === "checking" || run.state === "fixing";
@@ -131,7 +129,6 @@ export function pendingEdits(run: Pick<BackgroundRun, "edits">): ProposedEdit[] 
 /** Where the board shows it: still working, a change to review, or done (failed, stopped, nothing to change). */
 export function boardStage(run: BackgroundRun): BoardStage {
   if (isLive(run)) return "working";
-  if (run.conflicts?.length) return "needs-you";
   if (run.state === "ready" && pendingEdits(run).length > 0) return "review";
   return "done";
 }
@@ -156,46 +153,22 @@ export function readyLine(run: Pick<BackgroundRun, "edits" | "checks" | "fixed">
     : `${changed}. Checks clear${fixedNote}.`;
 }
 
-export type Rebased = {
-  edits: ProposedEdit[];
-  /** Files changed since the run started, carried over cleanly. */
-  merged: string[];
-  /** Files changed since in the same places: the run cannot be opened as it is. */
-  conflicts: string[];
-};
-
 /**
- * The run's change, carried onto the files as they are now. An edit whose file
- * did not change since the snapshot stays as it is. One whose file changed is
- * merged; where the person changed the same lines, it is a conflict.
+ * A run's change as it is staged when the run is opened: as the run made it, since whatever waits is put on the files
+ * as they are now, and the person is asked about lines they changed too (fit.ts). `merged` names the files that were
+ * changed elsewhere meanwhile.
  */
-export function rebaseEdits(edits: ProposedEdit[], files: Record<string, string>): Rebased {
-  const out: ProposedEdit[] = [];
-  const merged: string[] = [];
-  const conflicts: string[] = [];
-  for (const edit of edits) {
-    if (edit.status !== "pending") continue;
-    if (edit.deleted) {
-      // A file moved away: gone already is done, changed since is the person's to keep.
-      if (files[edit.path] === undefined) continue;
-      if (files[edit.path] === edit.oldText) out.push(edit);
-      else if (!conflicts.includes(edit.path)) conflicts.push(edit.path);
-      continue;
-    }
-    const now = files[edit.path] ?? "";
-    if (now === edit.oldText) {
-      out.push(edit);
-      continue;
-    }
-    const result = mergeThree(edit.oldText, now, edit.newText);
-    if (!result.ok) {
-      if (!conflicts.includes(edit.path)) conflicts.push(edit.path);
-      continue;
-    }
-    if (!merged.includes(edit.path)) merged.push(edit.path);
-    out.push({ ...edit, oldText: now, newText: result.text });
-  }
-  return { edits: out, merged, conflicts };
+export function editsToOpen(
+  run: Pick<BackgroundRun, "edits">,
+  files: Record<string, string>,
+): { edits: ProposedEdit[]; merged: string[] } {
+  // A run that 0.54.8 or before saved has its edits on the redacted copy of its files. And the
+  // removal of a file that is gone already has nothing left to do.
+  const edits = restoreRedacted(pendingEdits(run), files).filter(
+    (edit) => !edit.deleted || Object.hasOwn(files, edit.path),
+  );
+  const merged = fitEdits(edits, files).filter((edit) => edit.carried && !edit.clash);
+  return { edits, merged: merged.map((edit) => edit.path) };
 }
 
 /** What a run was told when the editor's checks were red. */
@@ -220,7 +193,10 @@ export function restoreRuns(raw: unknown, workspace?: string): BackgroundRun[] {
       );
     })
     .filter((run) => workspace === undefined || run.workspace === workspace)
-    .map((run) => {
+    .map((saved: BackgroundRun & { conflicts?: string[] }) => {
+      const { conflicts, ...run } = saved;
+      // 0.54.8 and before did not open a run whose lines were changed since, and said so here.
+      if (conflicts) run.status = readyLine(run);
       const restored = isLive(run)
         ? {
             ...run,

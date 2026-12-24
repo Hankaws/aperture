@@ -7,11 +7,17 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A background job survives a server restart.** It used to hang for 15 minutes and fail, and Retry paid for all of it again. Now another server notices within about a minute and goes on after the last finished step, under the project's current permissions and budget. Retry on a failed job goes on from there too, and the board says after how many steps. Jobs run by an outside agent are not continued by themselves: Aperture cannot see what the agent already did. ([#613](https://github.com/Hankaws/aperture/pull/613))
+
+## 0.55.0 - 2026-12-24
+
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))
 
 ### Added
 
-- **A background job survives a server restart.** It used to hang for 15 minutes and fail, and Retry paid for all of it again. Now another server notices within about a minute and goes on after the last finished step, under the project's current permissions and budget. Retry on a failed job goes on from there too, and the board says after how many steps. Jobs run by an outside agent are not continued by themselves: Aperture cannot see what the agent already did. ([#613](https://github.com/Hankaws/aperture/pull/613))
+- **The sign-in splash rests three faces above the button.** They blink, glance and tilt, each on its own beat. The sign-in page, the bot gate and the chat gate use the same stack: the faces, the title, one sentence, then the button. The legal note sits under the button. Done nods, and Stuck tilts from side to side, then rests. Both were still, because Done's eyes are closed and Stuck only blinked. Reduced motion leaves the faces still. ([#642](https://github.com/Hankaws/aperture/pull/642))
 - **An outside agent knows the conversation.** Each message used to reach it alone, so "make it shorter" meant nothing to it. It now gets the chat so far with every message, as Aperture's own agent does. Keys are hidden in it, and Composer says that the chat goes to that agent. ([#606](https://github.com/Hankaws/aperture/pull/606))
 - **An outside agent can open and change your project's files as it works.** An agent built with the Agent Client Protocol's own kit got your task but none of your files. It is now told which files there are, and can read and write them. Secrets files stay closed, keys stay hidden, and your project changes only when you press Apply. ([#603](https://github.com/Hankaws/aperture/pull/603))
 - **You can answer an outside agent that asks first.** Agents such as Claude Code ask before they run a command or change a file, and Aperture had no way to reply. Composer now shows the whole step with the agent's choices and passes on your answer. In a background job nobody is there to ask, so the agent is told no and the job's reply says so. Agents built with the Agent Client Protocol's own kit can now connect too. ([#601](https://github.com/Hankaws/aperture/pull/601))
@@ -19,6 +25,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Opening a finished background job no longer drops the change that waits for Apply.** Where both changed the same file, Apply wrote only the newer one and called the other applied as well. Now it writes both. Where both changed the same lines, the job's change gets its own copy and you keep one of the two. A patch you import works the same way, and one made of several commits no longer loses the earlier ones. Neither can be opened while Composer is still working. A background run opens even if you changed its lines since, and asks whose to keep: before, you had to run it again. ([#641](https://github.com/Hankaws/aperture/pull/641))
 - **Deleting your account works on Grok's hosting.** This version asks for a second, separate record before it deletes an account, and that hosting has no place for one, so every deletion would have been refused. ([#634](https://github.com/Hankaws/aperture/pull/634))
 - **OpenAI and DeepSeek keys work with today's models.** DeepSeek ended the model Aperture asked for on 24 July, so the agent, Tab and bots could not use a DeepSeek key. OpenAI ends both of ours on 14 January, and refuses a field that we sent it. The agent now uses DeepSeek Flash and GPT-6 Sol, and Tab uses DeepSeek Flash, GPT-6 Luna and Grok 4.3. ([#636](https://github.com/Hankaws/aperture/pull/636))
 - **Clear chat keeps a change that still waits for Apply.** The change went away with the chat, without a question or a way back, and so did an answer Composer was still writing. The run it belongs to now stays, and a message says why, until you apply or reject the change. A change that had waited for more than 40 messages was also gone after a reload; now it is still there ([#632](https://github.com/Hankaws/aperture/pull/632)).
@@ -52,10 +59,10 @@ release notes are every line from there down to the previous version.
 
 - **Keep local background runs reviewable after their first project save.** Continue reviewing the original result without letting an automatic fix inherit a newly assigned project's memory. ([#579](https://github.com/Hankaws/aperture/pull/579))
 
-- Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable.
-- Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts.
+- Let project controls wrap on narrow editor layouts so the project selector remains fully visible and operable. ([#552](https://github.com/Hankaws/aperture/pull/552))
+- Reserve enough minimum width for project actions so the Create project control is not compressed or obscured on narrow layouts. ([#554](https://github.com/Hankaws/aperture/pull/554))
 
-- **Durable agent job audit events.** Record queued, started, paused, resumed, retried, completed, failed and stopped transitions atomically without storing prompts or execution content.
+- **Durable agent job audit events.** Record queued, started, paused, resumed, retried, completed, failed and stopped transitions atomically without storing prompts or execution content. ([#552](https://github.com/Hankaws/aperture/pull/552))
 
 ### Added
 
@@ -81,48 +88,48 @@ release notes are every line from there down to the previous version.
 
 - **Archive and restore project memory.** See whether notes came from manual entry or an approved suggestion, archive them without deleting them, and restore them without automatically enabling them. ([#572](https://github.com/Hankaws/aperture/pull/572))
 
-- **Review related project memory.** Compare a proposed note with similar saved notes before approving it; editing the draft or changing the saved revision requires fresh review. Existing notes are never automatically replaced.
+- **Review related project memory.** Compare a proposed note with similar saved notes before approving it; editing the draft or changing the saved revision requires fresh review. Existing notes are never automatically replaced. ([#571](https://github.com/Hankaws/aperture/pull/571))
 
-- **Memory intelligence foundation.** Normalize Unicode when checking approved project memory for duplicates and add an advisory related-note classifier for future review workflows.
+- **Memory intelligence foundation.** Normalize Unicode when checking approved project memory for duplicates and add an advisory related-note classifier for future review workflows. ([#570](https://github.com/Hankaws/aperture/pull/570))
 
-- **Task-aware project memory.** Rank enabled project notes by task relevance in Composer while prioritizing decisions and conventions and preserving the existing context limit.
+- **Task-aware project memory.** Rank enabled project notes by task relevance in Composer while prioritizing decisions and conventions and preserving the existing context limit. ([#568](https://github.com/Hankaws/aperture/pull/568))
 
-- **Project memory suggestions.** Review, edit or dismiss lessons from verified fixes, repeated failed checks and design decisions in Composer. Only approved notes enter shared memory.
+- **Project memory suggestions.** Review, edit or dismiss lessons from verified fixes, repeated failed checks and design decisions in Composer. Only approved notes enter shared memory. ([#567](https://github.com/Hankaws/aperture/pull/567))
 
-- **Shared project memory.** Save decisions, conventions, past failures and solutions in project settings. Builders and reviewers use the same enabled notes for each Composer run.
+- **Shared project memory.** Save decisions, conventions, past failures and solutions in project settings. Builders and reviewers use the same enabled notes for each Composer run. ([#566](https://github.com/Hankaws/aperture/pull/566))
 
-- **Saved project teams.** Reuse Composer builder and reviewer roles, preferred models, file assignments and build order across plans. Loading a team leaves execution up to you.
+- **Saved project teams.** Reuse Composer builder and reviewer roles, preferred models, file assignments and build order across plans. Loading a team leaves execution up to you. ([#565](https://github.com/Hankaws/aperture/pull/565))
 
-- **Coordinated Composer crews.** Choose parallel or dependent builders, preview their order, and pass staged files to downstream workers. Conflicting assignments are blocked before launch and skipped workers do not incur turn charges.
+- **Coordinated Composer crews.** Choose parallel or dependent builders, preview their order, and pass staged files to downstream workers. Conflicting assignments are blocked before launch and skipped workers do not incur turn charges. ([#564](https://github.com/Hankaws/aperture/pull/564))
 
-- **Agent notifications.** See unread job outcomes, budget warnings and pending approvals in Composer. Mark job alerts read across devices without dismissing live requests.
+- **Agent notifications.** See unread job outcomes, budget warnings and pending approvals in Composer. Mark job alerts read across devices without dismissing live requests. ([#563](https://github.com/Hankaws/aperture/pull/563))
 
-- **Recurring project tasks.** Schedule daily, weekly or custom Composer runs on saved files, with project permission and budget checks. Requires a server timer.
+- **Recurring project tasks.** Schedule daily, weekly or custom Composer runs on saved files, with project permission and budget checks. Requires a server timer. ([#562](https://github.com/Hankaws/aperture/pull/562))
 
-- **Project agent recovery.** Retry busy model providers up to twice within the turn deadline, checking the budget again before each attempt.
+- **Project agent recovery.** Retry busy model providers up to twice within the turn deadline, checking the budget again before each attempt. ([#561](https://github.com/Hankaws/aperture/pull/561))
 
-- **Project execution budgets.** Limit daily estimated tokens and cost, turn duration and simultaneous background jobs in project settings.
+- **Project execution budgets.** Limit daily estimated tokens and cost, turn duration and simultaneous background jobs in project settings. ([#560](https://github.com/Hankaws/aperture/pull/560))
 
-- **Agent board activity timeline.** Browse the latest 100 lifecycle events for the active project in newest-first order, with timestamps and job references, without exposing execution prompts or outputs.
+- **Agent board activity timeline.** Browse the latest 100 lifecycle events for the active project in newest-first order, with timestamps and job references, without exposing execution prompts or outputs. ([#553](https://github.com/Hankaws/aperture/pull/553))
 - **Project execution policies.** Add project-level controls for scripts, external network access, MCP tools and background jobs, enforced at server entry points and applied to local-model tool access, configurable in Settings ([#554](https://github.com/Hankaws/aperture/pull/554)).
-- **Project permission audit history.** Append a timestamped snapshot only when execution permissions change, and show the latest 50 changes in project settings without recording prompts, files or execution output.
-- **Project activity dashboard.** Show per-project job totals, expose failure details, and retry failed or stopped jobs from their encrypted payloads when the project policy and plan allow it.
-- **Project-scoped execution consent.** Script approvals apply only to the project where the person granted them, only to the hosts shown on the consent card, and never carry into unattended background jobs.
-- **Pause queued agent jobs.** Pause a job before execution, resume it later from its encrypted payload, and keep its account slot reserved while paused. Running jobs remain stoppable but are not falsely presented as checkpointed.
-- **Project-scoped agent job history.** Background jobs, polling, and queued-job recovery are scoped to the active project; the editor can inspect recent completed jobs without mixing work across projects.
-- **Project autonomy controls.** Set a project to inherit the account default or choose Manual, Supervised or Autonomous; rename projects without leaving the editor.
-- **Project autonomy modes.** Configure Manual, Supervised or Autonomous workspace behaviour. Manual blocks background jobs; higher-risk capabilities remain subject to existing approval gates.
-- **Recoverable queued agent jobs.** Store sanitized execution inputs encrypted at rest and resume jobs that were queued but never claimed after a server restart. In-flight jobs are not replayed automatically.
-- **Multi-project storage foundation.** Add an owned project registry, isolated encrypted workspace snapshots, optimistic revisions and per-project autonomy overrides. Existing saved workspaces are migrated into a project without rewriting their encrypted contents.
+- **Project permission audit history.** Append a timestamped snapshot only when execution permissions change, and show the latest 50 changes in project settings without recording prompts, files or execution output. ([#559](https://github.com/Hankaws/aperture/pull/559))
+- **Project activity dashboard.** Show per-project job totals, expose failure details, and retry failed or stopped jobs from their encrypted payloads when the project policy and plan allow it. ([#550](https://github.com/Hankaws/aperture/pull/550))
+- **Project-scoped execution consent.** Script approvals apply only to the project where the person granted them, only to the hosts shown on the consent card, and never carry into unattended background jobs. ([#549](https://github.com/Hankaws/aperture/pull/549))
+- **Pause queued agent jobs.** Pause a job before execution, resume it later from its encrypted payload, and keep its account slot reserved while paused. Running jobs remain stoppable but are not falsely presented as checkpointed. ([#548](https://github.com/Hankaws/aperture/pull/548))
+- **Project-scoped agent job history.** Background jobs, polling, and queued-job recovery are scoped to the active project; the editor can inspect recent completed jobs without mixing work across projects. ([#547](https://github.com/Hankaws/aperture/pull/547))
+- **Project autonomy controls.** Set a project to inherit the account default or choose Manual, Supervised or Autonomous; rename projects without leaving the editor. ([#544](https://github.com/Hankaws/aperture/pull/544))
+- **Project autonomy modes.** Configure Manual, Supervised or Autonomous workspace behaviour. Manual blocks background jobs; higher-risk capabilities remain subject to existing approval gates. ([#542](https://github.com/Hankaws/aperture/pull/542))
+- **Recoverable queued agent jobs.** Store sanitized execution inputs encrypted at rest and resume jobs that were queued but never claimed after a server restart. In-flight jobs are not replayed automatically. ([#542](https://github.com/Hankaws/aperture/pull/542))
+- **Multi-project storage foundation.** Add an owned project registry, isolated encrypted workspace snapshots, optimistic revisions and per-project autonomy overrides. Existing saved workspaces are migrated into a project without rewriting their encrypted contents. ([#542](https://github.com/Hankaws/aperture/pull/542))
 
 ### Fixed
 
-- **Stale-job cleanup respects project boundaries.** Listing or starting work in one project no longer marks another project's abandoned jobs as failed or releases its queue slots.
+- **Stale-job cleanup respects project boundaries.** Listing or starting work in one project no longer marks another project's abandoned jobs as failed or releases its queue slots. ([#552](https://github.com/Hankaws/aperture/pull/552))
 
 - **Ctrl+Z stays in the file you are looking at.** After you opened another file, Ctrl+Z took back the switch itself: it wrote the last file's text into the open one, and saved it. The same happened with a file of the same name when you opened another project. Each file now has its own Ctrl+Z and Ctrl+Y, and they go on where they were when you come back to it, rename it, or open or close the preview, which used to lose them. When something else changed the file while you were away, they start new there ([#614](https://github.com/Hankaws/aperture/pull/614)).
 - **A search hit in a file you had open before is on screen again.** The cursor went to the line, but the view stayed where you had left the file. The same goes for a definition, a reference, a problem and a pull request check's note ([#614](https://github.com/Hankaws/aperture/pull/614)).
 - **Undo keeps what you typed after Apply.** Undo put every file of a run back as it was before, so what you had typed in them since, or a later run had changed, was gone without a warning. The same went for the Undo of a rename, a replace in all files, a quick fix and a design edit. Undo now takes out only that change. The change waits again, and Apply puts everything back as it was. Where you rewrote the same lines, nothing is undone yet: a message names them, and "Undo anyway" is up to you. An earlier run can be undone while the later ones stay, and Revert works the same way: it used to refuse when a file had changed since. A run applied before this update is still put back whole ([#616](https://github.com/Hankaws/aperture/pull/616)).
-- **Sandbox approvals are bound to the exact execution.** Allowing an external-network script now approves only its current sanitized workspace, script contents and listed hosts. The approval expires after five minutes and can be used once; changing the project or replaying the token requires a new approval.
+- **Sandbox approvals are bound to the exact execution.** Allowing an external-network script now approves only its current sanitized workspace, script contents and listed hosts. The approval expires after five minutes and can be used once; changing the project or replaying the token requires a new approval. ([#541](https://github.com/Hankaws/aperture/pull/541))
 
 ## 0.54.8 - 2026-12-23
 

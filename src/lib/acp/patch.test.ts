@@ -123,6 +123,34 @@ test("+++ /dev/null deletes the file, and only one that exists", () => {
   });
 });
 
+test("a patch of several commits keeps what each of them did to a file", () => {
+  const change = (path: string, line: number, from: string, to: string) =>
+    `--- a/${path}\n+++ b/${path}\n@@ -${line} +${line} @@\n-${from}\n+${to}\n`;
+  const add = (path: string, text: string) =>
+    `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+${text}\n`;
+  const remove = (path: string, text: string) =>
+    `--- a/${path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-${text}\n`;
+  const commits = [
+    change("notes.txt", 1, "one", "ONE") + add("new.txt", "draft") + add("tried.txt", "x"),
+    change("notes.txt", 3, "three", "THREE") + change("old.txt", 1, "old", "older"),
+    change("notes.txt", 1, "ONE", "ONE!") + change("new.txt", 1, "draft", "final"),
+    remove("tried.txt", "x") + remove("old.txt", "older"),
+  ];
+  const files = { "notes.txt": "one\ntwo\nthree\n", "old.txt": "old\n" };
+  assert.deepEqual(
+    ok(parseUnifiedDiff(commits.join(""), files)).map((edit) => [
+      edit.description,
+      edit.oldText,
+      edit.newText,
+    ]),
+    [
+      ["Patch notes.txt", "one\ntwo\nthree\n", "ONE!\ntwo\nTHREE\n"],
+      ["Create new.txt", "", "final\n"],
+      ["Delete old.txt", "old\n", ""],
+    ],
+  );
+});
+
 test("CRLF, timestamps after a tab and a/ b/ prefixes are read like plain headers", () => {
   const patch =
     "--- a/w.txt\t2026-11-20 10:00:00\r\n+++ b/w.txt\t2026-11-22 10:00:00\r\n@@ -1 +1 @@\r\n-x\r\n+y\r\n";

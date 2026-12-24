@@ -43,6 +43,7 @@ A server job used to die with its server: it showed as running for 15 minutes, t
 
 **Know before you use it:**
 
+- A server works on a job for four minutes at most, as on any turn. Then the job ends by itself, keeps the change it has made and says so. It is not handed on: another server takes over only from one that is lost.
 - With no editor open, only the schedule timer finds a lost job. Without a timer it waits for the next visit.
 - Project memory is read again on a take-over, so a deleted note stays deleted. If it changed in between, the result carries no memory receipt.
 - Steps hold the project's code. They go when the job is done, stopped or deleted, and a failed job keeps them as long as the job itself, 30 days at most.

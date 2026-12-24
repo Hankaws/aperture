@@ -43,16 +43,21 @@ test("everybody else who waits has a turn after each call, a longer one after a 
   );
   assert.equal(new Set(quick).size, 50);
   const before = turns;
+  let answered = 0;
   await runBatch(
     reads(1),
     async () => {
       const until = performance.now() + 200;
       while (performance.now() < until);
+      answered = performance.now();
     },
     () => false,
   );
+  const pause = performance.now() - answered;
   over = true;
-  assert.ok(turns - before > 5, `only ${turns - before} turns`);
+  assert.ok(turns > before);
+  // The length of the pause, not the turns taken in it: a busy computer gives few of those.
+  assert.ok(pause > 15, `only ${pause} ms`);
 });
 
 test("the calls of a batch that wait for something run side by side, and answer in order", async () => {

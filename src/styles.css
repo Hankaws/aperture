@@ -771,6 +771,13 @@ html[data-theme="contrast"][data-accent="pink"] {
     height: 2.75rem;
   }
 
+  /* A message lies over Composer's buttons, and stays for as long as the pointer is on it: someone
+     about to press "Keep now" would press the message, for good. One with nothing to press lets the
+     click through. An error stays solid, so that resting on it still gives time to read it. */
+  [data-sonner-toast]:not([data-type="error"], :has(button)) {
+    pointer-events: none;
+  }
+
   .ide-status {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

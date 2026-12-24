@@ -257,26 +257,39 @@ function SyncBadge() {
     );
   }
 
+  // On a phone too: that is where a connection drops, and nothing else there says it.
+  if (state === "error") {
+    return (
+      <button
+        type="button"
+        className="shrink-0 text-warn hover:text-fg"
+        title="The last save did not go through. Your work is still in this browser. Click to try again."
+        onClick={async () => {
+          const { retryWorkspaceSave } = await import("@/lib/workspace/sync-controller");
+          await retryWorkspaceSave(true);
+        }}
+      >
+        Not saved
+      </button>
+    );
+  }
+
   const label =
     state === "saving"
       ? "Saving…"
       : state === "saved"
         ? "Saved"
-        : state === "error"
-          ? "Not saved"
-          : state === "local"
-            ? "This browser only"
-            : null;
+        : state === "local"
+          ? "This browser only"
+          : null;
   if (!label) return null;
   return (
     <span
-      className={cn("hidden md:inline", state === "error" ? "text-warn" : "text-subtle")}
+      className="hidden text-subtle md:inline"
       title={
         state === "local"
           ? "Sign in to keep this project on your account."
-          : state === "error"
-            ? "The last save did not go through. Your work is still in this browser."
-            : "This project is saved to your account."
+          : "This project is saved to your account."
       }
     >
       {label}

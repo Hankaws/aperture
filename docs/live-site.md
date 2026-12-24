@@ -42,7 +42,7 @@ The [recovery runbook](disaster-recovery.md) and the pages it links to are for a
 2. Open the project in Grok App Builder and see whether it says anything about the site. If other sites on `grok.me` are down too, it is Grok's hosting: wait, and tell Grok.
 3. If it is only this one, publish the version that ran last once more.
 
-What people have open stays in their browser. On a computer the bar at the bottom says "Not saved"; on a phone nothing says so. Ask them not to clear their browser, and to reload once the site is back.
+What people have open stays in their browser. The bar at the bottom says "Not saved", and the editor keeps trying, at most two minutes apart, so an open project saves itself once the site is back. Ask them not to clear their browser. A project that could not be opened at all has to be reloaded.
 
 ## The database is gone
 

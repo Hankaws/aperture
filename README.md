@@ -22,8 +22,9 @@ npm ci
 npm run demo
 ```
 
-Open <http://localhost:8080/app> and click **Fix the off-by-one in listTasks**,
-then **Build it**. Watch the plan, the staged diff and the checks. The demo
+Open <http://localhost:8080/app> and click **Try the demo**, then
+**Fix the off-by-one in listTasks**, then **Build it**.
+Watch the plan, the staged diff and the checks. The demo
 project ships with three known bugs and one failing test for each. The fix
 makes its own test pass, and the other two still fail, so the Tests check is
 amber: "already failing before this change", not blamed on the edit. Click the

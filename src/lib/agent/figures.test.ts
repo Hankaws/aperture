@@ -125,7 +125,9 @@ test("a price is the provider's own, else the listed one, else unknown", async (
   };
   assert.equal(await cost(GROK, { ...usage, usd: 0.5 }), 1);
   assert.equal(await cost(GROK, usage), 0.0052);
-  assert.equal(await cost({ provider: "custom", model: "mine" }, usage), null);
+  // A server of one's own, also when it calls its model what a provider does.
+  for (const model of ["mine", GROK.model])
+    assert.equal(await cost({ provider: "custom", model }, usage), null);
   assert.equal(await cost({ provider: "custom", model: "mine" }, { ...usage, usd: 0 }), 0);
   assert.equal(await cost({ provider: "local", model: "llama3.1" }, usage), 0);
 });

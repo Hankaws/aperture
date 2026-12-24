@@ -16,7 +16,8 @@ export function retryDelay(
   const header = error instanceof ProviderRefusal ? error.retryAfter?.trim() : null;
   let minimum = 0;
   if (header) {
-    minimum = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+    // Whole seconds, by the standard. Some servers send a fraction.
+    minimum = /^\d+(\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
     if (!Number.isFinite(minimum)) return null;
   }
   const delay = Math.max(minimum, 1000 * 2 ** attempt) + Math.floor(jitter * 250);

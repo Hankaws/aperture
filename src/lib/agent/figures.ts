@@ -124,8 +124,9 @@ export function newMeter(
           call.usage = usage;
           // A longer name for the model that was asked is still that model.
           if (usage.model && !usage.model.startsWith(asked.model)) call.model = usage.model;
-          const price = usage.usd ?? listPrice(call.model, usage);
-          call.usd = asked.provider === "local" ? 0 : price;
+          // Another server may use a provider's name for a model, and ask for something else.
+          const listed = isProvider(asked.provider) ? listPrice(call.model, usage) : null;
+          call.usd = asked.provider === "local" ? 0 : (usage.usd ?? listed);
           if (first) void tell();
         },
         end(how) {

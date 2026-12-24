@@ -105,5 +105,6 @@ export async function runTask(
 }
 
 export { providerModel } from "../../../../packages/aperture-bot/src/model.ts";
+export { PROVIDERS, isProvider } from "../../billing/plans.ts";
 export { scriptedModel } from "./scripted.ts";
 export { AGENT_TASKS } from "./tasks.ts";

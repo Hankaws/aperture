@@ -19,7 +19,9 @@ function tabRequest(provider: Exclude<ProviderId, "anthropic">): Record<string, 
       temperature: 0.05,
       max_completion_tokens: 40,
     };
-  if (provider === "gemini") return { model: "gemini-3.8-flash", ...LINE };
+  // Google's models think before they answer, and that counts toward the limit. This one
+  // thinks the least. No `stop`: a line break in its thoughts could end the reply.
+  if (provider === "gemini") return { model: "gemini-3.5-flash-lite", max_tokens: 256 };
   if (provider === "deepseek")
     return { model: "deepseek-flash", thinking: { type: "disabled" }, ...LINE };
   return { model: "grok-4.3", reasoning_effort: "none", temperature: 0.05, max_tokens: 40 };

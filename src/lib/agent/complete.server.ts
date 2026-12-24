@@ -22,6 +22,8 @@ export type ChatMessage = {
     id: string;
     type: "function";
     function: { name: string; arguments: string };
+    /** Google's signature on a call its model made, which it wants back with the call. */
+    extra_content?: unknown;
   }>;
   /** Stable prefix. The provider bills these bytes once across the steps of a turn. */
   cache?: boolean;
@@ -166,6 +168,9 @@ function settingsOf(provider: EngineId): Record<string, unknown> {
   // step of a run that does not send its thoughts back.
   if (provider === "deepseek")
     return { thinking: { type: "disabled" }, temperature: 0.2, max_tokens: 1800 };
+  // Gemini's thinking cannot be turned off and counts toward the limit, as Claude's does.
+  // It ignores a temperature, and Google says that later models will refuse one.
+  if (provider === "gemini") return { max_tokens: 16000 };
   return { temperature: 0.2, max_tokens: 1800 };
 }
 

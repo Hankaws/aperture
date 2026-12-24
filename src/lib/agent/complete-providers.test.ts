@@ -183,8 +183,9 @@ const OPENAI_STYLE = {
   },
   gemini: {
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    agent: { model: "gemini-3.8-flash", temperature: 0.2, max_tokens: 1800 },
-    tab: { model: "gemini-3.8-flash", temperature: 0.05, max_tokens: 40, stop: ["\n"] },
+    // Thinking is always on, and counts toward the limit.
+    agent: { model: "gemini-3.8-flash", max_tokens: 16000 },
+    tab: { model: "gemini-3.5-flash-lite", max_tokens: 256 },
   },
   deepseek: {
     url: "https://api.deepseek.com/v1/chat/completions",
@@ -243,6 +244,39 @@ test("each provider is asked on a model it serves, with only what that model tak
     } finally {
       stream.restore();
     }
+  }
+});
+
+test("Gemini gets its calls back as it made them, with its signature", async () => {
+  const call = (id: string, path: string, extra = {}) => ({
+    id,
+    type: "function" as const,
+    function: { name: "read_file", arguments: JSON.stringify({ path }) },
+    ...extra,
+  });
+  const calls = [
+    call("one", "a.ts", { extra_content: { google: { thought_signature: "abc" } } }),
+    call("two", "b.ts"),
+  ];
+  // Google numbers no calls in a stream, and refuses the next step (400) without the signature.
+  const chunks = [
+    ...calls.map((part) => ({ delta: { tool_calls: [part] } })),
+    { delta: {}, finish_reason: "tool_calls" },
+  ].map((choice) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+  const api = anthropic([...chunks, "data: [DONE]\n\n"].join(""));
+  const own = { provider: "gemini" as const, apiKey: "test-key" };
+  try {
+    const { tool_calls } = await completeStreaming(own, ask, true, () => {});
+    assert.deepEqual(tool_calls, calls);
+    const next = [
+      ...ask,
+      { role: "assistant" as const, content: "", tool_calls },
+      ...calls.map(({ id }) => ({ role: "tool" as const, tool_call_id: id, content: "code" })),
+    ];
+    await completeStreaming(own, next, true, () => {});
+    assert.deepEqual(api.sent[1]!.body.messages, next);
+  } finally {
+    api.restore();
   }
 });
 

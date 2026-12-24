@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Gemini can finish a task.** Each task stopped at its second step, because Google's model wants its own steps back with the signature they came with, and Aperture dropped it. The model also thinks before it answers. That used up the room for a long answer, and left Tab empty. Both have more room now, and Tab asks Gemini 3.5 Flash-Lite, which thinks the least. ([#649](https://github.com/Hankaws/aperture/pull/649))
 - **You can add a Gemini key made since 28 May.** Google AI Studio now makes keys that start with `AQ.`, and Aperture took only the older kind, which starts with `AIza`. It takes both now, and hides both wherever it hides keys. ([#649](https://github.com/Hankaws/aperture/pull/649))
 
 ## 0.55.0 - 2026-12-24

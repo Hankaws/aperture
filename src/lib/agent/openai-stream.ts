@@ -34,9 +34,10 @@ export async function* iterateSseData(res: Response): AsyncGenerator<string> {
 type Delta = {
   content?: string | null;
   tool_calls?: Array<{
-    index: number;
+    index?: number;
     id?: string;
     function?: { name?: string; arguments?: string };
+    extra_content?: unknown;
   }>;
 };
 
@@ -61,7 +62,10 @@ export async function readOpenAiStream(
       onText(delta.content);
     }
     for (const part of delta.tool_calls ?? []) {
-      const index = part.index ?? 0;
+      // Gemini sends no index. A part then belongs to the last call, unless it names another.
+      const last = calls.length - 1;
+      const goesOn = part.id ? part.id === calls[last]?.id : !part.function?.name;
+      const index = part.index ?? (last >= 0 && goesOn ? last : calls.length);
       if (!calls[index]) {
         calls[index] = {
           id: part.id ?? `call_${index}`,
@@ -73,6 +77,7 @@ export async function readOpenAiStream(
       if (part.id) slot.id = part.id;
       if (part.function?.name) slot.function.name += part.function.name;
       if (part.function?.arguments) slot.function.arguments += part.function.arguments;
+      if (part.extra_content) slot.extra_content = part.extra_content;
     }
   }
   const toolCalls = calls.filter(Boolean);

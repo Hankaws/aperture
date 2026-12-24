@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- The staging test reports a failed email sign-in immediately and waits once when the server asks it to try again.
+
 - **A check with a very slow pattern no longer holds up the work.** Your project's own patterns now have a time limit. When it is over, the Project checks row is red and names the check that took longest, so you know which one to make simpler. File patterns with many stars are read as fast as any other. ([#652](https://github.com/Hankaws/aperture/pull/652))
 - **Large pull requests and long files are checked faster.** A pull request with 100 large files now takes about 2 seconds to judge instead of 6.5. The checks that run on Aperture's server have a time limit too, and say so when they reach it. ([#652](https://github.com/Hankaws/aperture/pull/652))
 - **Project notes that a later version saved can be read.** This version keeps up to 24 notes for a project, a later one more. After going back from it, the agent refused to work in such a project and Settings could not show its notes. Now both can, and a run gets the notes that fit. ([#650](https://github.com/Hankaws/aperture/pull/650))

@@ -563,6 +563,46 @@ try {
     await page.close();
   }
 
+  // 5c. A message on a phone: the navigation, the status bar and Composer's buttons stay free.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const dock = page.locator(".ide-dock");
+    await dock.getByRole("button", { name: "Composer" }).click();
+    await page.getByRole("button", { name: "Import patch" }).first().click();
+    await page
+      .getByPlaceholder(/Paste a unified diff/)
+      .fill("--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-# harbor-api\n+# harbor-api, first\n");
+    await page.getByRole("button", { name: "Stage diffs" }).click();
+    /** Where the message has come to rest, and what it leaves free. */
+    const placed = () =>
+      page.evaluate(() => {
+        const message = document.querySelector("[data-sonner-toast]")?.getBoundingClientRect();
+        const bar = document.querySelector(".ide-title").getBoundingClientRect();
+        const form = [...document.querySelectorAll("form")].find((el) =>
+          el.querySelector("select"),
+        );
+        return Boolean(
+          message &&
+          message.top >= bar.bottom &&
+          message.bottom < form.getBoundingClientRect().top &&
+          message.bottom < document.querySelector(".ide-dock").getBoundingClientRect().top,
+        );
+      });
+    check(
+      await eventually(page, placed, 3_000),
+      "on a phone a message sits under the title bar, clear of Composer and the navigation",
+    );
+    check(errors.length === 0, `its console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    await page.close();
+  }
+
   // 6. Pages say what they are: the editor is one click from the landing page, each page has its own title, and an unknown address gets a real 404.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

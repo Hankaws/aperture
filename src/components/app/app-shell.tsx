@@ -332,7 +332,7 @@ function Sidebar({
               <Link
                 to="/app"
                 search={{}}
-                className="mt-0.5 block truncate pl-6 text-xs text-muted hover:text-fg"
+                className="mt-0.5 flex min-h-6 items-center truncate pl-6 text-xs text-muted hover:text-fg"
                 title={projectLabel}
               >
                 {projectLabel}

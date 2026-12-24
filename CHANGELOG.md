@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **You hear about it when the live site is down.** Until now the only check ran once a day, and a site that could not be reached was no failure to it. A new one looks every half hour, opens a GitHub issue when the site or its database does not answer, and closes it when they do. A guide, `docs/live-site.md`, says what to look at, how to go back a version, and what Grok's hosting cannot do. ([#663](https://github.com/Hankaws/aperture/pull/663))
 
+### Fixed
+
+- **Known security holes in the packages are patched.** All six were in tools that only run while Aperture is built and checked (`cross-spawn`, `minimatch`, `semver`), one of them critical, on Windows. None was in the live app. Better Auth moves to 1.6.35, the newest version that works with Grok's sign-in. Five holes stay open in it, all in features Aperture does not use, and a test fails if one of those is ever switched on. ([#667](https://github.com/Hankaws/aperture/pull/667))
+
 ## 0.55.2 - 2026-12-24
 
 ### Fixed

@@ -3,19 +3,22 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 /**
- * Better Auth before 1.7.7 has published advisories that need a plugin Aperture does not use:
+ * Better Auth before 1.7.16 has published advisories that need a plugin or a setting Aperture does not use:
  *
  * - GHSA-965c-763c-88jm (critical): with `magicLink` and an OAuth provider, OAuth state works as a magic-link
  *   token, so someone can sign in as another user.
  * - GHSA-r4xp-prcw-77qf (high): `oAuthProxy` sharing the global secret trusts a forged profile.
  * - GHSA-q84f-53jg-9ppm (high, fixed in 1.7.0): `deviceAuthorization` approval does not show who is asking.
+ * - GHSA-q747-mqgr-4gh7 (high, fixed in 1.7.16): `phoneNumber` takes a number before it is verified.
+ * - GHSA-44jh-23m7-hpcf (low, fixed in 1.7.7): with the rate limit's counts in PostgreSQL, requests sent at once
+ *   get past it. They are in memory here, the default.
  *
  * 1.7 moves the generic OAuth callback from /api/auth/oauth2/callback/:id to /api/auth/callback/:id, and the
  * Grok auth broker only accepts the first, so the upgrade waits on the broker. Until then this test fails if
- * any of those plugins is switched on while the installed version is still affected.
+ * any of those is switched on while the installed version is still affected.
  */
-const RISKY = ["magicLink", "oAuthProxy", "deviceAuthorization"] as const;
-const FIXED = [1, 7, 7];
+const RISKY = ["magicLink", "oAuthProxy", "deviceAuthorization", "phoneNumber"] as const;
+const FIXED = [1, 7, 16];
 
 function version(): number[] {
   const pkg = JSON.parse(
@@ -34,7 +37,7 @@ function before(a: number[], b: number[]): boolean {
   return false;
 }
 
-test("no Better Auth plugin with an open advisory is switched on while the installed version is affected", () => {
+test("nothing in Better Auth with an open advisory is switched on while the installed version is affected", () => {
   if (!before(version(), FIXED)) return;
   const dir = new URL("./", import.meta.url);
   const used: string[] = [];
@@ -44,6 +47,8 @@ test("no Better Auth plugin with an open advisory is switched on while the insta
     for (const plugin of RISKY)
       if (new RegExp(`\\b${plugin}\\s*\\(`).test(source))
         used.push(`${plugin} in src/lib/auth/${file}`);
+    if (/\brateLimit:[^;]*?\bstorage:\s*"database"/.test(source))
+      used.push(`a rate limit in the database in src/lib/auth/${file}`);
   }
   assert.deepEqual(
     used,
@@ -54,7 +59,7 @@ test("no Better Auth plugin with an open advisory is switched on while the insta
 
 test("the version comparison", () => {
   assert.equal(before([1, 6, 34], FIXED), true);
-  assert.equal(before([1, 7, 6], FIXED), true);
-  assert.equal(before([1, 7, 7], FIXED), false);
+  assert.equal(before([1, 7, 15], FIXED), true);
+  assert.equal(before([1, 7, 16], FIXED), false);
   assert.equal(before([2, 0, 0], FIXED), false);
 });

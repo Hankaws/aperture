@@ -61,9 +61,9 @@
   },
   "count-tags": {
     "finished": true,
-    "modelCalls": 3,
-    "retries": 0,
-    "inputTokens": 7826
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 11149
   },
   "remove-legacy": {
     "finished": true,

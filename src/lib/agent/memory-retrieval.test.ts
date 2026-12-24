@@ -108,4 +108,8 @@ test("a note that names a file of the task is chosen; files are looked for only 
   // A folder counts for everything in it.
   const folder = { text: "tidy up", files: () => ["src/lib"] };
   assert.ok(selectMemory([named, ...others], folder).noteIds.includes(named.id));
+  // Named after a file of the same name in a folder.
+  const root = note("shop/package.json has no versions of its own: package.json pins them.");
+  const rootFile = { text: "tidy up", files: () => ["package.json"] };
+  assert.equal(selectMemory([root, ...others], rootFile).noteIds[0], root.id);
 });

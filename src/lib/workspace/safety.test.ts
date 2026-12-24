@@ -8,6 +8,8 @@ const join = (...parts: string[]) => parts.join("");
 const GITHUB = join("gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9");
 const AWS = join("AK", "IA", "Q2W3E4R5T6Y7U8I9");
 const XAI = join("xa", "i-", "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9Dc8Ba7Zx6Yw5Vu");
+const GOOGLE = join("A", "Q.", "Ab8Zx9Yw8Vu7Ts6-Rq5Po4Nm3Lk2_Ji1Hg0Fe9Dc8Ba7Zx6Yw5Vu");
+const OLD_GOOGLE = join("AI", "za", "SyZx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9");
 const PEM = join("-----BEGIN ", "RSA PRIVATE KEY-----");
 const COMMENT = join("/", "/ ");
 
@@ -34,6 +36,14 @@ test("a key written into the code is red, says where, and never repeats the key"
   );
   for (const f of found) for (const key of [GITHUB, AWS, XAI]) assert.ok(!f.what.includes(key));
   assert.equal(found[0]!.line, 1);
+});
+
+test("both kinds of Google key are known", () => {
+  const found = safetyFindings({}, [edit("a.ts", `use("${GOOGLE}");\nuse("${OLD_GOOGLE}");\n`)]);
+  assert.deepEqual(
+    found.map((f) => f.what),
+    ["adds a Google API key at line 1", "adds a Google API key at line 2"],
+  );
 });
 
 test("a private key in a new file is red", () => {

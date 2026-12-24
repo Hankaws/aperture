@@ -36,6 +36,8 @@ test("a line is cleaned to keep: one line, short, and never a key", () => {
   assert.equal(cleanMemory("  - Works\n in  Bangkok "), "Works in Bangkok");
   assert.equal(cleanMemory("   "), null);
   assert.equal(cleanMemory("Their OpenRouter key is sk-or-v1-abcdefgh1234"), null);
+  for (const google of ["AIza", "AQ."])
+    assert.equal(cleanMemory(`They use ${google}Ab8Zx9Yw8Vu7Ts6-Rq5`), null);
   assert.equal(cleanMemory("The api key is in 1Password"), null);
   assert.ok(cleanMemory("x".repeat(400))!.length <= MEMORY_LIMITS.chars);
 });

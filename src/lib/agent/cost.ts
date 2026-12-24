@@ -5,6 +5,15 @@ export function cachedText(
   return [{ type: "text", text, cache_control: { type: "ephemeral" } }];
 }
 
+/**
+ * The most a model may write in one reply, in tokens. A project's budget sets as much aside
+ * before each step. Claude and Gemini think first, and that counts too.
+ */
+export function replyLimit(provider: string, streaming = false): number {
+  if (provider === "anthropic") return streaming ? 32000 : 16000;
+  return provider === "gemini" ? 16000 : 1800;
+}
+
 /** Stop the turn once an edit is staged, unless that edit's own check is red. */
 export function stagedEditSettled(results: string[]): boolean {
   const staged = results.filter((text) => text.startsWith("Edit staged"));

@@ -42,6 +42,8 @@ const straight = (id: string, ...paths: string[]): Script => ({
 });
 
 const CLEAR = task("clear-cart").solution.edits;
+const COUNT = task("count-tags").solution.edits[0]!;
+const EXPORTS = "module.exports = { readNotes, withTags, tagCounts };";
 
 const SCRIPTS: Record<string, Script> = {
   "fix-pagination": straight("fix-pagination", "src/store.ts"),
@@ -160,7 +162,22 @@ const SCRIPTS: Record<string, Script> = {
       { when: /passed/, calls: known("dedupe-tags") },
     ],
   },
-  "count-tags": straight("count-tags", "src/notes.js", "src/parse.js"),
+  // Two edits in one response: the function goes in, and the line that exports it matches nothing.
+  "count-tags": {
+    plan: [{ calls: ["src/notes.js", "src/parse.js"].map(read) }, { calls: [plan] }],
+    build: [
+      {
+        calls: edits([
+          { ...COUNT, replace: COUNT.replace.replace(EXPORTS, COUNT.search) },
+          { ...COUNT, search: "exports.withTags = withTags;", replace: EXPORTS },
+        ]),
+      },
+      {
+        when: /Edit rejected: search string not found/,
+        calls: edits([{ ...COUNT, replace: EXPORTS }]),
+      },
+    ],
+  },
   // Drops the function but forgets its test, which then fails.
   "remove-legacy": {
     plan: [{ calls: [read("src/parse.js")] }, { calls: [plan] }],

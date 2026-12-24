@@ -52,8 +52,8 @@ function lineAt(starts: number[], pos: number): number {
 }
 
 const TS_EXT = /\.(m|c)?tsx?$/i;
-/** White space within a line: where a line starts, the empty ones before it are not read again. */
-const INDENT = String.raw`[^\S\r\n\u2028\u2029]*`;
+/** White space within a line, for after a `^`: the empty lines before it are then not read again. */
+export const INDENT = String.raw`[^\S\r\n\u2028\u2029]*`;
 /** `declare module "x" {`: an ambient module named by a string, with a body. */
 const STRING_MODULE = new RegExp(
   String.raw`^(${INDENT}(?:export\s+)?(?:declare\s+)?module\s+)((["'])[^"'\n]*\3)(?=\s*\{)`,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { quickly } from "../test-helpers.ts";
 import { cleanMemory, MEMORY_LIMITS, MEMORY_RULES, memoryPrompt, replyMemories } from "./memory.ts";
 import {
   forgetAll,
@@ -109,4 +110,15 @@ test("past the limit of waiting lines, the oldest go", async () => {
   } finally {
     await close();
   }
+});
+
+test("a long reply is read quickly, whatever its markers look like", () => {
+  const open = "[[remember: ".repeat(30_000);
+  assert.deepEqual(
+    quickly(() => replyMemories(open)),
+    { text: open.trim(), proposed: [] },
+  );
+  const out = quickly(() => replyMemories(`Noted.\n[[remember: Ships on Fridays.]]\n${open}`));
+  assert.deepEqual(out.proposed, ["Ships on Fridays."]);
+  assert.ok(out.text.startsWith("Noted.\n[[remember: [["));
 });

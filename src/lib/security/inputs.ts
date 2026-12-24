@@ -486,3 +486,8 @@ export const jobNoticeReadInput = jobListInput.extend({
     .min(1)
     .max(30),
 });
+
+/** A pull request link pasted in chat, looked up for its card. */
+export const pullCardInput = z.object({
+  url: z.string().trim().min(1).max(300),
+});

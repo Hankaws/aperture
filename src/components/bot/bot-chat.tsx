@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Mentioned } from "@/components/bot/pull-card";
 import { Inline } from "@/components/ide/md-preview";
 import {
   askBot,
@@ -537,9 +538,12 @@ export function BotChat({
                 ) : (
                   <>
                     {entry.text && (
-                      <p className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                        {entry.text}
-                      </p>
+                      <Mentioned
+                        text={entry.text}
+                        paragraph
+                        className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        render={(part) => part}
+                      />
                     )}
                     {(entry.versions || (entry.text && !busy)) && (
                       <div className="flex items-center gap-1">
@@ -903,7 +907,10 @@ function Reply({
           <ul key={i} className="list-disc space-y-1 pl-5">
             {block.items.map((item, j) => (
               <li key={j}>
-                <Linked text={item} open={open} repo={repo} branch={branch} />
+                <Mentioned
+                  text={item}
+                  render={(part) => <Linked text={part} open={open} repo={repo} branch={branch} />}
+                />
               </li>
             ))}
           </ul>
@@ -915,9 +922,13 @@ function Reply({
             {block.text}
           </pre>
         ) : (
-          <p key={i} className={block.type === "h" ? "font-medium" : undefined}>
-            <Linked text={block.text} open={open} repo={repo} branch={branch} />
-          </p>
+          <Mentioned
+            key={i}
+            text={block.text}
+            paragraph
+            className={block.type === "h" ? "font-medium" : undefined}
+            render={(part) => <Linked text={part} open={open} repo={repo} branch={branch} />}
+          />
         ),
       )}
     </div>

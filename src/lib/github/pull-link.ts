@@ -113,3 +113,63 @@ export function pullPageFacts(html: string, number: number): PullFacts | null {
     headSha: /"headSha":"([a-f0-9]{40})"/.exec(html)?.[1] ?? null,
   };
 }
+
+const PULL_URL =
+  /https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+[^\s)]*/gi;
+
+/**
+ * A message split around the pull request links pasted in it. Fenced code is
+ * left as text. A link is only the page's URL, not a `#12` in a sentence.
+ */
+export function splitPullMentions(text: string): Array<string | PullLink> {
+  const out: Array<string | PullLink> = [];
+  const push = (part: string | PullLink) => {
+    if (typeof part === "string" && part === "") return;
+    const prev = out.at(-1);
+    if (typeof part === "string" && typeof prev === "string") out[out.length - 1] = prev + part;
+    else out.push(part);
+  };
+  let cursor = 0;
+  const fence = /```[\s\S]*?```/g;
+  for (const block of text.matchAll(fence)) {
+    const at = block.index ?? 0;
+    if (at > cursor) pushMentions(text.slice(cursor, at), push);
+    push(block[0]);
+    cursor = at + block[0].length;
+  }
+  pushMentions(text.slice(cursor), push);
+  return out.length > 0 ? out : [text];
+}
+
+function pushMentions(text: string, push: (part: string | PullLink) => void) {
+  let cursor = 0;
+  for (const match of text.matchAll(PULL_URL)) {
+    const at = match.index ?? 0;
+    const raw = match[0].replace(/[.,;:!?]+$/, "");
+    const link = parsePullLink(raw);
+    if (!link) continue;
+    push(text.slice(cursor, at));
+    push(link);
+    cursor = at + raw.length;
+  }
+  push(text.slice(cursor));
+}
+
+/** Lines added and removed, when the pull request's page says them. */
+export function pullDiffstat(html: string): { additions: number; deletions: number } | null {
+  const jsonAdd = /"additions":(\d+)/.exec(html);
+  const jsonDel = /"deletions":(\d+)/.exec(html);
+  if (jsonAdd && jsonDel) {
+    return { additions: Number(jsonAdd[1]), deletions: Number(jsonDel[1]) };
+  }
+  const words = (kind: "addition" | "deletion") => {
+    const found = new RegExp(`([\\d,]+)\\s+${kind}s?`, "i").exec(html);
+    if (!found) return null;
+    const n = Number(found[1]!.replace(/,/g, ""));
+    return Number.isSafeInteger(n) ? n : null;
+  };
+  const additions = words("addition");
+  const deletions = words("deletion");
+  if (additions === null || deletions === null) return null;
+  return { additions, deletions };
+}

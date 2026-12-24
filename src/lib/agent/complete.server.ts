@@ -141,7 +141,10 @@ async function replyJson(cfg: CompletionCfg, part: string, res: Response): Promi
     if (body.error) throw errorInReply(replier(cfg), body, true);
     if (Array.isArray(body[part])) return body;
   }
-  const said = text.replace(/\s+/g, " ").trim().slice(0, 120);
+  const said = (cfg.apiKey ? text.replaceAll(cfg.apiKey, "[key]") : text)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
   throw new ProviderFailure(
     "broken",
     `${cfg.provider === "custom" ? "The endpoint" : cfg.provider} answered with something that is not a model's reply${said ? `: "${said}"` : ""}. Check the address and the model name.`,

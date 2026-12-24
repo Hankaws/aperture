@@ -173,3 +173,15 @@ export function pullDiffstat(html: string): { additions: number; deletions: numb
   if (additions === null || deletions === null) return null;
   return { additions, deletions };
 }
+
+export type PullCard = {
+  owner: string;
+  repo: string;
+  number: number;
+  url: string;
+  title: string;
+  author: string;
+  state: "open" | "closed" | "merged" | null;
+  additions: number | null;
+  deletions: number | null;
+};

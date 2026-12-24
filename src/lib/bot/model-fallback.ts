@@ -1,4 +1,4 @@
-import { ProviderRefusal } from "../agent/provider-retry.ts";
+import { ProviderRefusal } from "../agent/provider-failure.ts";
 import { isProvider, providerShort, type ModelSource, type ProviderId } from "../billing/plans.ts";
 
 /** What to call a model in a sentence. A custom endpoint is named by its model. */

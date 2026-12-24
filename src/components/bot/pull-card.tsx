@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { GitPullRequest } from "lucide-react";
-import { pullCardFacts, type PullCard } from "@/lib/github/pull-card.server";
+import { pullCardFacts, type PullCard } from "@/lib/github/pull-card.api";
 import { pullUrl, splitPullMentions, type PullLink } from "@/lib/github/pull-link";
 
 const STATE = { open: "Open", closed: "Closed", merged: "Merged" } as const;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ProviderRefusal } from "../agent/provider-retry.ts";
+import { ProviderRefusal } from "../agent/provider-failure.ts";
 import { fallbackNote, hostIsDown, modelLabel, nextProvider } from "./model-fallback.ts";
 
 function refusal(status: number, message = "busy") {

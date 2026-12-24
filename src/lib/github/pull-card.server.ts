@@ -1,18 +1,6 @@
-import { createServerFn } from "@tanstack/react-start";
-import { pullCardInput } from "@/lib/security/inputs";
-import { parsePullLink, pullDiffstat, pullPageFacts, pullUrl, type PullLink } from "./pull-link";
+import { pullDiffstat, pullPageFacts, pullUrl, type PullCard, type PullLink } from "./pull-link";
 
-export type PullCard = {
-  owner: string;
-  repo: string;
-  number: number;
-  url: string;
-  title: string;
-  author: string;
-  state: "open" | "closed" | "merged" | null;
-  additions: number | null;
-  deletions: number | null;
-};
+export type { PullCard };
 
 const KEEP_MS = 10 * 60_000;
 const KEEP_MAX = 200;
@@ -59,11 +47,3 @@ export async function readPullCard(link: PullLink): Promise<PullCard | null> {
   kept.set(key, { at: now, card });
   return card;
 }
-
-export const pullCardFacts = createServerFn({ method: "POST" })
-  .validator(pullCardInput)
-  .handler(async ({ data }): Promise<PullCard | null> => {
-    const link = parsePullLink(data.url);
-    if (!link) return null;
-    return readPullCard(link);
-  });

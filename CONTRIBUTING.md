@@ -4,6 +4,8 @@ Thanks for helping. Small, focused pull requests get merged fastest.
 
 ## Set up
 
+Needs Node 22.6 or newer.
+
 ```sh
 npm ci
 npm run demo
@@ -13,12 +15,18 @@ This works on Linux, macOS and Windows. The replay model lets you exercise the w
 plan, Build it, staged diffs, checks and apply. Open
 <http://localhost:8080/app>.
 
+`npm ci` ends with a few known vulnerabilities in Better Auth, one of them
+critical. They need features Aperture does not turn on, and
+`src/lib/auth/plugin-advisories.test.ts` fails if one ever is. Don't run
+`npm audit fix --force`: it moves Better Auth to a version our sign-in does not
+work with yet.
+
 ## Before you open a pull request
 
 CI runs these, so run them locally first:
 
 ```sh
-npm run qa -- --fast   # typecheck, lint and unit tests, a minute or two
+npm run qa -- --fast   # typecheck, lint and unit tests, a few minutes
 npm run qa             # everything CI runs, browsers included, about 25 minutes
 ```
 

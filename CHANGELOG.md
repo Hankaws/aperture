@@ -28,6 +28,18 @@ release notes are every line from there down to the previous version.
 - **A short outage no longer ends a run.** Every run now waits and tries again up to twice when the provider is busy, has a fault or cannot be reached: also in a project that is not saved, and with a model on your own computer. A request that may already have been charged is never sent twice. ([#615](https://github.com/Hankaws/aperture/pull/615))
 - **The agent finishes a change when a part of it did not go in.** A model often sends several edits at once. When one of them matched nothing in the file, the run ended with the others, and neither the model nor you were told. Now the model hears which one was refused and can put it right. ([#612](https://github.com/Hankaws/aperture/pull/612))
 
+## 0.55.1 - 2026-12-24
+
+### Fixed
+
+- **A check with a very slow pattern no longer holds up the work.** Your project's own patterns now have a time limit. When it is over, the Project checks row is red and names the check that took longest, so you know which one to make simpler. File patterns with many stars are read as fast as any other. ([#652](https://github.com/Hankaws/aperture/pull/652))
+- **Large pull requests and long files are checked faster.** A pull request with 100 large files now takes about 2 seconds to judge instead of 6.5. The checks that run on Aperture's server have a time limit too, and say so when they reach it. ([#652](https://github.com/Hankaws/aperture/pull/652))
+- **Project notes that a later version saved can be read.** This version keeps up to 24 notes for a project, a later one more. After going back from it, the agent refused to work in such a project and Settings could not show its notes. Now both can, and a run gets the notes that fit. ([#650](https://github.com/Hankaws/aperture/pull/650))
+- **Gemini can finish a task.** Each task stopped at its second step, because Google's model wants its own steps back with the signature they came with, and Aperture dropped it. The model also thinks before it answers. That used up the room for a long answer, and left Tab empty. Both have more room now, and Tab asks Gemini 3.5 Flash-Lite, which thinks the least. A project with a daily token limit sets that room aside before each step and gives back what was not used, as it does for Claude. ([#649](https://github.com/Hankaws/aperture/pull/649))
+- **You can add a Gemini key made since 28 May.** Google AI Studio now makes keys that start with `AQ.`, and Aperture took only the older kind, which starts with `AIza`. It takes both now, and hides both wherever it hides keys. ([#649](https://github.com/Hankaws/aperture/pull/649))
+- **Tab works with a Claude key.** It asked for a single line in a way that Anthropic refuses, so there was never a suggestion. ([#649](https://github.com/Hankaws/aperture/pull/649))
+- **A reply from a server you connect has bounds.** Aperture now reads up to 16 MB of what a custom endpoint, a connected tool or an outside agent sends back. The numbers that a model gives its tool calls only tell them apart, whatever they are. ([#649](https://github.com/Hankaws/aperture/pull/649))
+
 ## 0.55.0 - 2026-12-24
 
 - **Inspect deletion recovery safely.** Add a private read-only journal/primary health check and explicitly confirmed completion of an already-fenced exact deletion claim; improve project settings selection and retry during browser acceptance. ([#589](https://github.com/Hankaws/aperture/pull/589))

@@ -200,11 +200,15 @@ test("the editor's names are cheap, and nearly free once cached", () => {
   const symbols = symbolIndex(files);
   assert.equal(symbols.length, 16_000);
   assert.deepEqual(symbols[0], { path: "src/m0.ts", name: "fn0_0", kind: "function" });
-  started = performance.now();
-  symbolIndex(files);
-  const ms = performance.now() - started;
+  let ms = Infinity;
+  for (let run = 0; run < 5; run++) {
+    started = performance.now();
+    symbolIndex(files);
+    ms = Math.min(ms, performance.now() - started);
+  }
   // Against reading the same files for search on the same machine, not a fixed number of
-  // milliseconds: a busy CI runner slows both. Measured 100x to 400x faster.
+  // milliseconds: a busy CI runner slows both. The best of a few runs, because a pause of the
+  // machine is longer than one of them. Measured 100x to 400x faster.
   assert.ok(
     ms < cold / 10,
     `warm symbolIndex took ${Math.round(ms)} ms, the cold index ${Math.round(cold)} ms`,

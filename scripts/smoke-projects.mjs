@@ -118,7 +118,19 @@ export async function signIn(page, base, account) {
   await page.getByRole("button", { name: "Have an Aperture password? Sign in with email" }).click();
   await page.getByPlaceholder("you@studio.dev").fill(account.email);
   await page.getByPlaceholder("Password").fill(account.password);
-  await page.locator("form").getByRole("button", { name: "Sign in with email" }).click();
+  const submit = async () => {
+    const [reply] = await Promise.all([
+      page.waitForResponse((response) => response.url().includes("/api/auth/sign-in/")),
+      page.locator("form").getByRole("button", { name: "Sign in with email" }).click(),
+    ]);
+    return reply;
+  };
+  const reply = await submit();
+  if (reply.status() === 429) {
+    // Few sign-ins are taken in ten seconds, and a quick machine is back sooner than that.
+    await delay(1000 * Number(reply.headers()["x-retry-after"] ?? 10));
+    await submit();
+  }
   await page.waitForURL(/\/app$/, { timeout: WAIT });
 }
 
@@ -238,6 +250,30 @@ async function tokens(section, expectedId) {
 export const memory = (section) => section.getByRole("region", { name: "Shared project memory" });
 export const note = (section, marker) =>
   memory(section).locator("article").filter({ hasText: marker });
+
+/** Replaces a project's notes with these, as a backup that somebody restores. */
+export async function restoreNotes(section, list) {
+  const backup = {
+    format: "aperture.project-memory",
+    version: 1,
+    sourceRevision: 0,
+    notes: list.map((note, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      enabled: true,
+      ...note,
+    })),
+  };
+  const notes = memory(section);
+  await notes.getByText("Memory backup and restore", { exact: true }).click();
+  await notes.getByLabel("Choose backup JSON").setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await notes.getByRole("radio", { name: /^Restore entire backup/ }).check();
+  await notes.getByRole("checkbox", { name: /^I reviewed the changes/ }).check();
+  await notes.getByRole("button", { name: "Restore backup" }).click();
+}
 
 export async function openSettings(page, base, id) {
   await page.goto(base + "/settings?tab=agents", { waitUntil: "networkidle" });

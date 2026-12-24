@@ -11,11 +11,10 @@
  * ES module, so the same checker runs in the agent loop on the server and in
  * the store on the client.
  */
-import { jsParserFor } from "../parser/lezer.ts";
+import { PARSE_MS, parseScript, type Tree } from "../parser/lezer.ts";
+import { stretch } from "../security/time-limit.ts";
 import type { ParseCheck } from "./ts-parse.ts";
 
-/** Lezer's own types, through the parser already imported rather than a package not in package.json. */
-type Tree = ReturnType<ReturnType<typeof jsParserFor>["parse"]>;
 type SyntaxNode = Tree["topNode"];
 
 /** Beyond this a parse stops being worth the latency on every staged edit. */
@@ -53,11 +52,18 @@ function lineAt(starts: number[], pos: number): number {
 }
 
 const TS_EXT = /\.(m|c)?tsx?$/i;
+/** White space within a line, for after a `^`: the empty lines before it are then not read again. */
+export const INDENT = String.raw`[^\S\r\n\u2028\u2029]*`;
 /** `declare module "x" {`: an ambient module named by a string, with a body. */
-const STRING_MODULE = /^(\s*(?:export\s+)?(?:declare\s+)?module\s+)((["'])[^"'\n]*\3)(?=\s*\{)/gm;
+const STRING_MODULE = new RegExp(
+  String.raw`^(${INDENT}(?:export\s+)?(?:declare\s+)?module\s+)((["'])[^"'\n]*\3)(?=\s*\{)`,
+  "gm",
+);
 /** `declare module "*.svg";`: the same without one. */
-const BARE_STRING_MODULE =
-  /^(\s*(?:export\s+)?declare\s+module\s+)((["'])[^"'\n]*\3)(?=\s*;|[ \t]*$)/gm;
+const BARE_STRING_MODULE = new RegExp(
+  String.raw`^(${INDENT}(?:export\s+)?declare\s+module\s+)((["'])[^"'\n]*\3)(?=\s*;|[ \t]*$)`,
+  "gm",
+);
 /** `typeof import("./main")`: a module's type, in a type position. */
 const TYPEOF_IMPORT = /\b(typeof\s+)(import\s*\(\s*(["'])[^"'\n]*\3\s*\))/g;
 /** `(x): x is T =>`: a type predicate as a return type (Lezer reads it only on a `function`). */
@@ -98,32 +104,60 @@ function withIdentifierNames(text: string): string {
  */
 function isEmptyJsxExpression(text: string, node: SyntaxNode): SyntaxNode | null {
   const escape = node.parent;
-  if (escape?.name !== "JSXEscape") return null;
-  const inside = text.slice(escape.from + 1, node.from).replace(/\/\*[\s\S]*?\*\//g, "");
-  return inside.trim() === "" && /^\s*\}/.test(text.slice(node.from)) ? escape : null;
+  if (escape?.name !== "JSXEscape" || !/^\s*\}/.test(text.slice(node.from))) return null;
+  return onlyComments(text.slice(escape.from + 1, node.from)) ? escape : null;
 }
 
-/** At most this many empty JSX expressions are filled in, each with a parse. */
-const MAX_EMPTY_JSX = 200;
+/** Whether there is nothing but white space and whole block comments in `text`. */
+function onlyComments(text: string): boolean {
+  let at = 0;
+  for (;;) {
+    const next = text.slice(at).search(/\S/);
+    if (next < 0) return true;
+    const end = text.startsWith("/*", at + next) ? text.indexOf("*/", at + next + 2) : -1;
+    if (end < 0) return false;
+    at = end + 2;
+  }
+}
+
+/** Parsing again to fill empty JSX expressions stops after this many times, or this much text. */
+const MAX_FILLS = 200;
+const MAX_FILL_CHARS = 4_000_000;
+/** Until this much text was read, one is filled at a time. */
+const SINGLY_CHARS = 500_000;
 
 /**
  * Parses `text`, filling each empty JSX expression with a `0` right after
  * its opening brace (found in the tree, so never an object literal) and
  * parsing again. No line break is added, so every line keeps its number.
+ *
+ * What the parser makes of the rest can depend on one, so they are filled one at a time. In a long
+ * file, or one with many, that would take too long: there, where the parser left the braces at the
+ * error and read on as if they had held an expression, the empty ones after it are filled as well.
+ * `filled` is false where that came to no end: there may be empty ones left.
  */
-function parseFillingEmptyJsx(path: string, text: string): { tree: Tree; text: string } {
-  const parser = jsParserFor(path);
+function parseFillingEmptyJsx(
+  path: string,
+  text: string,
+): { tree: Tree; whole: boolean; text: string; filled: boolean } {
+  const time = stretch(PARSE_MS);
+  const rounds = Math.min(MAX_FILLS, MAX_FILL_CHARS / text.length);
   let source = text;
   for (let round = 0; ; round += 1) {
-    const tree = parser.parse(source);
-    if (round >= MAX_EMPTY_JSX) return { tree, text: source };
-    let escape: SyntaxNode | null = null;
+    const { tree, whole } = parseScript(path, source, time);
+    if (round >= rounds || !whole) return { tree, whole, text: source, filled: false };
+    let next = "";
+    let at = 0;
     const cursor = tree.cursor();
     do {
-      if (cursor.type.isError) escape = isEmptyJsxExpression(source, cursor.node);
-    } while (!escape && cursor.next());
-    if (!escape) return { tree, text: source };
-    source = `${source.slice(0, escape.from + 1)}0${source.slice(escape.from + 1)}`;
+      const escape = cursor.type.isError ? isEmptyJsxExpression(source, cursor.node) : null;
+      if (!escape || escape.from < at) continue;
+      next += `${source.slice(at, escape.from + 1)}0`;
+      at = escape.from + 1;
+      if (escape.to !== cursor.from || (round + 1) * text.length < SINGLY_CHARS) break;
+    } while (cursor.next());
+    if (at === 0) return { tree, whole, text: source, filled: true };
+    source = next + source.slice(at);
   }
 }
 
@@ -133,38 +167,46 @@ function parseFillingEmptyJsx(path: string, text: string): { tree: Tree; text: s
  * Lezer recovers and carries on, so a single mistake often yields a run of
  * adjacent error nodes; reporting each one would bury the real cause.
  *
- * Lezer does not know all of TypeScript. When it finds errors and `confirm`
- * is given (TypeScript's own parser, see ts-parse.ts), that has the last
- * word: its errors, or none, unless it has no opinion on the file.
+ * Lezer does not know all of TypeScript. When it finds errors, or did not get
+ * to the end of a file with many empty JSX expressions, and `confirm` is given
+ * (TypeScript's own parser, see ts-parse.ts), that has the last word: its
+ * errors, or none, unless it has no opinion on the file.
  */
 export function scriptIssues(path: string, text: string, confirm?: ParseCheck): string[] {
-  const found = lezerIssues(path, text);
-  if (found.length === 0 || !confirm) return found;
+  const { found, sure } = lezerIssues(path, text);
+  if (!confirm || (found.length === 0 && sure)) return found;
   return confirm(path, text) ?? found;
 }
 
-function lezerIssues(path: string, text: string): string[] {
-  if (!text.trim()) return [];
-  if (text.length > MAX_PARSE_CHARS) return [];
+function lezerIssues(path: string, text: string): { found: string[]; sure: boolean } {
+  const none = { found: [], sure: true };
+  if (!text.trim()) return none;
+  if (text.length > MAX_PARSE_CHARS) return none;
   let parsed;
   try {
     parsed = parseFillingEmptyJsx(path, TS_EXT.test(path) ? withIdentifierNames(text) : text);
   } catch (error) {
-    return [error instanceof Error ? error.message.slice(0, 160) : "parse error"];
+    const found = [error instanceof Error ? error.message.slice(0, 160) : "parse error"];
+    return { found, sure: true };
   }
-  const { tree } = parsed;
+  const { tree, whole, filled } = parsed;
   // Positions are in the parsed text: the same lines, a few characters longer.
   const starts = lineStarts(parsed.text);
   const lines = new Set<number>();
+  let sure = true;
   const cursor = tree.cursor();
   do {
-    if (cursor.type.isError) lines.add(lineAt(starts, cursor.from));
+    if (!cursor.type.isError) continue;
+    // From an empty JSX expression on, the errors may be Lezer's and not the file's.
+    sure = filled || !isEmptyJsxExpression(parsed.text, cursor.node);
+    if (!sure) break;
+    // Where the parser ran out of time, what stood open there is no mistake of the file.
+    if (whole || cursor.from < tree.length) lines.add(lineAt(starts, cursor.from));
   } while (cursor.next());
-  if (lines.size === 0) return [];
   const sorted = [...lines].sort((a, b) => a - b);
-  const shown = sorted.slice(0, MAX_ISSUES).map((line) => `parse error at line ${line}`);
-  if (sorted.length > MAX_ISSUES) shown.push(`+${sorted.length - MAX_ISSUES} more parse errors`);
-  return shown;
+  const found = sorted.slice(0, MAX_ISSUES).map((line) => `parse error at line ${line}`);
+  if (sorted.length > MAX_ISSUES) found.push(`+${sorted.length - MAX_ISSUES} more parse errors`);
+  return { found, sure };
 }
 
 /**

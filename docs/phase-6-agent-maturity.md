@@ -109,7 +109,7 @@ The agent's search read only the first 220,000 characters of a project and often
 
 - Both match words, not meaning. A note that shares no word with the task and names none of its files can be missed once there are more notes than fit. The agent is told to add the words the code may use.
 - One author wrote the questions, the notes and the ranking. The held-out questions were asked once, after the work was finished, and nothing was changed because of the answer. The two sets are small, so read the numbers as a direction.
-- 0.55.0 cannot read a project with more than 24 notes, or with more than 4,000 characters of them enabled: after going back to it, the agent answers every message there with an error. Nothing is lost, and this version reads them again. A version with [#650](https://github.com/Hankaws/aperture/pull/650) reads them too, so release that before this phase.
+- Do not go back past 0.55.1. 0.55.0 cannot read a project with more than 24 notes, or with more than 4,000 characters of them enabled: the agent answers every message there with an error. Nothing is lost, and 0.55.1 and this version read them again.
 
 **Evidence:** `search.test.ts`, `chunk.test.ts`, `repo-map.test.ts`, `memory-retrieval.test.ts` and `subject.test.ts` cover the rules, and `memory-usage.test.ts` a full memory in a real database. `scripts/test-project-notes-postgres.mjs` uses the built app, signed in, with 60 notes of which 37 fit: the preview shows the note the task needs, and the model gets it with the plan and again with "Build it.". Indexing this repository takes about an eighth of a second, a quarter of what it took, and a few milliseconds after an edit.
 
@@ -205,10 +205,10 @@ This is worked out at Anthropic's prices for a run that reads one file of 6,000 
 
 ## Going live with this phase, and going back
 
-The phase adds three migrations, 0051, 0052 and 0055, and the database is migrated while people still use the version before. 0.55.0 goes on working on the new schema, before the switch and after going back to it:
+The phase adds three migrations, 0051, 0052 and 0055, and the database is migrated while people still use the version before. 0.55.1 goes on working on the new schema, before the switch and after going back to it:
 
-- **People keep working through the switch.** A tab that was open goes on with the new version, and one opened on the new version goes on with 0.55.0. A job that 0.55.0 has started is finished by it. If that server is lost, the job fails after 15 minutes and can be retried, as before.
-- **Going back keeps what was made in this phase**: files, chats, runs and jobs. 0.55.0 shows no figures and has no second model, and a retried job starts from the beginning there. An account it deletes leaves nothing in the new tables either.
-- **Release a version with [#650](https://github.com/Hankaws/aperture/pull/650) first.** 0.55.0 itself cannot open the chat of a project with more notes than it allows (see 6.4).
+- **People keep working through the switch.** A tab that was open goes on with the new version, and one opened on the new version goes on with 0.55.1. A job that 0.55.1 has started is finished by it. If that server is lost, the job fails after 15 minutes and can be retried, as before.
+- **Going back keeps what was made in this phase**: files, chats, runs, jobs, and more project notes than 0.55.1 itself saves. 0.55.1 shows no figures and has no second model, and a retried job starts from the beginning there. An account it deletes leaves nothing in the new tables either.
+- **Go live with 0.55.1 first, and do not go back past it.** 0.55.0 cannot open the chat of a project with more notes than it allows (see 6.4).
 
-**Evidence:** `scripts/test-upgrade-and-back-postgres.mjs` runs both built apps behind one address, signed in, with a job at work and a tab left open during the switch, and then goes back. It is part of the CI job "upgrade to this version and back".
+**Evidence:** `scripts/test-upgrade-and-back-postgres.mjs` runs both built apps behind one address, signed in, with a job at work and a tab left open during the switch. Then the new version saves 60 project notes, and the older one opens them. It is part of the CI job "upgrade to this version and back".

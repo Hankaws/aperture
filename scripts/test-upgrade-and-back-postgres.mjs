@@ -17,7 +17,16 @@ import { chromium } from "playwright";
 import pg from "pg";
 import { after, answer, callTool, refuse, startModelStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, migrate, ROOT, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
-import { editor, profile, signIn, switcher, waitFor } from "./smoke-projects.mjs";
+import {
+  editor,
+  memory,
+  openSettings,
+  profile,
+  restoreNotes,
+  signIn,
+  switcher,
+  waitFor,
+} from "./smoke-projects.mjs";
 import { createStagingAccounts, ownedRows } from "./staging-target.mjs";
 import { savedDemo } from "./work-journey.mjs";
 
@@ -27,6 +36,11 @@ for (const root of [OLD, ROOT])
 const PORT = 8168;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TASK = "Raise the page size";
+/** More than the older version saves, and more than one run takes. */
+const NOTES = Array.from({ length: 60 }, (_, i) => ({
+  kind: "Decision",
+  text: `Screen ${i} keeps its header, its menu and its footer. Ask before a move.`,
+}));
 
 /** The one address people know. `to` says which server it leads to. */
 async function frontDoor() {
@@ -219,10 +233,17 @@ try {
   assert((await rows("select step from user_job_steps where step like 'model#%'")).length > 0);
   assert((await job()).figures);
 
+  await restoreNotes(await openSettings(tab, BASE, project), NOTES);
+  await memory(tab).getByText("60/100 notes").waitFor();
+
   await openEditor(phone);
   await migrate(url, OLD);
   front.to(old);
   await works(phone, "a new tab on the old version");
+  assert.match(model.calls.at(-1).body, /Screen \d+ keeps its header/, "No note went along");
+  await memory(await openSettings(tab, BASE, project))
+    .getByText("60/24 notes")
+    .waitFor();
   await openEditor(tab);
   await tab.getByText("Only this version counts tokens.").first().waitFor();
   const failed = await onBoard(tab, "Done");

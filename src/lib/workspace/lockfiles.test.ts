@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { quickly } from "../test-helpers.ts";
 import { pnpmReach, yarnReach } from "./lockfiles.ts";
 
 const PNPM_9 = `lockfileVersion: '9.0'
@@ -164,4 +165,23 @@ test("Yarn 1 hoists a package with one version; Plug'n'Play keeps it to its depe
     },
   );
   assert.equal(yarnReach(YARN_4, "react", declared), null);
+});
+
+test("long settings and lockfiles are read quickly: empty lines, one block for many ranges", () => {
+  const empty = "\n".repeat(300_000);
+  assert.equal(
+    quickly(() => pnpmReach(PNPM_9, "@expo/vector-icons", ["expo"], empty, "")?.kind),
+    "kept-out",
+  );
+  const ranges = Array.from({ length: 10_000 }, (_, i) => `"b@^1.${i}.0"`).join(", ");
+  const others = Array.from({ length: 10_000 }, (_, i) => `    c${i} "1.0.0"`).join("\n");
+  const lock = `a@1.0.0:\n  version "1.0.0"\n  dependencies:\n    b "^1.0.0"\n\n${ranges}:\n  dependencies:\n${others}\n`;
+  assert.equal(
+    quickly(() => yarnReach(`${lock}  version "1.9.9"\n`, "b", ["a"], empty)?.kind),
+    "runs",
+  );
+  assert.equal(
+    quickly(() => yarnReach(lock, "gone", ["b"], empty)),
+    null,
+  );
 });

@@ -11,6 +11,7 @@ import {
 import { selectMemory } from "./memory-retrieval.ts";
 import { previewMemoryContext } from "./memory-context-preview.ts";
 import type { Query } from "../jobs/retention.ts";
+import { sealText } from "../security/at-rest.ts";
 import { CONTEXT_LIMIT, MAX_NOTES, setMemoryArchived, type MemoryNote } from "./project-memory.ts";
 import { memoryTask } from "./subject.ts";
 
@@ -193,4 +194,20 @@ test("a full memory is saved whole, and each run gets and counts the notes close
   } finally {
     await db.close();
   }
+});
+
+test("more notes than this version may save are still read, and a run gets those that fit", async () => {
+  const many = Array.from({ length: MAX_NOTES * 3 }, (_, i) =>
+    note(`Ask before you move the menu or the footer of screen ${i} to another place.`),
+  );
+  const saved: Query = async (q) =>
+    q.startsWith("select")
+      ? [{ revision: 7, sealed_notes: sealText(JSON.stringify(many)), retrieval_stats: {} }]
+      : [];
+  const scope = { userId: "u", projectId: "p" };
+  assert.deepEqual((await readMemory(saved, scope)).notes, many);
+  const { context, receipt } = await retrieveProjectMemorySnapshot(saved, scope, "Move a menu");
+  assert(receipt.entries.length > 0 && receipt.entries.length < many.length);
+  assert(context.length <= CONTEXT_LIMIT);
+  await assert.rejects(writeMemory(saved, scope, { revision: 7, notes: many }), /Too big/);
 });

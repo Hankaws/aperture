@@ -64,7 +64,13 @@ export const refuse = (status, message) => ({ status, message });
 export const USED = { prompt_tokens: 9_000, completion_tokens: 200, total_tokens: 9_200 };
 export const told = (next) => ({ ...next, usage: USED });
 
-/** `calls` lists every request: its key, its body, and whether the caller hung up before the end. */
+/** How Tab's prompt begins. It asks by itself after something was typed, at any moment. */
+const TAB = "You complete code at the cursor";
+
+/**
+ * `calls` lists every request: its key, its body, and whether the caller hung up before the end.
+ * Tab's are left out and get an empty answer, so that none takes what the test planned.
+ */
 export async function startModelStandIn(port = 0) {
   const calls = [];
   const plan = [];
@@ -75,7 +81,11 @@ export async function startModelStandIn(port = 0) {
     request.setEncoding("utf8");
     request.on("data", (part) => (call.body += part));
     request.on("end", async () => {
-      const next = plan.shift() ?? refuse(400, "The test did not expect this call");
+      const byTab = call.body.includes(TAB);
+      if (byTab) calls.splice(calls.indexOf(call), 1);
+      const next = byTab
+        ? answer("")
+        : (plan.shift() ?? refuse(400, "The test did not expect this call"));
       await next.until;
       if (next.status) {
         response.writeHead(next.status, { "content-type": "application/json" });

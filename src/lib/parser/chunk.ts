@@ -61,7 +61,7 @@ const WORDS =
 const WORDS_EXT = /\.(go|rs|rb|php|kts?|swift|java|cs|scala|dart|exs?|c|cc|cpp|h|hpp)$/i;
 /** Pages with script inside them. */
 const PAGE_EXT = /\.(vue|svelte|astro|html?)$/i;
-const HEADING = /^#{1,3}[ \t]+(.*\S)/;
+const HEADING = /^#{1,3}[ \t]+(.*)/;
 
 const CLASSES = new Set("class namespace module defmodule object extension impl".split(" "));
 const TYPES = new Set("interface type enum struct trait protocol record".split(" "));
@@ -140,7 +140,7 @@ function headingsIn(lines: Lines): Declaration[] {
   lines.text.forEach((line, i) => {
     const mark = /^ {0,3}(```+|~~~+)/.exec(line)?.[1];
     if (mark) fence = !fence ? mark : mark.startsWith(fence) ? "" : fence;
-    const name = mark || fence ? undefined : HEADING.exec(line)?.[1];
+    const name = mark || fence ? undefined : HEADING.exec(line)?.[1]!.trim();
     if (!name) return;
     if (out.length) out[out.length - 1]!.endLine = i;
     out.push({ name, kind: "heading", line: i + 1, endLine: lines.text.length, depth: 0 });
@@ -198,10 +198,13 @@ export function passagesIn(path: string, source: string): Passage[] {
   const found = read(path, lines);
   /** The innermost declaration each line is in. An inner one comes later, so it overwrites. */
   const owner = new Int32Array(total).fill(-1);
+  let before = 0;
   found.forEach((it, k) => {
     let from = it.line - 1;
-    if (it.kind !== "heading") while (from > 0 && ABOVE.test(lines.text[from - 1]!)) from--;
+    // Not past the declaration before it: `*walk() {}` begins like a line of a comment.
+    if (it.kind !== "heading") while (from > before && ABOVE.test(lines.text[from - 1]!)) from--;
     owner.fill(k, from, it.endLine);
+    before = it.line;
   });
   const out: Passage[] = [];
   for (let from = 0, to = 1; from < total; from = to++) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { filesIn, folderTarget, movedFolderTexts, movedTexts, moveTarget } from "./file-move.ts";
 
 const files = { "src/a.ts": "export const a = 1;\n", "src/b.ts": 'import { a } from "./a";\n' };
@@ -81,5 +82,13 @@ test("movedFolderTexts: every file under its new path, edited where TypeScript s
       { path: "src/lib/a.ts", edits: [{ start: 999, length: 1, newText: "" }] },
     ]),
     null,
+  );
+});
+
+test("folderTarget: the slashes at the end do not count, however many", () => {
+  assert.deepEqual(folderTarget(files, "src", "lib//"), { to: "lib" });
+  assert.deepEqual(
+    quickly(() => folderTarget(files, "src", `lib${"/".repeat(200_000)}x`)),
+    { error: "That path is outside the workspace." },
   );
 });

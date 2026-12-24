@@ -447,10 +447,10 @@ jobs:
           - name: upgrade from the released version (PostgreSQL 16)
             ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
             script: scripts/test-upgrade-postgres.mjs
-          # 0.55.0, the version before Phase 6. It cannot read more than 24 project
-          # notes. Move this to a release with #650 and let the script save more.
+          # 0.55.1, the version before Phase 6: the oldest one to go back to. Move
+          # this when a newer one has been released.
           - name: upgrade to this version and back (PostgreSQL 16)
-            ref: 1d7970a9e0842274db6ade3be0afad3859e503eb
+            ref: 9145693fb1438f6d3ae82f82214fb55024f1357e
             script: scripts/test-upgrade-and-back-postgres.mjs
     runs-on: ubuntu-latest
     timeout-minutes: 20

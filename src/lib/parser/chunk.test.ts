@@ -146,6 +146,23 @@ keep.displayName = "keep";
   );
 });
 
+test("a comment goes with what is below it, but a method that begins with a star does not", () => {
+  const body = "    step();\n".repeat(6);
+  const source = `class Tree {
+  *walk() {
+${body}  }
+  *all() {}
+  // Largest first.
+  sorted() {
+${body}  }
+}
+`;
+  assert.deepEqual(
+    passagesIn("a.ts", source).map((it) => `${it.name} ${it.startLine}-${it.endLine}`),
+    ["Tree 1-1", "walk 2-9", "all 10-10", "sorted 11-21"],
+  );
+});
+
 /** This project's own source, without its tests. */
 function ownSource(): Array<[path: string, source: string]> {
   const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -204,6 +221,8 @@ test("no file takes long, whatever is in it", () => {
     `${"const a = "}${"=(".repeat(100_000)}`,
     "var a=function(b){return b},".repeat(7_000),
     Array.from({ length: 500 }, (_, i) => `${" ".repeat(i)}function a() {`).join("\n"),
+    `#${" ".repeat(200_000)}`,
+    " *a(){\n".repeat(28_000),
   ];
   const started = performance.now();
   for (const source of awkward)

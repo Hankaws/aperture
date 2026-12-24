@@ -11,7 +11,11 @@ export function collectCssTokens(files: Record<string, string>): string[] {
   const out = new Set<string>();
   for (const [path, content] of Object.entries(files)) {
     if (!/\.(css|html?|tsx|jsx)$/i.test(path)) continue;
-    for (const match of content.matchAll(/--([a-zA-Z][\w-]*)\s*:/g)) out.add(`--${match[1]}`);
+    // Each word before a `:`, and then the custom property in it: a long run of dashes is read once.
+    for (const match of content.matchAll(/(?<![\w-])([\w-]+)\s*:/g)) {
+      const name = /--[a-zA-Z][\w-]*$/.exec(match[1]!)?.[0];
+      if (name) out.add(name);
+    }
     for (const match of content.matchAll(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g)) {
       out.add(match[0].toLowerCase());
     }

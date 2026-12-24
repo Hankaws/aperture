@@ -8,6 +8,7 @@
  */
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { LoopHost } from "./loop";
+import { withoutEndSlash } from "../path-parts.ts";
 import { toOpenAiMessages } from "./images.ts";
 import { openStream, readOpenAiStream, settle } from "./openai-stream.ts";
 import { ProviderFailure, ProviderRefusal, replyLost, type Replier } from "./provider-failure.ts";
@@ -37,7 +38,7 @@ export function normalizeLocalBase(raw: string): string | null {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.username || url.password || url.search || url.hash) return null;
   if (!LOOPBACK.has(url.hostname.toLowerCase())) return null;
-  let path = url.pathname.replace(/\/+$/, "");
+  let path = withoutEndSlash(url.pathname);
   if (path.endsWith("/chat/completions")) path = path.slice(0, -"/chat/completions".length);
   return `${url.protocol}//${url.host}${path}`;
 }

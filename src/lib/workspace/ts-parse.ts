@@ -7,6 +7,7 @@
  * hand, TypeScript has the last word.
  */
 import type ts from "typescript";
+import { stopCount, stretch, within, type Stretch } from "../security/time-limit.ts";
 
 type Ts = typeof ts;
 
@@ -50,7 +51,73 @@ export function tsParseIssues(t: Ts, path: string, text: string): string[] {
   );
 }
 
+/** How often work had been stopped (`stopCount`) when each compiler was last seen to be in order. */
+const inOrder = new WeakMap<Ts, number>();
+/** Compilers that did not get over it: nothing they say can be trusted. */
+const spoilt = new WeakSet<Ts>();
+
+/**
+ * Whether what `t` says can be trusted. TypeScript keeps what it knows of the file it is in until
+ * that file's end, so after it was stopped halfway the next one could be read as part of the last.
+ * A small file, read and bound to its end, clears that.
+ */
+export function isSound(t: Ts): boolean {
+  if (inOrder.get(t) !== stopCount()) {
+    const name = "/a.ts";
+    // One thing is not cleared: that TypeScript was in a comment's type, where the `*` that a line
+    // starts with counts for nothing. Then this has a mistake.
+    const file = t.createSourceFile(name, "const a = (1\n* 2);\n", t.ScriptTarget.Latest);
+    const program = t.createProgram({
+      rootNames: [name],
+      options: { noLib: true, types: [] },
+      host: {
+        getSourceFile: (path) => (path === name ? file : undefined),
+        getDefaultLibFileName: () => "lib.d.ts",
+        writeFile: () => {},
+        getCurrentDirectory: () => "/",
+        getCanonicalFileName: (path) => path,
+        useCaseSensitiveFileNames: () => true,
+        getNewLine: () => "\n",
+        fileExists: (path) => path === name,
+        readFile: () => undefined,
+      },
+    });
+    program.getSemanticDiagnostics(file);
+    if (program.getSyntacticDiagnostics(file).length > 0) spoilt.add(t);
+    inOrder.set(t, stopCount());
+  }
+  return !spoilt.has(t);
+}
+
+/**
+ * What `run` gets out of TypeScript about files somebody else wrote, or null when that took longer
+ * than there was time, or `t` can no longer be trusted.
+ */
+export function askTs<T>(t: Ts, time: Stretch, run: () => T): { value: T } | null {
+  if (!isSound(t)) return null;
+  try {
+    return within(time, run);
+  } catch (error) {
+    // It gave up halfway, as with a file nested too deep.
+    inOrder.delete(t);
+    throw error;
+  } finally {
+    isSound(t);
+  }
+}
+
+/** How long TypeScript may read one file: the largest that Lezer reads takes it a tenth of this. */
+const PARSE_MS = 2_000;
+/** Once it was stopped, it is not asked for this long: it is only the second opinion. */
+const REST_MS = 20_000;
+let rests = 0;
+
 /** TypeScript's parser as a `ParseCheck`, for scripts it reads. */
 export function tsParseCheck(t: Ts): ParseCheck {
-  return (path, text) => tsParseIssues(t, path, text);
+  return (path, text) => {
+    if (performance.now() < rests) return null;
+    const found = askTs(t, stretch(PARSE_MS), () => tsParseIssues(t, path, text));
+    if (!found) rests = performance.now() + REST_MS;
+    return found?.value ?? null;
+  };
 }

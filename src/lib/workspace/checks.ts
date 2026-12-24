@@ -427,6 +427,8 @@ export function changeChecks(input: {
   parse?: ParseCheck;
   /** Packages declared above the project's root, for a package checked on its own in a monorepo. */
   outsidePackages?: readonly string[];
+  /** How long the project's own checks may take together, where not as on a shared server. */
+  projectMs?: number;
 }): CheckRow[] {
   const { files, edits, render, verify } = input;
   const snapshot = mergeEdits(files, edits);
@@ -583,7 +585,7 @@ export function changeChecks(input: {
     testChanges(files, edits),
   );
   const safety = safetyRow(safetyFindings(files, edits));
-  const project = projectChecksRow(files, edits);
+  const project = projectChecksRow(files, edits, input.projectMs);
   return [
     parsesRow,
     imports,

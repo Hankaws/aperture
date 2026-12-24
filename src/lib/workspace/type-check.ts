@@ -8,7 +8,7 @@
  * and found nothing, not that the TypeScript compiler was invoked.
  */
 import type { SyntaxNode } from "@lezer/common";
-import { jsParserFor } from "../parser/lezer.ts";
+import { parseScript } from "../parser/lezer.ts";
 import { isScriptPath } from "./syntax-check.ts";
 
 const MAX_PARSE_CHARS = 400_000;
@@ -438,13 +438,14 @@ function collectSignatures(files: Record<string, string>): Map<string, Sig | "ma
   for (const path of paths) {
     const text = files[path] ?? "";
     if (!text.trim() || text.length > MAX_PARSE_CHARS) continue;
-    let tree;
+    let parsed;
     try {
-      tree = jsParserFor(path).parse(text);
+      parsed = parseScript(path, text);
     } catch {
       continue;
     }
-    if (treeHasError(tree)) continue;
+    const { tree } = parsed;
+    if (!parsed.whole || treeHasError(tree)) continue;
     // A name defined twice in a file (a function and a parameter of the same
     // name, say) can mean either at a call site: no count is certain.
     const defined = new Map<string, number>();
@@ -568,18 +569,19 @@ export function typeIssues(path: string, input: string, files: Record<string, st
   if (!isTypePath(path) || !text.trim() || text.length > MAX_PARSE_CHARS) return [];
   let parsed;
   try {
-    parsed = jsParserFor(path).parse(text);
+    parsed = parseScript(path, text);
   } catch {
     return [];
   }
-  const root = parsed.topNode;
-  if (treeHasError(parsed)) return [];
+  const { tree } = parsed;
+  const root = tree.topNode;
+  if (!parsed.whole || treeHasError(tree)) return [];
   const starts = lineStarts(text);
   const issues: string[] = [];
   const bindings = bindingsIn(root, text);
   const sigs = collectSignatures({ [path]: text });
 
-  parsed.iterate({
+  tree.iterate({
     enter(node) {
       if (issues.length >= MAX_ISSUES) return;
       if (node.name === "VariableDeclaration" || node.name === "PropertyDeclaration") {

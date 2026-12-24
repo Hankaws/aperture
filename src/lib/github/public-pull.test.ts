@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { readAndCheck } from "./public-pull.server.ts";
+import { quickly } from "../test-helpers.ts";
+import { readAndCheck, workOn } from "./public-pull.server.ts";
 
 /**
  * /check's reader (`readAndCheck`) against GitHub as a stub: what it asks for, and what it makes
@@ -170,4 +171,64 @@ test("a result is kept: asking again within ten minutes does not read GitHub aga
   const again = await readAndCheck({ owner: "ACME", repo: "App", number: 14 }, null);
   assert.equal(calls.length, reads, "no more requests");
   assert.equal(again, first);
+});
+
+test("a file is read up to the page's limit, whatever it says of its size", async () => {
+  let sent = 0;
+  let ended = false;
+  const endless = () =>
+    new ReadableStream({
+      pull(controller) {
+        sent += 100_000;
+        controller.enqueue(new Uint8Array(100_000).fill(32));
+      },
+      cancel() {
+        ended = true;
+      },
+    });
+  serve((url) => {
+    if (url.endsWith("/pull/15.diff"))
+      return new Response(
+        CLEAN_DIFF.replace("new file mode 100644\n--- /dev/null", "--- a/src/sum.ts"),
+      );
+    if (url.endsWith("/src/sum.ts"))
+      return new Response(endless(), { headers: { "content-length": "900" } });
+    return notHere();
+  });
+  const result = await readAndCheck(pull(15), null);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.notChecked, ["src/sum.ts"]);
+  assert.ok(ended && sent <= 1_300_000, `${sent} bytes`);
+});
+
+function busy(ms: number): void {
+  const until = performance.now() + ms;
+  while (performance.now() < until);
+}
+
+test("one that takes too long to check is said to be, and the next has its own time", () => {
+  const work = workOn(100);
+  assert.equal(
+    work(() => "read"),
+    "read",
+  );
+  quickly(() => assert.throws(() => work(() => busy(60_000)), /takes too long to check here/));
+  assert.throws(() => work(() => "more"), /takes too long to check here/);
+  assert.equal(
+    workOn(100)(() => "read"),
+    "read",
+  );
+});
+
+test("all of them together get a part of every minute", () => {
+  workOn()(() => busy(60));
+  assert.throws(
+    () => workOn(5_000, 50)(() => "read"),
+    /Many pull requests are being checked here right now/,
+  );
+  assert.equal(
+    workOn(5_000, 60_000)(() => "read"),
+    "read",
+  );
 });

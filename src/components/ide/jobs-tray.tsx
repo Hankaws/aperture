@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelJob, pauseJob, resumeJob } from "@/lib/jobs/api";
 import type { JobRecord } from "@/lib/jobs/types";
-import { parseUnifiedDiff } from "@/lib/acp/patch";
-import { ownEditIds } from "@/lib/workspace/edits";
+import { importPatch } from "@/lib/acp/import-patch";
 import { useWorkspace } from "@/lib/workspace/store";
 import { endedFigures, openJobInComposer } from "@/lib/jobs/open-job";
 import { cn } from "@/lib/utils";
@@ -45,31 +44,10 @@ export function JobsTray({
     .filter((job) => job.status === "done" || job.status === "failed" || job.status === "stopped")
     .slice(0, 8);
 
-  function importJob(job: JobRecord) {
-    if (openJobInComposer(job)) toast.success("Opened in Composer");
-    else toast.error("Open this finished job's project first.");
-  }
-
   function applyPatch() {
-    const files = useWorkspace.getState().files;
-    const result = parseUnifiedDiff(patch, files);
-    if ("error" in result) {
-      toast.error(result.error);
-      return;
-    }
-    const id = `a_patch_${Date.now()}`;
-    useWorkspace.getState().addMessage({
-      id,
-      runId: id,
-      role: "assistant",
-      content: "Imported a patch into the same diff UI.",
-      edits: ownEditIds(id)(result),
-      agentLabel: "ACP patch",
-      createdAt: Date.now(),
-    });
+    if (!importPatch(patch)) return;
     setPatch("");
     setPatchOpen(false);
-    toast.success(`${result.length} staged ${result.length === 1 ? "diff" : "diffs"}`);
   }
 
   return (
@@ -123,7 +101,7 @@ export function JobsTray({
                   size="sm"
                   variant="ghost"
                   className="h-6 px-2 text-xs"
-                  onClick={() => importJob(job)}
+                  onClick={() => openJobInComposer(job)}
                 >
                   Open
                 </Button>
@@ -193,7 +171,7 @@ export function JobsTray({
                         size="sm"
                         variant="ghost"
                         className="h-6 px-2 text-xs"
-                        onClick={() => importJob(job)}
+                        onClick={() => openJobInComposer(job)}
                       >
                         Open
                       </Button>

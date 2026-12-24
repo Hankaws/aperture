@@ -1,6 +1,6 @@
 import type { RunFigures } from "../agent/figures.ts";
 import type { MemoryContextReceipt } from "../agent/memory-receipt.ts";
-import type { ProposedEdit } from "@/lib/workspace/types";
+import type { ApartEdit } from "@/lib/workspace/edits";
 
 export type JobStatus = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
 export type JobKind = "composer" | "acp";
@@ -14,7 +14,7 @@ export type JobRecord = {
   instruction: string;
   status: JobStatus;
   text: string | null;
-  edits: ProposedEdit[] | null;
+  edits: ApartEdit[] | null;
   memoryReceipt?: MemoryContextReceipt;
   /** What it has used so far, all its attempts together. */
   figures?: RunFigures;

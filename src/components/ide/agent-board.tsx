@@ -59,10 +59,7 @@ function openRun(run: BoardRun) {
 }
 
 function openJob(job: JobRecord) {
-  if (!openJobInComposer(job)) {
-    toast.error("Open this finished job's project first.");
-    return;
-  }
+  if (!openJobInComposer(job)) return;
   useIdeUi.getState().setBoardOpen(false);
   useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
 }

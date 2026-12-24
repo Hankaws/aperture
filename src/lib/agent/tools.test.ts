@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { indexFiles } from "../indexer/search.ts";
 import { quickly } from "../test-helpers.ts";
 import { ASKED, ASKED_ALREADY, NO_ONE_TO_ASK } from "./ask.ts";
 import {
@@ -420,10 +419,9 @@ test("semantic_search looks up the start of a very long question, and quickly", 
       `export function part${i}(cart: number) {\n  return cart + ${i};\n}\n`,
     ]),
   );
-  const chunks = indexFiles(files);
   const words = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(" ");
   const answer = await quickly(() =>
-    executeTool("semantic_search", { query: `part7 cart ${words}` }, ctx({ files, chunks })),
+    executeTool("semantic_search", { query: `part7 cart ${words}` }, ctx({ files })),
   );
   assert.match(answer, /^# src\/part7\.ts {2}part7/);
 });

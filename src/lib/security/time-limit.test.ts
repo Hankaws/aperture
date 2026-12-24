@@ -65,3 +65,20 @@ test("one limit inside another: the one that ends first counts", () => {
     assert.equal(outer, null);
   });
 });
+
+test("a VM timeout exhausts its stretch even if the clock still shows time", (t) => {
+  t.mock.method(performance, "now", () => 100);
+  const time = stretch(20);
+  const end = Date.now() + 2000;
+  assert.equal(
+    within(time, () => {
+      while (Date.now() < end);
+    }),
+    null,
+  );
+  assert.ok(timeLeft(time) <= 0);
+  assert.equal(
+    within(time, () => assert.fail("started again")),
+    null,
+  );
+});

@@ -161,7 +161,7 @@ test("more notes than this version may save are still read, and a run gets those
   const { context, receipt } = await retrieveProjectMemorySnapshot(
     saved,
     scope,
-    memoryTask({ instruction: "Move a menu", history: [], files: {} }),
+    memoryTask({ instruction: "Move a menu", history: [], files: [] }),
   );
   assert(receipt.entries.length > 0 && receipt.entries.length < many.length);
   assert(context.length <= CONTEXT_LIMIT);

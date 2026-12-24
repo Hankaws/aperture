@@ -59,5 +59,10 @@ export function within<T>(time: Stretch, run: () => T): { value: T } | null {
   const ms = timeLeft(time);
   if (ms <= 0) return null;
   if (inNode === undefined) inNode = nodeLimit();
-  return inNode ? (inNode(run, ms) as { value: T } | null) : { value: run() };
+  if (!inNode) return { value: run() };
+  const result = inNode(run, ms) as { value: T } | null;
+  // The VM timer can fire just before performance.now() reaches the deadline.
+  // Once it interrupts work, nothing else may start on the same stretch.
+  if (result === null) time.until = Math.min(time.until, performance.now());
+  return result;
 }

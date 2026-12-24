@@ -16,11 +16,14 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
-/** npm and an installed bin are `.cmd` files on Windows, which only a shell can start. */
+/**
+ * npm and an installed bin are `.cmd` files on Windows, which only a shell can start. Only a path
+ * is quoted there: in quotes, a `.cmd` found through PATH takes the current folder for its own.
+ */
 function start(command, args, options) {
   if (process.platform !== "win32") return spawnSync(command, args, options);
-  const quoted = [command, ...args].map((word) => `"${word}"`);
-  return spawnSync(quoted.join(" "), { ...options, shell: true });
+  const words = [command, ...args].map((word) => (/^[\w.-]+$/.test(word) ? word : `"${word}"`));
+  return spawnSync(words.join(" "), { ...options, shell: true });
 }
 
 execFileSync(process.execPath, [join(here, "build.mjs")], { cwd: here, stdio: "inherit" });

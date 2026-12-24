@@ -1003,12 +1003,34 @@ left out, so a later rule is never cut off halfway. The project-wide rules file 
 
 ## Tests are globbed
 
-`npm test` takes `'scripts/**/*.test.mjs' 'src/**/*.test.ts'`. Do not reintroduce
+`npm test` takes `"scripts/**/*.test.mjs" "src/**/*.test.ts" "packages/*/src/**/*.test.ts"`,
+in double quotes: see "Linux, macOS and Windows". Do not reintroduce
 a hardcoded file list — one previously hid 167 tests behind a `&&`
 short-circuit, and new test files were silently never run.
 
 One process runs both suites, so a failure in either is reported and neither is
 skipped.
+
+## Linux, macOS and Windows
+
+The `other-systems` job in `.github/workflows/ci.yml` runs setup, the tests, Agent Check, the
+production build and the demo on Windows and macOS. What had broken there, so what to write instead:
+
+- **npm runs a script in `cmd.exe` on Windows.** There `'` is an ordinary character and
+  `NAME=value command` starts nothing. Quote with `"`, and give variables to
+  `scripts/with-app-env.mjs`, which takes `NAME=value` words before the command.
+- **`npm`, `npx` and installed commands are `.cmd` files**, which only a shell starts:
+  `shell: process.platform === "win32"`. Put a path with spaces in quotes, but never a bare `npm`:
+  in quotes it looks for its own files in the current folder.
+- **A link to a folder** is made with the type `"junction"`. A symbolic link needs a right on
+  Windows that most people do not have.
+- **git answers with `/`, `path.join` with `\`**, and one folder can have two names: a short one on
+  Windows (`RUNNER~1`), and a link on macOS (`/var` is `/private/var`). Bring paths to one form
+  before comparing them, and say a file's name as the repository has it.
+- **"Was this file started, or imported?"** is `isMainModule` from `scripts/with-app-env.mjs`
+  (in a `.ts` script, `import.meta.url === pathToFileURL(process.argv[1]).href`), not a string
+  built from `process.argv[1]`.
+- **Text is checked out with `\n`** (`.gitattributes`), so a test may compare a file's lines.
 
 ## Verification that CI cannot do
 

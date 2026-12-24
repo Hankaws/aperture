@@ -457,6 +457,9 @@ export function grepSearch(
   if (!plainText) {
     try {
       regex = new RegExp(raw, "i");
+      // V8 interprets a pattern the first time it runs and compiles it for the second, which is many
+      // times faster: this run on nothing is the slow one, so no line of the project gets it.
+      regex.test("");
     } catch {
       plainText = "it is not a valid regular expression";
     }

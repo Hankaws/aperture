@@ -4,7 +4,7 @@
 // so without this a mistake surfaces as a cryptic ERR_MODULE_NOT_FOUND from
 // whichever test happens to reach the module first.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -32,6 +32,9 @@ function walk(dir, out = []) {
   return out;
 }
 
+/** A file as the repository names it: from its root, with `/` on Windows too. */
+const named = (root, file) => relative(root, file).split(sep).join("/");
+
 /** Every `@/` runtime import in a module a test reaches, with the test that reaches it. */
 export function findAliasImports(root = ROOT) {
   const tests = TEST_ROOTS.flatMap((d) =>
@@ -55,9 +58,9 @@ export function findAliasImports(root = ROOT) {
     for (const { specifier, typeOnly } of staticImports(readFileSync(file, "utf8"))) {
       if (!typeOnly && specifier.startsWith("@/")) {
         problems.push({
-          file: relative(root, file),
+          file: named(root, file),
           specifier,
-          test: relative(root, test),
+          test: named(root, test),
         });
       }
     }

@@ -21,6 +21,13 @@ function sameFailureLine(detail: string): string {
   );
 }
 
+/** The example's files. On Windows npm runs a script in cmd.exe, to which ' is no quote, so its test script has " there. */
+function baseFiles(): Record<string, string> {
+  const manifest = RUN_EXAMPLE.base["package.json"]!;
+  if (process.platform !== "win32") return RUN_EXAMPLE.base;
+  return { ...RUN_EXAMPLE.base, "package.json": manifest.replaceAll("'", '\\"') };
+}
+
 test("the run on /agent-check is what the tool prints today, tests and all", () => {
   const dir = mkdtempSync(join(tmpdir(), "agent-check-run-example-"));
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
@@ -33,7 +40,7 @@ test("the run on /agent-check is what the tool prints today, tests and all", () 
   git("init", "-q", "-b", "main");
   git("config", "user.email", "example@example.com");
   git("config", "user.name", "Example");
-  write(RUN_EXAMPLE.base);
+  write(baseFiles());
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   git("checkout", "-q", "-b", "change");

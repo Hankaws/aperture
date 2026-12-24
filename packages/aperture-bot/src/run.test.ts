@@ -281,7 +281,10 @@ test("without Docker, tests run on a copy with no secrets in their environment",
 
 test(
   "in Docker, tests run on a copy with no secrets and no network",
-  { skip: !dockerAvailable() && "no Docker daemon on this machine", timeout: 600_000 },
+  {
+    skip: !dockerAvailable() && "no Docker daemon with Linux containers on this machine",
+    timeout: 600_000,
+  },
   async () => {
     await sandboxed(dockerSandbox(), true);
   },

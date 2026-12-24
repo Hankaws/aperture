@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { resetRegistryCache } from "../../../src/lib/workspace/package-registry.ts";
 import {
@@ -1637,7 +1637,7 @@ test("settings come from flags, then action inputs, then the pull request event"
     "INPUT_FAIL-ON": "never",
   });
   assert.equal(fromEnv.base, "abc123");
-  assert.equal(fromEnv.cwd, "/repo");
+  assert.equal(fromEnv.cwd, resolve("/repo"));
   assert.equal(fromEnv.runTests, false);
   assert.equal(fromEnv.testScript, "test:unit");
   assert.equal(fromEnv.failOn, "never");
@@ -1662,7 +1662,7 @@ test("settings come from flags, then action inputs, then the pull request event"
   assert.throws(() => parseOptions(["--baseline", "branch"], {}), /baseline/);
   const cached = parseOptions(["--baseline", "cache"], { GITHUB_WORKSPACE: "/repo" });
   assert.equal(cached.baseline, "cache");
-  assert.equal(cached.baselineDir, join("/repo", ".aperture", "check-baseline"));
+  assert.equal(cached.baselineDir, resolve("/repo", ".aperture", "check-baseline"));
   assert.equal(fromEnv.checkRegistry, true);
   assert.equal(parseOptions(["--no-registry"], { GITHUB_WORKSPACE: "/repo" }).checkRegistry, false);
   assert.equal(parseOptions([], { "INPUT_CHECK-REGISTRY": "false" }).checkRegistry, false);

@@ -1,5 +1,6 @@
 /** What goes to an agent on someone else's server beside its task: the project as the person sees it, and what was said. */
 import type { AgentInput, AgentSelection } from "../agent/types.ts";
+import { REDACTED_RULE } from "../agent/unredact.ts";
 import { sanitizeFileMap } from "../security/redact.ts";
 import { hasCodeRange, hasTextAt } from "../workspace/edits.ts";
 import { mergeEdits } from "../workspace/preview-check.ts";
@@ -15,6 +16,10 @@ export function projectOf({ files, leftOut, pendingEdits: waiting = [] }: AgentI
   const applied = Object.fromEntries(files.map(({ path, content }) => [path, content]));
   return { files: sanitizeFileMap(mergeEdits(applied, waiting)), leftOut, waiting };
 }
+
+/** What it is told about the values hidden in its files, when there are any. */
+export const hiddenValues = ({ files }: AcpProject): string =>
+  Object.values(files).some((text) => text.includes("[redacted")) ? REDACTED_RULE : "";
 
 /**
  * The agent's changes, each to a file with one that waits as both in one: it starts from the text

@@ -9,7 +9,8 @@
  */
 import { readGlob, type Glob } from "../glob.ts";
 import { withoutEndSlash } from "../path-parts.ts";
-import { matchEach, stretch, timeLeft, type Stretch } from "../security/timed-match.ts";
+import { stretch, timeLeft, type Stretch } from "../security/time-limit.ts";
+import { matchEach } from "../security/timed-match.ts";
 import { readTestConfig, testGlob, type Framework, type PathPattern } from "./config.ts";
 
 export type TestFramework = "node" | Framework;

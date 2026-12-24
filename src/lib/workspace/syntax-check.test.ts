@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { isJsonPath, isScriptPath, jsonIssues, scriptIssues, stripJsonc } from "./syntax-check.ts";
 
 test("claims the script and json extensions, and nothing else", () => {
@@ -184,4 +185,25 @@ test("a second opinion settles what Lezer flags, and is not asked about a file t
     return [];
   });
   assert.equal(asked, 0);
+});
+
+test("a long file with a comment beside every tag is read quickly, and its mistake found", () => {
+  const view = (inner: string) => `export const A = () => (\n  <div>\n${inner}  </div>\n);\n`;
+  const rows = "    {/* a row */}\n    <p>row</p>\n".repeat(4_000);
+  assert.deepEqual(
+    quickly(() => scriptIssues("a.tsx", view(rows))),
+    [],
+  );
+  assert.deepEqual(
+    quickly(() => scriptIssues("a.tsx", view(`${rows}    <p>{)}</p>\n`))),
+    ["parse error at line 8003"],
+  );
+});
+
+test("a module declared after many empty lines is found, and quickly", () => {
+  const text = `${"\n".repeat(200_000)}declare module "*.svg";\n`;
+  assert.deepEqual(
+    quickly(() => scriptIssues("a.d.ts", text)),
+    [],
+  );
 });

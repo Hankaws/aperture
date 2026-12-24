@@ -36,7 +36,8 @@
 import { globMatches } from "./scoped-rules.ts";
 import { addedLines } from "./safety.ts";
 import { isMaintainerOnlyConfig } from "./maintainer-checks.ts";
-import { matchEach, stretch, timeLeft, type Stretch } from "../security/timed-match.ts";
+import { stretch, timeLeft, type Stretch } from "../security/time-limit.ts";
+import { matchEach } from "../security/timed-match.ts";
 
 export const CHECKS_PATH = ".aperture/checks.json";
 export const CHECK_LIMIT = 50;

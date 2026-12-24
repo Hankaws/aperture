@@ -4,11 +4,13 @@ For the owner of [aperturesais.grok.me](https://aperturesais.grok.me). Work from
 
 ## How you hear about it
 
-- **An issue called "The live site has a problem".** The "Site watch" workflow looks every half hour and opens it when the site is gone or cannot reach its database, three tries in a row. It closes the issue once the site answers again. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
+- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when the site is gone or cannot reach its database, three tries in a row. It closes the issue once the site answers again. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
 - **A red "Release check".** Once a day it also looks at the version, and at the two actions built from Aperture.
 - **Somebody tells you.** Neither check signs in, opens a project or asks a model, so they cannot see that one of those is broken.
 
-GitHub can start a scheduled run late. To look right now: **Actions → Site watch → Run workflow**.
+**Neither is a fast alarm.** Site watch asks to run every half hour, but GitHub starts scheduled runs when it has room. In November and December 2026 the daily Release check began between 1.5 and 21 hours after its time. So an outage can last for hours before the issue appears. To look right now: **Actions → Site watch → Run workflow**.
+
+To hear about it within minutes, have an outside uptime service open `https://aperturesais.grok.me/api/health` every few minutes. It answers 200 when all is well and 503 when something is wrong, so the plainest kind of check will do. Several services have a free plan. Read there whether it may be used for a business.
 
 ## Look first
 

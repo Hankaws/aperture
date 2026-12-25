@@ -48,6 +48,13 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 - **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL 16 on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
 - **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
 - **Distance:** put the site and its database in the same region. One save makes about fifteen trips to the database, one after the other. Measured on one server on 2026-12-24 with a 300 KB project: with the database on the same machine, 100 people saving every two seconds took under 40 ms for 19 saves in 20. With 30 ms to the database, one save took half a second, and 100 people waited three to five seconds.
+- **More connections:** if the database has to be further away, set `APERTURE_DB_CONNECTIONS` on the server, 10 unless you say otherwise. Each server has two pools of that size, one of them for sign-in, and together they must stay under what the database allows (100 on a plain PostgreSQL). Measured on 2026-12-25 with 20 ms to the database and 100 people who save and run the agent: 40 instead of 10 brought 19 saves in 20 from 3.2 seconds to 0.6, and a run from 15 seconds to 6.7. With the database nearby it makes no difference.
+
+## The same on your own machine
+
+`node scripts/load-agents.mjs` needs a build and the PostgreSQL that the other tests use (`APERTURE_STAGING_TEST_DATABASE_URL`). Each person saves the project, asks Composer and has a scheduled task come due, over and over. The model is a stand-in that thinks for a second and a half, so nothing is spent. `LOAD_PEOPLE=50,200` sets the steps and `LOAD_DELAY=20` moves the database 20 ms away.
+
+Measured on 2026-12-25 on one machine with four cores: with 200 people at once and the database next to it, nothing failed. 19 saves in 20 took under 0.7 seconds, and a run took 1.7 seconds longer than with 25 people.
 
 ## Check by hand
 

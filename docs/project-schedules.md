@@ -10,7 +10,7 @@ curl --fail --silent --show-error --request POST \
   "$APERTURE_ORIGIN/api/schedules"
 ```
 
-The response reports checked, queued, failed and continued counts. Continued are jobs of any account, scheduled or not, whose server ended before they finished: each call hands up to ten of them to the server that answers it. Monitor nonzero failures and timer downtime. Each tick inspects up to ten schedules, rotating through eligible rows. Run on a persistent server or a host supporting background work through waitUntil. Allow the same execution window as existing background jobs.
+The response reports checked, queued, failed and continued counts. Continued are jobs of any account, scheduled or not, whose server ended before they finished: each call hands up to ten of them to the server that answers it. Monitor nonzero failures and timer downtime. Each tick starts up to 50 jobs, all on the server that answers it, and rotates through eligible schedules. When more are due at one time, the next tick takes them. Run on a persistent server or a host supporting background work through waitUntil. Allow the same execution window as existing background jobs.
 
 In project settings choose Autonomous mode, allow background jobs, configure a budget and schedule a task. Runs use the saved workspace at enqueue time and the account's default model. No prior conversation or script approvals are included. Results appear on the agent board. Changes are proposed for review.
 

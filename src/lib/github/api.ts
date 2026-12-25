@@ -9,6 +9,7 @@ import {
 } from "@/lib/workspace/project-files";
 import { parseGithubUrl } from "./parse";
 import { blobModes, cleanGithubToken, type GithubChange, type GithubSource } from "./roundtrip";
+import type { TokenLeft } from "./token-left";
 import {
   checksFromGithub,
   failureNotes,
@@ -440,7 +441,13 @@ export const githubChecks = createServerFn({ method: "POST" })
     }
   });
 
-export type GithubAccount = { connected: boolean; login: string | null; last4: string | null };
+export type GithubAccount = {
+  connected: boolean;
+  login: string | null;
+  last4: string | null;
+  /** Just disconnected, and the token still works: where its owner ends it. */
+  left?: TokenLeft;
+};
 
 export const githubStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -472,15 +479,9 @@ export const saveGithubToken = createServerFn({ method: "POST" })
 export const clearGithubAccount = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<GithubAccount> => {
-    await ensureSettings(context.userId);
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    await sql`
-      update user_settings
-      set github_token = null, github_login = null, updated_at = now()
-      where user_id = ${context.userId}
-    `;
-    return { connected: false, login: null, last4: null };
+    const { dropGithubToken } = await import("./token-store.server");
+    const left = await dropGithubToken(context.userId);
+    return { connected: false, login: null, last4: null, ...(left ? { left } : {}) };
   });
 
 export const postGithubReview = createServerFn({ method: "POST" })
@@ -661,11 +662,6 @@ async function accountGithub(userId: string): Promise<GithubAccount> {
     login: row?.github_login ?? null,
     last4: peekLast4(row?.github_token ?? null),
   };
-}
-
-async function ensureSettings(userId: string) {
-  const { ensureSettings: ensure } = await import("./token-store.server");
-  await ensure(userId);
 }
 
 function githubHeaders(token: string | null): Record<string, string> {

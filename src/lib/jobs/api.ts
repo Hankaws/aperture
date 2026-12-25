@@ -13,6 +13,7 @@ import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
 import { backgroundPolicy, HELD_MESSAGE } from "@/lib/agent/restored-policy";
+import { overLimit } from "@/lib/security/rate-limit";
 
 function asIso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -179,6 +180,8 @@ export const startJob = createServerFn({ method: "POST" })
     const projectId = data.projectId ?? null;
     const policy = await backgroundPolicy(sql, context.userId, projectId ?? null);
     if (!policy) throw new Error("Project not found.");
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     if (policy.held) throw new Error(HELD_MESSAGE);
     if (!policy.allowBackgroundJobs) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
@@ -311,6 +314,8 @@ export const retryJob = createServerFn({ method: "POST" })
       where id = ${data.id} and user_id = ${context.userId}
         and project_id is not distinct from ${data.projectId}
         and status in ('failed', 'stopped') and payload is not null
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     `;
     const job = rows[0];
     if (!job) {
@@ -395,6 +400,8 @@ export const resumeJob = createServerFn({ method: "POST" })
     if (policy.held) throw new Error(HELD_MESSAGE);
     if (!policy.allowBackgroundJobs) {
       throw new Error("Background jobs are disabled by this project's execution policy.");
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     }
     if (!canStartBackgroundRun(policy.mode)) {
       throw new Error("Background runs are disabled in Manual autonomy mode.");

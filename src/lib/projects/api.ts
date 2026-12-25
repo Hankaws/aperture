@@ -181,6 +181,8 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     const tooBig = checkSyncLimits(data.files);
     if (tooBig) return tooBig;
     const files = withoutSecrets(data.files);
+    const busy = await overLimit("open", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const revision = await writeWorkspace(sql, {
@@ -272,6 +274,9 @@ export const setProjectExecutionPolicy = createServerFn({ method: "POST" })
         select p.user_id, p.id, ${data.allowScripts}, ${data.allowExternalNetwork},
                ${data.allowMcp}, ${data.allowBackgroundJobs}, now()
         from owned p
+    // Each change is a line in the project's policy history.
+    const busy = await overLimit("save", context.userId);
+    if (busy) return { ok: false as const, error: busy };
         on conflict (user_id, project_id) do update
           set allow_scripts = excluded.allow_scripts,
               allow_external_network = excluded.allow_external_network,

@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **More actions have a limit per minute.** Saving settings, starting background tasks and opening projects now do too. The limits are far above what a person does by hand, and the message says to wait a few seconds. ([#683](https://github.com/Hankaws/aperture/pull/683))
+
 ## 0.56.0 - 2026-12-24
 
 ### Added

@@ -462,6 +462,8 @@ export const saveGithubToken = createServerFn({ method: "POST" })
       context,
       data,
     }): Promise<(GithubAccount & { ok: true }) | { ok: false; error: string }> => {
+      const busy = await overLimit("settings", context.userId);
+      if (busy) return { ok: false, error: busy };
       const { storeGithubToken } = await import("./token-store.server");
       const saved = await storeGithubToken(context.userId, data.token);
       if (!saved.ok) return saved;

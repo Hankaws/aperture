@@ -56,6 +56,9 @@ export const saveAgent = createServerFn({ method: "POST" })
   .validator(acpAddInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AgentConnection[]> => {
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("settings", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const { planFor } = await import("@/lib/billing/plan.server");

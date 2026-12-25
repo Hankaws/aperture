@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Phase 7.1 server-side entitlements and Polar webhook foundation.** Added an explicit open-source versus hosted deployment boundary, server-side capability and quota enforcement, and Polar Standard Webhooks verification and subscription normalization while keeping public paid sales disabled and legacy Paddle inactive.
+
 ## 0.56.1 - 2026-12-25
 
 ### Added

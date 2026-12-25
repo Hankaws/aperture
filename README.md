@@ -330,7 +330,9 @@ and how each one is verified.
 | `src/lib/sandbox/`    | Verify runs in Vercel Sandbox                                 |
 | `src/lib/indexer/`    | Code search that the agent uses                               |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to send a change, and the
+[adoption, demo and positioning guide](docs/phase-8-adoption-demo-positioning.md)
+for a demo you can repeat and a map of the documents.
 
 ## License
 

@@ -13,6 +13,7 @@ import plexSans500 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
 import { NotFound } from "@/components/site/not-found";
 import { PAGES, pageTitle } from "@/lib/page-head";
+import { useIsDesktop } from "@/lib/use-is-desktop";
 
 const APP_NAME = "Aperture";
 const TITLE = "Aperture: open-source, deterministic checks for AI agents' pull requests";
@@ -20,7 +21,11 @@ const OG_TITLE = "Aperture: checks for AI agents' pull requests";
 const DESCRIPTION =
   "Paste a public pull request, or add one GitHub Action step. Deterministic checks say what the agent got wrong, and what they could not check.";
 
+/** Below the title bar of the editor and of every other page. */
+const PHONE_MESSAGES = { top: "calc(3.75rem + env(safe-area-inset-top))" };
+
 function ToastHost() {
+  const desktop = useIsDesktop();
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   useEffect(() => {
     const sync = () =>
@@ -33,7 +38,10 @@ function ToastHost() {
   return (
     <Toaster
       theme={theme}
-      position="bottom-right"
+      // A phone has its navigation, "Not saved" and Composer's buttons at the bottom.
+      position={desktop ? "bottom-right" : "top-right"}
+      offset={PHONE_MESSAGES}
+      mobileOffset={PHONE_MESSAGES}
       toastOptions={{
         className: "font-sans",
         style: {

@@ -37,6 +37,8 @@ import {
 } from "@/lib/workspace/design-mode";
 import { editsUnderCheck } from "@/lib/workspace/edits";
 import { filesForPreview } from "@/lib/workspace/preview-check";
+import { outsideAddresses, outsideSites, sealedFrame } from "@/lib/workspace/sealed-page";
+import { nameList } from "@/lib/plural";
 
 function DockButton({
   active,
@@ -106,6 +108,61 @@ export function PreviewDockControls() {
       <DockButton label="Close preview" onClick={() => setDesignOpen(false)}>
         <X className="size-4" strokeWidth={1.6} />
       </DockButton>
+    </div>
+  );
+}
+
+/**
+ * What the page of a waiting change wants from other sites, and the person's word to load it before they apply
+ * the change. The status line is always there, so that a screen reader hears when it fills.
+ */
+function OutsideNote({ addresses, onLoad }: { addresses: string[]; onLoad: () => void }) {
+  const [listed, setListed] = useState(false);
+  const some = addresses.length > 0;
+  return (
+    <div
+      className={cn(
+        "shrink-0 text-xs text-muted",
+        some && "border-b border-border bg-surface px-3 py-1.5",
+      )}
+      data-page-outside={some || undefined}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="status" className="min-w-0 flex-1 basis-56 leading-relaxed break-words">
+          {some &&
+            `Until you apply this change, the page loads nothing from ${nameList(outsideSites(addresses))}.`}
+        </p>
+        {some && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onLoad}
+              className="h-6 rounded-md border border-border bg-bg px-2 font-medium text-fg hover:border-fg/30"
+            >
+              Load them now
+            </button>
+            <button
+              type="button"
+              aria-expanded={listed}
+              onClick={() => setListed(!listed)}
+              className="h-6 rounded-md px-1.5 text-subtle hover:text-fg"
+            >
+              {listed ? "Hide addresses" : "Show addresses"}
+            </button>
+          </div>
+        )}
+      </div>
+      {some && listed && (
+        <ul
+          aria-label="Addresses the page asks for"
+          tabIndex={0}
+          className="aperture-scroll mt-1 max-h-24 space-y-0.5 overflow-y-auto font-mono break-all"
+        >
+          {addresses.map((address) => (
+            <li key={address}>{address}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -191,10 +248,25 @@ export function DesignPane() {
   tabRef.current = tab;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<Viewport>("full");
-  const srcdoc =
-    entry && shown.files[entry] !== undefined
-      ? assembleHtmlPreview(shown.files, entry, { runScripts })
-      : "";
+  /** The page of a waiting change that the person asked to see with all it loads: this page, not the next one. */
+  const [opened, setOpened] = useState<string | null>(null);
+  /** What the page in the frame asked other sites for, while it may not. */
+  const [asked, setAsked] = useState<{ page: string; addresses: string[] } | null>(null);
+  const { srcdoc, page, sealed } = useMemo(() => {
+    if (!entry || shown.files[entry] === undefined) return { srcdoc: "", page: "", sealed: false };
+    const page = assembleHtmlPreview(shown.files, entry, { runScripts });
+    // A change to other files leaves this page as the project has it: there is nothing new in it to look at first.
+    const sealed =
+      shown.staged &&
+      page !== opened &&
+      (files[entry] === undefined || page !== assembleHtmlPreview(files, entry, { runScripts }));
+    return {
+      srcdoc: sealed ? assembleHtmlPreview(shown.files, entry, { runScripts, sealed }) : page,
+      page,
+      sealed,
+    };
+  }, [shown.files, shown.staged, files, entry, runScripts, opened]);
+  const outside = sealed && asked?.page === srcdoc ? asked.addresses : [];
   // The stylesheets the page links, in order: what the inspector and theme panel edit.
   const pageCss = useMemo(() => Object.keys(cssFromPreview(srcdoc)), [srcdoc]);
   const selected =
@@ -233,8 +305,8 @@ export function DesignPane() {
       flash("HTML");
     }
     loadedDoc.current = srcdoc;
-    iframe.srcdoc = srcdoc;
-  }, [srcdoc, entry]);
+    iframe.srcdoc = sealed ? sealedFrame(srcdoc, { runScripts }) : srcdoc;
+  }, [srcdoc, entry, sealed, runScripts]);
 
   useEffect(() => {
     useIdeUi.getState().setPreviewErrors([]);
@@ -254,8 +326,18 @@ export function DesignPane() {
         message?: string;
         stack?: string;
         line?: number;
+        outside?: unknown;
         payload?: Omit<DesignCapture, "id" | "path" | "source" | "note">;
       };
+      if (data?.type === "aperture-preview-outside") {
+        const page = loadedDoc.current;
+        const found = outsideAddresses(data.outside);
+        setAsked((was) => ({
+          page,
+          addresses: was?.page === page ? [...new Set([...was.addresses, ...found])] : found,
+        }));
+        return;
+      }
       if (data?.type === "aperture-preview-error") {
         const message = (data.message ?? "Preview error").trim();
         if (!message) return;
@@ -387,7 +469,7 @@ export function DesignPane() {
             title={
               runScripts
                 ? "The page's own scripts run in the preview, and their errors are reported. Click to stop running them."
-                : "Run the page's own scripts in the preview, so real runtime errors are reported."
+                : "Run the page's own scripts in the preview, so real runtime errors are reported. That includes a change you have not applied: its requests to other sites are refused, but a browser cannot refuse every kind a script can make."
             }
             className={cn(
               "h-6 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors",
@@ -426,6 +508,14 @@ export function DesignPane() {
   return (
     <div className="@container flex h-full min-h-0 flex-col">
       {header}
+      <OutsideNote
+        addresses={outside}
+        onLoad={() => {
+          setOpened(page);
+          // The button goes with the note, and the page is what the person wants to look at.
+          frameRef.current?.focus();
+        }}
+      />
       <Group
         orientation="vertical"
         className="min-h-0 flex-1"

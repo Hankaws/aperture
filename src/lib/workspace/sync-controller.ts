@@ -18,6 +18,10 @@ const engine = createWorkspaceSync({
     flushWorkspacePersist();
   },
   markSynced: (revision, hash) => useWorkspace.getState().markSynced(revision, hash),
+  sent: (sentSaves) => {
+    useWorkspace.setState({ sentSaves });
+    flushWorkspacePersist();
+  },
   state: (state) => useWorkspace.getState().setSyncState(state),
   adopt: ({ project, files, revision }) =>
     useWorkspace.getState().adoptRemote(project.name, files, revision, project.id),
@@ -45,7 +49,18 @@ const engine = createWorkspaceSync({
 });
 
 export const savedBaseline = engine.savedBaseline;
-export const startWorkspaceSync = engine.start;
+/** Tries an unsaved project again. `asked` when the person clicked for it. */
+export const retryWorkspaceSave = engine.retry;
+
+export function startWorkspaceSync(): () => void {
+  const stop = engine.start();
+  const online = () => void engine.retry();
+  window.addEventListener("online", online);
+  return () => {
+    window.removeEventListener("online", online);
+    stop();
+  };
+}
 export const haltWorkspaceSync = engine.halt;
 export const createWorkspaceProject = engine.createProject;
 export const switchWorkspaceProject = engine.switchProject;

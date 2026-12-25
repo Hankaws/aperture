@@ -1,5 +1,5 @@
-import { ProviderRefusal } from "../agent/provider-failure.ts";
-import { isProvider, providerShort, type ModelSource, type ProviderId } from "../billing/plans.ts";
+import { nextFor, ProviderRefusal } from "../agent/provider-failure.ts";
+import { isProvider, providerShort, type ProviderId } from "../billing/plans.ts";
 
 /** What to call a model in a sentence. A custom endpoint is named by its model. */
 export function modelLabel(resolved: { provider: string; model?: string }): string {
@@ -8,9 +8,27 @@ export function modelLabel(resolved: { provider: string; model?: string }): stri
   return resolved.provider === "hosted" ? "Grok" : resolved.provider;
 }
 
-/** Said once, before the answer that a different model wrote. */
-export function fallbackNote(from: string, to: string): string {
-  return `${from} was busy, so this is from ${to}.`;
+/** Said before the answer of a model that is not the chosen one, which is null when it is gone. */
+export function fallbackNote(chosen: string | null, answered: string): string {
+  return chosen
+    ? `${chosen} could not answer, so this is from ${answered}.`
+    : `This is from ${answered}.`;
+}
+
+/**
+ * Streams an answer with `note` in front of its first words, not before them: an answer
+ * stopped until then says nothing.
+ */
+export function noteFirst(
+  note: string | null,
+  onText: (text: string) => void,
+): (delta: string) => void {
+  let first = note ? `${note}\n\n` : "";
+  return (delta) => {
+    if (!delta) return;
+    onText(first + delta);
+    first = "";
+  };
 }
 
 /**
@@ -44,18 +62,29 @@ export function hostIsDown(error: unknown): boolean {
   );
 }
 
-/** Another saved key, never the one that just failed, and never a local model. */
+/**
+ * Whether to offer another model: the one that was asked is down, out of reach or out of
+ * credit. Not for a wrong key, which another model would only hide.
+ */
+export const anotherMayHelp = (error: unknown): boolean =>
+  hostIsDown(error) || nextFor(error).second;
+
+const ORDER: ProviderId[] = ["grok", "anthropic", "openai", "gemini", "deepseek"];
+
+/**
+ * Another saved key to offer: never the chosen model, and never the one that just `failed`.
+ * When that was an offered one, the next in line, so that each gets its turn. DeepSeek
+ * cannot see a picture.
+ */
 export function nextProvider(
-  current: ModelSource | string,
+  chosen: string | null,
   have: { has(id: ProviderId): boolean },
   images: boolean,
+  failed: string | null = chosen,
 ): ProviderId | null {
-  const order: ProviderId[] = ["grok", "anthropic", "openai", "gemini", "deepseek"];
-  for (const id of order) {
-    if (id === current) continue;
-    if (!have.has(id)) continue;
-    if (images && id === "deepseek") continue;
-    return id;
-  }
-  return null;
+  const after = failed === chosen ? 0 : ORDER.findIndex((id) => id === failed) + 1;
+  const line = [...ORDER.slice(after), ...ORDER.slice(0, after)];
+  const fits = (id: ProviderId) =>
+    id !== chosen && id !== failed && have.has(id) && !(images && id === "deepseek");
+  return line.find(fits) ?? null;
 }

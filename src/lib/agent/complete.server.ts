@@ -198,7 +198,7 @@ async function postChat(
     // A custom endpoint that turns the key away says what to do about it, in Settings.
     if (cfg.provider === "custom") {
       const { endpointKeyHint, endpointModelHint } = await import("./custom-endpoint");
-      const hint = `${endpointKeyHint(res.status, Boolean(cfg.apiKey))}${endpointModelHint(res.status, cfg.base, cfg.model)}`;
+      const hint = `${endpointKeyHint(res.status, Boolean(cfg.apiKey), cfg.base)}${endpointModelHint(res.status, cfg.base, cfg.model)}`;
       // The endpoint's words, then ours: a full stop between them.
       if (hint)
         error.message = `${/[.!?…]$/.test(error.message) ? error.message : `${error.message}.`}${hint}`;

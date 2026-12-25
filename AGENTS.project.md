@@ -81,8 +81,8 @@ A release is one pull request and one tag:
 When something is wrong on the live site, `docs/live-site.md` says what to do.
 A release that adds a migration, or that people cannot go back from, changes
 its table of ways back in the same pull request. "Site watch"
-(`scripts/site-watch.ts`, every half hour) opens an issue when the site or its
-database does not answer.
+(`scripts/site-watch.ts`) opens an issue when the site or its database does not
+answer. It asks to run every half hour, but GitHub can start it hours late.
 
 ## Releasing Aperture Bot or Agent Check
 

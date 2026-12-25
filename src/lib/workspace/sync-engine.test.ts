@@ -6,7 +6,7 @@ import type {
   ProjectWorkspaceSaveResult,
 } from "../projects/types.ts";
 import { createWorkspaceSync, type SyncView } from "./sync-engine.ts";
-import { workspaceHash, type SyncState } from "./sync.ts";
+import { readSentSaves, workspaceHash, type SyncState } from "./sync.ts";
 
 const summary = (id: string): ProjectSummary => ({
   id,
@@ -80,6 +80,9 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
       state = "saved";
       change({ revision, syncedHash });
     },
+    sent(sentSaves) {
+      change({ sentSaves });
+    },
     state(next) {
       state = next;
     },
@@ -110,6 +113,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     notify: (message) => notices.push(message),
     demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
     debounceMs: 60_000,
+    retryMs: overrides.retryMs,
   });
   return { engine, change, read: () => view, state: () => state, writes, loads, creates, notices };
 }
@@ -497,4 +501,339 @@ test("typing while that project is being looked up is kept and saved on top of i
   ]);
   assert.equal(f.creates.length, 0);
   stop();
+});
+
+/** An account's saved copy that answers like the server, but can lose a reply after saving. */
+function flakyServer(id: string) {
+  const server = { revision: 1, files: { "app.ts": id } as Record<string, string>, lose: 0 };
+  const save: Ports["save"] = async (data) => {
+    if (data.baseRevision !== server.revision)
+      return {
+        ok: false,
+        conflict: true,
+        // The database keeps an object's keys in its own order.
+        workspace: remote(
+          id,
+          server.revision,
+          Object.fromEntries(Object.entries(server.files).reverse()),
+        ),
+      };
+    server.files = data.files;
+    server.revision += 1;
+    if (server.lose > 0) {
+      server.lose -= 1;
+      throw new Error("Failed to fetch");
+    }
+    return ok(server.revision);
+  };
+  return { server, save };
+}
+
+test("a save whose reply was lost is not taken for another device's", async (t) => {
+  const { server, save } = flakyServer("a");
+  const f = fixture(savedView("a"), { save });
+  t.after(f.engine.start());
+  await tick();
+  server.lose = 1;
+  f.change({ files: { "app.ts": "one", "b.ts": "b" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.state(), "error");
+  // What is typed after that goes on top of the save that did arrive.
+  f.change({ files: { "app.ts": "two", "b.ts": "b" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(server.files, { "app.ts": "two", "b.ts": "b" });
+  assert.equal(f.read().revision, 3);
+  assert.deepEqual(f.notices, ["Could not save this project."]);
+});
+
+test("the save that arrived is recognised after a later one that did not", async (t) => {
+  const { server, save } = flakyServer("a");
+  let offline = false;
+  const f = fixture(savedView("a"), {
+    save: async (data) => {
+      if (offline) throw new Error("Failed to fetch");
+      return save(data);
+    },
+  });
+  t.after(f.engine.start());
+  await tick();
+  server.lose = 1;
+  f.change({ files: { "app.ts": "one" } });
+  assert.equal(await f.engine.flush(), false);
+  offline = true;
+  f.change({ files: { "app.ts": "two" } });
+  assert.equal(await f.engine.flush(), false);
+  offline = false;
+  f.change({ files: { "app.ts": "three" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.deepEqual(server.files, { "app.ts": "three" });
+});
+
+test("another device's save after a lost reply is still a conflict", async (t) => {
+  for (const theirs of [
+    { revision: 2, files: { "app.ts": "theirs" } },
+    // Ours arrived, then theirs, which happens to undo it.
+    { revision: 3, files: { "app.ts": "one" } },
+  ]) {
+    const { server, save } = flakyServer("a");
+    const f = fixture(savedView("a"), { save });
+    t.after(f.engine.start());
+    await tick();
+    server.lose = 1;
+    f.change({ files: { "app.ts": "one" } });
+    assert.equal(await f.engine.flush(), false);
+    Object.assign(server, theirs);
+    f.change({ files: { "app.ts": "two" } });
+    assert.equal(await f.engine.flush(), false);
+    assert.equal(f.state(), "conflict");
+    assert.deepEqual(server.files, theirs.files);
+  }
+});
+
+test("a refused save is not remembered as one that may have arrived", async (t) => {
+  const { server, save } = flakyServer("a");
+  let refuse = true;
+  const f = fixture(savedView("a"), {
+    save: async (data) => (refuse ? { ok: false, error: "Too many saves" } : save(data)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "one" } });
+  assert.equal(await f.engine.flush(), false);
+  refuse = false;
+  // Another device saved the same text.
+  Object.assign(server, { revision: 2, files: { "app.ts": "one" } });
+  f.change({ files: { "app.ts": "two" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.state(), "conflict");
+});
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const offline = async (): Promise<never> => {
+  throw new Error("Failed to fetch");
+};
+
+test("a save without an answer is tried again by itself, with one message for the whole outage", async (t) => {
+  let down = true;
+  const f = fixture(savedView("a"), {
+    retryMs: [1],
+    save: async (data) => (down ? offline() : ok(data.baseRevision + 1)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  assert.equal(await f.engine.flush(), false);
+  while (f.writes.length < 4) await pause(1);
+  assert.deepEqual(f.notices, ["Could not save this project."]);
+  down = false;
+  while (f.state() !== "saved") await pause(1);
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "mine" });
+  // Saved: nothing is left to try.
+  const sent = f.writes.length;
+  await pause(20);
+  assert.equal(f.writes.length, sent);
+  // The next outage is a new one, with its own message.
+  down = true;
+  f.change({ files: { "app.ts": "more" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.equal(f.notices.length, 2);
+});
+
+test("the pauses grow, and leaving the editor ends them", async () => {
+  const f = fixture(savedView("a"), { retryMs: [1, 60_000], save: offline });
+  const stop = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  await f.engine.flush();
+  await pause(30);
+  assert.equal(f.writes.length, 2);
+  stop();
+
+  const g = fixture(savedView("a"), { retryMs: [10], save: offline });
+  const leave = g.engine.start();
+  await tick();
+  g.change({ files: { "app.ts": "mine" } });
+  await g.engine.flush();
+  leave();
+  await pause(30);
+  assert.equal(g.writes.length, 1);
+});
+
+test("creating a project is never tried again by itself, only when asked or back online", async (t) => {
+  let down = true;
+  const f = fixture(localView("new"), {
+    retryMs: [1],
+    list: async () => [],
+    create: async () => (down ? offline() : summary("made")),
+  });
+  t.after(f.engine.start());
+  await tick();
+  await pause(20);
+  assert.equal(f.creates.length, 1);
+  assert.equal(f.state(), "error");
+  down = false;
+  await f.engine.retry();
+  assert.equal(f.creates.length, 2);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.read().projectId, "made");
+  // Nothing unsaved: being online again changes nothing.
+  await f.engine.retry();
+  assert.equal(f.writes.length, 1);
+});
+
+test("a refused or conflicting save waits for the person", async (t) => {
+  for (const answer of [
+    { ok: false, error: "Too many files to save" } as const,
+    { ok: false, conflict: true, workspace: remote("a", 7) } as const,
+  ]) {
+    const f = fixture(savedView("a"), { retryMs: [1], save: async () => answer });
+    t.after(f.engine.start());
+    await tick();
+    f.change({ files: { "app.ts": "mine" } });
+    await f.engine.flush();
+    await pause(20);
+    assert.equal(f.writes.length, 1);
+  }
+});
+
+test("asking to save a project that could not be opened says why it cannot be saved", async (t) => {
+  const f = fixture(savedView("a"), { load: offline });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  const why = "Could not safely load the saved project. Reload to retry.";
+  assert.deepEqual(f.notices, [why]);
+  await f.engine.retry();
+  assert.deepEqual(f.notices, [why]);
+  await f.engine.retry(true);
+  assert.deepEqual(f.notices, [why, why]);
+  assert.equal(f.writes.length, 0);
+});
+
+test("being online again starts no save when none failed", async (t) => {
+  const f = fixture(localView("visitor"), { list: offline, create: offline });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "local");
+  await f.engine.retry();
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+/** The page is gone while its save is on the way, and comes back with what the browser kept. */
+async function reloadMidSave(typedOn?: string, twice = false) {
+  let calls = 0;
+  const f = fixture(savedView("a"), {
+    save: (data) =>
+      twice && !calls++
+        ? Promise.resolve({
+            ok: false,
+            conflict: true,
+            workspace: savedAs(data.files, data.baseRevision + 1),
+          })
+        : new Promise(() => {}),
+  });
+  const leave = f.engine.start();
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  void f.engine.flush();
+  await tick();
+  if (typedOn) f.change({ files: { "app.ts": typedOn } });
+  const kept = {
+    ...f.read(),
+    sentSaves: readSentSaves(JSON.parse(JSON.stringify(f.read().sentSaves))),
+  };
+  leave();
+  return { kept, revision: f.writes[0]!.baseRevision + 1 };
+}
+const savedAs = (files: Record<string, string>, revision: number) => ({
+  ...remote("a", revision),
+  files,
+});
+
+test("a page that reloads during its own save goes on from it", async (t) => {
+  const { kept, revision } = await reloadMidSave();
+  const f = fixture(kept, { load: async () => savedAs({ "app.ts": "mine" }, revision) });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "saved");
+  assert.equal(f.read().revision, revision);
+  assert.deepEqual([f.writes.length, f.notices.length], [0, 0]);
+});
+
+test("and saves what was typed after it on top", async (t) => {
+  const { kept, revision } = await reloadMidSave("mine, and more");
+  const f = fixture(kept, { load: async () => savedAs({ "app.ts": "mine" }, revision) });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(f.writes, [
+    { projectId: "a", files: { "app.ts": "mine, and more" }, baseRevision: revision },
+  ]);
+  assert.equal(f.notices.length, 0);
+});
+
+test("a save that lands only after the reload is recognised too", async (t) => {
+  const { kept, revision } = await reloadMidSave("mine, and more");
+  const f = fixture(kept, {
+    load: async () => savedAs({ "app.ts": "saved" }, revision - 1),
+    save: async (data) =>
+      data.baseRevision < revision
+        ? { ok: false, conflict: true, workspace: savedAs({ "app.ts": "mine" }, revision) }
+        : ok(data.baseRevision + 1),
+  });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(
+    f.writes.map((write) => write.baseRevision),
+    [revision - 1, revision],
+  );
+});
+
+test("another device's save is still a conflict after a reload", async (t) => {
+  const { kept, revision } = await reloadMidSave("mine, and more");
+  for (const saved of [
+    savedAs({ "app.ts": "theirs" }, revision),
+    savedAs({ "app.ts": "mine" }, revision + 1),
+  ]) {
+    const f = fixture(kept, { load: async () => saved });
+    t.after(f.engine.start());
+    await tick();
+    assert.equal(f.state(), "conflict");
+    assert.equal(f.writes.length, 0);
+  }
+});
+
+test("what the browser kept is read with care", () => {
+  assert.deepEqual(readSentSaves("x"), []);
+  assert.deepEqual(readSentSaves([null, 3, { projectId: "a", baseRevision: "1", hash: "h" }]), []);
+});
+
+test("a save the browser sends twice is not another device", async (t) => {
+  // The first is taken without an answer. The second is refused, with the first as the saved copy.
+  let taken: ProjectWorkspace | null = null;
+  const f = fixture(savedView("a"), {
+    save: async (data) => {
+      if (taken && data.baseRevision === taken.revision) return ok(data.baseRevision + 1);
+      taken ??= savedAs(data.files, data.baseRevision + 1);
+      return { ok: false, conflict: true, workspace: taken };
+    },
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  await f.engine.flush();
+  await tick();
+  assert.equal(f.state(), "saved");
+  assert.equal(f.notices.length, 0);
+});
+
+test("nor when the page reloads before the second one is refused", async (t) => {
+  const { kept, revision } = await reloadMidSave("mine, and more", true);
+  const f = fixture(kept, { load: async () => savedAs({ "app.ts": "mine" }, revision) });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "saved");
 });

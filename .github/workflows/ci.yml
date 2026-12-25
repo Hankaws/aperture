@@ -449,15 +449,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 0.55.2, the version people are running now. Move this and RELEASED in
-          # the script when a newer one has been released.
+          # 0.56.1, the newest release. Move this and RELEASED in the script when a
+          # newer one is out.
           - name: upgrade from the released version (PostgreSQL 16)
-            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
+            ref: 86fed7035b1b1fd551946ac14b78702ed03729cb
             script: scripts/test-upgrade-postgres.mjs
-          # 0.55.2, the version before Phase 6. Move this when a newer one has been
+          # 0.56.1, the version to go back to. Move this when a newer one has been
           # released.
           - name: upgrade to this version and back (PostgreSQL 16)
-            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
+            ref: 86fed7035b1b1fd551946ac14b78702ed03729cb
             script: scripts/test-upgrade-and-back-postgres.mjs
     runs-on: ubuntu-latest
     timeout-minutes: 20

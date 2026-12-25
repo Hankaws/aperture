@@ -16,6 +16,7 @@ release notes are every line from there down to the previous version.
 
 - **`/api/health` notices more.** It says since when the database is in use, so an empty new one cannot pass for the old one, and whether the server's key still opens what was saved last. The check of the live site reads both, opens the front page and one of its scripts, and prints how long the database takes. ([#689](https://github.com/Hankaws/aperture/pull/689))
 - **The terms say to keep a copy of what matters to you.** Work saved on the hosted site can be lost. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **Disconnecting GitHub ends its token on GitHub too.** That goes for a token from **Connect with GitHub**, also when you connect again or delete your account. A token you made yourself and pasted is yours to delete: Aperture now says that it still works, with a link to the page on GitHub. ([#684](https://github.com/Hankaws/aperture/pull/684))
 
 ### Fixed
 

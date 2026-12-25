@@ -27,6 +27,8 @@ release notes are every line from there down to the previous version.
 - **A message sent right after opening the editor is not lost.** Until your account had been read, Enter did nothing, without a word. Now the message waits for it and goes out. If the account cannot be read, Composer says so and tries again with your next send. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Signing in again brings back what this browser kept.** After your session ran out, the project came back from your account, but the Composer conversation and edits that were not saved yet were gone. Now all of it returns, and the editor says so when you were signed out. What you make in the meantime stays when the page loads again, and becomes a project of its own in your account. ([#695](https://github.com/Hankaws/aperture/pull/695))
+- **Open tabs follow when you sign in or out.** Do either in one tab, and the others load again, as does a page you go back to. ([#695](https://github.com/Hankaws/aperture/pull/695))
 
 ## 0.56.1 - 2026-12-25
 

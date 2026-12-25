@@ -1,16 +1,22 @@
 /** Browser adapter for the workspace synchronization engine. */
 import { toast } from "sonner";
-import { SIGNED_IN_EVENT } from "@/lib/auth/local-user-data";
+import { LocalUserData, SIGNED_IN_EVENT } from "@/lib/auth/local-user-data";
 import {
   createProject,
   listProjects,
   loadProjectWorkspace,
   saveProjectWorkspace,
 } from "@/lib/projects/api";
+import { PROJECTS_EVENT } from "./project";
+import { saveSignedOutWork, type SignedOutWork } from "./signed-out-work";
 import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import { createWorkspaceSync } from "./sync-engine";
 import { keepSecrets } from "./sync";
 import { hydrateProjectOnce } from "./use-project-face";
+
+const create = (name: string) => createProject({ data: { name } });
+const save = (data: Parameters<typeof saveProjectWorkspace>[0]["data"]) =>
+  saveProjectWorkspace({ data });
 
 const engine = createWorkspaceSync({
   read: useWorkspace.getState,
@@ -47,9 +53,9 @@ const engine = createWorkspaceSync({
       "This project is not in your account any more, so its files and Composer history are only in this browser. Leave them behind? Download the files first if you want to keep them.",
     ),
   list: () => listProjects(),
-  create: (name) => createProject({ data: { name } }),
+  create,
   load: (projectId) => loadProjectWorkspace({ data: { projectId } }),
-  save: (data) => saveProjectWorkspace({ data }),
+  save,
   notify: (message, description) => toast.error(message, { description, duration: 12_000 }),
   demoHash: DEMO_SYNC_HASH,
 });
@@ -82,4 +88,40 @@ export async function flushWorkspaceSync(): Promise<boolean> {
   hydrateProjectOnce();
   flushWorkspacePersist();
   return engine.flushForSignOut();
+}
+
+function saySignedOutWork(work: SignedOutWork) {
+  if ("refused" in work) {
+    toast.error("What you made while signed out is not saved.", {
+      description: `“${work.name}” is still in this browser. ${work.refused}`,
+      duration: 12_000,
+    });
+    return;
+  }
+  const secrets = work.lostSecrets ? " Secret files, such as .env, are not kept there." : "";
+  toast.success("What you made while signed out is saved.", {
+    description: `It is now the project “${work.name}” in your account.${secrets}`,
+    duration: 12_000,
+    action: {
+      label: "Open it",
+      onClick: () =>
+        void switchWorkspaceProject(work.projectId).catch((error: unknown) =>
+          toast.error(error instanceof Error ? error.message : "Could not switch project."),
+        ),
+    },
+  });
+}
+
+/** Saves what this person made here while they were signed out, and says what became of it. */
+export async function keepSignedOutWork(userId: string): Promise<void> {
+  const stores = LocalUserData.browser();
+  const { local } = stores;
+  // Until this browser's data is theirs, it may be somebody else's.
+  if (!local || !LocalUserData.isOf(stores, userId)) return;
+  const work = () => saveSignedOutWork({ store: local, demoHash: DEMO_SYNC_HASH, create, save });
+  // One tab at a time: two that open together would each make the project.
+  const done = await (navigator.locks?.request("aperture-signed-out-work", work) ?? work());
+  if (done.length === 0) return;
+  window.dispatchEvent(new Event(PROJECTS_EVENT));
+  done.forEach(saySignedOutWork);
 }

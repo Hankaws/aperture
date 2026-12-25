@@ -4,9 +4,11 @@ import {
   applyAnywayQuestion,
   applyBlockReason,
   applyLabel,
+  appliedLine,
   checkVerdict,
   pictureOf,
   pictureTiles,
+  type CheckPicture,
 } from "./verdict.ts";
 import { canApply, checkStripState, type CheckStatus } from "./checks.ts";
 
@@ -181,4 +183,19 @@ test("Apply anyway asks once, naming how many checks fail", () => {
     applyAnywayQuestion(1, "Drops “Fix it”, which changes the same lines"),
     "Apply with 1 failing check? The change goes into your files as it is. Drops “Fix it”, which changes the same lines.",
   );
+});
+
+test("an applied change keeps how its checks stood, without the call to apply it", () => {
+  const line = (counts: Partial<CheckPicture>) =>
+    appliedLine({ red: 0, before: 0, fine: 0, waiting: 0, ...counts });
+  assert.equal(line({ fine: 5 }), "Checked: all 5 checks passed");
+  assert.equal(line({ fine: 1 }), "Checked: the 1 check passed");
+  assert.equal(
+    line({ fine: 4, before: 1 }),
+    "Checked: nothing new fails (4 passed, 1 already failing)",
+  );
+  // Kept with Apply anyway, perhaps before the rest were in.
+  assert.equal(line({ red: 1, fine: 3, waiting: 1 }), "Applied with 1 failing check");
+  assert.equal(line({ red: 2, before: 1 }), "Applied with 2 failing checks");
+  assert.equal(line({}), "Applied. There was nothing to check");
 });

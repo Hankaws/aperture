@@ -9,7 +9,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { publicCallerMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
 import { publicPullInput } from "@/lib/security/inputs";
-import { parsePullLink, pullLinkFromPath } from "./pull-link";
+import { parsePullLink, pullLinkFromPath, type PullLink } from "./pull-link";
 import { limitedResult, type Reader } from "./read-limit";
 import { isSampleCheckPull, sampleCheckResult } from "./public-check-sample";
 import type { PublicCheckResult } from "./public-pull.server";
@@ -47,35 +47,41 @@ export const checkPublicPull = createServerFn({ method: "POST" })
         return { ...result, map };
       }
     }
-    const { callerAddress, readAndCheck } = await reader();
-    const userId = context.userId;
-    const busy =
-      (await overLimit("publicCheck", userId ?? `ip:${callerAddress()}`)) ??
-      (userId ? null : await overLimit("publicCheckAll", "everyone"));
-    if (busy) return { ok: false, error: busy };
-    let token: string | null = null;
-    if (userId) {
-      try {
-        const { accountToken } = await import("./bot-github.server");
-        token = await accountToken(userId);
-      } catch {
-        token = null;
-      }
-    }
-    const whose: Reader = token
-      ? "account"
-      : process.env.APERTURE_GITHUB_READ_TOKEN?.trim()
-        ? "site"
-        : "none";
-    token ??= process.env.APERTURE_GITHUB_READ_TOKEN?.trim() || null;
-    try {
-      const result = await readAndCheck(link, token);
-      return !result.ok && result.limited ? limitedResult(whose) : result;
-    } catch (error) {
-      console.error("[public-check]", error);
-      return {
-        ok: false,
-        error: "Could not read that pull request from GitHub. Try again in a moment.",
-      };
-    }
+    const { foundOr } = await reader();
+    // Only a check that reads GitHub is counted.
+    return foundOr(link, () => checkFor(context.userId, link));
   });
+
+async function checkFor(userId: string | null, link: PullLink): Promise<PublicCheckResult> {
+  const { callerAddress, readAndCheck } = await reader();
+  const busy = userId
+    ? await overLimit("publicCheck", userId)
+    : ((await overLimit("publicCheckAddress", callerAddress())) ??
+      (await overLimit("publicCheckAll", "everyone")));
+  if (busy) return { ok: false, error: busy };
+  let token: string | null = null;
+  if (userId) {
+    try {
+      const { accountToken } = await import("./bot-github.server");
+      token = await accountToken(userId);
+    } catch {
+      token = null;
+    }
+  }
+  const whose: Reader = token
+    ? "account"
+    : process.env.APERTURE_GITHUB_READ_TOKEN?.trim()
+      ? "site"
+      : "none";
+  token ??= process.env.APERTURE_GITHUB_READ_TOKEN?.trim() || null;
+  try {
+    const result = await readAndCheck(link, token);
+    return !result.ok && result.limited ? limitedResult(whose) : result;
+  } catch (error) {
+    console.error("[public-check]", error);
+    return {
+      ok: false,
+      error: "Could not read that pull request from GitHub. Try again in a moment.",
+    };
+  }
+}

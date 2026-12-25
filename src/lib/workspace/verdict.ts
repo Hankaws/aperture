@@ -124,6 +124,15 @@ export function pictureOf(
   };
 }
 
+/** What stays with a change once it is applied: how its checks stood at that moment. */
+export function appliedLine({ red, before, fine }: CheckPicture): string {
+  if (red > 0) return `Applied with ${red} failing ${nounFor(red, "check", "checks")}`;
+  if (before > 0) return `Checked: nothing new fails (${fine} passed, ${before} already failing)`;
+  if (fine === 0) return "Applied. There was nothing to check";
+  if (fine === 1) return "Checked: the 1 check passed";
+  return `Checked: all ${fine} checks passed`;
+}
+
 /** The tiles worth showing. A zero is left out: a picture of nothing is the headline's job. */
 export function pictureTiles(picture: CheckPicture): PictureTile[] {
   const tiles: PictureTile[] = [];

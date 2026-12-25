@@ -1,0 +1,91 @@
+/**
+ * What a browser keeps for somebody whose session ends, and what each of their open tabs shows
+ * then. Against a fresh, in-process database, as smoke-projects.mjs: run it after npm run build.
+ */
+import assert from "node:assert/strict";
+import { compose, onPreview, profile, signIn, switcher } from "./smoke-projects.mjs";
+import { editedDemo, savedDemo, TASK } from "./work-journey.mjs";
+
+const KEPT = "rehearsal.txt";
+const MADE = "made-signed-out.txt";
+
+const plan = (page) => page.getByRole("button", { name: "Build it", exact: true });
+const file = (page, name) =>
+  page.locator(".file-tree").getByRole("button", { name: new RegExp(`^${name}`) });
+const openEditor = (page, base) => page.goto(base + "/app", { waitUntil: "networkidle" });
+
+/** The person's project with its conversation, and the file tree as open as they left it. */
+async function theirs(page, project) {
+  await plan(page).waitFor();
+  await file(page, KEPT).waitFor();
+  assert.equal(await switcher(page).inputValue(), project);
+}
+
+/** The empty start: nothing here says whose browser it was. */
+async function nobodys(page) {
+  await page.getByRole("button", { name: "Try the demo" }).waitFor();
+  assert.equal(await plan(page).count(), 0);
+  assert(!(await page.locator("body").innerText()).includes(KEPT));
+}
+
+async function journey(browser, base, [account]) {
+  const page = await profile(browser, base);
+  await signIn(page, base, account);
+  const project = await savedDemo(page);
+  await compose(page, TASK);
+  await plan(page).waitFor();
+  const second = await page.context().newPage();
+  await openEditor(second, base);
+  await theirs(second, project);
+
+  await page.context().clearCookies();
+  await openEditor(page, base);
+  await page.getByText("You were signed out", { exact: true }).waitFor();
+  await nobodys(page);
+  await nobodys(second);
+  console.log("A session that ran out hid the project in both open tabs.");
+
+  await editedDemo(page, MADE);
+  await file(page, MADE).waitFor();
+  await openEditor(page, base);
+  await file(page, MADE).waitFor();
+  await signIn(page, base, account);
+  await theirs(page, project);
+  await theirs(second, project);
+  console.log("Signing in again brought it back to both, with its conversation.");
+
+  // Either tab says so: without a screen, both count as the one in front.
+  const said = await Promise.any(
+    [page, second].map(async (tab) => {
+      await tab.getByText("What you made while signed out is saved.", { exact: true }).waitFor();
+      return tab;
+    }),
+  );
+  // Leaving a project asks first: its conversation is only in this browser.
+  said.once("dialog", (dialog) => dialog.accept());
+  await said.getByRole("button", { name: "Open it", exact: true }).click();
+  await file(said, MADE).waitFor();
+  assert.notEqual(await switcher(said).inputValue(), project);
+  assert.equal(await file(said, KEPT).count(), 0);
+  console.log("What was made signed out is a project of its own.");
+
+  await page.getByRole("button", { name: account.name }).first().click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.waitForURL(base + "/");
+  await nobodys(second);
+  await second.close();
+  // Back goes to the editor as the browser kept it, so that page has to notice.
+  await page.evaluate(() => void setTimeout(() => history.back()));
+  await page.waitForURL(base + "/app");
+  await nobodys(page);
+  const left = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  assert(!left.includes(KEPT) && !left.includes(MADE), "Sign out left a project in the browser");
+  console.log("Sign out in one tab emptied the browser and the other tab, also after Back.");
+}
+
+await onPreview(
+  journey,
+  { APERTURE_MODEL: "replay" },
+  // Playwright turns off what makes Back show a page as it was. People's browsers have it on.
+  { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+);

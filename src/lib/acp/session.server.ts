@@ -21,7 +21,7 @@ export async function runAcpSession(
   if (isBuiltinAgentId(agentId)) {
     const builtin = builtinById(agentId);
     opts.emit({ type: "status", text: `ACP session/new · ${builtin?.name ?? "agent"}` });
-    const { resolveModel, recordAgentRun, canAffordRuns } = await import("@/lib/billing/api");
+    const { resolveModel, recordAgentRun, refuseRuns } = await import("@/lib/billing/api");
     const resolved = await resolveModel(opts.userId, input.source);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const { runComposerStreaming } = await import("@/lib/agent/fanout.server");
@@ -39,7 +39,7 @@ export async function runAcpSession(
       },
       opts.emit,
       opts.signal,
-      (n) => canAffordRuns(opts.userId, resolved.source, n),
+      (n) => refuseRuns(opts.userId, resolved, n),
     );
     for (const bill of bills) {
       await recordAgentRun(opts.userId, bill.hosted, bill.cents);

@@ -41,8 +41,10 @@ export const LIMITS = {
   demo: 60,
   /** Pull requests shown as a card in a chat: each one is a page read from GitHub. */
   pullCards: 60,
-  /** Checks of a public pull request, per person or address. */
+  /** Checks of a public pull request, per person. */
   publicCheck: 6,
+  /** The same from one address, signed out. It can be many people, such as an office. */
+  publicCheckAddress: 20,
   /** The same from everyone signed out, together: they share one GitHub allowance. */
   publicCheckAll: 40,
   /** Counts of what visitors do (event-counts.ts), from everyone together: no address is kept. */
@@ -74,6 +76,7 @@ const WHAT: Record<LimitName, string> = {
   demo: "demo runs from signed-out visitors",
   pullCards: "pull request cards",
   publicCheck: "pull request checks",
+  publicCheckAddress: "pull request checks",
   publicCheckAll: "pull request checks from signed-out visitors",
   count: "counts",
 };

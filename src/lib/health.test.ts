@@ -8,16 +8,25 @@ const shipped = [
   "/migrations/0023_rate_limits.sql",
 ];
 
-function facts(over: Partial<HealthFacts["database"]> = {}): HealthFacts {
+const since = "2026-08-14T09:30:00.000Z";
+
+function facts(
+  over: Partial<HealthFacts["database"]> = {},
+  saved: HealthFacts["saved"] = { looked: 20, opened: 20 },
+  copies: HealthFacts["copies"] = null,
+): HealthFacts {
   return {
     version: "0.47.0",
     commit: "84b4589",
     database: {
       source: "neon",
       applied: ["0001_auth.sql", "0022_billing_orgs.sql", "0023_rate_limits.sql"],
+      since,
       ms: 12.4,
       ...over,
     },
+    saved,
+    copies,
     shipped,
   };
 }
@@ -29,7 +38,7 @@ test("a deployment with its database reachable and every migration run is health
     ok: true,
     version: "0.47.0",
     commit: "84b4589",
-    database: { source: "neon", reachable: true, ms: 12 },
+    database: { source: "neon", reachable: true, ms: 12, since },
     migrations: { shipped: 3, pending: [] },
     problems: [],
   });
@@ -65,4 +74,30 @@ test("migrations the database has from elsewhere do not count against it", () =>
     facts({ applied: [...facts().database.applied!, "0099_from_a_branch.sql"] }),
   );
   assert.equal(body.ok, true);
+});
+
+test("a published site without its database says so, and is not called healthy", () => {
+  const { status, body } = healthReport(facts({ source: "missing", applied: null, since: null }));
+  assert.equal(status, 503);
+  assert.equal(body.database.reachable, false);
+  assert.equal(body.problems.length, 1);
+  assert.match(body.problems[0]!, /without its database \(DATABASE_URL is not set\)/);
+});
+
+test("saved projects that none of the server's keys open are a problem; one broken row is not", () => {
+  const with_ = (looked: number, opened: number) => healthReport(facts({}, { looked, opened }));
+  assert.equal(with_(20, 0).status, 503);
+  assert.match(with_(3, 0).body.problems[0]!, /^Saved projects cannot be opened: .*another key/);
+  assert.equal(with_(20, 19).status, 200);
+  // Nobody has saved anything yet, or it could not be looked at.
+  assert.equal(with_(0, 0).status, 200);
+  assert.equal(healthReport(facts({}, null)).status, 200);
+});
+
+test("a site that makes copies says when the last was made, and is no less healthy without one", () => {
+  const report = (copies: HealthFacts["copies"]) => healthReport(facts({}, null, copies));
+  assert.deepEqual(report({ last: "2026-12-25" }).body.copies, { last: "2026-12-25" });
+  assert.deepEqual(report({ last: null }).body.copies, { last: null });
+  assert.equal(report({ last: null }).status, 200);
+  assert.ok(!("copies" in report(null).body));
 });

@@ -4,6 +4,7 @@ import { pageHead } from "@/lib/page-head";
 import { IdeShell } from "@/components/ide/ide-shell";
 import { AppShell } from "@/components/app/app-shell";
 import { authEnabled } from "@/lib/auth/client";
+import { DATA_GOES_EVENT } from "@/lib/auth/local-user-data";
 import { ensureVisitor } from "@/lib/auth/visitor.api";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import { startWorkspaceSync } from "@/lib/workspace/sync-controller";
@@ -44,9 +45,11 @@ function AppEditor() {
     hydrate();
     const flush = () => flushWorkspacePersist();
     window.addEventListener("pagehide", flush);
+    window.addEventListener(DATA_GOES_EVENT, flush);
     const stop = startWorkspaceSync();
     return () => {
       window.removeEventListener("pagehide", flush);
+      window.removeEventListener(DATA_GOES_EVENT, flush);
       flush();
       stop();
     };

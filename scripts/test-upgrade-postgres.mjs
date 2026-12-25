@@ -35,7 +35,7 @@ import { testBrowserOptions } from "./test-browser.mjs";
 const NEW = fileURLToPath(new URL("..", import.meta.url));
 const OLD = resolve(process.argv[2] ?? "");
 /** The last migration in the released version. */
-const RELEASED = "0050";
+const RELEASED = "0055";
 const PORT = 8151;
 const BASE = `http://127.0.0.1:${PORT}`;
 const FILE = "upgrade-marker.txt";

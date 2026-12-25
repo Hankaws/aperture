@@ -903,7 +903,7 @@ test("an outside agent's follow-up knows what was said and what waits, and is on
   assert.equal(prompt[0], "Now blue");
   assert.match(
     prompt[1],
-    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.\n/,
+    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.$/,
   );
   assert.match(prompt[2], /^Changed already, .*: app\.yml$/m);
   assert.equal(read, `password: "[redacted]"\nname: two\ncolor: red\n`);
@@ -1477,12 +1477,14 @@ test("several writes of one step are undone together, without what was typed bet
 /** The page reloads: what this browser saved is all there is. */
 function reload() {
   globalThis.window = globalThis;
+  globalThis.location = new URL("http://localhost/app");
   try {
     app.flushWorkspacePersist();
     app.useWorkspace.setState({ files: {}, messages: [], checkpoints: [], commits: [] });
     ws().hydrate();
   } finally {
     delete globalThis.window;
+    delete globalThis.location;
   }
 }
 

@@ -14,6 +14,7 @@
  * A red run on the default branch (`planRed`) is explained on its own issue
  * too, once per red commit; the fix waits for a tick.
  */
+import { shownText } from "../../../src/lib/bot/shown-text.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 import type { Command, RedRun } from "./event.ts";
 import type { CheckFailure, GitHub } from "./github.ts";
@@ -47,11 +48,7 @@ export function continueLook(
   if (!last) return task;
   const at = Date.parse(last.at);
   if (!Number.isFinite(at) || now - at > CONTINUE_MS || now < at) return task;
-  const said = last.body
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 800);
+  const said = shownText(last.body).replace(/\s+/g, " ").trim().slice(0, 800);
   if (!said) return task;
   return `${task}\n\nContinue from the last look-over, posted moments ago. Do not start over.\n\n${said}`;
 }

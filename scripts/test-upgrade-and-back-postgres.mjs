@@ -144,6 +144,8 @@ try {
     await page.getByPlaceholder(/^Describe the change/).fill("Say something about this project");
     await page.keyboard.press("Enter");
     await page.getByText(text).first().waitFor();
+    // Its text is there before the second request, which would take the next plan's answer.
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
   };
   const works = async (page, name) => {
     await typed(page, `// ${name}`);

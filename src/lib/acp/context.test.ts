@@ -6,6 +6,7 @@ import type { ProposedEdit } from "../workspace/types.ts";
 import {
   conversation,
   everyProject,
+  hiddenValues,
   projectOf,
   selected,
   selectedCode,
@@ -109,6 +110,12 @@ test("an agent gets the files with the changes that wait, and nothing it may not
       ["same.txt", "same\n", "other\n"],
     ],
   );
+});
+
+test("an agent that is shown a hidden value hears what it is, and to leave it in its place", () => {
+  const files = [{ path: "app.yml", content: 'password: "correct-horse-battery"\n' }];
+  assert.match(hiddenValues(projectOf(input({ files }))), /Leave it in its place/);
+  assert.equal(hiddenValues(projectOf(input({}))), "");
 });
 
 test("rules for every project go along as they are, and none is made up", () => {

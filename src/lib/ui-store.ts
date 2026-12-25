@@ -39,6 +39,8 @@ export type CheckHint = {
   headline?: string;
   /** Every check is in. A red row can arrive first; Composer waits for this before it repeats the verdict. */
   settled?: boolean;
+  /** Nothing fails, and a note or a choice is open: the headline says that, and not that it is safe. */
+  open?: boolean;
   /** The four counts, so the bot can show the same picture as the strip. */
   picture?: CheckPicture;
 };

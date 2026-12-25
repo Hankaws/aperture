@@ -153,7 +153,7 @@ An outside agent got your message, the chat before it and the project's files. I
 - **Your rules for every project.** A message that starts with Always, Never or Do not adds one, such as "Always write tests". They come right after the task.
 - **You read it before you send.** The line under the box names all of it: "This chat, the project's files, the code you selected (lines 3 to 5) and your 2 rules for every project go to Bridge".
 - **You can see the rules and take them out.** They were kept in the browser and sent with every task, and no screen showed them. Composer now lists them under the box, whichever agent does the work.
-- **Keys stay hidden** in both, as they are in the files. If you select part of a hidden value, or more than 12,000 characters, the agent is told which lines you mean and not what they say.
+- **Keys stay hidden** in both, as they are in the files. If you select a hidden value, or a part of one, the agent reads `[redacted]` there. If you select more than 12,000 characters, it is told which lines you mean and not what they say.
 
 ### Windows and macOS
 

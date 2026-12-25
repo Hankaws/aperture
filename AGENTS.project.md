@@ -807,7 +807,7 @@ one call.
   verify id use) drops the path, `applyOne` calls `deleteFile`, the loop's
   `mergeEdits` drops a file created and moved on in the same run, saving
   (`persist.ts`) and the server's guard keep it, `fit.ts` asks about a removed
-  file changed since, and the bot removes the file (`finalTexts` gives null;
+  file changed since, and the bot removes the file (`draftOf` gives null;
   `commitFiles` adds with `-A`; `diffOf` marks only files that are there, so
   git shows a rename).
 - A staged new file (a move's new path, or `propose_edit` with an empty
@@ -929,6 +929,10 @@ A change that waits is kept in its run's messages, so what drops messages
 leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
 work, and the save in this browser (`savedChat`: the newest 40 messages).
 
+A note on a change (from a review, or about a hidden value) is read above the
+verdict, in `review-notes.tsx`. While one is open, or a line is to be chosen,
+`checkVerdict` says that instead of "Safe to apply" (`open`).
+
 The board (`agent-board.tsx`, Ctrl/Cmd+J) stores nothing: it reads the chat
 and the jobs the Composer panel loaded (`ui-store.boardJobs`).
 
@@ -945,7 +949,13 @@ files.
   render needs the editor, so the Preview row says it renders when opened.
 - A red result gets the one automatic fix (not under replay).
 - The agent works on a redacted copy of the files. `turn` puts the hidden values
-  back (`restoreRedacted`) before anything is checked or staged.
+  back (`restoreRedacted`) before anything is checked or staged. Each goes to
+  its own place, found by the text around it and the name before it (`putBack`
+  in `hidden-values.ts`), also after the file moved (`movedFrom` on the edit).
+  An edit that would still write `[redacted]` (`losesValue`) or takes a hidden
+  value out (`takesValue`) gets a note, and a note holds up Apply. Once the
+  person drops or keeps lines, `notesLeft` works out which notes still hold. The
+  agent is told the rule wherever it is shown a hidden value (`REDACTED_RULE`).
 - `openBackgroundRun` stages the edits as the run made them (`editsToOpen`).
   `fit.ts` puts them on the current files, as it does any waiting change, and
   asks where the person changed the same lines. The change goes where `place`
@@ -1195,6 +1205,9 @@ Check").
   Without them the editor's loose typing would report artifacts: on this
   repo, 55 errors that `tsc` does not have; with them, 0. The editor, the
   benchmark and `check_change` never pass `installed`.
+- **The comment** (`comment.ts`, `comment: true`) is updated in place. It is
+  the check's own only when it starts with the marker and a bot or someone of
+  the repository wrote it: anyone can write the marker.
 - **Reporting** (`report.ts`): red rows become `::error` workflow commands
   (annotations on the pull request's lines), the run summary gets the rows
   and everything red, and `verdict` is written to `GITHUB_OUTPUT`. Amber
@@ -1213,9 +1226,11 @@ Check").
   word. It also requires the README's `uses:` line to be `ACTION_USES` and
   every input in `action/action.yml` to appear on the page. Change what
   the tool prints, or add an input, and it fails until the page follows.
-- **The tests' environment** drops `NODE_TEST_CONTEXT` (`testEnv`): run
-  from a `node --test` runner, a project's own `node --test` would
-  otherwise report to that runner and its failures would be lost.
+- **The tests' environment** (`testEnv`) is the one a `run:` step has: what
+  GitHub hands only to an action stays out (`stepEnv`: its inputs, the token
+  among them, and the runner's cache and artifacts). `NODE_TEST_CONTEXT` is
+  dropped too: run from a `node --test` runner, a project's own `node --test`
+  would otherwise report to that runner and its failures would be lost.
 - **`testRunner`** (an option of `check`) replaces running the tests on
   this machine. Aperture Bot passes its sandbox; the Action never sets it.
 
@@ -1245,13 +1260,27 @@ page (`/bot`).
   read-only and the image `mirror.gcr.io/library/node:22-slim` (Docker Hub's
   image without its pull limits; a busy registry is retried, then the same
   image comes from Docker Hub); or, with `--sandbox none` for local tries,
-  here with only PATH and HOME. The checkout is never written by a test.
+  here with only PATH and HOME. The checkout is never written by a test: the
+  copy keeps links as links. The tests see the change as it would be written,
+  with the real values (`draftOf`), and not the agent's redacted copy.
+  `npm ci` runs without the action's inputs.
 - **The final word is Agent Check** (`check` with the sandbox as
   `testRunner`), against the commit the run started from. A red result goes
   back to the agent with the report, for at most `--rounds` checks; still
   red, the run says nothing should be published.
 - **Never written** (`refusedReason` in `files.ts`): `.github/`, secrets
-  files, lockfiles, `node_modules`, `.git` and paths outside the project.
+  files, lockfiles, `node_modules`, `.git`, paths outside the project and what
+  git ignores. The pull request and every reply name what was refused.
+- **Held** (`draftOf` in `files.ts`): an edit the agent can make another way
+  goes back to it with the reason, and Agent Check gets a red row for it ("Not
+  written"). It would write `[redacted]` or take a hidden value out, goes
+  through a link, or lands on something the agent was not shown. Nobody reads
+  a note here, so one that is still held after the last round is refused.
+- **What it reads** (`loadWorkingFiles`): the tracked files, and a link only
+  when it ends at another of them. Those over the limits are named to the agent
+  (`leftOut`). A thread is read as GitHub shows it (`shownText` in
+  `src/lib/bot/shown-text.ts`, in the site's chat too): whoever asks the bot to
+  work on an issue has not seen an HTML comment or a character without a look.
 - **The Action** (`action.ts`): only a new comment that starts with the
   trigger is a command (`event.ts`; `/aperture`, not `@aperture`, which would
   notify whoever owns that username), and only from someone the API says can
@@ -1351,6 +1380,29 @@ than re-pinning them to whatever the repo currently holds.
 Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
 user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
+
+## What a model is sent
+
+Everything a model, a bot or an outside agent reads goes through
+`src/lib/security/redact.ts` first: the server does it (`agent-guard.server.ts`,
+`chat.ts` and `private-chat.ts` for the bots), and `runLoop` again for every run,
+Aperture Bot's too. A file that `isSecretPath` names is not sent at all.
+
+- **Give `redactSecrets` the file's path where there is one.** `password: name`
+  is a password in YAML and code in TypeScript. Without a path it reads prose.
+  `key-shapes.ts` knows a key by its form, `named-secrets.ts` a value by the
+  name before it.
+- **Hide first, then cut** (`hiddenThenCut`). Half a key is not recognised.
+- **A piece of a file is judged by its place in the file.** A selected password
+  has no name beside it: use `shownSelection` (`edits.ts`) for a selection,
+  `tabContext` for the text around the cursor, `redactDiff` for a diff, and
+  `withoutQuoted` (`hidden-in.ts`) for a message that quotes the code.
+- **What an agent sends back must find its place again**, so a hidden value is
+  always `[redacted]` or `[redacted private key]` (`MARK`), and hiding a text
+  twice changes nothing more.
+- A new kind of key goes in `SHAPES`, with a line in `redact.test.ts`. Put the
+  sample together from pieces, or Agent Check reports it as a real one.
+- The privacy page says what each send holds. Change it with the code.
 
 ## Saved secrets have their own key
 

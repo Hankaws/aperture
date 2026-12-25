@@ -6,6 +6,7 @@ import {
   collectCssTokens,
   formatUiGraph,
   isUiTask,
+  motionLook,
   nearestUiFiles,
 } from "./ui-graph.ts";
 
@@ -53,4 +54,35 @@ test("formatUiGraph injects host tokens and nearest files", () => {
   assert.match(block, /do not invent a palette/);
   assert.match(block, /preview\.html/);
   assert.match(block, /--accent/);
+  assert.match(block, /resting view/);
+  assert.match(block, /prefers-reduced-motion/);
+  assert.match(block, /another product's assets/);
+});
+
+test("motion added without a reduced-motion path is named", () => {
+  assert.equal(
+    motionLook([{ path: "src/store.ts", oldText: "", newText: "transition: none" }]),
+    null,
+  );
+  assert.deepEqual(
+    motionLook([
+      {
+        path: "preview.css",
+        oldText: "h1 { color: red; }",
+        newText: "h1 { transition: color 200ms; }",
+      },
+    ]),
+    { path: "preview.css", kind: "missing" },
+  );
+  assert.deepEqual(
+    motionLook([
+      {
+        path: "preview.css",
+        oldText: "h1 { color: red; }",
+        newText:
+          "h1 { transition: color 200ms; } @media (prefers-reduced-motion: reduce) { h1 { transition: none; } }",
+      },
+    ]),
+    { path: "preview.css", kind: "kept" },
+  );
 });

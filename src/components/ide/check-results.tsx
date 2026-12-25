@@ -22,6 +22,7 @@ import {
   type RenderResult,
 } from "@/lib/workspace/checks";
 import { renderProbeDocument } from "@/lib/workspace/design-mode";
+import { outsideAddresses, outsideSites, sealedFrame } from "@/lib/workspace/sealed-page";
 import { VisualProof } from "./visual-proof";
 import { ReviewGuide } from "./review-guide";
 import { sendBack } from "./send-back";
@@ -66,7 +67,8 @@ const RENDER_TIMEOUT_MS = 5000;
 /**
  * Renders the staged version of the page in a hidden, script-sandboxed frame
  * and reports what happened. The live preview shows applied files, so it
- * cannot say whether the change about to be applied renders.
+ * cannot say whether the change about to be applied renders. The page loads
+ * nothing from other sites here (`sealed-page.ts`): nobody has looked at it yet.
  */
 function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
   const runScripts = useIdeUi((s) => s.runPreviewScripts);
@@ -78,6 +80,10 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
     const entry = renderEntry(files, edits, { runScripts });
     return entry ? renderProbeDocument(merged, entry, { runScripts }) : null;
   }, [files, edits, merged, runScripts]);
+  const framed = useMemo(
+    () => (doc ? sealedFrame(doc, { runScripts }) : undefined),
+    [doc, runScripts],
+  );
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [settled, setSettled] = useState<{ doc: string; result: RenderResult } | null>(null);
 
@@ -94,6 +100,8 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
         errors?: unknown;
         details?: unknown;
         blank?: unknown;
+        outside?: unknown;
+        ownServer?: unknown;
       };
       if (data?.type !== "aperture-render-probe") return;
       window.clearTimeout(timer);
@@ -112,7 +120,14 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
         details.length > 0 ? pageErrorEvidence(details, doc!, mergedRef.current) : "";
       setSettled({
         doc: doc!,
-        result: { state: "done", errors, blank: data.blank === true, evidence },
+        result: {
+          state: "done",
+          errors,
+          blank: data.blank === true,
+          evidence,
+          outside: outsideSites(outsideAddresses(data.outside)),
+          ownServer: data.ownServer === true,
+        },
       });
     }
     window.addEventListener("message", onMessage);
@@ -135,7 +150,7 @@ function useRenderCheck(files: Record<string, string>, edits: ProposedEdit[]) {
       tabIndex={-1}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
-      srcDoc={doc}
+      srcDoc={framed}
       className="pointer-events-none fixed top-0 -left-[10000px] h-[768px] w-[1024px] border-0 opacity-0"
     />
   ) : null;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { readCapped } from "./read-capped.ts";
+import { readCapped, readText } from "./read-capped.ts";
 
 const post = (body: BodyInit, headers: Record<string, string> = {}) =>
   new Request("https://example.test/api/mcp", {
@@ -56,4 +58,25 @@ test("each part is handed over as it comes, with no character cut in two", async
   });
   assert.equal(await readCapped(post(body), 100, (part) => parts.push(part)), "a✓b");
   assert.deepEqual(parts, ["a", "✓b"]);
+});
+
+test("a limit in characters lets every body within it through, and stops far past it", async () => {
+  const checks = "✓".repeat(100);
+  assert.equal(await readText(post(checks), 100), checks);
+  assert.equal(await readText(post(checks), 99), null);
+  assert.equal(await readText(post("a".repeat(100)), 99), null);
+  assert.equal(await readText(post("a".repeat(500)), 100), null);
+});
+
+test("no route takes in a whole body before it looks at the size", () => {
+  const routes = join(import.meta.dirname, "../../routes");
+  const files = readdirSync(routes, { recursive: true, encoding: "utf8" });
+  const whole = files.filter(
+    (file) =>
+      /\.tsx?$/.test(file) &&
+      /\brequest\s*\.\s*(text|json|formData|arrayBuffer|blob|bytes)\s*\(/.test(
+        readFileSync(join(routes, file), "utf8"),
+      ),
+  );
+  assert.deepEqual(whole, []);
 });

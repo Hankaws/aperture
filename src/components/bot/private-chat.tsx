@@ -61,6 +61,7 @@ import {
   type ComposerStatus,
   type HandoffView,
 } from "@/lib/bot/composer-status";
+import type { ProviderId } from "@/lib/billing/plans";
 import { ChatError } from "./chat-error";
 import {
   AttachTray,
@@ -202,6 +203,8 @@ export function PrivateChat({
   const memory = useMemory();
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** Another saved model for an answer that did not come, by that entry's id: this visit only. */
+  const [others, setOthers] = useState<Record<string, ProviderId>>({});
   const [memoryOpen, setMemoryOpen] = useState(false);
   /** In the editor: whether what it shows goes with the next message. */
   const [seeing, setSeeing] = useState(true);
@@ -289,13 +292,16 @@ export function PrivateChat({
     await ask(asked, attached);
   }
 
-  /** The last answer, written again: the same question asked once more, the old answer kept as a version. */
-  async function regenerate() {
+  /**
+   * The last answer, written again: the same question asked once more, the old answer kept as a
+   * version. `provider`: this once by another saved model, because the person pressed for it.
+   */
+  async function regenerate(provider?: ProviderId) {
     const last = latest.current.at(-1);
     if (busy || last?.role !== "assistant") return;
     const rest = latest.current.slice(0, -1);
     update(rest);
-    await ask(rest, lastAttached.current, [last]);
+    await ask(rest, lastAttached.current, [last], provider);
   }
 
   /** Another version of what follows entry `at`: an earlier question and its answers, or an earlier answer. */
@@ -346,6 +352,7 @@ export function PrivateChat({
     conversation: Entry[],
     attached: Attached = NOTHING_ATTACHED,
     replacing: Entry[] = [],
+    provider?: ProviderId,
   ) {
     setBusy(true);
     setLive("");
@@ -383,6 +390,7 @@ export function PrivateChat({
         images: attached.images,
         files: attached.files,
         ...(context ? { editor: context } : {}),
+        ...(provider ? { provider } : {}),
       });
       // It asked to read files: the editor sends them, and the same question goes again.
       const wants = out.ok && context && editor ? replyReads(out.reply).paths : [];
@@ -418,7 +426,12 @@ export function PrivateChat({
       // Stopped: what was written so far stays, as it was on screen.
       const sofar = liveText(raw);
       reply = sofar ? { id: id(), role: "assistant", text: sofar } : null;
-    } else reply = { id: id(), role: "assistant", text: out.error, error: true };
+    } else {
+      reply = { id: id(), role: "assistant", text: out.error, error: true };
+      const failedId = reply.id;
+      const { other } = out;
+      if (other) setOthers((now) => ({ ...now, [failedId]: other }));
+    }
     setLive(null);
     setBusy(false);
     if (!reply && replacing.length > 0) update([...latest.current, ...replacing]);
@@ -798,6 +811,16 @@ export function PrivateChat({
                     text={entry.text}
                     busy={busy}
                     onNavigate={onNavigate}
+                    other={
+                      at === entries.length - 1 && others[entry.id]
+                        ? {
+                            id: others[entry.id]!,
+                            sends:
+                              editor && seeing ? "this chat and what you have open" : "this chat",
+                            onAsk: () => void regenerate(others[entry.id]),
+                          }
+                        : undefined
+                    }
                     onRetry={
                       askedBefore(entries, at)
                         ? () => {

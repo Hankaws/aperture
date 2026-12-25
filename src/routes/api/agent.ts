@@ -31,8 +31,9 @@ export const Route = createFileRoute("/api/agent")({
           (signedOut ? await overLimit("demo", "signed-out") : null);
         if (busy) return Response.json({ error: busy }, { status: 429 });
 
-        const raw = await request.text();
-        if (raw.length > MAX_AGENT_BODY) {
+        const { readText } = await import("@/lib/security/read-capped");
+        const raw = await readText(request, MAX_AGENT_BODY);
+        if (raw === null) {
           return Response.json({ error: "Request is too large." }, { status: 413 });
         }
         let parsed: unknown;

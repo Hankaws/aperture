@@ -28,31 +28,42 @@ test("parseCall survives bad json", () => {
 const reads = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ id: String(i), name: "read_file", args: {} }));
 
-test("everybody else who waits has a turn after each call, a longer one after a slow call", async () => {
+test("waiting work gets a turn between quick calls", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   let turns = 0;
-  let over = false;
-  const somebodyElse = () => {
-    turns += 1;
-    if (!over) setImmediate(somebodyElse);
-  };
-  setImmediate(somebodyElse);
   const quick = await runBatch(
     reads(50),
-    async () => turns,
-    () => false,
-  );
-  assert.equal(new Set(quick).size, 50);
-  const before = turns;
-  await runBatch(
-    reads(1),
     async () => {
-      const until = performance.now() + 200;
-      while (performance.now() < until);
+      setImmediate(() => turns++);
+      return turns;
     },
     () => false,
   );
-  over = true;
-  assert.ok(turns - before > 5, `only ${turns - before} turns`);
+  assert.deepEqual(
+    quick,
+    Array.from({ length: 50 }, (_, i) => i),
+  );
+  assert.equal(turns, 50);
+});
+
+test("slow calls yield a tenth of their time, capped at 100 ms", async (t) => {
+  // Check the delay requested, independent of how many callbacks a busy runner can fit in it.
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const timer = t.mock.method(globalThis, "setTimeout");
+  for (const duration of [200, 2_000]) {
+    await runBatch(
+      reads(1),
+      async () => {
+        clock += duration;
+      },
+      () => false,
+    );
+  }
+  assert.deepEqual(
+    timer.mock.calls.map((call) => call.arguments[1]),
+    [20, 100],
+  );
 });
 
 test("the calls of a batch that wait for something run side by side, and answer in order", async () => {

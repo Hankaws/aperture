@@ -412,7 +412,7 @@ test("tools with nothing behind them say what to do instead", async () => {
   assert.equal(await executeTool("teleport", {}, c), "Unknown tool: teleport");
 });
 
-test("semantic_search answers a very long question, and quickly", async () => {
+test("semantic_search looks up the start of a very long question, and quickly", async () => {
   const files = Object.fromEntries(
     Array.from({ length: 150 }, (_, i) => [
       `src/part${i}.ts`,

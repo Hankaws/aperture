@@ -54,7 +54,14 @@ import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
 import { editsUnderCheck, settledBy, waitAgain } from "./edits";
-import { projectAdoption, withoutSecrets, workspaceHash, type SyncState } from "./sync";
+import {
+  projectAdoption,
+  readSentSaves,
+  withoutSecrets,
+  workspaceHash,
+  type SentSave,
+  type SyncState,
+} from "./sync";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -109,6 +116,8 @@ type WorkspaceState = {
   projectId: string | null;
   /** Content hash at that moment, so unsaved edits are detectable after a reload. */
   syncedHash: string | null;
+  /** The last saves that went out, to recognise one after a reload that lost its answer. */
+  sentSaves: SentSave[];
   syncState: SyncState;
   /** Set when this project was opened from GitHub, so changes can go back. */
   github: GithubOrigin | null;
@@ -208,6 +217,7 @@ type PersistShape = {
   projectId?: string | null;
   workspaceInstanceId?: string;
   syncedHash?: string | null;
+  sentSaves?: SentSave[];
   github?: GithubOrigin | null;
   refusals?: string[];
   kept?: string[];
@@ -238,6 +248,7 @@ function persist(state: WorkspaceState) {
     projectId: state.projectId,
     workspaceInstanceId: state.workspaceInstanceId,
     syncedHash: state.syncedHash,
+    sentSaves: state.sentSaves,
     github: state.github,
   };
   try {
@@ -675,6 +686,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     workspaceInstanceId: crypto.randomUUID(),
     projectId: null,
     syncedHash: null,
+    sentSaves: [],
     syncState: "idle",
     github: null,
 
@@ -724,6 +736,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
                   ? parsed.projectId
                   : null,
               syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
+              sentSaves: readSentSaves(parsed.sentSaves),
               name:
                 typeof parsed.name === "string" && parsed.name.trim()
                   ? parsed.name

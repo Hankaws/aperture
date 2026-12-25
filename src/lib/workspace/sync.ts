@@ -181,3 +181,46 @@ export function projectAdoption(
     files: { ...withoutSecrets(remoteFiles), ...(sameProject ? keepSecrets(currentFiles) : {}) },
   };
 }
+
+/** A save that was sent: enough to recognise it should its answer get lost, without its text. */
+export type SentSave = { projectId: string; baseRevision: number; hash: string };
+
+/** How many of them are kept. */
+const SENT_SAVES = 10;
+
+export function sentSave(projectId: string, baseRevision: number, files: WorkspaceFiles): SentSave {
+  return { projectId, baseRevision, hash: workspaceHash("", files) };
+}
+
+export function withSentSave(saves: readonly SentSave[], save: SentSave): SentSave[] {
+  return [...saves, save].slice(-SENT_SAVES);
+}
+
+/** Whether the saved copy is one of these saves: the very next version, with that content. */
+export function isSentSave(
+  saves: readonly SentSave[],
+  projectId: string,
+  baseRevision: number | null,
+  saved: { revision: number; files: WorkspaceFiles },
+): boolean {
+  if (baseRevision === null || saved.revision !== baseRevision + 1) return false;
+  const { hash } = sentSave(projectId, baseRevision, saved.files);
+  return saves.some(
+    (sent) =>
+      sent.projectId === projectId && sent.baseRevision === baseRevision && sent.hash === hash,
+  );
+}
+
+/** What the browser stored, or nothing when it is not that. */
+export function readSentSaves(value: unknown): SentSave[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (one): one is SentSave =>
+        typeof one?.projectId === "string" &&
+        Number.isInteger(one.baseRevision) &&
+        typeof one.hash === "string",
+    )
+    .map(({ projectId, baseRevision, hash }) => ({ projectId, baseRevision, hash }))
+    .slice(-SENT_SAVES);
+}

@@ -11,6 +11,7 @@ import {
   pruneFinishedJobs,
 } from "./retention";
 import { insertQueuedJob, retryQueuedJob } from "./slots";
+import { authorizeBackgroundJobStart } from "@/lib/billing/enforcement.server";
 import { recoverAbandonedJobs, STALE_AGENT_ERROR, STALE_JOB_ERROR } from "./recover";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
@@ -255,6 +256,9 @@ export const startJob = createServerFn({ method: "POST" })
       instruction: clean.instruction,
       payload,
     } as const;
+    // Hosted deployments check the plan's concurrent-job entitlement before queuing.
+    const startGate = await authorizeBackgroundJobStart(context.userId, { database: sql });
+    if (!startGate.ok) throw new Error(startGate.error);
     // The cap is checked by the insert itself, so two starts at once cannot both take the last slot.
     if (
       !(await insertQueuedJob((text, params) => sql.query(text, params), job, plan.backgroundJobs))
@@ -353,6 +357,9 @@ export const retryJob = createServerFn({ method: "POST" })
     if (plan.backgroundJobs <= 0) {
       throw new Error("Background jobs are not on this plan.");
     }
+    // Hosted deployments check the plan's concurrent-job entitlement before requeuing.
+    const retryGate = await authorizeBackgroundJobStart(context.userId, { database: sql });
+    if (!retryGate.ok) throw new Error(retryGate.error);
     const retried = await retryQueuedJob(
       (text, params) => sql.query(text, params),
       { id: data.id, userId: context.userId, projectId: data.projectId },

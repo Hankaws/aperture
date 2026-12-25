@@ -7,6 +7,21 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **"Report a problem", where something broke.** It is on the error screen, on a panel that stopped, in the footer and under "How this works" in the editor, and opens a public GitHub issue. The version, the page, your browser and what the screen said are filled in, with keys hidden. You can change them before you submit it. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **The whole site can be closed for a repair.** One switch in the code does it, or `APERTURE_CLOSED=1` where the host has settings. Every page then says so, and nobody can sign in, read or save. What people had open stays in their browser and is saved once the site is back. ([#689](https://github.com/Hankaws/aperture/pull/689))
+
+### Changed
+
+- **`/api/health` notices more.** It says since when the database is in use, so an empty new one cannot pass for the old one, and whether the server's key still opens what was saved last. The check of the live site reads both, opens the front page and one of its scripts, and prints how long the database takes. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **The terms say to keep a copy of what matters to you.** Work saved on the hosted site can be lost. ([#689](https://github.com/Hankaws/aperture/pull/689))
+
+### Fixed
+
+- **A published site without its database says so.** When the host left it out, Aperture went on with an empty one in the server's memory. The editor said "Saved", and all of it was gone with the server. Now nothing is saved there, your work stays in the browser, and `/api/health` says what to do. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **A sign-in that cannot start says why.** "Continue with Google" and "Continue with X" did nothing at all when Aperture was busy or did not answer. ([#689](https://github.com/Hankaws/aperture/pull/689))
+
 ## 0.56.1 - 2026-12-25
 
 ### Added

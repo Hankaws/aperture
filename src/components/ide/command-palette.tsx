@@ -9,7 +9,6 @@ import {
   Clock,
   Download,
   FileCheck,
-  Flag,
   ListChecks,
   Eye,
   FileArchive,
@@ -45,7 +44,6 @@ import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
 import { applyAccent, readAccent } from "@/lib/appearance";
 import { ACCENT_CHOICES, THEME_CHOICES } from "@/lib/site-actions";
-import { reportFromHere } from "@/lib/report-here";
 import { useModal } from "@/components/ui/use-modal";
 
 type SymbolSearch =
@@ -507,16 +505,6 @@ export function CommandPalette() {
                 >
                   <RotateCcw className="size-3.5 text-subtle" />
                   Reset harbor-api demo
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    window.open(reportFromHere(), "_blank", "noopener,noreferrer");
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Flag className="size-3.5 text-subtle" />
-                  Report a problem (opens a public GitHub issue)
                 </Command.Item>
               </Command.Group>
               <Command.Group heading="Layout" className="px-1 text-xs text-subtle">

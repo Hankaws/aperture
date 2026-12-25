@@ -1,12 +1,13 @@
 /**
  * "Report a problem": the address of a new issue in Aperture's public repository, with what a
- * repair needs filled in. Nothing is sent from here. The person reads the text on GitHub, can
- * change it there and sends it there, so it holds what their screen shows and no more: keys are
+ * repair needs filled in. GitHub gets the text when that page opens, and everybody can read it
+ * once the person submits it there. So it holds what their screen shows and no more: keys are
  * hidden, and of the address only the page is kept.
  */
 import { redactSecrets } from "./security/redact.ts";
 
-export const NEW_ISSUE = "https://github.com/Hankaws/aperture/issues/new";
+const REPOSITORY = "https://github.com/Hankaws/aperture";
+export const NEW_ISSUE = `${REPOSITORY}/issues/new`;
 
 export type Problem = {
   version: string;
@@ -38,7 +39,7 @@ export function reportUrl({ version, path, browser, error }: Problem): string {
   if (message) url.searchParams.set("title", oneLine(message, 80));
   url.searchParams.set(
     "body",
-    `What did you do, and what happened?\n\n\n\nEverybody can read this. Please leave out keys, passwords and private code.\n\n\`\`\`\n${facts.join("\n")}\n\`\`\`\n`,
+    `What did you do, and what happened?\n\n\n\nEverybody can read this. Please leave out keys, passwords and private code. A security problem belongs in a private report instead: ${REPOSITORY}/security/advisories/new\n\n\`\`\`\n${facts.join("\n")}\n\`\`\`\n`,
   );
   return url.href;
 }

@@ -8,7 +8,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | --- | --- | --- |
 | 8.1 | Security and privacy audit, held as offline checks, with the gaps it found fixed | Draft PR |
 | 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Draft PR |
-| 8.3 | Alerting, monitoring, health and incident/support runbooks | Planned |
+| 8.3 | Alerting, monitoring, health and incident/support runbooks | Draft PR |
 | 8.4 | Load and soak checks that run locally, with recorded limits | Planned |
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Planned |
 | 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Planned |
@@ -51,9 +51,14 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 `src/lib/backup/recovery-exercise.ts` and `scripts/recovery-exercise.ts` restore a nightly copy into a fresh database in memory, replay deletions from a disposable journal, and measure the steps. [phase-8-recovery-rpo-rto.md](phase-8-recovery-rpo-rto.md) records the drill, its measurements and the proposed RPO and RTO, which wait for the owner.
 
+## Phase 8.3 — Alerting, monitoring and runbooks
+
+`src/lib/ops/health-alerts.ts` judges one `/api/health` answer, with what a monitor counted around it (response time, share of 5xx, availability), the age of the last nightly copy, and whether a close was planned. Each finding gets `ok`, `warn` or `page` and the runbook section to follow. It passes on only known fields and fixed words. `scripts/health-probe.ts` runs it on a file, on stdin or on one request to `--url`, and exits 1 when it pages (or on `warn` with `--fail-on warn`). `/api/health` is unchanged.
+
+[phase-8-incident-support-runbooks.md](phase-8-incident-support-runbooks.md) writes down what watches the site today and how late it can be, the severity levels and triage, and what to do for health, database and 5xx problems, a missed nightly copy and the restore lock, a failed account deletion, and sign-in, provider key or webhook outages, with a support checklist. The thresholds are proposals. No outside monitoring account or alert destination is set up; that waits for the owner.
+
 ## Later slices
 
-- **8.3 Alerting and incidents.** Write down who is told, how fast, and what they do, and close gaps in health signals that the existing site watch cannot see. No outside monitoring account is created without the owner.
 - **8.4 Load and soak.** Run the existing local load scripts against a built app and a disposable database, and record the step where errors or latency pass the limit.
 - **8.5 Release candidate.** Compare `main` with the release candidate, review dependencies and lockfile reproducibility, and draft release notes.
 - **8.6 Release plan.** A written merge, deploy, rollback and publish plan. Every step waits for the owner.

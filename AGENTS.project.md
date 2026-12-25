@@ -1359,6 +1359,29 @@ Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
 user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
 
+## What a model is sent
+
+Everything a model, a bot or an outside agent reads goes through
+`src/lib/security/redact.ts` first: the server does it (`agent-guard.server.ts`,
+`chat.ts` and `private-chat.ts` for the bots), and `runLoop` again for every run,
+Aperture Bot's too. A file that `isSecretPath` names is not sent at all.
+
+- **Give `redactSecrets` the file's path where there is one.** `password: name`
+  is a password in YAML and code in TypeScript. Without a path it reads prose.
+  `key-shapes.ts` knows a key by its form, `named-secrets.ts` a value by the
+  name before it.
+- **Hide first, then cut** (`hiddenThenCut`). Half a key is not recognised.
+- **A piece of a file is judged by its place in the file.** A selected password
+  has no name beside it: use `shownSelection` (`edits.ts`) for a selection,
+  `tabContext` for the text around the cursor, `redactDiff` for a diff, and
+  `withoutQuoted` (`hidden-in.ts`) for a message that quotes the code.
+- **What an agent sends back must find its place again**, so a hidden value is
+  always `[redacted]` or `[redacted private key]` (`MARK`), and hiding a text
+  twice changes nothing more.
+- A new kind of key goes in `SHAPES`, with a line in `redact.test.ts`. Put the
+  sample together from pieces, or Agent Check reports it as a real one.
+- The privacy page says what each send holds. Change it with the code.
+
 ## Saved secrets have their own key
 
 Saved model keys, the custom endpoint key, the GitHub token, MCP servers,

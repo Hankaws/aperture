@@ -343,15 +343,36 @@ test("draft release notes carry every Unreleased item and say DRAFT and version 
   assert.equal(auditReleaseCandidate(none).passed, false);
 });
 
+// CI checks out a pull request one commit deep and without tags, so the newest release tag may
+// not be there. Then the default base cannot be found, and the script is asked for a base instead.
+function releaseTagReachable(): boolean {
+  const tags = spawnSync("git", ["tag", "--merged", "HEAD", "--list", "v*"], {
+    cwd: root,
+    encoding: "utf8",
+  }).stdout;
+  return tags.split("\n").some((t) => /^v\d+\.\d+\.\d+$/.test(t.trim()));
+}
+
+const tagged = releaseTagReachable();
+const baseArgs = tagged ? [] : ["--base", "HEAD"];
+
 test("the script reviews this repository offline and exits 0", () => {
-  const run = runCli([]);
+  if (!tagged) {
+    const missing = runCli([]);
+    assert.equal(missing.status, 2, missing.stdout + missing.stderr);
+    assert.match(missing.stderr, /No release tag named vX\.Y\.Z is reachable from HEAD/);
+  }
+  const run = runCli(baseArgs);
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.match(run.stdout, /^Release candidate review: v\d+\.\d+\.\d+ /);
+  assert.match(
+    run.stdout,
+    tagged ? /^Release candidate review: v\d+\.\d+\.\d+ / : /^Release candidate review: /,
+  );
   assert.match(run.stdout, /Passed: no blocking findings/);
 });
 
 test("the script prints JSON, and draft notes with --draft-notes", () => {
-  const json = runCli(["--json"]);
+  const json = runCli([...baseArgs, "--json"]);
   assert.equal(json.status, 0, json.stderr);
   const report = JSON.parse(json.stdout) as {
     passed: boolean;
@@ -362,11 +383,11 @@ test("the script prints JSON, and draft notes with --draft-notes", () => {
   assert.equal(report.draftNotes, undefined);
   assert.ok(Array.isArray(report.findings));
 
-  const both = runCli(["--json", "--draft-notes"]);
+  const both = runCli([...baseArgs, "--json", "--draft-notes"]);
   assert.equal(both.status, 0, both.stderr);
   assert.match((JSON.parse(both.stdout) as { draftNotes: string }).draftNotes, /^DRAFT/);
 
-  const notes = runCli(["--draft-notes"]);
+  const notes = runCli([...baseArgs, "--draft-notes"]);
   assert.equal(notes.status, 0, notes.stderr);
   assert.match(notes.stdout, /^DRAFT — not published/);
   assert.match(notes.stdout, /version TBD/);

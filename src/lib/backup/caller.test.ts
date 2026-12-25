@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import {
+  createLocalJWKSet,
+  createRemoteJWKSet,
+  customFetch,
+  exportJWK,
+  generateKeyPair,
+  SignJWT,
+} from "jose";
 import { refuseCaller } from "./caller.ts";
 
 const github = await generateKeyPair("RS256");
@@ -68,6 +75,15 @@ test("nobody else does", async () => {
 });
 
 test("when GitHub's keys cannot be read, the run is told to try again", async () => {
-  const down = (() => Promise.reject(new TypeError("fetch failed"))) as unknown as typeof keys;
-  assert.equal((await ask(await sign(), down))?.status, 503);
+  const answers: [string, () => Promise<Response>][] = [
+    ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
+    ["too slow", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
+    ["an error page", async () => new Response("<html>", { status: 500 })],
+    ["no keys in it", async () => Response.json({ message: "Try later" })],
+  ];
+  for (const [what, answer] of answers) {
+    const github = createRemoteJWKSet(new URL("https://keys.example"), { [customFetch]: answer });
+    const refused = await ask(await sign(), github as unknown as typeof keys);
+    assert.equal(refused?.status, 503, what);
+  }
 });

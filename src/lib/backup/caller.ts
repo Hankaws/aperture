@@ -9,6 +9,9 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 /** The run asks GitHub for a token with this name in it, so one made for another site is no use here. */
 const AUDIENCE = "aperture-backup";
 
+/** What jose says when the keys could not be read. Then nothing is known about the token. */
+const NO_KEYS = ["ERR_JOSE_GENERIC", "ERR_JWKS_TIMEOUT", "ERR_JWKS_INVALID"];
+
 let keys: JWTVerifyGetKey | undefined;
 const githubKeys = () => (keys ??= createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`)));
 
@@ -32,7 +35,7 @@ export async function refuseCaller(
     });
     run = payload;
   } catch (error) {
-    if (error instanceof errors.JOSEError && !(error instanceof errors.JWKSTimeout))
+    if (error instanceof errors.JOSEError && !NO_KEYS.includes(error.code))
       return { status: 401, error: "GitHub did not make this token for a copy of this site." };
     return { status: 503, error: "GitHub's keys could not be read just now. Try again." };
   }

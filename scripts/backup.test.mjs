@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,20 +13,10 @@ import { newPass, passHolds } from "../src/lib/backup/pass.ts";
 import { sentCopy } from "../src/lib/backup/send.server.ts";
 import { takeStep } from "../src/lib/backup/step.ts";
 import { openText, sealFiles, sealText } from "../src/lib/security/at-rest.ts";
+import { nightlyRun, run, WORKFLOW } from "./nightly-run.mjs";
 
 const TOOL = fileURLToPath(new URL("./backup.ts", import.meta.url));
-const WORKFLOW = readFileSync(new URL("../docs/backup.yml", import.meta.url), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "aperture-backup-"));
-
-/** The script in the workflow's first step, as GitHub gives it to `node {0}`: a file without a name. */
-function nightlyScript() {
-  const [, indented] = /shell: node \{0\}\n +run: \|\n([\s\S]*?)\n\n {6}- name:/.exec(WORKFLOW);
-  const indent = /^ */.exec(indented)[0];
-  const file = join(folder, "0a1b2c3d");
-  writeFileSync(file, indented.replaceAll(new RegExp(`^${indent}`, "gm"), ""));
-  return file;
-}
-const NIGHTLY = nightlyScript();
 
 // The pauses between the tries are minutes.
 const HURRY = join(folder, "hurry.cjs");
@@ -41,16 +30,10 @@ writeFileSync(
    };`,
 );
 
-const run = (args, env, cwd) =>
-  new Promise((resolve) =>
-    execFile(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, cwd }, (...end) => {
-      const [error, stdout, stderr] = end;
-      resolve({ code: error?.code ?? 0, out: stdout + stderr });
-    }),
-  );
-
 const tool = (...args) =>
-  run(["--experimental-strip-types", "--no-warnings", TOOL, ...args], { HOME: folder });
+  run(process.execPath, ["--experimental-strip-types", "--no-warnings", TOOL, ...args], {
+    env: { PATH: process.env.PATH, HOME: folder, USERPROFILE: folder },
+  });
 
 async function serve(handle) {
   const server = createServer(async (req, res) => {
@@ -67,7 +50,6 @@ async function serve(handle) {
 
 /** Runs the nightly script against a site that gives these answers in turn. GitHub is one with it. */
 async function nightly(...answers) {
-  const cwd = mkdtempSync(join(folder, "run-"));
   const asked = [];
   const site = await serve(async (req) => {
     asked.push(`${req.method} ${req.url} ${req.headers.authorization}`);
@@ -75,41 +57,15 @@ async function nightly(...answers) {
     const answer = answers.length > 1 ? answers.shift() : answers[0];
     return typeof answer === "function" ? answer(site.url) : answer;
   });
-  const files = Object.fromEntries(
-    ["GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"].map((name) => [name, join(cwd, name)]),
-  );
-  for (const file of Object.values(files)) writeFileSync(file, "");
-  const { code, out } = await run(
-    [NIGHTLY],
-    {
-      ...files,
-      NODE_OPTIONS: `--require ${HURRY}`,
-      SITE: site.url,
-      KNOWN_UNREADABLE: "2",
-      GITHUB_REPOSITORY_ID: "4711",
-      ACTIONS_ID_TOKEN_REQUEST_URL: `${site.url}/token?v=1`,
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t",
-    },
-    cwd,
-  );
+  const night = await nightlyRun(folder, {
+    site: site.url,
+    github: site.url,
+    env: { KNOWN_UNREADABLE: "2", GITHUB_REPOSITORY_ID: "4711" },
+    flags: ["--require", HURRY],
+  });
   site.close();
-  const [output, summary] = Object.values(files).map((file) => readFileSync(file, "utf8"));
-  const kept = readdirSync(cwd).filter((name) => name.endsWith(".age"));
-  return {
-    code,
-    out,
-    asked,
-    summary,
-    pauses: [...out.matchAll(/^paused (.*)$/gm)].map(([, minutes]) => Number(minutes)),
-    outputs: Object.fromEntries(
-      output
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => l.split(/=(.*)/s)),
-    ),
-    file: kept[0] && join(cwd, kept[0]),
-    kept,
-  };
+  const pauses = [...night.out.matchAll(/^paused (.*)$/gm)].map(([, minutes]) => Number(minutes));
+  return { ...night, asked, pauses };
 }
 
 /** What a site sends: something locked, and the receipt for it. */
@@ -319,7 +275,7 @@ test("the tool says in words what is wrong, and does nothing then", async () => 
   await says(/This copy is damaged/, "check", copy, "--key", mine);
   await says(/is no copy/, "check", mine, "--key", mine);
   await says(/no key for copies in it/, "check", copy, "--key", copy);
-  await says(/^npm run -s backup/, "restore");
-  await says(/--sight[\s\S]*npm run -s backup/, "restore", copy, "--sight", "x");
-  await says(/^npm run -s backup/, "restore", copy, "--key", mine, "--replace", "all");
+  await says(/^node scripts.backup\.ts key/, "restore");
+  await says(/--sight[\s\S]*node scripts.backup\.ts key/, "restore", copy, "--sight", "x");
+  await says(/^node scripts.backup\.ts key/, "restore", copy, "--key", mine, "--replace", "all");
 });

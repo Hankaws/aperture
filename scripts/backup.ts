@@ -1,10 +1,11 @@
 /**
  * The owner's side of the nightly copies: docs/backup.md. It runs on the owner's own computer,
- * because the key that opens a copy is only there.
+ * because the key that opens a copy is only there. Started without npm, whose PowerShell command
+ * can lose the options after `--`.
  *
- *   npm run -s backup -- key [file]      makes the key, once
- *   npm run -s backup -- check <copy>    opens a copy and puts it into a database in memory
- *   npm run -s backup -- restore <copy>  puts it into the site it was made from, closed for that
+ *   node scripts/backup.ts key [file]      makes the key, once
+ *   node scripts/backup.ts check <copy>    opens a copy and puts it into a database in memory
+ *   node scripts/backup.ts restore <copy>  puts it into the site it was made from, closed for that
  *
  *   --key <file>        where the key is, if not in your home folder
  *   --site <address>    another site than the one the copy was made from
@@ -221,9 +222,9 @@ Now open the site again. Everybody signs in anew, and saves their model keys and
 again, as those are never copied. ${GUIDE}`);
 }
 
-const USAGE = `npm run -s backup -- key [file]
-npm run -s backup -- check <copy> [--key <file>]
-npm run -s backup -- restore <copy> [--key <file>] [--site <address>] [--replace <number>]
+const USAGE = `node scripts/backup.ts key [file]
+node scripts/backup.ts check <copy> [--key <file>]
+node scripts/backup.ts restore <copy> [--key <file>] [--site <address>] [--replace <number>]
 What each does: ${GUIDE}`;
 
 function given() {

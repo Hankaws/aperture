@@ -376,8 +376,9 @@ function HowItWorks({ className }: { className: string }) {
         ))}
       </ol>
       <p className="mt-5 text-sm text-pretty text-muted">
-        This page only reads GitHub and posts your ask, with your token. The run, the model key and
-        the code stay on GitHub. The bot never touches{" "}
+        This page only reads GitHub and posts your ask, with your token. The run and the model key
+        stay on GitHub. The model you picked gets the code and the thread the bot reads for your
+        ask, without the keys and passwords it finds in them. The bot never touches{" "}
         <code className="font-mono text-xs">.github/</code>, secrets files or lockfiles, never
         merges, and stops at its token budget.{" "}
         <a href={BOT_REPO} className="text-accent underline underline-offset-2">

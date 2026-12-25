@@ -83,7 +83,11 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What stays in the tab</h2>
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
-          <li>Signed out, the project stays in this browser. It is not uploaded.</li>
+          <li>
+            Signed out, the project stays in this browser. A send on the public demo is the
+            exception: that turn&apos;s snapshot goes to Aperture&apos;s server, which answers from
+            a recording and saves none of it.
+          </li>
           <li>
             Parse, import, and type checks, and the page preview, run in the tab. They do not call a
             model. The page of a change you have not applied loads nothing from other sites; the
@@ -138,10 +142,22 @@ function PrivacyPage() {
           does not pass through Aperture's server.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Secret-looking files are dropped before the send: <span className="text-fg">.env</span>{" "}
-          (not <span className="text-fg">.env.example</span>), private keys, and credential files.
-          Lines that look like API keys, tokens, or passwords are replaced with{" "}
-          <span className="text-fg">[redacted]</span>. Your provider key is not put in the prompt.
+          A chat with one of your bots goes through Aperture&apos;s server too, to the model you
+          picked there. It carries the latest messages of that chat, the instructions and memory
+          lines you gave the bot, and the text files and pictures you attach. A bot that looks after
+          a repository adds what it reads on GitHub to answer you: issues, pull requests, comments,
+          checks and releases. Your bot in the editor (Ctrl/⌘+J) adds the open file with its
+          problems, your selection, the names of the project&apos;s files, small files the open one
+          imports, and files it asks to read.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Secret-looking files are dropped before any of this is sent:{" "}
+          <span className="text-fg">.env</span> (not <span className="text-fg">.env.example</span>),
+          private keys, and credential files. API keys, tokens and passwords are replaced with{" "}
+          <span className="text-fg">[redacted]</span> in the rest, and in what you type, select or
+          attach. They are told by their form, or by the name before them, so a password in the
+          middle of a sentence can look like any other word and be sent. A picture is sent as it is.
+          Your provider key is not put in the prompt.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">Where keys are stored</h2>
@@ -223,13 +239,23 @@ function PrivacyPage() {
           . Each day&apos;s counts are deleted after a year.
         </p>
 
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Grok&apos;s script</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          This site is published with Grok, which adds a script of its own to every page, for the
+          &ldquo;Created with Grok&rdquo; banner. Your browser loads it from{" "}
+          <span className="text-fg">grok.com</span>, so Grok can see that a page was opened, when,
+          and from which address. The script is Grok&apos;s: Aperture cannot change what it does.
+        </p>
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">The public demo</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           On aperturesais.grok.me a send is a recording, and no provider is called, unless you sign
           in and pick a model you saved your own key or endpoint for. Then your send goes to that
           provider, as in the table above, and it bills you. Where the server is started with{" "}
           <span className="text-fg">APERTURE_MODEL=replay</span>, every send is a recording, even
-          with your own key saved. On any other host, the key you pick is the one that is called.
+          with your own key saved. On any other host, the key you pick is the one that is called. A
+          send without an account puts a random ID in a cookie in this browser, for six months, so
+          that each browser has its own limit.
         </p>
 
         <p className="mt-10 text-sm text-muted">

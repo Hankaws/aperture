@@ -190,6 +190,9 @@ jobs:
       - name: Signed-in multi-project isolation and disposable account deletion
         run: node scripts/smoke-projects.mjs
 
+      - name: What the browser keeps when a session ends, in every open tab
+        run: node scripts/smoke-sessions.mjs
+
   agent-check:
     name: Aperture Agent Check (bundle + this PR)
     runs-on: ubuntu-latest

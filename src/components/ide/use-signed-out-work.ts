@@ -23,6 +23,15 @@ export function useSignedOutWork(userId: string | null) {
     });
   }, [navigate]);
   useEffect(() => {
-    if (userId) void keepSignedOutWork(userId);
+    if (!userId) return;
+    // Every open tab loads again when they are back. The one they look at saves it, and says so.
+    const keep = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", keep);
+      void keepSignedOutWork(userId);
+    };
+    document.addEventListener("visibilitychange", keep);
+    keep();
+    return () => document.removeEventListener("visibilitychange", keep);
   }, [userId]);
 }

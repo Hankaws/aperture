@@ -219,7 +219,9 @@ function PrivacyPage() {
           Connecting GitHub stores an encrypted token on the account and uses it to list, read,
           push, and review the repos you granted. Opening a repo downloads the files into the tab. A
           later send can include those files, the same as a folder you dropped. The token itself is
-          not sent to the model.
+          not sent to the model. Disconnecting GitHub, or deleting the account, deletes it here, and
+          Aperture asks GitHub to end it if it came from GitHub&apos;s approval screen. A token you
+          made yourself works until you delete it on GitHub.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">

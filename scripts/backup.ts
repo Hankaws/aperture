@@ -11,16 +11,15 @@
  *   --replace <number>  removes the accounts that site has now, which must be exactly this many
  */
 import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pipeline, Readable } from "node:stream";
 import { parseArgs } from "node:util";
-import { createGunzip, gzipSync } from "node:zlib";
+import { createGunzip } from "node:zlib";
 import { readCopy, type CopyEnd, type CopyHead, type CopyRow } from "../src/lib/backup/copy.ts";
 import { keyOf, newKey, unlock, unlockText } from "../src/lib/backup/lock.ts";
-import { endRestore, putRows, startRestore } from "../src/lib/backup/restore.ts";
-import type { Query } from "../src/lib/security/reencrypt.ts";
+import { packStep, takeStep } from "../src/lib/backup/step.ts";
 
 /** Said as it is, without a stack: the person can do something about it. */
 class Sorry extends Error {}
@@ -96,15 +95,16 @@ async function look(file: string, secret: string): Promise<{ head: CopyHead; end
   }
 }
 
-/** Something that takes a copy: a site, or the database that `check` makes. */
-type Taker = {
-  start(head: CopyHead): Promise<unknown>;
-  rows(copy: string, rows: CopyRow[]): Promise<unknown>;
-  /** How many rows each table has then. */
-  end(): Promise<Record<string, number>>;
-};
+/** Hands one step to whatever takes the copy: a site, or the database that `check` makes. */
+type Send = (...step: Parameters<typeof packStep>) => Promise<Record<string, unknown>>;
 
-async function put(file: string, secret: string, into: Taker): Promise<Record<string, number>> {
+/** Puts all of a copy there, and returns how many rows each table has then. */
+async function put(
+  file: string,
+  secret: string,
+  send: Send,
+  replace?: number,
+): Promise<Record<string, number>> {
   let copy = "";
   let rows: CopyRow[] = [];
   let size = 0;
@@ -112,23 +112,21 @@ async function put(file: string, secret: string, into: Taker): Promise<Record<st
   for (;;) {
     const next = await parts.next();
     if (next.done) {
-      if (rows.length > 0) await into.rows(copy, rows);
-      const there = await into.end();
-      const missing = Object.entries(next.value.rows).filter(([table, n]) => !(there[table]! >= n));
-      if (missing.length > 0)
-        throw new Sorry(
-          `Not all of it arrived. ${missing.map(([table, n]) => `${table}: ${there[table] ?? 0} of ${n}`).join(", ")}.`,
-        );
-      return there;
+      if (rows.length > 0) await send({ do: "rows", copy }, rows);
+      const there = (await send({ do: "end" })).rows as Record<string, number>;
+      const short = Object.entries(next.value.rows).filter(([table, n]) => !(there[table]! >= n));
+      if (short.length === 0) return there;
+      const missing = short.map(([table, n]) => `${table}: ${there[table] ?? 0} of ${n}`);
+      throw new Sorry(`Not all of it arrived. ${missing.join(", ")}.`);
     }
     if ("format" in next.value) {
       copy = next.value.id;
-      await into.start(next.value);
+      await send({ do: "start", head: next.value, replace });
       continue;
     }
     const length = JSON.stringify(next.value).length;
     if (size + length > STEP && rows.length > 0) {
-      await into.rows(copy, rows);
+      await send({ do: "rows", copy }, rows);
       rows = [];
       size = 0;
     }
@@ -156,37 +154,18 @@ function describe({ head, end }: { head: CopyHead; end: CopyEnd }) {
     );
 }
 
-/** An empty database in memory, with the tables of the version in this folder. */
-async function emptyDatabase(): Promise<Query> {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
-  const folder = new URL("../migrations/", import.meta.url);
-  await pg.exec("create table _migrations (name text primary key)");
-  for (const name of readdirSync(folder).sort()) {
-    if (!name.endsWith(".sql")) continue;
-    await pg.exec(readFileSync(new URL(name, folder), "utf8"));
-    await pg.query("insert into _migrations values ($1)", [name]);
-  }
-  return async (text, params) => (await pg.query<Record<string, unknown>>(text, params)).rows;
-}
-
 async function check(file: string, secret: string) {
-  const copy = await look(file, secret);
-  describe(copy);
-  // What a site seals, it seals with its own key. This one is gone when the check ends.
+  describe(await look(file, secret));
+  // What a site saves, it seals with its own key. This one is gone when the check ends.
   process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
-  const query = await emptyDatabase();
-  const step = async <T>(work: () => Promise<T>): Promise<T> => {
-    await query("begin", []);
-    const result = await work();
-    await query("commit", []);
-    return result;
-  };
-  const now = new Date().toISOString();
-  const there = await put(file, secret, {
-    start: (head) => step(() => startRestore(query, head)),
-    rows: (id, rows) => step(() => putRows(query, id, rows, now)),
-    end: () => step(() => endRestore(query)),
+  const { emptyDatabase } = await import("../src/lib/backup/empty-database.ts");
+  const { inTransaction } = await emptyDatabase();
+  const there = await put(file, secret, async (...step) => {
+    const { status, body } = await takeStep(packStep(...step), inTransaction);
+    if (status === 200) return body;
+    throw new Sorry(
+      `It does not go into the database of the version in this folder. ${body.error}`,
+    );
   });
   console.log(`It is whole. All of it went into an empty database here: ${counted(there)}.`);
 }
@@ -220,23 +199,19 @@ async function restore(file: string, secret: string, to?: string, replace?: numb
   const open = await unlockText(Buffer.from(String(pass), "base64"), secret).catch(() => {
     throw new Sorry(`${site} makes its copies for another key than this one.`);
   });
-  const say = (step: object, rows: CopyRow[] = []) =>
-    ask(url, {
+  const all = Object.values(copy.end.rows).reduce((sum, n) => sum + n, 0);
+  let sent = 0;
+  const send: Send = async (step, rows = []) => {
+    const answer = await ask(url, {
       method: "POST",
       headers: { authorization: `Bearer ${open}`, "content-type": "application/gzip" },
-      body: gzipSync([step, ...rows].map((line) => JSON.stringify(line)).join("\n")),
+      body: packStep(step, rows),
     });
-  let sent = 0;
-  const all = Object.values(copy.end.rows).reduce((sum, n) => sum + n, 0);
-  const there = await put(file, secret, {
-    start: (head) => say({ do: "start", head, replace }),
-    rows: async (id, rows) => {
-      await say({ do: "rows", copy: id }, rows);
-      sent += rows.length;
-      console.log(`${sent} of ${all} rows are in.`);
-    },
-    end: async () => (await say({ do: "end" })).rows as Record<string, number>,
-  });
+    sent += rows.length;
+    if (rows.length > 0) console.log(`${sent} of ${all} rows are in.`);
+    return answer;
+  };
+  const there = await put(file, secret, send, replace);
   console.log(`All of it is in ${site}: ${counted(there)}.
 Now open the site again. Everybody signs in anew, and saves their model keys and connects GitHub
 again, as those are never copied. ${GUIDE}`);
@@ -247,11 +222,19 @@ npm run -s backup -- check <copy> [--key <file>]
 npm run -s backup -- restore <copy> [--key <file>] [--site <address>] [--replace <number>]
 What each does: ${GUIDE}`;
 
+function given() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: { key: { type: "string" }, site: { type: "string" }, replace: { type: "string" } },
+    });
+  } catch (error) {
+    throw new Sorry(`${why(error)}\n\n${USAGE}`);
+  }
+}
+
 async function main() {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    options: { key: { type: "string" }, site: { type: "string" }, replace: { type: "string" } },
-  });
+  const { positionals, values } = given();
   const [what, file, ...more] = positionals;
   if (more.length > 0) throw new Sorry(USAGE);
   if (what === "key") return makeKey(file ?? KEY_FILE);

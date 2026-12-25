@@ -64,6 +64,10 @@ export async function startRestore(
   );
   const accounts = Number(found!.accounts);
   if (accounts > 0 && (!found!.same || replace !== undefined)) {
+    if (replace !== accounts && found!.same)
+      throw new CannotRestore(
+        `This site has a part of this copy already, with ${accounts} accounts. To go on with it, leave out --replace.`,
+      );
     if (replace !== accounts)
       throw new CannotRestore(
         `This site has ${accounts} ${accounts === 1 ? "account" : "accounts"} already. Only an empty one takes a copy. To remove them first, with everything they saved, add: --replace ${accounts}`,

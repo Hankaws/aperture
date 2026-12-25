@@ -21,7 +21,7 @@ export type CopyHead = {
   version: string;
   site: string;
   /** Every migration that had run there. */
-  migrations: string[];
+  migrations: readonly string[];
 };
 
 /** `sealed`: columns this site could not open itself. They are kept as they were. */

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
 import { openFiles, sealFiles } from "../security/at-rest.ts";
 import type { Query } from "../security/reencrypt.ts";
 import { openSecret, sealSecret } from "../security/secret-box.ts";
 import { secretKeys } from "../security/secrets.server.ts";
 import { copyLines, readCopy, type CopyEnd, type CopyHead, type CopyRow } from "./copy.ts";
+import { emptyDatabase, MIGRATIONS, type EmptyDatabase } from "./empty-database.ts";
 import {
   CannotRestore,
   endRestore,
@@ -18,26 +17,12 @@ import {
 } from "./restore.ts";
 import { COPIED, NOT_COPIED, sealedColumns } from "./tables.ts";
 
-const MIGRATIONS = readdirSync(new URL("../../../migrations/", import.meta.url))
-  .filter((name) => name.endsWith(".sql"))
-  .sort();
+type Site = EmptyDatabase & { secret: string };
 
-type Database = { pg: PGlite; query: Query; secret: string };
-
-async function database(secret: string): Promise<Database> {
-  const pg = new PGlite();
-  await pg.exec("create table _migrations (name text primary key)");
-  for (const name of MIGRATIONS) {
-    await pg.exec(readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"));
-    await pg.query("insert into _migrations values ($1)", [name]);
-  }
-  const query: Query = async (text, params) =>
-    (await pg.query<Record<string, unknown>>(text, params)).rows;
-  return { pg, query, secret };
-}
+const site = async (secret: string): Promise<Site> => ({ ...(await emptyDatabase()), secret });
 
 /** Runs as the site does that has this database: with its own key for what it seals. */
-async function on<T>(at: Database, work: (query: Query) => Promise<T>): Promise<T> {
+async function on<T>(at: Site, work: (query: Query) => Promise<T>): Promise<T> {
   const before = process.env.BETTER_AUTH_SECRET;
   process.env.BETTER_AUTH_SECRET = at.secret;
   try {
@@ -47,18 +32,8 @@ async function on<T>(at: Database, work: (query: Query) => Promise<T>): Promise<
   }
 }
 
-const step = <T>(at: Database, work: (query: Query) => Promise<T>) =>
-  on(at, async (query) => {
-    await query("begin isolation level read committed", []);
-    try {
-      const result = await work(query);
-      await query("commit", []);
-      return result;
-    } catch (error) {
-      await query("rollback", []);
-      throw error;
-    }
-  });
+const step = <T>(at: Site, work: (query: Query) => Promise<T>) =>
+  on(at, () => at.inTransaction(work));
 
 /** What the tables ask for; everything else gets a value made from its name. */
 const ALLOWED: Record<string, unknown> = {
@@ -104,7 +79,7 @@ function value(table: string, column: string, type: string, owner: string, copie
 }
 
 /** One row in every table for each owner, with a value of its own in every column. */
-async function fill(at: Database, owners: string[]) {
+async function fill(at: Site, owners: string[]) {
   const all = (await at.query(
     `select table_name as "table", column_name as "column", data_type as "type"
        from information_schema.columns where table_schema = 'public' order by ordinal_position`,
@@ -127,7 +102,7 @@ async function fill(at: Database, owners: string[]) {
 }
 
 /** Every copied row as its owner would read it, by table. */
-async function readable(at: Database): Promise<Record<string, Record<string, unknown>[]>> {
+async function readable(at: Site): Promise<Record<string, Record<string, unknown>[]>> {
   return on(at, async (query) => {
     const tables: Record<string, Record<string, unknown>[]> = {};
     for (const { table } of COPIED) {
@@ -150,7 +125,7 @@ const about = { made: "2026-12-25T02:17:00.000Z", version: "9.9.9", site: "https
 
 const connect = (query: Query) => async () => ({ query, release: () => undefined });
 
-async function copyOf(at: Database): Promise<string[]> {
+async function copyOf(at: Site): Promise<string[]> {
   return on(at, async (query) => {
     const lines: string[] = [];
     for await (const line of copyLines(connect(query), about)) lines.push(line);
@@ -176,19 +151,16 @@ async function read(lines: readonly string[], bytesAtOnce = 1000) {
 
 const NOW = "2026-12-26T08:00:00+00:00";
 
-let from: Database;
-let to: Database;
+let from: Site;
+let to: Site;
 let lines: string[];
 
 before(async () => {
-  [from, to] = await Promise.all([
-    database("the site's secret"),
-    database("another site's secret"),
-  ]);
+  [from, to] = await Promise.all([site("the site's secret"), site("another site's secret")]);
   await on(from, () => fill(from, ["ann", "bob"]));
   lines = await copyOf(from);
 });
-after(() => Promise.all([from.pg.close(), to.pg.close()]));
+after(() => Promise.all([from.close(), to.close()]));
 
 test("every table and column is either copied or left out for a reason", async () => {
   const have = (await from.query(

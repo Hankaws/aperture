@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Phase 7.3 Polar checkout and customer portal server functions.** Added rate-limited, fail-closed Polar checkout and customer portal server functions with strict authenticated owner checks, deletion-fence enforcement, duplicate-subscription protection, safe return URL validation, and offline sandbox tests while keeping public sales disabled and legacy Paddle inactive.
 - **Phase 7.2 Polar webhook route and idempotent delivery receipts.** Added `POST /api/billing/polar/webhook` with fail-closed Polar provider checks, Standard Webhooks signature verification, persistent delivery receipts (`billing_webhook_deliveries`), and atomic account subscription transitions respecting the account deletion fence while keeping public sales disabled and legacy Paddle inactive.
 - **Phase 7.1 server-side entitlements and Polar webhook foundation.** Added an explicit open-source versus hosted deployment boundary, server-side capability and quota enforcement, and Polar Standard Webhooks verification and subscription normalization while keeping public paid sales disabled and legacy Paddle inactive.
 

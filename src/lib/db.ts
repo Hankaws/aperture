@@ -31,6 +31,8 @@ export interface Sql {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
 }
 
+export type TransactionRunner = <T>(fn: (tx: Sql) => Promise<T>) => Promise<T>;
+
 type PGliteInstance = import("@electric-sql/pglite").PGlite;
 const PGLITE_KEY = "__pgliteInstance__";
 
@@ -69,8 +71,8 @@ function toSql(run: Run): Sql {
   return sql;
 }
 
-function createNeonSql(): Promise<Sql> {
-  return hmrSingleton("__runtimeGuardedPgSqlPromise__", async () => {
+function getNeonPool() {
+  return hmrSingleton("__runtimeGuardedPgPoolPromise__", async () => {
     // Regular Postgres driver: node-postgres (`pg`) — works directly with Neon's
     // pooled endpoint. One pool per process; warm serverless instances reuse it.
     const { types } = await import("pg");
@@ -79,7 +81,13 @@ function createNeonSql(): Promise<Sql> {
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
     if (!databaseUrl) throw new RuntimeDatabaseUnavailableError();
-    const pool = createRuntimePostgresPool(databaseUrl);
+    return createRuntimePostgresPool(databaseUrl);
+  });
+}
+
+function createNeonSql(): Promise<Sql> {
+  return hmrSingleton("__runtimeGuardedPgSqlPromise__", async () => {
+    const pool = await getNeonPool();
     return toSql(async <T>(text: string, params: unknown[]) => {
       const connection = await checkoutRuntimeConnection(pool);
       try {
@@ -182,6 +190,50 @@ export function getSql(): Promise<Sql> {
  * Lets Better Auth persist to the SAME embedded DB as app data in preview (via a
  * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Neon).
  */
+/**
+ * Run `fn` inside a single READ COMMITTED SQL transaction on the active backend.
+ * Rolls back automatically if `fn` throws.
+ */
+export async function withTransaction<T>(fn: (tx: Sql) => Promise<T>): Promise<T> {
+  if (typeof window !== "undefined") {
+    throw new Error(
+      "@/lib/db is server-only — call withTransaction() from a server handler, never from client code.",
+    );
+  }
+  if (dbSource === "pglite") {
+    const pg = await getPglite();
+    return pg.transaction(async (tx) =>
+      fn(
+        toSql(async <R>(text: string, params: unknown[]) => {
+          const res = await tx.query<R>(text, params);
+          return res.rows;
+        }),
+      ),
+    );
+  }
+  const pool = await getNeonPool();
+  const connection = await checkoutRuntimeConnection(pool);
+  try {
+    await connection.query("begin");
+    const tx = toSql(async <R>(text: string, params: unknown[]) => {
+      const res = await connection.query(text, params);
+      return res.rows as R[];
+    });
+    const result = await fn(tx);
+    await connection.query("commit");
+    return result;
+  } catch (error) {
+    try {
+      await connection.query("rollback");
+    } catch {
+      // Connection will be released; surface the original error.
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite> {
   if (dbSource !== "pglite") {
     throw new Error("getPglite() is only available on the PGLite fallback (no DATABASE_URL)");

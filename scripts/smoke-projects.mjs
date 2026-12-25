@@ -128,14 +128,19 @@ export const mode = (page) => page.getByRole("combobox", { name: "Project autono
 export const editor = (page) => page.locator(".cm-content").first();
 
 /**
- * Writes `text` in the Composer and sends it. The box takes text before the account has loaded,
- * but Enter does nothing until then: the button beside it says when it will.
+ * Sends what is in the Composer. The box takes text before the account has loaded, but Enter
+ * does nothing until then: the button beside it says when it will.
  */
-export async function compose(page, text, keys = "Enter") {
-  const box = page.getByPlaceholder(/^Describe the change/);
-  await box.fill(text);
+export async function sendDraft(page, keys = "Enter") {
+  const box = page.getByPlaceholder(/^(Describe the change|Ask about the repo)/);
   await page.locator("form").filter({ has: box }).locator("button[type=submit]:enabled").waitFor();
   await box.press(keys);
+}
+
+/** Writes `text` in the Composer and sends it. */
+export async function compose(page, text, keys) {
+  await page.getByPlaceholder(/^(Describe the change|Ask about the repo)/).fill(text);
+  await sendDraft(page, keys);
 }
 
 const saved = (page) =>

@@ -248,7 +248,7 @@ async function verifyRuntimeDatabaseGuard() {
       !migration.error && migration.status === 1,
       "Marked database did not refuse deployment migration",
     );
-    assert(migration.stderr.includes("Application database is unavailable for runtime access."));
+    assert(migration.stderr.includes("Aperture's database is not available right now."));
     assert(!migration.stderr.includes(target.password));
     assert.equal(
       (await db.query("select to_regclass('public._migrations') as migration")).rows[0].migration,

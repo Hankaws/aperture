@@ -184,6 +184,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: A site without its database, and one closed for a repair
+        run: node scripts/smoke-outage.mjs
+
       - name: Walk the visitor path in a browser
         run: npm run smoke
 

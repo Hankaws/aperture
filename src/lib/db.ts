@@ -1,22 +1,29 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { databaseSource, type DbSource } from "./database-source.ts";
 import { hmrPeek, hmrSingleton } from "./hmr-singleton";
 import { checkoutRuntimeConnection, RuntimeDatabaseUnavailableError } from "./runtime-database.ts";
 
-/** Which database backend is active. */
-export type DbSource = "neon" | "pglite";
+/** Written into the build by vite.config.ts. Absent where a script runs these files without Vite. */
+declare const __BUILT_WITH_DATABASE__: boolean | undefined;
 
-// An empty/whitespace DATABASE_URL (an easy misconfig in deploy UIs) must mean
-// "unset" — otherwise production would silently run on the PGLite fallback.
-const rawDatabaseUrl = typeof process !== "undefined" ? process.env.DATABASE_URL : undefined;
-const databaseUrl = rawDatabaseUrl?.trim() || undefined;
+const processEnv = typeof process !== "undefined" ? process.env : {};
+// An empty/whitespace DATABASE_URL is an easy misconfig in deploy UIs, and means "unset".
+const databaseUrl = processEnv.DATABASE_URL?.trim() || undefined;
 
 /**
  * Active backend: real **Neon** when `DATABASE_URL` is set (deployed / configured
  * sandbox), otherwise a local embedded **PGLite** (Postgres compiled to WASM) so
  * the app has a working database even with nothing configured — the live preview
  * included. Swap in Neon later by just setting `DATABASE_URL`; no code changes.
+ * A published site without it gets neither: see `databaseSource`.
  */
-export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
+export const dbSource: DbSource = databaseSource({
+  url: databaseUrl,
+  published: Boolean(processEnv.GROK_PROJECT_ID?.trim()),
+  builtWithDatabase: typeof __BUILT_WITH_DATABASE__ !== "undefined" && __BUILT_WITH_DATABASE__,
+});
+if (dbSource === "missing")
+  console.error("[db] DATABASE_URL is not set on a published site: nothing can be read or saved.");
 
 /**
  * Minimal shared SQL surface, satisfied by both Neon and PGLite. Both the
@@ -159,6 +166,7 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
+  if (dbSource === "missing") throw new RuntimeDatabaseUnavailableError();
   return dbSource === "neon" ? createNeonSql() : createPgliteSql();
 }
 
@@ -183,6 +191,7 @@ export function getSql(): Promise<Sql> {
  * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Neon).
  */
 export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite> {
+  if (dbSource === "missing") throw new RuntimeDatabaseUnavailableError();
   if (dbSource !== "pglite") {
     throw new Error("getPglite() is only available on the PGLite fallback (no DATABASE_URL)");
   }

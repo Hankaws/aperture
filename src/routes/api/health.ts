@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { version } from "../../../package.json";
-import type { Health } from "@/lib/health";
+import type { Health, HealthFacts } from "@/lib/health";
 
 /**
  * Whether this deployment is whole: its database reachable, every migration it ships run there,
- * and which version and commit it is. 200 when all is well, 503 with the problems in words when
- * not. Open it after a release (AGENTS.project.md, Releasing a version); the launch smoke checks
- * it too. Says nothing secret: the migration names and the version are in the public repository.
+ * what was saved there still opened by its key, and which version and commit it is. 200 when all
+ * is well, 503 with the problems in words when not. Open it after a release (AGENTS.project.md,
+ * Releasing a version); the launch smoke checks it too. Says nothing secret: the migration names
+ * and the version are in the public repository.
  *
  * Embedded preview may cache for 30 seconds. Real DB health must recheck
  * the runtime gate on every request; a warm cached success cannot hide quarantine.
@@ -18,20 +19,56 @@ let cached: { at: number; status: number; body: Health } | null = null;
 // The migration files this build ships; only their names are used.
 const SHIPPED = Object.keys(import.meta.glob("/migrations/*.sql"));
 
-async function appliedMigrations(): Promise<string[] | null> {
+type Migrations = { applied: string[] | null; since: string | null };
+const UNREACHABLE: Migrations = { applied: null, since: null };
+
+async function readMigrations(): Promise<Migrations> {
   try {
     const { getSql } = await import("@/lib/db");
-    const read = (async () => {
+    const read = (async (): Promise<Migrations> => {
       const sql = await getSql();
-      const rows = await sql<{ name: string }>`select name from _migrations`;
-      return rows.map((row) => row.name);
+      // Every column: a table made long ago may have no applied_at.
+      const rows = await sql<{ name: string; applied_at?: Date | string }>`
+        select * from _migrations
+      `;
+      const times = rows.flatMap((row) => (row.applied_at ? [+new Date(row.applied_at)] : []));
+      return {
+        applied: rows.map((row) => row.name),
+        since: times.length > 0 ? new Date(Math.min(...times)).toISOString() : null,
+      };
     })();
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS));
+    const timeout = new Promise<Migrations>((resolve) =>
+      setTimeout(() => resolve(UNREACHABLE), TIMEOUT_MS),
+    );
     return await Promise.race([read, timeout]);
   } catch (error) {
     console.warn("[health] database check failed", error);
-    return null;
+    return UNREACHABLE;
   }
+}
+
+/** Looked at once a minute at most: anybody can ask for this page, and no index gives this order. */
+const SAVED_MS = 60_000;
+let saved: { at: number; counts: HealthFacts["saved"] } | null = null;
+
+/** Whether this server's key opens what people saved last. The names are counted, never passed on. */
+async function openSaved(now: number): Promise<HealthFacts["saved"]> {
+  if (saved && now - saved.at < SAVED_MS) return saved.counts;
+  saved = { at: now, counts: saved?.counts ?? null };
+  try {
+    const { getSql } = await import("@/lib/db");
+    const { countOpened } = await import("@/lib/security/at-rest");
+    const sql = await getSql();
+    const rows = await sql<{ name: string }>`
+      select name from user_projects order by updated_at desc limit 20
+    `;
+    saved.counts = countOpened(rows.map((row) => row.name));
+  } catch (error) {
+    // No reason to call the site ill: a database that is gone or half migrated is said already.
+    console.warn("[health] saved projects were not looked at", error);
+    saved.counts = null;
+  }
+  return saved.counts;
 }
 
 export const Route = createFileRoute("/api/health")({
@@ -44,11 +81,13 @@ export const Route = createFileRoute("/api/health")({
         if (dbSource !== "pglite" || !cached || now - cached.at >= CACHE_MS) {
           const { healthReport } = await import("@/lib/health");
           const started = performance.now();
-          const applied = await appliedMigrations();
+          const migrations = await readMigrations();
+          const ms = performance.now() - started;
           const report = healthReport({
             version,
             commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || null,
-            database: { source: dbSource, applied, ms: performance.now() - started },
+            database: { source: dbSource, ...migrations, ms },
+            saved: migrations.applied && (await openSaved(now)),
             shipped: SHIPPED,
           });
           cached = { at: now, status: report.status, body: report.body };

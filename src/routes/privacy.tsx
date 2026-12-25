@@ -224,6 +224,14 @@ function PrivacyPage() {
           made yourself works until you delete it on GitHub.
         </p>
 
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Reporting a problem</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          &ldquo;Report a problem&rdquo; opens a new issue in Aperture&apos;s public GitHub
+          repository. The version, the page, your browser&apos;s name and what an error screen said
+          are filled in, with keys and passwords hidden. GitHub gets those words when its page
+          opens. Everybody can read them once you submit the issue, and you can change them before.
+        </p>
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">
           Agents that check their work here
         </h2>

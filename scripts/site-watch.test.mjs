@@ -13,18 +13,35 @@ async function serve(handle) {
   const server = createServer(async (req, res) => {
     let text = "";
     for await (const chunk of req) text += chunk;
-    const [status, body] = handle(req, text && JSON.parse(text));
-    res.writeHead(status).end(typeof body === "string" ? body : JSON.stringify(body));
+    const [status, body, headers = {}] = handle(req, text && JSON.parse(text));
+    res.writeHead(status, headers).end(typeof body === "string" ? body : JSON.stringify(body));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-/** Runs the script against a site that gives these answers in turn, and a GitHub with these issues open. */
-async function watch({ answers, issues = [], github = true, refuses = false }) {
+const PAGE = [200, '<head><link rel="modulepreload" href="/assets/index-1a.js"></head>'];
+const SCRIPT_FILE = [200, "export {}", { "content-type": "text/javascript" }];
+
+/**
+ * Runs the script against a site that gives these answers in turn at /api/health, and a GitHub
+ * with these issues open.
+ */
+async function watch({
+  answers,
+  page = PAGE,
+  file = SCRIPT_FILE,
+  issues = [],
+  github = true,
+  refuses = false,
+}) {
   let looks = 0;
   const calls = [];
-  const site = await serve(() => answers[Math.min(looks++, answers.length - 1)] ?? WELL);
+  const site = await serve((req) => {
+    if (req.url === "/") return page;
+    if (req.url === "/assets/index-1a.js") return file;
+    return answers[Math.min(looks++, answers.length - 1)] ?? WELL;
+  });
   const api = await serve((req, body) => {
     calls.push({ call: `${req.method} ${req.url}`, body, auth: req.headers.authorization });
     if (refuses && req.method !== "GET") return [403, {}];
@@ -48,7 +65,8 @@ async function watch({ answers, issues = [], github = true, refuses = false }) {
 
 test("a site that answers is left alone", async () => {
   const { code, looks, wrote, calls } = await watch({ answers: [WELL] });
-  assert.deepEqual([code, looks, wrote], [0, 1, []]);
+  // Asked twice: the second answer says how long the database takes once the server is awake.
+  assert.deepEqual([code, looks, wrote], [0, 2, []]);
   assert.match(
     calls[0].call,
     /^GET \/repos\/o\/r\/issues\?state=open&creator=github-actions%5Bbot%5D/,
@@ -57,7 +75,7 @@ test("a site that answers is left alone", async () => {
 
 test("one bad answer is no outage", async () => {
   const { code, looks, wrote } = await watch({ answers: [SICK, SICK, WELL] });
-  assert.deepEqual([code, looks, wrote], [0, 3, []]);
+  assert.deepEqual([code, looks, wrote], [0, 4, []]);
 });
 
 test("a site without its database gets one issue, with the problem and the guide", async () => {
@@ -104,4 +122,34 @@ test("by hand, without a token, it only looks", async () => {
   const sick = await watch({ answers: [SICK], github: false });
   assert.deepEqual([sick.code, sick.calls], [1, []]);
   assert.equal((await watch({ answers: [WELL], github: false })).code, 0);
+});
+
+const report = (database) => [200, { ok: true, version: "0.57.0", problems: [], database }];
+
+test("it says how long the database takes once the server is awake", async () => {
+  const old = "2026-08-14T09:30:00.000Z";
+  const answers = [report({ ms: 900, since: old }), report({ ms: 14, since: old })];
+  const { code, out, wrote } = await watch({ answers });
+  assert.deepEqual([code, wrote], [0, []]);
+  assert.match(out, /is up, and its database answers in 14 ms\./);
+});
+
+test("a site that came up with an empty new database is an outage, though it says it is well", async () => {
+  const since = new Date(Date.now() - 20 * 60_000).toISOString();
+  const { wrote } = await watch({ answers: [report({ ms: 9, since })] });
+  assert.match(wrote[0].body.body, /has a new database, first used on .* are not in it\./);
+});
+
+test("a site without its own files is an outage; a page without scripts is not", async () => {
+  const blank = await watch({ answers: [WELL], file: [404, "Not found"] });
+  assert.match(blank.wrote[0].body.body, /names a script it does not have: \/assets\/index-1a\.js/);
+  // A host answers with its own page for a missing file: a script it is not.
+  const html = await watch({
+    answers: [WELL],
+    file: [200, "<p>", { "content-type": "text/html" }],
+  });
+  assert.equal(html.wrote.length, 1);
+  const gone = await watch({ answers: [WELL], page: [500, "Internal error"] });
+  assert.match(gone.wrote[0].body.body, /The front page of the live site .* answered 500\./);
+  assert.deepEqual((await watch({ answers: [WELL], page: [200, "<p>Hello"] })).wrote, []);
 });

@@ -73,16 +73,22 @@ A release is one pull request and one tag:
    `release:publish`; otherwise, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with
-   `"ok": true` when the database is reachable and every migration the
-   release ships has run there, and names the `version` deployed; otherwise
-   503, with the problems in `problems`. `npm run smoke -- <site URL>` checks
-   it too, along with the rest of the launch smoke.
+   `"ok": true` when the database is reachable, every migration the release
+   ships has run there and its key opens what was saved last, and names the
+   `version` deployed; otherwise 503, with the problems in `problems`.
+   `database.source` must be `neon` and `database.since` the date it always
+   was: a new date is an empty new database, with every migration run.
+   `npm run smoke -- <site URL>` checks the page too, along with the rest of
+   the launch smoke. Then open an old project on it.
 
 When something is wrong on the live site, `docs/live-site.md` says what to do.
 A release that adds a migration, or that people cannot go back from, changes
 its table of ways back in the same pull request. "Site watch"
 (`scripts/site-watch.ts`) opens an issue when the site or its database does not
-answer. It asks to run every half hour, but GitHub can start it hours late.
+answer, when the database is a new one or when the site lacks its own files. It
+asks to run every half hour, but GitHub can start it hours late.
+`SITE_CLOSED` in `src/lib/site-closed.ts` closes the whole site. It is `false`
+in this repository, always: only the host's own copy ever says `true`.
 
 ## Releasing Aperture Bot or Agent Check
 

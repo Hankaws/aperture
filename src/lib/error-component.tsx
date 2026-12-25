@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
+import { ReportLink } from "@/components/ui/report-link";
 import { errorPlace } from "./error-place";
 
 const FALLBACK_MESSAGE = "An unexpected error occurred. Try reloading the page.";
@@ -83,6 +84,18 @@ export function AppErrorComponent({ error }: ErrorComponentProps) {
       >
         Reload
       </button>
+      {!stale && (
+        <p className="max-w-xs text-xs text-subtle">
+          <ReportLink
+            error={{ message, place }}
+            className="inline-flex min-h-6 items-center text-muted underline underline-offset-2 hover:text-fg"
+          >
+            Report this on GitHub
+          </ReportLink>
+          <br />
+          It opens a public issue with the lines above. You can change it before you send it.
+        </p>
+      )}
     </main>
   );
 }

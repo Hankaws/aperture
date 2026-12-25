@@ -53,7 +53,7 @@ export function previewAnnounced(log, port) {
   return stripVTControlCharacters(log).includes(`http://127.0.0.1:${port}/`);
 }
 
-async function localPort() {
+export async function localPort() {
   const listener = createServer();
   await new Promise((resolve, reject) => {
     listener.once("error", reject);

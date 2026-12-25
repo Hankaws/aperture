@@ -204,16 +204,26 @@ export function judgeApp(facts: AppFacts): Finding[] {
 /** How long after a release is published a live site still on the version before only warns. */
 export const DEPLOY_GRACE_HOURS = 1;
 
+/** A live site whose database is younger than this lost its old one: it is months old. */
+export const NEW_DATABASE_DAYS = 3;
+
 /** The live site, as its /api/health (src/lib/health.ts) answers, against the newest release. */
 export type SiteFacts = {
   url: string;
   /** What /api/health answered; null when it could not be reached at all. */
   health: {
     status: number;
-    body: { ok?: boolean; version?: string; problems?: string[] } | null;
+    body: {
+      ok?: boolean;
+      version?: string;
+      problems?: string[];
+      /** Null or absent where it is not known; older versions do not say `since`. */
+      database?: { ms?: number; since?: string | null };
+    } | null;
   } | null;
   /** The newest published release and how long ago it came out. */
   released: { version: string; ageHours: number | null } | null;
+  now: number;
 };
 
 export function judgeSite(facts: SiteFacts): Finding[] {
@@ -233,6 +243,12 @@ export function judgeSite(facts: SiteFacts): Finding[] {
       level: "fail",
       text: `${where} is not healthy: ${(body.problems ?? []).join(" ") || `/api/health answered ${status}.`}`,
     });
+  const since = body.database?.since ? Date.parse(body.database.since) : NaN;
+  if (facts.now - since < NEW_DATABASE_DAYS * 24 * 3_600_000)
+    out.push({
+      level: "fail",
+      text: `${where} has a new database, first used on ${new Date(since).toISOString().slice(0, 16).replace("T", " ")} UTC. Accounts and projects from before are not in it.`,
+    });
   const released = facts.released;
   if (released && compareVersions(body.version, released.version) > 0) {
     const age = released.ageHours;
@@ -245,7 +261,7 @@ export function judgeSite(facts: SiteFacts): Finding[] {
   if (out.length === 0)
     out.push({
       level: "ok",
-      text: `${where} runs ${body.version}, with every migration run${released && body.version !== released.version ? ` (${released.version} is the newest release)` : ""}.`,
+      text: `${where} runs ${body.version}, with every migration run${released && body.version !== released.version ? ` (${released.version} is the newest release)` : ""}.${typeof body.database?.ms === "number" ? ` Its database answered in ${body.database.ms} ms.` : ""}`,
     });
   return out;
 }

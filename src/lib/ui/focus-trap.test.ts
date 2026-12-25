@@ -7,10 +7,10 @@ test("Tab past the last control wraps to the first, Shift+Tab before the first t
   assert.equal(trapTarget(3, 0, true), 2);
 });
 
-test("a step between controls is left to the browser", () => {
-  assert.equal(trapTarget(3, 0, false), null);
-  assert.equal(trapTarget(3, 1, false), null);
-  assert.equal(trapTarget(3, 2, true), null);
+test("in between, Tab goes to the next control and Shift+Tab to the one before", () => {
+  assert.equal(trapTarget(3, 0, false), 1);
+  assert.equal(trapTarget(3, 1, false), 2);
+  assert.equal(trapTarget(3, 2, true), 1);
 });
 
 test("from outside the dialog, Tab comes back in at the start and Shift+Tab at the end", () => {

@@ -614,6 +614,48 @@ try {
     await page.close();
   }
 
+  // 5d. An iPhone zooms into a field whose text is under 16px, and the page stays that way. Only Safari there reads
+  // the rule against it, so this test switches it on by hand.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.evaluate(() => {
+      const rule = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .find((one) => one instanceof CSSSupportsRule && /touch-callout/.test(one.conditionText));
+      const style = document.createElement("style");
+      style.textContent = [...(rule?.cssRules ?? [])].map((one) => one.cssText).join("\n");
+      document.head.append(style);
+    });
+    for (const where of ["Composer", "the Preview"]) {
+      if (where === "the Preview") await page.getByRole("button", { name: "Open preview" }).click();
+      const fields = page.locator("input:visible, textarea:visible, select:visible");
+      await fields.first().waitFor({ timeout: 10_000 });
+      const sizes = await fields.evaluateAll((all) =>
+        all.map((field) => Number.parseFloat(getComputedStyle(field).fontSize)),
+      );
+      check(
+        sizes.length > 0 && sizes.every((size) => size >= 16),
+        `on an iPhone no field in ${where} is small enough to zoom into (${sizes.join(", ")}px)`,
+      );
+      const box = await page
+        .locator("textarea:visible")
+        .first()
+        .evaluate((area) => ({ text: area.scrollHeight, room: area.clientHeight }));
+      const over = await pageOverflow(page);
+      check(
+        box.text <= box.room && over === 0,
+        `its box in ${where} still shows both lines, and nothing scrolls sideways (${box.text}px of text in ${box.room}px, ${over}px over)`,
+      );
+    }
+    await page.close();
+  }
+
   // 6. Pages say what they are: the editor is one click from the landing page, each page has its own title, and an unknown address gets a real 404.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -686,6 +728,46 @@ try {
       check(wide <= 0, `/bot ${where} does not scroll sideways (${wide}px over)`);
       await page.close();
     }
+  }
+
+  // 6c. A link clicked before the page has loaded still leads there. Firefox and Safari then stop what the page was
+  // still loading, which looks like a missing file; here the test stops it.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const held = [];
+    let leaving = false;
+    await page.route(/\/assets\/privacy-[^/]+\.js$/, async (route) => {
+      if (leaving) await route.abort();
+      else held.push(route);
+    });
+    await page.route(`${base}/benchmark`, async (route) => {
+      leaving = true;
+      for (const part of held) await part.abort();
+      // Time enough for the page to load itself again, as it does over a missing file.
+      await page.waitForTimeout(1_000);
+      await route.continue();
+    });
+    // From the click on, whether the page was ever gone from the screen.
+    await page.addInitScript(() => {
+      window.addEventListener("beforeunload", () => {
+        const look = () => {
+          if (!document.querySelector("main")) sessionStorage.setItem("blank", "yes");
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+    });
+    await page.goto(`${base}/privacy`, { waitUntil: "commit" });
+    await page.waitForFunction(() => "__TSR_ROUTER__" in window);
+    await page.locator('a[href="/benchmark"]:visible').first().click({ noWaitAfter: true });
+    const at = () => new URL(page.url()).pathname;
+    await eventually(page, () => at() === "/benchmark", 6_000);
+    const blank = await page.evaluate(() => sessionStorage.getItem("blank") !== null);
+    check(
+      held.length > 0 && at() === "/benchmark" && !blank,
+      `a link clicked before the page has loaded leads there, and the page stays on the screen until then (at ${at()}${blank ? ", it went blank" : ""})`,
+    );
+    await page.close();
   }
 
   // 7. The palette marks one row, a red row that comes in early does not read as the verdict, and a deleted line keeps its tint under the cursor.
@@ -1050,6 +1132,13 @@ try {
         .trim()
         .replace(/\s+/g, " ")
         .slice(0, 40);
+    // Unless a setting is on, Safari's own Tab passes over buttons and so leaves a dialog: every step has to be the dialog's.
+    await page.evaluate(() => {
+      window.tabsLeft = 0;
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Tab" && !event.defaultPrevented) window.tabsLeft += 1;
+      });
+    });
     for (const [label, opener, key] of [
       ["the file palette", 'button:has-text("Search harbor-api")', "Control+p"],
       ["File history", 'button[aria-label="File history"]', "Enter"],
@@ -1094,6 +1183,11 @@ try {
         await page.keyboard.press(tab % 3 === 2 ? "Shift+Tab" : "Tab");
         inside = await dialog.evaluate((el) => el.contains(document.activeElement));
       }
+      const tabsLeft = await page.evaluate(() => {
+        const left = window.tabsLeft;
+        window.tabsLeft = 0;
+        return left;
+      });
       await page.keyboard.press("Escape");
       const closed = await eventually(page, async () => (await modal.count()) === 0);
       // Focus goes back a moment after the dialog leaves: wait for it to land, then read where.
@@ -1101,8 +1195,8 @@ try {
       await eventually(page, async () => (await focused()) === from);
       const back = await focused();
       check(
-        Boolean(named_) && inside && closed && back === from,
-        `${label} by keyboard: a named dialog, focus stays inside it, Escape closes it, focus goes back (${[named_ ? "named" : "no name", inside ? "kept focus" : "focus left", closed ? "closed" : "still open", `back on "${back}"`].join(", ")})`,
+        Boolean(named_) && inside && tabsLeft === 0 && closed && back === from,
+        `${label} by keyboard: a named dialog, focus stays inside it, Escape closes it, focus goes back (${[named_ ? "named" : "no name", inside ? "kept focus" : "focus left", `${tabsLeft} Tabs left to the browser`, closed ? "closed" : "still open", `back on "${back}"`].join(", ")})`,
       );
     }
 

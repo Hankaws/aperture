@@ -555,11 +555,6 @@ html[data-theme="contrast"][data-accent="pink"] {
       box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
     }
 
-    .ide-workspace[data-pill="on"] [data-composer-pill] textarea {
-      min-height: 2.5rem;
-      height: 2.5rem;
-    }
-
     .ide-workspace[data-pill="on"] [data-composer-verdict] {
       display: -webkit-box !important;
       -webkit-line-clamp: 2;
@@ -1890,5 +1885,15 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-line:first-child {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* An iPhone zooms into a field whose text is under 16px, and the page stays that way. Only Safari on a phone or
+   tablet knows this property. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
   }
 }

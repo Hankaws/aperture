@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listJobs } from "./api";
+import { knownJobs, withKnown } from "./known";
 import type { JobRecord } from "./types";
 
 /** Load and poll only the active project's jobs; null means local/unassigned jobs. */
@@ -7,6 +8,10 @@ export function useJobs(enabled: boolean, projectId: string | null) {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const requestVersion = useRef(0);
+  const shown = useRef(jobs);
+  useEffect(() => {
+    shown.current = jobs;
+  }, [jobs]);
 
   const refresh = useCallback(async () => {
     if (!enabled) {
@@ -16,7 +21,9 @@ export function useJobs(enabled: boolean, projectId: string | null) {
     const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const next = await listJobs({ data: { projectId } });
+      const had = shown.current.filter((job) => job.projectId === projectId);
+      const answer = await listJobs({ data: { projectId, known: knownJobs(had) } });
+      const next = withKnown(answer, had);
       if (version === requestVersion.current) setJobs(next);
       return next;
     } catch {

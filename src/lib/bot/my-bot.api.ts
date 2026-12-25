@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
 import {
@@ -11,10 +11,10 @@ import {
 import { MAX_PINNED, type ChatHit, type ChatMeta, type MyBot } from "./my-bot";
 
 /** A sign-in-off visitor has no account to keep it on: their browser keeps it. */
-async function isVisitor(userId: string): Promise<boolean> {
+const isVisitor = createServerOnlyFn(async (userId: string): Promise<boolean> => {
   const { isVisitor } = await import("./private-chat.server");
   return isVisitor(userId);
-}
+});
 
 async function query() {
   const { memoryQuery } = await import("./memory.server");

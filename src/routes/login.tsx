@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { createServerFn } from "@tanstack/react-start";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
@@ -36,7 +37,13 @@ function providerErrorMessage(code: string): string {
   return "That sign-in didn't complete. Try again.";
 }
 
+const getDirectGoogleMode = createServerFn({ method: "GET" }).handler(async () => {
+  const { directGoogleEnabled } = await import("@/lib/auth/server");
+  return directGoogleEnabled;
+});
+
 export const Route = createFileRoute("/login")({
+  loader: () => getDirectGoogleMode(),
   validateSearch: (
     s: Record<string, unknown>,
   ): { next: NextRoute; pr?: string; error?: string } => ({
@@ -52,6 +59,8 @@ export const Route = createFileRoute("/login")({
 });
 
 function Login() {
+  const direct = Route.useLoaderData();
+  const methods = direct ? "Google" : "Google or X";
   const { next, pr, error: providerError } = Route.useSearch();
   const { user, isPending } = useCurrentUserState();
   // New accounts come from Google or X; the email form is for accounts that already have a password.
@@ -118,7 +127,7 @@ function Login() {
                   >
                     Report it privately
                   </a>{" "}
-                  and it will be removed, so you can sign in with Google or X.
+                  and it will be removed, so you can sign in with {methods}.
                 </>
               )}
             </p>
@@ -126,33 +135,64 @@ function Login() {
 
           {authEnabled ? (
             <div className="mt-6 flex flex-col gap-2">
-              {GROK_PROVIDERS.map((provider) => (
+              {direct ? (
                 <Button
-                  key={provider.providerId}
                   variant="outline"
                   className="h-11 w-full"
-                  onClick={() =>
-                    void signIn(provider.providerId, {
-                      callbackURL: landing(next, pr),
-                      errorCallbackURL: "/login",
-                    })
-                  }
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const res = await authClient.signIn.social({
+                        provider: "google",
+                        callbackURL: landing(next, pr),
+                        errorCallbackURL: "/login",
+                      });
+                      if (res.error) setError("Google sign-in failed. Please try again.");
+                    } catch {
+                      setError("Google sign-in failed. Please try again.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
                 >
-                  Continue with {provider.label}
+                  Continue with Google
                 </Button>
-              ))}
+              ) : (
+                GROK_PROVIDERS.map((provider) => (
+                  <Button
+                    key={provider.providerId}
+                    variant="outline"
+                    className="h-11 w-full"
+                    onClick={() =>
+                      void signIn(provider.providerId, {
+                        callbackURL: landing(next, pr),
+                        errorCallbackURL: "/login",
+                      })
+                    }
+                  >
+                    Continue with {provider.label}
+                  </Button>
+                ))
+              )}
             </div>
           ) : (
             <p className="mt-6 text-sm text-muted">Sign-in is disabled.</p>
           )}
 
+          {!emailOpen && error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
           {emailOpen ? (
             <form
               className="mt-6 space-y-3 border-t border-border pt-6"
               onSubmit={(event) => void onEmail(event)}
             >
               <p className="text-xs text-muted">
-                For accounts that already have a password. New accounts are made with Google or X.
+                For accounts that already have a password. New accounts are made with {methods}.
               </p>
               <div>
                 <label htmlFor="login-email" className="mb-1 block text-xs text-muted">

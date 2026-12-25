@@ -66,10 +66,12 @@ export async function completeTab(
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5",
-        max_tokens: 40,
-        temperature: 0.05,
-        // No stop at the line's end: Anthropic refuses a stop sequence of only white space.
+        model: "claude-haiku-5-5",
+        // It thinks unless told not to, and that would use up the few tokens a line needs.
+        thinking: { type: "disabled" },
+        max_tokens: 56,
+        // No temperature: it refuses one. No stop at the line's end: Anthropic refuses a stop
+        // sequence of only white space.
         messages: [{ role: "user", content: prompt }],
       }),
       signal,

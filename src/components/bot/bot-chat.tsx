@@ -65,6 +65,7 @@ import type { BotProfile } from "@/lib/bot/team";
 import { reportEntry, reportsDue, taskFor } from "@/lib/bot/reports";
 import { loadBotChat, saveBotChat } from "@/lib/bot/team.api";
 import type { BotTask } from "@/lib/bot/tasks";
+import type { ProviderId } from "@/lib/billing/plans";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
 import { cn } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
@@ -201,6 +202,8 @@ export function BotChat({
   const att = useAttachments();
   /** The pictures each message of this visit was sent with, to show them in it. */
   const [sentPictures, setSentPictures] = useState<Record<string, AgentImage[]>>({});
+  /** What the newest message was sent with: asking another model sends it again. */
+  const lastAttached = useRef<Attached>(NOTHING_ATTACHED);
   const box = useRef<HTMLTextAreaElement>(null);
   /** The conversation as it is now, for code that runs after an await. */
   const latest = useRef<Entry[]>([]);
@@ -210,6 +213,8 @@ export function BotChat({
   const memory = useMemory(bot.id, kept);
   /** Lines each reply offered to remember, by the reply's id: this visit only. */
   const [offers, setOffers] = useState<Record<string, string[]>>({});
+  /** Another saved model for an answer that did not come, by that entry's id: this visit only. */
+  const [others, setOthers] = useState<Record<string, ProviderId>>({});
 
   const show = (next: Entry[]) => {
     latest.current = next;
@@ -311,10 +316,20 @@ export function BotChat({
     };
     if (attached.images.length > 0)
       setSentPictures((now) => ({ ...now, [entry.id]: attached.images }));
+    lastAttached.current = attached;
     const asked: Entry[] = [...latest.current, entry];
     update(asked);
     setDraft("");
     await answer(asked, attached);
+  }
+
+  /** The question once more, this once to another saved model, because the person pressed for it. */
+  async function askOther(provider: ProviderId) {
+    const last = latest.current.at(-1);
+    if (busy || last?.role !== "assistant" || !last.error) return;
+    const rest = latest.current.slice(0, -1);
+    update(rest);
+    await answer(rest, lastAttached.current, { provider, failed: last });
   }
 
   /**
@@ -326,6 +341,7 @@ export function BotChat({
     const next = rewindTo(latest.current, messageId, text, id());
     if (!next) return;
     setEditing(null);
+    lastAttached.current = NOTHING_ATTACHED;
     update(next);
     await answer(next, NOTHING_ATTACHED);
   }
@@ -337,8 +353,15 @@ export function BotChat({
     update(showVersion(latest.current, at, index));
   }
 
-  /** Asks the bot about the conversation as it stands, and shows the answer as it is written. */
-  async function answer(asked: Entry[], attached: Attached) {
+  /**
+   * Asks the bot about the conversation as it stands, and shows the answer as it is written.
+   * `other`: by another saved model, in place of the answer that failed.
+   */
+  async function answer(
+    asked: Entry[],
+    attached: Attached,
+    other?: { provider: ProviderId; failed: Entry },
+  ) {
     setBusy(true);
     // The server reads the newest turns, each clipped: send no more than it takes.
     const turns: ChatTurn[] = asked
@@ -373,6 +396,7 @@ export function BotChat({
                 turns,
                 ...(attached.images.length > 0 ? { images: attached.images } : {}),
                 ...(attached.files.length > 0 ? { files: attached.files } : {}),
+                ...(other ? { provider: other.provider } : {}),
               },
             }),
         stoppedNow,
@@ -420,8 +444,12 @@ export function BotChat({
         const offered = out.memories;
         setOffers((now) => ({ ...now, [replyId]: offered.map((m) => m.id) }));
       }
-    } else if (out) reply = { id: id(), role: "assistant", text: out.error, error: true };
-    else if (stopped || control.signal.aborted) {
+    } else if (out) {
+      reply = { id: id(), role: "assistant", text: out.error, error: true };
+      const failedId = reply.id;
+      const next = out.other;
+      if (next) setOthers((now) => ({ ...now, [failedId]: next }));
+    } else if (stopped || control.signal.aborted) {
       // Stopped: what was written so far stays, as it was on screen.
       const sofar = liveText(raw);
       reply = sofar ? { id: id(), role: "assistant", text: sofar } : null;
@@ -429,7 +457,11 @@ export function BotChat({
     setLive(null);
     setLooking([]);
     setBusy(false);
-    if (!reply) return;
+    if (!reply) {
+      // Stopped before another model wrote a word: the answer that failed is back, with its button.
+      if (other) update([...latest.current, other.failed]);
+      return;
+    }
     // After the conversation as it is now: a card sent or dismissed meanwhile stays so.
     update([...latest.current, reply]);
     if (reply.role === "assistant" && !reply.error) onReply?.(reply.text);
@@ -582,6 +614,15 @@ export function BotChat({
                   <ChatError
                     text={entry.text}
                     busy={busy}
+                    other={
+                      at === entries.length - 1 && others[entry.id]
+                        ? {
+                            id: others[entry.id]!,
+                            sends: `this chat and what ${bot.name} looks up in ${repo}`,
+                            onAsk: () => void askOther(others[entry.id]!),
+                          }
+                        : undefined
+                    }
                     onRetry={
                       askedBefore(entries, at)
                         ? () => {

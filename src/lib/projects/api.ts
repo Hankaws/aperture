@@ -20,6 +20,7 @@ import { savedSecondModel, saveSecondModel } from "@/lib/agent/second-model-stor
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { cleanProjectName } from "./registry";
 import { readSavedFiles } from "./workspace-content";
+import { writeWorkspace } from "./workspace-write";
 import type {
   ProjectAutonomyResult,
   ProjectExecutionPolicyEvent,
@@ -182,22 +183,13 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     const files = withoutSecrets(data.files);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const updated = await sql<{ revision: string | number }>`
-      update project_workspaces w
-      set files = ${sealFiles(files)}::jsonb, revision = revision + 1, updated_at = now()
-      from user_projects p
-      where w.project_id = p.id and w.user_id = p.user_id
-        and p.id = ${data.projectId} and p.user_id = ${context.userId}
-        and w.revision = ${data.baseRevision}
-      returning w.revision
-    `;
-    if (updated[0]) {
-      await sql`
-        update user_projects set updated_at = now()
-        where id = ${data.projectId} and user_id = ${context.userId}
-      `;
-      return { ok: true, revision: Number(updated[0].revision) };
-    }
+    const revision = await writeWorkspace(sql, {
+      userId: context.userId,
+      projectId: data.projectId,
+      files: sealFiles(files),
+      baseRevision: data.baseRevision,
+    });
+    if (revision !== null) return { ok: true, revision };
     const current = await ownedWorkspace(context.userId, data.projectId);
     if (!current) return { ok: false, error: "Project not found." };
     return { ok: false, conflict: true, workspace: snapshot(current) };

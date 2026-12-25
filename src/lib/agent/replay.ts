@@ -50,6 +50,8 @@ export type Tape = {
   title: string;
   match: RegExp;
   reads: Call[];
+  /** The demo's bug this fixes: code that is in the file until it is fixed, and what to say of it. */
+  bug?: { code: string; says: string };
   plan: string[];
   planText: string;
   edits: Edit[];
@@ -71,6 +73,10 @@ export const TAPES: Tape[] = [
     title: "Fix the off-by-one in listTasks",
     match: /off[\s-]?by[\s-]?one|listtasks|paginat/i,
     reads: [read("src/store.ts"), read("tests/store.test.ts")],
+    bug: {
+      code: "tasks.slice(start + 1, start + pageSize + 1)",
+      says: "`listTasks` (src/store.ts) skips the first task of every page: it slices from `start + 1`.",
+    },
     plan: [
       "Start each page at its first task in `listTasks` (src/store.ts)",
       "Drop the off-by-one comment that described the bug",
@@ -97,6 +103,10 @@ export const TAPES: Tape[] = [
     title: "Return 404 from getTask when the id is missing",
     match: /\b404\b|gettask|not[\s-]found|missing (task|id)/i,
     reads: [read("src/routes/tasks.ts"), read("src/lib/errors.ts"), read("tests/tasks.test.ts")],
+    bug: {
+      code: "Should be 404 when missing",
+      says: "GET /tasks/:id (src/routes/tasks.ts) returns 200 with `null` for an unknown id instead of 404.",
+    },
     plan: [
       'In GET /tasks/:id (src/routes/tasks.ts), throw HttpError(404, "not_found") when getTask returns null',
       "Leave getTask returning null, since PATCH already handles that case",
@@ -123,6 +133,10 @@ export const TAPES: Tape[] = [
     title: "Reject titles longer than 80 characters",
     match: /\b80\b|long(er)? titles?|title.{0,20}(length|long)/i,
     reads: [read("src/lib/validate.ts"), read("tests/tasks.test.ts")],
+    bug: {
+      code: "Missing: reject titles longer than 80 characters",
+      says: "`requireTitle` (src/lib/validate.ts) accepts titles of any length.",
+    },
     plan: [
       "Reject titles over 80 characters in `requireTitle` (src/lib/validate.ts) with a 400 invalid_title",
       "Measure the trimmed title, so surrounding spaces don't count",
@@ -177,19 +191,12 @@ export const TAPES: Tape[] = [
   },
 ];
 
-/** The general question tape: the demo's known bugs, for "find bugs" or "explain this". */
-const OVERVIEW: Pick<Tape, "reads" | "answer"> = {
-  reads: [read("src/store.ts"), read("src/routes/tasks.ts"), read("src/lib/validate.ts")],
-  answer: [
-    "harbor-api has three known bugs:",
-    "",
-    "1. `listTasks` (src/store.ts) skips the first task of every page: it slices from `start + 1`.",
-    "2. GET /tasks/:id (src/routes/tasks.ts) returns 200 with `null` for an unknown id instead of 404.",
-    "3. `requireTitle` (src/lib/validate.ts) accepts titles of any length.",
-    "",
-    "Ask Composer to fix any of them.",
-  ].join("\n"),
-};
+/** What a general question reads ("find bugs", "explain this"): the files with the demo's known bugs. */
+const OVERVIEW_READS = [
+  read("src/store.ts"),
+  read("src/routes/tasks.ts"),
+  read("src/lib/validate.ts"),
+];
 
 /** The way to a real answer: on the public demo a model of one's own, elsewhere the server's setting. */
 const wayOn = (demo: boolean) =>
@@ -205,6 +212,24 @@ const fallback = (demo: boolean) =>
     "",
     wayOn(demo),
   ].join("\n");
+
+/** The known bugs that are still in the files just read. One that was fixed since is not named. */
+function overview(seen: string[], demo: boolean): string {
+  const left = TAPES.flatMap(({ bug }) =>
+    bug && seen.some((text) => text.includes(bug.code)) ? [bug.says] : [],
+  );
+  if (left.length === 0)
+    return `The bugs that were recorded for harbor-api are no longer in these files. ${wayOn(demo)}`;
+  return [
+    `harbor-api has ${["one known bug", "two known bugs", "three known bugs"][left.length - 1]}:`,
+    "",
+    ...left.map((says, i) => `${i + 1}. ${says}`),
+    "",
+    left.length === 1 ? "Ask Composer to fix it." : "Ask Composer to fix any of them.",
+  ].join("\n");
+}
+
+const GONE = "The bug that this recording fixes is no longer in these files.";
 
 const FIX_PROMPT_PREFIX = "Your edits do not pass";
 /** The editor's Send back prompt ends with this. A replay must not invent a passing fix. */
@@ -297,24 +322,25 @@ export function replayInline(messages: ReplayMessage[], demo = !replayEnabled())
   throw new Error(replayInlineError(demo));
 }
 
+/** Says to go on with the last ask, and asks for nothing itself. */
+const GO_ON =
+  /^(?:(?:ok(?:ay)?|yes|yep|sure|please|now|then|and|just)\b[\s,.!]*)*(?:(?:go|carry) (?:ahead|on)|continue|(?:do|fix) (?:it|that)|(?:try )?(?:it )?again|retry)?[\s.!]*$/i;
+
 export function findTape(messages: ReplayMessage[]): Tape | null {
   // Skip the system prompt and the context message (which quotes file
-  // contents, including the bugs' own comments); search the newest ask first.
+  // contents, including the bugs' own comments). The newest ask decides: an
+  // older one's recording would answer a question that nobody asked.
   // A browser run's output can quote any test name: it is not an ask.
-  const asks = messages
+  const ask = messages
     .slice(2)
     .filter((m) => m.role === "user" && typeof m.content === "string")
-    .map((m) => m.content as string)
+    .map((m) => (m.content as string).trim())
     .filter((text) => !text.startsWith(CONTINUATION_PREFIX))
-    .filter((text) => !isFailedFixAsk(text) && !/^build it\b/i.test(text))
-    .reverse();
-  for (const text of asks) {
-    // A later tape can be a narrower match for the same words (listTasks is
-    // both a real fix and the bad-return recording). The narrower one is last.
-    const hits = TAPES.filter((t) => t.match.test(text));
-    if (hits.length > 0) return hits[hits.length - 1]!;
-  }
-  return null;
+    .filter((text) => !isFailedFixAsk(text) && !/^build it\b/i.test(text) && !GO_ON.test(text))
+    .at(-1);
+  // A later tape can be a narrower match for the same words (listTasks is
+  // both a real fix and the bad-return recording). The narrower one is last.
+  return (ask !== undefined && TAPES.filter((t) => t.match.test(ask)).at(-1)) || null;
 }
 
 type Phase = "plan" | "build" | "read";
@@ -397,10 +423,14 @@ export function replayCompletion(
   );
   const last = messages.at(-1);
 
+  const seen = rounds.flatMap((r) => r.results.filter((_, i) => r.names[i] === "read_file"));
+  const fixed = Boolean(tape?.bug && !seen.some((text) => text.includes(tape.bug!.code)));
+
   if (phase === "read") {
-    const reads = tape?.reads ?? OVERVIEW.reads;
-    if (!did("read_file")) return callsAt(rounds.length, reads);
-    return { content: elsewhere ? fallback(demo) : (tape?.answer ?? OVERVIEW.answer) };
+    if (!did("read_file")) return callsAt(rounds.length, tape?.reads ?? OVERVIEW_READS);
+    if (elsewhere) return { content: fallback(demo) };
+    if (!tape) return { content: overview(seen, demo) };
+    return { content: fixed ? `${GONE} ${wayOn(demo)}` : tape.answer };
   }
 
   // The browser ran the check this recording asked for: say what it found.
@@ -413,6 +443,7 @@ export function replayCompletion(
   if (elsewhere) return { content: fallback(demo) };
 
   if (phase === "plan") {
+    if (fixed) return { content: `${GONE} ${wayOn(demo)}` };
     if (!did("set_plan")) {
       return callsAt(rounds.length, [
         {

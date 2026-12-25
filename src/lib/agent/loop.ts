@@ -5,6 +5,7 @@ import { filesAbout, indexFiles, semanticSearch, showHits } from "@/lib/indexer/
 import { repoMap } from "@/lib/indexer/repo-map";
 import { pickLoopFiles } from "@/lib/security/agent-files";
 import { applySearchReplace } from "./apply-edit";
+import { REDACTED_RULE } from "./unredact";
 import type { ChatMessage, Completion, CompletionCfg } from "./complete.server";
 import type { AgentToolDef } from "./tools";
 import type { AgentStreamEvent } from "./events";
@@ -34,7 +35,7 @@ import { failureLine } from "@/lib/billing/link-check";
 import { inTurnCheckPrompt } from "@/lib/workspace/checks";
 import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
-import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
+import { isSecretPath, sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
 import { holdWrites, type McpWrite } from "@/lib/mcp/call";
 import type {
@@ -122,6 +123,7 @@ function systemPrompt(
     "The user may attach files with @path, @codebase (indexed search), or @repo-map. Treat those as the primary context.",
     "mcp_call uses MCP servers from Settings → Agents. Read-only tools return now. Anything that changes state waits for the user to confirm.",
     "Never repeat API keys, tokens, passwords, private keys, or secret-looking strings. If one appears, write [redacted].",
+    REDACTED_RULE,
     "For UI work, reuse tokens and classes from the UI context. Do not invent a palette.",
     "The ## Stack section in project rules is auto-maintained. Reuse that runtime, layout, and tokens.",
     mode === "composer" && role !== "review" && phase !== "plan"
@@ -204,6 +206,7 @@ function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
       oldText: prev.oldText,
       newText: edit.newText,
       description: `${prev.description}; ${edit.description}`,
+      ...(prev.movedFrom && { movedFrom: prev.movedFrom }),
     });
   }
   return [...byPath.values()];
@@ -316,6 +319,8 @@ export type LoopHost = {
     /** The person allowed this script to reach hosts named in its body. */
     approvalId?: string,
     projectId?: string | null,
+    /** The edits staged so far, one a file: `files` has them already, with what is hidden from the agent left out. */
+    edits?: ProposedEdit[],
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -337,7 +342,7 @@ export type LoopHost = {
 };
 
 export async function runLoop(
-  input: AgentInput,
+  asked: AgentInput,
   config: CompletionCfg & {
     userId?: string;
     deadline?: number;
@@ -350,6 +355,12 @@ export async function runLoop(
   host: LoopHost,
 ): Promise<AgentResult> {
   const { memoryReceipt, ...cfg } = config;
+  // As the files below: whoever starts a run, no key or password in it goes to the model.
+  const input: AgentInput = {
+    ...asked,
+    instruction: redactSecrets(asked.instruction),
+    history: asked.history.map((turn) => ({ ...turn, content: redactSecrets(turn.content) })),
+  };
   const flavor = flavorOf(input);
   const reviewing = input.role === "review";
   // The agent works on the files as they will be once staged edits apply: a
@@ -538,6 +549,7 @@ export async function runLoop(
               allowed ?? undefined,
               approvalId,
               input.projectId ?? null,
+              mergeEdits(ctx.edits),
             );
             if (ask && approvalId && !result.ran && result.text.includes(APPROVAL_EXPIRED))
               await hold();
@@ -1195,7 +1207,15 @@ async function runInline(
   const sel = input.selection;
   if (!sel) return { ok: false, error: "Select code first." };
   const file = files[sel.path];
-  if (file === undefined) return { ok: false, error: `Missing file ${sel.path}` };
+  if (file === undefined)
+    return {
+      ok: false,
+      error: isSecretPath(sel.path)
+        ? `${sel.path} holds secrets, so it does not go to a model. Change it by hand.`
+        : `Missing file ${sel.path}`,
+    };
+  // Nothing to look for would make the answer the whole file.
+  if (!sel.text) return { ok: false, error: "Select code first." };
 
   const messages: ChatMessage[] = [
     {

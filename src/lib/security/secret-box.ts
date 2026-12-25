@@ -4,6 +4,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
  * The at-rest format for saved secrets (model keys, tokens, MCP servers).
  * AES-256-GCM, base64url parts. Pure: the keys come from the caller.
  *
+ * <last4> is readable: the end of a key, so Settings can say which one is saved. For all else it is
+ * empty, as a short name would be readable whole.
+ *
  * v1  aperture.v1:<last4>:<iv>:<tag>:<ciphertext>
  *     Key derived from the sign-in secret. Read forever, written only while
  *     no secrets key is set.
@@ -13,6 +16,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
  */
 const V1 = "aperture.v1";
 const V2 = "aperture.v2";
+const CIPHER = "aes-256-gcm";
+/** Whole tags only: Node would also take one cut to 4 bytes, which is far easier to guess. */
+const TAG = { authTagLength: 16 };
 
 export type SecretsKey = { kid: string; key: Buffer };
 
@@ -43,7 +49,7 @@ export function isSealed(stored: string): boolean {
 
 function seal(plain: string, key: Buffer): { iv: string; tag: string; ct: string } {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const cipher = createCipheriv(CIPHER, key, iv, TAG);
   const ct = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return {
     iv: iv.toString("base64url"),
@@ -54,7 +60,7 @@ function seal(plain: string, key: Buffer): { iv: string; tag: string; ct: string
 
 function unseal(key: Buffer, iv: string, tag: string, ct: string): string | null {
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+    const decipher = createDecipheriv(CIPHER, key, Buffer.from(iv, "base64url"), TAG);
     decipher.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([
       decipher.update(Buffer.from(ct, "base64url")),
@@ -65,9 +71,8 @@ function unseal(key: Buffer, iv: string, tag: string, ct: string): string | null
   }
 }
 
-/** Writes v2 under the current key when there is one, else v1 exactly as before. */
-export function sealSecret(plain: string, keys: SecretKeys): string {
-  const last4 = plain.slice(-4);
+/** Writes v2 under the current key when there is one, else v1. `last4` stays readable beside it. */
+export function sealSecret(plain: string, keys: SecretKeys, last4 = plain.slice(-4)): string {
   if (!keys.current) {
     const { iv, tag, ct } = seal(plain, keys.legacy);
     return [V1, last4, iv, tag, ct].join(":");
@@ -129,9 +134,14 @@ export function secretsProtection(
 export type Reseal = { kind: "keep" } | { kind: "unreadable" } | { kind: "reseal"; next: string };
 
 /** What the sweep does with one stored value once a current key is set. */
-export function planReseal(stored: string, keys: SecretKeys & { current: SecretsKey }): Reseal {
-  if (isCurrent(stored, keys.current)) return { kind: "keep" };
+export function planReseal(
+  stored: string,
+  keys: SecretKeys & { current: SecretsKey },
+  { showsEnd = true }: { showsEnd?: boolean } = {},
+): Reseal {
+  if (isCurrent(stored, keys.current) && (showsEnd || !sealedLast4(stored)))
+    return { kind: "keep" };
   const plain = openSecret(stored, keys);
   if (plain === null || plain === "") return { kind: "unreadable" };
-  return { kind: "reseal", next: sealSecret(plain, keys) };
+  return { kind: "reseal", next: sealSecret(plain, keys, showsEnd ? undefined : "") };
 }

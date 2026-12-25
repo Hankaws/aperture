@@ -17,20 +17,22 @@ type Column = {
   column: string;
   secondId?: string;
   storage?: "files";
+  /** Settings says how it ends, so its last four characters stay readable. */
+  showsEnd?: true;
 };
 
 /** Every column that holds a saved credential, with its table's row key. */
 export const SECRET_COLUMNS = [
-  { table: "user_settings", id: "user_id", column: "grok_key" },
-  { table: "user_settings", id: "user_id", column: "openai_key" },
-  { table: "user_settings", id: "user_id", column: "anthropic_key" },
-  { table: "user_settings", id: "user_id", column: "gemini_key" },
-  { table: "user_settings", id: "user_id", column: "deepseek_key" },
-  { table: "user_settings", id: "user_id", column: "custom_key" },
-  { table: "user_settings", id: "user_id", column: "github_token" },
+  { table: "user_settings", id: "user_id", column: "grok_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "openai_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "anthropic_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "gemini_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "deepseek_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "custom_key", showsEnd: true },
+  { table: "user_settings", id: "user_id", column: "github_token", showsEnd: true },
   { table: "user_settings", id: "user_id", column: "mcp_json" },
   { table: "user_agents", id: "id", column: "token_enc" },
-] as const;
+] as const satisfies readonly Column[];
 
 /** Every persisted field written with sealText/sealFiles. SQL identifiers are constants. */
 export const CONTENT_COLUMNS = [
@@ -168,11 +170,13 @@ async function rotateColumns(
     const where = credentials
       ? `${value} is not null and ${value} <> '' and ${value} not like $1`
       : `(${value} like 'aperture.v1:%' or ${value} like 'aperture.v2:%') and ${value} not like $1`;
-    for await (const rows of pages(query, c, where, [`aperture.v2:${keys.current.kid}:%`])) {
+    // Without a readable end, two colons stand side by side: one that has it is sealed again.
+    const settled = `aperture.v2:${keys.current.kid}:${c.showsEnd ? "" : ":"}%`;
+    for await (const rows of pages(query, c, where, [settled])) {
       for (const row of rows) {
         const stored = unpack(c, row.value);
         if (!stored || (!credentials && !isSealed(stored.value))) continue;
-        const plan = planReseal(stored.value, keys);
+        const plan = planReseal(stored.value, keys, { showsEnd: Boolean(c.showsEnd) });
         if (plan.kind === "unreadable") counts.unreadable += 1;
         if (plan.kind !== "reseal") continue;
         const ids = rowKeys(c);

@@ -41,6 +41,36 @@ test("a private key cut by the window sends nothing; a whole one is redacted", (
   assert.doesNotMatch(context.prefix, /MIIEvQIBADANBgkqhkiG9w0BAQEFAASC/);
 });
 
+test("while a password is typed nothing is sent, and around it the rest is", () => {
+  const typed = (before: string, after: string) => tabContext("src/db.ts", before, after);
+  const line = 'const db = { user: "app", password: "';
+  for (const word of ["", "c", "corre", "correct-hor", "correct-horse"])
+    assert.equal(typed(line + word, '" };'), null, word);
+  assert.equal(typed(`${line}correct`, '-horse" };'), null);
+  assert.deepEqual(typed('const db = { user: "', 'app", password: "correct-horse" };\n'), {
+    prefix: 'const db = { user: "',
+    suffix: 'app", password: "[redacted]" };\n',
+  });
+  assert.equal(typed(`${line}correct-horse" };`, "\n")?.prefix, `${line}[redacted]" };`);
+  assert.equal(tabContext("app.yml", "db:\n  password: co", "\n"), null);
+});
+
+test("where code gives the password there is something to suggest", () => {
+  for (const before of ["const password = ", "login({ user, password: acc", 'if (key === "'])
+    assert.equal(tabContext("src/db.ts", before, "\n")?.prefix, before);
+});
+
+test("the text around the window tells what is in it", () => {
+  const edge = (which: string) => `${"-".repeat(5)}${which} PRIVATE KEY${"-".repeat(5)}`;
+  const body = Array.from({ length: 60 }, () => "aB3+/".repeat(12)).join("\n");
+  const pem = `const pem = \`${edge("BEGIN")}\n${body}\n${edge("END")}\`;\n`;
+  const after = tabContext("src/keys.ts", `${pem}const port = `, ";\n");
+  assert.match(after!.prefix, /^const pem = `\[redacted private key\]`;\nconst port = $/);
+  // The window alone would start in the middle of the key.
+  const middle = pem.length - 300;
+  assert.equal(tabContext("src/keys.ts", pem.slice(0, middle), pem.slice(middle)), null);
+});
+
 test("a secret file sends nothing", () => {
   assert.equal(tabContext(".env", "TOKEN=abcdefgh", ""), null);
 });

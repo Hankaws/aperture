@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 
 /**
  * Where GitHub sends the browser back after Connect with GitHub: the state
- * must match this browser's cookie, then the code is traded for a token and
- * the token saved on the signed-in account, as a pasted one is. Every path
- * ends back on the page that started it, with `?github=<outcome>`.
+ * must fit this browser's cookie and the signed-in account, then the code is
+ * traded for a token and the token saved on that account, as a pasted one is.
+ * Every path ends back on the page that started it, with `?github=<outcome>`.
  */
 export const Route = createFileRoute("/api/github/callback")({
   server: {
@@ -14,8 +14,9 @@ export const Route = createFileRoute("/api/github/callback")({
         const url = new URL(request.url);
         const { env } = await import("@/lib/env.server");
         const site = env("BETTER_AUTH_URL") ?? url.origin;
+        const secure = new URL(site).protocol === "https:";
         const saved = oauth.readStateCookie(
-          oauth.cookieFrom(request.headers.get("cookie"), oauth.STATE_COOKIE),
+          oauth.cookieFrom(request.headers.get("cookie"), oauth.stateCookieName(secure)),
         );
         const next = saved?.next ?? "/bot";
         // The state is used once, whatever happens next.
@@ -24,13 +25,21 @@ export const Route = createFileRoute("/api/github/callback")({
             status: 302,
             headers: {
               Location: new URL(oauth.withOutcome(next, outcome), site).toString(),
-              "Set-Cookie": oauth.stateCookieHeader("", 0, new URL(site).protocol === "https:"),
+              "Set-Cookie": oauth.stateCookieHeader("", 0, secure),
               "Cache-Control": "no-store",
             },
           });
 
-        if (!saved || !oauth.stateMatches(saved.state, url.searchParams.get("state")))
+        if (!saved) return back("failed");
+        const { requireUserId } = await import("@/lib/auth/verify.server");
+        let userId: string;
+        try {
+          userId = await requireUserId();
+        } catch {
           return back("failed");
+        }
+        const expected = await oauth.stateFor(saved.secret, userId);
+        if (!oauth.stateMatches(expected, url.searchParams.get("state"))) return back("failed");
         if (url.searchParams.get("error"))
           return back(url.searchParams.get("error") === "access_denied" ? "denied" : "failed");
         const code = url.searchParams.get("code");
@@ -39,14 +48,6 @@ export const Route = createFileRoute("/api/github/callback")({
         const { githubOAuthConfig, exchangeCode } = await import("@/lib/github/oauth.server");
         const config = githubOAuthConfig();
         if (!config) return back("unavailable");
-
-        const { requireUserId } = await import("@/lib/auth/verify.server");
-        let userId: string;
-        try {
-          userId = await requireUserId();
-        } catch {
-          return back("failed");
-        }
 
         const redirectUri = new URL(oauth.GITHUB_CALLBACK_PATH, site).toString();
         const exchanged = await exchangeCode(config, code, redirectUri);

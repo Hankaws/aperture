@@ -1745,6 +1745,28 @@ test("the project's tests never inherit a parent test runner's context", () => {
   assert.equal(env.CI, "true");
 });
 
+test("the project's tests get what a step of the workflow gets, not what the action does", () => {
+  const step = {
+    PATH: "/bin",
+    GITHUB_WORKSPACE: "/w",
+    NODE_AUTH_TOKEN: "the project's own",
+    ACTIONS_STEP_DEBUG: "true",
+    INPUTS: "x",
+  };
+  const env = testEnv({
+    ...step,
+    "INPUT_GITHUB-TOKEN": "t",
+    INPUT_COMMENT: "true",
+    STATE_isPost: "true",
+    ACTIONS_RUNTIME_TOKEN: "r",
+    ACTIONS_RUNTIME_URL: "u",
+    ACTIONS_RESULTS_URL: "u",
+    ACTIONS_CACHE_URL: "u",
+    ACTIONS_CACHE_SERVICE_V2: "true",
+  });
+  assert.deepEqual(env, { ...step, CI: "true", FORCE_COLOR: "0", NO_COLOR: "1" });
+});
+
 test("maintainer mode is amber, never fails the step, and can be set from the config file", () => {
   const dir = repo(
     {

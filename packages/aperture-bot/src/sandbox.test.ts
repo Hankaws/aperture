@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -42,13 +50,38 @@ test("a run works on a copy without .git or node_modules, with the agent's files
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, ".git/config"), "secret remote");
   writeFileSync(join(dir, "src/a.ts"), "old");
-  const work = copyProject(dir, { "src/a.ts": "new", "src/b.ts": "added" });
+  writeFileSync(join(dir, "src/gone.ts"), "removed by the change");
+  const work = copyProject(
+    dir,
+    new Map([
+      ["src/a.ts", "new"],
+      ["src/b.ts", "added"],
+      ["src/gone.ts", null],
+    ]),
+  );
   assert.equal(readFileSync(join(work, "src/a.ts"), "utf8"), "new");
   assert.equal(readFileSync(join(work, "src/b.ts"), "utf8"), "added");
+  assert.equal(existsSync(join(work, "src/gone.ts")), false);
   assert.equal(existsSync(join(work, ".git")), false);
   assert.equal(existsSync(join(work, "node_modules")), false);
   assert.equal(readFileSync(join(dir, "src/a.ts"), "utf8"), "old", "the checkout is untouched");
+  assert.equal(existsSync(join(dir, "src/gone.ts")), true, "the checkout is untouched");
 });
+
+test(
+  "a link in the copy leads to the copy's own file",
+  { skip: process.platform === "win32" && "links need a right most people do not have on Windows" },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "aperture-bot-copy-"));
+    writeFileSync(join(dir, "real.txt"), "of the checkout");
+    symlinkSync("real.txt", join(dir, "link.txt"));
+    const work = copyProject(dir, null);
+    assert.equal(readlinkSync(join(work, "link.txt")), "real.txt");
+    writeFileSync(join(work, "link.txt"), "written by a test");
+    assert.equal(readFileSync(join(work, "real.txt"), "utf8"), "written by a test");
+    assert.equal(readFileSync(join(dir, "real.txt"), "utf8"), "of the checkout");
+  },
+);
 
 test("a run says why it cannot start", () => {
   const dir = mkdtempSync(join(tmpdir(), "aperture-bot-pkg-"));

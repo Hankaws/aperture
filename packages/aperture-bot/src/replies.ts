@@ -81,6 +81,11 @@ function checksTable(result: BotResult): string[] {
   ];
 }
 
+/** The edits the bot does not make: whoever merges the rest has to know they are missing. */
+function notWritten(result: BotResult): string[] {
+  return result.refused.map((r) => `Refused to write \`${r.path}\`: ${r.reason}.`);
+}
+
 function plan(result: BotResult): string[] {
   return result.plan.length > 0
     ? ["**Plan**", ...result.plan.map((s) => `- ${quiet(s.content)}`)]
@@ -210,6 +215,7 @@ export function pullBody(
       "",
       ...checksTable(result),
     ],
+    notWritten(result),
     agentSaid(result),
     skillsLine(result.skills),
     lessons > 0
@@ -257,6 +263,7 @@ export function doneReply(
   return join(
     [text],
     plan(result),
+    notWritten(result),
     skillsLine(result.skills),
     nextList(result.next),
     [footer(result, ctx.run, ctx.tests)],
@@ -277,7 +284,7 @@ export function notDoneReply(result: BotResult, diff: string, ctx: ReplyContext)
     [OUTCOME[outcome]],
     result.error ? [`> ${quiet(result.error)}`] : [],
     checksTable(result),
-    result.refused.map((r) => `Refused to write \`${r.path}\`: ${r.reason}.`),
+    notWritten(result),
     diff
       ? [
           "<details><summary>The change I did not push</summary>",

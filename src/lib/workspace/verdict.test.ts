@@ -69,6 +69,24 @@ test("singular and empty cases read cleanly", () => {
   assert.equal(checkVerdict([]).headline, "Nothing to check here");
 });
 
+test("with a note to read or a line to choose, the headline says that first, and not that it is safe", () => {
+  const open = (notes: number, clashes: number, ...statuses: CheckStatus[]) =>
+    checkVerdict(rows(...statuses), { notes, clashes });
+  const v = open(1, 0, "pass", "pass", "skip");
+  assert.equal(v.headline, "Before you apply: read the note");
+  assert.equal(v.detail, "2 checks passed · 1 could not run");
+  // What Apply goes by stays as it is.
+  assert.deepEqual([v.state, v.open], ["safe", true]);
+  assert.equal(open(2, 0, "pass").headline, "Before you apply: read the 2 notes");
+  assert.equal(open(2, 1, "pass").headline, "Before you apply: choose which lines to keep");
+  assert.equal(open(1, 0, "skip").detail, "1 could not run");
+  // A red or a running check comes before that.
+  assert.match(open(1, 1, "pass", "fail").headline, /^Held back: /);
+  assert.match(open(1, 0, "pass", "running").headline, /^Checking: /);
+  assert.equal(open(1, 0, "pass", "fail").open, false);
+  assert.equal(checkVerdict(rows("pass")).open, false);
+});
+
 test("the picture names what is red, what was already failing, what was already there, and what is waiting", () => {
   const tiles = pictureTiles(
     pictureOf(checkVerdict(rows("fail", "warn", "pass", "running", "skip"))),

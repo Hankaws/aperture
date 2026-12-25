@@ -7,6 +7,8 @@ test("text is unreadable at rest and a plain older value still opens", () => {
   const sealed = sealText("Plan my week");
   assert.equal(sealed.includes("Plan my week"), false);
   assert.equal(openText(sealed), "Plan my week");
+  // As short as the end of a key that Settings shows.
+  assert.equal(sealText("Shop").includes("Shop"), false);
   assert.equal(openText("already plain"), "already plain");
   assert.equal(openText(""), "");
 });

@@ -55,6 +55,7 @@ export async function answerQuestion(
       standing: askRules(options.maxNext),
       instruction: instructionFor(options.question, options.context),
       files: working.files,
+      leftOut: working.leftOut,
       // No one watches a run: the agent decides instead of asking.
       unattended: true,
     },

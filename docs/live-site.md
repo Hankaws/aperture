@@ -4,7 +4,7 @@ For the owner of [aperturesais.grok.me](https://aperturesais.grok.me). Work from
 
 ## How you hear about it
 
-- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when, three tries in a row, the site is gone, reports a problem, came up with an empty new database or lacks its own files. It closes the issue once it finds nothing wrong. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
+- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when, three tries in a row, the site is gone, reports a problem, came up with an empty new database, lacks its own files or has had no [nightly copy](backup.md) for three days. It closes the issue once it finds nothing wrong. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
 - **A red "Release check".** Once a day it also looks at the version, and at the two actions built from Aperture.
 - **Somebody tells you.** Neither check signs in, opens a project or asks a model, so they cannot see that one of those is broken.
 
@@ -44,7 +44,7 @@ Then answer two questions before you change anything:
 
 Grok told the owner this on 2026-12-23. It decides what a repair can be:
 
-- **No backup.** The database has no export and no restore. What is deleted there is gone. Never answer a problem by emptying or recreating the database.
+- **No backup.** The database has no export and no restore. What is deleted there is gone, unless [nightly copies](backup.md) are set up and one of them still has it. Never answer a problem by emptying or recreating the database.
 - **No secret settings of our own.** So no key can be changed from here, and nothing can be switched off with a setting. Closing the site takes a publish: see [Close the site](#close-the-site).
 
 Two rules follow from what happened to somebody else there:
@@ -67,7 +67,7 @@ What people have open stays in their browser. The bar at the bottom says "Not sa
 The host runs the database, so there is nothing to repair in it from here. What to do depends on what `/api/health` says:
 
 - **The site started without its database, or `source` is not `neon`.** Publish the same version again from the original chat, at once. Most likely only the connection is missing, not the data.
-- **`since` is a new date.** The site has an empty new database: people can sign in, and find an empty account. Publish once more from the original chat. If the date is still new, [close the site](#close-the-site), so that nobody starts again in the wrong place, and write to Grok.
+- **`since` is a new date.** The site has an empty new database: people can sign in, and find an empty account. Publish once more from the original chat. If the date is still new, [close the site](#close-the-site), so that nobody starts again in the wrong place, and write to Grok. If they cannot bring the old one back, [put a copy back](backup.md#put-a-copy-back).
 - **The database cannot be reached, and nothing was published just before.** Wait ten minutes, since a short interruption ends by itself. After that write to Grok, with the time it began and what `/api/health` says. Do not publish in the meantime: every publish changes the database first, and fails without one.
 
 Grok's staff answer in [their forum](https://forum.cursor.com/t/bug-managed-postgres-database-url-not-injected-into-live-serverless-runtime/180073). Everybody can read it: name the site and the time, never a key or anything of a person's.
@@ -78,6 +78,7 @@ Projects, chats and keys are saved encrypted, with a key made from the secret th
 
 1. Publish once more from the original chat, and open `/api/health` again.
 2. If it still says so, [close the site](#close-the-site) and write to Grok: the secret for signing in has changed, and the site needs the one from before. Close it, because what people save under the new secret is locked in turn once the old one is back.
+3. If Grok cannot bring it back, a [nightly copy](backup.md#put-a-copy-back) from before can still be opened. Download it at once, since each is kept for a few days only.
 
 Do not delete anything, and do not ask people to start again.
 

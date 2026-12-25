@@ -1392,6 +1392,19 @@ Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
 user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
 
+## Every table is named for the nightly copy
+
+`src/lib/backup/tables.ts` says of every table and column whether the nightly
+copy of the database (`docs/backup.md`) holds it. A migration that adds one names
+it there, or `src/lib/backup/backup.test.ts` fails. What signs somebody in or
+spends money stays out, with the reason beside it. A sealed column goes in
+`CONTENT_COLUMNS` (`src/lib/security/reencrypt.ts`) as well: else the copy holds
+it as it is sealed, and nobody can open that once the site's key is gone.
+
+Every new migration is named too. If each row from before it stays as it was, an
+older copy still fits: `LEAVES_ROWS` in `src/lib/backup/restore.ts`. Otherwise
+`CHANGES_ROWS` in the test.
+
 ## What a model is sent
 
 Everything a model, a bot or an outside agent reads goes through

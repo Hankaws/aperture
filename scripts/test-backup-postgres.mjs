@@ -172,6 +172,7 @@ try {
   const [lost, next] = await Promise.all([database("lost"), database("next")]);
   const outside = { NODE_OPTIONS: asksThere(github.url) };
   site = await serve(8171, lost, outside);
+  assert.match(await (await fetch(`${site.at}/privacy`)).text(), /A copy every night/);
   const client = new pg.Client({ connectionString: lost.href });
   await client.connect();
   const people = await createStagingAccounts(client);

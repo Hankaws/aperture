@@ -148,10 +148,12 @@ async function readable(at: Database): Promise<Record<string, Record<string, unk
 
 const about = { made: "2026-12-25T02:17:00.000Z", version: "9.9.9", site: "https://a.example" };
 
-async function copyOf(at: Database, id = randomUUID()): Promise<string[]> {
+const connect = (query: Query) => async () => ({ query, release: () => undefined });
+
+async function copyOf(at: Database): Promise<string[]> {
   return on(at, async (query) => {
     const lines: string[] = [];
-    for await (const line of copyLines(query, { ...about, id })) lines.push(line);
+    for await (const line of copyLines(connect(query), about)) lines.push(line);
     return lines;
   });
 }

@@ -3,6 +3,7 @@
  * made, a line for every row, and a last line that counts them. Without that last line it is not
  * whole. The rows come out readable, so whoever calls this locks them (age.ts).
  */
+import { randomUUID } from "node:crypto";
 import { openFiles } from "../security/at-rest.ts";
 import type { Query } from "../security/reencrypt.ts";
 import { openSecret } from "../security/secret-box.ts";
@@ -45,20 +46,26 @@ function open(table: string, row: Record<string, unknown>): CopyRow {
   return sealed.length > 0 ? { table, row, sealed } : { table, row };
 }
 
+/** A connection that nothing else uses, and how to give it back. */
+export type Connect = () => Promise<{ query: Query; release(): void }>;
+
 /**
- * Reads every copied table. `query` is one connection that nothing else uses: all of it is read in
- * a single transaction, so it shows the database at one moment while people go on working.
+ * Reads every copied table in a single transaction, so the copy shows the database at one moment
+ * while people go on working. The transaction ends before the connection goes back, also when
+ * whoever was reading stops half way.
  */
 export async function* copyLines(
-  query: Query,
-  about: Pick<CopyHead, "id" | "made" | "version" | "site">,
-): AsyncGenerator<string, CopyEnd, undefined> {
+  connect: Connect,
+  about: Pick<CopyHead, "made" | "version" | "site">,
+): AsyncGenerator<string, void, undefined> {
   const end: CopyEnd = { end: true, rows: {}, unreadable: 0 };
-  await query("begin isolation level repeatable read read only", []);
+  const { query, release } = await connect();
   try {
+    await query("begin isolation level repeatable read read only", []);
     const ran = await query('select name from public."_migrations" order by name', []);
     const head: CopyHead = {
       format: FORMAT,
+      id: randomUUID(),
       ...about,
       migrations: ran.map((row) => String(row.name)),
     };
@@ -83,10 +90,10 @@ export async function* copyLines(
       await query("close copied", []);
     }
     yield `${JSON.stringify(end)}\n`;
-    return end;
   } finally {
-    // Only read: there is nothing to keep, also when whoever was reading has gone.
+    // It only read, so there is nothing to keep.
     await query("rollback", []).catch(() => undefined);
+    release();
   }
 }
 

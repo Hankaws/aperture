@@ -2,6 +2,7 @@ import { pendingMigrations } from "../../scripts/migration-plan.mjs";
 import { databaseSource, type DbSource } from "./database-source.ts";
 import { hmrPeek, hmrSingleton } from "./hmr-singleton";
 import { checkoutRuntimeConnection, RuntimeDatabaseUnavailableError } from "./runtime-database.ts";
+import type { Query } from "./security/reencrypt.ts";
 
 /** Written into the build by vite.config.ts. Absent where a script runs these files without Vite. */
 declare const __BUILT_WITH_DATABASE__: boolean | undefined;
@@ -76,17 +77,24 @@ function toSql(run: Run): Sql {
   return sql;
 }
 
-function createNeonSql(): Promise<Sql> {
-  return hmrSingleton("__runtimeGuardedPgSqlPromise__", async () => {
+/** The one pool of this process; warm serverless instances reuse it. */
+function runtimePool() {
+  return hmrSingleton("__runtimePgPool__", async () => {
     // Regular Postgres driver: node-postgres (`pg`) — works directly with Neon's
-    // pooled endpoint. One pool per process; warm serverless instances reuse it.
+    // pooled endpoint.
     const { types } = await import("pg");
     const { createRuntimePostgresPool } = await import("./runtime-postgres.server.ts");
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
     if (!databaseUrl) throw new RuntimeDatabaseUnavailableError();
-    const pool = createRuntimePostgresPool(databaseUrl);
+    return createRuntimePostgresPool(databaseUrl);
+  });
+}
+
+function createNeonSql(): Promise<Sql> {
+  return hmrSingleton("__runtimeGuardedPgSqlPromise__", async () => {
+    const pool = await runtimePool();
     return toSql(async <T>(text: string, params: unknown[]) => {
       const connection = await checkoutRuntimeConnection(pool);
       try {
@@ -97,6 +105,36 @@ function createNeonSql(): Promise<Sql> {
       }
     });
   });
+}
+
+/**
+ * A connection of one's own, for statements that belong to one transaction. End the transaction
+ * before `release`: the next request gets the same connection. Only with DATABASE_URL.
+ */
+export async function ownConnection(): Promise<{ query: Query; release(): void }> {
+  if (dbSource !== "neon") throw new RuntimeDatabaseUnavailableError();
+  const connection = await checkoutRuntimeConnection(await runtimePool());
+  return {
+    query: async (text, params) =>
+      (await connection.query(text, params)).rows as Record<string, unknown>[],
+    release: connection.release,
+  };
+}
+
+/** Runs `work` in one transaction: all of it is kept, or nothing when it throws. */
+export async function inTransaction<T>(work: (query: Query) => Promise<T>): Promise<T> {
+  const { query, release } = await ownConnection();
+  try {
+    await query("begin isolation level read committed", []);
+    const result = await work(query);
+    await query("commit", []);
+    return result;
+  } catch (error) {
+    await query("rollback", []).catch(() => undefined);
+    throw error;
+  } finally {
+    release();
+  }
 }
 
 async function createPgliteSql(): Promise<Sql> {

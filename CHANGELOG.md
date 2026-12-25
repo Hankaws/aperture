@@ -36,6 +36,8 @@ release notes are every line from there down to the previous version.
 - **Many scheduled tasks due at one time start sooner.** Each call of the timer took ten schedules, so of 200 tasks set for nine o'clock the last began about twenty minutes late. Now a call starts up to fifty. ([#694](https://github.com/Hankaws/aperture/pull/694))
 - **A published site without its database says so.** When the host left it out, Aperture went on with an empty one in the server's memory. The editor said "Saved", and all of it was gone with the server. Now nothing is saved there, your work stays in the browser, and `/api/health` says what to do. ([#689](https://github.com/Hankaws/aperture/pull/689))
 - **A sign-in that cannot start says why.** "Continue with Google" and "Continue with X" did nothing at all when Aperture was busy or did not answer. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **Signing in again brings back what this browser kept.** After your session ran out, the project came back from your account, but the Composer conversation and edits that were not saved yet were gone. Now all of it returns, and the editor says so when you were signed out. What you make in the meantime stays when the page loads again, and becomes a project of its own in your account. ([#695](https://github.com/Hankaws/aperture/pull/695))
+- **Open tabs follow when you sign in or out.** Do either in one tab, and the others load again, as does a page you go back to. ([#695](https://github.com/Hankaws/aperture/pull/695))
 
 ## 0.56.1 - 2026-12-25
 

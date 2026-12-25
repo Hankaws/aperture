@@ -75,3 +75,17 @@ test("resolveAgentTask needs you while an outside agent waits for an answer", ()
     ],
   );
 });
+
+test("the count of a plan's steps stands beside the task, not in its words too", () => {
+  for (const preview of [true, false]) {
+    const plan = [{ id: "a", content: "Read store", status: "pending" as const }];
+    const task = resolveAgentTask({
+      running: false,
+      indexing: false,
+      preview,
+      messages: [planMsg({ plan })],
+    });
+    assert.deepEqual([task.done, task.total], [0, 1]);
+    assert.doesNotMatch(`${task.label} ${task.detail}`, /\d/);
+  }
+});

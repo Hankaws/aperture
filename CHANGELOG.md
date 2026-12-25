@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **You can delete one saved project.** Settings, under Plan, lists the projects your account keeps and the room each one takes. Until now only deleting the whole account removed a project. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **An applied change can be sent to GitHub from Composer.** In a project from GitHub, Composer says how many of its files the repository does not have yet. The button beside it opens the dialog that the status bar opens: push them, or open a pull request. ([#687](https://github.com/Hankaws/aperture/pull/687))
 
 ### Changed
 
@@ -22,6 +23,11 @@ release notes are every line from there down to the previous version.
 - **Your own bot keeps your newest 200 chats, and every one you pinned.** It listed the newest 100 and kept older ones where nobody could open them. Now you see 200, and what is past that is removed the next time you chat. ([#683](https://github.com/Hankaws/aperture/pull/683))
 - **A finished background task leaves less behind.** The copy of your project it was given goes when it is done. Tasks older than 30 days are removed for everybody, also in a project nobody opens, and so are sign-ins that ran out. Finished tasks take up to 100 MB of an account; past that the oldest go first. ([#683](https://github.com/Hankaws/aperture/pull/683))
 - **More actions have a limit per minute.** Saving settings, starting background tasks and opening projects now do too. The limits are far above what a person does by hand, and the message says to wait a few seconds. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **The first model key you save is used at once.** A key for GPT, Claude, Gemini or DeepSeek waited until you had picked that model as well, and Composer kept to recordings or asked for a Grok key. If the model you have can answer, it stays. Settings link to the page where each provider makes keys, and the list of models ends in "Add a model key…". ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **A request with nothing open starts a project.** It used to run on the files of the sample project, which nobody could see. If it writes a page, the preview opens with it. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Review and a plan's workers use the model you picked.** Both asked for Grok, so with any other key they could not start, and said "Need 2 turns for these workers". Until you choose a crew, your model does it. "Show crew" opens the list to choose from, and a run that cannot start says what is missing. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **The editor's checks have the last word on a change.** Each reply on aperturesais.grok.me ended in "Not checked", also when the checks had run in your browser and passed. That line is gone where the server runs no tests, and what your checks found stays with the change you applied. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **The recorded demo answers only what was recorded.** Another request got the last recording again, a bug you had fixed was still listed, and in a project of your own it spoke of the sample's bugs. Now it says what it knows and how to get a real model: sign in and save a key. ([#687](https://github.com/Hankaws/aperture/pull/687))
 
 ### Fixed
 
@@ -37,6 +43,8 @@ release notes are every line from there down to the previous version.
 - **The guide for a first visit says where your code is kept when you sign in.** It only said that it stays in this browser. ([#683](https://github.com/Hankaws/aperture/pull/683))
 - **The editor stays inside its window.** With a few replies from your own model in Composer the whole page became taller than the window and scrolled: the title bar, the verdict of the checks and Apply slid out of sight. On a phone one plan was enough. On Windows and Linux a second scrollbar stood beside the editor, with nothing to scroll. ([#685](https://github.com/Hankaws/aperture/pull/685))
 - **Without an account, nothing says that a save failed.** Typing or pressing Apply showed "Could not save this project" and "Not saved" to visitors who have no account to save to. The status bar now says "This browser only", and the button for a new project says to sign in before it asks for a name. Sign in from another tab, and what is open is saved to your account. If your session has ended, the message says that instead of leaving you to guess. ([#685](https://github.com/Hankaws/aperture/pull/685))
+- **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
 
 ## 0.56.0 - 2026-12-24
 

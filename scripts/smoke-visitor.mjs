@@ -742,6 +742,16 @@ try {
       "without a key of their own, Composer says it is the replay model",
     );
     await page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "GPT", exact: true }).click();
+    await page
+      .locator('input[type="password"]')
+      .first()
+      .fill(["sk", "smoke".repeat(6)].join("-"));
+    await page.getByRole("button", { name: "Save key" }).click();
+    check(
+      await waitForText(page, /Your GPT ···moke\s[\s\S]{0,80}In use/, 15_000),
+      "a first key is used at once, whichever provider it is for",
+    );
     await page.getByRole("button", { name: "Custom", exact: true }).click();
     await page.getByLabel("Base URL").fill(`${ownModel.url}/v1`);
     await page.getByLabel("Model", { exact: true }).fill("stand-in");
@@ -776,6 +786,11 @@ try {
       ownModel.calls.length > 0 &&
         ownModel.calls.every((call) => call.key === "Bearer smoke-own-key"),
       "with their own key, and never the server's",
+    );
+    check(
+      /\buntitled\b/.test(await bodyText(page)) &&
+        ownModel.calls.every((call) => !call.body.includes("harbor-api")),
+      "asked with nothing open, it got a project of its own and not the hidden sample's files",
     );
     clean(errors, "own model on the demo host");
     await context.close();

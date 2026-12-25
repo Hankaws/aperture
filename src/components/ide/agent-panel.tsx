@@ -1458,8 +1458,8 @@ function EmptyComposer({
         {/* The promise first: the last word is the check, not the model. */}
         <p className="text-sm font-medium text-fg">
           It does not call a change done until a check agrees. A failure that was already there is
-          not blamed on the change. What it learns stays in this browser, or in the repository if
-          you ask.
+          not blamed on the change. What it learns stays in this browser, unless you save it to the
+          project or the repository.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst

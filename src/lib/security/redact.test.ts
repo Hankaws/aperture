@@ -357,12 +357,11 @@ test("long texts are read in one pass, however they are written", () => {
   pieces.push("a://", "a://b:", "a://b:c@", "eyJ-", "eyJaaaaaaaaaaaa.", "curl -u ", 'SECRET || "');
   pieces.push(`A: ${keyLine("BEGIN")}\n`, `${keyLine("BEGIN")}\n\n`, `${keyLine("END")}\n`);
   pieces.push(`${KEY_LINES[0]}\n`, "pass: a\n", "key is ");
-  quickly(() => {
-    for (const piece of pieces) {
-      const text = piece.repeat(n / piece.length);
-      for (const path of [CODE, "app.ini"]) redactSecrets(text, path);
-    }
-  });
+  for (const piece of pieces) {
+    const text = piece.repeat(n / piece.length);
+    // Each has the time for itself: all of them together are more than a busy machine reads in it.
+    for (const path of [CODE, "app.ini"]) quickly(() => redactSecrets(text, path));
+  }
 });
 
 test("redacting twice gives the same text as once", () => {

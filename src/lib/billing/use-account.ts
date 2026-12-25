@@ -1,75 +1,44 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { readLocalModel } from "@/lib/agent/local-model";
 import { noteAnswers } from "@/lib/ui-store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { createAccountReader } from "./account-reader";
 import { getAccount, type AccountSnapshot } from "./api";
 import { providerShort } from "./plans";
 
-function sameAccount(a: AccountSnapshot, b: AccountSnapshot): boolean {
-  return (
-    a.plan === b.plan &&
-    a.hostedUsed === b.hostedUsed &&
-    a.hostedTurns === b.hostedTurns &&
-    a.remaining === b.remaining &&
-    a.modelSource === b.modelSource &&
-    a.tab === b.tab &&
-    a.tabCap === b.tabCap &&
-    a.tabUsed === b.tabUsed &&
-    a.tabRemaining === b.tabRemaining &&
-    a.acp === b.acp &&
-    a.backgroundJobs === b.backgroundJobs &&
-    a.session.on === b.session.on &&
-    a.session.turns === b.session.turns &&
-    a.session.cents === b.session.cents &&
-    a.session.capTurns === b.session.capTurns &&
-    a.session.capCents === b.session.capCents &&
-    a.keys.grok.set === b.keys.grok.set &&
-    a.keys.openai.set === b.keys.openai.set &&
-    a.keys.anthropic.set === b.keys.anthropic.set &&
-    a.keys.gemini.set === b.keys.gemini.set &&
-    a.keys.deepseek.set === b.keys.deepseek.set &&
-    a.secrets === b.secrets
-  );
-}
+// Filled only from effects and clicks, so never on the server, where it would be shared by everyone.
+// Every read or change goes through here, so the editor's label for what answers follows a new key
+// or a switched model at once.
+const reader = createAccountReader<AccountSnapshot>({
+  read: () => getAccount(),
+  note: (account) => noteAnswers({ aiAccount: account }),
+});
+const atFirst = reader.state();
 
 export function useAccount() {
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id ?? null;
-  const [account, keepAccount] = useState<AccountSnapshot | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  // Every read or change of the account goes through here, so the editor's label for what
-  // answers follows a new key or a switched model at once.
-  const setAccount = useCallback((next: AccountSnapshot | null) => {
-    noteAnswers({ aiAccount: next });
-    keepAccount(next);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    if (!userId) {
-      setAccount(null);
-      return null;
-    }
-    setLoading(true);
-    try {
-      const next = await getAccount();
-      noteAnswers({ aiAccount: next });
-      keepAccount((prev) => (prev && sameAccount(prev, next) ? prev : next));
-      return next;
-    } catch {
-      keepAccount(null);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, setAccount]);
+  const state = useSyncExternalStore(reader.subscribe, reader.state, () => atFirst);
 
   useEffect(() => {
-    if (isPending) return;
-    void refresh();
-  }, [isPending, refresh]);
+    if (!isPending) reader.open(userId);
+  }, [isPending, userId]);
 
-  return { account, setAccount, loading, user, isPending, refresh };
+  useEffect(() => {
+    window.addEventListener("online", reader.online);
+    return () => window.removeEventListener("online", reader.online);
+  }, []);
+
+  return {
+    // Never someone else's, not even for the moment before the effect above has run.
+    account: state.userId === userId ? state.account : null,
+    failed: state.userId === userId ? state.failed : null,
+    setAccount: reader.set,
+    loading: state.loading,
+    user,
+    isPending,
+    refresh: reader.refresh,
+  };
 }
 
 export function modelCaption(account: AccountSnapshot | null): string {

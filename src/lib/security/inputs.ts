@@ -51,6 +51,13 @@ export const jobListInput = z.object({
     .regex(/^prj_[a-zA-Z0-9_-]{1,64}$/)
     .nullable(),
 });
+/** The same list again: a job this browser has already, by its mark, is not sent a second time. */
+export const jobPollInput = jobListInput.extend({
+  known: z
+    .array(z.object({ id: text(200).min(1), mark: text(64) }))
+    .max(100)
+    .optional(),
+});
 export const jobCancelInput = z.object({
   id: text(200).min(1),
   projectId: z

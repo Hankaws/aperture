@@ -53,7 +53,7 @@ export function previewAnnounced(log, port) {
   return stripVTControlCharacters(log).includes(`http://127.0.0.1:${port}/`);
 }
 
-async function localPort() {
+export async function localPort() {
   const listener = createServer();
   await new Promise((resolve, reject) => {
     listener.once("error", reject);
@@ -128,14 +128,19 @@ export const mode = (page) => page.getByRole("combobox", { name: "Project autono
 export const editor = (page) => page.locator(".cm-content").first();
 
 /**
- * Writes `text` in the Composer and sends it. The box takes text before the account has loaded,
- * but Enter does nothing until then: the button beside it says when it will.
+ * Sends what is in the Composer. The box takes text before the account has loaded, but Enter
+ * does nothing until then: the button beside it says when it will.
  */
-export async function compose(page, text, keys = "Enter") {
-  const box = page.getByPlaceholder(/^Describe the change/);
-  await box.fill(text);
+export async function sendDraft(page, keys = "Enter") {
+  const box = page.getByPlaceholder(/^(Describe the change|Ask about the repo)/);
   await page.locator("form").filter({ has: box }).locator("button[type=submit]:enabled").waitFor();
   await box.press(keys);
+}
+
+/** Writes `text` in the Composer and sends it. */
+export async function compose(page, text, keys) {
+  await page.getByPlaceholder(/^(Describe the change|Ask about the repo)/).fill(text);
+  await sendDraft(page, keys);
 }
 
 const saved = (page) =>
@@ -202,7 +207,7 @@ export async function createProject(page, marker) {
   return id;
 }
 
-async function switchTo(page, id, marker, expectedMode) {
+export async function switchTo(page, id, marker, expectedMode) {
   const select = switcher(page);
   await waitFor("Saved project is missing from the selector", async () => {
     assert((await projectIds(select)).includes(id));
@@ -555,7 +560,11 @@ export async function journey(
   console.log("Account deletion revoked the disposable account without damaging the other owner.");
 }
 
-async function main() {
+/**
+ * Serves the build on loopback with a fresh database, and gives `run` a browser, the address and
+ * two accounts. `extra` adds to the server's settings, `launch` to the browser's.
+ */
+export async function onPreview(run, extra = {}, launch = {}) {
   assert.equal(process.argv.length, 2, "This smoke only starts its own loopback preview");
   // Vite can load dotenv files from the checkout. Fail closed rather than testing on ambiguous config.
   for (const name of [".env", ".env.local", ".env.production", ".env.production.local"])
@@ -575,7 +584,7 @@ async function main() {
       "npm",
       ["run", "preview", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
       {
-        env: previewEnvironment(port, home, accounts),
+        env: { ...previewEnvironment(port, home, accounts), ...extra },
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
       },
@@ -604,10 +613,10 @@ async function main() {
     );
     browser = await chromium.launch({
       headless: true,
+      ...launch,
       ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}),
     });
-    await journey(browser, base, accounts);
-    console.log("Signed-in multi-project acceptance passed.");
+    await run(browser, base, accounts);
   } catch (error) {
     console.error("Disposable preview log:", log);
     throw error;
@@ -624,4 +633,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await onPreview(journey);
+  console.log("Signed-in multi-project acceptance passed.");
+}

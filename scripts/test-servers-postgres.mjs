@@ -168,6 +168,34 @@ try {
   );
   console.log("Two servers' timers ran each owner's schedule once.");
 
+  // Many schedules due at one time: a call of the timer takes fifty, the next one the rest.
+  await db.rows("delete from user_jobs");
+  const crowd = Array.from({ length: 60 }, (_, i) => `crowd_${i}`);
+  for (const id of crowd) await schedule(id, await db.owner(id));
+  assert.deepEqual(await quick.tick(), { checked: 50, queued: 50, failed: 0, continued: 0 });
+  assert.equal((await quick.tick()).queued, 10);
+  const all = await settled();
+  assert.deepEqual(
+    [all.length, new Set(all.map((r) => r.user_id)).size, all.every((r) => r.status === "done")],
+    [60, 60, true],
+  );
+  // The same when a server ended before it began what it had queued.
+  await db.rows(
+    `update user_jobs set status='queued',slot=0,job_claimed_at=null,job_seen_at=null,finished_at=null,result_memory_receipt=null,
+       payload=json_build_object('projectId',project_id,'mode','composer','phase','skip',
+         'instruction','Fix the bug','history','[]'::json,'unattended',true,
+         'files',json_build_array(json_build_object('path','src/a.ts','content','export {};')))`,
+  );
+  assert.equal((await quick.tick()).queued, 0);
+  await wait(1000);
+  const begun = (await jobs()).filter((r) => r.status !== "queued").length;
+  assert.equal(begun, 50, `One call of the timer began ${begun} of 60 waiting jobs`);
+  await quick.tick();
+  assert((await settled()).every((r) => r.status === "done"));
+  await db.rows("delete from user_jobs");
+  await db.rows("delete from project_schedules where user_id like 'crowd_%'");
+  console.log("Sixty jobs due or waiting at one time all ran, in two calls of the timer.");
+
   // Stopped elsewhere while the slow server runs it: stays stopped, publishes
   // nothing. First time a full run there, to wait longer than one would take.
   await db.rows("delete from user_jobs");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { quickly } from "../test-helpers.ts";
-import { readAndCheck, workOn } from "./public-pull.server.ts";
+import { foundOr, readAndCheck, workOn, type PublicCheckResult } from "./public-pull.server.ts";
 
 /**
  * /check's reader (`readAndCheck`) against GitHub as a stub: what it asks for, and what it makes
@@ -186,12 +186,47 @@ test("when the diff host refuses, the API's diff is read instead, with the token
 
 test("a result is kept: asking again within ten minutes does not read GitHub again", async () => {
   serve((url) => (url.endsWith("/pull/14.diff") ? new Response(CLEAN_DIFF) : notHere()));
-  const first = await readAndCheck(pull(14), null);
-  const reads = calls.length;
-  assert.ok(reads > 0);
-  const again = await readAndCheck({ owner: "ACME", repo: "App", number: 14 }, null);
-  assert.equal(calls.length, reads, "no more requests");
+  const first = await foundOr(pull(14), () => readAndCheck(pull(14), null));
+  const asked = calls.length;
+  assert.ok(asked > 0);
+  const again = await foundOr({ owner: "ACME", repo: "App", number: 14 }, () =>
+    assert.fail("checked again"),
+  );
   assert.equal(again, first);
+  assert.equal(calls.length, asked);
+});
+
+test("many who open the same link at once share one check, and none another's failure", async () => {
+  serve((url) => (url.endsWith("/pull/17.diff") ? new Response(CLEAN_DIFF) : notHere()));
+  let checks = 0;
+  const open = (answer: () => Promise<PublicCheckResult>) =>
+    foundOr(pull(17), async () => {
+      checks++;
+      return answer();
+    });
+  const refused: PublicCheckResult = { ok: false, error: "Too many", limited: true };
+  // The first has met a limit of their own.
+  const [first, second] = await Promise.all([
+    open(async () => refused),
+    open(() => readAndCheck(pull(17), null)),
+  ]);
+  assert.equal(first, refused);
+  assert.equal(second.ok, true);
+  assert.equal(checks, 2);
+
+  serve((url) => (url.endsWith("/pull/18.diff") ? new Response(CLEAN_DIFF) : notHere()));
+  checks = 0;
+  const all = await Promise.all(
+    Array.from({ length: 50 }, () =>
+      foundOr(pull(18), () => {
+        checks++;
+        return readAndCheck(pull(18), null);
+      }),
+    ),
+  );
+  assert.equal(checks, 1);
+  assert.ok(all.every((result) => result.ok));
+  assert.equal(calls.filter(({ url }) => url.endsWith("/pull/18.diff")).length, 1);
 });
 
 test("a file is read up to the page's limit, whatever it says of its size", async () => {

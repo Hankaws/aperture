@@ -316,18 +316,44 @@ export function workOn(pullMs = PULL_MS, minuteMs = MINUTE_MS): <T>(step: () => 
 }
 
 const kept = new Map<string, { at: number; result: PublicCheckResult }>();
+const running = new Map<string, Promise<PublicCheckResult>>();
+const keyOf = ({ owner, repo, number }: PullLink) => `${owner}/${repo}#${number}`.toLowerCase();
 
+/**
+ * What the check of this pull request found within ten minutes, or is finding right now for
+ * whoever opened it first: a link that was passed on is opened by many. Otherwise what `run` finds.
+ */
+export async function foundOr(
+  asked: PullLink,
+  run: () => Promise<PublicCheckResult>,
+): Promise<PublicCheckResult> {
+  const key = keyOf(asked);
+  const hit = kept.get(key);
+  if (hit && Date.now() - hit.at < KEEP_MS) return hit.result;
+  const first = running.get(key);
+  if (first) {
+    // It may have failed for a reason of theirs, such as a limit.
+    const theirs = await first.catch(() => null);
+    if (theirs?.ok) return theirs;
+  }
+  const mine = run();
+  running.set(key, mine);
+  try {
+    return await mine;
+  } finally {
+    if (running.get(key) === mine) running.delete(key);
+  }
+}
+
+/** Reads the pull request from GitHub and checks it. The result is kept for `foundOr`. */
 export async function readAndCheck(
   asked: PullLink,
   token: string | null,
 ): Promise<PublicCheckResult> {
-  const key = `${asked.owner}/${asked.repo}#${asked.number}`.toLowerCase();
   const now = Date.now();
-  const hit = kept.get(key);
-  if (hit && now - hit.at < KEEP_MS) return hit.result;
   const keep = (result: PublicCheckResult) => {
     if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
-    kept.set(key, { at: now, result });
+    kept.set(keyOf(asked), { at: now, result });
     return result;
   };
   try {

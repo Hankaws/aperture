@@ -529,15 +529,15 @@ function SidebarAccount({ folded }: { folded: boolean }) {
     <Link
       to="/login"
       search={{ next: "/app" }}
+      // The words or the icon, not both: with both, the row was wider than the sidebar.
       className={cn(
-        "flex h-8 items-center gap-2 rounded-lg px-2.5 text-sm text-muted hover:bg-elevated hover:text-fg",
-        folded && "px-2",
+        "flex h-8 items-center rounded-lg px-2 text-sm whitespace-nowrap hover:bg-elevated hover:text-fg",
+        folded ? "text-muted" : "font-medium text-fg",
       )}
       aria-label={folded ? "Sign in" : undefined}
       title={folded ? "Sign in" : undefined}
     >
-      <LogIn className="size-4 shrink-0" aria-hidden />
-      {!folded && "Sign in"}
+      {folded ? <LogIn className="size-4 shrink-0" aria-hidden /> : "Sign in"}
     </Link>
   );
 }

@@ -228,7 +228,10 @@ export async function openAgentStream(
     return { ok: false, error: "Sign in to run Composer. Plans and API keys live on the account." };
   const contentType = res.headers.get("content-type") ?? "";
   if (!res.ok || !contentType.includes("text/event-stream")) {
-    let message = `Composer failed (${res.status})`;
+    let message =
+      res.status >= 500
+        ? `Aperture's server could not answer (${res.status}). Try again in a few minutes.`
+        : `Composer failed (${res.status})`;
     try {
       const body = (await res.json()) as { error?: string };
       if (body.error) message = body.error;
@@ -715,9 +718,7 @@ export async function submitAgent(
           ...(input.projectId && !reviewing && !event.browserRun && !opts?.agentId
             ? { memoryProjectId: input.projectId }
             : {}),
-          content: claimed
-            ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
-            : text,
+          content: claimed ? replyClose(text, event.verify) : text,
           traces,
           edits,
           plan,

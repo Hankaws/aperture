@@ -18,11 +18,19 @@ import { listPendingEdits } from "@/lib/workspace/edits";
 import { receiptMarkdown, receiptsForSend } from "@/lib/workspace/receipt";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { useModal } from "@/components/ui/use-modal";
 
+/** Opened from the status bar, and from Composer once a change is applied. */
+export function GithubSend() {
+  const open = useIdeUi((s) => s.sendOpen);
+  const setOpen = useIdeUi((s) => s.setSendOpen);
+  return open ? <GithubSendDialog onClose={() => setOpen(false)} /> : null;
+}
+
 /** Commit the files that changed since the repo was opened, or open a pull request. */
-export function GithubSendDialog({ onClose }: { onClose: () => void }) {
+function GithubSendDialog({ onClose }: { onClose: () => void }) {
   const modal = useModal<HTMLDivElement>(onClose);
   const title = useId();
   const github = useWorkspace((s) => s.github);

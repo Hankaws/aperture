@@ -2,29 +2,52 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { LocalUserData, type BrowserStores, type KeyValueStore } from "./local-user-data.ts";
 
-/** A Map-backed `Storage`, with the key order a browser would give. */
+/** A Map-backed `Storage`, with the key order a browser would give, and room for `room` characters. */
 function store(
   initial: Record<string, string> = {},
+  room = Infinity,
 ): KeyValueStore & { dump(): Record<string, string> } {
   const map = new Map(Object.entries(initial));
+  const used = () => [...map].reduce((sum, [key, value]) => sum + key.length + value.length, 0);
   return {
     get length() {
       return map.size;
     },
     key: (i) => [...map.keys()][i] ?? null,
     getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => void map.set(k, String(v)),
+    setItem: (k, v) => {
+      if (used() - (map.get(k)?.length ?? -k.length) + v.length > room) throw new Error("full");
+      map.set(k, String(v));
+    },
     removeItem: (k) => void map.delete(k),
     dump: () => Object.fromEntries(map),
   };
 }
 
-function stores(local: Record<string, string> = {}, session: Record<string, string> = {}) {
-  const l = store(local);
+function stores(
+  local: Record<string, string> = {},
+  session: Record<string, string> = {},
+  room?: number,
+) {
+  const l = store(local, room);
   const s = store(session);
   const both: BrowserStores = { local: l, session: s };
   return { both, l, s };
 }
+
+/** What is there apart from the turn, whose value nobody can know, once that has begun. */
+function inTurn(l: { dump(): Record<string, string> }) {
+  const { [LocalUserData.TURN_KEY]: turn, ...rest } = l.dump();
+  assert.ok(turn, "the data changed hands without a new turn");
+  return rest;
+}
+
+/** The project as the editor saves it: each opening has its own ID, and only one in an account names it. */
+const project = (opening: string, more: Record<string, unknown> = {}) =>
+  JSON.stringify({ name: "harbor-api", projectId: null, workspaceInstanceId: opening, ...more });
+const KEPT = project("a", { projectId: "prj_1", messages: [{ role: "user", content: "Fix it" }] });
+const MADE = project("b", { files: { "made.ts": "signed out" } });
+const { OWNER_KEY, VAULT_KEY, WORKSPACE_KEY, SET_ASIDE_PREFIX, TURN_KEY } = LocalUserData;
 
 const PERSON = {
   "aperture-my-bot": '{"name":"Zorbo"}',
@@ -67,6 +90,7 @@ describe("LocalUserData.isUserKey", () => {
 
   it("leaves device settings, the stamp, the marker, the vault and other sites' keys alone", () => {
     for (const key of Object.keys(DEVICE)) assert.equal(LocalUserData.isUserKey(key), false, key);
+    assert.equal(LocalUserData.isUserKey(LocalUserData.TURN_KEY), false);
     assert.equal(LocalUserData.isUserKey(LocalUserData.OWNER_KEY), false);
     assert.equal(LocalUserData.isUserKey(LocalUserData.WIPE_PENDING_KEY), false);
     assert.equal(LocalUserData.isUserKey(LocalUserData.VAULT_KEY), false);
@@ -109,14 +133,14 @@ describe("LocalUserData.signedOut and settlePending", () => {
   it("wipes now, and marks the next page load to wipe what the leaving page wrote back", () => {
     const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
     LocalUserData.signedOut(both);
-    assert.deepEqual(l.dump(), { ...DEVICE, [LocalUserData.WIPE_PENDING_KEY]: "1" });
+    assert.deepEqual(inTurn(l), { ...DEVICE, [LocalUserData.WIPE_PENDING_KEY]: "1" });
 
     // The editor's pagehide flush writes the project back as the page goes.
     l.setItem("aperture-workspace-v2", '{"files":{"a.ts":"x"}}');
     l.setItem("aperture-my-chats", '[{"id":"c1","title":"Secret"}]');
 
     assert.equal(LocalUserData.settlePending(both), true);
-    assert.deepEqual(l.dump(), DEVICE);
+    assert.deepEqual(inTurn(l), DEVICE);
   });
 
   it("does nothing when no sign-out is pending, and only once", () => {
@@ -148,7 +172,7 @@ describe("LocalUserData.claim", () => {
   it("wipes one person's data when someone else is here, and stamps the new person", () => {
     const { both, l } = stores({ ...PERSON, ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" });
     assert.equal(LocalUserData.claim(both, "u2"), "wiped");
-    assert.deepEqual(l.dump(), {
+    assert.deepEqual(inTurn(l), {
       ...DEVICE,
       [LocalUserData.OWNER_KEY]: "u2",
       [LocalUserData.WIPE_PENDING_KEY]: "1",
@@ -167,7 +191,7 @@ describe("LocalUserData.claim", () => {
     assert.deepEqual(
       { ...DEVICE, [LocalUserData.OWNER_KEY]: "u1" },
       Object.fromEntries(
-        Object.entries(l.dump()).filter(([key]) => key !== LocalUserData.VAULT_KEY),
+        Object.entries(inTurn(l)).filter(([key]) => key !== LocalUserData.VAULT_KEY),
       ),
     );
     const vault = LocalUserData.readVault(l);
@@ -352,5 +376,208 @@ describe("LocalUserData.lock strips secrets", () => {
     assert.equal(LocalUserData.claim(both, null), "locked");
     assert.equal(LocalUserData.readVault(l)?.local["aperture-workspace-v2"], undefined);
     assert.equal(l.getItem("aperture-workspace-v2"), null);
+  });
+});
+
+describe("LocalUserData, while a vault waits", () => {
+  /** u1's session is over, and the page has loaded again: nobody is signed in. */
+  function locked(room?: number) {
+    const all = stores(
+      { ...PERSON, ...DEVICE, [WORKSPACE_KEY]: KEPT, [OWNER_KEY]: "u1" },
+      { "aperture-composer-draft": "a half-written secret" },
+      room,
+    );
+    LocalUserData.open(all.both);
+    assert.equal(LocalUserData.claim(all.both, null), "locked");
+    LocalUserData.open(all.both);
+    return all;
+  }
+
+  it("leaves what is made signed out where it is, and out of the vault", () => {
+    const { both, l } = locked();
+    l.setItem(WORKSPACE_KEY, MADE);
+    for (let load = 0; load < 2; load += 1) {
+      LocalUserData.open(both);
+      assert.equal(LocalUserData.claim(both, null), "kept");
+      assert.equal(l.getItem(WORKSPACE_KEY), MADE);
+      assert.equal(LocalUserData.readVault(l)?.local[WORKSPACE_KEY], KEPT);
+    }
+  });
+
+  it("gives everything back to the same person, and sets aside what was made signed out", () => {
+    const { both, l, s } = locked();
+    l.setItem(WORKSPACE_KEY, MADE);
+    let went = 0;
+    assert.equal(
+      LocalUserData.claim(both, "u1", () => {
+        went += 1;
+        assert.equal(l.getItem(WORKSPACE_KEY), MADE, "asked for its last edits before the change");
+      }),
+      "restored",
+    );
+    assert.equal(went, 1);
+    assert.equal(l.getItem(WORKSPACE_KEY), KEPT);
+    assert.equal(s.getItem("aperture-composer-draft"), "a half-written secret");
+    const aside = Object.keys(l.dump()).filter((key) => key.startsWith(SET_ASIDE_PREFIX));
+    assert.equal(aside.length, 1);
+    assert.equal(l.getItem(aside[0]!), MADE);
+    assert.equal(l.getItem(VAULT_KEY), null);
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.claim(both, "u1"), "kept");
+    assert.equal(l.getItem(WORKSPACE_KEY), KEPT);
+  });
+
+  it("gives somebody else what was made signed out, and never the vault", () => {
+    const { both, l } = locked();
+    l.setItem(WORKSPACE_KEY, MADE);
+    assert.equal(LocalUserData.claim(both, "u2"), "adopted");
+    assert.deepEqual(inTurn(l), { ...DEVICE, [WORKSPACE_KEY]: MADE, [OWNER_KEY]: "u2" });
+  });
+
+  it("keeps the locked project when a version before this one left the stamp and a visitor's page", () => {
+    const { both, l } = stores({
+      [OWNER_KEY]: "u1",
+      [WORKSPACE_KEY]: MADE,
+      [VAULT_KEY]: JSON.stringify({ owner: "u1", local: { [WORKSPACE_KEY]: KEPT }, session: {} }),
+    });
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.readVault(l)?.local[WORKSPACE_KEY], KEPT);
+    assert.equal(l.getItem(WORKSPACE_KEY), MADE);
+    assert.equal(l.getItem(OWNER_KEY), null);
+  });
+
+  it("does not show a visitor the saved project that a tab of the locked person still writes", () => {
+    const { both, l } = locked();
+    const newer = project("a", { projectId: "prj_1", files: { "a.ts": "typed since" } });
+    l.setItem(WORKSPACE_KEY, newer);
+    l.setItem("aperture-my-bot", "the visitor's");
+    LocalUserData.open(both);
+    assert.equal(l.getItem(WORKSPACE_KEY), null);
+    assert.equal(LocalUserData.readVault(l)?.local[WORKSPACE_KEY], newer);
+    assert.equal(l.getItem("aperture-my-bot"), "the visitor's");
+    // Another project of theirs does not take the place of the locked one.
+    l.setItem(WORKSPACE_KEY, project("c", { projectId: "prj_2" }));
+    LocalUserData.open(both);
+    assert.equal(l.getItem(WORKSPACE_KEY), null);
+    assert.equal(LocalUserData.readVault(l)?.local[WORKSPACE_KEY], newer);
+  });
+
+  it("knows the tab whose person is gone, and hides that tab's own keys too", () => {
+    const { both, l } = locked();
+    assert.equal(LocalUserData.signedOutHere, true);
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.signedOutHere, false, "only at the first page load");
+    // A second tab of the same person, and one that belonged to somebody else.
+    for (const [shown, waits] of [
+      ["u1", true],
+      ["u3", false],
+    ] as const) {
+      const s = store({
+        [OWNER_KEY]: shown,
+        "aperture-composer-draft": "typed in the other tab",
+        "aperture-open-repo": `${shown}/repo`,
+        "aperture-chunk-reload": "1",
+      });
+      LocalUserData.open({ local: l, session: s });
+      assert.equal(LocalUserData.signedOutHere, waits);
+      assert.deepEqual(s.dump(), { "aperture-chunk-reload": "1" });
+    }
+    const vault = LocalUserData.readVault(l);
+    assert.deepEqual(vault?.session, {
+      "aperture-composer-draft": "a half-written secret",
+      "aperture-open-repo": "u1/repo",
+    });
+  });
+
+  it("strips secret files from a project that was set aside as well", () => {
+    const aside = `${SET_ASIDE_PREFIX}1`;
+    const { both, l } = stores({
+      [OWNER_KEY]: "u1",
+      [aside]: project("b", { files: { ".env": "KEY=value", "a.ts": "x" } }),
+    });
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    const kept = LocalUserData.readVault(l)?.local[aside] ?? "";
+    assert.deepEqual(JSON.parse(kept).files, { "a.ts": "x" });
+  });
+
+  it("locks without the undo history when the browser has no room for all of it", () => {
+    const history = [{ id: "c1", before: { "a.ts": '"\n'.repeat(400) } }];
+    const big = project("a", { projectId: "prj_1", files: { "a.ts": "x" }, checkpoints: history });
+    const local = { "aperture-my-bot": "Zorbo", [WORKSPACE_KEY]: big, [OWNER_KEY]: "u1" };
+    const { both, l } = stores(local, {}, JSON.stringify(local).length);
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    const vault = LocalUserData.readVault(l);
+    assert.equal(vault?.local["aperture-my-bot"], "Zorbo");
+    const kept = JSON.parse(vault?.local[WORKSPACE_KEY] ?? "{}");
+    assert.deepEqual([kept.projectId, kept.files], ["prj_1", { "a.ts": "x" }]);
+    assert.equal("checkpoints" in kept, false);
+  });
+
+  it("gives back a project that does not fit in the browser twice", () => {
+    const large = project("a", { projectId: "prj_1", files: { "a.ts": "x".repeat(4000) } });
+    const { both, l } = stores({ [OWNER_KEY]: "u1", [WORKSPACE_KEY]: large }, {}, 5000);
+    assert.equal(LocalUserData.claim(both, null), "locked");
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.claim(both, "u1"), "restored");
+    assert.equal(l.getItem(WORKSPACE_KEY), large);
+  });
+});
+
+describe("LocalUserData.pageState", () => {
+  const signedIn = () => stores({ ...PERSON, [OWNER_KEY]: "u1" });
+
+  it("is current until the data changes hands, here or in another tab", () => {
+    const { both, l } = signedIn();
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.pageState(both), "current");
+    assert.equal(LocalUserData.claim(both, "u1"), "kept");
+    assert.equal(LocalUserData.pageState(both), "current");
+    l.setItem(TURN_KEY, "another tab's");
+    assert.equal(LocalUserData.pageState(both), "outdated");
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.pageState(both), "current", "a page load reads the new data");
+    l.removeItem(TURN_KEY);
+    assert.equal(LocalUserData.pageState(both), "current", "site data was cleared");
+  });
+
+  it("is leaving once this page locked, gave back or wiped the data", () => {
+    const moves: [string, (both: BrowserStores) => void][] = [
+      ["locked", (both) => LocalUserData.claim(both, null)],
+      ["wiped", (both) => LocalUserData.claim(both, "u2")],
+      ["signed out", (both) => LocalUserData.signedOut(both)],
+      [
+        "restored",
+        (both) => {
+          LocalUserData.claim(both, null);
+          LocalUserData.open(both);
+          assert.equal(LocalUserData.claim(both, "u1"), "restored");
+        },
+      ],
+    ];
+    for (const [name, move] of moves) {
+      const { both, l } = signedIn();
+      LocalUserData.open(both);
+      move(both);
+      assert.equal(LocalUserData.pageState(both), "leaving", name);
+      assert.ok(l.getItem(TURN_KEY), `${name}: the other tabs are not told`);
+    }
+  });
+
+  it("leaves other tabs alone when somebody's first sign-in takes over what is there", () => {
+    const { both, l } = stores({ ...PERSON });
+    LocalUserData.open(both);
+    assert.equal(LocalUserData.claim(both, "u1"), "adopted");
+    assert.equal(l.getItem(TURN_KEY), null);
+    assert.equal(LocalUserData.isOf(both, "u1"), true);
+    assert.equal(LocalUserData.isOf(both, "u2"), false);
+  });
+
+  it("tells no other tab where each has a session of its own", () => {
+    const { both, l } = signedIn();
+    const preview = { ...both, perTab: true };
+    LocalUserData.open(preview);
+    assert.equal(LocalUserData.claim(preview, null), "locked");
+    assert.equal(LocalUserData.pageState(preview), "leaving");
+    assert.equal(l.getItem(TURN_KEY), null);
   });
 });

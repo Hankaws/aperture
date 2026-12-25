@@ -4,6 +4,7 @@ import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
 import { OAuthState } from "@/lib/auth/oauth-state";
+import { signInProblem } from "@/lib/auth/sign-in-problem";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { MascotSplash } from "@/components/bot/mascot";
 import { Button } from "@/components/ui/button";
@@ -84,19 +85,26 @@ function Login() {
     return <Navigate to={next} />;
   }
 
-  async function onEmail(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Google and X take the person away from this page. What stops them before that is said here. */
+  async function attempt(start: () => Promise<{ error?: unknown } | void>): Promise<boolean> {
     setError(null);
     setBusy(true);
     try {
-      const res = await authClient.signIn.email({ email, password });
-      if (res.error) throw new Error(res.error.message);
-      window.location.assign(landing(next, pr));
+      const res = await start();
+      if (res?.error) setError(signInProblem(res.error));
+      return !res?.error;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(signInProblem(err));
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (await attempt(() => authClient.signIn.email({ email, password })))
+      window.location.assign(landing(next, pr));
   }
 
   return (
@@ -140,22 +148,15 @@ function Login() {
                   variant="outline"
                   className="h-11 w-full"
                   disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    setError(null);
-                    try {
-                      const res = await authClient.signIn.social({
+                  onClick={() =>
+                    void attempt(() =>
+                      authClient.signIn.social({
                         provider: "google",
                         callbackURL: landing(next, pr),
                         errorCallbackURL: "/login",
-                      });
-                      if (res.error) setError("Google sign-in failed. Please try again.");
-                    } catch {
-                      setError("Google sign-in failed. Please try again.");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
+                      }),
+                    )
+                  }
                 >
                   Continue with Google
                 </Button>
@@ -165,11 +166,14 @@ function Login() {
                     key={provider.providerId}
                     variant="outline"
                     className="h-11 w-full"
+                    disabled={busy}
                     onClick={() =>
-                      void signIn(provider.providerId, {
-                        callbackURL: landing(next, pr),
-                        errorCallbackURL: "/login",
-                      })
+                      void attempt(() =>
+                        signIn(provider.providerId, {
+                          callbackURL: landing(next, pr),
+                          errorCallbackURL: "/login",
+                        }),
+                      )
                     }
                   >
                     Continue with {provider.label}
@@ -182,7 +186,7 @@ function Login() {
           )}
 
           {!emailOpen && error && (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="mt-3 text-center text-sm text-danger">
               {error}
             </p>
           )}

@@ -229,6 +229,7 @@ export function PlusMenu({
   onBackground,
   backgroundTitle,
   onBestOf,
+  asked,
   children,
 }: {
   onContext: () => void;
@@ -238,10 +239,15 @@ export function PlusMenu({
   backgroundTitle?: string;
   /** Runs the message three times in the background and lets the checks pick; left out when it cannot. */
   onBestOf?: () => void;
+  /** Goes up each time something outside asks for this menu, such as Show crew. */
+  asked?: number;
   /** More, under the actions: the crew, the quick actions. */
   children?: ReactNode;
 }) {
   const { open, setOpen, box, menu, trigger, fit } = useMenu();
+  useEffect(() => {
+    if (asked) setOpen(true);
+  }, [asked, setOpen]);
   const act = (fn: () => void) => () => {
     setOpen(false);
     fn();

@@ -31,8 +31,10 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     body: (
       <>
         Aperture is an editor in the browser. You open a project, ask for a change, and decide what
-        to keep. The hosted site can be unavailable, slow, or changed. It is offered as it is. A
-        green check is not a promise that a change is correct, safe, or ready to ship.
+        to keep. The hosted site can be unavailable, slow, or changed, and work saved there can be
+        lost. Keep a copy of what matters to you, with Download zip in the file list or in a GitHub
+        repository. The site is offered as it is. A green check is not a promise that a change is
+        correct, safe, or ready to ship.
       </>
     ),
   },
@@ -136,7 +138,7 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     body: (
       <>
         If these terms change, the page changes, and the date below changes. Using the hosted site
-        after that means you accept the new terms. The date of this version is 4 October 2026.
+        after that means you accept the new terms. The date of this version is 25 December 2026.
       </>
     ),
   },

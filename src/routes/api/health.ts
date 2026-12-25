@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { version } from "../../../package.json";
+import { makesCopies } from "@/lib/backup/settings";
 import type { Health, HealthFacts } from "@/lib/health";
 
 /**
@@ -47,28 +48,38 @@ async function readMigrations(): Promise<Migrations> {
   }
 }
 
-/** Looked at once a minute at most: anybody can ask for this page, and no index gives this order. */
-const SAVED_MS = 60_000;
-let saved: { at: number; counts: HealthFacts["saved"] } | null = null;
+type Kept = Pick<HealthFacts, "saved" | "copies">;
+const NOT_LOOKED: Kept = { saved: null, copies: null };
 
-/** Whether this server's key opens what people saved last. The names are counted, never passed on. */
-async function openSaved(now: number): Promise<HealthFacts["saved"]> {
-  if (saved && now - saved.at < SAVED_MS) return saved.counts;
-  saved = { at: now, counts: saved?.counts ?? null };
+/** Looked at once a minute at most: anybody can ask for this page, and no index gives this order. */
+const KEPT_MS = 60_000;
+let kept: { at: number; facts: Kept } | null = null;
+
+/**
+ * Whether this server's key opens what people saved last, and when the last copy was made. The
+ * names are counted, never passed on.
+ */
+async function lookAtKept(now: number): Promise<Kept> {
+  if (kept && now - kept.at < KEPT_MS) return kept.facts;
+  kept = { at: now, facts: kept?.facts ?? NOT_LOOKED };
   try {
     const { getSql } = await import("@/lib/db");
     const { countOpened } = await import("@/lib/security/at-rest");
+    const { lastCopy } = await import("@/lib/backup/last-copy");
     const sql = await getSql();
     const rows = await sql<{ name: string }>`
       select name from user_projects order by updated_at desc limit 20
     `;
-    saved.counts = countOpened(rows.map((row) => row.name));
+    kept.facts = {
+      saved: countOpened(rows.map((row) => row.name)),
+      copies: makesCopies ? { last: await lastCopy(sql) } : null,
+    };
   } catch (error) {
     // No reason to call the site ill: a database that is gone or half migrated is said already.
     console.warn("[health] saved projects were not looked at", error);
-    saved.counts = null;
+    kept.facts = NOT_LOOKED;
   }
-  return saved.counts;
+  return kept.facts;
 }
 
 export const Route = createFileRoute("/api/health")({
@@ -87,7 +98,7 @@ export const Route = createFileRoute("/api/health")({
             version,
             commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || null,
             database: { source: dbSource, ...migrations, ms },
-            saved: migrations.applied && (await openSaved(now)),
+            ...(migrations.applied ? await lookAtKept(now) : NOT_LOOKED),
             shipped: SHIPPED,
           });
           cached = { at: now, status: report.status, body: report.body };

@@ -1,7 +1,7 @@
 /**
- * Says when the live site is down, came up with an empty database or lacks its own files: opens one
- * GitHub issue for an outage, which GitHub mails to whoever watches the repository, and closes it
- * once nothing is wrong any more. What to do then is in docs/live-site.md. Asks to run every half
+ * Says when the live site is down, came up with an empty database, lacks its own files or is no
+ * longer copied: opens one GitHub issue for it, which GitHub mails to whoever watches the
+ * repository, and closes it once nothing is wrong any more. What to do then is in docs/live-site.md. Asks to run every half
  * hour (.github/workflows/site-watch.yml), but GitHub can start it hours late.
  *
  *   npm run -s site:watch                only looks, and exits 1 when something is wrong
@@ -60,6 +60,9 @@ async function github<T>(method: string, path: string, body?: object): Promise<T
   return (await res.json()) as T;
 }
 
+const about = (problem: string) =>
+  `${MARK}\n${problem}\n\nSeen at ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, ${TRIES} times in a row. What to do: ${GUIDE}\n\nThis issue closes by itself once the check finds nothing wrong.`;
+
 async function main(): Promise<number> {
   const { problem, ms } = await look();
   const time = ms === undefined ? "" : ` in ${ms} ms`;
@@ -73,14 +76,19 @@ async function main(): Promise<number> {
   );
   const open = mine.find((issue) => !issue.pull_request && issue.body?.includes(MARK));
   if (problem && !open) {
-    const now = new Date().toISOString().slice(0, 16).replace("T", " ");
     const issue = await github<Issue>("POST", "", {
       title: "The live site has a problem",
-      body: `${MARK}\n${problem}\n\nSeen at ${now} UTC, ${TRIES} times in a row. What to do: ${GUIDE}\n\nThis issue closes by itself once the check finds nothing wrong.`,
+      body: about(problem),
     });
     console.log(`Opened issue #${issue.number}.`);
-  } else if (problem && open) {
+  } else if (problem && open?.body?.includes(problem)) {
     console.log(`Issue #${open.number} is open for it already.`);
+  } else if (problem && open) {
+    // Missing copies can be a matter of days, and an outage meanwhile must not go unsaid. GitHub
+    // mails a comment, and not an edit.
+    await github("PATCH", `/${open.number}`, { body: about(problem) });
+    await github("POST", `/${open.number}/comments`, { body: problem });
+    console.log(`Issue #${open.number} now says this.`);
   } else if (open) {
     // Closed first: should the comment fail, the next look must not find it open and say it twice.
     await github("PATCH", `/${open.number}`, { state: "closed", state_reason: "completed" });

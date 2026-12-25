@@ -1,0 +1,149 @@
+# Fetches a copy of Aperture's database every night and keeps it with this repository's runs. The
+# copy arrives locked. Only the key on your own computer opens it, and GitHub does not have that.
+#
+# This file belongs in a private repository of yours, as .github/workflows/backup.yml. Setting it
+# up, trying a copy and putting one back:
+# https://github.com/Hankaws/aperture/blob/main/docs/backup.md
+name: Backup
+
+on:
+  schedule:
+    - cron: "23 3 * * *" # every night, in UTC. GitHub can start it hours late.
+  workflow_dispatch:
+
+permissions:
+  id-token: write # lets GitHub tell the site which repository asks. It opens nothing here.
+
+concurrency: backup
+
+env:
+  SITE: https://aperturesais.grok.me
+  # Saved values the site itself cannot open. With more than this the run turns red.
+  KNOWN_UNREADABLE: 0
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Fetch the copy
+        id: copy
+        shell: node {0}
+        run: |
+          const { createHash } = require("node:crypto");
+          const { appendFileSync, writeFileSync } = require("node:fs");
+          const { env } = process;
+
+          // The site ends a copy with this many bytes of JSON in the open.
+          const RECEIPT = 512;
+          // The pauses between the tries. The site gives out three copies in ten minutes.
+          const MINUTES = [1, 4, 10];
+
+          // Another try would get the same answer.
+          class Refused extends Error {}
+
+          async function fetchCopy() {
+            const asked = await fetch(`${env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=aperture-backup`, {
+              headers: { authorization: `bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+            });
+            if (!asked.ok) throw new Error(`GitHub gave this run no token. It answered ${asked.status}.`);
+            const { value } = await asked.json();
+            const answer = await fetch(new URL("/api/backup", env.SITE), {
+              method: "POST",
+              headers: { authorization: `Bearer ${value}` },
+            });
+            if (!answer.ok) {
+              const { error = `The site answered ${answer.status}.` } = await answer.json().catch(() => ({}));
+              if ([401, 403, 404].includes(answer.status))
+                throw new Refused(`${error} The number of this repository is ${env.GITHUB_REPOSITORY_ID}.`);
+              throw new Error(error);
+            }
+            const all = Buffer.from(await answer.arrayBuffer());
+            const copy = all.subarray(0, -RECEIPT);
+            let receipt;
+            try {
+              receipt = JSON.parse(all.subarray(-RECEIPT).toString());
+            } catch {
+              throw new Error("The copy broke off on its way.");
+            }
+            const sha256 = createHash("sha256").update(copy).digest("hex");
+            if (receipt.bytes !== copy.length || receipt.sha256 !== sha256)
+              throw new Error("The copy did not arrive as it was sent.");
+            return { copy, receipt };
+          }
+
+          async function keepTrying() {
+            for (const minutes of MINUTES) {
+              try {
+                return await fetchCopy();
+              } catch (error) {
+                if (error instanceof Refused) throw error;
+                console.log(`${words(error)} Trying again in ${minutes} min.`);
+                await new Promise((resolve) => setTimeout(resolve, minutes * 60_000));
+              }
+            }
+            return fetchCopy();
+          }
+
+          const words = (error) =>
+            error.cause ? `${error.message}: ${error.cause.message || error.cause.code}.` : error.message;
+          const summary = (text) => appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+          const day = (date) => date.toISOString().slice(0, 10);
+
+          function keep({ copy, receipt }) {
+            const made = new Date(receipt.made);
+            const time = made.toISOString().slice(11, 16);
+            const file = `aperture-${day(made)}-${time.replace(":", "")}.age`;
+            writeFileSync(file, copy);
+            // One a week stays for a month, so that a loss noticed late can still be undone.
+            const days = made.getUTCDay() === 0 ? 30 : 8;
+
+            const [accounts, projects, unreadable] = [
+              receipt.accounts,
+              receipt.projects,
+              receipt.unreadable,
+            ].map(Number);
+            const wrong = [];
+            if (accounts === 0) wrong.push("There is no account in this copy. Did the site lose its database?");
+            if (unreadable > Number(env.KNOWN_UNREADABLE))
+              wrong.push(
+                `The site could not open ${unreadable} saved values, so nobody can. If its key was changed, keep the older copies: download them now. If you know about these values, set KNOWN_UNREADABLE to ${unreadable} in this workflow.`,
+              );
+            appendFileSync(env.GITHUB_OUTPUT, `file=${file}\ndays=${days}\nwrong=${wrong.join(" ")}\n`);
+            summary(`## Copy of ${day(made)}, ${time} UTC
+
+          | | |
+          | --- | --- |
+          | Accounts | ${accounts} |
+          | Projects | ${projects} |
+          | Size | ${(copy.length / 1e6).toFixed(1)} MB |
+          | Aperture | ${String(receipt.version).replace(/[^\w.-]/g, "")} |
+          | Kept until | ${day(new Date(made.getTime() + days * 86_400_000))} |
+
+          Try one out every month: https://github.com/Hankaws/aperture/blob/main/docs/backup.md`);
+            console.log(`${file}: ${accounts} accounts, ${projects} projects.`);
+          }
+
+          keepTrying()
+            .then(keep)
+            .catch((error) => {
+              summary(`## No copy\n\n${words(error)}`);
+              console.log(`::error::${words(error).replace(/\s+/g, " ")}`);
+              process.exitCode = 1;
+            });
+
+      - name: Keep the copy
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.copy.outputs.file }}
+          archive: false # it is locked and packed already
+          retention-days: ${{ steps.copy.outputs.days }}
+          if-no-files-found: error
+
+      - name: Everything is in it
+        if: steps.copy.outputs.wrong
+        env:
+          WRONG: ${{ steps.copy.outputs.wrong }}
+        run: |
+          echo "::error::$WRONG"
+          exit 1

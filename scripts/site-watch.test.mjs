@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 const SCRIPT = fileURLToPath(new URL("./site-watch.ts", import.meta.url));
 const WELL = [200, { ok: true, version: "0.55.1", problems: [] }];
 const SICK = [503, { ok: false, version: "0.55.1", problems: ["The database cannot be reached."] }];
-const MINE = { number: 7, body: "<!-- aperture-site-watch -->\nThe live site…" };
+const MINE = {
+  number: 7,
+  body: "<!-- aperture-site-watch -->\nThe live site (SITE) is not healthy: The database cannot be reached.\n\nSeen…",
+};
 
 async function serve(handle) {
   const server = createServer(async (req, res) => {
@@ -25,7 +28,7 @@ const SCRIPT_FILE = [200, "export {}", { "content-type": "text/javascript" }];
 
 /**
  * Runs the script against a site that gives these answers in turn at /api/health, and a GitHub
- * with these issues open.
+ * with these issues open, in which SITE stands for the site's address.
  */
 async function watch({
   answers,
@@ -45,7 +48,8 @@ async function watch({
   const api = await serve((req, body) => {
     calls.push({ call: `${req.method} ${req.url}`, body, auth: req.headers.authorization });
     if (refuses && req.method !== "GET") return [403, {}];
-    return [200, req.method === "GET" ? issues : { number: 8 }];
+    const listed = JSON.stringify(issues).replaceAll("SITE", site.url);
+    return [200, req.method === "GET" ? listed : { number: 8 }];
   });
   // Nothing listens there any more: that is a site nobody can reach.
   if (answers.length === 0) site.close();
@@ -100,6 +104,17 @@ test("an outage that lasts is not reported again", async () => {
   assert.deepEqual([code, wrote], [0, []]);
 });
 
+test("another problem than the one the open issue is for is said in it", async () => {
+  const gone = await watch({ answers: [], issues: [MINE] });
+  assert.deepEqual(
+    gone.wrote.map(({ call }) => call),
+    ["PATCH /repos/o/r/issues/7", "POST /repos/o/r/issues/7/comments"],
+  );
+  assert.match(gone.wrote[0].body.body, /^<!-- aperture-site-watch -->\n.* cannot be reached\./);
+  assert.equal(gone.wrote[0].body.state, undefined);
+  assert.match(gone.wrote[1].body.body, /cannot be reached\.$/);
+});
+
 test("the issue closes once the site answers, and no other one does", async () => {
   const other = { number: 3, body: "A bug" };
   const pull = { ...MINE, number: 4, pull_request: {} };
@@ -138,6 +153,16 @@ test("a site that came up with an empty new database is an outage, though it say
   const since = new Date(Date.now() - 20 * 60_000).toISOString();
   const { wrote } = await watch({ answers: [report({ ms: 9, since })] });
   assert.match(wrote[0].body.body, /has a new database, first used on .* are not in it\./);
+});
+
+test("a site whose copies stopped gets an issue, though it is up", async () => {
+  const copied = (days) => ({
+    ...WELL[1],
+    copies: { last: new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10) },
+  });
+  assert.deepEqual((await watch({ answers: [[200, copied(1)]] })).wrote, []);
+  const { wrote } = await watch({ answers: [[200, copied(5)]] });
+  assert.match(wrote[0].body.body, /is up, but the last copy of its database is from 20/);
 });
 
 test("a site without its own files is an outage; a page without scripts is not", async () => {

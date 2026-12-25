@@ -207,7 +207,7 @@ export async function createProject(page, marker) {
   return id;
 }
 
-async function switchTo(page, id, marker, expectedMode) {
+export async function switchTo(page, id, marker, expectedMode) {
   const select = switcher(page);
   await waitFor("Saved project is missing from the selector", async () => {
     assert((await projectIds(select)).includes(id));

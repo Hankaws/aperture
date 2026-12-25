@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { makesCopies } from "@/lib/backup/settings";
 import { pageHead } from "@/lib/page-head";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -141,6 +142,23 @@ function PrivacyPage() {
           deletion record stores no raw account ID, email, project data, or credentials. A new
           account needs a new internal ID.
         </p>
+
+        {makesCopies && (
+          <>
+            <h2 className="mt-10 text-lg font-medium tracking-tight">A copy every night</h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              Every night a copy of the database goes to a private repository on GitHub, so that a
+              lost database can be put back. This server locks the copy before it leaves, and only
+              the person who runs this site has the key, on their own computer. In it are accounts
+              with name, email and the hash of a password if there is one, projects, chats, bots
+              with their memory lines, and background jobs that have ended. Your saved keys, your
+              GitHub connection and your sign-ins are not. A copy is deleted after 30 days at the
+              latest, so what you delete here is gone from the copies by then. If one is put back,
+              an account or a project that was deleted after it was made is there again, and has to
+              be deleted once more.
+            </p>
+          </>
+        )}
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">

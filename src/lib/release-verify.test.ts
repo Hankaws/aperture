@@ -412,3 +412,19 @@ test("live site: it says how long its database takes, and an empty new one is no
   );
   assert.match(found[0]!.text, /has a new database, first used on 2026-12-25 14:02 UTC\./);
 });
+
+test("live site: where copies are made, a missing or old one is told, and says where to look", () => {
+  const site = (last: string | null) =>
+    judgeSite({
+      url: "https://x.example",
+      health: { status: 200, body: { ok: true, version: "0.57.0", copies: { last } } },
+      released: null,
+      now: NOW,
+    })[0]!;
+  // Two nights that failed are the run's own mails' business.
+  assert.equal(site("2026-12-23").level, "ok");
+  assert.equal(site("2026-12-22").level, "fail");
+  assert.match(site("2026-12-22").text, /is up, but the last copy .* is from 2026-12-22\. Look at/);
+  assert.equal(site(null).level, "fail");
+  assert.match(site(null).text, /no copy of its database was ever made/);
+});

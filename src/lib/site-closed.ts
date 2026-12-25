@@ -4,9 +4,19 @@
  * see each other's work and going back to an older version does not help. Unpublishing the site is
  * no way to do that: the host may delete the database with it. When and how: docs/live-site.md.
  *
- * On a host with settings of its own, APERTURE_CLOSED=1 does the same without a new build.
+ * With "restore" the closed site also takes a copy that is put back: docs/backup.md.
+ *
+ * On a host with settings of its own, APERTURE_CLOSED=1 or =restore does the same without a new
+ * build.
  */
-export const SITE_CLOSED: boolean = false;
+export const SITE_CLOSED: boolean | "restore" = false;
+
+/** False while the site is open; "restore" while it is closed and waits for a copy. */
+export function siteClosed(): boolean | "restore" {
+  const setting = process.env.APERTURE_CLOSED;
+  if (SITE_CLOSED === "restore" || setting === "restore") return "restore";
+  return SITE_CLOSED || setting === "1";
+}
 
 const TITLE = "Aperture is closed for a repair";
 
@@ -38,9 +48,9 @@ h1 { font-size: 1.375rem; line-height: 1.3 }
 /** What a closed site answers, whatever was asked; null while it is open. */
 export function closedAnswer(
   asked: { path: string; accept: string | null; version: string },
-  closed = SITE_CLOSED || process.env.APERTURE_CLOSED === "1",
+  closed = siteClosed(),
 ): Response | null {
-  if (!closed) return null;
+  if (!closed || (closed === "restore" && asked.path === "/api/restore")) return null;
   const headers = { "cache-control": "no-store", "retry-after": "3600" };
   if (asked.path === "/api/health")
     return Response.json(

@@ -72,7 +72,13 @@ export function shownPart(
   return parts.join("") + text.slice(at, Math.max(at, to));
 }
 
-/** What is before and after the cursor. Null where that is in a hidden value, or at the end of one. */
+/** Stands for the rest of a word that is being typed. */
+const THE_REST = "a1b2c3d4";
+
+/**
+ * What is before and after the cursor. Null where that is in a hidden value, at the end of one, or
+ * where one is being typed: its first letters are too few to tell, so it is looked at as if it went on.
+ */
 export function aroundCursor(
   text: string,
   at: number,
@@ -80,6 +86,8 @@ export function aroundCursor(
 ): { before: string; after: string } | null {
   const hidden = onOneLine(hiddenIn(text, path));
   if (hidden.some(({ from, to }) => from < at && at <= to)) return null;
+  const typed = hiddenIn(text.slice(0, at) + THE_REST + text.slice(at), path);
+  if (typed.some(({ from, to }) => from <= at && at < to)) return null;
   return {
     before: shownPart(text, hidden, { to: at }),
     after: shownPart(text, hidden, { from: at }),

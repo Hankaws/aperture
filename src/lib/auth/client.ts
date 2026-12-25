@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
 import { LocalUserData } from "./local-user-data";
+import { signInProblem } from "./sign-in-problem";
 
 /**
  * Better Auth client for this React SPA (browser-side).
@@ -149,7 +150,7 @@ export async function signIn(
     callbackURL,
     errorCallbackURL,
   });
-  if (error) throw new Error(error.message ?? "Sign-in failed");
+  if (error) throw new Error(signInProblem(error));
   if (data?.url) window.location.href = data.url;
 }
 

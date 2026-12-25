@@ -2231,9 +2231,12 @@ function CommitLine({ messageId }: { messageId: string }) {
   if (!commit) return null;
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
-      <p className="min-w-0 truncate font-mono text-xs text-muted" title={commit.message}>
-        {commit.message}
-      </p>
+      <div className="min-w-0 text-xs text-muted">
+        <p className="truncate font-mono" title={commit.message}>
+          {commit.message}
+        </p>
+        {commit.checked && <p>{commit.checked}</p>}
+      </div>
       {commit.id === latest && (
         <Button
           size="sm"

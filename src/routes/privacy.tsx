@@ -102,28 +102,40 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What is saved when you sign in</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          The rest of the project is saved on the account as you edit. It does not expire. Delete
-          the account in Settings to remove it, with your keys and your GitHub token. That also
-          removes the copy in this browser, so the next sign-in does not save it again. If a secret
-          file was saved earlier, the next save removes it and does not load it back. A background
-          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest, with the
-          models it asked, how many tokens they used, an estimate of the cost and the time it took.
-          While it runs, what each finished step returned is saved too, so that another server can
-          go on with it. That goes when the job is done or stopped, and with the job if it failed.
-          Chats with your bots are kept until you remove the bot. The project, those chats, a memory
-          line, and a job's instruction, steps and reply are encrypted at rest. A copy of the
-          database without the key cannot be read. The account's name and email are not encrypted,
-          so sign-in can find them, and neither is what a job used.
+          The rest of the project is saved on the account as you edit. It does not expire. In
+          Settings, under Plan, you can delete one project, with its notes, teams, schedules and
+          background jobs, or the whole account, with your keys and your GitHub token too. That also
+          removes the copy in this browser, with the secret files kept only there, so it is not
+          saved again. If a secret file was saved earlier, the next save removes it and does not
+          load it back.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          A background job is given a copy of the project. That copy goes when the job is done. One
+          that failed or was stopped keeps it, so that you can retry it. While a job runs, what each
+          finished step returned is saved too, so that another server can go on with it. That goes
+          when the job is done or stopped, and with the job if it failed. A job&apos;s instruction
+          and reply are kept for 30 days after it ends, with the models it asked, how many tokens
+          they used, an estimate of the cost and the time it took. Only the 30 newest of each
+          project are kept, and fewer if yours are very large. A paused job stays until you resume
+          or stop it.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The chat with a team bot is kept until you remove the bot. Of the chats with your own bot,
+          the newest 200 are kept, and every one you pinned, until you delete them. The project,
+          those chats, a memory line, and a job&apos;s instruction, steps and reply are encrypted at
+          rest. A copy of the database without the key cannot be read. The account&apos;s name and
+          email are not encrypted, so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
-          is stored. A session records the IP address and the browser, and is removed when you sign
-          out or delete the account. A memory line you keep for a bot is saved until you forget it,
-          remove the bot, or delete the account. When an account is deleted, a SHA-256 hash of its
-          internal account ID is retained indefinitely to prevent stale sessions and workers from
-          creating its data again. The deletion record stores no raw account ID, email, project
-          data, or credentials. A new account needs a new internal ID.
+          is stored. A session records the IP address and the browser. It runs out a week after you
+          last used it, and is removed then, or when you sign out or delete the account. A memory
+          line you keep for a bot is saved until you forget it, remove the bot, or delete the
+          account. When an account is deleted, a SHA-256 hash of its internal account ID is retained
+          indefinitely to prevent stale sessions and workers from creating its data again. The
+          deletion record stores no raw account ID, email, project data, or credentials. A new
+          account needs a new internal ID.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>

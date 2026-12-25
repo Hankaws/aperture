@@ -40,6 +40,10 @@ const engine = createWorkspaceSync({
       "The account saves your non-secret project files only. Local secret files, Composer history, pending edits and checkpoints will not transfer to the other project. Export anything you want to keep before leaving. Continue?",
     );
   },
+  confirmLoss: () =>
+    window.confirm(
+      "This project is not in your account any more, so its files and Composer history are only in this browser. Leave them behind? Download the files first if you want to keep them.",
+    ),
   list: () => listProjects(),
   create: (name) => createProject({ data: { name } }),
   load: (projectId) => loadProjectWorkspace({ data: { projectId } }),

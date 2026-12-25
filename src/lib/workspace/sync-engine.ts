@@ -1,8 +1,10 @@
+import { PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
   ProjectWorkspace,
   ProjectWorkspaceSaveResult,
 } from "../projects/types.ts";
+import { isOverLimit } from "../security/rate-limit.ts";
 import {
   checkSyncLimits,
   decideSync,
@@ -40,6 +42,8 @@ type Ports = {
   state: (state: SyncState) => void;
   adopt: (remote: ProjectWorkspace) => void;
   confirmDeparture: (targetId: string) => boolean;
+  /** The same for files that nothing can save any more, because their project is gone. */
+  confirmLoss: () => boolean;
   list: () => Promise<ProjectSummary[]>;
   create: (name: string) => Promise<ProjectSummary>;
   load: (projectId: string) => Promise<ProjectWorkspace | null>;
@@ -57,6 +61,15 @@ type Ports = {
 /** Pauses before a save without an answer is tried again; the last one repeats. */
 const RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
+const GONE =
+  "This project is not in your account any more. Download its files if you want to keep them, then open another one.";
+
+/** Why the server would not make a project; null when its answer never came, and it may have. */
+function whyNotCreated(error: unknown): string | null {
+  const said = error instanceof Error ? error.message : "";
+  return said === TOO_MANY_PROJECTS || isOverLimit(said) ? said : null;
+}
+
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the
  * exact workspace instance and project it started in, never to a name or
@@ -71,6 +84,8 @@ export function createWorkspaceSync(ports: Ports) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unsubscribe: (() => void) | null = null;
   let blocked: string | null = null;
+  // A blocked workspace whose project the account does not have: the person can only leave it.
+  let gone: string | null = null;
   const flights = new Map<string, Promise<boolean>>();
   // Saves in a row without an answer. One outage gets one message, however often it is tried.
   let misses = 0;
@@ -144,6 +159,13 @@ export function createWorkspaceSync(ports: Ports) {
     if (!message) return;
     refusal = message;
     ports.notify(message, "Your local files are untouched.");
+  }
+
+  /** The account has no such project: it was deleted elsewhere, or belongs to someone else. */
+  function lose(view: SyncView, token: number) {
+    if (!sameScope(view, token)) return;
+    blocked = gone = view.workspaceInstanceId;
+    fail(view, token, GONE);
   }
 
   /** Tries a save that got no answer again, after a pause that grows. */
@@ -224,12 +246,14 @@ export function createWorkspaceSync(ports: Ports) {
         result = await send({ projectId, files, baseRevision: result.workspace.revision });
       }
       if (!result.ok) {
-        fail(
-          scope,
-          token,
-          "conflict" in result ? "This project was saved from another device." : result.error,
-          "conflict" in result,
-        );
+        if (!("conflict" in result) && result.error === PROJECT_GONE) lose(scope, token);
+        else
+          fail(
+            scope,
+            token,
+            "conflict" in result ? "This project was saved from another device." : result.error,
+            "conflict" in result,
+          );
         return false;
       }
       if (sameScope(scope, token)) {
@@ -239,7 +263,12 @@ export function createWorkspaceSync(ports: Ports) {
         if (!clean(ports.read())) schedule();
       }
       return true;
-    } catch {
+    } catch (error) {
+      const why = scope.projectId ? null : whyNotCreated(error);
+      if (why) {
+        fail(scope, token, why);
+        return false;
+      }
       misses += 1;
       fail(scope, token, misses === 1 ? "Could not save this project." : undefined);
       retryLater(scope, token);
@@ -285,7 +314,7 @@ export function createWorkspaceSync(ports: Ports) {
 
   function adopt(remote: ProjectWorkspace, token: number) {
     clearTimer();
-    blocked = null;
+    blocked = gone = null;
     ports.adopt(remote);
     remember(ports.read(), token, { revision: remote.revision, files: remote.files });
   }
@@ -302,17 +331,22 @@ export function createWorkspaceSync(ports: Ports) {
     const request = ++intent;
     if (origin.agentRunning)
       throw new Error("Wait for the foreground agent to finish before switching projects.");
+    const lost = gone === origin.workspaceInstanceId;
     if (
-      !(await flush()) ||
-      !sameInstance(origin, token) ||
-      request !== intent ||
-      !clean(ports.read())
+      !lost &&
+      (!(await flush()) ||
+        !sameInstance(origin, token) ||
+        request !== intent ||
+        !clean(ports.read()))
     ) {
       throw new Error(
         "The current project is not saved. Resolve the save or conflict before switching.",
       );
     }
-    return { view: ports.read(), token, request };
+    /** Asks before what is only in this browser is left behind. */
+    const mayLeave = (targetId: string) =>
+      lost ? ports.confirmLoss() : ports.confirmDeparture(targetId);
+    return { view: ports.read(), token, request, mayLeave };
   }
 
   async function switchProject(projectId: string) {
@@ -320,18 +354,18 @@ export function createWorkspaceSync(ports: Ports) {
       ++intent;
       return;
     }
-    const { view, token, request } = await prepareTransition();
+    const { view, token, request, mayLeave } = await prepareTransition();
     const remote = await ports.load(projectId);
     assertTransition(view, token, request);
     if (!remote || remote.project.id !== projectId) throw new Error("Could not load that project.");
-    if (!ports.confirmDeparture(projectId)) return;
+    if (!mayLeave(projectId)) return;
     adopt(remote, token);
   }
 
   async function createProject(name: string): Promise<ProjectSummary> {
-    const { view, token, request } = await prepareTransition();
+    const { view, token, request, mayLeave } = await prepareTransition();
     // Ask before creating a project if leaving would discard browser-only data.
-    if (!ports.confirmDeparture("")) throw new Error("Project creation cancelled.");
+    if (!mayLeave("")) throw new Error("Project creation cancelled.");
     const project = await ports.create(name);
     assertTransition(view, token, request);
     const remote = await ports.load(project.id);
@@ -373,12 +407,7 @@ export function createWorkspaceSync(ports: Ports) {
       if (now.projectId && !selected) {
         // Missing project/owner must not turn another project's local data into
         // a fresh upload or attach it to an arbitrary project.
-        blocked = now.workspaceInstanceId;
-        fail(
-          now,
-          token,
-          "This saved project is no longer available. Export your local files before reopening.",
-        );
+        lose(now, token);
         return;
       }
       if (!selected && now.syncedHash && !isDisposable(local(now), ports.demoHash)) {
@@ -488,7 +517,7 @@ export function createWorkspaceSync(ports: Ports) {
     ++epoch;
     ++intent;
     baseline = null;
-    blocked = null;
+    blocked = gone = null;
     misses = 0;
     clearTimer();
     unsubscribe?.();

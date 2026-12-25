@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { NO_SPACE, PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
   ProjectWorkspace,
@@ -97,6 +98,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
       });
     },
     confirmDeparture: overrides.confirmDeparture ?? (() => true),
+    confirmLoss: overrides.confirmLoss ?? (() => true),
     list: overrides.list ?? (async () => [summary("a"), summary("b"), summary("c")]),
     create: async (name) => {
       creates.push(name);
@@ -709,6 +711,89 @@ test("asking to save a project that could not be opened says why it cannot be sa
   await f.engine.retry(true);
   assert.deepEqual(f.notices, [why, why]);
   assert.equal(f.writes.length, 0);
+});
+
+test("a project the account does not have is not saved again, and can be left behind", async (t) => {
+  const asked: string[] = [];
+  const f = fixture(savedView("a"), {
+    list: async () => [summary("b")],
+    confirmDeparture: () => asked.push("departure") > 0,
+    confirmLoss: () => asked.push("loss") > 0,
+  });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "error");
+  assert.match(f.notices[0]!, /^This project is not in your account any more\. Download its files/);
+  f.change({ files: { "app.ts": "typed after it was deleted" } });
+  assert.equal(await f.engine.flush(), false);
+  await f.engine.switchProject("b");
+  assert.equal(f.read().projectId, "b");
+  assert.deepEqual(asked, ["loss"], "one question, and it says what is lost");
+  assert.equal(f.state(), "saved");
+  f.change({ files: { "app.ts": "the next project saves as always" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.deepEqual(
+    f.writes.map((write) => write.projectId),
+    ["b"],
+  );
+});
+
+test("a project deleted while it is open says so at the next save", async (t) => {
+  const f = fixture(savedView("a"), {
+    save: async () => ({ ok: false, error: PROJECT_GONE }),
+    confirmLoss: () => false,
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "edit" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.match(f.notices.at(-1)!, /^This project is not in your account any more/);
+  await f.engine.switchProject("b");
+  assert.equal(f.read().projectId, "a", "the person chose to stay with their files");
+  await assert.rejects(f.engine.createProject("next"), /cancelled/);
+  assert.deepEqual(f.creates, [], "nothing is made before the answer");
+  assert.equal(f.writes.length, 1);
+});
+
+test("an account that cannot take another project says why, once, and does not try by itself", async (t) => {
+  for (const why of [
+    TOO_MANY_PROJECTS,
+    "Too many saves in a minute. Wait a few seconds and try again.",
+  ]) {
+    await t.test(why, async (t) => {
+      const f = fixture(localView("import"), {
+        create: async () => {
+          throw new Error(why);
+        },
+      });
+      t.after(f.engine.start());
+      await tick();
+      assert.equal(f.state(), "error");
+      assert.deepEqual(f.notices, [why]);
+      assert.equal(f.creates.length, 1);
+      await f.engine.retry();
+      assert.equal(f.creates.length, 1, "being online again changes nothing about it");
+      await f.engine.retry(true);
+      assert.equal(f.creates.length, 2, "the person can ask again, after deleting one");
+      assert.deepEqual(f.writes, []);
+    });
+  }
+});
+
+test("an account without room keeps the files here, and says which way out there is", async (t) => {
+  let full = true;
+  const f = fixture(savedView("a"), {
+    save: async (request) => (full ? { ok: false, error: NO_SPACE } : ok(request.baseRevision + 1)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "a much bigger file" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.deepEqual(f.notices, [NO_SPACE]);
+  full = false;
+  await f.engine.retry(true);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.writes.length, 2);
 });
 
 test("being online again starts no save when none failed", async (t) => {

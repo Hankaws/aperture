@@ -7,9 +7,20 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **You can delete one saved project.** Settings, under Plan, lists the projects your account keeps and the room each one takes. Until now only deleting the whole account removed a project. ([#683](https://github.com/Hankaws/aperture/pull/683))
+
 ### Changed
 
+- **An account keeps up to 200 projects, 100 MB together, and a project up to 20 teams.** When there is no room, the editor says so and your files stay in this browser until you delete a project. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **Your own bot keeps your newest 200 chats, and every one you pinned.** It listed the newest 100 and kept older ones where nobody could open them. Now you see 200, and what is past that is removed the next time you chat. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **A finished background task leaves less behind.** The copy of your project it was given goes when it is done. Tasks older than 30 days are removed for everybody, also in a project nobody opens, and so are sign-ins that ran out. Finished tasks take up to 100 MB of an account; past that the oldest go first. ([#683](https://github.com/Hankaws/aperture/pull/683))
 - **More actions have a limit per minute.** Saving settings, starting background tasks and opening projects now do too. The limits are far above what a person does by hand, and the message says to wait a few seconds. ([#683](https://github.com/Hankaws/aperture/pull/683))
+
+### Fixed
+
+- **You can leave a project that was deleted on another device.** The editor said that it is no longer available, and then would not open any other. Now it asks once, because the files are only in this browser, and goes on. ([#683](https://github.com/Hankaws/aperture/pull/683))
 
 ## 0.56.0 - 2026-12-24
 

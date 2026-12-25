@@ -151,7 +151,13 @@ export function ProjectSwitcher() {
         disabled={busy}
         onChange={(event) => void selectProject(event.target.value)}
       >
-        {!projectId && <option value=""> {workspaceName} · Local </option>}
+        {/* A project the account no longer has is in no list: without its own line, the first one
+            of the list would look like the open one, and could not be chosen. */}
+        {!projects.some((project) => project.id === projectId) && (
+          <option value={projectId ?? ""}>
+            {projectId ? workspaceName : `${workspaceName} · Local`}
+          </option>
+        )}
         {projects.map((project) => (
           <option key={project.id} value={project.id}>
             {project.name}

@@ -50,7 +50,7 @@ A server job used to die with its server: it showed as running for 15 minutes, t
 - A server works on a job for four minutes at most, as on any turn. Then the job ends by itself, keeps the change it has made and says so. It is not handed on: another server takes over only from one that is lost.
 - With no editor open, only the schedule timer finds a lost job. Without a timer it waits for the next visit.
 - Project memory is read again on a take-over, so a deleted note stays deleted. If it changed in between, the result carries no memory receipt.
-- Steps hold the project's code. They go when the job is done, stopped or deleted, and a failed job keeps them as long as the job itself, 30 days at most.
+- Steps hold the project's code. They go when the job is done, stopped or deleted, and a failed job keeps them as long as the job itself, 30 days at most. The copy of the project a job was given goes when it is done; a failed or stopped job keeps it for Retry.
 - During an upgrade, jobs claimed by the previous version keep the 15-minute rule.
 
 **Evidence:** `scripts/test-job-recovery-postgres.mjs` kills one of two built servers in the middle of a paid job. The other finishes it, the model stand-in sees three calls (one finished, one cut off, that one again), and the account shows one run. `journal.test.ts` cuts three benchmark jobs at every possible step and gets the same edits each time. `test-jobs-postgres.mjs` races six workers for a lost job.

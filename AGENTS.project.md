@@ -422,6 +422,25 @@ TypeScript type says what the editor sends, not what reaches the endpoint. The
 agent request is a loose object, so a new `AgentInput` field passes through
 before its schema line exists; give it one anyway.
 
+## Server functions have a limit, and what an account keeps has an end
+
+A server function that asks another server, starts work or adds a row begins
+with `overLimit` (`src/lib/security/rate-limit.ts`). `authMiddleware` counts all
+of one person's calls together too (`overAllCalls`), on this server copy only, so
+it costs no trip to the database. `server-fn-limits.test.ts` reads the source: a
+new POST function without a limit, or one that does not ask who is calling, fails
+until it is named there with the reason.
+
+What one account keeps ends somewhere: its projects and their size
+(`src/lib/projects/limits.ts`), its background jobs (`src/lib/jobs/retention.ts`),
+`MAX_TEAMS`, `MAX_CHATS`, `MAX_BOTS`. Something new that a person can add without
+end gets a number as well, and a message that says how to make room.
+
+What ends by itself goes in `removeExpired` (`src/lib/housekeeping.ts`): it runs
+for every account, at most once a day per server copy, when somebody opens the
+editor and with the schedule timer. A page only cleans up for the person who opens
+it. How long each is kept is on the privacy page; keep the two in step.
+
 ## Themes and the editor's colours
 
 `cursor` and `claude` are the dark themes, `light` the light one, `system`
@@ -955,6 +974,9 @@ gets a step. `holdsClaim` also marks the job as alive. After
 fails it when it may not be continued (an outside agent, or too many tries).
 Every write by a worker must match its `job_claimed_at`. A running job with no
 mark was claimed by an older version and fails after `JOB_STALE_MINUTES`.
+
+A job's `payload` is the project it was given. The write that makes a job `done`
+clears it. A failed or stopped job keeps it, because Retry starts from it.
 
 A job is sent the change that waits when it is queued, and its edits hold that
 change too. By the time it is opened that one may be applied, rejected or changed

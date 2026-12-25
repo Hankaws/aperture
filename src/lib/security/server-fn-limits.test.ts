@@ -33,7 +33,7 @@ const named = (names: string) => names.trim().split(/\s+/);
 /** Held by `overAllCalls` alone, as every call of a signed-in person is. */
 const NO_LIMIT_OF_ITS_OWN = [
   // They answer from this account's rows.
-  ...named(`getAccount getProjectAutonomyMode getProjectBudget getProjectExecutionPolicy
+  ...named(`getAccount myFounding getProjectAutonomyMode getProjectBudget getProjectExecutionPolicy
     getProjectMemory getProjectSecondModel githubStatus listAgentNotifications listAgents
     listAgentTokens listBots listJobEvents listJobs listProjectExecutionPolicyEvents
     listProjectTeams listSchedules mcpStatus`),
@@ -60,7 +60,7 @@ const IN_A_HELPER: Record<string, [file: string, helper: string]> = {
 
 /** Open to everybody, and the same for everybody. */
 const NOBODY_ASKED = named(`billingOpen countEvent ensureVisitor getAiStatus getConnectorReadiness
-  getDirectGoogleMode githubConnectAvailable isTestSite paddleClient readChangelog`);
+  getDirectGoogleMode githubConnectAvailable isTestSite paddleClient publicFounding readChangelog`);
 
 const COUNTS = /\b(?:overLimit|withinLimit)\(/;
 

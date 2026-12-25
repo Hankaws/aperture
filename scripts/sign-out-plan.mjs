@@ -76,7 +76,8 @@ export function settleWithin(start, timeoutMs) {
  * @property {boolean} livePreview Whether the app is the sandbox preview iframe.
  * @property {boolean} hasBearer Whether a preview bearer token is stored.
  * @property {() => unknown} requestSignOut Ask the server to end the session; must reject on a failed response.
- * @property {() => unknown} [flushWork] Save unsynced work to the account while the session is still live.
+ * @property {() => unknown} [flushWork] Save unsynced work to the account while the session is still live; `false` when some of it stays only in this browser.
+ * @property {() => boolean} [confirmLoss] Ask whether that work may go.
  * @property {() => void} clearToken Drop the stored bearer token.
  * @property {() => void} [clearLocalData] Wipe what this browser kept for the person (chats, bot, project).
  * @property {() => void} redirect Leave the page.
@@ -90,7 +91,8 @@ export function settleWithin(start, timeoutMs) {
  * In the live preview those last steps always run. When deployed they run only if
  * the server confirmed, because nothing else can clear the cookie — a failed or
  * timed-out sign-out throws rather than reporting a sign-out that did not
- * happen, and the person is still signed in, so their data stays.
+ * happen, and the person is still signed in, so their data stays. It throws too
+ * when they would rather keep work that could not be saved.
  * @param {SignOutSteps} steps
  * @returns {Promise<void>}
  */
@@ -99,16 +101,26 @@ export async function runSignOut({
   hasBearer,
   requestSignOut,
   flushWork,
+  confirmLoss,
   clearToken,
   clearLocalData,
   redirect,
   timeoutMs,
 }) {
-  // While the session is still live. A failed flush never blocks sign-out: some
-  // of the work only lives in this browser and will be discarded, and a wedged
-  // save must not leave the button spinning.
+  // While the session is still live. A failed flush never blocks sign-out, and a
+  // wedged save must not leave the button spinning: the person is asked. Not in
+  // the preview: a browser shows no question in its iframe, and answers no.
   if (flushWork) {
-    await settleWithin(flushWork, timeoutMs ?? signOutTimeoutMs(livePreview));
+    let saved = false;
+    await settleWithin(
+      async () => {
+        saved = (await flushWork()) !== false;
+      },
+      timeoutMs ?? signOutTimeoutMs(livePreview),
+    );
+    if (!saved && !livePreview && confirmLoss?.() === false) {
+      throw new Error("Sign-out cancelled — you are still signed in.");
+    }
   }
   if (livePreview) {
     // No bearer means a partitioned iframe with nothing to invalidate; with one,

@@ -41,7 +41,8 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
 
-      - run: npm ci
+      # A package's own install script would run with this job's right to publish. None is needed.
+      - run: npm ci --ignore-scripts
 
       - name: The tag matches package.json
         run: |

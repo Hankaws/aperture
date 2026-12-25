@@ -83,7 +83,11 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What stays in the tab</h2>
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
-          <li>Signed out, the project stays in this browser. It is not uploaded.</li>
+          <li>
+            Signed out, the project stays in this browser. A send on the public demo is the
+            exception: that turn&apos;s snapshot goes to Aperture&apos;s server, which answers from
+            a recording and saves none of it.
+          </li>
           <li>
             Parse, import, and type checks, and the page preview, run in the tab. They do not call a
             model. The page of a change you have not applied loads nothing from other sites; the
@@ -102,28 +106,40 @@ function PrivacyPage() {
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What is saved when you sign in</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          The rest of the project is saved on the account as you edit. It does not expire. Delete
-          the account in Settings to remove it, with your keys and your GitHub token. That also
-          removes the copy in this browser, so the next sign-in does not save it again. If a secret
-          file was saved earlier, the next save removes it and does not load it back. A background
-          job&apos;s instruction and reply are kept for 30 days, and only your 30 newest, with the
-          models it asked, how many tokens they used, an estimate of the cost and the time it took.
-          While it runs, what each finished step returned is saved too, so that another server can
-          go on with it. That goes when the job is done or stopped, and with the job if it failed.
-          Chats with your bots are kept until you remove the bot. The project, those chats, a memory
-          line, and a job's instruction, steps and reply are encrypted at rest. A copy of the
-          database without the key cannot be read. The account's name and email are not encrypted,
-          so sign-in can find them, and neither is what a job used.
+          The rest of the project is saved on the account as you edit. It does not expire. In
+          Settings, under Plan, you can delete one project, with its notes, teams, schedules and
+          background jobs, or the whole account, with your keys and your GitHub token too. That also
+          removes the copy in this browser, with the secret files kept only there, so it is not
+          saved again. If a secret file was saved earlier, the next save removes it and does not
+          load it back.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          A background job is given a copy of the project. That copy goes when the job is done. One
+          that failed or was stopped keeps it, so that you can retry it. While a job runs, what each
+          finished step returned is saved too, so that another server can go on with it. That goes
+          when the job is done or stopped, and with the job if it failed. A job&apos;s instruction
+          and reply are kept for 30 days after it ends, with the models it asked, how many tokens
+          they used, an estimate of the cost and the time it took. Only the 30 newest of each
+          project are kept, and fewer if yours are very large. A paused job stays until you resume
+          or stop it.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The chat with a team bot is kept until you remove the bot. Of the chats with your own bot,
+          the newest 200 are kept, and every one you pinned, until you delete them. The project,
+          those chats, a memory line, and a job&apos;s instruction, steps and reply are encrypted at
+          rest. A copy of the database without the key cannot be read. The account&apos;s name and
+          email are not encrypted, so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
-          is stored. A session records the IP address and the browser, and is removed when you sign
-          out or delete the account. A memory line you keep for a bot is saved until you forget it,
-          remove the bot, or delete the account. When an account is deleted, a SHA-256 hash of its
-          internal account ID is retained indefinitely to prevent stale sessions and workers from
-          creating its data again. The deletion record stores no raw account ID, email, project
-          data, or credentials. A new account needs a new internal ID.
+          is stored. A session records the IP address and the browser. It runs out a week after you
+          last used it, and is removed then, or when you sign out or delete the account. A memory
+          line you keep for a bot is saved until you forget it, remove the bot, or delete the
+          account. When an account is deleted, a SHA-256 hash of its internal account ID is retained
+          indefinitely to prevent stale sessions and workers from creating its data again. The
+          deletion record stores no raw account ID, email, project data, or credentials. A new
+          account needs a new internal ID.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
@@ -138,10 +154,22 @@ function PrivacyPage() {
           does not pass through Aperture's server.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Secret-looking files are dropped before the send: <span className="text-fg">.env</span>{" "}
-          (not <span className="text-fg">.env.example</span>), private keys, and credential files.
-          Lines that look like API keys, tokens, or passwords are replaced with{" "}
-          <span className="text-fg">[redacted]</span>. Your provider key is not put in the prompt.
+          A chat with one of your bots goes through Aperture&apos;s server too, to the model you
+          picked there. It carries the latest messages of that chat, the instructions and memory
+          lines you gave the bot, and the text files and pictures you attach. A bot that looks after
+          a repository adds what it reads on GitHub to answer you: issues, pull requests, comments,
+          checks and releases. Your bot in the editor (Ctrl/⌘+J) adds the open file with its
+          problems, your selection, the names of the project&apos;s files, small files the open one
+          imports, and files it asks to read.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Secret-looking files are dropped before any of this is sent:{" "}
+          <span className="text-fg">.env</span> (not <span className="text-fg">.env.example</span>),
+          private keys, and credential files. API keys, tokens and passwords are replaced with{" "}
+          <span className="text-fg">[redacted]</span> in the rest, and in what you type, select or
+          attach. They are told by their form, or by the name before them, so a password in the
+          middle of a sentence can look like any other word and be sent. A picture is sent as it is.
+          Your provider key is not put in the prompt.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">Where keys are stored</h2>
@@ -225,13 +253,23 @@ function PrivacyPage() {
           . Each day&apos;s counts are deleted after a year.
         </p>
 
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Grok&apos;s script</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          This site is published with Grok, which adds a script of its own to every page, for the
+          &ldquo;Created with Grok&rdquo; banner. Your browser loads it from{" "}
+          <span className="text-fg">grok.com</span>, so Grok can see that a page was opened, when,
+          and from which address. The script is Grok&apos;s: Aperture cannot change what it does.
+        </p>
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">The public demo</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           On aperturesais.grok.me a send is a recording, and no provider is called, unless you sign
           in and pick a model you saved your own key or endpoint for. Then your send goes to that
           provider, as in the table above, and it bills you. Where the server is started with{" "}
           <span className="text-fg">APERTURE_MODEL=replay</span>, every send is a recording, even
-          with your own key saved. On any other host, the key you pick is the one that is called.
+          with your own key saved. On any other host, the key you pick is the one that is called. A
+          send without an account puts a random ID in a cookie in this browser, for six months, so
+          that each browser has its own limit.
         </p>
 
         <p className="mt-10 text-sm text-muted">

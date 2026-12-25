@@ -414,6 +414,9 @@ html[data-theme="contrast"][data-accent="pink"] {
 
 @layer components {
   .aperture-scroll {
+    /* Holds what is positioned inside it, as text only a screen reader reads (`sr-only`) is: it
+       would neither scroll with the rest nor end where the box ends, and make the page taller. */
+    position: relative;
     scrollbar-width: thin;
     scrollbar-color: var(--color-scrollbar) transparent;
   }

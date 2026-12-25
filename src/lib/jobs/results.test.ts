@@ -44,7 +44,7 @@ test("completed scheduled and manual jobs persist a sealed receipt atomically an
     await pg.exec(`create table user_jobs (
       id text primary key, user_id text not null, project_id text, status text not null,
       kind text not null, agent_id text, schedule_id text, job_claimed_at timestamptz,
-      finished_at timestamptz, result_text text, result_edits text
+      finished_at timestamptz, result_text text, result_edits text, payload text
     );
     insert into user_jobs values
       ('job_legacy','owner','prj_first','done','composer',null,null,null,null,'legacy','[]');`);
@@ -69,7 +69,7 @@ test("completed scheduled and manual jobs persist a sealed receipt atomically an
       agentId: string | null = null,
     ) => {
       await query(
-        "insert into user_jobs (id,user_id,project_id,status,kind,agent_id,schedule_id,job_claimed_at) values ($1,'owner',$2,'running',$3,$4,$5,$6::timestamptz)",
+        "insert into user_jobs (id,user_id,project_id,status,kind,agent_id,schedule_id,job_claimed_at,payload) values ($1,'owner',$2,'running',$3,$4,$5,$6::timestamptz,'the project')",
         [id, pid, kind, agentId, schedule, claim.claimedAt],
       );
     };
@@ -87,10 +87,13 @@ test("completed scheduled and manual jobs persist a sealed receipt atomically an
       [claim.id, newClaim.claimedAt],
     );
     assert.equal(await completeComposerJob(query, claim, result), false);
+    const [unfinished] = await query("select payload from user_jobs where id=$1", [claim.id]);
+    assert.equal(unfinished?.payload, "the project", "kept for Retry until the job is done");
     assert.equal(await completeComposerJob(query, newClaim, result), true);
     assert.equal(await completeComposerJob(query, newClaim, result), false);
     const [row] = await query("select * from user_jobs where id=$1", [claim.id]);
     assert.equal(row?.status, "done");
+    assert.equal(row?.payload, null);
     assert.equal(openText(String(row?.result_text)), "Finished.");
     assert.equal(openText(String(row?.result_edits)), "[]");
     const stored = String(row?.result_memory_receipt);

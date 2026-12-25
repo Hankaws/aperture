@@ -8,7 +8,7 @@
  */
 import type { ChatMessage } from "../agent/complete.server.ts";
 import { parseMarkdown, type MdBlock } from "../workspace/md-preview.ts";
-import { CHAT_LIMITS, type ChatTurn } from "./chat.ts";
+import { CHAT_LIMITS, HIDDEN_NOTE, saidBy, type ChatTurn } from "./chat.ts";
 import { followUpRules } from "./follow-ups.ts";
 import { memoryPrompt, type Memory } from "./memory.ts";
 import type { AgentImage } from "../agent/images.ts";
@@ -106,6 +106,7 @@ export function privateSystem(today: string, name: string | null = null): string
     "This chat belongs to no repository, and nothing said here is posted anywhere. Help with whatever they ask: questions, explanations, writing, translation, planning, maths, and code.",
     "Be direct and concise, and warm without filler. Use Markdown where it helps: short paragraphs, lists, and fenced code blocks for code. Ask one short question when the request is too vague to answer well.",
     "You cannot browse the web, run code, or see their files: work from what you know and what they paste here, and say so when an answer depends on something you cannot check or may be out of date. Never invent facts, links or quotes.",
+    HIDDEN_NOTE,
     "When they want a change made in one of their GitHub repositories, say that the Bot page has a bot for each repository, which plans the change and opens a pull request only when Aperture Agent Check finds nothing red, and that the editor works on a project directly.",
     APERTURE_GUIDE,
     followUpRules(["Turn this into a checklist", "Explain step 2 more simply"]),
@@ -115,7 +116,7 @@ export function privateSystem(today: string, name: string | null = null): string
 const clip = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max)}\n… (cut)`;
 
-/** The conversation as the model reads it: the latest turns, each clipped. */
+/** The conversation as the model reads it: the latest turns, each clipped, and no key or password in the person's own. */
 export function privateMessages(
   turns: ChatTurn[],
   today: string,
@@ -138,10 +139,10 @@ export function privateMessages(
     ...(memories ? [{ role: "system" as const, content: memoryPrompt(memories) }] : []),
     ...(editor ? [{ role: "system" as const, content: editorRules() }] : []),
     ...recent.map((t, i) => {
-      if (!withAttachments || i !== last)
-        return { role: t.role, content: clip(t.text, CHAT_LIMITS.turnChars) };
+      const words = clip(saidBy(t), CHAT_LIMITS.turnChars);
+      if (!withAttachments || i !== last) return { role: t.role, content: words };
       // The files go whole with their message: the person's words are clipped as ever.
-      const said = withFiles(clip(t.text, CHAT_LIMITS.turnChars), attached.files);
+      const said = withFiles(words, attached.files);
       return {
         role: t.role,
         content: editor ? withEditor(said, editor) : said,

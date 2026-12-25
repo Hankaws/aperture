@@ -1,15 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
+import { AUTH_COOKIES } from "@/lib/auth/cookies";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { ANONYMOUS_POOL_ID, isVisitorUserId } from "@/lib/auth/visitor";
 
 export type DeleteAccountResult = { ok: true } | { ok: false; error: string };
-
-const SESSION_COOKIES = [
-  "__Host-grok-auth.session_token",
-  "__Host-grok-auth.session_data",
-  "__Host-grok-auth.account_data",
-  "__Host-grok-auth.dont_remember",
-];
 
 /** Deletes the account, every saved project and app-owned record, and session cookies. */
 export const deleteAccount = createServerFn({ method: "POST" })
@@ -99,7 +93,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
 async function expireSessionCookies() {
   try {
     const { setCookie } = await import("@tanstack/react-start/server");
-    for (const name of SESSION_COOKIES) {
+    for (const { name } of Object.values(AUTH_COOKIES.cookies)) {
       setCookie(name, "", { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: 0 });
     }
     setCookie("__Host-grok_gate_session", "", {

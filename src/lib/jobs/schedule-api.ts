@@ -44,6 +44,9 @@ export const createSchedule = createServerFn({ method: "POST" })
     const { planFor } = await import("@/lib/billing/plan.server");
     const { redactSecrets } = await import("@/lib/security/redact");
     if (isVisitorUserId(context.userId)) throw new Error("Sign in to create a schedule.");
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("save", context.userId);
+    if (busy) throw new Error(busy);
     if ((process.env.APERTURE_SCHEDULE_SECRET?.length ?? 0) < 32)
       throw new Error("Scheduler is not configured.");
     if ((await planFor(context.userId)).backgroundJobs <= 0)

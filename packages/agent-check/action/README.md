@@ -149,7 +149,7 @@ npx aperture-agent-check check --base origin/main
 
 With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. With `mode: maintainer` (or the same setting in `.aperture/checks.json`), the Action lists other open pull requests in this repository, read-only, with that token, and only when the duplicate review is on. Nothing else leaves the step: no account. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
 
-**Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does. Under `pull_request_target` that code would run with your repository's secrets.
+**Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does, and gives it what a `run:` step gets: not the action's inputs, so not `github-token`. Under `pull_request_target` that code would run with your repository's secrets.
 
 ## What it does not do
 

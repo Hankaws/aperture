@@ -189,4 +189,10 @@ test("half a replacement does not take the place of the selection", async () => 
   assert.match(cut.result.error, /^The replacement is longer than a reply of this model may be/);
   const whole = await turn([{ content: "price = 2", note: "Sent to X too." }], inline);
   assert.equal(text(whole.result), "Inline replacement ready. Sent to X too.");
+  // With the cursor on an empty line the answer would take the place of the whole file.
+  const nothing = await turn([], {
+    ...inline,
+    selection: { path: "src/shop.ts", text: "", fromLine: 1, toLine: 1, empty: true },
+  });
+  assert.deepEqual(nothing.result, { ok: false, error: "Select code first." });
 });

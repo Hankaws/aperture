@@ -42,3 +42,38 @@ export const GROK_ISSUER_DEFAULT = "https://auth.grok.me";
  * `https://<preview-host>/api/auth/oauth2/callback/...` the broker allows.
  */
 export const PREVIEW_ALLOWED_HOSTS = ["*.grok-sandbox.com"] as const;
+
+/**
+ * Local `npm run dev` (port 8080 contract). Browsers may send Origin as any of
+ * these for the same server — trusting only `localhost` rejects `127.0.0.1` and
+ * breaks email/password with "Invalid origin".
+ */
+const LOCAL_DEV_ORIGINS = ["http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"];
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Whether an address is this machine's own. False for one that is missing or no URL. */
+export function isLoopback(url: string | undefined): boolean {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(url ?? "").hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.) and
+ * may send a browser back to. Missing entries here surface as FORBIDDEN "Invalid
+ * origin". With a public address (`BETTER_AUTH_URL`) that is the only one: what
+ * runs on a visitor's own machine is not this app.
+ */
+export function trustedOrigins(baseURL: string | undefined): string[] {
+  if (baseURL) return isLoopback(baseURL) ? [baseURL, ...LOCAL_DEV_ORIGINS] : [baseURL];
+  return [
+    // Host wildcards (matched against Origin's host)
+    ...PREVIEW_ALLOWED_HOSTS,
+    // Full-origin wildcards (matched against Origin)
+    ...PREVIEW_ALLOWED_HOSTS.flatMap((host) => [`https://${host}`, `http://${host}`]),
+    ...LOCAL_DEV_ORIGINS,
+  ];
+}

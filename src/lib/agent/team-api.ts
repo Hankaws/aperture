@@ -21,6 +21,9 @@ export const saveProjectTeam = createServerFn({ method: "POST" })
   .validator(projectIdInput.extend({ team: teamDefinition, version: version.nullable() }))
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("save", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const { writeTeam } = await import("./team-store.server");
     const sql = await getSql();

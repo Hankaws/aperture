@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { NO_SPACE, PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
   ProjectWorkspace,
@@ -65,6 +66,11 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     view = { ...view, ...patch };
     for (const cb of listeners) cb(view, before);
   }
+  /** Opens another project, as the store does: its state starts over. */
+  function open(next: SyncView) {
+    state = "idle";
+    change(next);
+  }
   const engine = createWorkspaceSync({
     read: () => view,
     subscribe(cb) {
@@ -97,6 +103,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
       });
     },
     confirmDeparture: overrides.confirmDeparture ?? (() => true),
+    confirmLoss: overrides.confirmLoss ?? (() => true),
     list: overrides.list ?? (async () => [summary("a"), summary("b"), summary("c")]),
     create: async (name) => {
       creates.push(name);
@@ -112,10 +119,20 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     },
     notify: (message) => notices.push(message),
     demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
-    debounceMs: 60_000,
+    debounceMs: overrides.debounceMs ?? 60_000,
     retryMs: overrides.retryMs,
   });
-  return { engine, change, read: () => view, state: () => state, writes, loads, creates, notices };
+  return {
+    engine,
+    change,
+    open,
+    read: () => view,
+    state: () => state,
+    writes,
+    loads,
+    creates,
+    notices,
+  };
 }
 
 test("a late first create response saves the captured project, never binds the imported same-name workspace", async () => {
@@ -422,6 +439,44 @@ test("explicit sign-out can flush an unmounted editor, but not an explicitly hal
   stopAgain();
 });
 
+test("signing out on a page that never opened the editor saves a project of the account first", async () => {
+  const edited = { ...savedView("a"), files: { "app.ts": "edited, then the tab was closed" } };
+  const f = fixture(edited);
+  assert.equal(await f.engine.flushForSignOut(), true);
+  assert.deepEqual(
+    f.writes.map((write) => [write.projectId, write.baseRevision, write.files]),
+    [["a", 1, edited.files]],
+  );
+  // Whose a project without an ID is, only the editor finds out: it stays here, and is said to.
+  const local = fixture(localView("import"));
+  assert.equal(await local.engine.flushForSignOut(), false);
+  assert.deepEqual([local.creates, local.writes], [[], []]);
+});
+
+test("signing out knows what the account does not have", async () => {
+  // Nothing to lose: the sample project, or one that is saved.
+  assert.equal(
+    await fixture(localView("demo", { "demo.ts": "demo" })).engine.flushForSignOut(),
+    true,
+  );
+  assert.equal(await fixture(savedView("a")).engine.flushForSignOut(), true);
+
+  const other = fixture(
+    { ...savedView("a"), files: { "app.ts": "edited" } },
+    { save: async () => ({ ok: false, conflict: true, workspace: remote("a", 2) }) },
+  );
+  assert.equal(await other.engine.flushForSignOut(), false, "saved from another device meanwhile");
+
+  // Its files are as they were last saved, but the project was deleted: in the editor and after it.
+  const f = fixture(savedView("gone"), { list: async () => [summary("other")] });
+  const stop = f.engine.start();
+  await tick();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  stop();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  assert.deepEqual(f.writes, []);
+});
+
 test("failed startup read of a bound project blocks writes, even during off-route sign-out", async () => {
   const f = fixture(savedView("a"), {
     load: async () => {
@@ -711,6 +766,89 @@ test("asking to save a project that could not be opened says why it cannot be sa
   assert.equal(f.writes.length, 0);
 });
 
+test("a project the account does not have is not saved again, and can be left behind", async (t) => {
+  const asked: string[] = [];
+  const f = fixture(savedView("a"), {
+    list: async () => [summary("b")],
+    confirmDeparture: () => asked.push("departure") > 0,
+    confirmLoss: () => asked.push("loss") > 0,
+  });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "error");
+  assert.match(f.notices[0]!, /^This project is not in your account any more\. Download its files/);
+  f.change({ files: { "app.ts": "typed after it was deleted" } });
+  assert.equal(await f.engine.flush(), false);
+  await f.engine.switchProject("b");
+  assert.equal(f.read().projectId, "b");
+  assert.deepEqual(asked, ["loss"], "one question, and it says what is lost");
+  assert.equal(f.state(), "saved");
+  f.change({ files: { "app.ts": "the next project saves as always" } });
+  assert.equal(await f.engine.flush(), true);
+  assert.deepEqual(
+    f.writes.map((write) => write.projectId),
+    ["b"],
+  );
+});
+
+test("a project deleted while it is open says so at the next save", async (t) => {
+  const f = fixture(savedView("a"), {
+    save: async () => ({ ok: false, error: PROJECT_GONE }),
+    confirmLoss: () => false,
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "edit" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.match(f.notices.at(-1)!, /^This project is not in your account any more/);
+  await f.engine.switchProject("b");
+  assert.equal(f.read().projectId, "a", "the person chose to stay with their files");
+  await assert.rejects(f.engine.createProject("next"), /cancelled/);
+  assert.deepEqual(f.creates, [], "nothing is made before the answer");
+  assert.equal(f.writes.length, 1);
+});
+
+test("an account that cannot take another project says why, once, and does not try by itself", async (t) => {
+  for (const why of [
+    TOO_MANY_PROJECTS,
+    "Too many saves in a minute. Wait a few seconds and try again.",
+  ]) {
+    await t.test(why, async (t) => {
+      const f = fixture(localView("import"), {
+        create: async () => {
+          throw new Error(why);
+        },
+      });
+      t.after(f.engine.start());
+      await tick();
+      assert.equal(f.state(), "error");
+      assert.deepEqual(f.notices, [why]);
+      assert.equal(f.creates.length, 1);
+      await f.engine.retry();
+      assert.equal(f.creates.length, 1, "being online again changes nothing about it");
+      await f.engine.retry(true);
+      assert.equal(f.creates.length, 2, "the person can ask again, after deleting one");
+      assert.deepEqual(f.writes, []);
+    });
+  }
+});
+
+test("an account without room keeps the files here, and says which way out there is", async (t) => {
+  let full = true;
+  const f = fixture(savedView("a"), {
+    save: async (request) => (full ? { ok: false, error: NO_SPACE } : ok(request.baseRevision + 1)),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "a much bigger file" } });
+  assert.equal(await f.engine.flush(), false);
+  assert.deepEqual(f.notices, [NO_SPACE]);
+  full = false;
+  await f.engine.retry(true);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.writes.length, 2);
+});
+
 test("being online again starts no save when none failed", async (t) => {
   const f = fixture(localView("visitor"), { list: offline, create: offline });
   t.after(f.engine.start());
@@ -719,6 +857,110 @@ test("being online again starts no save when none failed", async (t) => {
   await f.engine.retry();
   assert.equal(f.state(), "local");
   assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+/** What every server function answers when nobody is signed in. */
+const nobody = async (): Promise<never> => {
+  throw new Error("Unauthorized");
+};
+const SIGN_IN = "You are signed out. Sign in to save this project.";
+
+test("without an account, edits stay in the browser: no save is tried, and nothing is said", async (t) => {
+  const f = fixture(localView("visitor"), { debounceMs: 1, list: nobody, create: nobody });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  await pause(20);
+  assert.equal(f.state(), "local");
+  // A folder or a repository opened after it.
+  f.open(localView("opened"));
+  await pause(20);
+  await f.engine.retry();
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+test("a project opened before the first answer says nobody is signed in stays there too", async (t) => {
+  let answer = () => {};
+  const f = fixture(localView("visitor"), {
+    debounceMs: 1,
+    list: () =>
+      new Promise<never>((_, refuse) => (answer = () => refuse(new Error("Unauthorized")))),
+    create: nobody,
+  });
+  t.after(f.engine.start());
+  f.open(localView("opened"));
+  answer();
+  await pause(20);
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+test("signing in from another tab saves what was made without an account, once", async (t) => {
+  let here = false;
+  const f = fixture(localView("visitor"), {
+    list: async () => (here ? [] : nobody()),
+    create: async () => (here ? summary("made") : nobody()),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  here = true;
+  f.engine.signedIn();
+  await pause(5);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.read().projectId, "made");
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "typed" });
+  f.engine.signedIn();
+  await pause(5);
+  assert.deepEqual([f.creates.length, f.writes.length, f.notices.length], [1, 1, 0]);
+});
+
+test("a session that ends under an open project says to sign in, once, and goes on after it", async (t) => {
+  let here = true;
+  const f = fixture(savedView("a"), {
+    debounceMs: 1,
+    retryMs: [1],
+    save: async (data) => (here ? ok(data.baseRevision + 1) : nobody()),
+  });
+  t.after(f.engine.start());
+  await tick();
+  here = false;
+  for (const text of ["mine", "more"]) {
+    f.change({ files: { "app.ts": text } });
+    await pause(20);
+  }
+  assert.equal(f.state(), "error");
+  assert.deepEqual(f.notices, [SIGN_IN]);
+  // Signed in again, wherever that was: the next try goes through.
+  here = true;
+  while (f.state() !== "saved") await pause(1);
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "more" });
+});
+
+test("an account's project in a browser that is signed out says to sign in, not to reload", async (t) => {
+  let here = false;
+  const f = fixture(savedView("a"), { list: async () => (here ? [summary("a")] : nobody()) });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  assert.deepEqual([f.state(), f.notices, f.writes.length], ["error", [SIGN_IN], 0]);
+  here = true;
+  f.engine.signedIn();
+  await pause(5);
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(f.writes, [{ projectId: "a", files: { "app.ts": "mine" }, baseRevision: 1 }]);
+});
+
+test("a page that says somebody is signed in, to a server that disagrees, is not silent", async (t) => {
+  const f = fixture(localView("mine"), { debounceMs: 1, list: nobody, create: nobody });
+  t.after(f.engine.start());
+  f.engine.signedIn();
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  await pause(20);
+  assert.equal(f.state(), "error");
+  assert.deepEqual(f.notices, [SIGN_IN]);
 });
 
 /** The page is gone while its save is on the way, and comes back with what the browser kept. */

@@ -114,7 +114,14 @@ test("the comment is off unless asked for, and takes the workflow's token", () =
 
 type Call = { url: string; method: string; body?: string };
 
-function fakeGithub(existing: Array<{ id: number; body: string }>, status = 200) {
+type Existing = {
+  id: number;
+  body: string;
+  user?: { type: string };
+  author_association?: string;
+};
+
+function fakeGithub(existing: Existing[], status = 200) {
   const calls: Call[] = [];
   const impl = (async (url: string | URL, init?: RequestInit) => {
     const call = {
@@ -147,7 +154,7 @@ test("the first run posts the comment; later runs update the same one", async ()
   );
   const later = fakeGithub([
     { id: 1, body: "Looks good to me" },
-    { id: 5, body: `${COMMENT_MARKER}\nold` },
+    { id: 5, body: `${COMMENT_MARKER}\nold`, user: { type: "Bot" }, author_association: "NONE" },
   ]);
   assert.deepEqual(await upsertComment(target, `${COMMENT_MARKER}\nnew`, later.impl), {
     ok: true,
@@ -158,6 +165,29 @@ test("the first run posts the comment; later runs update the same one", async ()
     method: "PATCH",
     body: JSON.stringify({ body: `${COMMENT_MARKER}\nnew` }),
   });
+});
+
+test("only a comment the check can have posted is updated: anyone can write its marker", async () => {
+  const body = `${COMMENT_MARKER}\nold`;
+  const by = (id: number, type: string, author_association: string) => ({
+    id,
+    body,
+    user: { type },
+    author_association,
+  });
+  const strangers = [by(3, "User", "CONTRIBUTOR"), by(4, "User", "NONE"), { id: 5, body }];
+  const none = fakeGithub(strangers);
+  assert.deepEqual(await upsertComment(target, "new", none.impl), { ok: true, action: "created" });
+  assert.equal(none.calls.at(-1)!.method, "POST");
+  // With a token of the owner's own, the check's comments are the owner's.
+  for (const ours of [by(9, "Bot", "NONE"), by(9, "User", "OWNER")]) {
+    const found = fakeGithub([...strangers, ours]);
+    assert.deepEqual(await upsertComment(target, "new", found.impl), {
+      ok: true,
+      action: "updated",
+    });
+    assert.match(found.calls.at(-1)!.url, /\/comments\/9$/);
+  }
 });
 
 test("a refusal or a network failure says how to fix it and never throws", async () => {

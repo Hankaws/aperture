@@ -232,6 +232,9 @@ export function notesFromPreviewIssues(path: string, issues: string[]): DiffNote
   }));
 }
 
+/** Whether pressing Apply put this note there, and would again. */
+export const isPreviewNote = (note: DiffNote): boolean => note.id.startsWith("preview_");
+
 /**
  * Notes that block Apply: only what the staged text itself shows. How the
  * staged page renders is a check result (`checks.ts`), not a gate, and the

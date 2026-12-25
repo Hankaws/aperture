@@ -57,6 +57,7 @@ export const DEFAULT_DOCS: readonly string[] = [
   "docs/phase-8-release-candidate.md",
   "docs/phase-8-release-plan.md",
   "docs/phase-8-adoption-demo-positioning.md",
+  "docs/phase-8-product-measures.md",
   "packages/agent-check/README.md",
   "packages/agent-check/action/README.md",
   "packages/agent-check/hooks/README.md",

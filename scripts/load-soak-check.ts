@@ -10,6 +10,9 @@
  *
  * Exit 0: every budget and invariant held. Exit 1: something went over. Exit 2: bad arguments or
  * a refused target.
+ *
+ * The exit code is set with process.exitCode and the process ends on its own, so nothing is cut
+ * off mid-write and the disposable database is always closed first.
  */
 import {
   memoryGrowth,
@@ -23,33 +26,25 @@ const USAGE = `Usage: node --experimental-strip-types scripts/load-soak-check.ts
 
 class UsageError extends Error {}
 
-const argv = process.argv.slice(2);
-const flags = new Map<string, string>();
-const VALUES = new Set(["--people", "--rounds", "--ops", "--target"]);
-for (let i = 0; i < argv.length; i += 1) {
-  const arg = argv[i]!;
-  if (arg === "--json") flags.set(arg, "1");
-  else if (arg === "--help" || arg === "-h") flags.set("--help", "1");
-  else if (VALUES.has(arg)) {
-    const value = argv[i + 1];
-    if (value === undefined || value.startsWith("--")) {
-      console.error(`${arg} needs a value.\n${USAGE}`);
-      process.exit(2);
-    }
-    flags.set(arg, value);
-    i += 1;
-  } else {
-    console.error(`Unknown argument.\n${USAGE}`);
-    process.exit(2);
+function parseArgs(argv: string[]): Map<string, string> {
+  const flags = new Map<string, string>();
+  const VALUES = new Set(["--people", "--rounds", "--ops", "--target"]);
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]!;
+    if (arg === "--json") flags.set(arg, "1");
+    else if (arg === "--help" || arg === "-h") flags.set("--help", "1");
+    else if (VALUES.has(arg)) {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith("--"))
+        throw new UsageError(`${arg} needs a value.`);
+      flags.set(arg, value);
+      i += 1;
+    } else throw new UsageError("Unknown argument.");
   }
+  return flags;
 }
 
-if (flags.has("--help")) {
-  console.log(USAGE);
-  process.exit(0);
-}
-
-function whole(name: string, max: number): number | undefined {
+function whole(flags: Map<string, string>, name: string, max: number): number | undefined {
   const raw = flags.get(name);
   if (raw === undefined) return undefined;
   const value = Number(raw);
@@ -99,28 +94,52 @@ function printReport(report: LoadSoakReport) {
   console.log(report.passed ? "Passed." : "Failed.");
 }
 
-try {
-  const target = flags.get("--target");
-  const checked = checkLocalTarget(target);
-  if (!checked.ok) {
-    console.error(checked.reason);
-    process.exit(2);
+async function main(): Promise<number> {
+  let flags: Map<string, string>;
+  try {
+    flags = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`${error instanceof Error ? error.message : "Bad arguments."}\n${USAGE}`);
+    return 2;
   }
-  const report = await runLoadSoakCheck({
-    target,
-    burstPeople: whole("--people", 500),
-    soakRounds: whole("--rounds", 100),
-    soakOpsPerRound: whole("--ops", 20_000),
-  });
-  if (flags.has("--json")) console.log(JSON.stringify(report, null, 2));
-  else printReport(report);
-  process.exitCode = report.passed ? 0 : 1;
-} catch (error) {
-  if (error instanceof UsageError) {
-    console.error(`${error.message}\n${USAGE}`);
-    process.exitCode = 2;
-  } else {
+
+  if (flags.has("--help")) {
+    console.log(USAGE);
+    return 0;
+  }
+
+  try {
+    const target = flags.get("--target");
+    const checked = checkLocalTarget(target);
+    if (!checked.ok) {
+      console.error(checked.reason);
+      return 2;
+    }
+    const report = await runLoadSoakCheck({
+      target,
+      burstPeople: whole(flags, "--people", 500),
+      soakRounds: whole(flags, "--rounds", 100),
+      soakOpsPerRound: whole(flags, "--ops", 20_000),
+    });
+    if (flags.has("--json")) console.log(JSON.stringify(report, null, 2));
+    else printReport(report);
+    return report.passed ? 0 : 1;
+  } catch (error) {
+    if (error instanceof UsageError) {
+      console.error(`${error.message}\n${USAGE}`);
+      return 2;
+    }
     console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
+    return 1;
   }
 }
+
+main().then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  },
+);

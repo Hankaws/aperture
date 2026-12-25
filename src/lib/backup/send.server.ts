@@ -64,10 +64,11 @@ export async function sentCopy(
     if (part) yield part;
   }
 
-  const packed = streamed(parts()).pipeThrough(new CompressionStream("gzip"));
+  // Its types ask for a pipe that hands on what it takes; this one takes more kinds than it gives.
+  const gzip = new CompressionStream("gzip") as ReadableWritablePair<Uint8Array, Uint8Array>;
   const hash = createHash("sha256");
   let bytes = 0;
-  return (await lock(packed as ReadableStream<Uint8Array>, key)).pipeThrough(
+  return (await lock(streamed(parts()).pipeThrough(gzip), key)).pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
         hash.update(piece);

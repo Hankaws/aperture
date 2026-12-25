@@ -211,6 +211,8 @@ export default defineConfig(({ command, isPreview }) => ({
                     headers: {
                       "Content-Security-Policy":
                         "frame-ancestors 'self' https://grok.com https://*.grok.com https://grok-sandbox.com https://*.grok-sandbox.com",
+                      // A file is what its type says, never a script a browser finds in it.
+                      "X-Content-Type-Options": "nosniff",
                     },
                     continue: true,
                   },

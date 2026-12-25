@@ -120,6 +120,21 @@ test("a stopped run says it pushed nothing, and why", () => {
 
 const ctx = { asked: 9, run: "https://github.com/acme/shop/actions/runs/1", tests: null };
 
+test("a published change names what the bot refused to write, where it is merged and where it was asked", () => {
+  const refused = [{ path: ".github/workflows/ci.yml", reason: "workflow files are not touched" }];
+  const line =
+    /^Refused to write `\.github\/workflows\/ci\.yml`: workflow files are not touched\.$/m;
+  const url = "https://github.com/acme/shop/pull/13";
+  for (const some of [refused, []]) {
+    const done = result({ refused: some });
+    for (const text of [
+      pullBody(command, done, "https://run", null),
+      doneReply(done, { url, what: "pull" }, ctx),
+    ])
+      assert.equal(line.test(text), some.length > 0, text);
+  }
+});
+
 test("every reply ends with a hidden summary that reads back as what it says", () => {
   const done = doneReply(
     result(),

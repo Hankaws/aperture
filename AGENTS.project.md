@@ -93,19 +93,24 @@ Each is published from its own repository, `Hankaws/aperture-bot` and
 workflows (`.github/workflows/`): the build copies `action.yml` and the README
 over, but not the workflows, so a change to a workflow is made in both places.
 
-Both workflows work the same way. `npm run release:publish` (above) starts
-them when a release needs it. By hand: once the change is merged here, run the
-repository's "Build from Aperture" with `aperture-ref` set to `main` (or the
-merge commit) and `release` set to the next version (`v1.8`). It builds, runs
-the smoke test, commits `dist/`, tags that commit, publishes the release (title
-= tag, notes "Built from Hankaws/aperture@<commit>"), and moves `v1` to it.
-When the build changes no file (the Aperture change it was asked for is not
-in its bundle after all), there is nothing to commit: the tag goes on the
-previous build commit, whose message names the older Aperture commit. That is
-fine: the files are the same. `release:verify` reads what a release was built
-from in its notes first, for that reason (Agent Check v1.9 and Bot v1.21, on
-2026-11-27). Nothing is left to do by hand: never publish the
-release, push a tag or move `v1` yourself first. The workflow refuses:
+Both workflows work the same way. The first job installs, builds and tests, and
+may only read; the second runs nothing from a package, and commits, tags and
+releases what the first left. Keep a step that runs anything installed out of
+the second.
+
+`npm run release:publish` (above) starts them when a release needs it. By hand:
+once the change is merged here, run the repository's "Build from Aperture" with
+`aperture-ref` set to `main` (or the merge commit) and `release` set to the
+next version (`v1.8`). It builds, runs the smoke test, commits `dist/`, tags
+that commit, publishes the release (title = tag, notes "Built from
+Hankaws/aperture@<commit>"), and moves `v1` to it. When the build changes no
+file (the Aperture change it was asked for is not in its bundle after all),
+there is nothing to commit: the tag goes on the previous build commit, whose
+message names the older Aperture commit. That is fine: the files are the same.
+`release:verify` reads what a release was built from in its notes first, for
+that reason (Agent Check v1.9 and Bot v1.21, on 2026-11-27). Nothing is left to
+do by hand: never publish the release, push a tag or move `v1` yourself first.
+The workflow refuses:
 
 - a `release` that is not `vX.Y` or `vX.Y.Z` (`v.1.4` slipped through by hand on 2026-11-23);
 - a `release` that exists or is not newer than the newest release;
@@ -421,6 +426,25 @@ Every `createServerFn` takes its input through a zod schema in
 TypeScript type says what the editor sends, not what reaches the endpoint. The
 agent request is a loose object, so a new `AgentInput` field passes through
 before its schema line exists; give it one anyway.
+
+## Server functions have a limit, and what an account keeps has an end
+
+A server function that asks another server, starts work or adds a row begins
+with `overLimit` (`src/lib/security/rate-limit.ts`). `authMiddleware` counts all
+of one person's calls together too (`overAllCalls`), on this server copy only, so
+it costs no trip to the database. `server-fn-limits.test.ts` reads the source: a
+new POST function without a limit, or one that does not ask who is calling, fails
+until it is named there with the reason.
+
+What one account keeps ends somewhere: its projects and their size
+(`src/lib/projects/limits.ts`), its background jobs (`src/lib/jobs/retention.ts`),
+`MAX_TEAMS`, `MAX_CHATS`, `MAX_BOTS`. Something new that a person can add without
+end gets a number as well, and a message that says how to make room.
+
+What ends by itself goes in `removeExpired` (`src/lib/housekeeping.ts`): it runs
+for every account, at most once a day per server copy, when somebody opens the
+editor and with the schedule timer. A page only cleans up for the person who opens
+it. How long each is kept is on the privacy page; keep the two in step.
 
 ## Themes and the editor's colours
 
@@ -788,7 +812,7 @@ one call.
   verify id use) drops the path, `applyOne` calls `deleteFile`, the loop's
   `mergeEdits` drops a file created and moved on in the same run, saving
   (`persist.ts`) and the server's guard keep it, `fit.ts` asks about a removed
-  file changed since, and the bot removes the file (`finalTexts` gives null;
+  file changed since, and the bot removes the file (`draftOf` gives null;
   `commitFiles` adds with `-A`; `diffOf` marks only files that are there, so
   git shows a rename).
 - A staged new file (a move's new path, or `propose_edit` with an empty
@@ -910,6 +934,10 @@ A change that waits is kept in its run's messages, so what drops messages
 leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
 work, and the save in this browser (`savedChat`: the newest 40 messages).
 
+A note on a change (from a review, or about a hidden value) is read above the
+verdict, in `review-notes.tsx`. While one is open, or a line is to be chosen,
+`checkVerdict` says that instead of "Safe to apply" (`open`).
+
 The board (`agent-board.tsx`, Ctrl/Cmd+J) stores nothing: it reads the chat
 and the jobs the Composer panel loaded (`ui-store.boardJobs`).
 
@@ -926,7 +954,13 @@ files.
   render needs the editor, so the Preview row says it renders when opened.
 - A red result gets the one automatic fix (not under replay).
 - The agent works on a redacted copy of the files. `turn` puts the hidden values
-  back (`restoreRedacted`) before anything is checked or staged.
+  back (`restoreRedacted`) before anything is checked or staged. Each goes to
+  its own place, found by the text around it and the name before it (`putBack`
+  in `hidden-values.ts`), also after the file moved (`movedFrom` on the edit).
+  An edit that would still write `[redacted]` (`losesValue`) or takes a hidden
+  value out (`takesValue`) gets a note, and a note holds up Apply. Once the
+  person drops or keeps lines, `notesLeft` works out which notes still hold. The
+  agent is told the rule wherever it is shown a hidden value (`REDACTED_RULE`).
 - `openBackgroundRun` stages the edits as the run made them (`editsToOpen`).
   `fit.ts` puts them on the current files, as it does any waiting change, and
   asks where the person changed the same lines. The change goes where `place`
@@ -955,6 +989,9 @@ gets a step. `holdsClaim` also marks the job as alive. After
 fails it when it may not be continued (an outside agent, or too many tries).
 Every write by a worker must match its `job_claimed_at`. A running job with no
 mark was claimed by an older version and fails after `JOB_STALE_MINUTES`.
+
+A job's `payload` is the project it was given. The write that makes a job `done`
+clears it. A failed or stopped job keeps it, because Retry starts from it.
 
 A job is sent the change that waits when it is queued, and its edits hold that
 change too. By the time it is opened that one may be applied, rejected or changed
@@ -1073,10 +1110,10 @@ were checked by hand; if you change the code beneath them, re-check the same way
 - **Who may frame the deployed app** — `vite.config.ts` gives Vercel a route
   sending `Content-Security-Policy: frame-ancestors` for the app itself and
   Grok's origins, with `continue: true` (a header `routeRule` would end
-  routing before the server function). `vite preview` does not run Vercel's
-  routes, so check it on a deployment: the app still shows in Grok, and
-  `.vercel/output/config.json` lists the route first. A new origin that must
-  frame the app is added there.
+  routing before the server function), and `nosniff` with it. `vite preview`
+  does not run Vercel's routes, so check it on a deployment: the app still
+  shows in Grok, and `.vercel/output/config.json` lists the route first. A new
+  origin that must frame the app is added there.
 - **`src/lib/sandbox/vercel.server.ts` has never run at all.** Its request shapes
   come from API docs, not from a successful call.
 
@@ -1173,6 +1210,9 @@ Check").
   Without them the editor's loose typing would report artifacts: on this
   repo, 55 errors that `tsc` does not have; with them, 0. The editor, the
   benchmark and `check_change` never pass `installed`.
+- **The comment** (`comment.ts`, `comment: true`) is updated in place. It is
+  the check's own only when it starts with the marker and a bot or someone of
+  the repository wrote it: anyone can write the marker.
 - **Reporting** (`report.ts`): red rows become `::error` workflow commands
   (annotations on the pull request's lines), the run summary gets the rows
   and everything red, and `verdict` is written to `GITHUB_OUTPUT`. Amber
@@ -1191,9 +1231,11 @@ Check").
   word. It also requires the README's `uses:` line to be `ACTION_USES` and
   every input in `action/action.yml` to appear on the page. Change what
   the tool prints, or add an input, and it fails until the page follows.
-- **The tests' environment** drops `NODE_TEST_CONTEXT` (`testEnv`): run
-  from a `node --test` runner, a project's own `node --test` would
-  otherwise report to that runner and its failures would be lost.
+- **The tests' environment** (`testEnv`) is the one a `run:` step has: what
+  GitHub hands only to an action stays out (`stepEnv`: its inputs, the token
+  among them, and the runner's cache and artifacts). `NODE_TEST_CONTEXT` is
+  dropped too: run from a `node --test` runner, a project's own `node --test`
+  would otherwise report to that runner and its failures would be lost.
 - **`testRunner`** (an option of `check`) replaces running the tests on
   this machine. Aperture Bot passes its sandbox; the Action never sets it.
 
@@ -1223,13 +1265,27 @@ page (`/bot`).
   read-only and the image `mirror.gcr.io/library/node:22-slim` (Docker Hub's
   image without its pull limits; a busy registry is retried, then the same
   image comes from Docker Hub); or, with `--sandbox none` for local tries,
-  here with only PATH and HOME. The checkout is never written by a test.
+  here with only PATH and HOME. The checkout is never written by a test: the
+  copy keeps links as links. The tests see the change as it would be written,
+  with the real values (`draftOf`), and not the agent's redacted copy.
+  `npm ci` runs without the action's inputs.
 - **The final word is Agent Check** (`check` with the sandbox as
   `testRunner`), against the commit the run started from. A red result goes
   back to the agent with the report, for at most `--rounds` checks; still
   red, the run says nothing should be published.
 - **Never written** (`refusedReason` in `files.ts`): `.github/`, secrets
-  files, lockfiles, `node_modules`, `.git` and paths outside the project.
+  files, lockfiles, `node_modules`, `.git`, paths outside the project and what
+  git ignores. The pull request and every reply name what was refused.
+- **Held** (`draftOf` in `files.ts`): an edit the agent can make another way
+  goes back to it with the reason, and Agent Check gets a red row for it ("Not
+  written"). It would write `[redacted]` or take a hidden value out, goes
+  through a link, or lands on something the agent was not shown. Nobody reads
+  a note here, so one that is still held after the last round is refused.
+- **What it reads** (`loadWorkingFiles`): the tracked files, and a link only
+  when it ends at another of them. Those over the limits are named to the agent
+  (`leftOut`). A thread is read as GitHub shows it (`shownText` in
+  `src/lib/bot/shown-text.ts`, in the site's chat too): whoever asks the bot to
+  work on an issue has not seen an HTML comment or a character without a look.
 - **The Action** (`action.ts`): only a new comment that starts with the
   trigger is a command (`event.ts`; `/aperture`, not `@aperture`, which would
   notify whoever owns that username), and only from someone the API says can
@@ -1330,6 +1386,29 @@ Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
 user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
 
+## What a model is sent
+
+Everything a model, a bot or an outside agent reads goes through
+`src/lib/security/redact.ts` first: the server does it (`agent-guard.server.ts`,
+`chat.ts` and `private-chat.ts` for the bots), and `runLoop` again for every run,
+Aperture Bot's too. A file that `isSecretPath` names is not sent at all.
+
+- **Give `redactSecrets` the file's path where there is one.** `password: name`
+  is a password in YAML and code in TypeScript. Without a path it reads prose.
+  `key-shapes.ts` knows a key by its form, `named-secrets.ts` a value by the
+  name before it.
+- **Hide first, then cut** (`hiddenThenCut`). Half a key is not recognised.
+- **A piece of a file is judged by its place in the file.** A selected password
+  has no name beside it: use `shownSelection` (`edits.ts`) for a selection,
+  `tabContext` for the text around the cursor, `redactDiff` for a diff, and
+  `withoutQuoted` (`hidden-in.ts`) for a message that quotes the code.
+- **What an agent sends back must find its place again**, so a hidden value is
+  always `[redacted]` or `[redacted private key]` (`MARK`), and hiding a text
+  twice changes nothing more.
+- A new kind of key goes in `SHAPES`, with a line in `redact.test.ts`. Put the
+  sample together from pieces, or Agent Check reports it as a real one.
+- The privacy page says what each send holds. Change it with the code.
+
 ## Saved secrets have their own key
 
 Saved model keys, the custom endpoint key, the GitHub token, MCP servers,
@@ -1340,6 +1419,16 @@ forever). `src/lib/security/reencrypt.ts` inventories credential and user-conten
 columns: add every new encrypted column there, or a rotation leaves it behind.
 `SECRET_COLUMNS` is also what an isolated restore clears, so a credential missing
 from it comes back to life in a recovered database.
+
+Beside a sealed value nothing can be read, but for the keys that Settings names by
+their last four characters: those columns say `showsEnd`. Seal all else with
+`sealText`, which leaves no end, and the sweep below does the same for values
+from before.
+
+Every cookie that signs somebody in, or says that a sign-in is theirs, has a
+`__Host-` name (`src/lib/auth/cookies.ts`, `stateCookieName` in
+`src/lib/github/oauth.ts`): apps next to this one on the same domain are not
+trusted, and a browser takes such a name only from this site.
 
 A session, agent token or other grant that is looked up by its row must also pass
 `aperture_credential_current(<issued at>, <operatorCredentialFloor()>)`. Never

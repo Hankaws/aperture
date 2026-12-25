@@ -1458,8 +1458,8 @@ function EmptyComposer({
         {/* The promise first: the last word is the check, not the model. */}
         <p className="text-sm font-medium text-fg">
           It does not call a change done until a check agrees. A failure that was already there is
-          not blamed on the change. What it learns stays in this browser, or in the repository if
-          you ask.
+          not blamed on the change. What it learns stays in this browser, unless you save it to the
+          project or the repository.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst
@@ -2230,20 +2230,25 @@ function CommitLine({ messageId }: { messageId: string }) {
   );
 }
 
+const STAGED_LOOK = {
+  safe: { Icon: Check, ink: "border-ok/40 text-ok" },
+  open: { Icon: MessageSquare, ink: "border-border text-fg" },
+  held: { Icon: X, ink: "border-danger/40 text-danger" },
+};
+
 /** The check strip's verdict, echoed on the Composer message that staged the change. */
-function StagedVerdict({ hint }: { hint: { state: "clear" | "failed"; headline: string } }) {
-  const held = hint.state === "failed";
-  const Icon = held ? X : Check;
+function StagedVerdict({ look, headline }: { look: keyof typeof STAGED_LOOK; headline: string }) {
+  const { Icon, ink } = STAGED_LOOK[look];
   return (
     <p
-      data-staged-verdict={held ? "held" : "safe"}
+      data-staged-verdict={look}
       className={cn(
         "flex items-start gap-1.5 rounded-xl border px-3 py-2 text-[13px] leading-snug font-medium",
-        held ? "border-danger/40 text-danger" : "border-ok/40 text-ok",
+        ink,
       )}
     >
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{hint.headline}</span>
+      <span>{headline}</span>
     </p>
   );
 }
@@ -2274,6 +2279,7 @@ const MessageBlock = memo(function MessageBlock({
   const verdictState = useIdeUi((s) => s.checkHint?.state);
   const verdictHeadline = useIdeUi((s) => s.checkHint?.headline);
   const verdictSettled = useIdeUi((s) => s.checkHint?.settled !== false);
+  const verdictOpen = useIdeUi((s) => s.checkHint?.open === true);
   // Only the last runs can be undone, and each of them once.
   const undoable = useWorkspace((s) => s.checkpoints.some((c) => c.id === message.checkpointId));
   const content = typeof message.content === "string" ? message.content : "";
@@ -2306,9 +2312,10 @@ const MessageBlock = memo(function MessageBlock({
   const plan = Array.isArray(message.plan) ? message.plan : [];
   const noteCount = notesOn(edits);
   const stagedVerdict =
-    checked && verdictHeadline && verdictState && verdictState !== "running" && verdictSettled
-      ? { state: verdictState, headline: verdictHeadline }
-      : null;
+    checked && verdictState && verdictState !== "running" && verdictSettled
+      ? verdictHeadline
+      : undefined;
+  const stagedLook = verdictState === "failed" ? "held" : verdictOpen ? "open" : "safe";
   const empty = !content.trim();
   const live = running && empty && plan.length === 0;
   const waiting = Boolean(message.awaitingBuild && plan.length > 0);
@@ -2543,7 +2550,7 @@ const MessageBlock = memo(function MessageBlock({
                 .join(" · ")}
             </span>
           </button>
-          {stagedVerdict && <StagedVerdict hint={stagedVerdict} />}
+          {stagedVerdict && <StagedVerdict look={stagedLook} headline={stagedVerdict} />}
           {noteCount > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
               <p className="min-w-0 text-xs text-muted">

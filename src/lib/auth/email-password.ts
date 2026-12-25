@@ -8,13 +8,12 @@
  */
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { isLoopback } from "./preview.ts";
 
 /** A password account the launch smoke signs in with. */
 export type TestPasswordAccount = { email: string; password: string; name: string };
 
 type Env = Record<string, string | undefined>;
-
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export class EmailPassword {
   static readonly SIGN_UP_PATH = "/sign-up/email";
@@ -74,13 +73,7 @@ export class EmailPassword {
   static testAccounts(env: Env): TestPasswordAccount[] {
     const raw = env[EmailPassword.TEST_ACCOUNTS_ENV]?.trim();
     if (!raw) return [];
-    let host = "";
-    try {
-      host = new URL(env.BETTER_AUTH_URL ?? "").hostname;
-    } catch {
-      host = "";
-    }
-    if (env.DATABASE_URL?.trim() || !LOOPBACK_HOSTS.has(host)) {
+    if (env.DATABASE_URL?.trim() || !isLoopback(env.BETTER_AUTH_URL)) {
       console.error(
         `[auth] ${EmailPassword.TEST_ACCOUNTS_ENV} is ignored: it only works with no DATABASE_URL and a loopback BETTER_AUTH_URL.`,
       );

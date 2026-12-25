@@ -11,7 +11,9 @@ import {
   MAX_AGENT_FILE_CHARS,
   MAX_ROWS_READ,
   pickAgentFileSet,
+  sentFile,
 } from "./agent-files.ts";
+import { forAgent, shownSelection } from "../workspace/edits.ts";
 import { normalizePlan } from "../workspace/plan.ts";
 import { validImages } from "../agent/images.ts";
 import { skillPaths } from "../workspace/skills.ts";
@@ -83,6 +85,9 @@ function pickPendingEdits(
   return { edits: edits.filter((edit) => !left.has(edit.path)), left: [...left] };
 }
 
+/** Half a key does not look like one, so what is cut is hidden first. */
+const hiddenThenCut = (text: string, max: number) => redactSecrets(text).slice(0, max);
+
 export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "Invalid request" };
   const input = raw as Record<string, unknown>;
@@ -91,7 +96,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     return { error: "Unknown agent mode" };
   }
   const instruction =
-    typeof input.instruction === "string" ? input.instruction.slice(0, MAX_INSTRUCTION) : "";
+    typeof input.instruction === "string" ? hiddenThenCut(input.instruction, MAX_INSTRUCTION) : "";
   if (!instruction.trim()) return { error: "Empty instruction" };
 
   const historyIn = Array.isArray(input.history) ? input.history.slice(-MAX_HISTORY) : [];
@@ -101,7 +106,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     const row = turn as Record<string, unknown>;
     const role = row.role === "assistant" ? "assistant" : row.role === "user" ? "user" : null;
     if (!role || typeof row.content !== "string") continue;
-    history.push({ role, content: redactSecrets(row.content.slice(0, MAX_HISTORY_CHARS)) });
+    history.push({ role, content: hiddenThenCut(row.content, MAX_HISTORY_CHARS) });
   }
 
   let selection: AgentInput["selection"] = null;
@@ -116,14 +121,18 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
           error: `That selection is too long for an inline edit (over ${MAX_SELECTION_CHARS.toLocaleString("en-US")} characters). Select less, or ask in Composer.`,
         };
       }
-      selection = {
+      const picked = {
         path,
-        text: redactSecrets(row.text.slice(0, MAX_SELECTION_CHARS), path),
+        text: row.text.slice(0, MAX_SELECTION_CHARS),
         fromLine: Math.max(1, Number(row.fromLine) || 1),
         toLine: Math.max(1, Number(row.toLine) || 1),
+      };
+      selection = forAgent({
+        ...picked,
+        text: shownSelection(sentFile(input.files, path), picked),
         ...(row.empty === true ? { empty: true } : {}),
         ...(row.cut === true || row.text.length > MAX_SELECTION_CHARS ? { cut: true } : {}),
-      };
+      });
     }
   }
 
@@ -230,7 +239,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
 
   return {
     mode,
-    instruction: redactSecrets(instruction),
+    instruction,
     history,
     files,
     projectId,
@@ -261,7 +270,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     // The live preview's script errors (`runtimeFrom` in run.ts): what the running app reported.
     runtime:
       typeof input.runtime === "string" && input.runtime.trim()
-        ? redactSecrets(input.runtime.slice(0, 4000))
+        ? hiddenThenCut(input.runtime, 4000)
         : undefined,
     images: attached.images.length ? attached.images : undefined,
     unattended: input.unattended === true ? true : undefined,
@@ -286,7 +295,6 @@ function parseStanding(raw: unknown): string[] | undefined {
   const lines: string[] = [];
   for (const row of raw) {
     if (typeof row !== "string") continue;
-    // Hidden before the cut: half a key does not look like one.
     const line = redactSecrets(row).replace(/\s+/g, " ").trim().slice(0, 240);
     if (line.length < 8) continue;
     if (lines.some((kept) => kept.toLowerCase() === line.toLowerCase())) continue;
@@ -298,7 +306,9 @@ function parseStanding(raw: unknown): string[] | undefined {
 
 function parseUserMove(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
-  const text = raw.trim().slice(0, 2000);
+  // A page opened before 0.56.1 says the cursor's line too. The selection has that.
+  const said = raw.replace(/^(- cursor at .+?:\d+) — .*/m, "$1");
+  const text = redactSecrets(said).trim().slice(0, 2000);
   return text.startsWith("What the user just did:") ? text : undefined;
 }
 
@@ -312,7 +322,9 @@ function parseSpot(raw: unknown): AgentInput["spot"] {
       ? Math.max(0, Math.floor(rec.line))
       : 0;
   const check =
-    typeof rec.check === "string" ? rec.check.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+    typeof rec.check === "string"
+      ? redactSecrets(rec.check).replace(/\s+/g, " ").trim().slice(0, 180)
+      : "";
   const element =
     typeof rec.element === "string" ? rec.element.replace(/\s+/g, " ").trim().slice(0, 180) : "";
   if (!file && !line && !check && !element) return undefined;

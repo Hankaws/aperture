@@ -152,6 +152,7 @@ export function GithubSendDialog({ onClose }: { onClose: () => void }) {
           base,
           head: github.branch,
           pull: github.pull,
+          sha: github.sha,
           message,
         },
       });

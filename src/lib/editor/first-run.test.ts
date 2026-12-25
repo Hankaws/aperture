@@ -15,6 +15,8 @@ test("the guide has three tips in order, and says answers are recorded only on a
   assert.doesNotMatch(live[2]!.body, /recorded/);
   // The first tip names the label the held suggestion actually carries.
   assert.match(replay[0]!.body, /A check holds this/i);
+  // Signed in, a project is saved to the account as well.
+  assert.match(replay[1]!.body, /stays in this browser until you sign in; then your account/);
 });
 
 test("the guide shows until it is dismissed, and when storage is blocked", () => {

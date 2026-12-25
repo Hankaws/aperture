@@ -50,6 +50,7 @@ export function jobEdits(
 
 /** Publish the result and receipt in one owner/project/attempt-scoped update.
  * A late completion from a stopped or retried job cannot publish a receipt.
+ * The copy of the project it ran on goes with it: only a failed or stopped job is retried from that.
  */
 export async function completeComposerJob(
   query: Query,
@@ -60,7 +61,7 @@ export async function completeComposerJob(
   const rows = await query(
     `update user_jobs
       set status='done', result_text=$5, result_edits=$6,
-          result_memory_receipt=$7, finished_at=now()
+          result_memory_receipt=$7, payload=null, finished_at=now()
       where id=$1 and user_id=$2 and project_id is not distinct from $3
         and job_claimed_at=$4::timestamptz and status='running'
         and kind='composer' and agent_id is null

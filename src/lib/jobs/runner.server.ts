@@ -195,7 +195,8 @@ export async function runJob(id: string, userId: string) {
       const edits = JSON.stringify(jobEdits(result.edits, input));
       await sql`
         update user_jobs
-        set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)}, finished_at = now()
+        set status = 'done', result_text = ${sealText(result.text)}, result_edits = ${sealText(edits)},
+            payload = null, finished_at = now()
         where id = ${id} and user_id = ${userId} and status = 'running'
           and job_claimed_at = ${claimedAt}::timestamptz
       `;

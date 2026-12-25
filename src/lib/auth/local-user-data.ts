@@ -17,9 +17,10 @@
  *   leaves for `/`, and `pagehide` handlers (the editor flushes its project
  *   then) can write the project back as the page goes; the next page load
  *   wipes again before anything reads it. Sign-out first tries to save the
- *   project to the account, while the session is still live. Some things are
- *   only in this browser (standing rules, the Composer thread and draft,
- *   secret files, a local-model address) and are discarded with the wipe.
+ *   project to the account, while the session is still live, and asks when
+ *   the account does not have all of it. Some things are only in this browser
+ *   (standing rules, the Composer thread and draft, secret files, a
+ *   local-model address) and are discarded with the wipe.
  * - **A session that ended some other way** (expired, signed out in another
  *   tab) does not destroy the data. It is locked in a vault under the owner's
  *   id: readers see nothing, and the same person signing back in gets it

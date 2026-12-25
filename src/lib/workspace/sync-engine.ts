@@ -80,6 +80,8 @@ export function createWorkspaceSync(ports: Ports) {
   let active = false;
   let ready = false;
   let detachedFlushAllowed = false;
+  // Whether the editor was open on this page, or something stopped its saves for good.
+  let used = false;
   let intent = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -511,6 +513,7 @@ export function createWorkspaceSync(ports: Ports) {
   }
 
   function halt() {
+    used = true;
     detachedFlushAllowed = false;
     active = false;
     ready = false;
@@ -544,23 +547,30 @@ export function createWorkspaceSync(ports: Ports) {
     void initialize(token, ports.read(), intent);
     return () => {
       if (live(token)) {
-        const previousBlock = blocked;
+        const previous = { blocked, gone };
         halt();
-        blocked = previousBlock;
+        ({ blocked, gone } = previous);
         detachedFlushAllowed = true;
       }
     };
   }
 
-  /** Explicit sign-out may flush the last editor after a normal route unmount.
-   * Never revive an explicitly halted (e.g. deleted account) lifecycle. */
-  async function flushForSignOut() {
-    if (active) return flush();
-    if (!detachedFlushAllowed) return false;
+  /** Explicit sign-out may flush the last editor after a normal route unmount, and on a page that
+   * never opened it, a project the account has: its revision holds back a save over a newer one.
+   * Never revive an explicitly halted (e.g. deleted account) lifecycle.
+   * False when some of the project is only in this browser. */
+  async function flushForSignOut(): Promise<boolean> {
+    const kept = () => gone !== ports.read().workspaceInstanceId && clean(ports.read());
+    if (active) {
+      await flush();
+      return kept();
+    }
+    if (!detachedFlushAllowed && (used || !ports.read().projectId)) return kept();
     active = true;
     const token = epoch;
     try {
-      return await flush();
+      await flush();
+      return kept();
     } finally {
       if (live(token)) halt();
     }

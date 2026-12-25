@@ -21,6 +21,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **You can leave a project that was deleted on another device.** The editor said that it is no longer available, and then would not open any other. Now it asks once, because the files are only in this browser, and goes on. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **Signing out does not drop work without a word.** On a page without the editor it now saves the open project first, too. If your account does not have all of it, for example because it is full, you are asked before it goes from this browser. When a sign-out there did not go through, the sample project had taken your project's place. ([#683](https://github.com/Hankaws/aperture/pull/683))
 
 ## 0.56.0 - 2026-12-24
 

@@ -84,7 +84,6 @@ type Selection = {
 } | null;
 
 type WorkspaceState = {
-  ready: boolean;
   /** Goes up when another project, or the saved copy of this one, is opened over the files. */
   opened: number;
   name: string;
@@ -659,7 +658,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   }
 
   return {
-    ready: true,
     opened: 0,
     name: DEMO_WORKSPACE_NAME,
     files: SEEDED_DEMO,

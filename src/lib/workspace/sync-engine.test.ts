@@ -424,6 +424,44 @@ test("explicit sign-out can flush an unmounted editor, but not an explicitly hal
   stopAgain();
 });
 
+test("signing out on a page that never opened the editor saves a project of the account first", async () => {
+  const edited = { ...savedView("a"), files: { "app.ts": "edited, then the tab was closed" } };
+  const f = fixture(edited);
+  assert.equal(await f.engine.flushForSignOut(), true);
+  assert.deepEqual(
+    f.writes.map((write) => [write.projectId, write.baseRevision, write.files]),
+    [["a", 1, edited.files]],
+  );
+  // Whose a project without an ID is, only the editor finds out: it stays here, and is said to.
+  const local = fixture(localView("import"));
+  assert.equal(await local.engine.flushForSignOut(), false);
+  assert.deepEqual([local.creates, local.writes], [[], []]);
+});
+
+test("signing out knows what the account does not have", async () => {
+  // Nothing to lose: the sample project, or one that is saved.
+  assert.equal(
+    await fixture(localView("demo", { "demo.ts": "demo" })).engine.flushForSignOut(),
+    true,
+  );
+  assert.equal(await fixture(savedView("a")).engine.flushForSignOut(), true);
+
+  const other = fixture(
+    { ...savedView("a"), files: { "app.ts": "edited" } },
+    { save: async () => ({ ok: false, conflict: true, workspace: remote("a", 2) }) },
+  );
+  assert.equal(await other.engine.flushForSignOut(), false, "saved from another device meanwhile");
+
+  // Its files are as they were last saved, but the project was deleted: in the editor and after it.
+  const f = fixture(savedView("gone"), { list: async () => [summary("other")] });
+  const stop = f.engine.start();
+  await tick();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  stop();
+  assert.equal(await f.engine.flushForSignOut(), false);
+  assert.deepEqual(f.writes, []);
+});
+
 test("failed startup read of a bound project blocks writes, even during off-route sign-out", async () => {
   const f = fixture(savedView("a"), {
     load: async () => {

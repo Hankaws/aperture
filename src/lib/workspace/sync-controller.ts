@@ -9,6 +9,7 @@ import {
 import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import { createWorkspaceSync } from "./sync-engine";
 import { keepSecrets } from "./sync";
+import { hydrateProjectOnce } from "./use-project-face";
 
 const engine = createWorkspaceSync({
   read: useWorkspace.getState,
@@ -71,10 +72,11 @@ export const switchWorkspaceProject = engine.switchProject;
 export const adoptSavedCopy = () => engine.resolveConflict(false);
 export const overwriteSavedCopy = () => engine.resolveConflict(true);
 
-export async function flushWorkspaceSync(): Promise<void> {
-  if (typeof window === "undefined") return;
-  const state = useWorkspace.getState();
-  if (!state.ready) state.hydrate();
-  else flushWorkspacePersist();
-  await engine.flushForSignOut();
+/** Saves what is not saved yet, for signing out. False when some of it is only in this browser. */
+export async function flushWorkspaceSync(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  // On a page that never showed the project, writing it first would put the starter in its place.
+  hydrateProjectOnce();
+  flushWorkspacePersist();
+  return engine.flushForSignOut();
 }

@@ -36,7 +36,7 @@ const NO_LIMIT_OF_ITS_OWN = [
   ...named(`getAccount myFounding getProjectAutonomyMode getProjectBudget getProjectExecutionPolicy
     getProjectMemory getProjectSecondModel githubStatus listAgentNotifications listAgents
     listAgentTokens listBots listJobEvents listJobs listProjectExecutionPolicyEvents
-    listProjectTeams listSchedules mcpStatus`),
+    listProjectTeams listSchedules mcpStatus readFounderDashboard`),
   // They remove, and must work whenever a person asks.
   ...named(`cancelJob clearGithubAccount clearProjectAutonomyOverride deleteAccount deleteAgent
     deleteBot deleteProject deleteProjectTeam pauseJob removeMcpServer revokeAgentToken`),

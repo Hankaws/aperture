@@ -3,8 +3,8 @@ import { databaseSource, type DbSource } from "./database-source.ts";
 import { hmrPeek, hmrSingleton } from "./hmr-singleton";
 import { checkoutRuntimeConnection, RuntimeDatabaseUnavailableError } from "./runtime-database.ts";
 
-/** Written into the build by vite.config.ts. */
-declare const __BUILT_WITH_DATABASE__: boolean;
+/** Written into the build by vite.config.ts. Absent where a script runs these files without Vite. */
+declare const __BUILT_WITH_DATABASE__: boolean | undefined;
 
 const processEnv = typeof process !== "undefined" ? process.env : {};
 // An empty/whitespace DATABASE_URL is an easy misconfig in deploy UIs, and means "unset".
@@ -20,7 +20,7 @@ const databaseUrl = processEnv.DATABASE_URL?.trim() || undefined;
 export const dbSource: DbSource = databaseSource({
   url: databaseUrl,
   published: Boolean(processEnv.GROK_PROJECT_ID?.trim()),
-  builtWithDatabase: __BUILT_WITH_DATABASE__,
+  builtWithDatabase: typeof __BUILT_WITH_DATABASE__ !== "undefined" && __BUILT_WITH_DATABASE__,
 });
 if (dbSource === "missing")
   console.error("[db] DATABASE_URL is not set on a published site: nothing can be read or saved.");

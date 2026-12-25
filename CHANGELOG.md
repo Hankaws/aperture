@@ -19,6 +19,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A moment without the server no longer takes the model menu away.** The editor asked for your account once and gave up if no answer came. The model menu, background jobs, outside agents, History and Import patch were then missing until you reloaded the page, and Settings could not show your plan or keys. Now the page keeps the account it last read and asks again by itself. Opening a project also asks at most twice; it was up to eight times. ([#678](https://github.com/Hankaws/aperture/pull/678))
+- **A change isn't called safe while you still have to choose.** When you had typed in the same lines as a waiting change, the check bar already said "Safe to apply" in green, but the checks had only run with the change's lines, not with yours. It now says "Choose which lines to keep", and that yours were not checked yet. ([#678](https://github.com/Hankaws/aperture/pull/678))
 - **A published site without its database says so.** When the host left it out, Aperture went on with an empty one in the server's memory. The editor said "Saved", and all of it was gone with the server. Now nothing is saved there, your work stays in the browser, and `/api/health` says what to do. ([#689](https://github.com/Hankaws/aperture/pull/689))
 - **A sign-in that cannot start says why.** "Continue with Google" and "Continue with X" did nothing at all when Aperture was busy or did not answer. ([#689](https://github.com/Hankaws/aperture/pull/689))
 

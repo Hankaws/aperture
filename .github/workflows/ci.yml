@@ -449,10 +449,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The version people are running now, 0.54.7. Move this and RELEASED in
+          # 0.55.2, the version people are running now. Move this and RELEASED in
           # the script when a newer one has been released.
           - name: upgrade from the released version (PostgreSQL 16)
-            ref: 2b788225926c9289c7a4d1fa9771c621c24d428c
+            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
             script: scripts/test-upgrade-postgres.mjs
           # 0.55.2, the version before Phase 6. Move this when a newer one has been
           # released.

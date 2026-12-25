@@ -3,6 +3,8 @@
  * The other side has no key, so only the receipt tells it that everything has arrived.
  */
 import { createHash } from "node:crypto";
+import { pipeline, Readable } from "node:stream";
+import { createGzip } from "node:zlib";
 import { copyLines, type Connect, type CopyEnd } from "./copy.ts";
 import { lock } from "./lock.ts";
 
@@ -25,19 +27,15 @@ export type Receipt = {
 /** Characters handed on at once: a row alone would mean a step through every part below. */
 const PART = 1 << 18;
 
-function streamed(parts: AsyncGenerator<string, void, undefined>): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  return new ReadableStream({
-    async pull(controller) {
-      const { done, value } = await parts.next();
-      if (done) controller.close();
-      else controller.enqueue(encoder.encode(value));
-    },
-    // Whoever was reading has gone: the generator ends its transaction.
-    async cancel() {
-      await parts.return();
-    },
-  });
+/**
+ * Packs text on its way. Not with CompressionStream: Node's takes all of the text into memory when
+ * the other side reads slowly.
+ */
+function packed(parts: AsyncIterable<string>): ReadableStream<Uint8Array> {
+  const gzip = createGzip({ chunkSize: 1 << 16 });
+  // An error comes out of gzip too. When nobody reads that any more, `parts` is told to end.
+  pipeline(Readable.from(parts), gzip, () => undefined);
+  return Readable.toWeb(gzip) as ReadableStream<Uint8Array>;
 }
 
 /** `sent` is called once all of it has gone out. */
@@ -64,11 +62,9 @@ export async function sentCopy(
     if (part) yield part;
   }
 
-  // Its types ask for a pipe that hands on what it takes; this one takes more kinds than it gives.
-  const gzip = new CompressionStream("gzip") as ReadableWritablePair<Uint8Array, Uint8Array>;
   const hash = createHash("sha256");
   let bytes = 0;
-  return (await lock(streamed(parts()).pipeThrough(gzip), key)).pipeThrough(
+  return (await lock(packed(parts()), key)).pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
         hash.update(piece);

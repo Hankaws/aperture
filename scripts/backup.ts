@@ -14,9 +14,9 @@ import { randomBytes } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { pipeline, Readable } from "node:stream";
 import { parseArgs } from "node:util";
-import { gzipSync } from "node:zlib";
+import { createGunzip, gzipSync } from "node:zlib";
 import { readCopy, type CopyEnd, type CopyHead, type CopyRow } from "../src/lib/backup/copy.ts";
 import { keyOf, newKey, unlock, unlockText } from "../src/lib/backup/lock.ts";
 import { endRestore, putRows, startRestore } from "../src/lib/backup/restore.ts";
@@ -70,13 +70,13 @@ async function* opened(file: string, secret: string): AsyncGenerator<Uint8Array>
   const packed = await unlock(locked, secret).catch((error: unknown) => {
     throw new Sorry(`${file} is no copy, or it was locked for another key (${why(error)}).`);
   });
-  const gunzip = new DecompressionStream("gzip") as ReadableWritablePair<Uint8Array, Uint8Array>;
-  const reader = packed.pipeThrough(gunzip).getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    yield value;
-  }
+  const gunzip = createGunzip();
+  pipeline(
+    Readable.fromWeb(packed as Parameters<typeof Readable.fromWeb>[0]),
+    gunzip,
+    () => undefined,
+  );
+  yield* gunzip as AsyncIterable<Uint8Array>;
 }
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));

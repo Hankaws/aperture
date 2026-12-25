@@ -1,7 +1,7 @@
 /**
  * A copy of the database as text, one JSON value a line: a head that says where and when it was
  * made, a line for every row, and a last line that counts them. Without that last line it is not
- * whole. The rows come out readable, so whoever calls this locks them (age.ts).
+ * whole. The rows come out readable, so whoever calls this locks them (lock.ts).
  */
 import { randomUUID } from "node:crypto";
 import { openFiles } from "../security/at-rest.ts";

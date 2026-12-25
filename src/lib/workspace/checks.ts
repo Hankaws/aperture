@@ -25,7 +25,7 @@ import { motionLook } from "../agent/ui-graph.ts";
 /** Real `tsc` on the staged change: running, its findings, or why it could not run. Null: not asked. */
 export type TscCheck = null | { state: "running" } | TscOutcome;
 
-/** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). */
+/** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). `written`: Aperture Bot's, for edits it did not write. */
 export type CheckId =
   | "parse"
   | "imports"
@@ -37,6 +37,7 @@ export type CheckId =
   | "project"
   | "maintainer"
   | "claims"
+  | "written"
   | `hook:${string}`
   | `skill:${string}`;
 /** `warn`: failing, but failing the same way before this change. On the Safety row: worth a look, not wrong by itself. */

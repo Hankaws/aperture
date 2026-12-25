@@ -10,7 +10,7 @@ import { secretKeys } from "./secrets.server.ts";
 /** Seals text. Empty stays empty, so a column that means "none yet" still does. */
 export function sealText(plain: string): string {
   if (!plain) return "";
-  return sealSecret(plain, secretKeys());
+  return sealSecret(plain, secretKeys(), "");
 }
 
 /** Opens a sealed value. Anything not sealed is returned unchanged. */

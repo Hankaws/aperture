@@ -529,7 +529,7 @@ export function BotChat({
       </div>
       {notice}
 
-      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div data-chat-scroll className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           <AddToChat thread={thread} onAdd={quoting.quote} />
           {entries.length === 0 && !busy && (

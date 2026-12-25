@@ -14,6 +14,8 @@ import {
 } from "@/lib/agent/custom-endpoint";
 
 const HOUR = 60 * 60 * 1000;
+/** Addresses remembered for that hour; past it the oldest go. */
+const CACHE_MAX = 500;
 const cache = new Map<string, { at: number; days: number | null }>();
 
 function allowed(address: string, local: boolean): boolean {
@@ -68,6 +70,7 @@ export async function cachedCertDays(rawBase: string): Promise<number | null> {
   const hit = cache.get(rawBase);
   if (hit && Date.now() - hit.at < HOUR) return hit.days;
   const days = await certDaysLeft(rawBase);
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
   cache.set(rawBase, { at: Date.now(), days });
   return days;
 }

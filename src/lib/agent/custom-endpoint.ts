@@ -34,14 +34,14 @@ export const CUSTOM_PRESETS: readonly CustomPreset[] = [
 ];
 
 /** IPv4 embedded in an IPv4-mapped IPv6 address, including the hex form `::ffff:a9fe:a9fe`. */
-function mappedV4(host: string): string | null {
+function mappedV4(host: string, prefix = "::ffff:"): string | null {
   const name =
     host
       .toLowerCase()
       .replace(/^\[|\]$/g, "")
       .split("%")[0] ?? "";
-  if (!name.startsWith("::ffff:")) return null;
-  const rest = name.slice("::ffff:".length);
+  if (!name.startsWith(prefix)) return null;
+  const rest = name.slice(prefix.length);
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(rest)) return rest;
   const parts = rest.split(":");
   if (parts.length !== 2) return null;
@@ -65,6 +65,18 @@ function ipv4Parts(host: string): number[] | null {
   const n = v4.slice(1).map(Number);
   if (n.some((p) => p > 255)) return null;
   return n;
+}
+
+/** The IPv4 address that is really called: mapped, or as a network without IPv4 writes it (NAT64). */
+function embeddedV4(host: string): string | null {
+  return mappedV4(host) ?? mappedV4(host, "64:ff9b::");
+}
+
+/** The first two groups of an IPv6 address, as numbers. `::` stands for zeros. */
+function v6Start(address: string): [number, number] {
+  const groups = address.split("::")[0]!.split(":");
+  const [first = 0, second = 0] = groups.map((group) => Number.parseInt(group, 16) || 0);
+  return [first, second];
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -99,9 +111,10 @@ export function isMetadataAddress(host: string): boolean {
       .split("%")[0] ?? "";
   if (name === "metadata.google.internal" || name === "metadata.goog" || name.endsWith(".internal"))
     return true;
-  if (name.startsWith("fe80:")) return true;
-  const mapped = mappedV4(name);
-  if (mapped) return isMetadataAddress(mapped);
+  const embedded = embeddedV4(name);
+  if (embedded) return isMetadataAddress(embedded);
+  // Link-local is fe80::/10, and one cloud answers on an address of its own besides.
+  if (name.includes(":")) return v6Start(name)[0] >> 6 === 0x3fa || name === "fd00:ec2::254";
   const n = ipv4Parts(name);
   return Boolean(n && n[0] === 169 && n[1] === 254);
 }
@@ -121,23 +134,26 @@ export function isPrivateAddress(host: string): boolean {
   ) {
     return true;
   }
-  const mapped = mappedV4(name);
-  if (mapped) return isPrivateAddress(mapped);
+  const embedded = embeddedV4(name);
+  if (embedded) return isPrivateAddress(embedded);
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(name) && !ipv4Parts(name)) return true;
   const n = ipv4Parts(name);
   if (n) {
-    const [a, b] = n;
+    const [a, b, c] = n;
     if (a === 0 || a === 10 || a === 127) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
+    if (a === 192 && (b === 168 || (b === 0 && c === 0))) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
+    // Networks under test, multicast and what is kept for later.
+    if ((a === 198 && (b === 18 || b === 19)) || a >= 224) return true;
     return false;
   }
   if (name.includes(":")) {
-    if (name === "::" || name === "::1") return true;
-    if (name.startsWith("fc") || name.startsWith("fd") || name.startsWith("fe80")) return true;
-    return false;
+    const [first, second] = v6Start(name);
+    // The internet is 2000::/3. In it, 2001::/23 and 2002::/16 are for tunnels and protocols.
+    if (first >> 13 !== 1) return true;
+    return first === 0x2002 || (first === 0x2001 && (second < 0x200 || second === 0xdb8));
   }
   return false;
 }

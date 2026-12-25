@@ -10,3 +10,14 @@ export function testBrowserOptions() {
     args: ["--host-resolver-rules=MAP grok.com ~NOTFOUND"],
   };
 }
+
+/**
+ * How many pixels the page is taller than its window. The editor's panels scroll, never the page:
+ * that would take the editor's bars out of the window.
+ */
+export function pageOverflow(page) {
+  return page.evaluate(() => {
+    const { scrollHeight, clientHeight } = document.documentElement;
+    return Math.max(0, scrollHeight - clientHeight);
+  });
+}

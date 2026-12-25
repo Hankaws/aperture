@@ -4,6 +4,7 @@
  * suggestions for the maintainer, who sends one or not; the bot does none.
  */
 import type { ChatMessage } from "../../../src/lib/agent/complete.server.ts";
+import { redactSecrets } from "../../../src/lib/security/redact.ts";
 
 export const MAX_NEXT = 3;
 /** The daily brief offers a few more: it reads the whole repository, not one task. */
@@ -22,11 +23,11 @@ export type NextInput = {
 
 export function nextMessages(input: NextInput): ChatMessage[] {
   const parts = [
-    `The task:\n${input.task.trim().slice(0, 2_000)}`,
+    `The task:\n${redactSecrets(input.task).trim().slice(0, 2_000)}`,
     `How it ended: ${input.outcome}.`,
     input.plan.length ? `The plan:\n${input.plan.map((s) => `- ${s}`).join("\n")}` : "",
     input.written.length ? `Files changed: ${input.written.join(", ")}` : "",
-    input.check ? `Aperture Agent Check:\n${input.check.slice(0, 3_000)}` : "",
+    input.check ? `Aperture Agent Check:\n${redactSecrets(input.check).slice(0, 3_000)}` : "",
     input.summary.trim() ? `What you said:\n${input.summary.trim().slice(0, 2_000)}` : "",
   ].filter(Boolean);
   return [

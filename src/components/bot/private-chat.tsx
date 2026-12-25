@@ -703,7 +703,7 @@ export function PrivateChat({
 
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
-      <div data-chat-scroll className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
+      <div data-chat-scroll className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
           <AddToChat thread={thread} onAdd={quoting.quote} />
           {/* In the editor, the code comes first: the editor says what is missing itself. */}

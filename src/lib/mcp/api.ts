@@ -14,6 +14,9 @@ export const saveMcpServer = createServerFn({ method: "POST" })
   .validator(mcpAddInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("settings", context.userId);
+    if (busy) return { ok: false as const, error: busy };
     const { addMcpServer } = await import("./account.server");
     return addMcpServer(context.userId, data);
   });

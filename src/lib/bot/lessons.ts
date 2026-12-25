@@ -6,8 +6,9 @@
  * (`author_association` OWNER, MEMBER or COLLABORATOR), never a bot, nor the
  * bot's own words. A note whose author marked it ignored (`IGNORE_MARK`,
  * hidden in its text, set from the Bot page) is shown there but never given
- * to the agent. Pure and import-free: the bot and the browser both read it.
+ * to the agent. Pure: the bot and the browser both read it.
  */
+import { shownText } from "./shown-text.ts";
 
 /** A review, or a comment on a line, on one of the bot's pull requests. */
 export type ReviewNote = {
@@ -75,10 +76,9 @@ export function notesFrom(pull: number, reviews: unknown[], lines: unknown[]): R
   ];
 }
 
-/** The words of a note, on one line: no quotes of others, no HTML comments. */
+/** The words of a note, on one line: no quotes of others, nothing that GitHub does not show. */
 function cleaned(body: string): string {
-  return body
-    .replace(/<!--[\s\S]*?-->/g, "")
+  return shownText(body)
     .split("\n")
     .filter((line) => !line.trimStart().startsWith(">"))
     .join(" ")

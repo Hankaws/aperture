@@ -7,6 +7,7 @@
  */
 import { MAX_IDEAS } from "./next.ts";
 import { quiet } from "./quiet.ts";
+import { withoutUnseen } from "../../../src/lib/bot/shown-text.ts";
 import { KIND_WORDS, tasteLine, type Taste } from "../../../src/lib/bot/taste.ts";
 
 export type LookThread = {
@@ -53,7 +54,8 @@ export function ideaToDo(next: string[]): string | null {
 
 const dayWord = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 /** An issue's title as the brief shows it: anyone wrote it, so its @mentions stay quiet. */
-const title = (t: LookThread) => quiet(t.title.replace(/\s+/g, " ").trim().slice(0, 120));
+const title = (t: LookThread) =>
+  quiet(withoutUnseen(t.title).replace(/\s+/g, " ").trim().slice(0, 120));
 
 /** Oldest first: what has waited longest comes first. */
 function byAge(list: LookThread[], now: number): LookThread[] {

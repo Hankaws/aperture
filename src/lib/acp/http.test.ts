@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 import type { ModelFigures } from "../agent/figures.ts";
 import type { AgentInput } from "../agent/types.ts";
+import { REDACTED_RULE } from "../agent/unredact.ts";
 import { runRemoteAcp } from "./http.ts";
 
 type Body = { method?: string; protocol?: string; params?: Record<string, unknown> } & Record<
@@ -339,13 +340,14 @@ test("a follow-up knows what was said and builds on the change that waits, in ei
   const asked = await speaks.run({ input: { ...input, mode: "chat" } });
   assert(asked.ok && !asked.edits.length);
   const { prompt } = speaks.bodies.at(-1)!.params as { prompt: Array<{ text: string }> };
-  const [task, said, list, answerOnly, ...more] = prompt.map(({ text }) => text);
+  const [task, said, list, hidden, answerOnly, ...more] = prompt.map(({ text }) => text);
   assert.equal(task, "Name it two");
   assert.match(said!, /^\n\n.*\n\nThe person:\n> Make it blue\n\nThe answer:\n> It is blue\.$/);
   assert.match(
     list!,
     /^\n\n.*\na\.yml\n\nOpen in the editor: a\.yml\n\nChanged already, .*: a\.yml$/,
   );
+  assert.equal(hidden, `\n\n${REDACTED_RULE}`);
   assert.match(answerOnly!, /^\n\nAnswer only/);
   assert.deepEqual(more, []);
 });

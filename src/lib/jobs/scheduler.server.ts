@@ -3,9 +3,11 @@ import { planFor } from "@/lib/billing/plan.server";
 import { openFiles, openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
+import { removeExpired } from "@/lib/housekeeping";
 import { enqueueOccurrence } from "./schedule";
 import { runJob } from "./runner.server";
 import { keepAlive } from "./keep-alive.server";
+import { makeRoomForJob } from "./retention";
 import {
   recoverAbandonedJobs,
   STALE_AGENT_ERROR,
@@ -46,6 +48,7 @@ async function sweepFounding() {
 export async function tickSchedules() {
   keepAlive(sweepFounding().catch(() => console.warn("[billing] Founding recovery unavailable.")));
   const sql = await getSql();
+  keepAlive(removeExpired((text, params) => sql.query(text, params)));
   const continued = await continueJobs(sql);
   // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.
   const tasks = await sql<{ id: string; user_id: string; project_id: string; instruction: string }>`
@@ -110,6 +113,7 @@ export async function tickSchedules() {
       if (added) {
         queued++;
         keepAlive(runJob(jobId, userId));
+        keepAlive(makeRoomForJob((q, args) => sql.query(q, args), userId, projectId));
       }
     } catch {
       failed++;

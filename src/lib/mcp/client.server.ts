@@ -12,6 +12,8 @@ import {
 
 export type StoredMcpServer = { id: string; name: string; url: string; token: string | null };
 
+/** Servers whose tools are remembered for a minute; past it the oldest go. */
+const LISTED_MAX = 500;
 const listed = new Map<string, { at: number; tools: McpToolInfo[] }>();
 
 /** Refuses a public name that resolves to a private address. Returns the cleaned URL. */
@@ -76,6 +78,7 @@ export async function listServerTools(server: StoredMcpServer): Promise<McpToolI
   if (hit && Date.now() - hit.at < 60_000) return hit.tools;
   const result = await rpc(server, "tools/list", {});
   const tools = toolsFromList(server.name, result);
+  if (listed.size >= LISTED_MAX) listed.delete(listed.keys().next().value!);
   listed.set(key, { at: Date.now(), tools });
   return tools;
 }

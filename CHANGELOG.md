@@ -7,7 +7,36 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **You can delete one saved project.** Settings, under Plan, lists the projects your account keeps and the room each one takes. Until now only deleting the whole account removed a project. ([#683](https://github.com/Hankaws/aperture/pull/683))
+
+### Changed
+
+- **Keys and passwords are hidden in more places, and more kinds of them.** The rules your files go through now also hold for what you select, type or attach, for the bots' chats, and for the thread and the diff Aperture Bot reads. They know the keys of more services, passwords of several words and those in an address. Tab waits while you type a password, and a file of secrets you attach is kept back with a line that says so. Files such as `.dev.vars`, `.pgpass` and `.aws/credentials` stay on your device, as `.env` does. ([#681](https://github.com/Hankaws/aperture/pull/681))
+- **The privacy page says what a bot's chat sends.** It also has a send on the demo without an account, and the script Grok adds to every page. ([#681](https://github.com/Hankaws/aperture/pull/681))
+- **The agent hears where your cursor is, and what the line says once.** The line was in every request twice: with the selection, which is cleaned as your files are, and with what you just did. Now only the selection has it. In a file that holds secrets, such as `.env`, only the place goes along, an inline edit says so, and Tab asks for nothing. ([#680](https://github.com/Hankaws/aperture/pull/680))
+- **Merging a pull request from the editor takes the commits your project has.** If more were pushed to it since, Aperture says so and leaves the merge to you on GitHub. ([#682](https://github.com/Hankaws/aperture/pull/682))
+- **Sign-in, connecting GitHub and saved data use tighter settings.** There is nothing to do. If you are signing in or connecting GitHub at the moment the site is updated, start that once more. ([#682](https://github.com/Hankaws/aperture/pull/682))
+- **An account keeps up to 200 projects, 100 MB together, and a project up to 20 teams.** When there is no room, the editor says so and your files stay in this browser until you delete a project. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **Your own bot keeps your newest 200 chats, and every one you pinned.** It listed the newest 100 and kept older ones where nobody could open them. Now you see 200, and what is past that is removed the next time you chat. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **A finished background task leaves less behind.** The copy of your project it was given goes when it is done. Tasks older than 30 days are removed for everybody, also in a project nobody opens, and so are sign-ins that ran out. Finished tasks take up to 100 MB of an account; past that the oldest go first. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **More actions have a limit per minute.** Saving settings, starting background tasks and opening projects now do too. The limits are far above what a person does by hand, and the message says to wait a few seconds. ([#683](https://github.com/Hankaws/aperture/pull/683))
+
 ### Fixed
+
+- **A password in a file stays when an agent edits around it.** The agent reads `[redacted]` where a file has a key or a password, and Aperture puts the real value back. It did not always find the place: a file the agent moved said `[redacted]` afterwards. Now it does, and a change that would still lose a value waits with a note that says so. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **Notes on a change can be read.** The editor counted them and held Apply back, without showing what they say. They are above the change now, each with its line and its own Dismiss, and "Safe to apply" is said once none is open. Where a change writes over a line with a password, you can keep yours and apply the rest. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **Aperture Bot keeps the passwords in the files it changes.** It wrote `[redacted]` over them, and its own test run saw that too. An edit that would lose one now goes back to the model with the reason. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **A pull request by Aperture Bot names the files it refused to change.** Until now you read that only when there was no pull request. A file that git ignores no longer ends its run, and moving a file to a place it may not write no longer removes the old one. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **Aperture Bot reads an issue as you see it on GitHub.** What is hidden in its text is left out, in its reviews and its chat too. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **Agent Check gives your tests what a normal workflow step has,** and updates only the comment it posted itself. ([#679](https://github.com/Hankaws/aperture/pull/679))
+- **An inline edit with nothing selected asks you to select code first.** Its answer used to take the place of the whole file. ([#681](https://github.com/Hankaws/aperture/pull/681))
+- **You can leave a project that was deleted on another device.** The editor said that it is no longer available, and then would not open any other. Now it asks once, because the files are only in this browser, and goes on. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **Signing out does not drop work without a word.** On a page without the editor it now saves the open project first, too. If your account does not have all of it, for example because it is full, you are asked before it goes from this browser. When a sign-out there did not go through, the sample project had taken your project's place. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **The guide for a first visit says where your code is kept when you sign in.** It only said that it stays in this browser. ([#683](https://github.com/Hankaws/aperture/pull/683))
+- **The editor stays inside its window.** With a few replies from your own model in Composer the whole page became taller than the window and scrolled: the title bar, the verdict of the checks and Apply slid out of sight. On a phone one plan was enough. On Windows and Linux a second scrollbar stood beside the editor, with nothing to scroll. ([#685](https://github.com/Hankaws/aperture/pull/685))
+- **Without an account, nothing says that a save failed.** Typing or pressing Apply showed "Could not save this project" and "Not saved" to visitors who have no account to save to. The status bar now says "This browser only", and the button for a new project says to sign in before it asks for a name. Sign in from another tab, and what is open is saved to your account. If your session has ended, the message says that instead of leaving you to guess. ([#685](https://github.com/Hankaws/aperture/pull/685))
 
 - Add an opt-in, read-only founder overview under Settings → Plan with monthly subscription estimates, founding availability and billing review counts.
 - Recheck unpaid founding checkouts after 24 hours of inactivity on scheduled ticks. Release a place only after the provider confirms cancellation.

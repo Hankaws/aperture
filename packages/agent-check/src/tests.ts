@@ -151,14 +151,22 @@ export function testsRunnable(cwd: string, script: string): string | null {
   return null;
 }
 
+/** What GitHub hands an action and not a `run:` step: its inputs, the token among them, and the runner's cache and artifacts. */
+const OF_THE_ACTION = /^(?:INPUT_|STATE_|ACTIONS_(?:RUNTIME|RESULTS|CACHE)_)/;
+
+/** An action's environment as a `run:` step of the same job would have it, for what the project runs. */
+export function stepEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !OF_THE_ACTION.test(name)));
+}
+
 /**
- * The environment the project's tests get. NODE_TEST_CONTEXT is dropped: when
- * this tool itself runs under `node --test`, a project's `node --test` would
- * inherit it and report to a parent runner that is not listening, so its
- * failures would go unseen.
+ * The environment the project's tests get: a `run:` step's. NODE_TEST_CONTEXT is
+ * dropped too: when this tool itself runs under `node --test`, a project's `node
+ * --test` would inherit it and report to a parent runner that is not listening,
+ * so its failures would go unseen.
  */
 export function testEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const { NODE_TEST_CONTEXT: _parent, ...rest } = env;
+  const { NODE_TEST_CONTEXT: _parent, ...rest } = stepEnv(env);
   return { ...rest, CI: "true", FORCE_COLOR: "0", NO_COLOR: "1" };
 }
 

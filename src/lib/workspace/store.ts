@@ -58,6 +58,7 @@ import {
 } from "./preview-check";
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
+import { appliedLine } from "./verdict";
 import { checksMatch } from "./verify-id";
 import { editsUnderCheck, settledBy, waitAgain } from "./edits";
 import {
@@ -390,8 +391,9 @@ function validCommits(value: unknown, files: Record<string, string>): LocalCommi
         Boolean(commit.before)
       );
     })
-    .map(({ left, ...commit }) => {
-      const texts = validLeft(left, commit.before, files);
+    .map(({ left, checked, ...rest }) => {
+      const texts = validLeft(left, rest.before, files);
+      const commit = typeof checked === "string" ? { ...rest, checked } : rest;
       return texts ? { ...commit, left: texts } : commit;
     })
     .slice(-20);
@@ -473,6 +475,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     messageId: string | null,
     editIds: string[] = [],
     rejectedIds: string[] = [],
+    checked?: string,
   ) {
     if (paths.length === 0) return;
     const commit: LocalCommit = {
@@ -486,8 +489,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       ...(rejectedIds.length > 0 ? { rejectedIds } : {}),
       left: snapshotPaths(get().files, paths),
       after: stampsAfter(get().files, paths),
+      ...(checked ? { checked } : {}),
     };
     set({ commits: [...get().commits, commit].slice(-20) });
+  }
+
+  /** The verdict on the change that waits, as it reads once that is applied. */
+  function checksNow(): string | undefined {
+    const picture = useIdeUi.getState().checkHint?.picture;
+    return picture && appliedLine(picture);
   }
 
   /** Takes out the changes one took the place of. Gives their names. */
@@ -1084,6 +1094,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         }
       }
       const message = get().messages.find((m) => m.edits?.some((e) => e.id === edit.id));
+      const checked = checksNow();
       const before = snapshotPaths(get().files, [edit.path]);
       const settled = settledBy(get().messages, edit);
       // With files of its change still waiting nothing is decided about the other copies.
@@ -1098,6 +1109,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         message?.id ?? null,
         settled,
         kept?.rejectIds,
+        // The checks judged the whole change: of one file of several they said nothing.
+        judged.length === 1 ? checked : undefined,
       );
       previewForce.delete(edit.id);
       const dropped = kept ? dropCopies(kept) : "";
@@ -1154,6 +1167,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       }
       const owned = pending.map((edit) => edit.id);
       const paths = judged.map((edit) => edit.path);
+      const checked = checksNow();
       const before = snapshotPaths(get().files, paths);
       applyWithUndo(owned, () => judged.forEach(applyOne));
       for (const edit of judged) {
@@ -1169,6 +1183,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           .find((m) => m.edits?.some((e) => pending.some((p) => p.id === e.id)))?.id ?? null,
         owned,
         kept.rejectIds,
+        checked,
       );
       const dropped = dropCopies(kept);
       if (!paths.every((path) => path === LESSONS_PATH)) {

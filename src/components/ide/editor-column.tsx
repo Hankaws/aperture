@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { FileText } from "lucide-react";
 import { TabBar } from "./tab-bar";
@@ -13,6 +13,7 @@ import { DesignPane, PreviewDockControls } from "./design-pane";
 import { effectiveDock } from "@/lib/layout-prefs";
 import { languageFromPath } from "@/lib/parser/language";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
+import { htmlFiles } from "@/lib/workspace/design-mode";
 import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
@@ -129,6 +130,14 @@ export function EditorColumn({ desktop }: { desktop: boolean }) {
   const previewDock = useIdeUi((s) => s.previewDock);
   const markdown = Boolean(activePath && languageFromPath(activePath) === "markdown");
   const dock = effectiveDock(previewDock, { desktop, codePeek });
+
+  const awaits = useIdeUi((s) => s.previewAwaits);
+  const firstPage = useWorkspace(
+    (s) => awaits === s.workspaceInstanceId && htmlFiles(s.files).length > 0,
+  );
+  useEffect(() => {
+    if (firstPage) useIdeUi.setState({ designOpen: true, previewAwaits: null });
+  }, [firstPage]);
 
   if (face.fresh) {
     // The demo files are already in memory. They stay hidden until Try the demo.

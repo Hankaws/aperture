@@ -3,7 +3,7 @@ import { readLocalModel } from "@/lib/agent/local-model";
 import { noteAnswers } from "@/lib/ui-store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getAccount, type AccountSnapshot } from "./api";
-import { providerShort } from "./plans";
+import * as names from "./model-caption";
 
 function sameAccount(a: AccountSnapshot, b: AccountSnapshot): boolean {
   return (
@@ -72,23 +72,7 @@ export function useAccount() {
   return { account, setAccount, loading, user, isPending, refresh };
 }
 
+/** `modelCaption` with the model set up in this browser. */
 export function modelCaption(account: AccountSnapshot | null): string {
-  if (!account) return "Your Grok key";
-  if (account.modelSource === "hosted") {
-    const last4 = account.keys.grok?.last4;
-    return last4 ? `Your Grok ···${last4}` : "Your Grok key";
-  }
-  if (account.modelSource === "local") {
-    const local = readLocalModel();
-    return local ? `This computer · ${local.model}` : "This computer (set up)";
-  }
-  if (account.modelSource === "custom") {
-    const model = account.custom?.model ?? "endpoint";
-    return account.custom?.keySet && account.custom.last4
-      ? `Custom · ${model} ···${account.custom.last4}`
-      : `Custom · ${model}`;
-  }
-  const name = providerShort(account.modelSource);
-  const last4 = account.keys[account.modelSource]?.last4;
-  return last4 ? `Your ${name} ···${last4}` : `Your ${name}`;
+  return names.modelCaption(account, readLocalModel()?.model ?? null);
 }

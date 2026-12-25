@@ -24,6 +24,19 @@ export function hasOwnModel(account: OwnModels, source: ModelSource): boolean {
   return account.keys[source === "hosted" ? "grok" : source].set;
 }
 
+/** "hosted" is the account's own Grok key by another name. */
+export function usesKeyOf(source: ModelSource, provider: ProviderId): boolean {
+  return source === provider || (source === "hosted" && provider === "grok");
+}
+
+/**
+ * The model of an account that has just saved `provider`'s key. One that can answer stays the choice.
+ * One that cannot is no choice: the key just saved is the one its owner means.
+ */
+export function sourceAfterKey(account: OwnModels, provider: ProviderId): ModelSource {
+  return hasOwnModel(account, account.modelSource) ? account.modelSource : provider;
+}
+
 /** Signed in for real: not a visitor's cookie, and not the pool they share. */
 export function isSignedInUserId(userId: string): boolean {
   return userId !== ANONYMOUS_POOL_ID && !isVisitorUserId(userId);

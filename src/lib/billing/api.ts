@@ -639,7 +639,12 @@ export const saveProviderKey = createServerFn({ method: "POST" })
     const value =
       trimmed.length === 0 ? null : encryptSecret(validateProviderKey(data.provider, trimmed));
     await writeKeyColumn(sql, context.userId, col, value);
-    return snapshotOf(await loadAccount(context.userId));
+    const account = await snapshotOf(await loadAccount(context.userId));
+    if (!value) return account;
+    // A first key that is not Grok's did nothing until it was also picked beside Composer's box.
+    const { sourceAfterKey } = await import("@/lib/agent/own-model");
+    const source = sourceAfterKey(account, data.provider);
+    return source === account.modelSource ? account : applyModelSource(context.userId, source);
   });
 
 export const setModelSource = createServerFn({ method: "POST" })

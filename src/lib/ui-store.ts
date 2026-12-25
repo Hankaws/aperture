@@ -128,6 +128,8 @@ type IdeUiState = {
   boardJobs: JobRecord[];
   debug: boolean;
   designOpen: boolean;
+  /** The workspace whose first page opens the preview by itself. Not remembered. */
+  previewAwaits: string | null;
   codePeek: boolean;
   previewDock: PreviewDock;
   swapSides: boolean;
@@ -242,6 +244,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   boardJobs: [],
   debug: false,
   designOpen: false,
+  previewAwaits: null,
   codePeek: false,
   previewDock: DEFAULT_LAYOUT_PREFS.previewDock,
   swapSides: DEFAULT_LAYOUT_PREFS.swapSides,

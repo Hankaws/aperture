@@ -77,6 +77,7 @@ import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { answersFromReplay } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
+import { RECORDED_DEMO } from "@/lib/billing/model-caption";
 import { modelCaption } from "@/lib/billing/use-account";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { githubStatus } from "@/lib/github/api";
@@ -98,7 +99,13 @@ import { AgentNotifications } from "./agent-notifications";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
-import { beginWebsite, canStartWebsite, tryDemo, WEBSITE_ASK } from "./project-start";
+import {
+  beginWebsite,
+  canStartWebsite,
+  startProjectIfNone,
+  tryDemo,
+  WEBSITE_ASK,
+} from "./project-start";
 import {
   activeMention,
   filterMentions,
@@ -283,7 +290,9 @@ export function AgentPanel({
       .catch(() => setAgents([]));
   }, [account?.acp]);
 
-  const catalog = useMemo(() => mentionItems(fileList), [fileList]);
+  // With nothing open, the files in memory are the demo's: not the person's to name or to send.
+  const { fresh } = useProjectFace();
+  const catalog = useMemo(() => (fresh ? [] : mentionItems(fileList)), [fresh, fileList]);
   const mention = dismissMention ? null : activeMention(draft, caret);
   const mentionHits = mention ? filterMentions(catalog, mention.query) : [];
   const slash = dismissMention ? null : activeSlash(draft, caret);
@@ -301,12 +310,14 @@ export function AgentPanel({
     [skillFiles],
   );
   const slashHits = slash ? filterSlash(slash.query, skills) : [];
-  const autoPaths = autoContextPaths({
-    activePath,
-    openTabs,
-    recentPaths,
-    mentioned: [],
-  });
+  const autoPaths = fresh
+    ? []
+    : autoContextPaths({
+        activePath,
+        openTabs,
+        recentPaths,
+        mentioned: [],
+      });
   const rulesPath = RULE_CANDIDATES.find((path) => fileList.includes(path)) ?? null;
   const signedOut = mounted && !isPending && !user;
   const suggestions = name === DEMO_WORKSPACE_NAME ? DEMO_SUGGESTIONS : GENERIC_SUGGESTIONS;
@@ -376,6 +387,7 @@ export function AgentPanel({
         toast.error("No text files in that drop. Images and binaries are skipped.");
         return;
       }
+      startProjectIfNone(replay, result.files);
       for (const [path, content] of Object.entries(result.files)) {
         const current = useWorkspace.getState();
         if (current.files[path] === undefined) current.createFile(path, content);
@@ -486,6 +498,7 @@ export function AgentPanel({
 
   function startBest() {
     if (!bestOf) return;
+    startProjectIfNone(replay);
     const why = startBestOf(bestOf.text, source);
     setBestOf(null);
     if (why) {
@@ -521,6 +534,7 @@ export function AgentPanel({
     // A background run does not wait for the turn on screen: that is the point of it.
     if (background) {
       if (blocked || acpBlocked) return;
+      startProjectIfNone(replay);
       const parsed = parseSlash(trimmed);
       const ws = useWorkspace.getState();
       const slashRun = parsed
@@ -551,6 +565,7 @@ export function AgentPanel({
       return;
     }
     if (blocked || acpBlocked) return;
+    startProjectIfNone(replay);
     setDraft("");
     setDismissMention(false);
     shots.clear();
@@ -1083,7 +1098,7 @@ export function AgentPanel({
                 </div>
               </div>
             )}
-            {account && <ConnectedRow account={account} />}
+            {account && <ConnectedRow model={replay ? RECORDED_DEMO : modelCaption(account)} />}
             <div
               data-drop="composer"
               className={cn(
@@ -1206,6 +1221,7 @@ export function AgentPanel({
                       onTarget={setTarget}
                       onAccount={setAccount}
                       agents={agents}
+                      recorded={replay}
                     />
                   )}
                   <div className="ml-auto flex items-center gap-1">
@@ -1336,14 +1352,16 @@ export function AgentPanel({
   );
 }
 
-function ConnectedRow({ account }: { account: AccountSnapshot }) {
+function ConnectedRow({ model }: { model: string }) {
   const [github, setGithub] = useState<string | null>(null);
   const [tools, setTools] = useState<number | null>(null);
   const [pulse, setPulse] = useState<"model" | "github" | "tools" | null>(null);
   const seen = useRef<{ model: string; github: boolean; tools: number } | null>(null);
-  const model = modelCaption(account);
+  // Connecting and disconnecting GitHub both happen in its dialog: read again once that has closed.
+  const githubOpen = useIdeUi((s) => s.githubOpen);
 
   useEffect(() => {
+    if (githubOpen) return;
     let cancel = false;
     const load = () => {
       void githubStatus()
@@ -1367,7 +1385,7 @@ function ConnectedRow({ account }: { account: AccountSnapshot }) {
       cancel = true;
       window.removeEventListener("focus", load);
     };
-  }, []);
+  }, [githubOpen]);
 
   useEffect(() => {
     if (github === null || tools === null) return;

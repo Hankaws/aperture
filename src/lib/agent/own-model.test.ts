@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ModelSource, ProviderId } from "../billing/plans.ts";
-import { answersFromReplay, hasOwnModel, isSignedInUserId, type OwnModels } from "./own-model.ts";
+import {
+  answersFromReplay,
+  hasOwnModel,
+  isSignedInUserId,
+  sourceAfterKey,
+  usesKeyOf,
+  type OwnModels,
+} from "./own-model.ts";
 
 function account(
   modelSource: ModelSource,
@@ -43,6 +50,29 @@ test("a key for one model does not answer for another", () => {
   assert.equal(answersFromReplay("demo", openai, "openai"), false);
   assert.equal(answersFromReplay("demo", openai, "anthropic"), true);
   assert.equal(hasOwnModel(account("custom", [], { ...endpoint, model: null }), "custom"), false);
+});
+
+test("the first key an account saves is the one Composer uses", () => {
+  // A new account's choice is Grok, and it has no key for it.
+  assert.equal(sourceAfterKey(account("hosted", ["openai"]), "openai"), "openai");
+  assert.equal(sourceAfterKey(account("hosted", ["grok"]), "grok"), "hosted");
+  // The key of the model in use was removed, or its endpoint was never filled in.
+  assert.equal(sourceAfterKey(account("gemini", ["anthropic"]), "anthropic"), "anthropic");
+  assert.equal(sourceAfterKey(account("custom", ["deepseek"]), "deepseek"), "deepseek");
+});
+
+test("another key does not take the place of a model that answers", () => {
+  assert.equal(sourceAfterKey(account("hosted", ["grok", "openai"]), "openai"), "hosted");
+  assert.equal(sourceAfterKey(account("anthropic", ["anthropic", "grok"]), "grok"), "anthropic");
+  assert.equal(sourceAfterKey(account("custom", ["openai"], endpoint), "openai"), "custom");
+  assert.equal(sourceAfterKey(account("local", ["openai"]), "openai"), "local");
+});
+
+test("the default model runs on the account's Grok key", () => {
+  assert.equal(usesKeyOf("hosted", "grok"), true);
+  assert.equal(usesKeyOf("grok", "grok"), true);
+  assert.equal(usesKeyOf("hosted", "openai"), false);
+  assert.equal(usesKeyOf("custom", "grok"), false);
 });
 
 test("a replay deployment stays recorded for everyone, and any other host never is", () => {

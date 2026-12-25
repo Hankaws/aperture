@@ -1,9 +1,14 @@
+import { useNavigate } from "@tanstack/react-router";
 import { setModelSource, type AccountSnapshot } from "@/lib/billing/api";
-import { PROVIDERS, type ModelSource } from "@/lib/billing/plans";
+import { modelOptions } from "@/lib/billing/model-caption";
+import type { ModelSource } from "@/lib/billing/plans";
 import type { AgentConnection } from "@/lib/acp/api";
 import { BUILTIN_ACP } from "@/lib/acp/kinds";
 import { readLocalModel } from "@/lib/agent/local-model";
 import { cn } from "@/lib/utils";
+
+/** No model: opens the place where a key is saved. */
+const ADD_KEY = "add-key";
 
 export type RunTarget =
   | { kind: "model"; source: ModelSource }
@@ -15,15 +20,23 @@ export function ModelPicker({
   onTarget,
   onAccount,
   agents,
+  recorded,
 }: {
   account: AccountSnapshot;
   target: RunTarget;
   onTarget: (next: RunTarget) => void;
   onAccount: (next: AccountSnapshot) => void;
   agents: AgentConnection[];
+  /** The model picked now is answered from recorded runs. */
+  recorded: boolean;
 }) {
+  const navigate = useNavigate();
   // Kept in this browser, so read here rather than from the account.
-  const local = readLocalModel();
+  const local = readLocalModel()?.model ?? null;
+  const options = modelOptions(account, target.kind === "model" ? target.source : null, {
+    local,
+    recorded,
+  });
 
   async function pickModel(source: ModelSource) {
     onTarget({ kind: "model", source });
@@ -46,6 +59,10 @@ export function ModelPicker({
         value={target.kind === "acp" ? `acp:${target.id}` : target.source}
         onChange={(e) => {
           const value = e.target.value;
+          if (value === ADD_KEY) {
+            void navigate({ to: "/settings", search: { tab: "models" } });
+            return;
+          }
           if (value.startsWith("acp:")) {
             const id = value.slice(4);
             const builtin = BUILTIN_ACP.find((a) => a.id === id);
@@ -60,20 +77,12 @@ export function ModelPicker({
           void pickModel(value as ModelSource);
         }}
       >
-        <option value="hosted">Your Grok key</option>
-        {PROVIDERS.map((provider) => (
-          <option key={provider.id} value={provider.id} disabled={!account.keys[provider.id]?.set}>
-            {account.keys[provider.id]?.set
-              ? `Your ${provider.short}`
-              : `${provider.short} (add key)`}
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}
           </option>
         ))}
-        <option value="custom" disabled={!account.custom?.base || !account.custom.model}>
-          {account.custom?.model ? `Custom · ${account.custom.model}` : "Custom (set endpoint)"}
-        </option>
-        <option value="local" disabled={!local}>
-          {local ? `This computer · ${local.model}` : "This computer (set up)"}
-        </option>
+        <option value={ADD_KEY}>Add a model key…</option>
         <optgroup label={account.acp ? "ACP · same diff UI" : "ACP (not on this plan)"}>
           {BUILTIN_ACP.map((agent) => (
             <option key={agent.id} value={`acp:${agent.id}`} disabled={!account.acp}>

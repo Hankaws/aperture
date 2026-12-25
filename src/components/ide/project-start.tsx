@@ -1,5 +1,6 @@
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
+import { projectFaceNow } from "@/lib/workspace/use-project-face";
 
 function onPhone() {
   return window.matchMedia("(max-width: 767px)").matches;
@@ -35,6 +36,23 @@ export function beginWebsite() {
     designOpen: true,
     ...(phone ? { mobilePane: "agent" as const } : {}),
   });
+}
+
+/**
+ * What is sent or attached with nothing open gets a project of its own. Behind the empty start the demo's
+ * files are in memory, and it ran on those: files the person never saw, sent to their model. The recorded
+ * demo stays on them, since its runs were made there.
+ */
+export function startProjectIfNone(replay: boolean, files?: Record<string, string>): boolean {
+  if (replay || !projectFaceNow().fresh) return false;
+  useWorkspace.getState().loadProject("untitled", files ?? { "README.md": "# Untitled\n" });
+  useIdeUi.setState({
+    chatOpen: true,
+    // It has no page to show yet. The preview opens with the first one.
+    previewAwaits: useWorkspace.getState().workspaceInstanceId,
+    ...(onPhone() ? { mobilePane: "agent" as const } : {}),
+  });
+  return true;
 }
 
 /** Leave the empty start on the demo, with the file tree open. On a phone, Composer is the screen. */

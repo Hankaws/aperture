@@ -118,15 +118,32 @@ export const PROVIDERS: Array<{
   short: string;
   hint: string;
   placeholder: string;
+  /** Where its own account makes a key: the page its documentation sends you to (25 December 2026). */
+  keysPage: string;
 }> = [
-  { id: "grok", label: "xAI Grok", short: "Grok", hint: "api.x.ai", placeholder: "xai-…" },
-  { id: "openai", label: "OpenAI GPT", short: "GPT", hint: "api.openai.com", placeholder: "sk-…" },
+  {
+    id: "grok",
+    label: "xAI Grok",
+    short: "Grok",
+    hint: "api.x.ai",
+    placeholder: "xai-…",
+    keysPage: "https://console.x.ai/team/default/api-keys",
+  },
+  {
+    id: "openai",
+    label: "OpenAI GPT",
+    short: "GPT",
+    hint: "api.openai.com",
+    placeholder: "sk-…",
+    keysPage: "https://platform.openai.com/api-keys",
+  },
   {
     id: "anthropic",
     label: "Anthropic Claude",
     short: "Claude",
     hint: "api.anthropic.com",
     placeholder: "sk-ant-…",
+    keysPage: "https://platform.claude.com/keys/api-keys",
   },
   {
     id: "gemini",
@@ -134,6 +151,7 @@ export const PROVIDERS: Array<{
     short: "Gemini",
     hint: "aistudio.google.com",
     placeholder: "AQ.…",
+    keysPage: "https://aistudio.google.com/apikey",
   },
   {
     id: "deepseek",
@@ -141,6 +159,7 @@ export const PROVIDERS: Array<{
     short: "DeepSeek",
     hint: "api.deepseek.com",
     placeholder: "sk-…",
+    keysPage: "https://platform.deepseek.com/api_keys",
   },
 ];
 

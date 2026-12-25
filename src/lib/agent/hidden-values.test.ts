@@ -216,8 +216,9 @@ test("a value in an address is another one than the setting of that name", () =>
 });
 
 test("a private key comes back whole, wherever its line went", () => {
-  const key =
-    "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
+  // Put together here, so that this file's own text holds no line that starts a key.
+  const mark = (which: string) => `${"-".repeat(5)}${which} PRIVATE KEY${"-".repeat(5)}`;
+  const key = `${mark("BEGIN")}\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n${mark("END")}`;
   const file = `const pem = \`${key}\`;\n\nexport const label = "Sign in";\n`;
   keeps(
     file,

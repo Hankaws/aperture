@@ -3,6 +3,7 @@
  * in the order they come up. What it says about models depends on the host:
  * a replay deployment answers with recorded runs on the sample project, so
  * the guide says so instead of pointing at a key that would change nothing.
+ * On the public demo a key does change it: whoever has one gets that model.
  */
 export const FIRST_RUN_KEY = "aperture-first-run-dismissed";
 
@@ -12,7 +13,7 @@ export type FirstRunTip = {
   body: string;
 };
 
-export function firstRunTips(replay: boolean): FirstRunTip[] {
+export function firstRunTips(replay: boolean, ownKey = !replay): FirstRunTip[] {
   return [
     {
       id: "checks",
@@ -28,7 +29,9 @@ export function firstRunTips(replay: boolean): FirstRunTip[] {
       ? {
           id: "model",
           title: "Answers here are recorded",
-          body: "Free and with no key, on the sample project. On your own repository, Aperture Bot runs a real model.",
+          body: ownKey
+            ? "Free and with no key, on the sample project. With your own model key they are real, on your own code too."
+            : "Free and with no key, on the sample project. On your own repository, Aperture Bot runs a real model.",
         }
       : {
           id: "model",

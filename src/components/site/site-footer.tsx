@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ReportLink } from "@/components/ui/report-link";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { version } from "../../../package.json";
 
@@ -93,6 +94,9 @@ export function SiteFooter() {
               Pricing
             </Link>
           )}
+          <ReportLink className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg">
+            Report a problem
+          </ReportLink>
         </nav>
       </div>
     </footer>

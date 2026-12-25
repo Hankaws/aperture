@@ -208,6 +208,21 @@ export function quoteRun(account: QuoteAccount | null, source?: ModelSource): Ru
   };
 }
 
+/** Why `n` runs at once may not start, as a person can act on it, or null when they may. */
+export function runsRefusal(
+  account: QuoteAccount | null,
+  source: ModelSource | undefined,
+  n: number,
+): string | null {
+  const quote = quoteRuns(account, source, n);
+  if (!quote.blocked) return null;
+  const why = quote.blockReason ?? "Sign in to run these workers.";
+  // One run alone would fit: fewer workers are a way on, too.
+  return quote.capped && !quoteRun(account, source).blocked
+    ? `${why} Or confirm fewer workers.`
+    : why;
+}
+
 export function quoteRuns(
   account: QuoteAccount | null,
   source: ModelSource | undefined,

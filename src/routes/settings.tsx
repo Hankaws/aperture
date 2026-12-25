@@ -67,7 +67,7 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsPage() {
   const { tab, checkout, switched } = Route.useSearch();
-  const { account, setAccount, user, isPending, refresh } = useAccount();
+  const { account, setAccount, user, isPending, refresh, failed, loading } = useAccount();
 
   if (isPending) {
     return (
@@ -216,13 +216,26 @@ function SettingsPage() {
           </section>
         )}
 
-        {!account && (
-          <div className="mt-8 rounded-2xl border border-border bg-surface p-5">
-            <p className="text-sm text-muted">Could not load billing for this account.</p>
-            <Button className="mt-3" variant="outline" onClick={() => window.location.reload()}>
-              Retry
+        {!account && failed && (
+          <div role="status" className="mt-8 rounded-2xl border border-border bg-surface p-5">
+            <p className="text-sm text-muted">
+              {failed === "signed-out"
+                ? "You are signed out. Sign in again to see your account."
+                : "Could not load your account. Aperture keeps trying by itself."}
+            </p>
+            <Button
+              className="mt-3"
+              variant="outline"
+              disabled={loading}
+              // Loaded again, the page sees that nobody is signed in, and brings the person back here after.
+              onClick={() => (failed === "signed-out" ? window.location.reload() : void refresh())}
+            >
+              {failed === "signed-out" ? "Sign in" : "Try now"}
             </Button>
           </div>
+        )}
+        {!account && !failed && tab !== "appearance" && (
+          <Skeleton className="mt-8 h-48 rounded-2xl" />
         )}
         {/* With the account, under Plan: not under every tab, where it sat below a theme picker. */}
         {user && tab === "plan" && (

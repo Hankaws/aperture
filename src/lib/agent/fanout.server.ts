@@ -61,7 +61,8 @@ export async function runComposerStreaming(
   given: WorkerCfg,
   emit: (event: AgentStreamEvent) => void,
   signal: AbortSignal | undefined,
-  afford: (n: number) => boolean | Promise<boolean>,
+  /** Why this many runs may not start, or null when they may. */
+  refuse: (n: number) => Promise<string | null>,
   resolveWorker?: (source: ModelSource | undefined) => Promise<WorkerCfg>,
 ): Promise<{
   result: AgentResult;
@@ -120,9 +121,8 @@ export async function runComposerStreaming(
     emit({ type: "error", error: schedule.error });
     return { result: schedule, turns: 0, bills: [] };
   }
-  const n = assignments.length;
-  if (!(await afford(n))) {
-    const error = `Need ${n} turns for these workers. Confirm a smaller crew or raise the session cap.`;
+  const error = await refuse(assignments.length);
+  if (error) {
     emit({ type: "error", error });
     return { result: { ok: false, error }, turns: 0, bills: [] };
   }

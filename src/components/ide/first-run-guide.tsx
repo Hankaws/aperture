@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 export function FirstRunGuide({ replay }: { replay: boolean }) {
   // Hidden until the browser says otherwise, so the server render and a returning visitor never flash it.
   const [visible, setVisible] = useState(false);
+  const ownKey = useIdeUi((s) => s.aiMode !== "replay");
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
 
@@ -33,7 +34,7 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
     }
   }
 
-  const tips = firstRunTips(replay);
+  const tips = firstRunTips(replay, ownKey);
   return (
     <section
       // On a phone it comes after the suggestions: above them, it filled the screen and pushed them out of sight.
@@ -93,7 +94,7 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
               )}
               {tip.id === "model" && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {replay ? (
+                  {!ownKey ? (
                     <Link
                       to="/bot"
                       className={cn(

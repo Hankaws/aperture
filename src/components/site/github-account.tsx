@@ -10,7 +10,9 @@ import {
   type GithubAccount,
 } from "@/lib/github/api";
 import { clearGithubToken } from "@/lib/github/roundtrip";
+import type { TokenLeft } from "@/lib/github/token-left";
 import { ConnectWithGithub } from "./github-connect";
+import { TokenLeftNote } from "./token-left-note";
 import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 
 /** GitHub's new-token form with the scopes this card asks for already ticked. */
@@ -32,6 +34,7 @@ export function GithubAccountCard({
   onConnected?: () => void;
 } = {}) {
   const [account, setAccount] = useState<GithubAccount | null>(null);
+  const [left, setLeft] = useState<TokenLeft | null>(null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +83,7 @@ export function GithubAccountCard({
       }
       // The account holds it, encrypted. Nothing is kept in this browser.
       setToken("");
+      setLeft(null);
       setAccount(next);
       toast.success(`GitHub connected as ${next.login}`);
       onConnected?.();
@@ -92,8 +96,11 @@ export function GithubAccountCard({
 
   async function remove() {
     setBusy(true);
+    setError(null);
     try {
-      setAccount(await clearGithubAccount());
+      const next = await clearGithubAccount();
+      setAccount(next);
+      setLeft(next.left ?? null);
       clearGithubToken();
       toast.success("GitHub disconnected");
     } catch (err) {
@@ -132,6 +139,7 @@ export function GithubAccountCard({
           </span>
         )}
       </div>
+      {left && <TokenLeftNote left={left} className="mt-3 max-w-xl" />}
       {!account ? (
         loadFailed && (
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -144,7 +152,7 @@ export function GithubAccountCard({
       ) : account.connected && !reconnect ? (
         <div className="mt-4">
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove()}>
-            Disconnect
+            {busy ? "Disconnecting…" : "Disconnect"}
           </Button>
         </div>
       ) : canConnect && !showToken && !reconnect ? (

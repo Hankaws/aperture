@@ -78,7 +78,7 @@ export function resolveAgentTask(input: {
     return {
       kind: "preview",
       label: "Design Mode",
-      detail: total ? `${done}/${total}` : "",
+      detail: "",
       done,
       total,
     };
@@ -87,7 +87,7 @@ export function resolveAgentTask(input: {
     return {
       kind: "ready",
       label: "Plan",
-      detail: current?.content || `${done}/${total}`,
+      detail: current?.content ?? "",
       done,
       total,
     };

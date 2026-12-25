@@ -24,12 +24,11 @@ test("formatUserMove names the cursor, a hand edit, a dismissed note and a tool'
   const text = formatUserMove({
     path: "src/list.ts",
     line: 12,
-    lineText: "const n = items.length;",
     typed: ["src/list.ts"],
     dismissed: ["Do not repeat this. The user did not keep src/list.ts: review note: off by one."],
     tools: ["allowed 1", "allowed 2", "allowed 3", "allowed 4", "cancelled 5. Nothing was sent."],
   });
-  assert.match(text, /cursor at src\/list.ts:12/);
+  assert.match(text, /^- cursor at src\/list\.ts:12$/m);
   assert.match(text, /typed over the staged diff in src\/list.ts/);
   assert.match(text, /dismissed: Do not repeat this/);
   assert.match(

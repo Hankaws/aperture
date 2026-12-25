@@ -9,6 +9,7 @@ import {
 } from "@codemirror/view";
 import { requestTabCompletion } from "@/lib/agent/tab";
 import { ED } from "@/lib/editor/theme";
+import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { takeGhostWord } from "./ghost-word";
 class GhostWidget extends WidgetType {
@@ -98,7 +99,8 @@ export function ghostText(path: () => string | null): Extension[] {
       }
       async request() {
         const filePath = path();
-        if (!filePath) return;
+        // The server drops a file with secrets too: its text stays here.
+        if (!filePath || isSecretPath(filePath)) return;
         const state = this.view.state;
         const pos = state.selection.main.head;
         if (!state.selection.main.empty) return;

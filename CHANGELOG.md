@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The agent hears where your cursor is, and what the line says once.** The line was in every request twice: with the selection, which is cleaned as your files are, and with what you just did. Now only the selection has it. In a file that holds secrets, such as `.env`, only the place goes along, an inline edit says so, and Tab asks for nothing. ([#680](https://github.com/Hankaws/aperture/pull/680))
+
 ### Fixed
 
 - **A password in a file stays when an agent edits around it.** The agent reads `[redacted]` where a file has a key or a password, and Aperture puts the real value back. It did not always find the place: a file the agent moved said `[redacted]` afterwards. Now it does, and a change that would still lose a value waits with a note that says so. ([#679](https://github.com/Hankaws/aperture/pull/679))

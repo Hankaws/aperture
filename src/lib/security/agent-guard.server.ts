@@ -12,6 +12,7 @@ import {
   MAX_ROWS_READ,
   pickAgentFileSet,
 } from "./agent-files.ts";
+import { forAgent } from "../workspace/edits.ts";
 import { normalizePlan } from "../workspace/plan.ts";
 import { validImages } from "../agent/images.ts";
 import { skillPaths } from "../workspace/skills.ts";
@@ -116,14 +117,14 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
           error: `That selection is too long for an inline edit (over ${MAX_SELECTION_CHARS.toLocaleString("en-US")} characters). Select less, or ask in Composer.`,
         };
       }
-      selection = {
+      selection = forAgent({
         path,
         text: redactSecrets(row.text.slice(0, MAX_SELECTION_CHARS), path),
         fromLine: Math.max(1, Number(row.fromLine) || 1),
         toLine: Math.max(1, Number(row.toLine) || 1),
         ...(row.empty === true ? { empty: true } : {}),
         ...(row.cut === true || row.text.length > MAX_SELECTION_CHARS ? { cut: true } : {}),
-      };
+      });
     }
   }
 
@@ -298,7 +299,9 @@ function parseStanding(raw: unknown): string[] | undefined {
 
 function parseUserMove(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
-  const text = raw.trim().slice(0, 2000);
+  // A page opened before 0.56.1 says the cursor's line too. The selection has that.
+  const said = raw.replace(/^(- cursor at .+?:\d+) — .*/m, "$1");
+  const text = redactSecrets(said).trim().slice(0, 2000);
   return text.startsWith("What the user just did:") ? text : undefined;
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentInput } from "../agent/types.ts";
+import { forAgent } from "../workspace/edits.ts";
 import { sanitizeAgentInput } from "./agent-guard.server.ts";
 
 /**
@@ -145,6 +146,21 @@ test("a selection says when it is only the cursor's line, and when only its star
   assert.deepEqual(long, { ...sent.selection, text, cut: true });
   // Cleaned again, as a background job's is.
   assert.deepEqual(of(long!), long);
+});
+
+test("where the cursor is goes without its line, and a file with secrets has no selection to read", () => {
+  const line = 'const password = "correct-horse";';
+  const move = "What the user just did:\n- cursor at src/db.ts:3";
+  const said = `${move} — ${line}\n- dismissed: it says password: correct-horse`;
+  const kept = sanitizeAgentInput({
+    ...sent,
+    userMove: said,
+    selection: { path: ".env", text: "PORT=3000", fromLine: 2, toLine: 2, empty: true },
+  }) as AgentInput;
+  assert.equal(kept.userMove, `${move}\n- dismissed: it says password: [redacted]`);
+  const { selection } = kept;
+  assert.deepEqual(selection, { path: ".env", text: "", fromLine: 2, toLine: 2, empty: true });
+  assert.equal(forAgent(sent.selection), sent.selection);
 });
 
 test("an invalid project identifier is rejected by the agent guard", () => {

@@ -6,15 +6,17 @@
  */
 import type { Memory } from "./memory.ts";
 import { cutOffLine } from "../agent/send-error.ts";
+import { isProvider, type ProviderId } from "../billing/plans.ts";
 
 export type PrivateChatEvent =
   | { type: "text"; text: string }
   | { type: "done"; reply: string; memories: Memory[]; aside?: string }
-  | { type: "error"; error: string };
+  | { type: "error"; error: string; other?: ProviderId };
 
 export type StreamedReply =
   | { ok: true; reply: string; memories: Memory[]; aside?: string }
-  | { ok: false; error: string; stopped?: boolean };
+  /** `other`: another model the person saved a key for, to offer them. */
+  | { ok: false; error: string; stopped?: boolean; other?: ProviderId };
 
 /** Each `data:` event of a server-sent stream, parsed; anything else skipped. */
 async function* events(res: Response): AsyncGenerator<PrivateChatEvent> {
@@ -72,7 +74,11 @@ export async function readPrivateChat(
         ...(event.aside ? { aside: event.aside } : {}),
       };
     else if (event.type === "error")
-      return { ok: false, error: String(event.error || "The model could not answer.") };
+      return {
+        ok: false,
+        error: String(event.error || "The model could not answer."),
+        ...(event.other && isProvider(event.other) ? { other: event.other } : {}),
+      };
   }
   return { ok: false, error: cutOffLine() };
 }
@@ -88,6 +94,7 @@ export async function streamPrivateChat(
     images,
     files,
     editor,
+    provider,
   }: {
     onText: (text: string) => void;
     signal: AbortSignal;
@@ -99,6 +106,8 @@ export async function streamPrivateChat(
     files?: Array<{ name: string; text: string }>;
     /** Summoned in the editor: what it shows (`editor-context.ts`). */
     editor?: unknown;
+    /** Another saved model than the chosen one, for this answer: the person pressed for it. */
+    provider?: ProviderId;
   },
 ): Promise<StreamedReply> {
   try {
@@ -115,6 +124,7 @@ export async function streamPrivateChat(
         ...(images?.length ? { images } : {}),
         ...(files?.length ? { files } : {}),
         ...(editor ? { editor } : {}),
+        ...(provider ? { provider } : {}),
       }),
       signal,
     });

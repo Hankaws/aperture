@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
 import { chatLoadInput, privateChatInput, privateChatSaveInput } from "@/lib/security/inputs";
@@ -9,10 +9,10 @@ import type { PrivateChatReply } from "./private-chat.server";
 export type { PrivateChatReply };
 
 /** A sign-in-off visitor has no account to keep it on: their browser keeps it. */
-async function isVisitor(userId: string): Promise<boolean> {
+const isVisitor = createServerOnlyFn(async (userId: string): Promise<boolean> => {
   const { isVisitor } = await import("./private-chat.server");
   return isVisitor(userId);
-}
+});
 
 /**
  * One turn of the private chat, all at once. The chat streams its answers
@@ -28,6 +28,7 @@ export const privateChat = createServerFn({ method: "POST" })
       botName: data.botName,
       images: data.images,
       files: data.files,
+      provider: data.provider,
     });
   });
 

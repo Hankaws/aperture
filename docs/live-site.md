@@ -4,11 +4,13 @@ For the owner of [aperturesais.grok.me](https://aperturesais.grok.me). Work from
 
 ## How you hear about it
 
-- **An issue called "The live site has a problem".** The "Site watch" workflow looks every half hour and opens it when the site is gone or cannot reach its database, three tries in a row. It closes the issue once the site answers again. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
+- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when the site is gone or cannot reach its database, three tries in a row. It closes the issue once the site answers again. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
 - **A red "Release check".** Once a day it also looks at the version, and at the two actions built from Aperture.
 - **Somebody tells you.** Neither check signs in, opens a project or asks a model, so they cannot see that one of those is broken.
 
-GitHub can start a scheduled run late. To look right now: **Actions → Site watch → Run workflow**.
+**Neither is a fast alarm.** Site watch asks to run every half hour, but GitHub starts scheduled runs when it has room. In November and December 2026 the daily Release check began between 1.5 and 21 hours after its time. So an outage can last for hours before the issue appears. To look right now: **Actions → Site watch → Run workflow**.
+
+To hear about it within minutes, have an outside uptime service open `https://aperturesais.grok.me/api/health` every few minutes. It answers 200 when all is well and 503 when something is wrong, so the plainest kind of check will do. Several services have a free plan. Read there whether it may be used for a business.
 
 ## Look first
 
@@ -42,7 +44,7 @@ The [recovery runbook](disaster-recovery.md) and the pages it links to are for a
 2. Open the project in Grok App Builder and see whether it says anything about the site. If other sites on `grok.me` are down too, it is Grok's hosting: wait, and tell Grok.
 3. If it is only this one, publish the version that ran last once more.
 
-What people have open stays in their browser. On a computer the bar at the bottom says "Not saved"; on a phone nothing says so. Ask them not to clear their browser, and to reload once the site is back.
+What people have open stays in their browser. The bar at the bottom says "Not saved", and the editor keeps trying, at most two minutes apart, so an open project saves itself once the site is back. Ask them not to clear their browser. A project that could not be opened at all has to be reloaded.
 
 ## The database is gone
 
@@ -55,11 +57,12 @@ Two ways out. Prefer the first when people can still work and the cause is clear
 1. **Repair forward.** A small fix, its own pull request, every check green, a new version.
 2. **Go back.** Publish the version from before. Code goes back; the database does not.
 
-   | From   | Back to | What happens                                                                                                                                                                                |
-   | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | 0.55.1 | 0.55.0  | Same database, nothing lost. Gemini stops working again                                                                                                                                     |
-   | 0.55.x | 0.54.8  | Rehearsed. People see their last work from **before** 0.55, not what they did since. That is still there, and comes back with the newer version. What they save meanwhile is kept beside it |
-   | 0.55.x | older   | Never tried. Do not                                                                                                                                                                         |
+   | From   | Back to | What happens                                                                                                                                                                                                             |
+   | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | 0.56.0 | 0.55.2  | Same database, nothing lost. No figures per run and no second model until the newer version is back, and Retry starts a job from the beginning. Not 0.55.0: it cannot open the chat of a project with more than 24 notes |
+   | 0.55.1 | 0.55.0  | Same database, nothing lost. Gemini stops working again                                                                                                                                                                  |
+   | 0.55.x | 0.54.8  | Rehearsed. People see their last work from **before** 0.55, not what they did since. That is still there, and comes back with the newer version. What they save meanwhile is kept beside it                              |
+   | 0.55.x | older   | Never tried. Do not                                                                                                                                                                                                      |
 
    For a later version, its notes in `docs/releases/` say which one is the way back.
 

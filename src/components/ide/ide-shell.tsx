@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-react";
@@ -32,6 +32,7 @@ import {
   projectFaceNow,
   useProjectFace,
 } from "@/lib/workspace/use-project-face";
+import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -54,18 +55,6 @@ function useKeyboardInset() {
     };
   }, []);
   return inset;
-}
-
-function useIsDesktop() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mq = window.matchMedia("(min-width: 768px)");
-      mq.addEventListener("change", onChange);
-      return () => mq.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia("(min-width: 768px)").matches,
-    () => true,
-  );
 }
 
 function TitleBar({ talk }: { talk: boolean }) {

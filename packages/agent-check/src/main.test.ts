@@ -1407,8 +1407,10 @@ test("a run that times out is amber, not red, when the base does not finish eith
 });
 
 test("a run that times out is red when the base finishes in that time", () => {
-  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(30_000) });
-  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 1_500 })));
+  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(60_000) });
+  // The limit has to cover starting npm and node on the base, which on a loaded Windows runner takes
+  // longer than 1.5 s; 20 s is still under half a minute, so the limit still reads as 0 minutes.
+  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 20_000 })));
   assert.equal(row.status, "fail");
   assert.match(row.detail, /did not finish in 0 minutes, and the base finished in that time\./);
 });

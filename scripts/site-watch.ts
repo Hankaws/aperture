@@ -1,7 +1,8 @@
 /**
  * Says when the live site is down: opens one GitHub issue for an outage, which GitHub mails to
  * whoever watches the repository, and closes it once the site answers again. What to do then is in
- * docs/live-site.md. Runs every half hour (.github/workflows/site-watch.yml).
+ * docs/live-site.md. Asks to run every half hour (.github/workflows/site-watch.yml), but GitHub can
+ * start it hours late.
  *
  *   npm run -s site:watch                only looks, and exits 1 when something is wrong
  *   npm run -s site:watch -- --wait 0    without the pause between tries

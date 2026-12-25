@@ -11,7 +11,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | 8.3 | Alerting, monitoring, health and incident/support runbooks | Draft PR |
 | 8.4 | Load and soak checks that run locally, with recorded limits | Draft PR |
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Draft PR |
-| 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Planned |
+| 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Draft PR |
 | 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Planned |
 | 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Planned |
 
@@ -65,8 +65,11 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 `src/lib/ops/release-candidate.ts` and `scripts/release-candidate-check.ts` compare the last release tag with a candidate ref, list the changed migrations, auth and security, billing, workflow, public package and dependency files, check that `package.json` and `package-lock.json` agree, that no dependency is a git, URL or wildcard spec, and that every locked registry package has an integrity hash, look at `engines`, install scripts, licenses and the publishable packages, and draft release notes from the Unreleased part of `CHANGELOG.md`, marked DRAFT with the version TBD. It reads only the repository and its git history. [phase-8-release-candidate.md](phase-8-release-candidate.md) records the run from `v0.56.1` to Phase 8.4: no blocking findings, one warning (no `engines.node`), and the draft notes.
 
+## Phase 8.6 — Release plan
+
+[phase-8-release-plan.md](phase-8-release-plan.md) is a written plan only: the merge order of the Phase 8 stack (#700 → #701 → #703 → #704 → #705 → the Phase 8.6 pull request, with the Phase 7 Polar stack kept separate), the gates before a merge or deploy, the deploy sequence, the rollback plan, the version, tag and publish steps, and a 24 to 72 hour watch afterwards. `src/lib/ops/release-plan.ts` and `scripts/release-plan-check.ts` check a readiness record and the merge order offline, and stay blocked without the owner's approval. Nothing was merged, deployed, tagged or published.
+
 ## Later slices
 
-- **8.6 Release plan.** A written merge, deploy, rollback and publish plan. Every step waits for the owner.
 - **8.7 Adoption.** Contributor onboarding, demo and positioning that match verified behaviour.
 - **8.8 Measures.** A design for check detection, false positives, completion, latency and reliability, collected only after the owner approves.

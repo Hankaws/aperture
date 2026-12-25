@@ -27,6 +27,9 @@ release notes are every line from there down to the previous version.
 - **A message sent right after opening the editor is not lost.** Until your account had been read, Enter did nothing, without a word. Now the message waits for it and goes out. If the account cannot be read, Composer says so and tries again with your next send. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **A check's link opens for everyone who has it.** Every visit counted as a new check, and one address could have six a minute. When many people opened the same link at once, most of them read "Too many pull request checks". Now they share one result, and GitHub is read once for it. ([#696](https://github.com/Hankaws/aperture/pull/696))
+- **Many people can sign in at the same moment.** A sign-in with Google or X was held to the limit that is meant for guessing passwords, three within ten seconds from one address. The fourth person in an office read "Too many requests". A password keeps that limit. ([#696](https://github.com/Hankaws/aperture/pull/696))
+- **The editor asks for less while a job runs on the server.** Every two seconds it got the project's whole list of jobs again, with each reply and change, up to 2 MB. Now it gets only what is new, about 4 KB. ([#696](https://github.com/Hankaws/aperture/pull/696))
 
 ## 0.56.1 - 2026-12-25
 

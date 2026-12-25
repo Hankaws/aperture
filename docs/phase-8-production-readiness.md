@@ -67,7 +67,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 ## Phase 8.6 — Release plan
 
-[phase-8-release-plan.md](phase-8-release-plan.md) is a written plan only: the merge order of the Phase 8 stack (#700 → #701 → #703 → #704 → #705 → the Phase 8.6 pull request, with the Phase 7 Polar stack kept separate), the gates before a merge or deploy, the deploy sequence, the rollback plan, the version, tag and publish steps, and a 24 to 72 hour watch afterwards. `src/lib/ops/release-plan.ts` and `scripts/release-plan-check.ts` check a readiness record and the merge order offline, and stay blocked without the owner's approval. Nothing was merged, deployed, tagged or published.
+[phase-8-release-plan.md](phase-8-release-plan.md) is a written plan only: the merge order of the Phase 8 stack (#700 → #701 → #703 → #704 → #705 → #706, with the Phase 7 Polar stack kept separate), the gates before a merge or deploy, the deploy sequence, the rollback plan, the version, tag and publish steps, and a 24 to 72 hour watch afterwards. `src/lib/ops/release-plan.ts` and `scripts/release-plan-check.ts` check a readiness record and the merge order offline, and stay blocked without the owner's approval. Nothing was merged, deployed, tagged or published.
 
 ## Later slices
 

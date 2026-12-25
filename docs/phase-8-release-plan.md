@@ -40,7 +40,7 @@ node --experimental-strip-types scripts/release-plan-check.ts --record plan.json
 - It writes nothing and contacts nothing.
 
 On 25 December 2026, with no record, it answered **BLOCKED**: all eight gates missing, and #700,
-#701, #703, #704 and #705 still drafts and not approved for merging.
+#701, #703, #704, #705 and #706 still drafts and not approved for merging.
 
 ## 1. Merge order and branch plan
 
@@ -53,7 +53,7 @@ The Phase 8 stack, each pull request built on the one before:
 | 3 | #703 Phase 8.3 alerting and runbooks | `feat/phase-8-3-alerting-runbooks` | `feat/phase-8-2-recovery-rpo-rto` |
 | 4 | #704 Phase 8.4 local load and soak checks | `feat/phase-8-4-load-soak-checks` | `feat/phase-8-3-alerting-runbooks` |
 | 5 | #705 Phase 8.5 release candidate review | `feat/phase-8-5-release-candidate-review` | `feat/phase-8-4-load-soak-checks` |
-| 6 | The Phase 8.6 release plan (this slice) | `feat/phase-8-6-release-plan` | `feat/phase-8-5-release-candidate-review` |
+| 6 | #706 Phase 8.6 release plan (this slice) | `feat/phase-8-6-release-plan` | `feat/phase-8-5-release-candidate-review` |
 
 Proposed way, for the owner to decide:
 

@@ -357,4 +357,12 @@ export const PHASE_8_STACK: readonly PlannedPr[] = [
     draft: true,
     approved: false,
   },
+  {
+    number: 706,
+    title: "Phase 8.6: written release plan and offline release-plan gate check",
+    base: "feat/phase-8-5-release-candidate-review",
+    head: "feat/phase-8-6-release-plan",
+    draft: true,
+    approved: false,
+  },
 ];

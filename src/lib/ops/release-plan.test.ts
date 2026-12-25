@@ -107,7 +107,7 @@ test("the Phase 8 stack as it stands is blocked: every pull request is a draft",
   );
   assert.deepEqual(
     result.problems.filter((p) => p.code === "draft").map((p) => p.prs[0]),
-    [700, 701, 703, 704, 705],
+    [700, 701, 703, 704, 705, 706],
   );
 });
 
@@ -115,15 +115,15 @@ test("an approved stack in order passes, and the order puts every base first", (
   const result = checkMergeOrder(approvedStack());
   assert.equal(result.ok, true);
   assert.deepEqual(result.problems, []);
-  assert.deepEqual(result.order, [700, 701, 703, 704, 705]);
+  assert.deepEqual(result.order, [700, 701, 703, 704, 705, 706]);
 });
 
 test("a reversed order is reported, and the suggested order is corrected", () => {
   const result = checkMergeOrder([...approvedStack()].reverse());
   assert.equal(result.ok, false);
   const reversed = result.problems.filter((p) => p.code === "base_after_head");
-  assert.equal(reversed.length, 4);
-  assert.deepEqual(result.order, [700, 701, 703, 704, 705]);
+  assert.equal(reversed.length, 5);
+  assert.deepEqual(result.order, [700, 701, 703, 704, 705, 706]);
 });
 
 test("one pull request out of place is reported", () => {
@@ -225,7 +225,7 @@ test("the script prints the current status as blocked, awaiting the owner, and e
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stdout, /^Release plan gate: BLOCKED/);
   assert.match(run.stdout, /missing Owner approval/);
-  assert.match(run.stdout, /#700 → #701 → #703 → #704 → #705/);
+  assert.match(run.stdout, /#700 → #701 → #703 → #704 → #705 → #706/);
 });
 
 test("the script prints JSON, reads a record, and exits 0 only when ready", () => {

@@ -1,4 +1,5 @@
 import type { ChatMessage, ProposedEdit } from "./types";
+import { isSecretPath } from "../security/redact.ts";
 import { openCopyIds, pendingForRun, type RunCopy } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
 import { mergeThree, withChanges, type Hunk } from "./merge3.ts";
@@ -271,3 +272,7 @@ export function selectionNow<T extends SelectedText>({
   if (!selection || selection.path !== activePath) return null;
   return hasTextAt(files[selection.path], selection) ? selection : null;
 }
+
+/** A selection as an agent may have it: in a file with secrets, only where it is. */
+export const forAgent = <T extends SelectedText>(selection: T | null): T | null =>
+  selection && isSecretPath(selection.path) ? { ...selection, text: "" } : selection;

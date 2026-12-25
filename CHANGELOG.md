@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **The agent hears where your cursor is, and what the line says once.** The line was in every request twice: with the selection, which is cleaned as your files are, and with what you just did. Now only the selection has it. In a file that holds secrets, such as `.env`, only the place goes along, an inline edit says so, and Tab asks for nothing. ([#680](https://github.com/Hankaws/aperture/pull/680))
+
 ## 0.56.0 - 2026-12-24
 
 ### Added

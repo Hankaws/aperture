@@ -34,7 +34,7 @@ import { failureLine } from "@/lib/billing/link-check";
 import { inTurnCheckPrompt } from "@/lib/workspace/checks";
 import { reviewContext, withReviewLine } from "@/lib/workspace/diff-notes";
 import { applyStackMemory, formatStackContext } from "./stack";
-import { sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
+import { isSecretPath, sanitizeFileMap, redactSecrets, safeRelPath } from "@/lib/security/redact";
 import { acpSystemPreamble, acpTraceName, builtinById } from "@/lib/acp/kinds";
 import { holdWrites, type McpWrite } from "@/lib/mcp/call";
 import type {
@@ -1195,7 +1195,13 @@ async function runInline(
   const sel = input.selection;
   if (!sel) return { ok: false, error: "Select code first." };
   const file = files[sel.path];
-  if (file === undefined) return { ok: false, error: `Missing file ${sel.path}` };
+  if (file === undefined)
+    return {
+      ok: false,
+      error: isSecretPath(sel.path)
+        ? `${sel.path} holds secrets, so it does not go to a model. Change it by hand.`
+        : `Missing file ${sel.path}`,
+    };
 
   const messages: ChatMessage[] = [
     {

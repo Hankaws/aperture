@@ -20,6 +20,7 @@ import { formatDesignCaptures } from "@/lib/workspace/design-mode";
 import { parseMentions } from "@/lib/workspace/mentions";
 import {
   attachNotesToPending,
+  forAgent,
   listPendingEdits,
   markReviewed,
   ownEditIds,
@@ -335,7 +336,7 @@ export function agentPayload(
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
     projectId: latest.projectId ?? undefined,
     activePath: latest.activePath,
-    selection: mode === "inline" ? latest.selection : selectionNow(latest),
+    selection: forAgent(mode === "inline" ? latest.selection : selectionNow(latest)),
     openTabs: latest.openTabs,
     recentPaths: latest.recentPaths,
     focusPaths,
@@ -362,7 +363,6 @@ export function agentPayload(
       formatUserMove({
         path: latest.selection?.path ?? latest.activePath,
         line: latest.selection?.fromLine ?? null,
-        lineText: latest.selection?.text,
         typed: staged.filter((edit) => edit.clash).map((edit) => edit.path),
         dismissed: latest.refusals.slice(-2),
         // Of the turns the agent still sees in full, with the one that starts now.

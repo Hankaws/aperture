@@ -31,6 +31,28 @@ test("nextAction names the two models a crew could have, and one model alone ask
   assert.equal(nextAction({ ...idle, models: [] }).kind, "compose");
 });
 
+test("nextAction offers to send what was applied, once nothing else waits", () => {
+  const applied = {
+    running: false,
+    awaiting: false,
+    pending: 0,
+    workerCount: 0,
+    crewModels: 1,
+    models: ["Claude", "GPT"],
+    messages: 4,
+    unsent: 2,
+  };
+  const next = nextAction(applied);
+  assert.equal(next.kind, "send");
+  assert.equal(next.title, "Not on GitHub yet: 2 files");
+  assert.equal(nextAction({ ...applied, unsent: 1 }).title, "Not on GitHub yet: 1 file");
+  // The box's own button stays Plan or Iterate: a click there must not leave for GitHub.
+  assert.equal(composerVerb(next.kind, true, next.altKind), null);
+  assert.equal(nextAction({ ...applied, unsent: 0 }).kind, "crew");
+  assert.equal(nextAction({ ...applied, awaiting: true }).kind, "build");
+  assert.equal(nextAction({ ...applied, pending: 1, checks: "clear" }).kind, "reviewer");
+});
+
 test("nextAction offers no review where no model could make one", () => {
   const clear = {
     running: false,

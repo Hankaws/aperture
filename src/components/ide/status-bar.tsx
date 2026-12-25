@@ -40,7 +40,8 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
   const line = selection && selection.path === activePath ? selection.fromLine : null;
   const fileCount = files.length;
   const github = useWorkspace((s) => s.github);
-  const [sendOpen, setSendOpen] = useState(false);
+  const sendOpen = useIdeUi((s) => s.sendOpen);
+  const setSendOpen = useIdeUi((s) => s.setSendOpen);
   const background = useVisibleBackgroundRuns();
   const backgroundLive = background.filter(isLive).length;
   const backgroundReady = background.filter((run) => boardStage(run) === "review").length;

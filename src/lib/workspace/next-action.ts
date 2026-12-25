@@ -7,6 +7,7 @@ export type NextKind =
   | "review"
   | "apply"
   | "fix"
+  | "send"
   | "crew"
   | "compose";
 
@@ -43,6 +44,8 @@ export function nextAction(input: {
   reviewed?: boolean;
   /** Set when no model could look at the diff again: a recorded run has none. */
   noReviewer?: boolean;
+  /** Files of applied changes that the project's repository on GitHub does not have yet. */
+  unsent?: number;
   /**
    * The check strip's verdict headline ("Safe to apply: …", "Held back: …").
    * Composer says the same sentence as the strip instead of a second, vaguer one.
@@ -142,6 +145,14 @@ export function nextAction(input: {
       title: `Review ${input.pending} staged ${input.pending === 1 ? "file" : "files"}`,
       detail: "F8 jumps between hunks. Apply when the checks are clear.",
       cta: "Open review",
+    };
+  }
+  if (input.unsent) {
+    return {
+      kind: "send",
+      title: `Not on GitHub yet: ${input.unsent} ${input.unsent === 1 ? "file" : "files"}`,
+      detail: "Push them, or open a pull request.",
+      cta: "Send to GitHub",
     };
   }
   if (input.models.length >= 2 && input.crewModels < 2) {

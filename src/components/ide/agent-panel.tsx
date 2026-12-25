@@ -81,6 +81,7 @@ import { RECORDED_DEMO } from "@/lib/billing/model-caption";
 import { modelCaption } from "@/lib/billing/use-account";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { githubStatus } from "@/lib/github/api";
+import { waitingToSend } from "@/lib/github/roundtrip";
 import { mcpStatus } from "@/lib/mcp/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
@@ -1599,6 +1600,23 @@ function DemoNext() {
   );
 }
 
+let counted: { github: unknown; files: unknown; commits: unknown; count: number } | null = null;
+
+/** How many files of applied changes the repository does not have yet. Kept until one of its parts changes. */
+function unsentFiles({ github, files, commits }: ReturnType<typeof useWorkspace.getState>): number {
+  if (!github) return 0;
+  if (counted?.github !== github || counted.files !== files || counted.commits !== commits) {
+    const paths = commits.flatMap((commit) => commit.paths);
+    counted = {
+      github,
+      files,
+      commits,
+      count: waitingToSend(github.stamps, files, paths).length,
+    };
+  }
+  return counted.count;
+}
+
 /** What Composer should do next, shared by the strip and the one button. */
 function useComposerMove(
   account: AccountSnapshot | null | undefined,
@@ -1624,6 +1642,7 @@ function useComposerMove(
     }),
   );
   const drops = useWorkspace(dropNote);
+  const unsent = useWorkspace(unsentFiles);
   const { seats, crew, replay } = useCrew(account, source);
   const { fresh } = useProjectFace();
   const atWork = modelSeats(crew);
@@ -1646,6 +1665,7 @@ function useComposerMove(
     drops,
     reviewed: staged.count > 0 && staged.reviewed,
     noReviewer: replay,
+    unsent,
     // The strip's own sentence, once every check is in.
     verdict:
       staged.count > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
@@ -1733,6 +1753,10 @@ function PlanChrome({
       if (first?.clash) useIdeUi.getState().setReveal({ path: first.path, line: first.clash.line });
       useIdeUi.getState().setMobilePane("editor");
       if (useIdeUi.getState().designOpen) useIdeUi.getState().setCodePeek(true);
+      return;
+    }
+    if (hint.kind === "send") {
+      useIdeUi.getState().setSendOpen(true);
       return;
     }
     if (hint.kind === "crew") {
@@ -2213,9 +2237,8 @@ function TaskStrip({
             "h-6 shrink-0 px-2",
             (hint.kind === "apply" || hint.kind === "fix") && "md:hidden",
           )}
-          disabled={
-            actDisabled && hint.kind !== "apply" && hint.kind !== "fix" && hint.kind !== "review"
-          }
+          // What Composer does needs a model. Looking at the change, and sending it, do not.
+          disabled={actDisabled && hint.kind !== "review" && hint.kind !== "send"}
           onClick={onAct}
         >
           {hint.cta}

@@ -113,6 +113,8 @@ type IdeUiState = {
   /** The file the Rename dialog is open for. */
   renamePath: string | null;
   githubOpen: boolean;
+  /** Send to GitHub, for a project that came from there. */
+  sendOpen: boolean;
   inlineOpen: boolean;
   historyOpen: boolean;
   /** Real `tsc` on the staged change, per file: with the change, and as the files are now. For the margin. */
@@ -177,6 +179,7 @@ type IdeUiState = {
   setNewFileOpen: (open: boolean) => void;
   setRenamePath: (path: string | null) => void;
   setGithubOpen: (open: boolean) => void;
+  setSendOpen: (open: boolean) => void;
   setInlineOpen: (open: boolean) => void;
   setHistoryOpen: (open: boolean) => void;
   setBoardOpen: (open: boolean) => void;
@@ -233,6 +236,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   newFileOpen: false,
   renamePath: null,
   githubOpen: false,
+  sendOpen: false,
   inlineOpen: false,
   historyOpen: false,
   boardOpen: false,
@@ -279,6 +283,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setNewFileOpen: (open) => set({ newFileOpen: open }),
   setRenamePath: (path) => set({ renamePath: path }),
   setGithubOpen: (open) => set({ githubOpen: open }),
+  setSendOpen: (open) => set({ sendOpen: open }),
   setInlineOpen: (open) => set({ inlineOpen: open }),
   setHistoryOpen: (open) => set({ historyOpen: open }),
   setBoardOpen: (open) => set({ boardOpen: open }),

@@ -295,6 +295,7 @@ export function IdeShell({
           open.commandOpen ||
           open.helpOpen ||
           open.githubOpen ||
+          open.sendOpen ||
           open.historyOpen ||
           open.boardOpen
         )

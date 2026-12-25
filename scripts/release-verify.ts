@@ -32,7 +32,7 @@ import {
 } from "../src/lib/release-verify.ts";
 import { GH_MAX_BUFFER, GhRefused, ghRead, type GhRun } from "../src/lib/release-publish.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
-import { siteHealth, siteUrl } from "./site-health.ts";
+import { pageProblem, siteHealth, siteUrl } from "./site-health.ts";
 
 /** The GitHub CLI with the person's own sign-in, when it is installed and can read the repository. */
 function signedInGh(): GhRun | null {
@@ -175,15 +175,19 @@ async function main(): Promise<number> {
   const app = await appFindings();
   const findings = [...app.findings];
   const site = siteUrl();
+  const health = await siteHealth(site);
   findings.push(
     ...judgeSite({
       url: site,
-      health: await siteHealth(site),
+      health,
       released: app.live
         ? { version: app.live.tag.replace(/^v/, ""), ageHours: app.live.ageHours }
         : null,
+      now: Date.now(),
     }),
   );
+  const page = health && (await pageProblem(site));
+  if (page) findings.push({ level: "fail", text: page });
   for (const spec of ACTIONS) findings.push(...(await actionFindings(spec, app.live)));
   const { text, failed } = report(findings);
   console.log(text);

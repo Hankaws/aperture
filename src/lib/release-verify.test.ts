@@ -17,6 +17,7 @@ import {
 } from "./release-verify.ts";
 
 const BUILD = "Build dist from Hankaws/aperture@705962ccfe260fa9d9e416f49badd002a883ab46";
+const NOW = Date.parse("2026-12-25T14:30:00Z");
 
 function action(over: Partial<ActionFacts> = {}): ActionFacts {
   return {
@@ -337,6 +338,7 @@ test("live site: healthy on the newest release, or ahead of it, is fine", () => 
       url,
       health: { status: 200, body: { ok: true, version, problems: [] } },
       released: { version: "0.54.2", ageHours: 30 },
+      now: NOW,
     });
   assert.deepEqual(ok("0.54.2"), [
     { level: "ok", text: `The live site (${url}) runs 0.54.2, with every migration run.` },
@@ -350,6 +352,7 @@ test("live site: older than the newest release fails, but only warns in its firs
     url: "https://aperturesais.grok.me",
     health: { status: 200, body: { ok: true, version: "0.54.1", problems: [] } },
     released: { version: "0.54.2", ageHours },
+    now: NOW,
   });
   const late = judgeSite(facts(5));
   assert.equal(late[0]!.level, "fail");
@@ -369,18 +372,43 @@ test("live site: unhealthy fails with its problems; unreachable only warns", () 
       body: { ok: false, version: "0.54.2", problems: ["A migration has not run: 0025_x.sql."] },
     },
     released: { version: "0.54.2", ageHours: 2 },
+    now: NOW,
   });
   assert.deepEqual(
     sick.map((f) => f.level),
     ["fail"],
   );
   assert.match(sick[0]!.text, /is not healthy: A migration has not run: 0025_x\.sql\./);
-  const gone = judgeSite({ url: "https://x.example", health: null, released: null });
+  const gone = judgeSite({ url: "https://x.example", health: null, released: null, now: NOW });
   assert.equal(gone[0]!.level, "warn");
   const odd = judgeSite({
     url: "https://x.example",
     health: { status: 404, body: null },
     released: null,
+    now: NOW,
   });
   assert.equal(odd[0]!.level, "fail");
+});
+
+test("live site: it says how long its database takes, and an empty new one is no good news", () => {
+  const site = (since: string | null) =>
+    judgeSite({
+      url: "https://x.example",
+      health: {
+        status: 200,
+        body: { ok: true, version: "0.57.0", problems: [], database: { ms: 14, since } },
+      },
+      released: null,
+      now: NOW,
+    });
+  const [well] = site("2026-08-14T09:30:00.000Z");
+  assert.equal(well!.level, "ok");
+  assert.match(well!.text, /with every migration run\. Its database answered in 14 ms\.$/);
+  assert.equal(site(null)[0]!.level, "ok");
+  const found = site("2026-12-25T14:02:11.000Z");
+  assert.deepEqual(
+    found.map((f) => f.level),
+    ["fail"],
+  );
+  assert.match(found[0]!.text, /has a new database, first used on 2026-12-25 14:02 UTC\./);
 });

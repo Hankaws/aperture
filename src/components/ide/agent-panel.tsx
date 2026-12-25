@@ -1523,10 +1523,12 @@ const DEMO_NEXT_KEY = "aperture-demo-next-dismissed";
  * After a change is applied on the replay demo: what ran here was recorded,
  * on a sample project. Someone who picked a model of their own does not see it.
  * What runs on the visitor's own code is the GitHub side, in their own Actions
- * (Aperture Bot on their own key, Agent Check on none), so that is where this
- * points. Dismissed once, it stays dismissed in this browser.
+ * (Aperture Bot on their own key, Agent Check on none), and on the public demo this
+ * editor with a key of their own, so that is where this points. Dismissed once, it
+ * stays dismissed in this browser.
  */
 function DemoNext() {
+  const ownKey = useIdeUi((s) => s.aiMode === "demo");
   const [dismissed, setDismissed] = useState(true);
   useEffect(() => {
     try {
@@ -1564,6 +1566,7 @@ function DemoNext() {
       </p>
       <p className="mt-0.5 text-xs text-muted">
         On your own repo, Aperture Bot turns an issue into a pull request.
+        {ownKey && " With your own model key, Composer works on your code here too."}
       </p>
       <LearnMore>
         <p>
@@ -1575,6 +1578,15 @@ function DemoNext() {
         <Link to="/bot" hash="by-hand" className={cn(buttonVariants({ size: "sm" }))}>
           Set up Aperture Bot
         </Link>
+        {ownKey && (
+          <Link
+            to="/settings"
+            search={{ tab: "models" }}
+            className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+          >
+            Add a key
+          </Link>
+        )}
         <Link
           to="/bot"
           search={{ tab: "check" }}

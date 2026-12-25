@@ -191,13 +191,20 @@ const OVERVIEW: Pick<Tape, "reads" | "answer"> = {
   ].join("\n"),
 };
 
-const FALLBACK = [
-  "This is the replay model: it plays back recorded runs instead of calling a model, so it only knows these tasks on the harbor-api demo:",
-  "",
-  ...TAPES.map((t) => `- ${t.title}`),
-  "",
-  "Add a model key in Settings, or turn replay off, for anything else.",
-].join("\n");
+/** The way to a real answer: on the public demo a model of one's own, elsewhere the server's setting. */
+const wayOn = (demo: boolean) =>
+  demo
+    ? "For anything else, sign in and save your own model key in Settings."
+    : "For anything else, turn replay off and add a model key in Settings.";
+
+const fallback = (demo: boolean) =>
+  [
+    "This is the replay model: it plays back recorded runs instead of calling a model, so it only knows these tasks on the harbor-api demo:",
+    "",
+    ...TAPES.map((t) => `- ${t.title}`),
+    "",
+    wayOn(demo),
+  ].join("\n");
 
 const FIX_PROMPT_PREFIX = "Your edits do not pass";
 /** The editor's Send back prompt ends with this. A replay must not invent a passing fix. */
@@ -216,8 +223,8 @@ export function replayEnabled(env: Record<string, string | undefined> = process.
  * Inline edits paste the reply straight into code, so replay answers one only
  * with a recorded fix and otherwise says why, rather than insert prose.
  */
-export const REPLAY_INLINE_ERROR =
-  'The replay model only knows the demo\'s recorded fixes. Select a line one of them changes (the return in listTasks in src/store.ts, the "Should be 404" line in src/routes/tasks.ts, or the return in requireTitle in src/lib/validate.ts) and ask to fix it. Add a model key for anything else.';
+export const replayInlineError = (demo: boolean) =>
+  `The replay model only knows the demo's recorded fixes. Select a line one of them changes (the return in listTasks in src/store.ts, the "Should be 404" line in src/routes/tasks.ts, or the return in requireTitle in src/lib/validate.ts) and ask to fix it. ${wayOn(demo)}`;
 
 /** A fix ask. The inline box's instruction must say so, or name the tape's task. */
 const FIX_ASK = /\b(fix|bug|wrong|correct|repair|broken)/i;
@@ -270,13 +277,13 @@ export function inlineFix(edit: Pick<Edit, "search" | "replace">, selected: stri
  * and the selected code. A tape that is a fix (not the recorded bad change)
  * answers when the ask is a fix and the selection is code that fix changes.
  */
-export function replayInline(messages: ReplayMessage[]): string {
+export function replayInline(messages: ReplayMessage[], demo = !replayEnabled()): string {
   const ask =
     [...messages].reverse().find((m) => m.role === "user" && typeof m.content === "string")
       ?.content ?? "";
   const instruction = /^Instruction: (.*)$/m.exec(ask)?.[1] ?? "";
   const selected = /\n\nSelected code:\n\n([\s\S]*?)\n\nSurrounding file \(/.exec(ask)?.[1];
-  if (!selected) throw new Error(REPLAY_INLINE_ERROR);
+  if (!selected) throw new Error(replayInlineError(demo));
   // The narrowest tape the words name, as findTape picks: "make listTasks return a number" is not a fix.
   const named = TAPES.filter((t) => t.match.test(instruction)).at(-1);
   const fixAsk = named ? !named.again : FIX_ASK.test(instruction);
@@ -287,7 +294,7 @@ export function replayInline(messages: ReplayMessage[]): string {
       if (fixed !== null) return fixed;
     }
   }
-  throw new Error(REPLAY_INLINE_ERROR);
+  throw new Error(replayInlineError(demo));
 }
 
 export function findTape(messages: ReplayMessage[]): Tape | null {
@@ -377,26 +384,33 @@ function buildSummary(tape: Tape, rounds: Round[]): string {
 export function replayCompletion(
   messages: ReplayMessage[],
   toolNames: readonly string[],
+  /** The public demo, where a person's own key gets them a real model. Else everybody is replayed. */
+  demo = !replayEnabled(),
 ): ReplayCompletion {
   const phase = phaseFromTools(toolNames);
   const tape = findTape(messages);
   const rounds = roundsOf(messages);
   const did = (name: string) => rounds.some((r) => r.names.includes(name));
+  // What was recorded is about harbor-api's files. Said of a project without them, it would be untrue.
+  const elsewhere = rounds.some((r) =>
+    r.results.some((text, i) => r.names[i] === "read_file" && text.startsWith("File not found")),
+  );
   const last = messages.at(-1);
 
   if (phase === "read") {
     const reads = tape?.reads ?? OVERVIEW.reads;
     if (!did("read_file")) return callsAt(rounds.length, reads);
-    return { content: tape?.answer ?? OVERVIEW.answer };
+    return { content: elsewhere ? fallback(demo) : (tape?.answer ?? OVERVIEW.answer) };
   }
 
   // The browser ran the check this recording asked for: say what it found.
   const ran = last?.role === "user" ? parseContinuation(String(last.content ?? "")) : null;
   if (ran) return { content: browserRunAnswer(ran) };
 
-  if (!tape) return { content: FALLBACK };
+  if (!tape) return { content: fallback(demo) };
 
   if (!did("read_file")) return callsAt(rounds.length, tape.reads);
+  if (elsewhere) return { content: fallback(demo) };
 
   if (phase === "plan") {
     if (!did("set_plan")) {

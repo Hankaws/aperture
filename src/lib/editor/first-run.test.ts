@@ -10,6 +10,10 @@ test("the guide has three tips in order, and says answers are recorded only on a
   );
   assert.match(replay[2]!.title, /recorded/);
   assert.match(replay[2]!.body, /Free and with no key/);
+  assert.match(replay[2]!.body, /Aperture Bot runs a real model/);
+  const demo = firstRunTips(true, true);
+  assert.equal(demo[2]!.title, replay[2]!.title);
+  assert.match(demo[2]!.body, /With your own model key they are real/);
   const live = firstRunTips(false);
   assert.equal(live[2]!.title, "Pick a model");
   assert.doesNotMatch(live[2]!.body, /recorded/);

@@ -11,7 +11,8 @@ const KEY = "";
 
 /** The number GitHub gave the repository, which stays when it is renamed. */
 export const BACKUP_REPOSITORY: string = import.meta.env?.VITE_BACKUP_REPOSITORY || REPOSITORY;
-/** The public half of an age key, `age1…`. */
+/** The public half of an age key, `age1pq1…`, about 2,000 characters. Only the server reads it. */
 export const BACKUP_KEY: string = import.meta.env?.VITE_BACKUP_KEY || KEY;
 
-export const makesCopies = BACKUP_REPOSITORY !== "" && BACKUP_KEY !== "";
+/** Without a look at the key, or all of it would be in every visitor's browser. */
+export const makesCopies = BACKUP_REPOSITORY !== "";

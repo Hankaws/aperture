@@ -207,6 +207,9 @@ export const DEPLOY_GRACE_HOURS = 1;
 /** A live site whose database is younger than this lost its old one: it is months old. */
 export const NEW_DATABASE_DAYS = 3;
 
+/** How old the last copy of the database may get: one night can fail, and GitHub starts it late. */
+export const COPY_DAYS = 3;
+
 /** The live site, as its /api/health (src/lib/health.ts) answers, against the newest release. */
 export type SiteFacts = {
   url: string;
@@ -219,6 +222,8 @@ export type SiteFacts = {
       problems?: string[];
       /** Null or absent where it is not known; older versions do not say `since`. */
       database?: { ms?: number; since?: string | null };
+      /** The day of the last copy of the database, only where copies are made. */
+      copies?: { last: string | null };
     } | null;
   } | null;
   /** The newest published release and how long ago it came out. */
@@ -258,6 +263,12 @@ export function judgeSite(facts: SiteFacts): Finding[] {
       text: `${where} runs ${body.version}, older than ${released.version}, the newest release.${fresh ? ` That came out under ${DEPLOY_GRACE_HOURS === 1 ? "an hour" : `${DEPLOY_GRACE_HOURS} hours`} ago, so its deploy may still be running.` : " Its deploy did not land: check the deployment."}`,
     });
   }
+  const copies = body.copies;
+  if (copies && !(facts.now - Date.parse(copies.last ?? "") <= COPY_DAYS * 24 * 3_600_000))
+    out.push({
+      level: "fail",
+      text: `${where} is up, but ${copies.last ? `the last copy of its database is from ${copies.last}` : "no copy of its database was ever made"}. Look at the workflow "Backup" in the private repository that keeps the copies.`,
+    });
   if (out.length === 0)
     out.push({
       level: "ok",

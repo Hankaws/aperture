@@ -13,6 +13,7 @@ const since = "2026-08-14T09:30:00.000Z";
 function facts(
   over: Partial<HealthFacts["database"]> = {},
   saved: HealthFacts["saved"] = { looked: 20, opened: 20 },
+  copies: HealthFacts["copies"] = null,
 ): HealthFacts {
   return {
     version: "0.47.0",
@@ -25,6 +26,7 @@ function facts(
       ...over,
     },
     saved,
+    copies,
     shipped,
   };
 }
@@ -90,4 +92,12 @@ test("saved projects that none of the server's keys open are a problem; one brok
   // Nobody has saved anything yet, or it could not be looked at.
   assert.equal(with_(0, 0).status, 200);
   assert.equal(healthReport(facts({}, null)).status, 200);
+});
+
+test("a site that makes copies says when the last was made, and is no less healthy without one", () => {
+  const report = (copies: HealthFacts["copies"]) => healthReport(facts({}, null, copies));
+  assert.deepEqual(report({ last: "2026-12-25" }).body.copies, { last: "2026-12-25" });
+  assert.deepEqual(report({ last: null }).body.copies, { last: null });
+  assert.equal(report({ last: null }).status, 200);
+  assert.ok(!("copies" in report(null).body));
 });

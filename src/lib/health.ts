@@ -25,6 +25,8 @@ export type HealthFacts = {
   };
   /** Of the projects saved last, how many this server's key opens. Null: not looked at. */
   saved: { looked: number; opened: number } | null;
+  /** The UTC day of the last copy, null before the first. Null: this site makes none, or not looked at. */
+  copies: { last: string | null } | null;
   /** The migration files this build ships, as paths or names. */
   shipped: string[];
 };
@@ -36,6 +38,8 @@ export type Health = {
   /** `since` tells an old database from an empty new one, which has every migration run as well. */
   database: { source: DbSource; reachable: boolean; ms: number; since: string | null };
   migrations: { shipped: number; pending: string[] };
+  /** Only where the site gives out copies of its database (docs/backup.md). An old one is no outage. */
+  copies?: { last: string | null };
   /** What is wrong, in words, when ok is false. */
   problems: string[];
 };
@@ -74,6 +78,7 @@ export function healthReport(facts: HealthFacts): { status: 200 | 503; body: Hea
         since: facts.database.since,
       },
       migrations: { shipped: facts.shipped.length, pending },
+      ...(facts.copies && { copies: facts.copies }),
       problems,
     },
   };

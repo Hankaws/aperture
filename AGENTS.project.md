@@ -73,16 +73,22 @@ A release is one pull request and one tag:
    `release:publish`; otherwise, behind a proxy, give Node the proxy with
    `NODE_USE_ENV_PROXY=1`.
 6. Once the site has deployed, open `/api/health` on it. It answers 200 with
-   `"ok": true` when the database is reachable and every migration the
-   release ships has run there, and names the `version` deployed; otherwise
-   503, with the problems in `problems`. `npm run smoke -- <site URL>` checks
-   it too, along with the rest of the launch smoke.
+   `"ok": true` when the database is reachable, every migration the release
+   ships has run there and its key opens what was saved last, and names the
+   `version` deployed; otherwise 503, with the problems in `problems`.
+   `database.source` must be `neon` and `database.since` the date it always
+   was: a new date is an empty new database, with every migration run.
+   `npm run smoke -- <site URL>` checks the page too, along with the rest of
+   the launch smoke. Then open an old project on it.
 
 When something is wrong on the live site, `docs/live-site.md` says what to do.
 A release that adds a migration, or that people cannot go back from, changes
 its table of ways back in the same pull request. "Site watch"
 (`scripts/site-watch.ts`) opens an issue when the site or its database does not
-answer. It asks to run every half hour, but GitHub can start it hours late.
+answer, when the database is a new one or when the site lacks its own files. It
+asks to run every half hour, but GitHub can start it hours late.
+`SITE_CLOSED` in `src/lib/site-closed.ts` closes the whole site. It is `false`
+in this repository, always: only the host's own copy ever says `true`.
 
 ## Releasing Aperture Bot or Agent Check
 
@@ -1385,6 +1391,19 @@ than re-pinning them to whatever the repo currently holds.
 Run locally with `VITE_AUTH_ENABLED=false` and no `DATABASE_URL` to get the dev
 user and PGLite. Never set that flag false _and_ a `DATABASE_URL` — the auth
 layer throws on that combination by design.
+
+## Every table is named for the nightly copy
+
+`src/lib/backup/tables.ts` says of every table and column whether the nightly
+copy of the database (`docs/backup.md`) holds it. A migration that adds one names
+it there, or `src/lib/backup/backup.test.ts` fails. What signs somebody in or
+spends money stays out, with the reason beside it. A sealed column goes in
+`CONTENT_COLUMNS` (`src/lib/security/reencrypt.ts`) as well: else the copy holds
+it as it is sealed, and nobody can open that once the site's key is gone.
+
+Every new migration is named too. If each row from before it stays as it was, an
+older copy still fits: `LEAVES_ROWS` in `src/lib/backup/restore.ts`. Otherwise
+`CHANGES_ROWS` in the test.
 
 ## What a model is sent
 

@@ -13,24 +13,31 @@
  *
  * Three moments use it:
  *
- * - **Sign out** (the button) wipes, and leaves a pending marker. The page
- *   leaves for `/`, and `pagehide` handlers (the editor flushes its project
- *   then) can write the project back as the page goes; the next page load
- *   wipes again before anything reads it. Sign-out first tries to save the
- *   project to the account, while the session is still live, and asks when
- *   the account does not have all of it. Some things are only in this browser
- *   (standing rules, the Composer thread and draft, secret files, a
- *   local-model address) and are discarded with the wipe.
- * - **A session that ended some other way** (expired, signed out in another
- *   tab) does not destroy the data. It is locked in a vault under the owner's
- *   id: readers see nothing, and the same person signing back in gets it
- *   back. A different person signing in wipes it, as Sign out does. Secret
- *   files (the same paths the account save strips) and leftover credentials
- *   such as a GitHub token are not put in the vault: they are removed when
- *   the session ends.
+ * - **Sign out** (the button) wipes, and leaves a pending marker: whatever the
+ *   leaving page still writes, the next page load wipes again before anything
+ *   reads it. Sign-out first tries to save the project to the account, while
+ *   the session is still live, and asks when the account does not have all of
+ *   it. Some things are only in this browser (standing rules, the Composer
+ *   thread and draft, secret files, a local-model address) and are discarded
+ *   with the wipe.
+ * - **A session that ended some other way** (it ran out, or was ended from
+ *   another device) does not destroy the data. It is locked in a vault under
+ *   the owner's id: readers see nothing, and the same person signing back in
+ *   gets it back. A different person signing in removes it, as Sign out does.
+ *   Secret files (the same paths the account save strips) and leftover
+ *   credentials such as a GitHub token are not put in the vault: they are
+ *   removed when the session ends.
  * - **Sign-in** stamps the data with the person's id. Data made before any
  *   sign-in has no stamp and is adopted, which is how a visitor's first
- *   project moves into their new account.
+ *   project moves into their new account. While a vault waits, what is made
+ *   signed out is a visitor's as well: it never goes into the vault. When the
+ *   vault's owner comes back it is set aside, for the editor to save as a
+ *   project of its own (`signed-out-work.ts`).
+ *
+ * The page that read the data still holds it in memory after such a moment,
+ * and so does every other tab. Each of them therefore begins a new turn: a page
+ * from before may not write the project any more (`pageState`), and the other
+ * tabs load again (`LocalUserGuard`).
  *
  * Imported by tests under bare node, so: relative `.ts` imports only, no
  * parameter properties, and storage passed in rather than read from `window`.
@@ -42,11 +49,22 @@ import { withoutSecrets } from "../workspace/sync.ts";
 /** The slice of `Storage` this module uses, so a test can pass a Map-backed one. */
 export type KeyValueStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 
-/** The browser's two stores; either is null when storage is blocked. */
-export type BrowserStores = { local: KeyValueStore | null; session: KeyValueStore | null };
+/**
+ * The browser's two stores; either is null when storage is blocked. With
+ * `perTab` each tab signs in for itself (Grok's live preview), so what one of
+ * them does with the data says nothing to the others.
+ */
+export type BrowserStores = {
+  local: KeyValueStore | null;
+  session: KeyValueStore | null;
+  perTab?: boolean;
+};
 
 /** Sent on the page once somebody is signed in, and what this browser holds is theirs. */
 export const SIGNED_IN_EVENT = "aperture-signed-in";
+
+/** Sent on the page just before its data goes: an editor writes its last edits, which go along. */
+export const DATA_GOES_EVENT = "aperture-data-goes";
 
 /** What `claim` did with the data that was there. */
 export type ClaimOutcome = "kept" | "adopted" | "wiped" | "locked" | "restored";
@@ -57,6 +75,19 @@ export type LocalVault = {
   local: Record<string, string>;
   session: Record<string, string>;
 };
+
+/** A project saved to an account names it. Read from the text, which can be megabytes long. */
+const isSaved = (project: string) => project.includes('"projectId":"');
+
+/** Which opening of a project this copy is of: the editor gives each its own ID. */
+const openingOf = (project: string) => /"workspaceInstanceId":"([^"]+)"/.exec(project)?.[1];
+
+/** The saved project without its undo history, as the editor saves it when room is short. */
+function withoutHistory(project: string): string {
+  const rest = JSON.parse(project) as Record<string, unknown>;
+  for (const key of ["checkpoints", "commits", "copies"]) delete rest[key];
+  return JSON.stringify(rest);
+}
 
 export class LocalUserData {
   /** Settings of this device, not of a person: they survive sign-out and a change of person. */
@@ -81,6 +112,9 @@ export class LocalUserData {
   /** Whose data this browser holds: the person's id. */
   static readonly OWNER_KEY = "aperture-local-owner";
 
+  /** A new value whenever the data is locked, given back or wiped. */
+  static readonly TURN_KEY = "aperture-local-turn";
+
   /** Set at sign-out; the next page load wipes again, then clears it. */
   static readonly WIPE_PENDING_KEY = "aperture-wipe-pending";
 
@@ -89,6 +123,9 @@ export class LocalUserData {
 
   /** The saved project, which can hold secret files that must not go in the vault. */
   static readonly WORKSPACE_KEY = "aperture-workspace-v2";
+
+  /** Projects made while signed out, kept when the person's own came back in their place. */
+  static readonly SET_ASIDE_PREFIX = "aperture-set-aside:";
 
   /**
    * Credentials that must not be locked into the vault when a session ends.
@@ -104,12 +141,55 @@ export class LocalUserData {
     if (!key.startsWith("aperture")) return false;
     if (
       key === LocalUserData.OWNER_KEY ||
+      key === LocalUserData.TURN_KEY ||
       key === LocalUserData.WIPE_PENDING_KEY ||
       key === LocalUserData.VAULT_KEY
     )
       return false;
     if (LocalUserData.DEVICE_KEYS.has(key)) return false;
     return !LocalUserData.DEVICE_PREFIXES.some((prefix) => key.startsWith(prefix));
+  }
+
+  /** The turn this page read the data in; undefined once it moved the data itself. */
+  private static pageTurn: string | null | undefined = null;
+
+  /**
+   * True when this tab showed somebody whose session has ended, and whose data
+   * waits in the vault. Known from `open` on, so the editor can say so.
+   */
+  static signedOutHere = false;
+
+  /** Run at page load, before anything reads the data: settles what the last page left. */
+  static open(stores: BrowserStores): void {
+    LocalUserData.settlePending(stores);
+    LocalUserData.settleLock(stores);
+    LocalUserData.signedOutHere = LocalUserData.settleTab(stores);
+    LocalUserData.pageTurn = LocalUserData.tryGet(stores.local, LocalUserData.TURN_KEY);
+  }
+
+  /**
+   * Whether the data is still what this page read. Once it is not, what the
+   * page holds in memory is of somebody who is gone, or from before they came
+   * back: it must not be written any more, and the page has to go.
+   *
+   * - `leaving`: this page moved the data itself, and is on its way out.
+   * - `outdated`: another tab did.
+   */
+  static pageState(stores: BrowserStores): "current" | "leaving" | "outdated" {
+    if (LocalUserData.pageTurn === undefined) return "leaving";
+    const turn = LocalUserData.tryGet(stores.local, LocalUserData.TURN_KEY);
+    return turn === null || turn === LocalUserData.pageTurn ? "current" : "outdated";
+  }
+
+  private static newTurn(stores: BrowserStores): void {
+    LocalUserData.pageTurn = undefined;
+    if (!stores.perTab)
+      LocalUserData.trySet(stores.local, LocalUserData.TURN_KEY, `${Date.now()}.${Math.random()}`);
+  }
+
+  /** Whether the live keys are this person's. */
+  static isOf(stores: BrowserStores, userId: string): boolean {
+    return LocalUserData.tryGet(stores.local, LocalUserData.OWNER_KEY) === userId;
   }
 
   /** Remove every person's key from one store; the number removed. */
@@ -132,6 +212,7 @@ export class LocalUserData {
   static wipe(stores: BrowserStores): number {
     const removed = LocalUserData.wipeStore(stores.local) + LocalUserData.wipeStore(stores.session);
     LocalUserData.tryRemove(stores.local, LocalUserData.OWNER_KEY);
+    LocalUserData.tryRemove(stores.session, LocalUserData.OWNER_KEY);
     LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
     return removed;
   }
@@ -140,6 +221,7 @@ export class LocalUserData {
   static signedOut(stores: BrowserStores): number {
     const removed = LocalUserData.wipe(stores);
     LocalUserData.trySet(stores.local, LocalUserData.WIPE_PENDING_KEY, "1");
+    LocalUserData.newTurn(stores);
     return removed;
   }
 
@@ -162,38 +244,97 @@ export class LocalUserData {
   }
 
   /**
-   * Run at page load when a vault is already in place: fold back any keys the
-   * leaving page wrote (the editor flushes its project on `pagehide`) so they
-   * stay locked, not visible. True when it moved anything.
-   */
-  static settleLock(stores: BrowserStores): boolean {
-    const owner = LocalUserData.tryGet(stores.local, LocalUserData.OWNER_KEY);
-    if (owner === null) return false;
-    const vault = LocalUserData.readVault(stores.local);
-    if (vault === null || vault.owner !== owner) return false;
-    return LocalUserData.lock(stores, owner);
-  }
-
-  /**
    * Hide the person's live keys in the vault, so a signed-out visitor cannot
    * see them. Live keys win over what the vault already had for this owner
    * (they are newer). True when it moved anything, so a caller can reload.
    */
   static lock(stores: BrowserStores, owner: string): boolean {
-    const takenLocal = LocalUserData.takeUserKeys(stores.local);
-    const takenSession = LocalUserData.takeUserKeys(stores.session);
+    const local = LocalUserData.takeUserKeys(stores.local);
+    const session = LocalUserData.takeUserKeys(stores.session);
     const existing = LocalUserData.readVault(stores.local);
-    const base = existing?.owner === owner ? existing : { owner, local: {}, session: {} };
-    const vault: LocalVault = {
-      owner,
-      // Sanitize the merged map, including anything already in the vault, so a
-      // lock written before this rule cannot keep secrets around.
-      local: LocalUserData.withoutCredentials({ ...base.local, ...takenLocal }),
-      session: LocalUserData.withoutCredentials({ ...base.session, ...takenSession }),
-    };
-    LocalUserData.trySet(stores.local, LocalUserData.VAULT_KEY, JSON.stringify(vault));
+    const vault = existing?.owner === owner ? existing : { owner, local: {}, session: {} };
+    LocalUserData.putAway(stores, vault, local, session);
     LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, owner);
-    return Object.keys(takenLocal).length + Object.keys(takenSession).length > 0;
+    const moved = Object.keys(local).length + Object.keys(session).length > 0;
+    if (moved) {
+      LocalUserData.trySet(stores.session, LocalUserData.OWNER_KEY, owner);
+      LocalUserData.newTurn(stores);
+    }
+    return moved;
+  }
+
+  /**
+   * Run at page load. After a lock it folds what the leaving page still wrote
+   * into the vault, and takes the stamp away: from then on the live keys are
+   * those of whoever uses this browser signed out, and stay where they are.
+   * Only a project saved to an account does not: a visitor has none, so a tab
+   * that still showed the locked person wrote it. True when it moved anything.
+   */
+  static settleLock(stores: BrowserStores): boolean {
+    const owner = LocalUserData.tryGet(stores.local, LocalUserData.OWNER_KEY);
+    const live = LocalUserData.tryGet(stores.local, LocalUserData.WORKSPACE_KEY);
+    const saved = live !== null && isSaved(live);
+    if (owner === null && !saved) return false;
+    const vault = LocalUserData.readVault(stores.local);
+    if (vault === null || (owner !== null && vault.owner !== owner)) return false;
+
+    const local = owner === null ? {} : LocalUserData.takeUserKeys(stores.local);
+    const session = owner === null ? {} : LocalUserData.takeUserKeys(stores.session);
+    const kept = vault.local[LocalUserData.WORKSPACE_KEY];
+    const theirs = live !== null && (kept === undefined || openingOf(live) === openingOf(kept));
+    LocalUserData.tryRemove(stores.local, LocalUserData.WORKSPACE_KEY);
+    delete local[LocalUserData.WORKSPACE_KEY];
+    if (theirs) local[LocalUserData.WORKSPACE_KEY] = live;
+    LocalUserData.putAway(stores, vault, local, session);
+    if (live !== null && !theirs && !saved)
+      LocalUserData.trySet(stores.local, LocalUserData.WORKSPACE_KEY, live);
+    LocalUserData.tryRemove(stores.local, LocalUserData.OWNER_KEY);
+    return Object.keys(local).length + Object.keys(session).length > 0;
+  }
+
+  /**
+   * Run at page load: this tab's own keys (the Composer draft) are of the
+   * person it last showed. If that session has ended since, in another tab or
+   * while this one was closed, they go into the vault too, or with nothing
+   * there away. True when that person's data waits in the vault.
+   */
+  static settleTab(stores: BrowserStores): boolean {
+    const shown = LocalUserData.tryGet(stores.session, LocalUserData.OWNER_KEY);
+    if (shown === null || shown === LocalUserData.tryGet(stores.local, LocalUserData.OWNER_KEY))
+      return false;
+    const left = LocalUserData.takeUserKeys(stores.session);
+    LocalUserData.tryRemove(stores.session, LocalUserData.OWNER_KEY);
+    const vault = LocalUserData.readVault(stores.local);
+    if (vault?.owner !== shown) return false;
+    if (Object.keys(left).length > 0)
+      LocalUserData.putAway(stores, vault, {}, { ...left, ...vault.session });
+    return true;
+  }
+
+  /** Adds these keys to the vault; they win over what it had, as they are newer. */
+  private static putAway(
+    stores: BrowserStores,
+    vault: LocalVault,
+    local: Record<string, string>,
+    session: Record<string, string>,
+  ): void {
+    // Sanitize the merged map, including anything already in the vault, so a
+    // lock written before this rule cannot keep secrets around.
+    const next: LocalVault = {
+      owner: vault.owner,
+      local: LocalUserData.withoutCredentials({ ...vault.local, ...local }),
+      session: LocalUserData.withoutCredentials({ ...vault.session, ...session }),
+    };
+    const write = (value: LocalVault) =>
+      LocalUserData.trySet(stores.local, LocalUserData.VAULT_KEY, JSON.stringify(value));
+    if (write(next)) return;
+    // No room for all of it: the project goes in without its undo history, or stays out.
+    const { [LocalUserData.WORKSPACE_KEY]: project, ...rest } = next.local;
+    if (project !== undefined) {
+      const lighter = { ...rest, [LocalUserData.WORKSPACE_KEY]: withoutHistory(project) };
+      if (write({ ...next, local: lighter })) return;
+    }
+    write({ ...next, local: rest });
   }
 
   /**
@@ -205,7 +346,7 @@ export class LocalUserData {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(values)) {
       if (LocalUserData.CREDENTIAL_KEYS.has(key)) continue;
-      if (key === LocalUserData.WORKSPACE_KEY) {
+      if (key === LocalUserData.WORKSPACE_KEY || key.startsWith(LocalUserData.SET_ASIDE_PREFIX)) {
         const cleaned = LocalUserData.workspaceWithoutSecrets(value);
         if (cleaned !== null) out[key] = cleaned;
         continue;
@@ -245,34 +386,54 @@ export class LocalUserData {
     }
   }
 
-  /** Put a vault back into the live keys, for the person it belongs to. True when it restored one. */
+  /**
+   * Put a vault back into the live keys, for the person it belongs to. The
+   * project a visitor left open in the meantime is set aside. True when it
+   * restored one.
+   */
   static restore(stores: BrowserStores, owner: string): boolean {
     const vault = LocalUserData.readVault(stores.local);
     if (vault === null || vault.owner !== owner) return false;
+    const meantime = LocalUserData.tryGet(stores.local, LocalUserData.WORKSPACE_KEY);
+    // Away first: this browser may have no room for a large project twice.
+    LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
+    if (meantime !== null && vault.local[LocalUserData.WORKSPACE_KEY] !== undefined) {
+      LocalUserData.tryRemove(stores.local, LocalUserData.WORKSPACE_KEY);
+      LocalUserData.trySet(
+        stores.local,
+        `${LocalUserData.SET_ASIDE_PREFIX}${Date.now()}`,
+        meantime,
+      );
+    }
     for (const [key, value] of Object.entries(vault.local))
       LocalUserData.trySet(stores.local, key, value);
     for (const [key, value] of Object.entries(vault.session))
       LocalUserData.trySet(stores.session, key, value);
-    LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
     LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, owner);
+    LocalUserData.newTurn(stores);
     return true;
   }
 
   /**
    * Reconcile the data with who the session says is here, once it has said
    * (`userId` null: signed out). Never call it while the session is loading or
-   * failed to load: "unknown" is not "signed out".
+   * failed to load: "unknown" is not "signed out". `goes` is called right
+   * before anything is locked, given back or wiped. The caller should reload
+   * after each of the three, so nothing in memory outlives it.
    *
-   * - Stamped for this person: kept, or restored from a vault if one is there.
-   * - Stamped for someone else who is now signed in: wiped, and the caller
-   *   should reload so nothing in memory outlives it.
+   * - A vault of this person's: given back.
+   * - Stamped for this person: kept.
+   * - Stamped for someone else who is now signed in: wiped.
    * - Stamped for a person with nobody signed in: locked into a vault, not
-   *   destroyed. The caller should reload when anything was moved, so the
-   *   signed-out view does not show it. The same person signing back in
-   *   restores it.
-   * - No stamp: made before sign-in; kept, and stamped if someone is here.
+   *   destroyed. The same person signing back in gets it back.
+   * - No stamp: made signed out; kept, and stamped if someone is here. A vault
+   *   of somebody else's goes then.
    */
-  static claim(stores: BrowserStores, userId: string | null): ClaimOutcome {
+  static claim(
+    stores: BrowserStores,
+    userId: string | null,
+    goes: () => void = () => {},
+  ): ClaimOutcome {
     if (!stores.local) return "kept";
     let owner: string | null = null;
     try {
@@ -280,21 +441,24 @@ export class LocalUserData {
     } catch {
       return "kept";
     }
+    if (userId === null) {
+      if (owner === null) return "kept";
+      goes();
+      return LocalUserData.lock(stores, owner) ? "locked" : "kept";
+    }
+    let outcome: ClaimOutcome = owner === null ? "adopted" : "kept";
     if (owner !== null && owner !== userId) {
-      if (userId === null) return LocalUserData.lock(stores, owner) ? "locked" : "kept";
       LocalUserData.signedOut(stores);
-      LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, userId);
-      return "wiped";
+      outcome = "wiped";
+    } else if (LocalUserData.readVault(stores.local)?.owner === userId) {
+      goes();
+      LocalUserData.restore(stores, userId);
+      outcome = "restored";
     }
-    if (owner !== null && userId !== null) {
-      return LocalUserData.restore(stores, userId) ? "restored" : "kept";
-    }
-    if (owner === null && userId !== null) {
-      LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
-      LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, userId);
-      return "adopted";
-    }
-    return "kept";
+    LocalUserData.tryRemove(stores.local, LocalUserData.VAULT_KEY);
+    LocalUserData.trySet(stores.local, LocalUserData.OWNER_KEY, userId);
+    LocalUserData.trySet(stores.session, LocalUserData.OWNER_KEY, userId);
+    return outcome;
   }
 
   /** The browser's stores, each null when blocked (private mode, storage disabled). */
@@ -307,7 +471,11 @@ export class LocalUserData {
         return null;
       }
     };
-    return { local: open(() => window.localStorage), session: open(() => window.sessionStorage) };
+    return {
+      local: open(() => window.localStorage),
+      session: open(() => window.sessionStorage),
+      perTab: window.location.hostname.endsWith(".grok-sandbox.com"),
+    };
   }
 
   static readVault(store: KeyValueStore | null): LocalVault | null {
@@ -404,11 +572,13 @@ export class LocalUserData {
     }
   }
 
-  private static trySet(store: KeyValueStore | null, key: string, value: string): void {
+  /** False when the store is full or blocked: nothing was written, so nothing is left behind either. */
+  private static trySet(store: KeyValueStore | null, key: string, value: string): boolean {
     try {
       store?.setItem(key, value);
+      return store !== null;
     } catch {
-      // Full or blocked storage: nothing was written, so nothing is left behind either.
+      return false;
     }
   }
 

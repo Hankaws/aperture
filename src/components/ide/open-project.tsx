@@ -26,7 +26,9 @@ import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-
 import { useWorkspace } from "@/lib/workspace/store";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import type { TokenLeft } from "@/lib/github/token-left";
 import { ConnectWithGithub } from "@/components/site/github-connect";
+import { TokenLeftNote } from "@/components/site/token-left-note";
 import { useGithubConnectAvailable, useGithubOutcome } from "@/lib/github/connect-hooks";
 import { useModal } from "@/components/ui/use-modal";
 
@@ -343,6 +345,8 @@ function GithubDialog({
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const [login, setLogin] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [left, setLeft] = useState<TokenLeft | null>(null);
   const [repos, setRepos] = useState<GithubRepoSummary[]>([]);
   const canConnect = useGithubConnectAvailable();
   const [showToken, setShowToken] = useState(false);
@@ -376,6 +380,22 @@ function GithubDialog({
       cancel = true;
     };
   }, [user]);
+
+  async function disconnect() {
+    setLeaving(true);
+    setError(null);
+    try {
+      const next = await clearGithubAccount();
+      clearGithubToken();
+      setLogin(null);
+      setLeft(next.left ?? null);
+      setRepos([]);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not disconnect.");
+    } finally {
+      setLeaving(false);
+    }
+  }
 
   async function submit() {
     if (!user) return;
@@ -447,15 +467,10 @@ function GithubDialog({
                 <button
                   type="button"
                   className="shrink-0 hover:text-fg"
-                  onClick={() => {
-                    void clearGithubAccount().then(() => {
-                      clearGithubToken();
-                      setLogin(null);
-                      setRepos([]);
-                    });
-                  }}
+                  disabled={leaving}
+                  onClick={() => void disconnect()}
                 >
-                  Disconnect
+                  {leaving ? "Disconnecting…" : "Disconnect"}
                 </button>
               </div>
             ) : canConnect && !showToken ? (
@@ -492,6 +507,7 @@ function GithubDialog({
                         return;
                       }
                       setToken("");
+                      setLeft(null);
                       setLogin(saved.login);
                       setError(null);
                       const listed = await listGithubRepos({ data: {} });
@@ -517,6 +533,7 @@ function GithubDialog({
                 with the repo scope ticked, then paste it here.
               </p>
             )}
+            {left && <TokenLeftNote left={left} className="mt-3" />}
             {repos.length > 0 && (
               <ul className="mt-3 max-h-36 overflow-y-auto rounded-md border border-border">
                 {repos.map((repo) => (

@@ -5,6 +5,7 @@ import {
   quoteRun,
   quoteRuns,
   replayQuote,
+  runsRefusal,
   sessionLive,
   sessionSnapshot,
   type QuoteAccount,
@@ -52,6 +53,22 @@ test("quoteRuns bills the user's Grok key, not a shared turn pool", () => {
   const blocked = quoteRuns(tight, "hosted", 2);
   assert.equal(blocked.blocked, true);
   assert.match(blocked.blockReason ?? "", /session cap/);
+});
+
+test("runsRefusal says what is missing, and that fewer workers may still fit", () => {
+  const account = { ...hosted, keys: { ...hosted.keys, openai: { set: true, last4: "5678" } } };
+  assert.equal(runsRefusal(account, "openai", 3), null);
+  assert.equal(runsRefusal(account, "gemini", 2), "Add a Gemini key in Settings.");
+  const spent = (cents: number) => ({ ...account, session: { ...account.session, cents } });
+  assert.equal(
+    runsRefusal(spent(80), "openai", 2),
+    "Need ~$0.24; session cap is $1.00. Raise it or reset it in Settings → Limits. Or confirm fewer workers.",
+  );
+  // Not even one more fits.
+  assert.equal(
+    runsRefusal(spent(95), "openai", 2),
+    "Session cap reached ($1.00 on your keys). Raise it or reset it in Settings → Limits.",
+  );
 });
 
 test("signed-out quoteRuns still names the user's key", () => {

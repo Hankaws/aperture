@@ -8,6 +8,7 @@ import {
   sendable,
   stampFiles,
   stampsAfterSend,
+  waitingToSend,
 } from "./roundtrip.ts";
 
 test("changesSince reports edits, new files, and deletions", () => {
@@ -125,4 +126,19 @@ test("after a send only what was sent counts as in the repository", () => {
     [".aperture/lessons.md"],
   );
   assert.equal(next["src/gone.ts"], undefined);
+});
+
+test("only what was changed here and can be sent waits to be sent", () => {
+  const stamps = stampFiles({
+    "src/a.ts": "a\n",
+    "src/b.ts": "b\n",
+    "old.ts": "old\n",
+    ".env": "K=1\n",
+  });
+  const files = { "src/a.ts": "a2\n", "src/b.ts": "b\n", "new.ts": "new\n", ".env": "K=2\n" };
+  const touched = ["src/a.ts", "src/a.ts", "src/b.ts", "new.ts", "old.ts", "gone.ts", ".env"];
+  // b.ts is back as it was, gone.ts came and went, and .env stays here.
+  assert.deepEqual(waitingToSend(stamps, files, touched), ["src/a.ts", "new.ts", "old.ts"]);
+  const sent = stampsAfterSend(stamps, changesSince(stamps, files));
+  assert.deepEqual(waitingToSend(sent, files, touched), []);
 });

@@ -405,6 +405,13 @@ try {
         ),
       "a run whose line you changed meanwhile opens, and asks which of the two to keep",
     );
+    const bar = page.locator("[data-verdict-bar]");
+    await bar.getByText(/Yours were not checked yet/).waitFor({ timeout: 90_000 });
+    check(
+      /Choose which lines to keep/.test(await bar.innerText()) &&
+        !(await page.locator("body").innerText()).includes("Safe to apply"),
+      "until you pick, nothing says the change is safe: only the run's line was checked",
+    );
     await choice.getByRole("button", { name: "Use the change" }).click();
     await waitForText(page, /Safe to apply/, 90_000);
     await page
@@ -790,6 +797,50 @@ try {
       `the landing paste box opens the check for that link (${page.url()})`,
     );
     await page.close();
+  }
+
+  // 8b. The whole page shares one account. When it can't be read, everything it opens comes back by itself.
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    let down = false;
+    let reads = 0;
+    await page.route("**/_serverFn/**", async (route) => {
+      const answer = await route.fetch().catch(() => null);
+      if (!answer) return route.abort().catch(() => {});
+      const body = await answer.text();
+      const account = body.includes("byokSlots");
+      if (account) reads++;
+      return (
+        account && down
+          ? route.fulfill({ status: 503, body: "down" })
+          : route.fulfill({ response: answer, body })
+      ).catch(() => {});
+    });
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    reads = 0;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Import patch" }).first().waitFor({ timeout: 10_000 });
+    // The code editor loads a moment after the rest, and may ask again then.
+    check(
+      reads === 1 || reads === 2,
+      `the parts of the editor share the account they read (${reads} reads)`,
+    );
+    down = true;
+    await page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
+    const lost = page.getByText("Could not load your account.");
+    await lost.waitFor({ timeout: 10_000 });
+    down = false;
+    check(
+      await eventually(
+        page,
+        async () => (await lost.count()) === 0 && (await page.getByText("DeepSeek").count()) > 0,
+        10_000,
+      ),
+      "Settings gets the account back by itself after an outage",
+    );
+    await context.close();
   }
 
   // 9. Text contrast, measured by axe, in the dark, warm (clay) and light themes: the main pages, and the editor holding a red result.
@@ -1360,7 +1411,7 @@ try {
     const keep = async () => {
       await readme.hover();
       await page.waitForTimeout(800);
-      await page.getByRole("button", { name: "Keep now" }).click();
+      await page.getByRole("button", { name: "Keep this" }).click();
     };
     await readme.click();
 

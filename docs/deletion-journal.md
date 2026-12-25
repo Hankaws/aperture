@@ -16,10 +16,11 @@ the same billing claim, fence and purge, in the primary database alone.
 
 What that gives up: if the database is ever restored from an older backup, an
 account deleted after that backup comes back, and nothing outside the database
-says so. The owner of a site on Grok can neither make nor restore a backup, so
-only the host could do that. Every other host still refuses a deletion without a
-journal, and so does a database that has ever been bound to one. When a site
-moves off Grok, its fences are the historical hashes of step 3 below.
+says so. On Grok that takes one of the [nightly copies](backup.md), if the owner
+has set them up; the privacy page then says so. Every other host still refuses a
+deletion without a journal, and so does a database that has ever been bound to
+one. When a site moves off Grok, its fences are the historical hashes of step 3
+below.
 
 ## Protocol and failure behavior
 

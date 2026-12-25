@@ -4,25 +4,36 @@ For the owner of [aperturesais.grok.me](https://aperturesais.grok.me). Work from
 
 ## How you hear about it
 
-- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when the site is gone or cannot reach its database, three tries in a row. It closes the issue once the site answers again. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
+- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when, three tries in a row, the site is gone, reports a problem, came up with an empty new database, lacks its own files or has had no [nightly copy](backup.md) for three days. It closes the issue once it finds nothing wrong. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
 - **A red "Release check".** Once a day it also looks at the version, and at the two actions built from Aperture.
 - **Somebody tells you.** Neither check signs in, opens a project or asks a model, so they cannot see that one of those is broken.
 
 **Neither is a fast alarm.** Site watch asks to run every half hour, but GitHub starts scheduled runs when it has room. In November and December 2026 the daily Release check began between 1.5 and 21 hours after its time. So an outage can last for hours before the issue appears. To look right now: **Actions → Site watch → Run workflow**.
 
-To hear about it within minutes, have an outside uptime service open `https://aperturesais.grok.me/api/health` every few minutes. It answers 200 when all is well and 503 when something is wrong, so the plainest kind of check will do. Several services have a free plan. Read there whether it may be used for a business.
+**To hear about it within minutes**, let an outside service open the health page every five minutes. UptimeRobot does that for nothing, [for a business too](https://help.uptimerobot.com/en/articles/11604710-who-is-uptimerobot-s-free-plan-for) (read in December 2026):
+
+1. Make an account at [uptimerobot.com](https://uptimerobot.com), and put its app on your phone if you want the alarm there.
+2. **Add New Monitor**, type **HTTP(s)**, address `https://aperturesais.grok.me/api/health`, every 5 minutes, with you as the contact to alert.
+3. That is all. The page answers 200 when all is well and 503 when something is wrong, so there is nothing else to set.
 
 ## Look first
 
 Open [/api/health](https://aperturesais.grok.me/api/health). It needs no sign-in and shows nothing secret.
 
-| What it says                          | What that means                                                                                                         | Go to                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Nothing, or a page that is not a list | The site itself is down, or was not published whole                                                                     | [The site is down](#the-site-is-down)                 |
-| `The database cannot be reached.`     | Nobody can sign in or save                                                                                              | [The database is gone](#the-database-is-gone)         |
-| `A migration has not run: …`          | The new version is there, and its database is still the old one                                                         | [After publishing](#it-broke-after-publishing)        |
-| `"ok": true`, and an old `version`    | The last publish did not arrive. Publish it again                                                                       |                                                       |
-| `"ok": true`, and the right `version` | The site and its database are fine. Look at what broke: signing in, one project, one model or everything for one person | [Only one thing is broken](#only-one-thing-is-broken) |
+| What it says                                        | What that means                                                                                                         | Go to                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Nothing, or a page that is not a list               | The site itself is down, or was not published whole                                                                     | [The site is down](#the-site-is-down)                               |
+| `The host started this site without its database …` | The host lost the connection when it published. Nobody can sign in or save                                              | [The database is gone](#the-database-is-gone)                       |
+| `The database cannot be reached.`                   | Nobody can sign in or save                                                                                              | [The database is gone](#the-database-is-gone)                       |
+| `A migration has not run: …`                        | The new version is there, and its database is still the old one                                                         | [After publishing](#it-broke-after-publishing)                      |
+| `Saved projects cannot be opened: …`                | The host gave the site another secret, so what was saved stays locked                                                   | [Saved projects cannot be opened](#saved-projects-cannot-be-opened) |
+| `Aperture is closed for a repair.`                  | Somebody closed the site on purpose                                                                                     | [Close the site](#close-the-site)                                   |
+| `"ok": true`, but `since` is a date of these days   | The site has an empty new database                                                                                      | [The database is gone](#the-database-is-gone)                       |
+| `"ok": true`, but `source` is not `neon`            | Only in 0.56.1 and older: the site runs without its database, and what people save is gone within minutes               | [The database is gone](#the-database-is-gone)                       |
+| `"ok": true`, and an old `version`                  | The last publish did not arrive. Publish it again                                                                       |                                                                     |
+| `"ok": true`, and the right `version`               | The site and its database are fine. Look at what broke: signing in, one project, one model or everything for one person | [Only one thing is broken](#only-one-thing-is-broken)               |
+
+`since` is the day the database was first used, and it never changes. Write it down once: any other date is another database.
 
 Then answer two questions before you change anything:
 
@@ -33,8 +44,13 @@ Then answer two questions before you change anything:
 
 Grok told the owner this on 2026-12-23. It decides what a repair can be:
 
-- **No backup.** The database has no export and no restore. What is deleted there is gone. Never answer a problem by emptying or recreating the database.
-- **No secret settings of our own.** So no key can be changed from here, and nothing can be switched off with a setting.
+- **No backup.** The database has no export and no restore. What is deleted there is gone, unless [nightly copies](backup.md) are set up and one of them still has it. Never answer a problem by emptying or recreating the database.
+- **No secret settings of our own.** So no key can be changed from here, and nothing can be switched off with a setting. Closing the site takes a publish: see [Close the site](#close-the-site).
+
+Two rules follow from what happened to somebody else there:
+
+- **Publish only from the chat in Grok App Builder in which this site was made.** In December 2026 another site on `grok.me` lost the connection to its database when it was published again, and was down for days. Grok's staff said it was a fault on their side. Publishing once more from the original chat brought it back [with all its data](https://forum.cursor.com/t/bug-managed-postgres-database-url-not-injected-into-live-serverless-runtime/180073).
+- **Never press Unpublish.** For its other app hosting Grok writes that the database of an unpublished app [cannot be recovered](https://docs.grok.com/build/agents-window/cloud-agent/apps). Nothing is written about `grok.me`, so expect the same.
 
 The [recovery runbook](disaster-recovery.md) and the pages it links to are for a site on a host that has backups. They do not help here.
 
@@ -48,7 +64,23 @@ What people have open stays in their browser. The bar at the bottom says "Not sa
 
 ## The database is gone
 
-The host runs the database, so there is nothing to repair from here. Wait ten minutes, since a short interruption ends by itself. After that write to Grok, with the time it began and what `/api/health` says. Do not publish in the meantime: every publish changes the database first, and fails without one.
+The host runs the database, so there is nothing to repair in it from here. What to do depends on what `/api/health` says:
+
+- **The site started without its database, or `source` is not `neon`.** Publish the same version again from the original chat, at once. Most likely only the connection is missing, not the data.
+- **`since` is a new date.** The site has an empty new database: people can sign in, and find an empty account. Publish once more from the original chat. If the date is still new, [close the site](#close-the-site), so that nobody starts again in the wrong place, and write to Grok. If they cannot bring the old one back, [put a copy back](backup.md#put-a-copy-back).
+- **The database cannot be reached, and nothing was published just before.** Wait ten minutes, since a short interruption ends by itself. After that write to Grok, with the time it began and what `/api/health` says. Do not publish in the meantime: every publish changes the database first, and fails without one.
+
+Grok's staff answer in [their forum](https://forum.cursor.com/t/bug-managed-postgres-database-url-not-injected-into-live-serverless-runtime/180073). Everybody can read it: name the site and the time, never a key or anything of a person's.
+
+## Saved projects cannot be opened
+
+Projects, chats and keys are saved encrypted, with a key made from the secret the host gives the site for signing in. With another secret they stay locked. Nothing is lost by that: Aperture does not save over a project it cannot open.
+
+1. Publish once more from the original chat, and open `/api/health` again.
+2. If it still says so, [close the site](#close-the-site) and write to Grok: the secret for signing in has changed, and the site needs the one from before. Close it, because what people save under the new secret is locked in turn once the old one is back.
+3. If Grok cannot bring it back, a [nightly copy](backup.md#put-a-copy-back) from before can still be opened. Download it at once, since each is kept for a few days only.
+
+Do not delete anything, and do not ask people to start again.
 
 ## It broke after publishing
 
@@ -68,7 +100,10 @@ Two ways out. Prefer the first when people can still work and the cause is clear
 
 If a migration did not run, publish the same version again: each one runs whole or not at all, and those that ran are skipped. If it fails twice, the publish log names the file. Repair that forward. Never edit a migration that has run anywhere.
 
-Afterwards open `/api/health`, then sign in, open a project, change a line, reload, and see that it is still there.
+**After every publish**, also when nothing broke:
+
+1. Open `/api/health`. It says `"ok": true`, the new `version`, `"source": "neon"` and the same `since` as before.
+2. Sign in, open an **old** project, change a line, reload, and see that it is still there.
 
 ## Only one thing is broken
 
@@ -80,10 +115,25 @@ Afterwards open `/api/health`, then sign in, open a project, change a line, relo
 
 Somebody sees another person's files, saved keys got out, or work disappears for more than one person:
 
-1. **Stop it.** Going back is right here even if it is a step back for everybody, as long as the older version does not have the fault. If it does, or you cannot tell, unpublish the site if Grok App Builder lets you. Being down is better than showing somebody's code to a stranger.
+1. **Stop it.** Going back is right here even if it is a step back for everybody, as long as the older version does not have the fault. If it does, or you cannot tell, [close the site](#close-the-site). Being closed is better than showing somebody's code to a stranger.
 2. **Write down what you know**, with times: what was seen, by whom, since which version. Put it in a private [security report](https://github.com/Hankaws/aperture/security/advisories/new), never in an issue, which everybody can read.
 3. **If saved keys may have got out, tell people to revoke them at the provider**, today. Aperture cannot do that for them: removing a key in Settings only removes the copy here.
 4. **Tell the people concerned** what happened, what it means for them and what to do. The law may set a deadline: in the EU it is 72 hours to the authority from when you know. Ask somebody who knows the law where you are.
+
+## Close the site
+
+One switch in the code closes the whole site. Nobody can sign in, read or save anything, and every page says so. The database stays as it is.
+
+1. In the original chat in Grok App Builder, send:
+
+   > In `src/lib/site-closed.ts` change `SITE_CLOSED` from `false` to `true`. Change nothing else. Run `npm run build` and tell me whether it succeeded.
+
+2. Press Publish.
+3. Open the site in a private window. It has to say "Aperture is closed for a repair", and `/api/health` says the same.
+
+To open it again, publish the repaired version from its tag, as for any release. The switch is off there.
+
+What people had open stays in their browser and saves itself once the site is back. That was tried with this code on a computer, not on the live site.
 
 ## Afterwards
 
@@ -93,7 +143,6 @@ Write five lines in the issue, or in the security report if it was one: when it 
 
 Fill these in the first time you find out. No one has gone through this page on the live site.
 
-- How to publish an older version from Grok App Builder, step by step.
 - Where Grok App Builder shows the site's log, and how far back it goes. Aperture's own lines there begin with a word in brackets, such as `[db]`, `[health]`, `[auth]` or `[secrets]`.
-- Whether a site can be unpublished there, and how fast.
-- Whom to write to at Grok about the hosting, and how fast they answer.
+- How long Grok's staff take to answer.
+- What Unpublish does to the database of a site on `grok.me`. Ask, do not try.

@@ -2,12 +2,16 @@
  * Saving a GitHub token on an account, server-only: from the pasted-token
  * form (`saveGithubToken`) and from Connect with GitHub's callback
  * (`src/routes/api/github/callback.ts`). The token is checked against GitHub,
- * encrypted, and never sent back to a browser.
+ * encrypted, and never sent back to a browser. One the account lets go of is
+ * ended on GitHub where Aperture can (`revoke.server.ts`).
  */
+import { githubOAuthConfig } from "./oauth.server";
+import { endToken, swapToken, tokenLeft } from "./revoke.server";
 import { cleanGithubToken } from "./roundtrip";
+import type { TokenLeft } from "./token-left";
 
 /** The account's settings row, made on first use. */
-export async function ensureSettings(userId: string): Promise<void> {
+async function ensureSettings(userId: string): Promise<void> {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const month = new Date().toISOString().slice(0, 7);
@@ -46,12 +50,24 @@ export async function storeGithubToken(
   if (!login) return { ok: false, error: "GitHub did not return an account." };
   const { encryptSecret } = await import("@/lib/security/secrets.server");
   await ensureSettings(userId);
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  await sql`
-    update user_settings
-    set github_token = ${encryptSecret(token)}, github_login = ${login}, updated_at = now()
-    where user_id = ${userId}
-  `;
+  const before = await swap(userId, encryptSecret(token), login);
+  if (before && before !== token) await endGithubToken(before);
   return { ok: true, login };
+}
+
+/** Takes the token off the account, and ends it on GitHub or says what its owner has to end there. */
+export async function dropGithubToken(userId: string): Promise<TokenLeft | null> {
+  const token = await swap(userId, null, null);
+  if (!token || (await endGithubToken(token))) return null;
+  return tokenLeft(token);
+}
+
+/** Ends a token no account holds any more, where Aperture can. */
+export const endGithubToken = (token: string) => endToken(token, githubOAuthConfig());
+
+/** `swapToken` on this site's database: the token that was there, opened. */
+async function swap(userId: string, sealed: string | null, login: string | null) {
+  const { decryptSecret } = await import("@/lib/security/secrets.server");
+  const { getSql } = await import("@/lib/db");
+  return decryptSecret(await swapToken(await getSql(), userId, sealed, login));
 }

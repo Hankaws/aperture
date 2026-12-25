@@ -4,9 +4,11 @@ import {
   applyAnywayQuestion,
   applyBlockReason,
   applyLabel,
+  appliedLine,
   checkVerdict,
   pictureOf,
   pictureTiles,
+  type CheckPicture,
 } from "./verdict.ts";
 import { canApply, checkStripState, type CheckStatus } from "./checks.ts";
 
@@ -17,6 +19,20 @@ test("all clear reads Safe to apply, counting the checks that passed out of thos
   assert.equal(v.state, "safe");
   assert.equal(v.headline, "Safe to apply: all 5 checks passed");
   assert.equal(v.detail, "");
+});
+
+test("while lines are still to be picked, nothing is called safe: your side was not checked", () => {
+  const v = checkVerdict(rows("pass", "pass", "warn"), { notes: 0, clashes: 1 });
+  assert.equal(v.state, "choose");
+  assert.equal(v.headline, "Choose which lines to keep");
+  assert.match(
+    v.detail,
+    /^Nothing new fails with the change's lines\. Yours were not checked yet\./,
+  );
+  assert.equal(checkVerdict(rows("pass", "fail"), { notes: 0, clashes: 1 }).state, "held");
+  assert.equal(checkVerdict(rows("pass", "running"), { notes: 0, clashes: 1 }).state, "checking");
+  assert.equal(checkVerdict(rows("skip"), { notes: 0, clashes: 1 }).detail, "1 could not run");
+  assert.equal(checkVerdict(rows("pass", "pass"), { notes: 0, clashes: 0 }).state, "safe");
 });
 
 test("an already-failing check is not a pass and not a block, and the headline does not count it against the change", () => {
@@ -78,7 +94,12 @@ test("with a note to read or a line to choose, the headline says that first, and
   // What Apply goes by stays as it is.
   assert.deepEqual([v.state, v.open], ["safe", true]);
   assert.equal(open(2, 0, "pass").headline, "Before you apply: read the 2 notes");
-  assert.equal(open(2, 1, "pass").headline, "Before you apply: choose which lines to keep");
+  // Lines to choose come first, and say that your side was not checked (#678).
+  const both = open(2, 1, "pass");
+  assert.equal(both.headline, "Choose which lines to keep");
+  assert.match(both.detail, /Yours were not checked yet/);
+  assert.doesNotMatch(both.headline, /Safe to apply/);
+  assert.deepEqual([both.state, both.open], ["choose", true]);
   assert.equal(open(1, 0, "skip").detail, "1 could not run");
   // A red or a running check comes before that.
   assert.match(open(1, 1, "pass", "fail").headline, /^Held back: /);
@@ -112,7 +133,7 @@ test("the verdict agrees with the strip state that gates Apply", () => {
     ["running", "fail"],
     ["skip"],
   ];
-  const map = { safe: "clear", held: "failed", checking: "running" } as const;
+  const map = { safe: "clear", choose: "clear", held: "failed", checking: "running" } as const;
   for (const statuses of cases) {
     assert.equal(
       map[checkVerdict(rows(...statuses)).state],
@@ -162,4 +183,19 @@ test("Apply anyway asks once, naming how many checks fail", () => {
     applyAnywayQuestion(1, "Drops “Fix it”, which changes the same lines"),
     "Apply with 1 failing check? The change goes into your files as it is. Drops “Fix it”, which changes the same lines.",
   );
+});
+
+test("an applied change keeps how its checks stood, without the call to apply it", () => {
+  const line = (counts: Partial<CheckPicture>) =>
+    appliedLine({ red: 0, before: 0, fine: 0, waiting: 0, ...counts });
+  assert.equal(line({ fine: 5 }), "Checked: all 5 checks passed");
+  assert.equal(line({ fine: 1 }), "Checked: the 1 check passed");
+  assert.equal(
+    line({ fine: 4, before: 1 }),
+    "Checked: nothing new fails (4 passed, 1 already failing)",
+  );
+  // Kept with Apply anyway, perhaps before the rest were in.
+  assert.equal(line({ red: 1, fine: 3, waiting: 1 }), "Applied with 1 failing check");
+  assert.equal(line({ red: 2, before: 1 }), "Applied with 2 failing checks");
+  assert.equal(line({}), "Applied. There was nothing to check");
 });

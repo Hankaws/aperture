@@ -4,12 +4,14 @@ export const RUNTIME_DATABASE_UNAVAILABLE = "PFR01";
 const RECOVERY_DATABASE_PREFIX = "aperture_recovery_";
 const RECOVERY_COMMENT_PREFIX = "aperture-isolated-recovery";
 const PROBE_TIMEOUT_MS = 5_000;
+/** People read this in the editor, operators in a log. It never says which database or why. */
+const NOT_AVAILABLE = "Aperture's database is not available right now.";
 
 export class RuntimeDatabaseUnavailableError extends Error {
   readonly code = RUNTIME_DATABASE_UNAVAILABLE;
   readonly status = 503;
   constructor() {
-    super("Application database is unavailable for runtime access.");
+    super(NOT_AVAILABLE);
     this.name = "RuntimeDatabaseUnavailableError";
   }
 }
@@ -177,7 +179,7 @@ export async function checkoutRuntimeConnection(pool: RuntimePool) {
 
 export function runtimeUnavailableResponse(): Response {
   return Response.json(
-    { error: "Application database is unavailable." },
+    { error: NOT_AVAILABLE },
     { status: 503, headers: { "cache-control": "no-store" } },
   );
 }

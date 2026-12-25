@@ -156,7 +156,9 @@ test("connection and HTTP gates fail closed, without invoking cached auth or wor
   }, work);
   assert.equal(failure.status, 503);
   assert.equal(failure.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await failure.json(), { error: "Application database is unavailable." });
+  assert.deepEqual(await failure.json(), {
+    error: "Aperture's database is not available right now.",
+  });
   assert.equal(invoked, 0);
   const success = await withRuntimeHttpGate(async () => {}, work);
   assert.equal(success.status, 200);

@@ -20,6 +20,7 @@ import {
   sameEndpoint,
 } from "@/lib/agent/custom-endpoint";
 import { modelListKind, type ListedModel, type ModelListKind } from "@/lib/agent/free-models";
+import { hasOwnModel, usesKeyOf } from "@/lib/agent/own-model";
 import {
   LOCAL_DEFAULT_BASE,
   cleanLocalModel,
@@ -30,6 +31,7 @@ import {
   saveLocalModel,
 } from "@/lib/agent/local-model";
 import { PROVIDERS, planById, type ProviderId } from "@/lib/billing/plans";
+import { modelCaption } from "@/lib/billing/use-account";
 import { cn } from "@/lib/utils";
 
 const SECRETS_NOTE: Record<AccountSnapshot["secrets"], string> = {
@@ -84,35 +86,7 @@ export function ModelKeys({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Your Grok key</p>
-            <p className="mt-1 text-sm text-subtle">
-              Uses the Grok key on this account. xAI bills you. One send = one call.
-            </p>
-          </div>
-          {account.modelSource === "hosted" ? (
-            <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
-              Selected
-            </span>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                try {
-                  onAccount(await setModelSource({ data: "hosted" }));
-                } catch (error) {
-                  toast.error(error instanceof Error ? error.message : "Could not switch");
-                }
-              }}
-            >
-              Use your Grok key
-            </Button>
-          )}
-        </div>
-      </div>
+      <ModelInUse account={account} />
 
       <div className="flex flex-wrap rounded-lg border border-border p-1">
         {PROVIDERS.map((provider) => (
@@ -163,6 +137,7 @@ export function ModelKeys({
               label={provider.label}
               hint={provider.hint}
               placeholder={provider.placeholder}
+              keysPage={provider.keysPage}
               account={account}
               slotsLeft={slotsLeft}
               onAccount={onAccount}
@@ -174,11 +149,38 @@ export function ModelKeys({
   );
 }
 
+/** The one model Composer uses now, or what is missing for one. */
+function ModelInUse({ account }: { account: AccountSnapshot }) {
+  const { modelSource } = account;
+  const ready =
+    modelSource === "local" ? readLocalModel() !== null : hasOwnModel(account, modelSource);
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-surface p-5">
+      <div>
+        <p className="text-sm font-medium">{modelCaption(account)}</p>
+        <p className="mt-1 text-sm text-pretty text-subtle">
+          {!ready
+            ? "Save a key below, and Composer uses it. If you have one there already, press Use in Composer."
+            : modelSource === "local"
+              ? "Runs on this computer. Nobody bills you for it."
+              : "Its provider bills you for what Composer uses."}
+        </p>
+      </div>
+      {ready && (
+        <span className="rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-xs text-ok">
+          In use
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ProviderPanel({
   provider,
   label,
   hint,
   placeholder,
+  keysPage,
   account,
   slotsLeft,
   onAccount,
@@ -187,6 +189,7 @@ function ProviderPanel({
   label: string;
   hint: string;
   placeholder: string;
+  keysPage: string;
   account: AccountSnapshot;
   slotsLeft: number;
   onAccount: (next: AccountSnapshot) => void;
@@ -196,7 +199,7 @@ function ProviderPanel({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [pulse, setPulse] = useState(0);
-  const preferred = account.modelSource === provider;
+  const preferred = usesKeyOf(account.modelSource, provider);
 
   async function save() {
     const key = value.trim();
@@ -207,7 +210,11 @@ function ProviderPanel({
       onAccount(next);
       setValue("");
       setPulse((n) => n + 1);
-      toast.success(`${label} key saved`);
+      toast.success(`${label} key saved`, {
+        description: usesKeyOf(next.modelSource, provider)
+          ? "Composer uses it from your next message."
+          : "Composer keeps the model you have. Press Use in Composer to change to this one.",
+      });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save key");
     } finally {
@@ -286,22 +293,37 @@ function ProviderPanel({
         </form>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button
-          variant={preferred ? "subtle" : "outline"}
-          size="sm"
-          disabled={preferred}
-          onClick={() => void prefer()}
-        >
-          {preferred ? "Preferred" : "Use in Composer"}
-        </Button>
-        {status.set && (
+      {status.set ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            variant={preferred ? "subtle" : "outline"}
+            size="sm"
+            disabled={preferred}
+            onClick={() => void prefer()}
+          >
+            {preferred ? "Preferred" : "Use in Composer"}
+          </Button>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove()}>
             Remove
           </Button>
-        )}
-        {status.set && <TestModel source={provider} label={label} />}
-      </div>
+          <TestModel source={provider} label={label} />
+        </div>
+      ) : (
+        !locked && (
+          <p className="mt-3 text-xs leading-relaxed text-subtle">
+            No key yet? Make one at{" "}
+            <a
+              href={keysPage}
+              className="text-muted underline underline-offset-2 hover:text-fg"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {new URL(keysPage).host}
+            </a>
+            , then paste it here.
+          </p>
+        )
+      )}
       <p className="mt-3 text-xs leading-relaxed text-subtle">
         Encrypted at rest. Composer uses the model you pick — never Auto, never a silent fallback. A
         project can have a second one, which you choose under Agents.

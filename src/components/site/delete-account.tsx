@@ -19,7 +19,8 @@ export function DeleteAccount() {
         This removes all saved projects, jobs, project memory, teams, policies, keys, tokens and the
         account. It also removes the project in this browser, so it is not saved again the next time
         you sign in. A hash of the deleted account ID remains to prevent old requests from restoring
-        your data. Deletion cannot be undone.
+        your data. Deletion cannot be undone. A key or token that you made elsewhere and pasted here
+        keeps working there until you delete it.
       </p>
       <label className="mt-4 block text-sm text-muted" htmlFor="delete-account">
         Type <span className="text-fg">delete</span> to confirm

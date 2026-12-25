@@ -6,6 +6,7 @@ import {
   assertRuntimeDatabaseUrl,
   checkoutRuntimeConnection,
   isRuntimeDatabaseUnavailable,
+  poolSize,
   RuntimeDatabaseUnavailableError,
   withRuntimeHttpGate,
 } from "./runtime-database.ts";
@@ -155,7 +156,9 @@ test("connection and HTTP gates fail closed, without invoking cached auth or wor
   }, work);
   assert.equal(failure.status, 503);
   assert.equal(failure.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await failure.json(), { error: "Application database is unavailable." });
+  assert.deepEqual(await failure.json(), {
+    error: "Aperture's database is not available right now.",
+  });
   assert.equal(invoked, 0);
   const success = await withRuntimeHttpGate(async () => {}, work);
   assert.equal(success.status, 200);
@@ -190,4 +193,15 @@ test("a connection lost while in use fails that request without ending the proce
   assert.deepEqual(f.calls, ["probe", "begin"]);
   assert.deepEqual(f.releases, [true]);
   assert.equal(f.client.listenerCount("error"), 0, "the pool listens again after release");
+});
+
+test("the number of connections is a setting, and nonsense keeps the usual ten", (t) => {
+  const warned = t.mock.method(console, "warn", () => undefined);
+  assert.deepEqual(
+    [undefined, "", " ", "40", " 1 ", "100"].map(poolSize),
+    [10, 10, 10, 40, 1, 100],
+  );
+  assert.equal(warned.mock.callCount(), 0);
+  assert.deepEqual(["0", "-5", "101", "2.5", "many"].map(poolSize), [10, 10, 10, 10, 10]);
+  assert.equal(warned.mock.callCount(), 5);
 });

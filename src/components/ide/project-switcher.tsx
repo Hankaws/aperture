@@ -14,6 +14,7 @@ import type { ProjectSummary } from "@/lib/projects/types";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createWorkspaceProject, switchWorkspaceProject } from "@/lib/workspace/sync-controller";
+import { PROJECTS_EVENT } from "@/lib/workspace/project";
 import { useWorkspace } from "@/lib/workspace/store";
 
 type ProjectModeChoice = "inherit" | AutonomyMode;
@@ -36,15 +37,19 @@ export function ProjectSwitcher() {
 
   useEffect(() => {
     let live = true;
-    void listProjects()
-      .then((rows) => {
-        if (live) setProjects(rows);
-      })
-      .catch(() => {
-        if (live) setProjects([]);
-      });
+    const read = () =>
+      void listProjects()
+        .then((rows) => {
+          if (live) setProjects(rows);
+        })
+        .catch(() => {
+          if (live) setProjects([]);
+        });
+    read();
+    window.addEventListener(PROJECTS_EVENT, read);
     return () => {
       live = false;
+      window.removeEventListener(PROJECTS_EVENT, read);
     };
   }, [projectId]);
 

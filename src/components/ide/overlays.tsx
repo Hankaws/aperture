@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useModal } from "@/components/ui/use-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ReportLink } from "@/components/ui/report-link";
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
 import { renameFile, renameFolder } from "@/lib/workspace/rename-file";
@@ -256,6 +257,11 @@ export function HelpDialog() {
         <p className="mt-4 text-sm leading-relaxed text-muted">
           Highlight code, then Explain or Fix. Ask never writes. Composer plans first, then waits
           for Build it.
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Something broken?{" "}
+          <ReportLink className="text-fg underline underline-offset-2">Report a problem</ReportLink>
+          , in a public GitHub issue.
         </p>
         <ul className="mt-5 space-y-2 border-t border-border pt-4">
           {rows.map(([key, label]) => (

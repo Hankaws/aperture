@@ -4,6 +4,9 @@ import { DEMO_WORKSPACE_NAME } from "./demo-repo.ts";
 export const PROJECT_STARTED_KEY = "aperture-project-started";
 export const PROJECT_STARTED_EVENT = "aperture-project-started";
 
+/** Sent when the account has a project that the open one's list does not show yet. */
+export const PROJECTS_EVENT = "aperture-projects";
+
 export type ProjectGithub = { owner: string; repo: string };
 
 export type ProjectFaceInput = {

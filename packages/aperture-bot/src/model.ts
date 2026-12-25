@@ -12,6 +12,7 @@ import {
 import type { LoopHost, ScriptOutcome } from "../../../src/lib/agent/loop.ts";
 import type { AgentToolDef } from "../../../src/lib/agent/tools.ts";
 import { tsParseCheck } from "../../../src/lib/workspace/ts-parse.ts";
+import type { ProposedEdit } from "../../../src/lib/workspace/types.ts";
 import { libFilesFor } from "../../../src/lib/workspace/tsc-core.ts";
 import { RUNNER_TSC_LIMITS } from "../../agent-check/src/main.ts";
 import { compilerAt, type Compiler } from "../../agent-check/src/compiler.ts";
@@ -61,14 +62,15 @@ export class Budget {
 }
 
 /**
- * The loop's host on a runner: the model through the budget, and scripts in the sandbox. With
+ * The loop's host on a runner: the model through the budget, and scripts in the sandbox, on the
+ * edits as they are then: the files themselves are on this machine. With
  * the checkout's folder, its questions about the code use the TypeScript the project is on, as
  * Agent Check's Types does (6.0 for a project on 6 or 7); without it, the bundled 5.9.
  */
 export function runnerHost(
   model: Model,
   budget: Budget,
-  runScript?: (files: Record<string, string>, script: string) => ScriptOutcome,
+  runScript?: (edits: ProposedEdit[], script: string) => ScriptOutcome,
   cwd?: string,
 ): LoopHost {
   let picked: Compiler | null = null;
@@ -92,7 +94,10 @@ export function runnerHost(
       if (completion.content) onText(completion.content);
       return completion;
     },
-    runScript: runScript ? async (_owner, files, script) => runScript(files, script) : undefined,
+    runScript: runScript
+      ? async (_owner, _files, script, _signal, _maxMs, _approval, _project, edits = []) =>
+          runScript(edits, script)
+      : undefined,
     parser: async () => tsParseCheck(compiler().ts),
     language: async () => {
       const { ts, readLib } = compiler();

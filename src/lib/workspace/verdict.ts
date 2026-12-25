@@ -6,8 +6,7 @@ import type { CheckStatus } from "./checks.ts";
  * them. It never changes what Apply allows: that stays `canApply`.
  */
 export type Verdict = {
-  /** "choose": nothing fails, but the person still has to pick lines, and the checks ran with one side only. */
-  state: "checking" | "safe" | "choose" | "held";
+  state: "checking" | "safe" | "held";
   /** Checks that ran or are running. A skipped check ("a dash") did not run, so it is not counted. */
   total: number;
   passed: number;
@@ -21,6 +20,8 @@ export type Verdict = {
    * until the rest are in the headline does not say how many fail: that count would change.
    */
   settled: boolean;
+  /** Nothing fails, and there is still a note to read or a line to choose: not said as safe, since a note can say that it is not. */
+  open: boolean;
   headline: string;
   /** The line under the headline: amber and skipped checks, or why Apply is waiting. */
   detail: string;
@@ -30,8 +31,13 @@ function nounFor(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
-/** `choices`: files in which the person and the change have the same lines, still to be picked. */
-export function checkVerdict(rows: Array<{ status: CheckStatus }>, choices = 0): Verdict {
+/** What a change waits for beside its checks. */
+type Waiting = { notes: number; clashes: number };
+
+export function checkVerdict(
+  rows: Array<{ status: CheckStatus }>,
+  { notes, clashes }: Waiting = { notes: 0, clashes: 0 },
+): Verdict {
   const count = (status: CheckStatus) => rows.filter((row) => row.status === status).length;
   const skipped = count("skip");
   const total = rows.length - skipped;
@@ -39,8 +45,7 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>, choices = 0):
   const failed = count("fail");
   const alreadyFailing = count("warn");
   const running = count("running");
-  const state: Verdict["state"] =
-    failed > 0 ? "held" : running > 0 ? "checking" : choices > 0 ? "choose" : "safe";
+  const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
   const noun = nounFor(total, "check", "checks");
 
   // An amber check was failing before this change, so the headline never counts it
@@ -52,22 +57,28 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>, choices = 0):
   else if (state === "held")
     headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
-  else if (state === "choose") headline = "Choose which lines to keep";
   else if (total === 0) headline = "Nothing to check here";
   else if (alreadyFailing > 0)
     headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
   else if (total === 1) headline = "Safe to apply: the 1 check passed";
   else headline = `Safe to apply: all ${total} checks passed`;
 
-  const notes: string[] = [];
-  if (state === "held") notes.push("Apply is held until it is fixed.");
-  if (state === "choose" && total > 0)
-    notes.push("Nothing new fails with the change's lines. Yours were not checked yet.");
-  if (state === "checking") notes.push("Apply unlocks when every check is in.");
-  if (state === "held" && !settled) notes.push(`${running} still checking`);
+  const lines: string[] = [];
+  const open = state === "safe" && notes + clashes > 0;
+  if (open) {
+    if (total > 0) lines.push(`${passed} ${nounFor(passed, "check", "checks")} passed`);
+    headline = `Before you apply: ${
+      clashes > 0
+        ? "choose which lines to keep"
+        : `read ${notes === 1 ? "the note" : `the ${notes} notes`}`
+    }`;
+  }
+  if (state === "held") lines.push("Apply is held until it is fixed.");
+  if (state === "checking") lines.push("Apply unlocks when every check is in.");
+  if (state === "held" && !settled) lines.push(`${running} still checking`);
   if (alreadyFailing > 0)
-    notes.push(`${alreadyFailing} already failing before this change, not caused by it`);
-  if (skipped > 0) notes.push(`${skipped} could not run`);
+    lines.push(`${alreadyFailing} already failing before this change, not caused by it`);
+  if (skipped > 0) lines.push(`${skipped} could not run`);
 
   return {
     state,
@@ -78,8 +89,9 @@ export function checkVerdict(rows: Array<{ status: CheckStatus }>, choices = 0):
     running,
     skipped,
     settled,
+    open,
     headline,
-    detail: notes.join(" · "),
+    detail: lines.join(" · "),
   };
 }
 

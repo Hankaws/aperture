@@ -4,6 +4,7 @@ import {
   formatDiffNotes,
   keepEdit,
   keepReviewNote,
+  noteLine,
   notesOn,
   parseConfidence,
   reviewContext,
@@ -48,6 +49,24 @@ test("formatDiffNotes names the file and the line", () => {
 test("notesOn counts pending only", () => {
   assert.equal(notesOn([edit([{ id: "n", excerpt: "x", type: "del", text: "y" }])]), 1);
   assert.equal(notesOn([edit([{ id: "n", excerpt: "x", type: "del", text: "y" }], "applied")]), 0);
+});
+
+test("noteLine finds a note's line in the file as it is now", () => {
+  const long = `const text = "${"x".repeat(100)}";`;
+  const change = {
+    oldText: `one\ntwo\nthree\n${long}\nfive\n`,
+    newText: `zero\none\nTWO\nand a half\nthree\n${long}\nfive\nthree\n`,
+  };
+  const at = (excerpt: string, type: "add" | "del" | "eq") =>
+    noteLine(change, { id: "n", excerpt, type, text: "Look here" });
+  // An added line is drawn under the one it replaces or follows.
+  assert.deepEqual([at("TWO", "add"), at("and a half", "add"), at("zero", "add")], [2, 2, 1]);
+  assert.deepEqual([at("two", "del"), at("three", "eq"), at(long.slice(0, 80), "eq")], [2, 3, 4]);
+  assert.equal(at("three", "add"), 5);
+  // Called added by the reviewer, and there before.
+  assert.equal(at("five", "add"), 5);
+  // On the whole change, or on a line that is not there.
+  assert.deepEqual([at("", "eq"), at("TW", "add")], [undefined, undefined]);
 });
 
 test("reviewInstruction asks for a typed decision", () => {

@@ -8,6 +8,9 @@ export type ProjectSummary = {
   updatedAt: string;
 };
 
+/** A project with the bytes its files take in the database. */
+export type SavedProject = ProjectSummary & { bytes: number };
+
 export type ProjectWorkspace = {
   project: ProjectSummary;
   files: WorkspaceFiles;

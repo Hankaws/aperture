@@ -32,6 +32,7 @@ import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { TscCheck } from "@/lib/workspace/checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
+import { notesOn } from "@/lib/workspace/diff-notes";
 import type { FittedEdit } from "@/lib/workspace/fit";
 import type { ProposedEdit, VerifyReport } from "@/lib/workspace/types";
 import {
@@ -546,10 +547,9 @@ export function CheckResults({
   );
   const failed = rows.find((r) => r.status === "fail");
   const checkState = checkStripState(rows);
-  const choices = edits.filter((edit) => edit.clash).length;
-  const verdict = useMemo(() => checkVerdict(rows, choices), [rows, choices]);
-  // Said beside the message only once it is a verdict on what Apply would write.
-  const settled = verdict.settled && verdict.state !== "choose";
+  const notes = notesOn(edits);
+  const clashes = edits.filter((edit) => edit.clash).length;
+  const verdict = useMemo(() => checkVerdict(rows, { notes, clashes }), [rows, notes, clashes]);
   const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
@@ -574,7 +574,7 @@ export function CheckResults({
             prompt: fixPrompt,
             verificationId: liveId,
             headline: verdict.headline,
-            settled,
+            settled: verdict.settled,
             picture,
           }
         : {
@@ -582,7 +582,8 @@ export function CheckResults({
             path: failedPath,
             verificationId: liveId,
             headline: verdict.headline,
-            settled,
+            settled: verdict.settled,
+            open: verdict.open,
             picture,
           },
     );
@@ -595,7 +596,8 @@ export function CheckResults({
     fixPrompt,
     liveId,
     verdict.headline,
-    settled,
+    verdict.settled,
+    verdict.open,
     picture,
   ]);
   useEffect(() => {

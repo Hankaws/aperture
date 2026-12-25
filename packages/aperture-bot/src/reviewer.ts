@@ -7,6 +7,8 @@
  */
 import type { CompletionCfg } from "../../../src/lib/agent/complete.server.ts";
 import { runLoop } from "../../../src/lib/agent/loop.ts";
+import { shownText, withoutUnseen } from "../../../src/lib/bot/shown-text.ts";
+import { redactSecrets } from "../../../src/lib/security/redact.ts";
 import type { DiffNote, ProposedEdit } from "../../../src/lib/workspace/types.ts";
 import { Budget, providerModel, runnerHost, type Model } from "./model.ts";
 import type { PullFile } from "./review.ts";
@@ -38,7 +40,10 @@ export async function reviewChanges(
     description: file.oldText === "" ? "New file" : file.newText === "" ? "Deleted" : "Changed",
     status: "pending",
   }));
-  const intent = [options.title.trim(), options.body.trim().slice(0, 2_000)]
+  const intent = [
+    redactSecrets(withoutUnseen(options.title)).trim(),
+    redactSecrets(shownText(options.body)).trim().slice(0, 2_000),
+  ]
     .filter(Boolean)
     .join("\n\n");
   const out = await runLoop(

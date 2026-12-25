@@ -69,6 +69,17 @@ test("six rows, always in the same order", () => {
   );
 });
 
+test("new motion without a reduced-motion path is amber and does not hold Apply", () => {
+  const rows = changeChecks({
+    files: FILES,
+    edits: [edit("style.css", "h1 { transition: color 200ms; }", FILES["style.css"])],
+    render: null,
+  });
+  assert.equal(row(rows, "motion").status, "warn");
+  assert.equal(checkStripState(rows), "clear");
+  assert.equal(canApply(checkStripState(rows)), true);
+});
+
 test("a clean script change parses and resolves its imports", () => {
   const rows = changeChecks({
     files: FILES,

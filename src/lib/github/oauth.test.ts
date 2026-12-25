@@ -4,12 +4,15 @@ import {
   authorizeUrl,
   cookieFrom,
   GITHUB_OAUTH_SCOPES,
+  newSecret,
   outcomeMessage,
   readStateCookie,
   safeNext,
   signInPath,
   stateCookieHeader,
+  stateCookieName,
   stateCookieValue,
+  stateFor,
   stateMatches,
   withOutcome,
 } from "./oauth.ts";
@@ -56,11 +59,11 @@ test("the outcome joins the return path's own query", () => {
   assert.equal(withOutcome("https://evil.example", "failed"), "/bot?github=failed");
 });
 
-test("the state cookie carries the state and the return path, and refuses anything else", () => {
+test("the state cookie carries the secret and the return path, and refuses anything else", () => {
   const value = stateCookieValue(STATE, "/app?open=github");
-  assert.deepEqual(readStateCookie(value), { state: STATE, next: "/app?open=github" });
+  assert.deepEqual(readStateCookie(value), { secret: STATE, next: "/app?open=github" });
   assert.deepEqual(readStateCookie(stateCookieValue(STATE, "https://evil.example")), {
-    state: STATE,
+    secret: STATE,
     next: "/bot",
   });
   for (const bad of [
@@ -89,19 +92,35 @@ test("the state must match exactly", () => {
   assert.equal(stateMatches(STATE, null), false);
 });
 
-test("the cookie is HttpOnly, Lax, scoped to the GitHub routes, and Secure on https", () => {
+test("a state fits one browser's secret and one account", async () => {
+  const secret = newSecret();
+  assert.notEqual(secret, newSecret());
+  assert.equal(readStateCookie(stateCookieValue(secret, "/bot"))?.secret, secret);
+  const state = await stateFor(secret, "user-a");
+  assert.equal(stateMatches(await stateFor(secret, "user-a"), state), true);
+  assert.equal(stateMatches(await stateFor(secret, "user-b"), state), false);
+  assert.equal(stateMatches(await stateFor(newSecret(), "user-a"), state), false);
+  // What GitHub sees does not say what the cookie holds.
+  assert.equal(state.includes(secret), false);
+});
+
+test("the cookie is HttpOnly, Lax, and on https this site's own", () => {
   const set = stateCookieHeader("v", 600, true);
-  for (const part of [
-    "aperture_github_oauth=v",
-    "Path=/api/github",
+  assert.deepEqual(set.split("; "), [
+    "__Host-aperture_github_oauth=v",
+    // A `__Host-` name wants this path, Secure and no Domain.
+    "Path=/",
     "Max-Age=600",
     "HttpOnly",
     "SameSite=Lax",
     "Secure",
-  ])
-    assert.ok(set.split("; ").includes(part), part);
-  assert.ok(!stateCookieHeader("", 0, false).includes("Secure"));
-  assert.ok(stateCookieHeader("", 0, false).includes("Max-Age=0"));
+  ]);
+  assert.equal(cookieFrom(set, stateCookieName(true)), "v");
+  assert.equal(cookieFrom(set, stateCookieName(false)), null);
+  const local = stateCookieHeader("", 0, false);
+  assert.ok(local.startsWith("aperture_github_oauth=; "));
+  assert.ok(!local.includes("Secure"));
+  assert.ok(local.includes("Max-Age=0"));
 });
 
 test("each outcome has words for the page, and anything else has none", () => {

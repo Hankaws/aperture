@@ -18,15 +18,17 @@ import { normalizeAutonomyMode } from "@/lib/agent/autonomy";
 import { confirmHeldSettings, heldSettings, type HeldSettings } from "@/lib/agent/restored-policy";
 import { savedSecondModel, saveSecondModel } from "@/lib/agent/second-model-store";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
+import { NO_SPACE, PROJECT_GONE, TOO_MANY_PROJECTS } from "./limits";
 import { cleanProjectName } from "./registry";
 import { readSavedFiles } from "./workspace-content";
-import { writeWorkspace } from "./workspace-write";
+import { addProject, writeWorkspace } from "./workspace-write";
 import type {
   ProjectAutonomyResult,
   ProjectExecutionPolicyEvent,
   ProjectSummary,
   ProjectWorkspace,
   ProjectWorkspaceSaveResult,
+  SavedProject,
 } from "./types";
 
 type ProjectRow = {
@@ -89,7 +91,28 @@ export const listProjects = createServerFn({ method: "GET" })
       from user_projects where user_id = ${context.userId}
       order by updated_at desc, created_at asc
     `;
+    // The editor asks for this list whenever it opens, so on any day that somebody is here.
+    const { keepAlive } = await import("@/lib/jobs/keep-alive.server");
+    const { removeExpired } = await import("@/lib/housekeeping");
+    keepAlive(removeExpired((text, params) => sql.query(text, params)));
     return rows.map(summary);
+  });
+
+/** The same with the room each one takes, for Settings, where a person deletes them. */
+export const listSavedProjects = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<SavedProject[]> => {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    const rows = await sql<ProjectRow & { bytes: string | number }>`
+      select p.id, p.name, p.created_at, p.updated_at,
+             coalesce(pg_column_size(w.files), 0) as bytes
+      from user_projects p
+      left join project_workspaces w on w.project_id = p.id and w.user_id = p.user_id
+      where p.user_id = ${context.userId}
+      order by p.updated_at desc, p.created_at asc
+    `;
+    return rows.map((row) => ({ ...summary(row), bytes: Number(row.bytes) }));
   });
 
 export const createProject = createServerFn({ method: "POST" })
@@ -100,24 +123,14 @@ export const createProject = createServerFn({ method: "POST" })
     if (busy) throw new Error(busy);
     const name = cleanProjectName(data.name);
     if (!name) throw new Error("Enter a project name.");
-    const id = `prj_${crypto.randomUUID()}`;
     const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    const rows = await sql<ProjectRow>`
-      with added as (
-        insert into user_projects (id, user_id, name)
-        values (${id}, ${context.userId}, ${sealText(name)})
-        returning id, user_id, name, created_at, updated_at
-      ), workspace as (
-        insert into project_workspaces (project_id, user_id, files, revision)
-        select id, user_id, '{}'::jsonb, 1 from added
-        returning project_id
-      )
-      select added.id, added.name, added.created_at, added.updated_at
-      from added join workspace on workspace.project_id = added.id
-    `;
-    if (!rows[0]) throw new Error("Could not create the project.");
-    return summary(rows[0]);
+    const added = await addProject<ProjectRow>(await getSql(), {
+      id: `prj_${crypto.randomUUID()}`,
+      userId: context.userId,
+      name: sealText(name),
+    });
+    if (!added) throw new Error(TOO_MANY_PROJECTS);
+    return summary(added);
   });
 
 export const renameProject = createServerFn({ method: "POST" })
@@ -168,6 +181,8 @@ export const loadProjectWorkspace = createServerFn({ method: "POST" })
   .validator(projectIdInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<ProjectWorkspace | null> => {
+    const busy = await overLimit("open", context.userId);
+    if (busy) throw new Error(busy);
     const row = await ownedWorkspace(context.userId, data.projectId);
     return row ? snapshot(row) : null;
   });
@@ -191,7 +206,9 @@ export const saveProjectWorkspace = createServerFn({ method: "POST" })
     });
     if (revision !== null) return { ok: true, revision };
     const current = await ownedWorkspace(context.userId, data.projectId);
-    if (!current) return { ok: false, error: "Project not found." };
+    if (!current) return { ok: false, error: PROJECT_GONE };
+    // Still at the revision this save was for: nobody else saved, the account has no room.
+    if (Number(current.revision) === data.baseRevision) return { ok: false, error: NO_SPACE };
     return { ok: false, conflict: true, workspace: snapshot(current) };
   });
 
@@ -257,6 +274,9 @@ export const setProjectExecutionPolicy = createServerFn({ method: "POST" })
   .validator(projectExecutionPolicyInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
+    // Each change is a line in the project's policy history.
+    const busy = await overLimit("save", context.userId);
+    if (busy) return { ok: false as const, error: busy };
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ project_id: string; changed: boolean }>`

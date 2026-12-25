@@ -77,7 +77,10 @@ import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
 import { answersFromReplay } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
+import { modelCaption } from "@/lib/billing/use-account";
 import type { AccountSnapshot } from "@/lib/billing/api";
+import { githubStatus } from "@/lib/github/api";
+import { mcpStatus } from "@/lib/mcp/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
 import {
@@ -1080,6 +1083,7 @@ export function AgentPanel({
                 </div>
               </div>
             )}
+            {account && <ConnectedRow account={account} />}
             <div
               data-drop="composer"
               className={cn(
@@ -1332,6 +1336,68 @@ export function AgentPanel({
   );
 }
 
+function ConnectedRow({ account }: { account: AccountSnapshot }) {
+  const [github, setGithub] = useState<string | null>(null);
+  const [tools, setTools] = useState<number | null>(null);
+  const [pulse, setPulse] = useState<"model" | "github" | "tools" | null>(null);
+  const seen = useRef<{ model: string; github: boolean; tools: number } | null>(null);
+  const model = modelCaption(account);
+
+  useEffect(() => {
+    let cancel = false;
+    const load = () => {
+      void githubStatus()
+        .then((next) => {
+          if (!cancel) setGithub(next.connected ? (next.login ?? "GitHub") : "GitHub off");
+        })
+        .catch(() => {
+          if (!cancel) setGithub("GitHub off");
+        });
+      void mcpStatus()
+        .then((next) => {
+          if (!cancel) setTools(next.servers.length);
+        })
+        .catch(() => {
+          if (!cancel) setTools(0);
+        });
+    };
+    load();
+    window.addEventListener("focus", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("focus", load);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (github === null || tools === null) return;
+    const githubOn = github !== "GitHub off";
+    const prev = seen.current;
+    seen.current = { model, github: githubOn, tools };
+    if (!prev) return;
+    if (prev.model !== model) setPulse("model");
+    else if (!prev.github && githubOn) setPulse("github");
+    else if (tools > prev.tools) setPulse("tools");
+  }, [model, github, tools]);
+
+  const toolLabel =
+    tools === null ? "Tools" : tools === 0 ? "No tools" : tools === 1 ? "1 tool" : `${tools} tools`;
+  const mark = (which: "model" | "github" | "tools") =>
+    pulse === which ? "connected-pulse rounded-full px-1" : undefined;
+  return (
+    <p
+      className="mb-1.5 flex flex-wrap items-center gap-x-1.5 px-1 text-xs text-subtle"
+      aria-label="Connected"
+    >
+      <span className={mark("model")}>{model}</span>
+      <span aria-hidden>·</span>
+      <span className={mark("github")}>{github ?? "GitHub"}</span>
+      <span aria-hidden>·</span>
+      <span className={mark("tools")}>{toolLabel}</span>
+    </p>
+  );
+}
+
 function EmptyComposer({
   suggestions,
   onPick,
@@ -1356,7 +1422,7 @@ function EmptyComposer({
         <p className="text-sm font-medium text-fg">
           {website ? "Make a website, or try the demo." : "Try the recorded demo."}
         </p>
-        <div className="flex flex-col gap-2">
+        <div className="rise-in flex flex-col gap-2">
           {website && (
             <button
               type="button"
@@ -1392,8 +1458,8 @@ function EmptyComposer({
         {/* The promise first: the last word is the check, not the model. */}
         <p className="text-sm font-medium text-fg">
           It does not call a change done until a check agrees. A failure that was already there is
-          not blamed on the change. What it learns stays in this browser, or in the repository if
-          you ask.
+          not blamed on the change. What it learns stays in this browser, unless you save it to the
+          project or the repository.
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted">
           {planFirst
@@ -1405,7 +1471,7 @@ function EmptyComposer({
           The last line of a reply is the check, not the model saying it is done.
         </p>
       </div>
-      <ul className="space-y-1.5">
+      <ul className="rise-in space-y-1.5">
         {shown.slice(0, 3).map((s) => (
           <li key={s}>
             <button
@@ -1699,6 +1765,8 @@ function MessageList({
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const messageCount = useRef(0);
+  const seen = useRef<Set<string> | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
   const notesRef = useRef(onSendNotes);
   const answerRef = useRef(onAnswer);
   notesRef.current = onSendNotes;
@@ -1713,6 +1781,17 @@ function MessageList({
   const suggestion =
     memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
   const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
+
+  useEffect(() => {
+    const ids = messages.map((message) => message.id);
+    if (!seen.current) {
+      seen.current = new Set(ids);
+      return;
+    }
+    const added = ids.filter((id) => !seen.current?.has(id));
+    seen.current = new Set(ids);
+    if (added.length === 1) setArrived(added[0] ?? null);
+  }, [messages]);
 
   useEffect(() => {
     const grew = messages.length > messageCount.current;
@@ -1753,7 +1832,12 @@ function MessageList({
       ) : (
         <div className="space-y-3">
           {messages.map((message) => (
-            <div key={message.id} data-message-id={message.id} tabIndex={-1}>
+            <div
+              key={message.id}
+              data-message-id={message.id}
+              tabIndex={-1}
+              className={message.id === arrived ? "rise-once" : undefined}
+            >
               <MessageBlock
                 message={message}
                 checked={Boolean(
@@ -2146,20 +2230,25 @@ function CommitLine({ messageId }: { messageId: string }) {
   );
 }
 
+const STAGED_LOOK = {
+  safe: { Icon: Check, ink: "border-ok/40 text-ok" },
+  open: { Icon: MessageSquare, ink: "border-border text-fg" },
+  held: { Icon: X, ink: "border-danger/40 text-danger" },
+};
+
 /** The check strip's verdict, echoed on the Composer message that staged the change. */
-function StagedVerdict({ hint }: { hint: { state: "clear" | "failed"; headline: string } }) {
-  const held = hint.state === "failed";
-  const Icon = held ? X : Check;
+function StagedVerdict({ look, headline }: { look: keyof typeof STAGED_LOOK; headline: string }) {
+  const { Icon, ink } = STAGED_LOOK[look];
   return (
     <p
-      data-staged-verdict={held ? "held" : "safe"}
+      data-staged-verdict={look}
       className={cn(
         "flex items-start gap-1.5 rounded-xl border px-3 py-2 text-[13px] leading-snug font-medium",
-        held ? "border-danger/40 text-danger" : "border-ok/40 text-ok",
+        ink,
       )}
     >
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{hint.headline}</span>
+      <span>{headline}</span>
     </p>
   );
 }
@@ -2190,6 +2279,7 @@ const MessageBlock = memo(function MessageBlock({
   const verdictState = useIdeUi((s) => s.checkHint?.state);
   const verdictHeadline = useIdeUi((s) => s.checkHint?.headline);
   const verdictSettled = useIdeUi((s) => s.checkHint?.settled !== false);
+  const verdictOpen = useIdeUi((s) => s.checkHint?.open === true);
   // Only the last runs can be undone, and each of them once.
   const undoable = useWorkspace((s) => s.checkpoints.some((c) => c.id === message.checkpointId));
   const content = typeof message.content === "string" ? message.content : "";
@@ -2222,9 +2312,10 @@ const MessageBlock = memo(function MessageBlock({
   const plan = Array.isArray(message.plan) ? message.plan : [];
   const noteCount = notesOn(edits);
   const stagedVerdict =
-    checked && verdictHeadline && verdictState && verdictState !== "running" && verdictSettled
-      ? { state: verdictState, headline: verdictHeadline }
-      : null;
+    checked && verdictState && verdictState !== "running" && verdictSettled
+      ? verdictHeadline
+      : undefined;
+  const stagedLook = verdictState === "failed" ? "held" : verdictOpen ? "open" : "safe";
   const empty = !content.trim();
   const live = running && empty && plan.length === 0;
   const waiting = Boolean(message.awaitingBuild && plan.length > 0);
@@ -2459,7 +2550,7 @@ const MessageBlock = memo(function MessageBlock({
                 .join(" · ")}
             </span>
           </button>
-          {stagedVerdict && <StagedVerdict hint={stagedVerdict} />}
+          {stagedVerdict && <StagedVerdict look={stagedLook} headline={stagedVerdict} />}
           {noteCount > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
               <p className="min-w-0 text-xs text-muted">

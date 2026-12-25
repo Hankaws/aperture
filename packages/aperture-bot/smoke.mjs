@@ -16,6 +16,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const bundle = resolve(process.argv[2] ?? join(here, "dist/index.cjs"));
 const actionBundle = join(dirname(bundle), "action.cjs");
 
+const priceFile =
+  "export function formatPrice(cents: number): string {\n  return String(cents);\n}\n";
+
 function repo(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "aperture-bot-smoke-"));
   const files = {
@@ -23,8 +26,7 @@ function repo(extra = {}) {
     "tsconfig.json": JSON.stringify({
       compilerOptions: { strict: true, module: "ESNext", moduleResolution: "bundler" },
     }),
-    "src/price.ts":
-      "export function formatPrice(cents: number): string {\n  return String(cents);\n}\n",
+    "src/price.ts": priceFile,
     "src/cart.ts":
       'import { formatPrice } from "./price";\n\nexport const label = formatPrice(100);\n',
     ...extra,
@@ -174,15 +176,22 @@ expect(
 
 // The Action, on a comment asking for the change on issue #7.
 const gitIn = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
+// The file it changes holds a value that the model is not shown.
+const account = 'export const account = { password: "correct-horse-battery" };\n';
 const seed = repo({
+  "src/price.ts": account + priceFile,
   "package.json": JSON.stringify({
     name: "shop",
     private: true,
     scripts: { test: "node test.js" },
   }),
-  // Fails when the model key or the GitHub token reaches the tests.
-  "test.js":
-    'if (process.env["INPUT_MODEL-KEY"] || process.env["INPUT_GITHUB-TOKEN"]) throw new Error("a secret reached the tests");\nconsole.log("ok");\n',
+  // Fails when the model key or the GitHub token reaches the tests, or the file's own value does not.
+  "test.js": [
+    'if (process.env["INPUT_MODEL-KEY"] || process.env["INPUT_GITHUB-TOKEN"]) throw new Error("a secret reached the tests");',
+    'const file = require("node:fs").readFileSync("src/price.ts", "utf8");',
+    'if (!file.includes("correct-horse-battery")) throw new Error("the tests see another file");',
+    'console.log("ok");\n',
+  ].join("\n"),
 });
 const root = mkdtempSync(join(tmpdir(), "aperture-bot-smoke-action-"));
 gitIn(root, "clone", "-q", "--bare", seed, "origin.git");
@@ -256,14 +265,16 @@ expect(
   "the bot's comment ends as the reply, with its summary for the Bot page",
   JSON.stringify(lastWord),
 );
+const published = gitIn(
+  join(root, "origin.git"),
+  "show",
+  "aperture/7-show-prices-in-dollars:src/price.ts",
+);
+expect(published.includes("toFixed(2)"), "the change is on a branch on the remote", acted.stdout);
 expect(
-  gitIn(
-    join(root, "origin.git"),
-    "show",
-    "aperture/7-show-prices-in-dollars:src/price.ts",
-  ).includes("toFixed(2)"),
-  "the change is on a branch on the remote",
-  acted.stdout,
+  published.startsWith(account),
+  "a password in the file it changed is still there, though the model did not see it",
+  published,
 );
 expect(
   /Tests ran in a container with no network\./.test(pr.body.body) &&

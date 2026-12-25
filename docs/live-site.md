@@ -57,11 +57,12 @@ Two ways out. Prefer the first when people can still work and the cause is clear
 1. **Repair forward.** A small fix, its own pull request, every check green, a new version.
 2. **Go back.** Publish the version from before. Code goes back; the database does not.
 
-   | From   | Back to | What happens                                                                                                                                                                                |
-   | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | 0.55.1 | 0.55.0  | Same database, nothing lost. Gemini stops working again                                                                                                                                     |
-   | 0.55.x | 0.54.8  | Rehearsed. People see their last work from **before** 0.55, not what they did since. That is still there, and comes back with the newer version. What they save meanwhile is kept beside it |
-   | 0.55.x | older   | Never tried. Do not                                                                                                                                                                         |
+   | From   | Back to | What happens                                                                                                                                                                                                                                                                                             |
+   | ------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | 0.56.1 | 0.55.2  | Same database. Older bot chats and finished jobs that 0.56.1 removed do not come back; nothing else is lost. No figures per run and no second model until the newer version is back, and Retry starts a job from the beginning. Not 0.55.0: it cannot open the chat of a project with more than 24 notes |
+   | 0.55.1 | 0.55.0  | Same database, nothing lost. Gemini stops working again                                                                                                                                                                                                                                                  |
+   | 0.55.x | 0.54.8  | Rehearsed. People see their last work from **before** 0.55, not what they did since. That is still there, and comes back with the newer version. What they save meanwhile is kept beside it                                                                                                              |
+   | 0.55.x | older   | Never tried. Do not                                                                                                                                                                                                                                                                                      |
 
    For a later version, its notes in `docs/releases/` say which one is the way back.
 

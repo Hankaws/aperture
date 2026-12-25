@@ -29,6 +29,7 @@
  * components read the user via `@/lib/auth/use-current-user`; server functions get
  * a verified id via `@/lib/auth/middleware`.
  */
+import { directGoogle } from "./direct-google";
 import { betterAuth } from "better-auth";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
@@ -37,6 +38,7 @@ import { randomBytes } from "node:crypto";
 import { dbSource, ensureDbReady, getPglite } from "../db";
 import { runtimeAuthDialect } from "../runtime-postgres.server";
 import { accountLinkingPolicy } from "./account-linking";
+import { AUTH_COOKIES } from "./cookies";
 import { EmailPassword } from "./email-password";
 import { OAuthState } from "./oauth-state";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
@@ -48,6 +50,7 @@ import {
   PREVIEW_ALLOWED_HOSTS,
   previewClientId,
   previewClientSecret,
+  trustedOrigins,
 } from "./preview";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
@@ -78,7 +81,10 @@ const grokClientId = env("GROK_AUTH_CLIENT_ID") ?? previewClientId();
 const grokClientSecret = env("GROK_AUTH_CLIENT_SECRET") ?? previewClientSecret();
 
 /** True when federated sign-in is active (real auth is enforced). */
-export const authConfigured = !authDisabled && Boolean(grokClientId && grokClientSecret);
+const brokerConfigured = !authDisabled && Boolean(grokClientId && grokClientSecret);
+const google = directGoogle(env, brokerConfigured);
+export const authConfigured = brokerConfigured || Boolean(google);
+export const directGoogleEnabled = Boolean(google);
 
 // This app's own Better Auth origin. When deployed the deployer injects the
 // public URL. In the sandbox live preview there's no fixed URL (each preview gets
@@ -90,14 +96,6 @@ const explicitBaseURL = env("BETTER_AUTH_URL");
 // Explicit `string[]` (not a readonly tuple) — Better Auth's DynamicBaseURLConfig
 // requires a mutable `allowedHosts: string[]`.
 const previewAllowedHosts: string[] = [...PREVIEW_ALLOWED_HOSTS];
-// Local `npm run dev` (port 8080 contract). Browsers may send Origin as any of
-// these for the same server — trusting only `localhost` rejects `127.0.0.1` and
-// breaks email/password with "Invalid origin".
-const LOCAL_DEV_ORIGINS: string[] = [
-  "http://localhost:8080",
-  "http://127.0.0.1:8080",
-  "http://[::1]:8080",
-];
 const baseURL = explicitBaseURL ?? {
   // Include loopback hosts so dynamic baseURL resolves for local email/password
   // (not only the preview wildcard).
@@ -107,18 +105,6 @@ const baseURL = explicitBaseURL ?? {
   protocol: "auto" as const,
   fallback: "http://localhost:8080",
 };
-
-// Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.).
-// Missing entries here surface as FORBIDDEN "Invalid origin".
-const trustedOrigins: string[] = explicitBaseURL
-  ? [explicitBaseURL, ...LOCAL_DEV_ORIGINS]
-  : [
-      // Host wildcards (matched against Origin's host)
-      ...previewAllowedHosts,
-      // Full-origin wildcards (matched against Origin)
-      ...previewAllowedHosts.flatMap((host) => [`https://${host}`, `http://${host}`]),
-      ...LOCAL_DEV_ORIGINS,
-    ];
 
 const databaseUrl = env("DATABASE_URL");
 
@@ -141,17 +127,17 @@ const database = databaseUrl
   : { dialect: pgliteDialect(() => getPglite()), type: "postgres" as const };
 
 /** Session token cookie name — also read by the live-preview popup completion page. */
-export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
+export const SESSION_TOKEN_COOKIE = AUTH_COOKIES.cookies.session_token.name;
 
 /** The session token cookie and the signed cache of the session it names. */
 export const SESSION_COOKIES = {
   token: SESSION_TOKEN_COOKIE,
-  data: "__Host-grok-auth.session_data",
+  data: AUTH_COOKIES.cookies.session_data.name,
 };
 
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
-const grokOAuthPlugin = authConfigured
+const grokOAuthPlugin = brokerConfigured
   ? genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
@@ -174,6 +160,7 @@ const grokOAuthPlugin = authConfigured
   : null;
 
 export const auth = betterAuth({
+  socialProviders: google ? { google } : {},
   baseURL,
   // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
   // hmrSingleton so HMR doesn't invalidate PGLite-backed sessions.
@@ -181,9 +168,9 @@ export const auth = betterAuth({
   database,
 
   // CSRF / origin check for credentialed auth POSTs (email sign-up/sign-in, …).
-  // See `trustedOrigins` construction above — must cover live preview hosts AND
-  // local loopback variants, or clients get "Invalid origin".
-  trustedOrigins,
+  // Without a fixed address it must cover live preview hosts AND local loopback
+  // variants, or clients get "Invalid origin". See `./preview`.
+  trustedOrigins: trustedOrigins(explicitBaseURL),
 
   // Encrypt broker-issued OAuth tokens at rest, and treat the broker's upstreams
   // as trusted first-party identities (X emails are synthetic/unverified).
@@ -221,23 +208,8 @@ export const auth = betterAuth({
   // only. See `./email-password`.
   emailAndPassword: EmailPassword.options(),
 
-  // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
-  // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
-  // `Domain=.grok.me` session cookie onto this app. `__Host-` requires Secure +
-  // Path=/ + no Domain; Better Auth otherwise uses `__Secure-` (which permits
-  // Domain), so we drop its auto prefix (`useSecureCookies: false`) and set
-  // Secure + the names ourselves. (Browsers allow Secure cookies on
-  // `http://localhost`, so local dev still works.)
-  advanced: {
-    useSecureCookies: false,
-    defaultCookieAttributes: { secure: true, sameSite: "lax", path: "/" },
-    cookies: {
-      session_token: { name: SESSION_COOKIES.token },
-      session_data: { name: SESSION_COOKIES.data },
-      account_data: { name: "__Host-grok-auth.account_data" },
-      dont_remember: { name: "__Host-grok-auth.dont_remember" },
-    },
-  },
+  // `__Host-` names, so no other site can set one for this app. See `./cookies`.
+  advanced: AUTH_COOKIES,
 
   plugins: [
     gateIdentitySessions(),

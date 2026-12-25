@@ -24,17 +24,25 @@ import {
 import { ApplyOverride } from "@/lib/workspace/apply-override";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 
-const LOOK_ICON = { safe: Check, held: X, choose: FileDiff, checking: LoaderCircle };
-
 /** How the headline looks: a red row that came in before the rest still reads as checking, not as a verdict. */
-function verdictLook(verdict: Verdict): Verdict["state"] {
+function verdictLook(verdict: Verdict): Verdict["state"] | "open" {
+  if (verdict.open) return "open";
   return verdict.state === "held" && !verdict.settled ? "checking" : verdict.state;
 }
 import { ApplyDockContext } from "./apply-dock";
 import { CheckPictureRow } from "./check-picture";
 import { CheckResults, type HeldActions } from "./check-results";
 import { MoreBelowHint } from "./more-below-hint";
+import { ReviewNotes } from "./review-notes";
 import { useMoreBelow } from "./use-more-below";
+
+const VERDICT_ICON = { safe: Check, open: MessageSquare, held: X, checking: LoaderCircle };
+const VERDICT_INK = {
+  safe: "text-ok",
+  open: "text-fg",
+  held: "text-danger",
+  checking: "text-fg",
+};
 
 /**
  * The verdict and the one Apply, pinned under the code on a phone, so the
@@ -59,7 +67,7 @@ function ApplyDock({
   onSendBack?: () => void;
 }) {
   const look = verdictLook(verdict);
-  const Icon = LOOK_ICON[look];
+  const Icon = VERDICT_ICON[look];
   return (
     <div
       className="flex items-center gap-2 border-t border-border bg-elevated px-3 py-2"
@@ -70,9 +78,7 @@ function ApplyDock({
         <p
           className={cn(
             "flex items-start gap-1.5 text-[13px] leading-tight font-medium",
-            look === "safe" && "text-ok",
-            look === "held" && "text-danger",
-            (look === "checking" || look === "choose") && "text-fg",
+            VERDICT_INK[look],
           )}
         >
           <Icon
@@ -148,7 +154,7 @@ function VerdictBar({
   // What a red check is kept with, but not without: an open note or choice.
   const open = applyBlockReason({ ...waits, checks: "clear" });
   const look = verdictLook(verdict);
-  const Icon = LOOK_ICON[look];
+  const Icon = VERDICT_ICON[look];
   const dock = useContext(ApplyDockContext);
   const label = applyLabel(fileCount, drops !== null);
   // Held, with a way forward: Send back leads, Make it a check is a real button beside it, and
@@ -167,17 +173,15 @@ function VerdictBar({
       className="z-10 mb-1.5 flex md:sticky md:top-0 flex-wrap items-center gap-x-2 gap-y-1.5 bg-elevated"
       data-verdict-bar
     >
-      {/* Held, the actions take a row of their own under the sentence, so the sentence keeps one line. */}
-      <div className={cn("min-w-0 basis-full", !held && "sm:flex-1 sm:basis-0")}>
+      {/* Held, or with Dismiss notes among them, the actions take a row of their own under the sentence, so it keeps one line. */}
+      <div className={cn("min-w-0 basis-full", !held && noteCount === 0 && "sm:flex-1 sm:basis-0")}>
         <p
           role="status"
           className={cn(
             // On a phone the bar under the code shows the headline; this copy stays for screen readers.
             "flex items-center gap-2 text-[17px] leading-snug font-semibold tracking-tight",
             dock && "max-md:sr-only",
-            look === "safe" && "text-ok",
-            look === "held" && "text-danger",
-            (look === "checking" || look === "choose") && "text-fg",
+            VERDICT_INK[look],
           )}
         >
           <Icon
@@ -425,6 +429,7 @@ export function ReviewStrip() {
           ))}
         </ul>
       )}
+      <ReviewNotes edits={rows} onOpen={(path, line) => jump(path, undefined, line)} />
       <CheckResults
         files={files}
         edits={rows}

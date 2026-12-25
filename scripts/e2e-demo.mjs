@@ -16,7 +16,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { testBrowserOptions } from "./test-browser.mjs";
+import { pageOverflow, testBrowserOptions } from "./test-browser.mjs";
 
 /** axe-core, injected into each page for the contrast step (9). */
 const AXE_SOURCE = readFileSync(
@@ -259,6 +259,8 @@ try {
     let visibleApply = 0;
     for (const button of applyButtons) if (await button.isVisible()) visibleApply += 1;
     check(visibleApply === 1, `one Apply on screen, not three (${visibleApply})`);
+    const over = await pageOverflow(page);
+    check(over === 0, `with a change waiting the editor fits its window (${over}px over)`);
     check(
       /Already failing before this change: [^\n]{80,}/.test(
         await page.locator('[data-check="tests"]').innerText(),
@@ -404,10 +406,11 @@ try {
       "a run whose line you changed meanwhile opens, and asks which of the two to keep",
     );
     const bar = page.locator("[data-verdict-bar]");
-    await bar.getByText(/Yours were not checked yet/).waitFor({ timeout: 90_000 });
+    await bar
+      .getByText(/Before you apply: choose which lines to keep/)
+      .waitFor({ timeout: 90_000 });
     check(
-      /Choose which lines to keep/.test(await bar.innerText()) &&
-        !(await page.locator("body").innerText()).includes("Safe to apply"),
+      !(await page.locator("body").innerText()).includes("Safe to apply"),
       "until you pick, nothing says the change is safe: only the run's line was checked",
     );
     await choice.getByRole("button", { name: "Use the change" }).click();
@@ -484,6 +487,8 @@ try {
       /more checks? below|files? below|More below/.test(said),
       `on a phone the capped check strip says what is below its edge (${said || "no hint"})`,
     );
+    const over = await pageOverflow(page);
+    check(over === 0, `on a phone the editor fits its window too (${over}px over)`);
     const stripTop = () =>
       page.evaluate(
         () =>

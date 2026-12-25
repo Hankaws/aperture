@@ -35,7 +35,7 @@ import {
   type BillingView,
 } from "./subscription";
 import type { ChangeQuote } from "./paddle.server";
-import { cleanCustomModel, normalizeCustomBase } from "@/lib/agent/custom-endpoint";
+import { cleanCustomModel, normalizeCustomBase, sameEndpoint } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
 import {
   checkoutInput,
@@ -619,11 +619,14 @@ export const saveProviderKey = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AccountSnapshot> => {
     if (!isProvider(data.provider)) throw new Error("Unknown provider");
+    const trimmed = data.key.trim();
+    // An empty key removes the saved one, and nobody is made to wait for that.
+    const busy = trimmed && (await overLimit("settings", context.userId));
+    if (busy) throw new Error(busy);
     const { encryptSecret, validateProviderKey } = await peek();
     const row = await loadAccount(context.userId);
     const plan = planOfRow(row);
     const col = PROVIDER_COLS[data.provider];
-    const trimmed = data.key.trim();
     const currentlySet = Boolean(row[col]);
     const keyCount = KEY_COLS.filter((c) => row[c]).length;
     if (trimmed && !currentlySet && keyCount >= plan.byokSlots) {
@@ -651,6 +654,8 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
   .validator(customEndpointInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AccountSnapshot> => {
+    const busy = await overLimit("settings", context.userId);
+    if (busy) throw new Error(busy);
     const { assertFetchableBase } = await import("@/lib/agent/custom-endpoint.server");
     const base = await assertFetchableBase(data.base);
     const model = cleanCustomModel(data.model);
@@ -662,7 +667,8 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
     const row = await loadSettings(context.userId);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    const key = data.clearKey ? null : typed ? encryptSecret(typed) : row.custom_key;
+    const kept = sameEndpoint(row.custom_base, base) ? row.custom_key : null;
+    const key = data.clearKey ? null : typed ? encryptSecret(typed) : kept;
     await sql`
       update user_settings
       set custom_base = ${base}, custom_model = ${model}, custom_key = ${key},

@@ -4,15 +4,23 @@ import { figuresFrom } from "@/lib/agent/figures";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobEventRecord, JobRecord } from "./types";
+import type { KnownJob, SameJob } from "./known";
+import { readJobs } from "./list";
 import {
   failStaleJobsForProject,
-  JOB_KEEP_COUNT,
   makeRoomForJob,
   pruneFinishedJobs,
+  type Query,
 } from "./retention";
 import { insertQueuedJob, retryQueuedJob } from "./slots";
 import { recoverAbandonedJobs, STALE_AGENT_ERROR, STALE_JOB_ERROR } from "./recover";
-import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
+import {
+  agentInput,
+  autonomyModeInput,
+  jobCancelInput,
+  jobListInput,
+  jobPollInput,
+} from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
 import { readJobMemoryReceipt } from "./results.server";
 import { openText, sealText } from "@/lib/security/at-rest";
@@ -44,9 +52,10 @@ type JobRow = {
   finished_at: unknown;
   saved_steps?: number;
   agent_name?: string | null;
+  mark?: string;
 };
 
-function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
+function toRecord(row: JobRow): JobRecord {
   let edits: JobRecord["edits"] = null;
   if (row.result_edits) {
     try {
@@ -63,7 +72,7 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     projectId: row.project_id,
     kind: row.kind === "acp" ? "acp" : "composer",
     agentId: row.agent_id,
-    agentName: agentName ?? row.agent_name ?? builtin?.name ?? null,
+    agentName: row.agent_name ?? builtin?.name ?? null,
     instruction: openText(row.instruction),
     status: (["queued", "running", "paused", "done", "failed", "stopped"] as const).includes(
       row.status as JobRecord["status"],
@@ -78,14 +87,9 @@ function toRecord(row: JobRow, agentName: string | null = null): JobRecord {
     ...(row.status === "failed" && row.saved_steps ? { savedSteps: row.saved_steps } : {}),
     createdAt: asIso(row.created_at),
     finishedAt: row.finished_at ? asIso(row.finished_at) : null,
+    ...(row.mark ? { mark: row.mark } : {}),
   };
 }
-
-/**
- * For a running job that never said it was alive (one an older version claimed) and for
- * legacy queued rows without a payload. Everything else is judged by `recover.ts`.
- */
-export const JOB_STALE_MINUTES = 15;
 
 /**
  * Continues this project's jobs whose server is gone, and marks the ones that cannot be
@@ -109,28 +113,28 @@ async function failStaleJobs(userId: string, projectId: string | null) {
     userId,
     projectId,
     sealText(STALE_JOB_ERROR),
-    JOB_STALE_MINUTES,
   );
 }
 
-async function loadJobs(userId: string, projectId: string | null): Promise<JobRecord[]> {
-  await failStaleJobs(userId, projectId);
+/** The project's jobs, newest first. One the browser has already comes back only as `same`. */
+async function loadJobs(userId: string, projectId: string | null, known: KnownJob[] = []) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
-  // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
-  await pruneFinishedJobs((text, params) => sql.query(text, params), userId, projectId);
-  const rows = await sql<JobRow>`
-    select j.id, j.project_id, j.kind, j.agent_id, j.instruction, j.status, j.result_text, j.result_edits, j.result_memory_receipt, j.figures,
-           j.error, j.created_at, j.finished_at, a.name as agent_name,
-           (select count(*)::int from user_job_steps s where s.job_id = j.id and s.step like 'model#%') as saved_steps
-    from user_jobs j
-    left join user_agents a on a.id = j.agent_id
-    where j.user_id = ${userId}
-      and j.project_id is not distinct from ${projectId}
-    order by j.created_at desc
-    limit ${JOB_KEEP_COUNT}
-  `;
-  return rows.map((row) => toRecord(row, row.agent_name ?? null));
+  const query: Query = (text, params) => sql.query(text, params);
+  let list = await readJobs(query, userId, projectId, known);
+  // Looked after only when there is a reason to: an open editor asks every other second.
+  if (list.gone || list.past) {
+    if (list.gone) await failStaleJobs(userId, projectId);
+    // Finished jobs are kept for 30 days and only the newest 30: their replies hold the person's code.
+    if (list.past) await pruneFinishedJobs(query, userId, projectId);
+    list = await readJobs(query, userId, projectId, known);
+  }
+  return list;
+}
+
+async function allJobs(userId: string, projectId: string | null): Promise<JobRecord[]> {
+  const { rows } = await loadJobs(userId, projectId);
+  return rows.map((row) => toRecord(row as JobRow));
 }
 
 async function planOf(userId: string) {
@@ -139,13 +143,17 @@ async function planOf(userId: string) {
 }
 
 export const listJobs = createServerFn({ method: "POST" })
-  .validator(jobListInput)
+  .validator(jobPollInput)
   .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<JobRecord[]> => {
-    await failStaleJobs(context.userId, data.projectId ?? null);
-    const { resumeQueuedJobs } = await import("./runner.server");
-    await resumeQueuedJobs(context.userId, data.projectId);
-    return loadJobs(context.userId, data.projectId);
+  .handler(async ({ context, data }): Promise<(JobRecord | SameJob)[]> => {
+    const { rows, waiting } = await loadJobs(context.userId, data.projectId, data.known);
+    if (waiting) {
+      const { resumeQueuedJobs } = await import("./runner.server");
+      await resumeQueuedJobs(context.userId, data.projectId);
+    }
+    return rows.map((row) =>
+      row.same ? { id: String(row.id), same: true as const } : toRecord(row as JobRow),
+    );
   });
 
 /** Recent lifecycle events for the authenticated user's active project. */
@@ -306,7 +314,7 @@ export const cancelJob = createServerFn({ method: "POST" })
       const { abortJob } = await import("./runner.server");
       abortJob(data.id);
     }
-    return loadJobs(context.userId, data.projectId);
+    return allJobs(context.userId, data.projectId);
   });
 
 /** Retry a failed or stopped job from its encrypted payload, within the same project and plan limits. */
@@ -364,7 +372,7 @@ export const retryJob = createServerFn({ method: "POST" })
     const { runJob } = await import("./runner.server");
     const { keepAlive } = await import("./keep-alive.server");
     keepAlive(runJob(data.id, context.userId));
-    return loadJobs(context.userId, data.projectId);
+    return allJobs(context.userId, data.projectId);
   });
 
 /** Pause only jobs that have not started; running agents cannot be checkpointed safely. */
@@ -392,7 +400,7 @@ export const pauseJob = createServerFn({ method: "POST" })
         throw new Error("A running job cannot be paused safely yet. Stop it instead.");
       }
     }
-    return loadJobs(context.userId, data.projectId);
+    return allJobs(context.userId, data.projectId);
   });
 
 /** Resume a paused job from its encrypted payload, and from any steps an earlier server finished. */
@@ -441,7 +449,7 @@ export const resumeJob = createServerFn({ method: "POST" })
       const { keepAlive } = await import("./keep-alive.server");
       keepAlive(runJob(data.id, context.userId));
     }
-    return loadJobs(context.userId, data.projectId);
+    return allJobs(context.userId, data.projectId);
   });
 
 /** The active workspace's server-enforced autonomy mode. */

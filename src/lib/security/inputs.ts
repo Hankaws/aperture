@@ -68,6 +68,20 @@ export const polarCheckoutInput = z.object({
   successUrl: text(500).optional(),
   returnUrl: text(500).optional(),
 });
+/** Phase 7.5 team org seat management. Handlers apply the seat and name rules. */
+export const teamOrgCreateInput = z.object({
+  name: text(200).optional(),
+  seats: z.number().int().optional(),
+});
+export const teamOrgMemberInput = z.object({
+  member: text(320).min(1),
+  role: z.enum(["admin", "member"]).optional(),
+});
+export const teamOrgRoleInput = z.object({
+  member: text(320).min(1),
+  role: z.enum(["admin", "member"]),
+});
+export const teamOrgSeatsInput = z.object({ seats: z.number().int() });
 export const providerInput = z.enum(PROVIDERS);
 export const modelSourceInput = z.enum(["hosted", "custom", "local", ...PROVIDERS]);
 

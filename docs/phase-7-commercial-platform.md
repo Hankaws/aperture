@@ -8,7 +8,7 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 | 7.2   | Polar webhook route, idempotent delivery receipts, and account state transitions               | Draft PR |
 | 7.3   | Polar checkout & customer portal server functions (sandbox-tested, gated off by default)       | Draft PR |
 | 7.4   | Server-side entitlement enforcement across hosted PR checks, sandbox runs, and concurrent jobs | Draft PR |
-| 7.5   | Team org seat management, billing usage view, and owner launch checklist                       | Planned  |
+| 7.5   | Team org seat management, billing usage view, and owner launch checklist                       | Draft PR |
 
 ## Non-negotiable boundary
 
@@ -54,9 +54,18 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 
 **Evidence:** `src/lib/billing/enforcement.server.test.ts` and `src/lib/billing/enforcement.pglite.test.ts` run offline (PGLite with all migrations, no credentials or network calls). They verify that self-hosted mode allows every gated capability without loading entitlements, that hosted Hobby is refused hosted PR checks and sandbox runs while keeping its one background job, that Pro and Team limits and the Team concurrency cap of three are enforced, that lapsed subscriptions fall back to Hobby, that deleting accounts are refused, that lookup failures fail closed without leaking the error, and that `runScript` refuses hosted Hobby before the runner starts.
 
-## Next slice — Phase 7.5
+## Phase 7.5 — Team org seat management, billing usage view, and owner launch checklist
 
-- Team org seat management, billing usage view, and owner launch checklist: org seats and pooled sandbox quota administration, a signed-in usage/plan view that reads the same server-side entitlements, and the owner's pre-launch checklist, while public sales stay off by default.
+- **Team org seat management (`migrations/0057_billing_org_members.sql`, `src/lib/billing/team-org.server.ts`).** Adds an optional `billing_orgs.name` and a `billing_org_members` table (owner, admin, member; one org per person). The migration is additive, so the released version keeps running on the new schema. A deleted account's seat is removed through the foreign key on `"user"`, and the account write fence refuses late inserts for deleted accounts. `getTeamOrg`, `createTeamOrg`, `addTeamOrgMember`, `removeTeamOrgMember`, `setTeamOrgMemberRole`, `setTeamOrgSeats`, and `leaveTeamOrg` answer `not_available` without touching the database unless `APERTURE_DEPLOYMENT_MODE=hosted`. They only ever act on the signed-in caller's own org (no call takes an org id), refuse anonymous visitors and deleted or deleting accounts, require an effective Team plan to create an org, add members, or raise seats, and let owners and admins manage members (only the owner changes roles or seats). Seats stay between 1 and 500 and never drop below the seats in use; members cannot exceed seats. Membership stays in step with `user_settings.billing_org_id`, which the pooled Team sandbox quota (200 per seat) already reads. Failures fail closed as `org_unavailable`.
+- **Billing usage view (`src/lib/billing/usage.server.ts`, `src/components/site/billing-usage.tsx`).** `getBillingUsage` reads the same server-side entitlements as the hosted gates and returns the deployment mode, effective plan, sandbox runs against the monthly quota (pooled for Team orgs), and live background jobs against the concurrency cap. Settings → Plan shows it in a Usage panel. Upgrade and customer-portal buttons appear only when hosted Polar sales are explicitly enabled, and never for anonymous visitors. The view never includes Polar tokens, webhook secrets, customer or subscription ids, or provider payloads.
+- **Rate-limited server functions (`src/lib/billing/team.api.ts`).** All eight new server functions sit behind `authMiddleware` and `overLimit("billing", context.userId)`.
+- **Owner launch checklist ([phase-7-owner-launch-checklist.md](phase-7-owner-launch-checklist.md)).** Lists the owner's decisions and checks before `APERTURE_POLAR_LIVE_APPROVED=1`: pricing and seat minimums, a Polar sandbox end-to-end run, webhook secret and production configuration, tax/VAT, terms and refund wording, rollback and kill switch, and the open-source boundary. `ownerLaunchReadiness` (`src/lib/billing/launch-readiness.ts`) is a read-only, offline check that reports each setting as set or missing without contacting Polar or printing secrets.
+
+**Evidence:** `src/lib/billing/team-org.server.test.ts` and `src/lib/billing/usage.server.test.ts` run offline against PGLite with all migrations (`0001`–`0057`). They cover org creation, seat limits and minimums, owner/admin authorization, cross-org isolation, deletion fences, deleted-member seat release, downgrade behavior, usage counts for self-hosted and hosted Hobby/Pro/Team, sales-flag gating, fail-closed errors, and zero secret leakage.
+
+## Phase 7 status and handoff
+
+Slices 7.1–7.5 are each in a stacked draft PR. Phase 7 code is complete for review; public sales remain off. Next is **Phase 8 — production readiness**, together with the owner decisions in the [owner launch checklist](phase-7-owner-launch-checklist.md) before any live Polar sales.
 
 ## Owner decisions needed before live launch
 

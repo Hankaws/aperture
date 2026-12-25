@@ -946,9 +946,14 @@ test("an outside agent is told what is selected, for as long as the open file ha
     await last("Darker"),
     "Selected in the editor: line 3 of app.yml, as it was before the change that waits\n> red",
   );
-  // Of a password picked without its name only the place is told.
-  select("correct-horse-battery", 1);
-  assert.match(await last("Longer"), /^Selected in the editor: line 1 of app\.yml, as .* waits$/);
+  // A password picked without its name, or a part of one, is told as the agent's files have it.
+  for (const picked of ["correct-horse-battery", "horse-bat"]) {
+    select(picked, 1);
+    assert.match(
+      await last("Longer"),
+      /^Selected in the editor: line 1 of app\.yml, as .* waits\n> \[redacted\]$/,
+    );
+  }
 
   // Nothing is selected: the cursor stands in a line, that line is not there any more, or another file is open.
   // The last it hears is then about the files, and what is hidden in them.

@@ -197,6 +197,8 @@ export const botChatInput = z.object({
     .array(z.object({ name: z.string().max(200), text: z.string().max(20_000) }))
     .max(3)
     .optional(),
+  /** Another saved model than the chosen one, for this answer: the person pressed for it. */
+  provider: providerInput.optional(),
 });
 /** A private chat's turns: no repository, no bot (`bot/private-chat.ts`). */
 export const privateChatInput = z.object({
@@ -215,6 +217,8 @@ export const privateChatInput = z.object({
     .optional(),
   /** Summoned in the editor: what it shows, checked again by the handler (`bot/editor-context.ts`). */
   editor: z.custom<Record<string, unknown>>(isRecord).optional(),
+  /** Another saved model than the chosen one, for this answer: the person pressed for it. */
+  provider: providerInput.optional(),
 });
 /** One of the person's conversations with their bot (`my-bot.ts`). */
 const chatId = z.string().regex(CHAT_ID);

@@ -122,7 +122,40 @@ export function formatUiGraph(
     classes.length ? `Repo classes: ${classes.slice(0, 24).join(", ")}` : "",
     comps.length ? `Components: ${comps.map((c) => `${c.name} @ ${c.path}`).join("; ")}` : "",
     nearest.length ? `Nearest UI files: ${nearest.join(", ")}` : "",
+    INTERACTION_BRIEF,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/**
+ * What a design change has to settle before it draws, in the project's own
+ * tokens. Recordings of other products stay references: nothing of theirs is copied.
+ */
+export const INTERACTION_BRIEF = [
+  "Before any edit, say how this control responds:",
+  "the resting view, the input, what commits it, what cancels it, and where focus lands.",
+  "Keep this project's type, color and spacing. Do not copy another product's assets.",
+  "A gesture needs a keyboard or button path.",
+  "New motion needs @media (prefers-reduced-motion: reduce), and that path changes the content without sliding it.",
+  "Separate the movement that follows the pointer from the animation after release.",
+].join(" ");
+
+const MOTION = /@keyframes|\banimation(?:-name)?\s*:|\btransition\s*:/i;
+const REDUCED = /prefers-reduced-motion\s*:\s*reduce/i;
+
+export type MotionLook = { path: string; kind: "missing" | "kept" };
+
+/** Motion this change adds. `missing` when the file still has no reduced-motion path. */
+export function motionLook(
+  edits: Array<{ path: string; oldText: string; newText: string }>,
+): MotionLook | null {
+  let kept: MotionLook | null = null;
+  for (const edit of edits) {
+    if (!/\.(css|html?|tsx|jsx)$/i.test(edit.path)) continue;
+    if (!MOTION.test(edit.newText) || MOTION.test(edit.oldText)) continue;
+    if (REDUCED.test(edit.newText)) kept ??= { path: edit.path, kind: "kept" };
+    else return { path: edit.path, kind: "missing" };
+  }
+  return kept;
 }

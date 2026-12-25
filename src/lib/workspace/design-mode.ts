@@ -1,5 +1,12 @@
 import { collectImports } from "./module-graph.ts";
 import { formatTokens, readTokens, type DesignToken, type MatchedRule } from "./design-styles.ts";
+import {
+  ASKED_OUTSIDE,
+  atDocumentStart,
+  ownScript,
+  scriptsOffPolicy,
+  sealPage,
+} from "./sealed-page.ts";
 
 export type DesignCapture = {
   id: string;
@@ -200,7 +207,9 @@ export function isDesignPayload(
     typeof bounds!.y === "number" &&
     typeof bounds!.w === "number" &&
     typeof bounds!.h === "number" &&
-    (o.screenshot === null || typeof o.screenshot === "string") &&
+    // The app shows it: a picture the page carries, never an address the app would then ask for.
+    (o.screenshot === null ||
+      (typeof o.screenshot === "string" && o.screenshot.startsWith("data:image/"))) &&
     (o.classes === undefined ||
       (Array.isArray(o.classes) &&
         o.classes.length <= 40 &&
@@ -257,38 +266,15 @@ function inlineScripts(html: string, files: Record<string, string>, entry: strin
 }
 
 /**
- * One per session, for the preview's own scripts (picker, error reporter,
- * render probe). The page's markup cannot know it, so with scripts off a
- * Content-Security-Policy that admits only this nonce runs ours and nothing
- * of the page's: no script tag, no inline handler, no javascript: URL, however
- * it is spelled. Stripping them with patterns alone missed `<svg/onload=…>`.
+ * The page as one document, with the project's own styles and scripts in it.
+ *
+ * `sealed`: the page of a change that waits, which loads nothing from other sites (`sealed-page.ts`). It goes
+ * into the app inside `sealedFrame`.
  */
-const PREVIEW_NONCE = (() => {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-})();
-
-/** Our own script, carrying the nonce. `\u002f` keeps a literal `</script>` out of this source. */
-function ownScript(body: string): string {
-  return `<script nonce="${PREVIEW_NONCE}">${body}<\u002fscript>`;
-}
-
-/** The policy for a page whose scripts are off. First in the document, so it covers everything after it. */
-export function scriptsOffPolicy(): string {
-  return `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${PREVIEW_NONCE}'; object-src 'none'; base-uri 'none'">`;
-}
-
-/** Puts `tag` before any of the page's own markup: right after a leading doctype, else at the very start. */
-function atDocumentStart(html: string, tag: string): string {
-  const doctype = /^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i.exec(html);
-  return doctype ? `${doctype[0]}${tag}${html.slice(doctype[0].length)}` : `${tag}${html}`;
-}
-
 export function assembleHtmlPreview(
   files: Record<string, string>,
   entry: string,
-  options: { runScripts?: boolean } = {},
+  options: { runScripts?: boolean; sealed?: boolean } = {},
 ): string {
   const runScripts = options.runScripts === true;
   let html = sanitizePreviewHtml(files[entry] ?? "", { keepScripts: runScripts });
@@ -310,7 +296,8 @@ export function assembleHtmlPreview(
     : `${html}${script}`;
   // The error reporter goes first: the page's own scripts run before the
   // picker at the end, and an error they throw while loading would be missed.
-  html = injectFirst(html, ownScript(ERROR_REPORTER_SCRIPT));
+  html = injectFirst(html, ownScript(reporterScript(options.sealed === true)));
+  if (options.sealed) return sealPage(html, { runScripts });
   return runScripts ? html : atDocumentStart(html, scriptsOffPolicy());
 }
 
@@ -323,27 +310,51 @@ function injectFirst(html: string, script: string): string {
   return `${script}${html}`;
 }
 
-/** Tells the editor about script errors in the live preview, once each. */
-export const ERROR_REPORTER_SCRIPT = `(() => {
+/**
+ * Tells the editor about script errors in the live preview, once each. On a sealed page also what it asked
+ * other sites for; an error waits a moment there, so that a request the preview refused is not reported as a
+ * fault of the page.
+ */
+function reporterScript(sealed: boolean): string {
+  return `(() => {${sealed ? ASKED_OUTSIDE : ""}
   var seen = [];
+  function send(data) { try { parent.postMessage(data, "*"); } catch (e) {} }
   function report(msg, error, line) {
     msg = String(msg || "Script error").slice(0, 180);
     if (seen.indexOf(msg) >= 0 || seen.length >= 20) return;
     seen.push(msg);
     var stack = error && typeof error.stack === "string" ? error.stack.split("\\n").slice(0, 12).join("\\n") : "";
-    try { parent.postMessage({ type: "aperture-preview-error", message: msg, stack: stack, line: line || 0 }, "*"); } catch (e) {}
+    var found = { type: "aperture-preview-error", message: msg, stack: stack, line: line || 0 };
+    ${sealed ? "setTimeout(function () { if (!refused(msg)) send(found); }, 200);" : "send(found);"}
   }
   window.addEventListener("error", function (e) { if (e instanceof ErrorEvent) report(e.message, e.error, e.lineno); });
-  window.addEventListener("unhandledrejection", function (e) { report(e.reason && e.reason.message ? e.reason.message : e.reason, e.reason, 0); });
+  window.addEventListener("unhandledrejection", function (e) { report(e.reason && e.reason.message ? e.reason.message : e.reason, e.reason, 0); });${
+    sealed
+      ? `
+  var told = 0, timer = 0;
+  function tell() {
+    timer = 0;
+    askedByLinks();
+    if (outside.length > told) send({ type: "aperture-preview-outside", outside: outside });
+    told = outside.length;
+  }
+  function soon() { timer = timer || setTimeout(tell, 100); }
+  document.addEventListener("securitypolicyviolation", soon);
+  window.addEventListener("load", soon);`
+      : ""
+  }
 })();`;
+}
 
 /**
  * Reports how the page went, once: the script errors it threw and whether it
  * rendered anything at all. Goes first in the document so errors thrown by the
  * page's own scripts are caught; resource errors are ignored, because relative
  * URLs cannot load in a srcdoc frame and would fail every page with an image.
+ * The page is sealed (`sealed-page.ts`), so it also says what was not loaded,
+ * and leaves out an error that only says so.
  */
-export const RENDER_PROBE_SCRIPT = `(() => {
+export const RENDER_PROBE_SCRIPT = `(() => {${ASKED_OUTSIDE}
   var errors = [];
   var details = [];
   function add(msg, error, line) {
@@ -359,19 +370,25 @@ export const RENDER_PROBE_SCRIPT = `(() => {
     var body = document.body;
     var text = body ? (body.innerText || "").trim().length : 0;
     var media = body ? body.querySelectorAll("img,svg,canvas,video,input,button,select,textarea").length : 0;
-    try { parent.postMessage({ type: "aperture-render-probe", errors: errors, details: details, blank: text === 0 && media === 0 }, "*"); } catch (e) {}
+    askedByLinks();
+    errors = errors.filter(function (msg) { return !refused(msg); });
+    details = details.filter(function (row) { return !refused(row.message); });
+    try { parent.postMessage({ type: "aperture-render-probe", errors: errors, details: details, blank: text === 0 && media === 0, outside: outside, ownServer: ownServer }, "*"); } catch (e) {}
   }
   function later() { setTimeout(finish, 300); }
   if (document.readyState === "complete") later(); else window.addEventListener("load", later);
 })();`;
 
-/** The staged page as the preview would show it, plus the probe that reports back. */
+/** The staged page, sealed, plus the probe that reports back. */
 export function renderProbeDocument(
   files: Record<string, string>,
   entry: string,
   options: { runScripts?: boolean } = {},
 ): string {
-  return injectFirst(assembleHtmlPreview(files, entry, options), ownScript(RENDER_PROBE_SCRIPT));
+  return injectFirst(
+    assembleHtmlPreview(files, entry, { ...options, sealed: true }),
+    ownScript(RENDER_PROBE_SCRIPT),
+  );
 }
 
 /**
@@ -430,13 +447,19 @@ export const SNAPSHOT_SCRIPT = `(() => {
   if (document.readyState === "complete") later(); else window.addEventListener("load", later);
 })();`;
 
-/** The page as the preview would show it, with the script that takes its picture. */
+/**
+ * The page, sealed, with the script that takes its picture. The kept page too, so that the two pictures lack
+ * the same things. A picture never had what a page loads from other sites: drawn through an SVG, none of it is.
+ */
 export function snapshotDocument(
   files: Record<string, string>,
   entry: string,
   options: { runScripts?: boolean } = {},
 ): string {
-  return injectFirst(assembleHtmlPreview(files, entry, options), ownScript(SNAPSHOT_SCRIPT));
+  return injectFirst(
+    assembleHtmlPreview(files, entry, { ...options, sealed: true }),
+    ownScript(SNAPSHOT_SCRIPT),
+  );
 }
 
 export function previewMarkupKey(html: string): string {

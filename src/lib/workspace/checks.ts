@@ -8,7 +8,7 @@
  */
 import type { ProposedEdit, VerifyReport } from "./types";
 import { importersOf, importIssues } from "./module-graph.ts";
-import { plural } from "../plural.ts";
+import { nameList, plural } from "../plural.ts";
 import { issuesForText, isCheckablePath, isPreviewPath, mergeEdits } from "./preview-check.ts";
 import type { ParseCheck } from "./ts-parse.ts";
 import { isScriptPath } from "./syntax-check.ts";
@@ -20,6 +20,7 @@ import { testChanges } from "../runner/tampering.ts";
 import { projectChecksRow } from "./project-checks.ts";
 import { safetyFindings, type SafetyFinding } from "./safety.ts";
 import { ApplyOverride } from "./apply-override.ts";
+import { motionLook } from "../agent/ui-graph.ts";
 
 /** Real `tsc` on the staged change: running, its findings, or why it could not run. Null: not asked. */
 export type TscCheck = null | { state: "running" } | TscOutcome;
@@ -32,6 +33,7 @@ export type CheckId =
   | "preview"
   | "tests"
   | "safety"
+  | "motion"
   | "project"
   | "maintainer"
   | "claims"
@@ -56,7 +58,16 @@ export type CheckRow = {
 export type RenderResult =
   | null
   | { state: "pending" }
-  | { state: "done"; errors: string[]; blank: boolean; evidence?: string }
+  | {
+      state: "done";
+      errors: string[];
+      blank: boolean;
+      evidence?: string;
+      /** The other sites it wanted something from. It gets nothing from them while the change waits (`sealed-page.ts`). */
+      outside?: string[];
+      /** Its scripts asked its own server for something, and no server of its own runs here. */
+      ownServer?: boolean;
+    }
   | { state: "timeout" };
 
 /** The project's tests, run in this browser tab against the staged files. */
@@ -411,6 +422,14 @@ export function importersOfRemoved(files: Record<string, string>, edits: Propose
   return importersOf(files, mergeEdits(files, edits), removed).filter((path) => !edited.has(path));
 }
 
+/** What the page asked for and did not get, for the end of what a row says: "" when it got everything. */
+function unanswered(render: { outside?: string[]; ownServer?: boolean }): string {
+  const outside = render.outside?.length
+    ? ` Until you apply the change, it loads nothing from ${nameList(render.outside)}.`
+    : "";
+  return `${outside}${render.ownServer ? " Its own server does not run here." : ""}`;
+}
+
 export function changeChecks(input: {
   files: Record<string, string>;
   edits: ProposedEdit[];
@@ -564,20 +583,26 @@ export function changeChecks(input: {
                 label: "Preview renders",
                 status: "fail",
                 detail: `${render.errors[0]}${render.errors.length > 1 ? ` (+${render.errors.length - 1} more)` : ""}`,
-                evidence: render.evidence || render.errors.join("\n"),
+                evidence: [render.evidence || render.errors.join("\n"), unanswered(render).trim()]
+                  .filter(Boolean)
+                  .join("\n"),
               }
             : render.blank
               ? {
                   id: "preview",
                   label: "Preview renders",
-                  status: "fail",
-                  detail: "The staged page renders blank.",
+                  ...(unanswered(render)
+                    ? {
+                        status: "skip",
+                        detail: `Not judged: the page stays empty.${unanswered(render)}`,
+                      }
+                    : { status: "fail", detail: "The staged page renders blank." }),
                 }
               : {
                   id: "preview",
                   label: "Preview renders",
                   status: "pass",
-                  detail: "The staged page renders with no errors.",
+                  detail: `The staged page renders with no errors.${unanswered(render)}`,
                 };
 
   const tests = tamperedRow(
@@ -585,6 +610,7 @@ export function changeChecks(input: {
     testChanges(files, edits),
   );
   const safety = safetyRow(safetyFindings(files, edits));
+  const motion = motionRow(edits);
   const project = projectChecksRow(files, edits, input.projectMs);
   return [
     parsesRow,
@@ -593,10 +619,32 @@ export function changeChecks(input: {
     preview,
     tests,
     safety,
+    ...(motion ? [motion] : []),
     ...(project ? [project] : []),
     ...(input.hooks ?? []).map(hookRow),
     ...skillRows(verify ?? null),
   ];
+}
+
+/** New motion with no reduced-motion path is amber. It does not hold Apply. */
+export function motionRow(edits: ProposedEdit[]): CheckRow | null {
+  const look = motionLook(edits);
+  if (!look) return null;
+  if (look.kind === "kept")
+    return {
+      id: "motion",
+      label: "Motion",
+      status: "pass",
+      detail: `${look.path} adds motion and a reduced-motion path.`,
+      path: look.path,
+    };
+  return {
+    id: "motion",
+    label: "Motion",
+    status: "warn",
+    detail: `${look.path} adds motion and no prefers-reduced-motion. With reduced motion, change the content without sliding it.`,
+    path: look.path,
+  };
 }
 
 /**

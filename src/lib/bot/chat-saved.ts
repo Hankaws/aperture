@@ -57,13 +57,19 @@ function allVersions(entries: Entry[], at: number): Entry[][] {
 
 /**
  * The conversation with everything from `at` on replaced by `tail`, the replaced part kept as a
- * version of it, so it can be shown again. The newest version is the last, and it is shown.
+ * version of it, so it can be shown again. The newest version is the last, and it is shown. An
+ * answer that never came is not kept as one, only the versions it had.
  */
 export function withVersion(entries: Entry[], at: number, tail: Entry[]): Entry[] {
   if (tail.length === 0 || at < 0 || at >= entries.length)
     return [...entries.slice(0, at), ...tail];
-  const others = allVersions(entries, at).slice(-(MAX_VERSIONS - 1));
+  const old = entries[at]!;
+  const never = old.role === "assistant" && old.error;
+  const others = (never ? (old.versions?.others ?? []) : allVersions(entries, at)).slice(
+    -(MAX_VERSIONS - 1),
+  );
   const [first, ...rest] = bare(tail);
+  if (others.length === 0) return [...entries.slice(0, at), first!, ...rest];
   return [...entries.slice(0, at), { ...first!, versions: { others, at: others.length } }, ...rest];
 }
 

@@ -66,12 +66,9 @@ export const Route = createFileRoute("/api/sandbox-check")({
         const { overLimit } = await import("@/lib/security/rate-limit");
         const busy = await overLimit("checks", caller.userId);
         if (busy) return reply({ error: busy }, 429);
-        const limit = 4_000_000;
-        if (Number(request.headers.get("content-length")) > limit)
-          return reply({ error: "Request is too large." }, 413);
-        const raw = await request.text();
-        if (new TextEncoder().encode(raw).byteLength > limit)
-          return reply({ error: "Request is too large." }, 413);
+        const { readCapped } = await import("@/lib/security/read-capped");
+        const raw = await readCapped(request, 4_000_000);
+        if (raw === null) return reply({ error: "Request is too large." }, 413);
         let data: unknown;
         try {
           data = JSON.parse(raw);

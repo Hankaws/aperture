@@ -29,6 +29,7 @@
  * components read the user via `@/lib/auth/use-current-user`; server functions get
  * a verified id via `@/lib/auth/middleware`.
  */
+import { directGoogle } from "./direct-google";
 import { betterAuth } from "better-auth";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
@@ -78,7 +79,10 @@ const grokClientId = env("GROK_AUTH_CLIENT_ID") ?? previewClientId();
 const grokClientSecret = env("GROK_AUTH_CLIENT_SECRET") ?? previewClientSecret();
 
 /** True when federated sign-in is active (real auth is enforced). */
-export const authConfigured = !authDisabled && Boolean(grokClientId && grokClientSecret);
+const brokerConfigured = !authDisabled && Boolean(grokClientId && grokClientSecret);
+const google = directGoogle(env, brokerConfigured);
+export const authConfigured = brokerConfigured || Boolean(google);
+export const directGoogleEnabled = Boolean(google);
 
 // This app's own Better Auth origin. When deployed the deployer injects the
 // public URL. In the sandbox live preview there's no fixed URL (each preview gets
@@ -151,7 +155,7 @@ export const SESSION_COOKIES = {
 
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
-const grokOAuthPlugin = authConfigured
+const grokOAuthPlugin = brokerConfigured
   ? genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
@@ -174,6 +178,7 @@ const grokOAuthPlugin = authConfigured
   : null;
 
 export const auth = betterAuth({
+  socialProviders: google ? { google } : {},
   baseURL,
   // Deployed apps inject BETTER_AUTH_SECRET. Preview: process-stable secret on
   // hmrSingleton so HMR doesn't invalidate PGLite-backed sessions.

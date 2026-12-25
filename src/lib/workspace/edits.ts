@@ -1,6 +1,6 @@
 import type { ChatMessage, ProposedEdit } from "./types";
 import { hiddenIn, onOneLine, shownPart } from "../security/hidden-in.ts";
-import { isSecretPath } from "../security/redact.ts";
+import { isSecretPath, redactSecrets } from "../security/redact.ts";
 import { openCopyIds, pendingForRun, type RunCopy } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
 import { mergeThree, withChanges, type Hunk } from "./merge3.ts";
@@ -279,12 +279,13 @@ export const forAgent = <T extends SelectedText>(selection: T | null): T | null 
   selection && isSecretPath(selection.path) ? { ...selection, text: "" } : selection;
 
 /**
- * What is selected in a file, without what is hidden in that file: a password selected on its own
- * does not look like one. Null where these lines of the file do not say this.
+ * What is selected, for a model. A password that is selected on its own does not look like one, so
+ * it is hidden by where it stands in its file. What these lines of the file do not say is hidden as
+ * any other text.
  */
-export function shownSelection(file: string | undefined, selection: SelectedText): string | null {
-  if (file === undefined || !hasTextAt(file, selection)) return null;
+export function shownSelection(file: string | undefined, selection: SelectedText): string {
   const { path, text, fromLine } = selection;
+  if (file === undefined || !hasTextAt(file, selection)) return redactSecrets(text, path);
   const real = file.replace(/\r\n?/g, "\n");
   const hidden = hiddenIn(real, path);
   // Where the same text also stands there unhidden, it tells nothing new.

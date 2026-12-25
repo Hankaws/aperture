@@ -342,6 +342,29 @@ test("the chat follows the project's lessons, and ignores anything that is not o
   assert.equal(systems[0]?.includes("integer cents"), false);
 });
 
+test("no password reaches the model: from the person, their instructions, a lesson or GitHub", async () => {
+  const secret = "postgres://app:correct-horse@db/shop";
+  const { model, seen } = scripted([
+    { content: "", tool_calls: [call("read_thread", { number: 7 })] },
+    { content: "Done." },
+  ]);
+  await runBotChat(
+    "acme/shop",
+    [{ role: "user", text: `Is ${secret} right?` }],
+    model,
+    {
+      ...github,
+      readThread: async () => `Issue #7: ${secret}`,
+      lessons: async () => `<!-- lesson m1 down -->\n- The database is at ${secret}.`,
+    },
+    "2026-12-25",
+    { name: "Ada", instructions: `Look in ${secret} first.` },
+  );
+  const sent = JSON.stringify(seen.at(-1)!.messages);
+  assert.equal(sent.split("postgres://app:[redacted]@db/shop").length - 1, 4);
+  assert.doesNotMatch(sent, /correct-horse/);
+});
+
 test("each lookup is told as it starts, in the chat's words", async () => {
   const { model } = scripted([
     { content: "Let me check.", tool_calls: [call("list_open", {}), call("ci_status", {})] },

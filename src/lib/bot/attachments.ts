@@ -7,6 +7,8 @@
  * Pure, for tests.
  */
 
+import { isSecretPath, redactSecrets } from "../security/redact.ts";
+
 export type ChatFile = { name: string; text: string };
 
 /** Text files to a message at most, the characters of one, and of all. */
@@ -37,7 +39,14 @@ export function fileName(raw: string): string {
   return name.length <= 80 ? name : `${name.slice(0, 79)}…`;
 }
 
-/** The text files of a request, checked; an error says what is wrong in words for the person. */
+/** Why a file does not go along, by its name. Null when it may. */
+export const keptBack = (name: string): string | null =>
+  isSecretPath(name) ? `${fileName(name)} holds secrets, so it does not go to a model.` : null;
+
+/**
+ * The text files of a request, checked, with the keys and passwords in them hidden as in a
+ * project's files; an error says what is wrong in words for the person.
+ */
 export function validFiles(raw: unknown): { files: ChatFile[] } | { error: string } {
   if (raw === undefined || raw === null) return { files: [] };
   if (!Array.isArray(raw)) return { error: "The files could not be read." };
@@ -51,8 +60,13 @@ export function validFiles(raw: unknown): { files: ChatFile[] } | { error: strin
       return { error: "The files could not be read." };
     if (file.text.length > FILE_LIMITS.chars)
       return { error: `${fileName(file.name)} is too long. Attach a shorter file.` };
+    const error = keptBack(file.name);
+    if (error) return { error };
     total += file.text.length;
-    files.push({ name: fileName(file.name), text: file.text });
+    files.push({
+      name: fileName(file.name),
+      text: redactSecrets(file.text, file.name, { keepLines: true }),
+    });
   }
   if (total > FILE_LIMITS.total)
     return { error: "Those files are too long together. Attach fewer." };

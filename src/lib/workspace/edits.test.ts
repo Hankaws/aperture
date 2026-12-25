@@ -219,7 +219,9 @@ test("a password that is selected is hidden, also on its own and in part", () =>
   assert.equal(at("const port = 1;", 6), "const port = 1;");
   // The same word as a name, which its line shows anyway.
   assert.equal(at("app", 5), "app");
-  // Not what these lines say.
-  assert.equal(at("correct-horse", 2), null);
-  assert.equal(shownSelection(undefined, { path: "a", text: "a", fromLine: 1, toLine: 1 }), null);
+  // Not what these lines say, or no file to look in.
+  const line = 'password: "correct-horse"';
+  assert.equal(at(line, 2), 'password: "[redacted]"');
+  const selection = { path: "src/db.ts", text: line, fromLine: 1, toLine: 1 };
+  assert.equal(shownSelection(undefined, selection), 'password: "[redacted]"');
 });

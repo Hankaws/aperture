@@ -11,10 +11,11 @@ import {
 import type { CodeRef } from "@/lib/bot/code-refs";
 import type { ComposerStatus } from "@/lib/bot/composer-status";
 import { useSummon } from "@/lib/bot/summon-store";
-import { isSecretPath } from "@/lib/security/redact";
+import { withoutQuoted } from "@/lib/security/hidden-in";
+import { isSecretPath, redactSecrets } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { activeCopyOf, dropNote, openCopyIds } from "@/lib/workspace/copies";
-import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
+import { editsUnderCheck, listPendingEdits, shownSelection } from "@/lib/workspace/edits";
 import { collectImports, resolveSpecifier } from "@/lib/workspace/module-graph";
 import { useWorkspace } from "@/lib/workspace/store";
 
@@ -59,6 +60,10 @@ function peekOf(ws: Workspace): EditorPeek {
   };
 }
 
+/** A file as the bot may read it, with its lines where they are. Hidden first and then cut. */
+const shownFile = (ws: Workspace, path: string) =>
+  redactSecrets(ws.files[path] ?? "", path, { keepLines: true });
+
 /** The other files that go: those asked for first, then the imports, within the limits. */
 function otherFiles(
   ws: Workspace,
@@ -72,7 +77,7 @@ function otherFiles(
   const add = (at: string, why: EditorFile["why"]) => {
     if (at === path || extra.some((f) => f.path === at)) return;
     if (extra.length >= EDITOR_LIMITS.extra || total >= EDITOR_LIMITS.extraTotal) return;
-    const text = (ws.files[at] ?? "").slice(
+    const text = shownFile(ws, at).slice(
       0,
       Math.min(EDITOR_LIMITS.extraFile, EDITOR_LIMITS.extraTotal - total),
     );
@@ -103,9 +108,10 @@ async function problemsIn(ws: Workspace, path: string, text: string): Promise<Ed
   const timer = window.setTimeout(() => control.abort(), PROBLEMS_MS);
   try {
     const found = await tsProblems(ws.files, path, text, control.signal);
+    const shown = withoutQuoted(text, path);
     return (found ?? []).slice(0, EDITOR_LIMITS.problems).map((p) => ({
       line: lineAt(text, p.start),
-      message: p.message,
+      message: shown(p.message),
       severity: p.severity,
     }));
   } catch {
@@ -115,14 +121,14 @@ async function problemsIn(ws: Workspace, path: string, text: string): Promise<Ed
   }
 }
 
-/** What the editor shows now, for the summoned bot: never a secret file's text. */
+/** What the editor shows now, for the summoned bot: never a secret file's text, nor a key or password in another. */
 async function editorContext(asked: string[] = []): Promise<EditorContext> {
   const ws = useWorkspace.getState();
   const path = openPath(ws);
   const secret = path ? isSecretPath(path) : false;
   const text = path && !secret ? ws.files[path]! : "";
   const sel = secret ? null : selectionIn(ws, path);
-  const shown = fileWindow(text, sel);
+  const shown = fileWindow(path && !secret ? shownFile(ws, path) : "", sel);
   return {
     project: ws.name,
     files: Object.keys(ws.files).length,
@@ -134,7 +140,7 @@ async function editorContext(asked: string[] = []): Promise<EditorContext> {
       ? {
           fromLine: sel.fromLine,
           toLine: sel.toLine,
-          text: sel.text.slice(0, EDITOR_LIMITS.selection),
+          text: shownSelection(text, sel).slice(0, EDITOR_LIMITS.selection),
         }
       : null,
     problems: path && !secret ? await problemsIn(ws, path, text) : [],

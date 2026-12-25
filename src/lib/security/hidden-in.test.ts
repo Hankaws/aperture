@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aroundCursor, hiddenIn, shownPart, valuesOn } from "./hidden-in.ts";
+import { aroundCursor, hiddenIn, shownPart, valuesOn, withoutQuoted } from "./hidden-in.ts";
 import { redactSecrets } from "./redact.ts";
 
 const PATH = "src/db.ts";
@@ -59,4 +59,11 @@ test("a line that cannot be told apart is hidden whole", () => {
   assert.equal(valuesOn('a = "[redacted]"', 'b = "correct-horse"'), null);
   assert.equal(valuesOn("[redacted][redacted]", "correct-horse"), null);
   assert.deepEqual(valuesOn("plain", "plain"), []);
+});
+
+test("a message that quotes a hidden value does not say it", () => {
+  const shown = withoutQuoted(LINE, PATH);
+  const said = (value: string) => `Type '"${value}"' is not assignable to type '"app"'.`;
+  assert.equal(shown(said("correct-horse")), said("[redacted]"));
+  assert.equal(shown(said("app")), said("app"));
 });

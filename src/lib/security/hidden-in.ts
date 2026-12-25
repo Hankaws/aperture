@@ -85,3 +85,10 @@ export function aroundCursor(
     after: shownPart(text, hidden, { from: at }),
   };
 }
+
+/** For messages about a text: they quote what is wrong as it stands there, as TypeScript does. */
+export function withoutQuoted(text: string, path?: string): (message: string) => string {
+  const quoted = hiddenIn(text, path).map(({ from, to }) => `"${text.slice(from, to)}"`);
+  return (message) =>
+    quoted.reduce((said, value) => said.replaceAll(value, '"[redacted]"'), message);
+}

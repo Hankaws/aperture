@@ -129,8 +129,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
       };
       selection = forAgent({
         ...picked,
-        text:
-          shownSelection(sentFile(input.files, path), picked) ?? redactSecrets(picked.text, path),
+        text: shownSelection(sentFile(input.files, path), picked),
         ...(row.empty === true ? { empty: true } : {}),
         ...(row.cut === true || row.text.length > MAX_SELECTION_CHARS ? { cut: true } : {}),
       });

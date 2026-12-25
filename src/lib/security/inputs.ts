@@ -315,6 +315,8 @@ export const githubMergeInput = z.object({
   base: text(255),
   head: text(255),
   pull: z.number().finite().optional(),
+  /** The commit the project is at. A tab opened before this was asked for does not send it. */
+  sha: text(64).optional(),
   message: text(2000),
 });
 

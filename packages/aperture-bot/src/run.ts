@@ -1,27 +1,28 @@
 /**
  * One task, start to finish, on a checkout: the agent plans, then builds; the
- * bot writes what it may to disk; Aperture Agent Check judges the change
- * against the commit it started from, with the tests run in the sandbox; and
- * anything red goes back to the agent, for at most `rounds` checks in all.
+ * bot writes what it may to disk (`draftOf`); Aperture Agent Check judges the
+ * change against the commit it started from, with the tests run in the sandbox;
+ * and anything red, an edit that was not written too, goes back to the agent,
+ * for at most `rounds` checks in all.
  *
  * The result says whether the change is clear. Publishing it (a branch, a pull
  * request, a reply on the thread) is the caller's, and only for a clear one.
  */
 import { join } from "node:path";
 import { check, type Result as CheckResult } from "../../agent-check/src/main.ts";
-import { git } from "../../agent-check/src/git.ts";
+import { changedFiles, git } from "../../agent-check/src/git.ts";
 import { consoleText, verdict } from "../../agent-check/src/report.ts";
-import { skillRows } from "../../../src/lib/workspace/checks.ts";
-import type { VerifyReport } from "../../../src/lib/workspace/types.ts";
+import { skillRows, type CheckRow } from "../../../src/lib/workspace/checks.ts";
 import type { SkillCheckResult } from "../../../src/lib/agent/skill-checks.ts";
 import type { CompletionCfg } from "../../../src/lib/agent/complete.server.ts";
 import { runLoop } from "../../../src/lib/agent/loop.ts";
 import { planReadyText } from "../../../src/lib/agent/phase.ts";
+import { REDACTED_RULE } from "../../../src/lib/agent/unredact.ts";
 import { lessonLine } from "../../../src/lib/workspace/lessons.ts";
 import type { AgentInput } from "../../../src/lib/agent/types.ts";
 import type { BotPhase } from "../../../src/lib/bot/summary.ts";
 import type { PlanEntry } from "../../../src/lib/workspace/types.ts";
-import { finalTexts, loadWorkingFiles, writeTexts } from "./files.ts";
+import { draftOf, loadWorkingFiles, LOSES, writeTexts, type Refused } from "./files.ts";
 import { Budget, providerModel, runnerHost, type Model } from "./model.ts";
 import { nextMessages, parseNext } from "./next.ts";
 import { asTestRunner, type Sandbox } from "./sandbox.ts";
@@ -54,7 +55,8 @@ export type BotResult = {
   plan: PlanEntry[];
   /** Files the bot wrote, relative to the checkout. */
   written: string[];
-  refused: Array<{ path: string; reason: string }>;
+  /** Files the agent edited and the bot did not write, and why. */
+  refused: Refused[];
   check: CheckResult | null;
   /** How many times Agent Check ran. */
   checks: number;
@@ -87,16 +89,21 @@ export function instructionFor(task: string, context?: string): string {
   return `${task}\n\nThe issue or pull request this came from, for context:\n<thread>\n${context.trim()}\n</thread>`;
 }
 
-/** What goes back to the agent after a red check. */
-export function fixInstruction(report: string): string {
-  const learned = lessonLine(report);
-  const keep = learned ? `\n\nFrom this run, keep: ${learned}` : "";
-  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.${keep}\n\n${report}`;
+/** What the agent is told about edits that cannot be written as they are. */
+export function heldText(held: Refused[]): string {
+  const lines = held.map(({ path, reason }) => `${path} cannot be written: ${reason}.`);
+  const hidden = held.some(({ reason }) => reason === LOSES);
+  return [...lines, ...(hidden ? ["", REDACTED_RULE] : [])].join("\n");
 }
 
-/** Only files whose text the run actually changed. */
-function changedFrom(texts: Map<string, string | null>, before: Record<string, string>) {
-  return new Map([...texts].filter(([path, text]) => (before[path] ?? null) !== text));
+/** What goes back to the agent after a red check, or with no report when none of its edits was written. */
+export function fixInstruction(report: string | null, held: Refused[] = []): string {
+  const other = held.length > 0 ? `\n\n${heldText(held)}` : "";
+  if (report === null)
+    return `None of your edits was written, so nothing changed. Make the change another way, then run the tests.${other}`;
+  const learned = lessonLine(report);
+  const keep = learned ? `\n\nFrom this run, keep: ${learned}` : "";
+  return `Aperture Agent Check ran on your change and found problems. Fix them, then run the tests again.${keep}${other}\n\n${report}`;
 }
 
 export async function runTask(
@@ -123,13 +130,17 @@ export async function runTask(
     deps.model ?? providerModel,
     budget,
     sandbox
-      ? (files, script) => {
-          const run = sandbox.run(cwd, files, script, options.timeoutMs, modules);
+      ? (edits, script) => {
+          const { texts, refused, held } = draftOf(cwd, edits, seen);
+          // Tests on half a change say nothing about it: the agent makes the rest another way first.
+          if (held.length > 0) return { ran: true, passed: false, text: heldText(held) };
+          const run = sandbox.run(cwd, texts, script, options.timeoutMs, modules);
           if (!run.ran) return { ran: false, passed: false, text: `Not run: ${run.reason}` };
+          const without = refused.map(({ path, reason }) => `\nRun without ${path}: ${reason}.`);
           return {
             ran: true,
             passed: run.passed,
-            text: run.passed ? `npm run ${script} passed.` : `${run.detail}\n${run.evidence}`,
+            text: `${run.passed ? `npm run ${script} passed.` : `${run.detail}\n${run.evidence}`}${without.join("")}`,
           };
         }
       : undefined,
@@ -182,8 +193,11 @@ export async function runTask(
     result.text = reportText(result, sandbox);
     return result;
   };
+  /** The files' real text when the turn began. */
+  let seen: Record<string, string> = {};
   const turn = async (input: Partial<AgentInput>) => {
-    const working = loadWorkingFiles(cwd);
+    const working = loadWorkingFiles(cwd, result.written);
+    seen = Object.fromEntries(working.files.map((f) => [f.path, f.content]));
     const out = await runLoop(
       {
         mode: "composer",
@@ -191,6 +205,7 @@ export async function runTask(
         standing: BOT_RULES,
         instruction,
         files: working.files,
+        leftOut: working.leftOut,
         // No one watches a run: the agent decides instead of asking (`ask_user`), and says what it assumed.
         unattended: true,
         // A later round on the change is held to the skills an earlier one followed: their checks still run.
@@ -205,16 +220,16 @@ export async function runTask(
     if (out.ok)
       for (const path of out.skills ?? [])
         if (!result.skills.includes(path)) result.skills.push(path);
-    return { out, before: Object.fromEntries(working.files.map((f) => [f.path, f.content])) };
+    return out;
   };
   const stopped = (error: string) => finish("stopped", error);
 
   await progress({ phase: "planning" });
   const planned = await turn({ phase: "plan" });
-  if (!planned.out.ok) return stopped(planned.out.error);
+  if (!planned.ok) return stopped(planned.error);
   // With nothing to say, the agent's text is the editor's "Click Build it": not for a thread.
-  result.summary = planned.out.text === planReadyText(undefined) ? "" : planned.out.text;
-  result.plan = planned.out.plan ?? [];
+  result.summary = planned.text === planReadyText(undefined) ? "" : planned.text;
+  result.plan = planned.plan ?? [];
   if (result.plan.length === 0) return finish("no-change");
 
   const history: AgentInput["history"] = [
@@ -222,6 +237,8 @@ export async function runTask(
     { role: "assistant", content: result.summary || "Here is the plan." },
   ];
   let ask = instruction;
+  const touched = new Set<string>();
+  const refusals = new Map<string, string>();
   await progress({ phase: "building" });
   for (let round = 1; ; round += 1) {
     const built = await turn({
@@ -230,46 +247,75 @@ export async function runTask(
       instruction: ask,
       history,
     });
-    if (!built.out.ok) return stopped(built.out.error);
-    result.summary = built.out.text;
-    const written = writeTexts(cwd, changedFrom(finalTexts(built.out.edits), built.before));
-    result.written = [...new Set([...result.written, ...written.written])];
-    result.refused.push(...written.refused);
-    if (result.written.length === 0) return finish("no-change");
-
-    await progress({ phase: "checking", round });
-    result.check = withSkillChecks(
-      check({
-        cwd,
-        base: start,
-        runTests: sandbox !== null,
-        testScript: options.testScript,
-        timeoutMs: options.timeoutMs,
-        failOn: "red",
-        baseline: "recompute",
-        baselineDir: join(cwd, ".aperture", "check-baseline"),
-        testRunner: sandbox ? asTestRunner(sandbox) : undefined,
-        testsWhere: sandbox?.where,
-      }),
-      built.out.verify ?? null,
-    );
-    result.skillChecks = built.out.verify?.skills ?? [];
-    result.checks += 1;
-    if (result.check.verdict === "clear") return suggest("clear");
-    if (round >= options.rounds) return suggest("red");
+    if (!built.ok) return stopped(built.error);
+    result.summary = built.text;
+    const { texts, refused, held } = draftOf(cwd, built.edits, seen);
+    writeTexts(cwd, texts);
+    for (const path of texts.keys()) {
+      touched.add(path);
+      refusals.delete(path);
+    }
+    for (const { path, reason } of refused) refusals.set(path, reason);
+    result.refused = [...refusals].map(([path, reason]) => ({ path, reason }));
+    // Put back as it was, or made in one round and gone in the next, a file is no part of the change.
+    const differs = new Set(changedFiles(start, cwd).map((change) => change.path));
+    result.written = [...touched].filter((path) => differs.has(path));
+    result.check = null;
+    result.skillChecks = built.verify?.skills ?? [];
+    const last = round >= options.rounds;
+    if (result.written.length > 0) {
+      await progress({ phase: "checking", round });
+      result.check = withRows(
+        check({
+          cwd,
+          base: start,
+          runTests: sandbox !== null,
+          testScript: options.testScript,
+          timeoutMs: options.timeoutMs,
+          failOn: "red",
+          baseline: "recompute",
+          baselineDir: join(cwd, ".aperture", "check-baseline"),
+          testRunner: sandbox ? asTestRunner(sandbox) : undefined,
+          testsWhere: sandbox?.where,
+        }),
+        [...heldRows(held), ...skillRows(built.verify ?? null)],
+      );
+      result.checks += 1;
+      if (result.check.verdict === "clear") return suggest("clear");
+      if (last) return suggest("red");
+    } else if (held.length === 0 || last) {
+      result.refused.push(...held);
+      return finish("no-change");
+    }
     await progress({ phase: "fixing", round: round + 1 });
-    history.push({ role: "user", content: ask }, { role: "assistant", content: built.out.text });
-    ask = fixInstruction(result.check.text);
+    history.push({ role: "user", content: ask }, { role: "assistant", content: built.text });
+    ask = fixInstruction(result.check?.text ?? null, held);
   }
 }
 
+/** An edit that could not be written leaves the change unfinished, whatever the checks say of the rest. */
+function heldRows(held: Refused[]): CheckRow[] {
+  const [first, ...more] = held;
+  if (!first) return [];
+  const others = more.length > 0 ? ` (+${more.length} more)` : "";
+  return [
+    {
+      id: "written",
+      label: "Not written",
+      status: "fail",
+      detail: `${first.path}: ${first.reason}${others}`,
+      path: first.path,
+    },
+  ];
+}
+
 /**
- * The checks of the skills the change followed, as the agent's sandbox run
- * left them, are part of the verdict: a skill that says the task is not done
- * holds the change red, and the next round is asked to fix it.
+ * The report with the bot's own rows, which are part of the verdict: the edits
+ * it did not write, and the checks of the skills the change followed, as the
+ * agent's sandbox run left them. A skill that says the task is not done holds
+ * the change red, and the next round is asked to fix it.
  */
-export function withSkillChecks(report: CheckResult, verify: VerifyReport | null): CheckResult {
-  const rows = skillRows(verify);
+export function withRows(report: CheckResult, rows: CheckRow[]): CheckResult {
   if (rows.length === 0) return report;
   const all = [...report.rows, ...rows];
   const result = verdict(all);
@@ -285,7 +331,7 @@ export function withSkillChecks(report: CheckResult, verify: VerifyReport | null
 const OUTCOME_LINE: Record<BotOutcome, string> = {
   clear: "Done, and Aperture Agent Check is clear.",
   red: "Not done: Aperture Agent Check is still red. Nothing should be published from this run.",
-  "no-change": "No change: the agent did not edit any file.",
+  "no-change": "No change: no file is different after the run.",
   stopped: "Stopped before the change was finished.",
 };
 

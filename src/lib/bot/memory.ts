@@ -6,6 +6,7 @@
  * forget every line, so the bot knows nothing they did not agree to.
  * Pure, for tests: storage is `memory-store.ts`.
  */
+import { redactSecrets } from "../security/redact.ts";
 
 export type MemoryStatus = "pending" | "kept";
 export type Memory = { id: string; text: string; status: MemoryStatus; at: string };
@@ -51,7 +52,7 @@ export function cleanMemory(raw: string): string | null {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^[-*•]\s*/, "");
-  if (!text || SECRET.test(text)) return null;
+  if (!text || SECRET.test(text) || redactSecrets(text) !== text) return null;
   return text.length > MEMORY_LIMITS.chars ? `${text.slice(0, MEMORY_LIMITS.chars - 1)}…` : text;
 }
 

@@ -20,8 +20,8 @@ import {
 } from "./my-bot.ts";
 import { openText, sealText } from "../security/at-rest.ts";
 
-/** Conversations listed at most: the newest. */
-export const MAX_CHATS = 100;
+/** Conversations kept at most: the pinned ones and the newest. All of them are listed and searched. */
+export const MAX_CHATS = 200;
 
 export async function getMyBot(q: Query, userId: string): Promise<MyBot | null> {
   const rows = await q(`select name, mascot from user_my_bot where user_id = $1`, [userId]);
@@ -83,12 +83,16 @@ export async function listChats(q: Query, userId: string): Promise<ChatMeta[]> {
   return out;
 }
 
-/** Keeps a conversation, the newest that fits; its title is its first question's, and stays. */
+/**
+ * Keeps a conversation, the newest that fits; its title is its first question's, and stays. The
+ * oldest past `maxChats` go, never a pinned one.
+ */
 export async function saveChat(
   q: Query,
   userId: string,
   chat: string,
   raw: unknown,
+  maxChats = MAX_CHATS,
 ): Promise<void> {
   const entries = fitEntries(savedEntries(raw));
   await q(
@@ -105,6 +109,16 @@ export async function saveChat(
       sealText(lastLineOf(entries)),
       sealText(titleOf(entries)),
     ],
+  );
+  await q(
+    `delete from user_bot_chats
+     where user_id = $1 and (bot_id = $2 or bot_id like $3) and pinned_at is null
+       and bot_id not in (
+         select bot_id from user_bot_chats
+         where user_id = $1 and (bot_id = $2 or bot_id like $3)
+         order by (pinned_at is not null) desc, updated_at desc limit $4
+       )`,
+    [userId, `private:${userId}`, `private:${userId}:%`, maxChats],
   );
 }
 

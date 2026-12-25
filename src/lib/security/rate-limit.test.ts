@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  ALL_CALLS,
   heldKeys,
   isOverLimit,
   LIMITS,
+  overAllCalls,
   overLimit,
   rateLimit,
   setSharedCount,
@@ -67,6 +69,22 @@ test("every server function that costs server time checks its limit first", asyn
     ["routes/api/mcp.ts", "POST", "agentChecks"],
     ["lib/billing/api.ts", "startCheckout", "billing"],
     ["lib/billing/api.ts", "manageBilling", "billing"],
+    ["lib/billing/api.ts", "saveProviderKey", "settings"],
+    ["lib/billing/api.ts", "saveCustomEndpoint", "settings"],
+    ["lib/github/api.ts", "saveGithubToken", "settings"],
+    ["lib/acp/api.ts", "saveAgent", "settings"],
+    ["lib/mcp/api.ts", "saveMcpServer", "settings"],
+    ["lib/jobs/api.ts", "startJob", "composer"],
+    ["lib/jobs/api.ts", "retryJob", "composer"],
+    ["lib/jobs/api.ts", "resumeJob", "composer"],
+    ["lib/jobs/schedule-api.ts", "createSchedule", "save"],
+    ["lib/projects/api.ts", "createProject", "save"],
+    ["lib/projects/api.ts", "saveProjectWorkspace", "save"],
+    ["lib/projects/api.ts", "loadProjectWorkspace", "open"],
+    ["lib/projects/api.ts", "setProjectExecutionPolicy", "save"],
+    ["lib/agent/memory-api.ts", "saveProjectMemory", "save"],
+    ["lib/agent/team-api.ts", "saveProjectTeam", "save"],
+    ["lib/github/pull-card.api.ts", "pullCardFacts", "pullCards"],
   ];
   for (const [file, fn, limit] of expected) {
     const text = read(file);
@@ -81,6 +99,19 @@ test("every server function that costs server time checks its limit first", asyn
       `${fn} in ${file} should await overLimit("${limit}", …)`,
     );
   }
+});
+
+test("everything one person asks for has a limit together, many editors above what one asks", () => {
+  // One editor with a background job: its list every 2.2 s, the notices and a pull request's
+  // checks every 30 s, and an autosave every 2.5 s while somebody types.
+  assert.ok(ALL_CALLS >= 10 * (60 / 2.2 + 2 * (60 / 30) + 60 / 2.5));
+  const t0 = 140_000_000;
+  for (let i = 0; i < ALL_CALLS; i++) assert.equal(overAllCalls("u-all", t0 + i), null);
+  const message = overAllCalls("u-all", t0 + ALL_CALLS);
+  assert.equal(message, "Too many requests in a minute. Wait a few seconds and try again.");
+  assert.ok(isOverLimit(message));
+  assert.equal(overAllCalls("u-else", t0 + ALL_CALLS), null);
+  assert.equal(overAllCalls("u-all", t0 + 60_001), null);
 });
 
 test("a steady pace under the limit is never refused, however long it goes on", () => {

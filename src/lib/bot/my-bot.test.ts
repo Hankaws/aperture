@@ -26,6 +26,7 @@ import {
   deleteChat,
   getMyBot,
   listChats,
+  MAX_CHATS,
   pinChat,
   renameChat,
   saveChat,
@@ -315,6 +316,37 @@ test("a person pins their own chats, a few at most, and the list keeps them on t
     listed = await listChats(q, "ada");
     assert.equal(listed.filter((c) => c.pinned).length, MAX_PINNED);
     assert.equal(listed.find((c) => c.id === ids[0])?.pinned, undefined);
+  } finally {
+    await close();
+  }
+});
+
+test("a person keeps their newest chats and every pinned one, and nobody else's go", async () => {
+  const { q, close } = await database();
+  try {
+    const ask = (text: string): Entry[] => [{ id: text, role: "user", text }];
+    const id = (n: number) => n.toString(16).padStart(12, "0");
+    const save = (n: number) => saveChat(q, "ada", id(n), ask(`Chat ${n}`), 3);
+    await saveChat(q, "eve", id(1), ask("Eve's"), 3);
+    // A team bot's chat is not one of these: there is one for each bot.
+    await q(`insert into user_bot_chats (bot_id, user_id, entries) values ($1, $2, $3)`, [
+      "abcdefabcdef",
+      "ada",
+      JSON.stringify(ask("Team")),
+    ]);
+    await save(1);
+    await pinChat(q, "ada", id(1), true);
+    for (const n of [2, 3, 4]) await save(n);
+    const kept = async () => (await listChats(q, "ada")).map((c) => Number.parseInt(c.id, 16));
+    assert.deepEqual(await kept(), [1, 4, 3], "the pinned one is the oldest of all");
+    // One used again is a new one: it stays, and another goes.
+    await save(3);
+    await save(5);
+    assert.deepEqual(await kept(), [1, 5, 3]);
+    assert.equal((await listChats(q, "eve")).length, 1);
+    const [team] = await q(`select entries from user_bot_chats where bot_id = 'abcdefabcdef'`, []);
+    assert.ok(team);
+    assert.ok(MAX_CHATS >= 200);
   } finally {
     await close();
   }

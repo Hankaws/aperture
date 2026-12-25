@@ -4,10 +4,16 @@ import { figuresFrom } from "@/lib/agent/figures";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { builtinById, isBuiltinAgentId } from "@/lib/acp/kinds";
 import type { JobEventRecord, JobRecord } from "./types";
-import { failStaleJobsForProject, JOB_KEEP_COUNT, pruneFinishedJobs } from "./retention";
+import {
+  failStaleJobsForProject,
+  JOB_KEEP_COUNT,
+  makeRoomForJob,
+  pruneFinishedJobs,
+} from "./retention";
 import { insertQueuedJob, retryQueuedJob } from "./slots";
 import { recoverAbandonedJobs, STALE_AGENT_ERROR, STALE_JOB_ERROR } from "./recover";
 import { agentInput, autonomyModeInput, jobCancelInput, jobListInput } from "@/lib/security/inputs";
+import { overLimit } from "@/lib/security/rate-limit";
 import { readJobMemoryReceipt } from "./results.server";
 import { openText, sealText } from "@/lib/security/at-rest";
 import { canStartBackgroundRun, normalizeAutonomyMode } from "@/lib/agent/autonomy";
@@ -174,6 +180,8 @@ export const startJob = createServerFn({ method: "POST" })
   .validator(agentInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<JobRecord> => {
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const projectId = data.projectId ?? null;
@@ -260,6 +268,8 @@ export const startJob = createServerFn({ method: "POST" })
     const { keepAlive } = await import("./keep-alive.server");
     // The reply goes out now; the job runs on, registered so the platform does not freeze it.
     keepAlive(runJob(id, context.userId));
+    // Here too, not only when the list is opened.
+    keepAlive(makeRoomForJob((text, params) => sql.query(text, params), context.userId, projectId));
 
     return {
       id,
@@ -304,6 +314,8 @@ export const retryJob = createServerFn({ method: "POST" })
   .validator(jobCancelInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const rows = await sql<{ id: string; agent_id: string | null }>`
@@ -388,6 +400,8 @@ export const resumeJob = createServerFn({ method: "POST" })
   .validator(jobCancelInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<JobRecord[]> => {
+    const busy = await overLimit("composer", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
     const policy = await backgroundPolicy(sql, context.userId, data.projectId ?? null);

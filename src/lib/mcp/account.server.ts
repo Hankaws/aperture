@@ -40,7 +40,7 @@ async function readServers(userId: string): Promise<StoredMcpServer[]> {
 }
 
 async function writeServers(userId: string, servers: StoredMcpServer[]) {
-  const { encryptSecret } = await import("@/lib/security/secrets.server");
+  const { sealText } = await import("@/lib/security/at-rest");
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const month = new Date().toISOString().slice(0, 7);
@@ -51,7 +51,7 @@ async function writeServers(userId: string, servers: StoredMcpServer[]) {
   `;
   await sql`
     update user_settings
-    set mcp_json = ${encryptSecret(JSON.stringify(servers.slice(0, MAX_SERVERS)))}, updated_at = now()
+    set mcp_json = ${sealText(JSON.stringify(servers.slice(0, MAX_SERVERS)))}, updated_at = now()
     where user_id = ${userId}
   `;
 }

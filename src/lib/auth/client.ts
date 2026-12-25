@@ -230,8 +230,12 @@ export async function signOut(redirectTo = "/", opts: { flush?: boolean } = {}):
         ? undefined
         : async () => {
             const { flushWorkspaceSync } = await import("../workspace/sync-controller");
-            await flushWorkspaceSync();
+            return flushWorkspaceSync();
           },
+    confirmLoss: () =>
+      window.confirm(
+        "Your account does not have all of this project, and signing out removes it from this browser. Download its files first if you want to keep them. Sign out anyway?",
+      ),
     // Better Auth resolves with `{ error }` instead of rejecting, so surface a
     // failed response as a rejection for the sequence to act on.
     requestSignOut: async () => {

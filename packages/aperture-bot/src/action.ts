@@ -53,6 +53,7 @@ import { tasteOf, tickedIdeas } from "../../../src/lib/bot/taste.ts";
 import type { Model } from "./model.ts";
 import { check } from "../../agent-check/src/main.ts";
 import { summaryMarkdown } from "../../agent-check/src/report.ts";
+import { stepEnv } from "../../agent-check/src/tests.ts";
 import { readSummary } from "../../../src/lib/bot/summary.ts";
 import {
   decide,
@@ -216,6 +217,8 @@ function install(cwd: string, mode: string, log: (line: string) => void): void {
   log("Installing packages: npm ci --ignore-scripts");
   const run = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
     cwd,
+    // The project's .npmrc can name any variable: it has no use for the model's key.
+    env: stepEnv(process.env),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });

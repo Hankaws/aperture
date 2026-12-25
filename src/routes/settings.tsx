@@ -17,6 +17,7 @@ import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { FounderDashboard } from "@/components/site/founder-dashboard";
+import { SavedProjects } from "@/components/site/saved-projects";
 import { BillingCard } from "@/components/site/billing-card";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -224,7 +225,12 @@ function SettingsPage() {
           </div>
         )}
         {/* With the account, under Plan: not under every tab, where it sat below a theme picker. */}
-        {user && tab === "plan" && <DeleteAccount />}
+        {user && tab === "plan" && (
+          <>
+            <SavedProjects />
+            <DeleteAccount />
+          </>
+        )}
       </main>
     </AppShell>
   );

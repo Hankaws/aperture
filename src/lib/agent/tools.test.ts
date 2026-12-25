@@ -317,6 +317,27 @@ test("move_file moves a file that is not TypeScript, and says nothing was update
   );
 });
 
+test("a file moved twice in one run says where it is in the project", async () => {
+  const c = ctx();
+  const move = (from: string, to: string) => executeTool("move_file", { from, to, ...sure }, c);
+  await move("docs/guide.md", "docs/start.md");
+  await executeTool(
+    "propose_edit",
+    { path: "docs/start.md", search: "Read me.", replace: "Start here.", ...sure },
+    c,
+  );
+  await move("docs", "help");
+  assert.equal(c.files["help/start.md"], "# Guide\n\nStart here.\n");
+  const arrived = c.edits.filter((edit) => edit.movedFrom);
+  assert.deepEqual(
+    arrived.map((edit) => [edit.path, edit.movedFrom]),
+    [
+      ["docs/start.md", "docs/guide.md"],
+      ["help/start.md", "docs/guide.md"],
+    ],
+  );
+});
+
 test("move_file refuses a folder bigger than one move", async () => {
   const files: Record<string, string> = {};
   for (let i = 0; i <= MAX_MOVED_FILES; i++) files[`assets/f${i}.txt`] = "x";

@@ -148,6 +148,38 @@ test("a selection says when it is only the cursor's line, and when only its star
   assert.deepEqual(of(long!), long);
 });
 
+test("a password that is selected on its own does not reach a model, now or from a background job", () => {
+  const edge = (which: string) => `${"-".repeat(5)}${which} PRIVATE KEY${"-".repeat(5)}`;
+  const key = [edge("BEGIN"), "aB3+/".repeat(12), edge("END")].join("\n");
+  const content = `const key = \`${key}\`;\nconst db = { password: "correct-horse", port: 1 };\n`;
+  const of = (text: string, line: number) => {
+    const selection = { path: "src/db.ts", text, fromLine: line, toLine: line };
+    const files = [{ path: "src/db.ts", content }];
+    const now = sanitizeAgentInput({ ...sent, files, selection }) as AgentInput;
+    // A job's request is cleaned again when it runs. There the key takes one line.
+    const later = sanitizeAgentInput(now) as AgentInput;
+    assert.deepEqual(later.selection, now.selection);
+    assert.deepEqual(later.files, now.files);
+    return now.selection?.text;
+  };
+  assert.equal(of("correct-horse", 4), "[redacted]");
+  assert.equal(of("aB3+/aB3+/", 2), "[redacted private key]");
+  assert.equal(of("port: 1", 4), "port: 1");
+});
+
+test("a key that the end of a long message cuts through is hidden all the same", () => {
+  const key = "sk-live-" + "a".repeat(40);
+  const kept = sanitizeAgentInput({
+    ...sent,
+    instruction: `${"x".repeat(7_980)} ${key}`,
+    history: [{ role: "user", content: `${"x".repeat(3_980)} ${key}` }],
+    runtime: `${"x".repeat(3_980)} ${key}`,
+    spot: { file: "src/cart.ts", line: 1, check: `${"x".repeat(160)} ${key}`, element: null },
+  }) as AgentInput;
+  const cut = [kept.instruction, kept.history[0]!.content, kept.runtime!, kept.spot!.check!];
+  for (const text of cut) assert.match(text, /x \[redacted\]?$/);
+});
+
 test("where the cursor is goes without its line, and a file with secrets has no selection to read", () => {
   const line = 'const password = "correct-horse";';
   const move = "What the user just did:\n- cursor at src/db.ts:3";

@@ -77,6 +77,17 @@ export function pickAgentFileSet(
   return { files, left };
 }
 
+/** One file of a request as it was sent, before anything in it is hidden. */
+export function sentFile(raw: unknown, path: string): string | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  for (const row of raw.slice(0, MAX_ROWS_READ)) {
+    const rec = (row ?? {}) as Record<string, unknown>;
+    if (typeof rec.path !== "string" || typeof rec.content !== "string") continue;
+    if (safeRelPath(rec.path) === path) return rec.content;
+  }
+  return undefined;
+}
+
 /** Why an edit to these paths is refused: a file the agent was not sent, or a folder holding one. */
 export function leftOutRefusal(
   leftOut: Set<string> | undefined,

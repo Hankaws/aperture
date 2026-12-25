@@ -1,4 +1,5 @@
 import type { ChatMessage, ProposedEdit } from "./types";
+import { hiddenIn, shownPart } from "../security/hidden-in.ts";
 import { isSecretPath } from "../security/redact.ts";
 import { openCopyIds, pendingForRun, type RunCopy } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
@@ -276,3 +277,21 @@ export function selectionNow<T extends SelectedText>({
 /** A selection as an agent may have it: in a file with secrets, only where it is. */
 export const forAgent = <T extends SelectedText>(selection: T | null): T | null =>
   selection && isSecretPath(selection.path) ? { ...selection, text: "" } : selection;
+
+/**
+ * What is selected in a file, without what is hidden in that file: a password selected on its own
+ * does not look like one. Null where these lines of the file do not say this.
+ */
+export function shownSelection(file: string | undefined, selection: SelectedText): string | null {
+  if (file === undefined || !hasTextAt(file, selection)) return null;
+  const { path, text, fromLine } = selection;
+  const real = file.replace(/\r\n?/g, "\n");
+  const hidden = hiddenIn(real, path);
+  // Where the same text also stands there unhidden, it tells nothing new.
+  if (hasTextAt(shownPart(real, hidden), selection)) return text;
+  const above = real.split("\n", fromLine - 1).reduce((n, line) => n + line.length + 1, 0);
+  const from = `${real}\n`.indexOf(text, above);
+  // On one line, as in the copy an agent has: an inline edit looks for the selection there.
+  const marks = hidden.map((value) => ({ ...value, mark: value.mark.trimEnd() }));
+  return shownPart(real, marks, { from, to: from + text.length });
+}

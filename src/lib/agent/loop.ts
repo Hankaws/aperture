@@ -1208,6 +1208,8 @@ async function runInline(
         ? `${sel.path} holds secrets, so it does not go to a model. Change it by hand.`
         : `Missing file ${sel.path}`,
     };
+  // Nothing to look for would make the answer the whole file.
+  if (!sel.text) return { ok: false, error: "Select code first." };
 
   const messages: ChatMessage[] = [
     {

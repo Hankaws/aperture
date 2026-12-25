@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **An applied change can be sent to GitHub from Composer.** In a project from GitHub, Composer says how many of its files the repository does not have yet. The button beside it opens the dialog that the status bar opens: push them, or open a pull request. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **A server can open more connections to its database.** With a database in another region, people waited in line for the ten connections of one server. `APERTURE_DB_CONNECTIONS` raises the number; `docs/staging.md` says when that helps. ([#694](https://github.com/Hankaws/aperture/pull/694))
 
 ### Changed
 
@@ -27,6 +28,7 @@ release notes are every line from there down to the previous version.
 - **A message sent right after opening the editor is not lost.** Until your account had been read, Enter did nothing, without a word. Now the message waits for it and goes out. If the account cannot be read, Composer says so and tries again with your next send. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Many scheduled tasks due at one time start sooner.** Each call of the timer took ten schedules, so of 200 tasks set for nine o'clock the last began about twenty minutes late. Now a call starts up to fifty. ([#694](https://github.com/Hankaws/aperture/pull/694))
 
 ## 0.56.1 - 2026-12-25
 

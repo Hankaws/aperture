@@ -94,6 +94,25 @@ export async function assertRuntimeDatabase(client: RuntimeProbeClient): Promise
   }
 }
 
+/** What a pool of `pg` takes by itself. */
+const POOL_SIZE = 10;
+/** PostgreSQL itself allows 100 connections unless told otherwise. */
+const MAX_POOL_SIZE = 100;
+
+/**
+ * How many connections one pool may open, from APERTURE_DB_CONNECTIONS. Each server has two
+ * pools: the app's and the one for sign-in. More help only where the database is far away,
+ * so that connections spend their time waiting for answers.
+ */
+export function poolSize(setting: string | undefined): number {
+  const size = Number(setting?.trim() || POOL_SIZE);
+  if (Number.isInteger(size) && size >= 1 && size <= MAX_POOL_SIZE) return size;
+  console.warn(
+    `[db] APERTURE_DB_CONNECTIONS is not a number from 1 to ${MAX_POOL_SIZE}; using ${POOL_SIZE}`,
+  );
+  return POOL_SIZE;
+}
+
 /** Hold one actual pool connection for the probe and business statement.
  * Every ordinary statement checks again, even on a warm session. A denied
  * or uncertain connection is discarded on release. ROLLBACK/savepoint cleanup may clean

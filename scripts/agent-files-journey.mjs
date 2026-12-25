@@ -154,7 +154,7 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await shows(FILE, TEXT + SHORTER, "The file with the password changed as well");
   console.log("A change that copied a hidden password waited, with the reason in the editor.");
 
-  // A password picked without its name does not look like one: the agent learns only where it is.
+  // A password picked without its name does not look like one: the agent learns where it is, not what.
   await editor(page).focus();
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("End");
@@ -162,7 +162,7 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await goes(", the project's files", " and the code you selected (line 1)");
   await say("What is this?", "Enter", says("It is hidden from me."));
   await page.getByText("It is hidden from me.").first().waitFor();
-  assert.equal(told().at(-1).trim(), `Selected in the editor: line 1 of ${FILE}`);
+  assert.equal(told().at(-1).trim(), `Selected in the editor: line 1 of ${FILE}\n> [redacted]`);
   assert(!JSON.stringify(agent.calls).includes(SECRET), "The password was sent");
 
   // A rule kept from an answer goes with every task, and can be read and taken out before that.

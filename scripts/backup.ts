@@ -159,15 +159,19 @@ async function check(file: string, secret: string) {
   // What a site saves, it seals with its own key. This one is gone when the check ends.
   process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
   const { emptyDatabase } = await import("../src/lib/backup/empty-database.ts");
-  const { inTransaction } = await emptyDatabase();
-  const there = await put(file, secret, async (...step) => {
-    const { status, body } = await takeStep(packStep(...step), inTransaction);
-    if (status === 200) return body;
-    throw new Sorry(
-      `It does not go into the database of the version in this folder. ${body.error}`,
-    );
-  });
-  console.log(`It is whole. All of it went into an empty database here: ${counted(there)}.`);
+  const { inTransaction, close } = await emptyDatabase();
+  try {
+    const there = await put(file, secret, async (...step) => {
+      const { status, body } = await takeStep(packStep(...step), inTransaction);
+      if (status === 200) return body;
+      throw new Sorry(
+        `It does not go into the database of the version in this folder. ${body.error}`,
+      );
+    });
+    console.log(`It is whole. All of it went into an empty database here: ${counted(there)}.`);
+  } finally {
+    await close();
+  }
 }
 
 /** Asks again a few times when the network or the host fails: every step can be sent twice. */

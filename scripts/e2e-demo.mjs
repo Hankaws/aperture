@@ -1360,7 +1360,7 @@ try {
     const keep = async () => {
       await readme.hover();
       await page.waitForTimeout(800);
-      await page.getByRole("button", { name: "Keep now" }).click();
+      await page.getByRole("button", { name: "Keep this" }).click();
     };
     await readme.click();
 

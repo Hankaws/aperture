@@ -1105,10 +1105,10 @@ were checked by hand; if you change the code beneath them, re-check the same way
 - **Who may frame the deployed app** — `vite.config.ts` gives Vercel a route
   sending `Content-Security-Policy: frame-ancestors` for the app itself and
   Grok's origins, with `continue: true` (a header `routeRule` would end
-  routing before the server function). `vite preview` does not run Vercel's
-  routes, so check it on a deployment: the app still shows in Grok, and
-  `.vercel/output/config.json` lists the route first. A new origin that must
-  frame the app is added there.
+  routing before the server function), and `nosniff` with it. `vite preview`
+  does not run Vercel's routes, so check it on a deployment: the app still
+  shows in Grok, and `.vercel/output/config.json` lists the route first. A new
+  origin that must frame the app is added there.
 - **`src/lib/sandbox/vercel.server.ts` has never run at all.** Its request shapes
   come from API docs, not from a successful call.
 
@@ -1414,6 +1414,16 @@ forever). `src/lib/security/reencrypt.ts` inventories credential and user-conten
 columns: add every new encrypted column there, or a rotation leaves it behind.
 `SECRET_COLUMNS` is also what an isolated restore clears, so a credential missing
 from it comes back to life in a recovered database.
+
+Beside a sealed value nothing can be read, but for the keys that Settings names by
+their last four characters: those columns say `showsEnd`. Seal all else with
+`sealText`, which leaves no end, and the sweep below does the same for values
+from before.
+
+Every cookie that signs somebody in, or says that a sign-in is theirs, has a
+`__Host-` name (`src/lib/auth/cookies.ts`, `stateCookieName` in
+`src/lib/github/oauth.ts`): apps next to this one on the same domain are not
+trusted, and a browser takes such a name only from this site.
 
 A session, agent token or other grant that is looked up by its row must also pass
 `aperture_credential_current(<issued at>, <operatorCredentialFloor()>)`. Never

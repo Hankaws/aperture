@@ -10,7 +10,7 @@ import {
   SECRET_COLUMNS,
   type Query,
 } from "./reencrypt.ts";
-import { legacyKey, openSecret, sealSecret, secretsKey } from "./secret-box.ts";
+import { legacyKey, openSecret, sealSecret, sealedLast4, secretsKey } from "./secret-box.ts";
 
 const legacy = legacyKey("fixture-sign-in-secret");
 const current = secretsKey("a-secrets-key-of-at-least-thirty-two-characters");
@@ -134,6 +134,37 @@ test("the sweep covers every encrypted column the schema has", () => {
   assert.ok(covered.has("user_agents.token_enc"));
 });
 
+test("contents that show how they end are sealed again without it, once, and keys keep theirs", async () => {
+  const { pg, query } = await open();
+  try {
+    await query("insert into user_projects(id,user_id,name) values ('p1','a',$1),('p2','a',$2)", [
+      sealSecret("Shop", keys),
+      sealSecret("Blog", keys, ""),
+    ]);
+    const key = sealSecret("sk-openai-0002", keys);
+    await query("insert into user_settings (user_id,openai_key,mcp_json) values ('a',$1,$2)", [
+      key,
+      sealSecret('[{"token":"t"}]', keys),
+    ]);
+    const again = { changed: 2, unreadable: 0, conflicted: 0 };
+    assert.deepEqual(await reencryptStorage(query, keys), again);
+    assert.deepEqual(await reencryptStorage(query, keys), { ...again, changed: 0 });
+    const names = await query("select name from user_projects order by id", []);
+    assert.deepEqual(
+      names.map(({ name }) => [openSecret(String(name), keys), sealedLast4(String(name))]),
+      [
+        ["Shop", null],
+        ["Blog", null],
+      ],
+    );
+    const [saved] = await query("select openai_key, mcp_json from user_settings", []);
+    assert.equal(saved!.openai_key, key);
+    assert.equal(sealedLast4(String(saved!.mcp_json)), null);
+  } finally {
+    await pg.close();
+  }
+});
+
 test("all content fields rotate in-place, including both workspace formats and composite keys", async () => {
   const { pg, query } = await open();
   const v2old = (value: string) => sealSecret(value, { legacy, current: previous, previous: null });
@@ -144,7 +175,7 @@ test("all content fields rotate in-place, including both workspace formats and c
   const wrapper = JSON.stringify({ _sealed: v2old(files) });
   const scalar = JSON.stringify(v1(files));
   const receipt = v2old('{"projectId":"pa","selected":[]}');
-  const corruptCurrent = `aperture.v2:${current.kid}:invalid:invalid:invalid:invalid`;
+  const corruptCurrent = `aperture.v2:${current.kid}::invalid:invalid:invalid`;
   const lost = sealSecret("unrecoverable", { ...keys, current: secretsKey("unknown-key") });
   try {
     await query(
@@ -204,7 +235,7 @@ test("all content fields rotate in-place, including both workspace formats and c
         [`page-${String(i).padStart(3, "0")}`, older],
       );
     }
-    const saved = sealSecret("new user notes", keys);
+    const saved = sealSecret("new user notes", keys, "");
     let raced = false;
     const racing: Query = async (sql, params) => {
       const rows = await query(sql, params);

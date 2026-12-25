@@ -6,7 +6,8 @@
  */
 import type { Sql } from "@/lib/db";
 import { operatorCredentialFloor } from "../security/credential-floor.ts";
-import { decryptSecret, encryptSecret, isEncryptedSecret } from "../security/secrets.server.ts";
+import { sealText } from "../security/at-rest.ts";
+import { decryptSecret, isEncryptedSecret } from "../security/secrets.server.ts";
 import type { JsonRpcId } from "./protocol.ts";
 import { exchange, rpcError } from "./wire.ts";
 
@@ -23,11 +24,11 @@ export type Ticket = {
   until: number;
 };
 
-/** Last, because a sealed value shows how its text ends. */
+/** Only what was sealed as a ticket opens as one. */
 const PURPOSE = "answer-agent";
 
 export function sealTicket(ticket: Ticket): string {
-  return encryptSecret(JSON.stringify({ ...ticket, purpose: PURPOSE }));
+  return sealText(JSON.stringify({ ...ticket, purpose: PURPOSE }));
 }
 
 export function openTicket(

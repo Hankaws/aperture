@@ -41,6 +41,23 @@ test("the model reads the latest turns, each clipped, after the rules", () => {
   assert.match(String(messages.at(-1)!.content), /\n… \(cut\)$/);
 });
 
+test("a password someone pastes stays out, and what the bot wrote stays as it was", () => {
+  const text = "Why does postgres://app:correct-horse@db/shop not connect?";
+  const example = 'Try `const db = { password: "example-only" }`.';
+  const messages = privateMessages(
+    [
+      { role: "user", text },
+      { role: "assistant", text: example },
+      { role: "user", text: `${"x".repeat(CHAT_LIMITS.turnChars - 20)} ${text}` },
+    ],
+    "2026-12-25",
+  );
+  assert.match(String(messages[0]!.content), /\[redacted\] stands for a key or a password/);
+  assert.equal(messages[1]!.content, text.replace("correct-horse", "[redacted]"));
+  assert.equal(messages[2]!.content, example);
+  assert.doesNotMatch(String(messages[3]!.content), /correct/);
+});
+
 test("an empty answer still says something, and each person has one private chat", () => {
   assert.equal(privateReply("  Sure.  "), "Sure.");
   assert.equal(privateReply(""), "I have nothing to add to that.");

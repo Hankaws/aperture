@@ -1,14 +1,17 @@
 /**
  * GitHub's answers as the short text Aperture Bot's chat reads: open issues,
  * one thread, a pull request's files, CI, releases, and its own tasks. Pure, so each shape is tested on plain
- * data; the server only fetches.
+ * data; the server only fetches. What anyone can write is read as GitHub shows it (`shownText`).
  */
 import type { CiCheck } from "../github/ci.ts";
+import { shownText, withoutUnseen } from "./shown-text.ts";
 import type { BotTask } from "./tasks.ts";
 
 type Raw = Record<string, unknown>;
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
+const said = (value: unknown) => shownText(str(value)).trim();
+const titled = (value: unknown) => oneLine(withoutUnseen(str(value)));
 const oneLine = (text: string, max = 200) => text.replace(/\s+/g, " ").trim().slice(0, max);
 const login = (user: unknown) => str((user as Raw | null)?.login) || "someone";
 
@@ -21,7 +24,7 @@ export function openText(items: unknown[]): string {
       : [];
     const kind = r.pull_request ? "pull request" : "issue";
     return [
-      `#${r.number} (${kind}) ${oneLine(str(r.title))}${labels.length ? ` [${labels.join(", ")}]` : ""} by @${login(r.user)}`,
+      `#${r.number} (${kind}) ${titled(r.title)}${labels.length ? ` [${labels.join(", ")}]` : ""} by @${login(r.user)}`,
     ];
   });
   return rows.length ? rows.join("\n") : "No open issues or pull requests.";
@@ -35,11 +38,11 @@ export function threadText(issue: unknown, comments: unknown[]): string {
   const i = issue as Raw;
   const kind = i.pull_request ? "Pull request" : "Issue";
   const state = str(i.state) || "open";
-  const head = `${kind} #${String(i.number)} (${state}) by @${login(i.user)}: ${oneLine(str(i.title))}`;
-  const body = str(i.body).trim().slice(0, BODY_CHARS) || "(no description)";
+  const head = `${kind} #${String(i.number)} (${state}) by @${login(i.user)}: ${titled(i.title)}`;
+  const body = said(i.body).slice(0, BODY_CHARS) || "(no description)";
   const shown = comments.slice(-COMMENTS).map((c) => {
     const r = c as Raw;
-    return `@${login(r.user)}: ${str(r.body).trim().slice(0, COMMENT_CHARS)}`;
+    return `@${login(r.user)}: ${said(r.body).slice(0, COMMENT_CHARS)}`;
   });
   // The thread may have more comments than were fetched: GitHub's count says how many.
   const total = Math.max(comments.length, typeof i.comments === "number" ? i.comments : 0);

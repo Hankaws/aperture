@@ -1,6 +1,13 @@
 import { useCallback, useState } from "react";
 import type { AgentImage } from "@/lib/agent/images";
-import { FILE_LIMITS, fileName, isPicture, isTextFile, type ChatFile } from "@/lib/bot/attachments";
+import {
+  FILE_LIMITS,
+  fileName,
+  isPicture,
+  isTextFile,
+  keptBack,
+  type ChatFile,
+} from "@/lib/bot/attachments";
 import { useAttachedImages } from "@/components/ide/use-attached-images";
 
 /** What goes with a message: pictures (`agent/images.ts`) and text files (`attachments.ts`). */
@@ -32,6 +39,11 @@ export function useAttachments() {
       if (isPicture(file.type)) continue;
       if (!isTextFile(file.name, file.type)) {
         setError(`${fileName(file.name)} isn't a picture or a text file.`);
+        continue;
+      }
+      const kept = keptBack(file.name);
+      if (kept) {
+        setError(kept);
         continue;
       }
       if (next.length >= FILE_LIMITS.files) {

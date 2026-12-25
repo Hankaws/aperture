@@ -352,7 +352,12 @@ test("Tab on Claude asks with nothing that Claude refuses, and keeps the first l
     assert.equal(await completeTab(cfg, line), "total * 1.25;");
     const { messages, ...rest } = api.sent[0]!.body;
     // A stop sequence of only white space is a 400: "each stop sequence must contain non-whitespace".
-    assert.deepEqual(rest, { model: "claude-haiku-4-5", max_tokens: 40, temperature: 0.05 });
+    // A temperature is one too, and thinking would use up the tokens before the line is written.
+    assert.deepEqual(rest, {
+      model: "claude-haiku-5-5",
+      thinking: { type: "disabled" },
+      max_tokens: 56,
+    });
     assert.equal((messages as unknown[]).length, 1);
   } finally {
     api.restore();

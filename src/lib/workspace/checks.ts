@@ -20,11 +20,12 @@ import { testChanges } from "../runner/tampering.ts";
 import { projectChecksRow } from "./project-checks.ts";
 import { safetyFindings, type SafetyFinding } from "./safety.ts";
 import { ApplyOverride } from "./apply-override.ts";
+import { motionLook } from "../agent/ui-graph.ts";
 
 /** Real `tsc` on the staged change: running, its findings, or why it could not run. Null: not asked. */
 export type TscCheck = null | { state: "running" } | TscOutcome;
 
-/** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). */
+/** `project`: the project's own checks, from `.aperture/checks.json` (project-checks.ts). `hook:<id>`: a script from `.aperture/hooks.json` (see hooks.ts). `skill:<script>`: a loaded skill's check (`agent/skill-checks.ts`). `written`: Aperture Bot's, for edits it did not write. */
 export type CheckId =
   | "parse"
   | "imports"
@@ -32,9 +33,11 @@ export type CheckId =
   | "preview"
   | "tests"
   | "safety"
+  | "motion"
   | "project"
   | "maintainer"
   | "claims"
+  | "written"
   | `hook:${string}`
   | `skill:${string}`;
 /** `warn`: failing, but failing the same way before this change. On the Safety row: worth a look, not wrong by itself. */
@@ -608,6 +611,7 @@ export function changeChecks(input: {
     testChanges(files, edits),
   );
   const safety = safetyRow(safetyFindings(files, edits));
+  const motion = motionRow(edits);
   const project = projectChecksRow(files, edits, input.projectMs);
   return [
     parsesRow,
@@ -616,10 +620,32 @@ export function changeChecks(input: {
     preview,
     tests,
     safety,
+    ...(motion ? [motion] : []),
     ...(project ? [project] : []),
     ...(input.hooks ?? []).map(hookRow),
     ...skillRows(verify ?? null),
   ];
+}
+
+/** New motion with no reduced-motion path is amber. It does not hold Apply. */
+export function motionRow(edits: ProposedEdit[]): CheckRow | null {
+  const look = motionLook(edits);
+  if (!look) return null;
+  if (look.kind === "kept")
+    return {
+      id: "motion",
+      label: "Motion",
+      status: "pass",
+      detail: `${look.path} adds motion and a reduced-motion path.`,
+      path: look.path,
+    };
+  return {
+    id: "motion",
+    label: "Motion",
+    status: "warn",
+    detail: `${look.path} adds motion and no prefers-reduced-motion. With reduced motion, change the content without sliding it.`,
+    path: look.path,
+  };
 }
 
 /**

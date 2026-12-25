@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { captureTeam, restoreTeam, teamDefinition } from "./project-team.ts";
-import { readTeams, writeTeam, removeTeam } from "./team-store.server.ts";
+import { MAX_TEAMS, readTeams, writeTeam, removeTeam } from "./team-store.server.ts";
 import type { Query } from "../jobs/retention.ts";
 import type { WorkerSpec, CrewSeat } from "./crew.ts";
 import type { PlanEntry } from "../workspace/types.ts";
@@ -106,7 +106,15 @@ test("encrypted project teams isolate users, reject stale edits and cascade on d
     await assert.rejects(removeTeam(query, scope, first));
     await removeTeam(query, scope, next);
     assert.deepEqual(await readTeams(query, scope), []);
+    // A project keeps a number of teams, each project its own; one of them can still be changed.
+    for (let i = 1; i < MAX_TEAMS; i++) await writeTeam(query, scope, team, null);
+    const last = await writeTeam(query, scope, team, null);
+    await assert.rejects(writeTeam(query, scope, team, null), /has 20 teams already\. Delete one/);
+    await writeTeam(query, { userId: "u", projectId: "q" }, team, null);
+    const changed = await writeTeam(query, scope, { ...team, name: "Changed" }, last);
+    await removeTeam(query, scope, changed);
     await writeTeam(query, scope, team, null);
+    assert.equal((await readTeams(query, scope)).length, MAX_TEAMS);
     await db.exec("delete from user_projects where id='p'");
     assert.deepEqual(await readTeams(query, scope), []);
   } finally {

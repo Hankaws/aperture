@@ -1407,8 +1407,10 @@ test("a run that times out is amber, not red, when the base does not finish eith
 });
 
 test("a run that times out is red when the base finishes in that time", () => {
-  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(30_000) });
-  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 1_500 })));
+  const dir = repo({ ...timed, "wait.js": slow(10) }, { "wait.js": slow(60_000) });
+  // The limit has to cover starting npm and node on the base, which on a loaded Windows runner takes
+  // longer than 1.5 s; 20 s is still under half a minute, so the limit still reads as 0 minutes.
+  const row = testsRow(check(options(dir, { runTests: true, timeoutMs: 20_000 })));
   assert.equal(row.status, "fail");
   assert.match(row.detail, /did not finish in 0 minutes, and the base finished in that time\./);
 });
@@ -1741,6 +1743,28 @@ test("the project's tests never inherit a parent test runner's context", () => {
   assert.equal(env.NODE_TEST_CONTEXT, undefined);
   assert.equal(env.PATH, "/bin");
   assert.equal(env.CI, "true");
+});
+
+test("the project's tests get what a step of the workflow gets, not what the action does", () => {
+  const step = {
+    PATH: "/bin",
+    GITHUB_WORKSPACE: "/w",
+    NODE_AUTH_TOKEN: "the project's own",
+    ACTIONS_STEP_DEBUG: "true",
+    INPUTS: "x",
+  };
+  const env = testEnv({
+    ...step,
+    "INPUT_GITHUB-TOKEN": "t",
+    INPUT_COMMENT: "true",
+    STATE_isPost: "true",
+    ACTIONS_RUNTIME_TOKEN: "r",
+    ACTIONS_RUNTIME_URL: "u",
+    ACTIONS_RESULTS_URL: "u",
+    ACTIONS_CACHE_URL: "u",
+    ACTIONS_CACHE_SERVICE_V2: "true",
+  });
+  assert.deepEqual(env, { ...step, CI: "true", FORCE_COLOR: "0", NO_COLOR: "1" });
 });
 
 test("maintainer mode is amber, never fails the step, and can be set from the config file", () => {

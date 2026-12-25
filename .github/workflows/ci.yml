@@ -10,6 +10,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# All a job may do with the repository, unless it says it needs more.
+permissions:
+  contents: read
+
 jobs:
   check:
     name: typecheck · lint · test

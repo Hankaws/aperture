@@ -946,12 +946,18 @@ test("an outside agent is told what is selected, for as long as the open file ha
     await last("Darker"),
     "Selected in the editor: line 3 of app.yml, as it was before the change that waits\n> red",
   );
-  // Of a password picked without its name only the place is told.
-  select("correct-horse-battery", 1);
-  assert.match(await last("Longer"), /^Selected in the editor: line 1 of app\.yml, as .* waits$/);
+  // A password picked without its name, or a part of one, is told as the agent's files have it.
+  for (const picked of ["correct-horse-battery", "horse-bat"]) {
+    select(picked, 1);
+    assert.match(
+      await last("Longer"),
+      /^Selected in the editor: line 1 of app\.yml, as .* waits\n> \[redacted\]$/,
+    );
+  }
 
   // Nothing is selected: the cursor stands in a line, that line is not there any more, or another file is open.
-  const nothing = /^The project's files, /;
+  // The last it hears is then about the files, and what is hidden in them.
+  const nothing = /^\[redacted\] in a file stands for /;
   select("name: one", 2, true);
   assert.match(await last("Go on"), nothing);
   select("color: red", 3);
@@ -1183,6 +1189,49 @@ test("dropping one part of a change keeps what was typed, and waits for an open 
   ws().dropHunkAt(id, 9);
   applyAll();
   assert.equal(text("nine.txt"), "typed\n1\ntwo\n3\n4\n5\n6\n7\n8, typed\n9\n");
+});
+
+test("a change that writes over a hidden value says so, and the rest of it can still be applied", async () => {
+  const secret = "password: correct-horse-battery";
+  const file = `${secret}\nname: one\ncolor: red\nshape: round\nsize: 1\n`;
+  app.useWorkspace.setState({ files: { "app.yml": file } });
+  await say("Name them again", [
+    [
+      edit("app.yml", "password: [redacted]", "pass_word: [redacted]"),
+      edit("app.yml", "color: red", "secret: [redacted]"),
+      edit("app.yml", "size: 1", "size: 2"),
+    ],
+  ]);
+  const said = () => row("app.yml").notes.map((note) => note.excerpt);
+  assert.equal(
+    row("app.yml").clash.text,
+    "has a value hidden from the agent at line 1, and this change writes over it",
+  );
+  assert.deepEqual(said(), ["pass_word: [redacted]"]);
+
+  // The person keeps the line with the password. Another one of the change still writes [redacted].
+  const { id } = row("app.yml");
+  ws().settleClash(id, "mine");
+  assert.equal(row("app.yml").clash, undefined);
+  assert.deepEqual(said(), ["secret: [redacted]"]);
+  assert.equal(applyAll(), false);
+  ws().dropHunkAt(id, 3);
+  assert.deepEqual(said(), []);
+  applyAll();
+  assert.equal(text("app.yml"), file.replace("size: 1", "size: 2"));
+});
+
+test("what is found on pressing Apply does not come back once it was read and dismissed", async () => {
+  app.useWorkspace.setState({
+    files: { "page.html": "<p>one</p>\n", "data.json": '{ "a": 1 }\n' },
+  });
+  await say("Raise it", [[edit("data.json", '"a": 1', '"a": ')]]);
+  assert.equal(applyAll(), false);
+  const [note, ...more] = row("data.json").notes;
+  assert.equal(more.length, 0);
+  ws().dismissNote(row("data.json").id, note.id);
+  applyAll();
+  assert.equal(text("data.json"), '{ "a":  }\n');
 });
 
 test("a file removed while a change to it waited is not brought back unasked, nor a changed one removed", async () => {

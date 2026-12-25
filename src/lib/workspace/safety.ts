@@ -37,7 +37,11 @@ const KEYS: Array<[string, RegExp]> = [
     /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/,
   ],
   ["an AWS access key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ["a GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/],
+  // One an app gets can have the app's number and dots in it: `ghs_123_eyJ….….…`.
+  [
+    "a GitHub token",
+    /\b(?:gh[pour]_[A-Za-z0-9]{36,}|ghs_[\w.-]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/,
+  ],
   ["an xAI key", /\bxai-[A-Za-z0-9]{40,}\b/],
   ["an Anthropic key", /\bsk-ant-[A-Za-z0-9_-]{32,}/],
   ["an OpenAI key", /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}/],

@@ -20,17 +20,17 @@ test("all clear reads Safe to apply, counting the checks that passed out of thos
 });
 
 test("while lines are still to be picked, nothing is called safe: your side was not checked", () => {
-  const v = checkVerdict(rows("pass", "pass", "warn"), 1);
+  const v = checkVerdict(rows("pass", "pass", "warn"), { notes: 0, clashes: 1 });
   assert.equal(v.state, "choose");
   assert.equal(v.headline, "Choose which lines to keep");
   assert.match(
     v.detail,
     /^Nothing new fails with the change's lines\. Yours were not checked yet\./,
   );
-  assert.equal(checkVerdict(rows("pass", "fail"), 1).state, "held");
-  assert.equal(checkVerdict(rows("pass", "running"), 1).state, "checking");
-  assert.equal(checkVerdict(rows("skip"), 1).detail, "1 could not run");
-  assert.equal(checkVerdict(rows("pass", "pass"), 0).state, "safe");
+  assert.equal(checkVerdict(rows("pass", "fail"), { notes: 0, clashes: 1 }).state, "held");
+  assert.equal(checkVerdict(rows("pass", "running"), { notes: 0, clashes: 1 }).state, "checking");
+  assert.equal(checkVerdict(rows("skip"), { notes: 0, clashes: 1 }).detail, "1 could not run");
+  assert.equal(checkVerdict(rows("pass", "pass"), { notes: 0, clashes: 0 }).state, "safe");
 });
 
 test("an already-failing check is not a pass and not a block, and the headline does not count it against the change", () => {
@@ -81,6 +81,29 @@ test("singular and empty cases read cleanly", () => {
   assert.equal(checkVerdict(rows("fail")).headline, "Held back: this change fails 1 of 1 check");
   assert.equal(checkVerdict(rows("skip", "skip")).headline, "Nothing to check here");
   assert.equal(checkVerdict([]).headline, "Nothing to check here");
+});
+
+test("with a note to read or a line to choose, the headline says that first, and not that it is safe", () => {
+  const open = (notes: number, clashes: number, ...statuses: CheckStatus[]) =>
+    checkVerdict(rows(...statuses), { notes, clashes });
+  const v = open(1, 0, "pass", "pass", "skip");
+  assert.equal(v.headline, "Before you apply: read the note");
+  assert.equal(v.detail, "2 checks passed · 1 could not run");
+  // What Apply goes by stays as it is.
+  assert.deepEqual([v.state, v.open], ["safe", true]);
+  assert.equal(open(2, 0, "pass").headline, "Before you apply: read the 2 notes");
+  // Lines to choose come first, and say that your side was not checked (#678).
+  const both = open(2, 1, "pass");
+  assert.equal(both.headline, "Choose which lines to keep");
+  assert.match(both.detail, /Yours were not checked yet/);
+  assert.doesNotMatch(both.headline, /Safe to apply/);
+  assert.deepEqual([both.state, both.open], ["choose", true]);
+  assert.equal(open(1, 0, "skip").detail, "1 could not run");
+  // A red or a running check comes before that.
+  assert.match(open(1, 1, "pass", "fail").headline, /^Held back: /);
+  assert.match(open(1, 0, "pass", "running").headline, /^Checking: /);
+  assert.equal(open(1, 0, "pass", "fail").open, false);
+  assert.equal(checkVerdict(rows("pass")).open, false);
 });
 
 test("the picture names what is red, what was already failing, what was already there, and what is waiting", () => {

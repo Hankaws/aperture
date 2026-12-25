@@ -213,13 +213,15 @@ The bot names its commits after whoever its comments post as, so they show the a
 ## What it will not do
 
 - **Run code next to a secret.** Your tests run on a copy of the project without `.git`, in a container with no network and none of the runner's environment: no model key, no GitHub token.
-- **Touch** `.github/`, secrets files or lockfiles. Edits to them are refused and listed.
+- **Touch** `.github/`, secrets files, lockfiles or files git ignores. Edits to them are refused, and the pull request and the reply name them.
+- **Replace a password it cannot see.** Where a file has what looks like a key or a password, the model reads `[redacted]`. The real value stays in the file, and an edit that would lose it is not written.
+- **Write through a link**, or read one that leads out of the repository.
 - **Merge or approve** anything.
 - **Spend past its budget.** It stops before a model call once it has used `max-tokens`, and every pull request says what it used.
 
 ## What leaves the runner
 
-The task, the thread, notes from reviews of its pull requests and the files the agent reads go to the model provider you chose, as with any coding agent. Nothing goes to Aperture.
+The task, the thread, notes from reviews of its pull requests and the files the agent reads go to the model provider you chose, as with any coding agent. Of the thread, it is what GitHub shows: a comment hidden in the text (`<!-- … -->`) is left out. Nothing goes to Aperture.
 
 ## Settings
 

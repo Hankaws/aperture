@@ -169,6 +169,21 @@ export function normalizeCustomBase(raw: string): string | null {
 }
 
 /**
+ * Whether a key saved for the endpoint at `saved` may go to the one at `next`: only when that is the same
+ * server. Left behind on a change of address, one company's key would be sent to another.
+ */
+export function sameEndpoint(saved: string | null | undefined, next: string): boolean {
+  const [from, to] = [normalizeCustomBase(saved ?? ""), normalizeCustomBase(next)];
+  return from !== null && to !== null && new URL(from).origin === new URL(to).origin;
+}
+
+/** The server an endpoint is on, as a person reads it: `openrouter.ai`, `127.0.0.1:11434`. */
+export function endpointHost(base: string | null | undefined): string | null {
+  const clean = normalizeCustomBase(base ?? "");
+  return clean && new URL(clean).host;
+}
+
+/**
  * Whether a loopback base may be called. Loopback is the server's own
  * machine: Ollama on your laptop when you run Aperture there, but on a
  * shared deployment it reaches nobody's Ollama and only the server's own
@@ -193,17 +208,33 @@ export function cleanCustomModel(raw: string): string | null {
   return model;
 }
 
+/** Loopback hosts run on this machine and need no key. Every other host does, including a free model. */
+export function endpointNeedsKey(base: string): boolean {
+  const normal = normalizeCustomBase(base);
+  if (!normal) return false;
+  const host = new URL(normal).hostname.toLowerCase();
+  return host !== "localhost" && host !== "127.0.0.1" && host !== "::1";
+}
+
 /**
  * What to do when a custom endpoint turns the key away (401 or 403): with no
  * key sent, it needs one, as OpenRouter does ("No cookie auth credentials
  * found" says only that nothing came); with one, that key is wrong. Empty for
  * any other status.
  */
-export function endpointKeyHint(status: number, keySent: boolean): string {
+export function endpointKeyHint(status: number, keySent: boolean, base?: string): string {
   if (status !== 401 && status !== 403) return "";
-  return keySent
-    ? " Check the endpoint's key in Settings, on the Models tab."
-    : " It needs an API key: add the endpoint's key in Settings, on the Models tab.";
+  if (keySent) return " Check the endpoint's key in Settings, on the Models tab.";
+  let host = "";
+  try {
+    host = new URL(base ?? "").hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  if (host === "openrouter.ai") {
+    return " OpenRouter still needs a key for a free model. Paste a free OpenRouter key in API key on this tab, then save.";
+  }
+  return " It needs an API key: add the endpoint's key in Settings, on the Models tab.";
 }
 
 /**

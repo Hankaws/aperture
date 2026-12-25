@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { chromium } from "playwright";
+import { submitSignIn } from "./submit-sign-in.mjs";
 
 const NAME = "Same name";
 const FILE = "isolation-marker.txt";
@@ -118,25 +119,25 @@ export async function signIn(page, base, account) {
   await page.getByRole("button", { name: "Have an Aperture password? Sign in with email" }).click();
   await page.getByPlaceholder("you@studio.dev").fill(account.email);
   await page.getByPlaceholder("Password").fill(account.password);
-  const submit = async () => {
-    const [reply] = await Promise.all([
-      page.waitForResponse((response) => response.url().includes("/api/auth/sign-in/")),
-      page.locator("form").getByRole("button", { name: "Sign in with email" }).click(),
-    ]);
-    return reply;
-  };
-  const reply = await submit();
-  if (reply.status() === 429) {
-    // Few sign-ins are taken in ten seconds, and a quick machine is back sooner than that.
-    await delay(1000 * Number(reply.headers()["x-retry-after"] ?? 10));
-    await submit();
-  }
+  await submitSignIn(page, base);
   await page.waitForURL(/\/app$/, { timeout: WAIT });
 }
 
 export const switcher = (page) => page.getByRole("combobox", { name: "Switch project" });
 export const mode = (page) => page.getByRole("combobox", { name: "Project autonomy" });
 export const editor = (page) => page.locator(".cm-content").first();
+
+/**
+ * Writes `text` in the Composer and sends it. The box takes text before the account has loaded,
+ * but Enter does nothing until then: the button beside it says when it will.
+ */
+export async function compose(page, text, keys = "Enter") {
+  const box = page.getByPlaceholder(/^Describe the change/);
+  await box.fill(text);
+  await page.locator("form").filter({ has: box }).locator("button[type=submit]:enabled").waitFor();
+  await box.press(keys);
+}
+
 const saved = (page) =>
   page.locator('[title="This project is saved to your account."]', { hasText: /^Saved$/ });
 

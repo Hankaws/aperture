@@ -3,9 +3,10 @@
  * real values back into what it wrote from one, also where it moved a line, indented it or changed
  * what is beside the value.
  */
-import { redactSecrets } from "../security/redact.ts";
+import { valuesOn } from "../security/hidden-in.ts";
+import { MARK, redactSecrets } from "../security/redact.ts";
 import { changesIn, mergeThree } from "../workspace/merge3.ts";
-import { MARK, matchPlaces, placesIn, readPage, type Page, type Place } from "./hidden-places.ts";
+import { matchPlaces, placesIn, readPage, type Page, type Place } from "./hidden-places.ts";
 
 const MARKS = new RegExp(MARK, "g");
 
@@ -26,23 +27,6 @@ function realLines(shown: string, real: string): string[] | null {
   return out;
 }
 
-/** What each mark on one line stands for. */
-function valuesOn(shown: string, real: string): string[] | null {
-  const [first, ...parts] = shown.split(MARK) as [string, ...string[]];
-  if (!real.startsWith(first)) return null;
-  let from = first.length;
-  const out: string[] = [];
-  for (const [i, part] of parts.entries()) {
-    const last = i === parts.length - 1;
-    if (last ? !real.endsWith(part) : !part) return null;
-    const to = last ? real.length - part.length : real.indexOf(part, from);
-    if (to < from) return null;
-    out.push(real.slice(from, to));
-    from = to + part.length;
-  }
-  return out;
-}
-
 /** What every mark in `shown` stands for: itself, where the file says [redacted]. Null when that cannot be told. */
 function valuesIn(shown: string, real: string): Hidden[] | null {
   const own = realLines(shown, real);
@@ -50,9 +34,10 @@ function valuesIn(shown: string, real: string): Hidden[] | null {
   const page = readPage(shown);
   const out: Hidden[] = [];
   for (const place of placesIn(page)) {
-    const value = valuesOn(page.lines[place.line]!, own[place.line]!)?.[place.nth];
-    if (value === undefined) return null;
-    out.push({ ...place, value });
+    const line = own[place.line]!;
+    const at = valuesOn(page.lines[place.line]!, line)?.[place.nth];
+    if (!at) return null;
+    out.push({ ...place, value: line.slice(at.from, at.to) });
   }
   return out;
 }

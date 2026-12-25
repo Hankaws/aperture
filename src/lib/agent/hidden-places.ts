@@ -5,11 +5,10 @@
  * that one renamed. Where nothing tells, nothing is guessed: a password in the wrong place is worse
  * than an edit that waits.
  */
+import { MARK } from "../security/redact.ts";
 
-/** What the agent sees in place of a value. */
-export const MARK = /\[redacted(?: private key)?\]/;
-/** What names a value: `password: "`, `DB_PASSWORD=`, `"secret": '`. In an address (`?key=`) it is another name. */
-const NAME = /[?&/#%@]?[\w$-]+["'`]?\s*[:=]\s*["'`]?\s*$/;
+/** What names a value: `password: "`, `DB_PASSWORD=`, `Authorization: Bearer `. In an address (`?key=`) it is another name. */
+const NAME = /[?&/#%@]?[\w$-]+["'`]?\s*[:=]\s*["'`]?\s*(?:(?:Bearer|Basic|Token)\s+)?$/i;
 
 /** A text by its lines. */
 export type Page = {

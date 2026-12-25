@@ -100,11 +100,12 @@ function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record
   return next;
 }
 
-/** Whether `text` says [redacted] on its line `at` where a value would be hidden, by the name before it. */
+/** Whether a text says [redacted] on its line `at` where a value would be hidden, by the name before it. */
 function isBlank(lines: string[], at: number, path: string): boolean {
-  const filled = lines[at]!.replace(/\[redacted[^\]\n]*\]/g, "a-value-of-its-own");
-  // The name can be on the line above.
-  const shown = redactSecrets(`${lines[at - 1] ?? ""}\n${filled}`, path);
+  // It looks drawn at random: after a name such as `token` only such a value is hidden.
+  const filled = lines[at]!.replace(/\[redacted[^\]\n]*\]/g, "a1B2c3D4e5F6g7H8i9");
+  // The name can be on the line above, and in YAML the value is further in than that.
+  const shown = redactSecrets(`${lines[at - 1] ?? ""}\n  ${filled}`, path);
   return shown.split("\n").at(-1)!.includes("[redacted");
 }
 

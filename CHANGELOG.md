@@ -11,6 +11,15 @@ release notes are every line from there down to the previous version.
 
 - **Phase 7.1 server-side entitlements and Polar webhook foundation.** Added an explicit open-source versus hosted deployment boundary, server-side capability and quota enforcement, and Polar Standard Webhooks verification and subscription normalization while keeping public paid sales disabled and legacy Paddle inactive.
 
+### Changed
+
+- **Disconnecting GitHub ends its token on GitHub too.** That goes for a token from **Connect with GitHub**, also when you connect again or delete your account. A token you made yourself and pasted is yours to delete: Aperture now says that it still works, with a link to the page on GitHub. ([#684](https://github.com/Hankaws/aperture/pull/684))
+
+### Fixed
+
+- **A moment without the server no longer takes the model menu away.** The editor asked for your account once and gave up if no answer came. The model menu, background jobs, outside agents, History and Import patch were then missing until you reloaded the page, and Settings could not show your plan or keys. Now the page keeps the account it last read and asks again by itself. Opening a project also asks at most twice; it was up to eight times. ([#678](https://github.com/Hankaws/aperture/pull/678))
+- **A change isn't called safe while you still have to choose.** When you had typed in the same lines as a waiting change, the check bar already said "Safe to apply" in green, but the checks had only run with the change's lines, not with yours. It now says "Choose which lines to keep", and that yours were not checked yet. ([#678](https://github.com/Hankaws/aperture/pull/678))
+
 ## 0.56.1 - 2026-12-25
 
 ### Added

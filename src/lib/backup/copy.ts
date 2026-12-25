@@ -30,7 +30,7 @@ export type CopyRow = { table: string; row: Record<string, unknown>; sealed?: st
 export type CopyEnd = { end: true; rows: Record<string, number>; unreadable: number };
 
 const MANY = 200;
-const FEW = 5;
+const FEW = 10;
 
 /** The row as it is read by its owner, and the columns no key of this site opens. */
 function open(table: string, row: Record<string, unknown>): CopyRow {

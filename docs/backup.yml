@@ -53,10 +53,10 @@ jobs:
               headers: { authorization: `Bearer ${value}` },
             });
             if (!answer.ok) {
-              const { error } = await answer.json().catch(() => ({}));
-              if (error && [401, 403, 404].includes(answer.status))
+              const { error = `The site answered ${answer.status}.` } = await answer.json().catch(() => ({}));
+              if ([401, 403, 404].includes(answer.status))
                 throw new Refused(`${error} The number of this repository is ${env.GITHUB_REPOSITORY_ID}.`);
-              throw new Error(error || `The site answered ${answer.status}.`);
+              throw new Error(error);
             }
             const all = Buffer.from(await answer.arrayBuffer());
             const copy = all.subarray(0, -RECEIPT);

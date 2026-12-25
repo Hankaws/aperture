@@ -91,19 +91,20 @@ const models = (page, base) =>
   page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
 const linked = (page) => page.getByText("Linked · 0000");
 
+/** Waits until the account has a project with this in it. "Saved" alone can mean the edit before. */
+const savedWith = (page, text) =>
+  page.waitForResponse((answer) => {
+    const sent = answer.request().postData() ?? "";
+    return answer.ok() && sent.includes("baseRevision") && sent.includes(text);
+  });
+
 /** What somebody has on the site: a project with a file and a note, and a saved key. */
 async function work(browser, base, person) {
   const page = await profile(browser, base);
   await signIn(page, base, person);
   await savedDemo(page);
   const text = `written by ${person.name}`;
-  // The editor says "Saved" for the seconds before it saves the last edit as well.
-  const saved = page.waitForResponse((answer) => {
-    const sent = answer.request().postData() ?? "";
-    return sent.includes("baseRevision") && sent.includes(text);
-  });
-  const project = await createProject(page, text);
-  assert((await saved).ok(), "The file was not saved");
+  const [project] = await Promise.all([createProject(page, text), savedWith(page, text)]);
   await addNote(await openSettings(page, base, project), `noted by ${person.name}`);
   await models(page, base);
   await page.getByRole("button", { name: "Grok", exact: true }).click();
@@ -111,17 +112,17 @@ async function work(browser, base, person) {
   await page.getByRole("button", { name: "Save key" }).click();
   await linked(page).waitFor();
   await page.context().close();
-  return project;
+  return { person, project, text };
 }
 
 /** Looks for that on another computer, which has nothing of it in its browser. */
-async function find(browser, base, person, other, project) {
+async function find(browser, base, { person, project, text }, other) {
   const page = await profile(browser, base);
   await signIn(page, base, person);
-  await switchTo(page, project, `written by ${person.name}`, "inherit");
+  await switchTo(page, project, text, "inherit");
   const settings = await openSettings(page, base, project);
   await note(settings, `noted by ${person.name}`).waitFor();
-  assert.equal(await note(settings, `noted by ${other.name}`).count(), 0);
+  assert.equal(await note(settings, `noted by ${other.person.name}`).count(), 0);
   await models(page, base);
   await page.getByRole("button", { name: "Grok", exact: true }).click();
   await page.getByPlaceholder("xai-…", { exact: true }).waitFor();
@@ -176,7 +177,7 @@ try {
   const people = await createStagingAccounts(client);
   await client.end();
   browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM });
-  const projects = await Promise.all(people.map((person) => work(browser, site.at, person)));
+  const [a, b] = await Promise.all(people.map((person) => work(browser, site.at, person)));
 
   const night = (repository) =>
     nightlyRun(folder, {
@@ -198,13 +199,13 @@ try {
   assert.match(await did(tool("check", copy.file, "--key", keyFile)), /2 accounts, 4 projects/);
   console.log("The nightly job fetched a whole copy, and only for its own repository.");
 
-  // The site is gone, with its database and the key that opened it.
+  // The site is gone, with its database and the key that opened it. The next one has its address.
   site.kill();
   const own = {
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
     APERTURE_SECRETS_KEY: randomBytes(32).toString("hex"),
   };
-  site = await serve(8172, next, { ...outside, ...own, APERTURE_CLOSED: "restore" });
+  site = await serve(8171, next, { ...outside, ...own, APERTURE_CLOSED: "restore" });
   const restore = ["restore", copy.file, "--key", keyFile, "--site", site.at];
   assert.match(await did(tool(...restore)), /All of it is in .*: 2 accounts, 4 projects/);
   assert.equal((await said(`${site.at}/api/health`)).status, 503, "closed until it is opened");
@@ -213,13 +214,9 @@ try {
   assert.equal(keys, 0);
   for (const { name } of people) assert(!all_of_it.includes(`by ${name}`), "It lies there open");
 
-  site = await serve(8173, next, { ...outside, ...own });
+  site = await serve(8171, next, { ...outside, ...own });
   assert.equal((await said(`${site.at}/api/health`)).status, 200);
-  const [a, b] = people;
-  await Promise.all([
-    find(browser, site.at, a, b, projects[0]),
-    find(browser, site.at, b, a, projects[1]),
-  ]);
+  await Promise.all([find(browser, site.at, a, b), find(browser, site.at, b, a)]);
   console.log("On a new site everybody found their own projects and notes, and no saved key.");
 } catch (error) {
   console.error(site?.log());

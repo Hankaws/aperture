@@ -114,6 +114,13 @@ test("a site that refuses is asked once, and the run says which number it has to
   const said = `${error} The number of this repository is 4711.`;
   assert.ok(out.includes(`::error::${said}`));
   assert.ok(summary.includes(said));
+  // A version from before there were copies has no such page.
+  const older = await nightly({ status: 404, body: "<html>" });
+  assert.deepEqual([older.code, older.asked.length], [1, 2]);
+  assert.match(
+    older.out,
+    /::error::The site answered 404\. The number of this repository is 4711\./,
+  );
 });
 
 test("a site that is down is asked again, each time with a new token", async () => {

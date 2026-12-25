@@ -7,6 +7,11 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Merging a pull request from the editor takes the commits your project has.** If more were pushed to it since, Aperture says so and leaves the merge to you on GitHub. ([#682](https://github.com/Hankaws/aperture/pull/682))
+- **Sign-in, connecting GitHub and saved data use tighter settings.** There is nothing to do. If you are signing in or connecting GitHub at the moment the site is updated, start that once more. ([#682](https://github.com/Hankaws/aperture/pull/682))
+
 ## 0.56.0 - 2026-12-24
 
 ### Added

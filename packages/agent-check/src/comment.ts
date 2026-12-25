@@ -1,7 +1,8 @@
 /**
  * The one comment Agent Check keeps on a pull request, when the workflow
- * turns it on (`comment: true`): found by its marker and updated in place,
- * so a pull request pushed ten times still has one. With `comment: true` it
+ * turns it on (`comment: true`): found by its marker, on a comment by a bot or
+ * by someone of the repository, and updated in place, so a pull request pushed
+ * ten times still has one. With `comment: true` it
  * is posted through GitHub's own API with the workflow's token, and it never
  * fails the run: without `pull-requests: write`, or on a
  * fork's pull request, it says how to turn it on and the checks stand.
@@ -20,6 +21,26 @@ export type CommentOutcome =
   { ok: true; action: "created" | "updated" } | { ok: false; note: string };
 
 type Fetch = typeof fetch;
+
+/** An issue comment, as far as GitHub's answer is read. */
+type Comment = {
+  id: number;
+  body?: string | null;
+  user?: { type?: string } | null;
+  author_association?: string;
+};
+
+/**
+ * A comment the check can have posted: with the workflow's token GitHub's bot is its author, with
+ * someone's own token that person. Anyone can write the marker, and could edit the result after.
+ */
+function isOurs(comment: Comment): boolean {
+  if (!(comment.body ?? "").startsWith(COMMENT_MARKER)) return false;
+  return (
+    comment.user?.type === "Bot" ||
+    ["OWNER", "MEMBER", "COLLABORATOR"].includes(comment.author_association ?? "")
+  );
+}
 
 /** What to tell the person when GitHub refused, in a line they can act on. */
 export function refusalNote(status: number): string {
@@ -50,8 +71,8 @@ export async function upsertComment(
         headers,
       });
       if (!res.ok) return { ok: false, note: refusalNote(res.status) };
-      const comments = (await res.json()) as Array<{ id: number; body?: string | null }>;
-      existing = comments.find((c) => (c.body ?? "").startsWith(COMMENT_MARKER))?.id ?? null;
+      const comments = (await res.json()) as Comment[];
+      existing = comments.find(isOurs)?.id ?? null;
       if (comments.length < 100) break;
     }
     const res = existing

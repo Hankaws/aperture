@@ -651,11 +651,14 @@ export const saveProviderKey = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AccountSnapshot> => {
     if (!isProvider(data.provider)) throw new Error("Unknown provider");
+    const trimmed = data.key.trim();
+    // An empty key removes the saved one, and nobody is made to wait for that.
+    const busy = trimmed && (await overLimit("settings", context.userId));
+    if (busy) throw new Error(busy);
     const { encryptSecret, validateProviderKey } = await peek();
     const row = await loadAccount(context.userId);
     const plan = planOfRow(row);
     const col = PROVIDER_COLS[data.provider];
-    const trimmed = data.key.trim();
     const currentlySet = Boolean(row[col]);
     const keyCount = KEY_COLS.filter((c) => row[c]).length;
     if (trimmed && !currentlySet && keyCount >= plan.byokSlots) {
@@ -683,6 +686,8 @@ export const saveCustomEndpoint = createServerFn({ method: "POST" })
   .validator(customEndpointInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<AccountSnapshot> => {
+    const busy = await overLimit("settings", context.userId);
+    if (busy) throw new Error(busy);
     const { assertFetchableBase } = await import("@/lib/agent/custom-endpoint.server");
     const base = await assertFetchableBase(data.base);
     const model = cleanCustomModel(data.model);

@@ -5,6 +5,7 @@ import {
   ownEditIds,
   selectionNow,
   settledBy,
+  shownSelection,
   waitAgain,
   withoutUnchanged,
 } from "./edits.ts";
@@ -195,4 +196,32 @@ test("what the editor said is selected counts only while the open file has it", 
   assert.equal(selectionNow({ selection: left, activePath: "a.ts", files: {} }), null);
   // The editor ends lines its own way, also in a file from Windows that nobody has typed in.
   assert.equal(now(at("two\nthree", 2, 3), { "a.ts": "one\r\ntwo\r\nthree\r\n" })?.fromLine, 2);
+});
+
+test("a password that is selected is hidden, also on its own and in part", () => {
+  const edge = (which: string) => `${"-".repeat(5)}${which} PRIVATE KEY${"-".repeat(5)}`;
+  const file = [
+    'const db = { user: "app", password: "correct-horse" };',
+    "const key = `" + edge("BEGIN"),
+    "aB3+/".repeat(12),
+    edge("END") + "`;",
+    'const url = "postgres://app:app@db";',
+    "const port = 1;",
+  ].join("\r\n");
+  const at = (text: string, fromLine: number, toLine = fromLine) =>
+    shownSelection(file, { path: "src/db.ts", text, fromLine, toLine });
+  assert.equal(at("correct-horse", 1), "[redacted]");
+  assert.equal(at("horse", 1), "[redacted]");
+  assert.equal(at('horse" };\nconst', 1, 2), '[redacted]" };\nconst');
+  assert.equal(at("aB3+/aB3+/", 3), "[redacted private key]");
+  assert.equal(at("aB3+/".repeat(12) + "\n", 3), "[redacted private key]");
+  assert.equal(at('user: "app"', 1), 'user: "app"');
+  assert.equal(at("const port = 1;", 6), "const port = 1;");
+  // The same word as a name, which its line shows anyway.
+  assert.equal(at("app", 5), "app");
+  // Not what these lines say, or no file to look in.
+  const line = 'password: "correct-horse"';
+  assert.equal(at(line, 2), 'password: "[redacted]"');
+  const selection = { path: "src/db.ts", text: line, fromLine: 1, toLine: 1 };
+  assert.equal(shownSelection(undefined, selection), 'password: "[redacted]"');
 });

@@ -147,11 +147,6 @@ function applyHunk(lines: string[], hunk: DiffHunk): string[] {
   return next;
 }
 
-export function hunkLines(oldText: string, hunk: DiffHunk): string[] {
-  const old = oldText.split("\n");
-  return [...hunk.deleted.map((n) => old[n - 1] ?? ""), ...hunk.added];
-}
-
 /** Rebuild newText without hunk `index`. Empty string means the edit is fully reverted. */
 export function dropHunk(oldText: string, newText: string, index: number): string {
   const hunks = hunksFromDiff(oldText, newText);

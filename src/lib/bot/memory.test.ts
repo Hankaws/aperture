@@ -40,6 +40,7 @@ test("a line is cleaned to keep: one line, short, and never a key", () => {
   for (const google of ["AIza", "AQ."])
     assert.equal(cleanMemory(`They use ${google}Ab8Zx9Yw8Vu7Ts6-Rq5`), null);
   assert.equal(cleanMemory("The api key is in 1Password"), null);
+  assert.equal(cleanMemory("Their database is postgres://app:correct-horse@db"), null);
   assert.ok(cleanMemory("x".repeat(400))!.length <= MEMORY_LIMITS.chars);
 });
 

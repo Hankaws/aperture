@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { genericOAuth } from "better-auth/plugins";
 import { accountLinkingPolicy } from "./account-linking.ts";
+import { AUTH_COOKIES } from "./cookies.ts";
 import { EmailPassword } from "./email-password.ts";
 import { OAuthState } from "./oauth-state.ts";
 import { GROK_PROVIDERS } from "./providers.ts";
@@ -29,6 +30,7 @@ function makeAuth() {
       accountLinking: accountLinkingPolicy(GROK_PROVIDERS.map((p) => p.providerId)),
     },
     onAPIError: OAuthState.API_ERROR,
+    advanced: AUTH_COOKIES,
     emailAndPassword: EmailPassword.options(),
     plugins: [
       EmailPassword.plugin(),
@@ -93,6 +95,38 @@ test("the state cookie lasts 10 minutes, not 5", async () => {
   const stateCookie = setCookies.find((c) => c.includes("oauth_state"));
   assert.ok(stateCookie, "a state cookie is set");
   assert.match(stateCookie, /Max-Age=600/i);
+});
+
+test("every cookie of a sign-in is this site's own", async () => {
+  const { auth } = makeAuth();
+  const { state, cookie, setCookies } = await start(auth, "grok-google");
+  const signedIn = await callback(auth, "grok-google", state, cookie);
+  const set = [...setCookies, ...signedIn.headers.getSetCookie()];
+  const known = Object.values(AUTH_COOKIES.cookies).map(({ name }) => name) as string[];
+  for (const name of [AUTH_COOKIES.cookies.oauth_state.name, known[0]!])
+    assert.ok(
+      set.some((one) => one.startsWith(`${name}=`)),
+      name,
+    );
+  for (const one of set) {
+    // A browser takes a `__Host-` name only like this.
+    assert.match(one, /^__Host-/);
+    assert.match(one, /; Path=\/(;|$)/i);
+    assert.match(one, /; Secure(;|$)/i);
+    assert.doesNotMatch(one, /; Domain=/i);
+    // Deleting an account ends the cookies of this list.
+    assert.ok(known.includes(one.slice(0, one.indexOf("="))), one);
+  }
+});
+
+test("a state in any other cookie is not taken for this site's own", async () => {
+  const { auth, db } = makeAuth();
+  const { state, cookie } = await start(auth, "grok-google");
+  const other = cookie.replace("__Host-grok-auth.", "better-auth.");
+  assert.notEqual(other, cookie);
+  const res = await callback(auth, "grok-google", state, other);
+  assert.equal(landing(res).pathname, "/login");
+  assert.equal(db.session!.length, 0);
 });
 
 for (const { providerId, idp } of GROK_PROVIDERS) {

@@ -1,3 +1,4 @@
+import { readCapped } from "@/lib/security/read-capped";
 import { pullDiffstat, pullPageFacts, pullUrl, type PullCard, type PullLink } from "./pull-link";
 
 export type { PullCard };
@@ -14,8 +15,8 @@ async function readPage(link: PullLink): Promise<string | null> {
       redirect: "follow",
     });
     if (!res.ok) return null;
-    const text = await res.text();
-    return text.length > 1_500_000 ? text.slice(0, 1_500_000) : text;
+    const text = await readCapped(res, 5_000_000);
+    return text && text.length > 1_500_000 ? text.slice(0, 1_500_000) : text;
   } catch {
     return null;
   }

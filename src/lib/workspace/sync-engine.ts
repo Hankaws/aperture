@@ -1,8 +1,10 @@
+import { PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
   ProjectWorkspace,
   ProjectWorkspaceSaveResult,
 } from "../projects/types.ts";
+import { isOverLimit } from "../security/rate-limit.ts";
 import {
   checkSyncLimits,
   decideSync,
@@ -40,6 +42,8 @@ type Ports = {
   state: (state: SyncState) => void;
   adopt: (remote: ProjectWorkspace) => void;
   confirmDeparture: (targetId: string) => boolean;
+  /** The same for files that nothing can save any more, because their project is gone. */
+  confirmLoss: () => boolean;
   list: () => Promise<ProjectSummary[]>;
   create: (name: string) => Promise<ProjectSummary>;
   load: (projectId: string) => Promise<ProjectWorkspace | null>;
@@ -57,6 +61,20 @@ type Ports = {
 /** Pauses before a save without an answer is tried again; the last one repeats. */
 const RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
+const GONE =
+  "This project is not in your account any more. Download its files if you want to keep them, then open another one.";
+
+/** Why the server would not make a project; null when its answer never came, and it may have. */
+function whyNotCreated(error: unknown): string | null {
+  const said = error instanceof Error ? error.message : "";
+  return said === TOO_MANY_PROJECTS || isOverLimit(said) ? said : null;
+}
+
+const SIGNED_OUT = "You are signed out. Sign in to save this project.";
+
+/** The server's answer when nobody is signed in (`UnauthorizedError` in auth/verify.server.ts). */
+const isSignedOut = (error: unknown) => error instanceof Error && error.message === "Unauthorized";
+
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the
  * exact workspace instance and project it started in, never to a name or
@@ -67,14 +85,22 @@ export function createWorkspaceSync(ports: Ports) {
   let active = false;
   let ready = false;
   let detachedFlushAllowed = false;
+  // Whether the editor was open on this page, or something stopped its saves for good.
+  let used = false;
   let intent = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unsubscribe: (() => void) | null = null;
   let blocked: string | null = null;
+  // A blocked workspace whose project the account does not have: the person can only leave it.
+  let gone: string | null = null;
   const flights = new Map<string, Promise<boolean>>();
   // Saves in a row without an answer. One outage gets one message, however often it is tried.
   let misses = 0;
   let refusal = "";
+  // Who is signed in. "nobody" is a visitor without an account: the project is in this browser
+  // only, and an edit does not try to save it. After a session that ended it is still "someone",
+  // whose work is not saved.
+  let account: "unknown" | "someone" | "nobody" = "unknown";
   let baseline: { epoch: number; view: Scope; copy: Baseline } | null = null;
 
   const local = (view: SyncView): LocalSnapshot => ({
@@ -129,7 +155,8 @@ export function createWorkspaceSync(ports: Ports) {
     clearTimer();
     const view = ports.read();
     const token = epoch;
-    if (!active || !ready || blocked === view.workspaceInstanceId || clean(view)) return;
+    if (!active || !ready || account === "nobody") return;
+    if (blocked === view.workspaceInstanceId || clean(view)) return;
     timer = setTimeout(() => {
       timer = null;
       if (sameScope(view, token)) void saveOnce();
@@ -144,6 +171,23 @@ export function createWorkspaceSync(ports: Ports) {
     if (!message) return;
     refusal = message;
     ports.notify(message, "Your local files are untouched.");
+  }
+
+  /** The account has no such project: it was deleted elsewhere, or belongs to someone else. */
+  function lose(view: SyncView, token: number) {
+    if (!sameScope(view, token)) return;
+    blocked = gone = view.workspaceInstanceId;
+    fail(view, token, GONE);
+  }
+
+  /** The page heard that somebody is signed in: what a visitor has open starts again, to be saved. */
+  function signedIn() {
+    const visited = active && account === "nobody";
+    account = "someone";
+    if (!visited) return;
+    blocked = gone = null;
+    ready = false;
+    void initialize(epoch, ports.read(), intent);
   }
 
   /** Tries a save that got no answer again, after a pause that grows. */
@@ -187,6 +231,7 @@ export function createWorkspaceSync(ports: Ports) {
     ports.sent(withSentSave(before, sentSave(data.projectId, data.baseRevision, data.files)));
     const answer = await ports.save(data);
     misses = 0;
+    account = "someone";
     const taken =
       "conflict" in answer && isOwnSave(data.projectId, data.baseRevision, answer.workspace);
     if (!answer.ok && !taken) ports.sent([...before]);
@@ -224,12 +269,14 @@ export function createWorkspaceSync(ports: Ports) {
         result = await send({ projectId, files, baseRevision: result.workspace.revision });
       }
       if (!result.ok) {
-        fail(
-          scope,
-          token,
-          "conflict" in result ? "This project was saved from another device." : result.error,
-          "conflict" in result,
-        );
+        if (!("conflict" in result) && result.error === PROJECT_GONE) lose(scope, token);
+        else
+          fail(
+            scope,
+            token,
+            "conflict" in result ? "This project was saved from another device." : result.error,
+            "conflict" in result,
+          );
         return false;
       }
       if (sameScope(scope, token)) {
@@ -239,9 +286,20 @@ export function createWorkspaceSync(ports: Ports) {
         if (!clean(ports.read())) schedule();
       }
       return true;
-    } catch {
+    } catch (error) {
+      if (live(token) && !scope.projectId && account !== "someone" && isSignedOut(error)) {
+        account = "nobody";
+        ports.state("local");
+        return false;
+      }
+      const why = scope.projectId ? null : whyNotCreated(error);
+      if (why) {
+        fail(scope, token, why);
+        return false;
+      }
       misses += 1;
-      fail(scope, token, misses === 1 ? "Could not save this project." : undefined);
+      const message = isSignedOut(error) ? SIGNED_OUT : "Could not save this project.";
+      fail(scope, token, misses === 1 ? message : undefined);
       retryLater(scope, token);
       return false;
     }
@@ -285,7 +343,7 @@ export function createWorkspaceSync(ports: Ports) {
 
   function adopt(remote: ProjectWorkspace, token: number) {
     clearTimer();
-    blocked = null;
+    blocked = gone = null;
     ports.adopt(remote);
     remember(ports.read(), token, { revision: remote.revision, files: remote.files });
   }
@@ -302,17 +360,22 @@ export function createWorkspaceSync(ports: Ports) {
     const request = ++intent;
     if (origin.agentRunning)
       throw new Error("Wait for the foreground agent to finish before switching projects.");
+    const lost = gone === origin.workspaceInstanceId;
     if (
-      !(await flush()) ||
-      !sameInstance(origin, token) ||
-      request !== intent ||
-      !clean(ports.read())
+      !lost &&
+      (!(await flush()) ||
+        !sameInstance(origin, token) ||
+        request !== intent ||
+        !clean(ports.read()))
     ) {
       throw new Error(
         "The current project is not saved. Resolve the save or conflict before switching.",
       );
     }
-    return { view: ports.read(), token, request };
+    /** Asks before what is only in this browser is left behind. */
+    const mayLeave = (targetId: string) =>
+      lost ? ports.confirmLoss() : ports.confirmDeparture(targetId);
+    return { view: ports.read(), token, request, mayLeave };
   }
 
   async function switchProject(projectId: string) {
@@ -320,18 +383,18 @@ export function createWorkspaceSync(ports: Ports) {
       ++intent;
       return;
     }
-    const { view, token, request } = await prepareTransition();
+    const { view, token, request, mayLeave } = await prepareTransition();
     const remote = await ports.load(projectId);
     assertTransition(view, token, request);
     if (!remote || remote.project.id !== projectId) throw new Error("Could not load that project.");
-    if (!ports.confirmDeparture(projectId)) return;
+    if (!mayLeave(projectId)) return;
     adopt(remote, token);
   }
 
   async function createProject(name: string): Promise<ProjectSummary> {
-    const { view, token, request } = await prepareTransition();
+    const { view, token, request, mayLeave } = await prepareTransition();
     // Ask before creating a project if leaving would discard browser-only data.
-    if (!ports.confirmDeparture("")) throw new Error("Project creation cancelled.");
+    if (!mayLeave("")) throw new Error("Project creation cancelled.");
     const project = await ports.create(name);
     assertTransition(view, token, request);
     const remote = await ports.load(project.id);
@@ -367,18 +430,14 @@ export function createWorkspaceSync(ports: Ports) {
     const stillCurrent = () => sameScope(view, token) && request === intent;
     try {
       const projects = await ports.list();
+      if (live(token)) account = "someone";
       if (!stillCurrent()) return;
       const now = ports.read();
       const selected = projects.find((p) => p.id === now.projectId) ?? null;
       if (now.projectId && !selected) {
         // Missing project/owner must not turn another project's local data into
         // a fresh upload or attach it to an arbitrary project.
-        blocked = now.workspaceInstanceId;
-        fail(
-          now,
-          token,
-          "This saved project is no longer available. Export your local files before reopening.",
-        );
+        lose(now, token);
         return;
       }
       if (!selected && now.syncedHash && !isDisposable(local(now), ports.demoHash)) {
@@ -461,12 +520,21 @@ export function createWorkspaceSync(ports: Ports) {
         ports.markSynced(remote.revision, workspaceHash(remote.project.name, remote.files));
         remember(bound, token, { revision: remote.revision, files: remote.files });
       }
-    } catch {
-      if (stillCurrent()) {
+    } catch (error) {
+      const visitor = live(token) && account === "unknown" && isSignedOut(error);
+      if (visitor) account = "nobody";
+      // Whatever a visitor has opened by now is only in this browser too.
+      if (visitor || stillCurrent()) {
         const current = ports.read();
         if (current.projectId) {
           blocked = current.workspaceInstanceId;
-          fail(current, token, "Could not safely load the saved project. Reload to retry.");
+          fail(
+            current,
+            token,
+            isSignedOut(error)
+              ? SIGNED_OUT
+              : "Could not safely load the saved project. Reload to retry.",
+          );
         } else {
           ports.state("local");
         }
@@ -482,13 +550,15 @@ export function createWorkspaceSync(ports: Ports) {
   }
 
   function halt() {
+    used = true;
     detachedFlushAllowed = false;
     active = false;
     ready = false;
     ++epoch;
     ++intent;
     baseline = null;
-    blocked = null;
+    blocked = gone = null;
+    account = "unknown";
     misses = 0;
     clearTimer();
     unsubscribe?.();
@@ -508,30 +578,41 @@ export function createWorkspaceSync(ports: Ports) {
         clearTimer();
         if (view.workspaceInstanceId !== previous.workspaceInstanceId) blocked = null;
         // A first-save bind deliberately changes the ID, not the instance.
-        if (view.workspaceInstanceId !== previous.workspaceInstanceId) schedule();
+        if (view.workspaceInstanceId !== previous.workspaceInstanceId) {
+          schedule();
+          // What was just opened has no state yet, and nothing will be saved that gives it one.
+          if (account === "nobody") ports.state("local");
+        }
       }
       if (view.files !== previous.files || view.name !== previous.name) schedule();
     });
     void initialize(token, ports.read(), intent);
     return () => {
       if (live(token)) {
-        const previousBlock = blocked;
+        const previous = { blocked, gone };
         halt();
-        blocked = previousBlock;
+        ({ blocked, gone } = previous);
         detachedFlushAllowed = true;
       }
     };
   }
 
-  /** Explicit sign-out may flush the last editor after a normal route unmount.
-   * Never revive an explicitly halted (e.g. deleted account) lifecycle. */
-  async function flushForSignOut() {
-    if (active) return flush();
-    if (!detachedFlushAllowed) return false;
+  /** Explicit sign-out may flush the last editor after a normal route unmount, and on a page that
+   * never opened it, a project the account has: its revision holds back a save over a newer one.
+   * Never revive an explicitly halted (e.g. deleted account) lifecycle.
+   * False when some of the project is only in this browser. */
+  async function flushForSignOut(): Promise<boolean> {
+    const kept = () => gone !== ports.read().workspaceInstanceId && clean(ports.read());
+    if (active) {
+      await flush();
+      return kept();
+    }
+    if (!detachedFlushAllowed && (used || !ports.read().projectId)) return kept();
     active = true;
     const token = epoch;
     try {
-      return await flush();
+      await flush();
+      return kept();
     } finally {
       if (live(token)) halt();
     }
@@ -542,6 +623,7 @@ export function createWorkspaceSync(ports: Ports) {
     halt,
     flush,
     retry,
+    signedIn,
     flushForSignOut,
     savedBaseline,
     switchProject,

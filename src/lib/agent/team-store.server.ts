@@ -4,6 +4,9 @@ import { teamDefinition, type TeamDefinition, type SavedTeam } from "./project-t
 
 type Scope = { userId: string; projectId: string };
 type Version = { id: string; revision: number };
+/** Teams one project keeps. */
+export const MAX_TEAMS = 20;
+
 export async function readTeams(query: Query, scope: Scope): Promise<SavedTeam[]> {
   const rows = await query(
     `select id,revision,definition from project_agent_teams where user_id=$1 and project_id=$2 order by updated_at desc,id`,
@@ -32,10 +35,15 @@ export async function writeTeam(
       )
     : await query(
         `insert into project_agent_teams(user_id,project_id,id,definition)
- select user_id,id,$3,$4 from user_projects where user_id=$1 and id=$2 returning revision`,
-        args,
+ select user_id,id,$3,$4 from user_projects where user_id=$1 and id=$2
+ and (select count(*) from project_agent_teams where user_id=$1 and project_id=$2)<$5 returning revision`,
+        [...args, MAX_TEAMS],
       );
-  if (!rows.length) throw new Error("Project or team changed. Reload saved teams and try again.");
+  if (!rows.length) {
+    if (!version && (await readTeams(query, scope)).length >= MAX_TEAMS)
+      throw new Error(`This project has ${MAX_TEAMS} teams already. Delete one to save another.`);
+    throw new Error("Project or team changed. Reload saved teams and try again.");
+  }
   return { id, revision: Number(rows[0]!.revision) };
 }
 export async function removeTeam(query: Query, scope: Scope, version: Version) {

@@ -22,7 +22,7 @@ export function firstRunTips(replay: boolean): FirstRunTip[] {
     {
       id: "own-code",
       title: "Bring your own code",
-      body: "A folder, a zip or a GitHub repository. It stays in this browser.",
+      body: "A folder, a zip or a GitHub repository. It stays in this browser until you sign in; then your account keeps it too, without files like .env.",
     },
     replay
       ? {

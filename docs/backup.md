@@ -45,7 +45,7 @@ A copy nobody has opened is only a hope. This takes five minutes:
 2. Get the version the site runs, which `/api/health` names, and let it open the copy. You need [Node](https://nodejs.org) 22.18 or newer:
 
    ```
-   git clone --branch v0.57.0 https://github.com/Hankaws/aperture
+   git clone --branch v0.57.0 https://github.com/Hankaws/aperture.git
    cd aperture
    npm ci
    node scripts/backup.ts check ../Downloads/aperture-2027-01-31-0323.age
@@ -90,7 +90,7 @@ GitHub rehearses this for every change to the code: a made-up site with two peop
 
 **A copy fits the version it was made with.** It fits a later one too, unless that one changed the tables in a way older rows do not have. Then the command says which version to publish, closed as in step 2.
 
-**The site has another secret and Grok cannot bring the old one back.** Then the database is there, but [nobody can open what is in it](live-site.md#saved-projects-cannot-be-opened). A copy does not need that secret. Put back the last one that a green run made, with `--replace`.
+**The site has another secret and Grok cannot bring the old one back.** Then the database is there, but [nobody can open what is in it](live-site.md#saved-projects-cannot-be-opened). A copy does not need that secret. Put back the last one that a green run made, as above and with `--replace`.
 
 ## Your key
 

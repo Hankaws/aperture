@@ -1,5 +1,5 @@
 import { lineDiff } from "../agent/apply-edit.ts";
-import type { ProposedEdit } from "./types";
+import type { DiffNote, ProposedEdit } from "./types";
 
 export function formatDiffNotes(edits: ProposedEdit[]): string | null {
   const blocks: string[] = [];
@@ -24,6 +24,23 @@ export function notesOn(edits: ProposedEdit[]): number {
     (n, edit) => n + (edit.status === "pending" ? (edit.notes?.length ?? 0) : 0),
     0,
   );
+}
+
+/**
+ * Where to look for a note's line, from 1: in the file as it is now, which the editor shows with the change drawn
+ * in, so for an added line the one before it. Not for a note on the whole change, or a line that is not there.
+ */
+export function noteLine(
+  { oldText, newText }: Pick<ProposedEdit, "oldText" | "newText">,
+  { excerpt, type }: DiffNote,
+): number | undefined {
+  const rows = excerpt.trim() ? lineDiff(oldText, newText) : [];
+  const same = rows.filter((row) => row.text.slice(0, 80) === excerpt);
+  // A reviewer can take an old line for a new one.
+  const row = same.find((one) => one.type === type) ?? same[0];
+  if (!row) return undefined;
+  const above = rows.slice(0, rows.indexOf(row) + 1).filter((one) => one.type !== "add");
+  return Math.max(above.length, 1);
 }
 
 /** A note lands only when the reviewer says it is a bug and is at least this sure. */

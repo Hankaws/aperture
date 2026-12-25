@@ -287,11 +287,13 @@ export function formatSpot(spot: Spot | null | undefined): string {
   return `Start from where the user is, not from the whole repo:\n${lines.join("\n")}`;
 }
 
-/** The last thing the user did, so a follow-up does not start from the old diff. */
+/**
+ * The last thing the user did, so a follow-up does not start from the old diff. Where the cursor
+ * is, and not what the line says: the selection goes along with that.
+ */
 export function formatUserMove(move: {
   path?: string | null;
   line?: number | null;
-  lineText?: string | null;
   typed?: string[];
   dismissed?: string[];
   /** What they decided about writes through connected tools (`mcp/call.ts`). */
@@ -300,9 +302,7 @@ export function formatUserMove(move: {
   const lines: string[] = [];
   const path = move.path?.replace(/\s+/g, " ").trim().slice(0, 180);
   const line = move.line && move.line > 0 ? Math.floor(move.line) : 0;
-  const text = move.lineText?.replace(/\s+/g, " ").trim().slice(0, 120);
-  if (path && line)
-    lines.push(text ? `- cursor at ${path}:${line} — ${text}` : `- cursor at ${path}:${line}`);
+  if (path && line) lines.push(`- cursor at ${path}:${line}`);
   for (const file of (move.typed ?? []).slice(0, 4)) {
     const clean = file.replace(/\s+/g, " ").trim().slice(0, 180);
     if (!clean) continue;

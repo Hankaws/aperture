@@ -7,6 +7,7 @@ import {
   MAX_ZIP_BYTES,
   type ImportResult,
 } from "@/lib/workspace/project-files";
+import { mergePull } from "./merge-pull";
 import { parseGithubUrl } from "./parse";
 import { blobModes, cleanGithubToken, type GithubChange, type GithubSource } from "./roundtrip";
 import {
@@ -462,6 +463,8 @@ export const saveGithubToken = createServerFn({ method: "POST" })
       context,
       data,
     }): Promise<(GithubAccount & { ok: true }) | { ok: false; error: string }> => {
+      const busy = await overLimit("settings", context.userId);
+      if (busy) return { ok: false, error: busy };
       const { storeGithubToken } = await import("./token-store.server");
       const saved = await storeGithubToken(context.userId, data.token);
       if (!saved.ok) return saved;
@@ -572,21 +575,16 @@ export const mergeGithub = createServerFn({ method: "POST" })
     const message = commitMessage(data.message, "Merge from Aperture");
     try {
       if (data.pull && data.pull > 0) {
-        const merged = await githubJson(
-          `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls/${data.pull}/merge`,
-          token,
-          { method: "PUT", body: JSON.stringify({ commit_title: message, merge_method: "merge" }) },
-        );
-        if (merged.status === 405)
-          return { ok: false, error: "That pull request cannot be merged yet." };
-        if (merged.status === 409)
-          return { ok: false, error: "GitHub could not merge — the branches conflict." };
-        if (merged.status === 404) return { ok: false, error: "That pull request is gone." };
-        if (merged.status !== 200) return { ok: false, error: `GitHub returned ${merged.status}.` };
-        const sha = String((merged.body as { sha?: string }).sha ?? "");
+        const merged = await mergePull((url, init) => githubJson(url, token, init), {
+          repo: `${parsed.owner}/${parsed.repo}`,
+          number: data.pull,
+          title: message,
+          sha: data.sha,
+        });
+        if (!merged.ok) return merged;
         return {
           ok: true,
-          sha: sha || data.head,
+          sha: merged.sha || data.head,
           branch: data.base,
           url: `https://github.com/${parsed.owner}/${parsed.repo}/pull/${data.pull}`,
         };

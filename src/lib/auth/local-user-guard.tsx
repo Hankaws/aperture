@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { authClient, authEnabled } from "./client";
-import { LocalUserData } from "./local-user-data";
+import { LocalUserData, SIGNED_IN_EVENT } from "./local-user-data";
 
 /**
  * Keeps this browser's saved chats, bot and project with the person they
@@ -15,6 +15,8 @@ import { LocalUserData } from "./local-user-data";
  * - restores a vault when the owner signs back in;
  *
  * and reloads when any of those moved data, so nothing in memory outlives it.
+ * When none did, the page is told that somebody is signed in: doing that in
+ * another tab leaves this one as it is, and its editor can now save.
  *
  * A session that failed to load is not a signed-out one, so an offline reload
  * keeps everything.
@@ -27,6 +29,7 @@ export function LocalUserGuard() {
     const outcome = LocalUserData.claim(LocalUserData.browser(), userId);
     if (outcome === "wiped" || outcome === "locked" || outcome === "restored")
       window.location.reload();
+    else if (userId) window.dispatchEvent(new Event(SIGNED_IN_EVENT));
   }, [userId, isPending, error]);
   return null;
 }

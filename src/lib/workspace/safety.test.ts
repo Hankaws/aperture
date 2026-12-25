@@ -11,6 +11,7 @@ const AWS = join("AK", "IA", "Q2W3E4R5T6Y7U8I9");
 const XAI = join("xa", "i-", "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9Dc8Ba7Zx6Yw5Vu");
 const GOOGLE = join("A", "Q.", "Ab8Zx9Yw8Vu7Ts6-Rq5Po4Nm3Lk2_Ji1Hg0Fe9Dc8Ba7Zx6Yw5Vu");
 const OLD_GOOGLE = join("AI", "za", "SyZx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9");
+const APP_GITHUB = join("gh", "s_123456_", "ey", "Jh1b2c3d4e5f6g7h8.", "i9j0k1l2m3n4o5p6.q7-r8_s9");
 const PEM = join("-----BEGIN ", "RSA PRIVATE KEY-----");
 const COMMENT = join("/", "/ ");
 
@@ -44,6 +45,14 @@ test("both kinds of Google key are known", () => {
   assert.deepEqual(
     found.map((f) => f.what),
     ["adds a Google API key at line 1", "adds a Google API key at line 2"],
+  );
+});
+
+test("the token a GitHub app gets is known, with the app's number in it", () => {
+  const found = safetyFindings({}, [edit("a.ts", `use("${APP_GITHUB}");\n`)]);
+  assert.deepEqual(
+    found.map((f) => f.what),
+    ["adds a GitHub token at line 1"],
   );
 });
 

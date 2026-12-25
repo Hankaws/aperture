@@ -23,6 +23,9 @@ export const saveProjectMemory = createServerFn({ method: "POST" })
   )
   .middleware([authMiddleware])
   .handler(async ({ context, data }) => {
+    const { overLimit } = await import("@/lib/security/rate-limit");
+    const busy = await overLimit("save", context.userId);
+    if (busy) throw new Error(busy);
     const { getSql } = await import("@/lib/db");
     const { writeMemory } = await import("./memory-store.server");
     const sql = await getSql();

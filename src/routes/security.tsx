@@ -79,9 +79,9 @@ function SecurityPage() {
           <li>
             <span className="text-fg">Secrets in the project being sent to a model.</span>{" "}
             <span className="text-fg">.env</span> (not <span className="text-fg">.env.example</span>
-            ), private keys, and credential files are dropped before a send. Lines that look like
-            API keys, tokens, or passwords are replaced with{" "}
-            <span className="text-fg">[redacted]</span>.
+            ), private keys, and credential files are dropped before a send. API keys, tokens and
+            passwords are replaced with <span className="text-fg">[redacted]</span>: in files, in
+            what you type, select or attach, and in what a bot reads for you.
           </li>
           <li>
             <span className="text-fg">A verify sandbox reading this app&apos;s secrets.</span> When
@@ -109,10 +109,16 @@ function SecurityPage() {
         <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
           <li>
             <span className="text-fg">Not pure browser-only after sign-in.</span> Once you sign in,
-            the project is saved to your account as you edit. Each Composer, Chat, Inline, or Tab
-            send uploads a snapshot to Aperture&apos;s server. The server uses that snapshot to run
-            tools, then forwards the prompt to the provider you picked (unless the host is in replay
-            mode). Localhost Ollama / LM Studio is the exception: that turn stays on your machine.
+            the project is saved to your account as you edit. Each Composer, Chat, Inline, Tab or
+            bot send uploads a snapshot to Aperture&apos;s server. The server uses that snapshot to
+            run tools, then forwards the prompt to the provider you picked (unless the host is in
+            replay mode). Localhost Ollama / LM Studio is the exception: that turn stays on your
+            machine.
+          </li>
+          <li>
+            <span className="text-fg">Finding a secret is a guess.</span> A key is told by its form
+            and a password by the name before it. One that stands alone in a sentence can look like
+            any other word, and a picture is sent as it is. Keep them out of what you send.
           </li>
           <li>
             <span className="text-fg">Browser sandbox walls are browser walls.</span> Opaque origin

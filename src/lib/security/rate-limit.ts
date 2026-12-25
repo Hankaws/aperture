@@ -20,6 +20,10 @@ export const LIMITS = {
   merge: 6,
   repos: 10,
   save: 60,
+  /** A saved project read back whole: up to 2.5 MB each. */
+  open: 60,
+  /** What Settings keeps sealed, or checks with another server first: keys, tokens, addresses. */
+  settings: 20,
   checks: 30,
   mcp: 30,
   /** Yes or no to an outside agent that asked first. */
@@ -35,6 +39,8 @@ export const LIMITS = {
   models: 12,
   /** Replay runs from signed-out visitors, all together: they cost no model, only server time. */
   demo: 60,
+  /** Pull requests shown as a card in a chat: each one is a page read from GitHub. */
+  pullCards: 60,
   /** Checks of a public pull request, per person or address. */
   publicCheck: 6,
   /** The same from everyone signed out, together: they share one GitHub allowance. */
@@ -53,6 +59,8 @@ const WHAT: Record<LimitName, string> = {
   merge: "merges",
   repos: "repository lists",
   save: "saves",
+  open: "projects opened",
+  settings: "changes to Settings",
   checks: "CI checks",
   mcp: "MCP tool calls",
   agentAnswers: "answers to an agent",
@@ -64,6 +72,7 @@ const WHAT: Record<LimitName, string> = {
   billing: "checkouts",
   models: "model lists",
   demo: "demo runs from signed-out visitors",
+  pullCards: "pull request cards",
   publicCheck: "pull request checks",
   publicCheckAll: "pull request checks from signed-out visitors",
   count: "counts",
@@ -154,6 +163,7 @@ export async function withinLimit(
 }
 
 const OVER = "Too many ";
+const tooMany = (what: string) => `${OVER}${what} in a minute. Wait a few seconds and try again.`;
 
 /** The message to answer with when `userId` is over the limit for `name`, else null (and the call is counted). */
 export async function overLimit(
@@ -162,7 +172,21 @@ export async function overLimit(
   now = Date.now(),
 ): Promise<string | null> {
   if (await withinLimit(`${name}:${userId}`, LIMITS[name], WINDOW_MS, now)) return null;
-  return `${OVER}${WHAT[name]} in a minute. Wait a few seconds and try again.`;
+  return tooMany(WHAT[name]);
+}
+
+/**
+ * A signed-in person's calls per minute to one server copy, of every kind together. An editor
+ * with a background job running asks about 35 times a minute, so many tabs fit in.
+ */
+export const ALL_CALLS = 600;
+
+/**
+ * `overLimit` for everything a signed-in person asks for, reads too. It is asked on every call
+ * (`authMiddleware`), so it is counted on this copy alone and costs no trip to the database.
+ */
+export function overAllCalls(userId: string, now = Date.now()): string | null {
+  return rateLimit(`all:${userId}`, ALL_CALLS, WINDOW_MS, now) ? null : tooMany("requests");
 }
 
 /** Whether a server function's error is `overLimit`'s: a refresh in the background can keep what it had and try again later. */

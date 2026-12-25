@@ -43,6 +43,11 @@ export const authMiddleware = createMiddleware({ type: "function" })
     // Reject scripted cross-site/sibling requests before touching per-user data.
     assertSameSiteRequest();
     const userId = await requireUserId(context.bearerToken);
+    // A loop is held here, whatever it calls. What costs more has a lower limit of its own.
+    // (Not a `*.server` module, but the browser may load this one: it does for `isOverLimit`.)
+    const { overAllCalls } = await import("@/lib/security/rate-limit");
+    const busy = overAllCalls(userId);
+    if (busy) throw new Error(busy);
     return next({ context: { userId } });
   });
 

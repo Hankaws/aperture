@@ -65,6 +65,37 @@ test("isPrivateAddress covers metadata and carrier-grade NAT", () => {
   assert.equal(isMetadataAddress("10.0.0.1"), false);
 });
 
+test("only an address on the public internet is one to call for somebody", () => {
+  for (const address of [
+    ...["0.0.0.0", "10.1.2.3", "127.8.8.8", "172.16.0.1", "172.31.255.255", "192.168.0.1"],
+    ...["192.0.0.170", "198.18.0.1", "198.19.255.255", "224.0.0.1", "239.1.1.1", "240.0.0.1"],
+    ...["255.255.255.255", "999.1.1.1", "::", "::1", "::7f00:1", "::ffff:10.0.0.1", "100::1"],
+    ...["fc00::1", "fdff::1", "fe80::1%eth0", "febf::1", "fec0::1", "ff02::1", "5f00::1"],
+    // Tunnels and protocols: what answers there can be anywhere.
+    ...["2001::1", "2001:0:4136:e378::1", "2001:20::1", "2001:db8::1", "2002:a00:1::1"],
+    // The same IPv4 addresses, as a network without IPv4 writes them.
+    ...["64:ff9b::a9fe:a9fe", "64:ff9b::10.0.0.1", "64:ff9b::7f00:1", "64:ff9b::", "64:ff9b:1::1"],
+  ])
+    assert.equal(isPrivateAddress(address), true, address);
+  for (const address of [
+    ...["1.1.1.1", "8.8.8.8", "100.63.0.1", "100.128.0.1", "172.15.0.1", "172.32.0.1"],
+    ...["192.0.1.1", "192.167.0.1", "198.17.0.1", "198.20.0.1", "223.255.255.255"],
+    ...["2001:200::1", "2001:4860:4860::8888", "2606:4700:4700::1111", "[2a00:1450:4001::200e]"],
+    ...["2003::1", "3fff:ffff::1", "::ffff:8.8.8.8", "64:ff9b::808:808", "api.example.com"],
+  ])
+    assert.equal(isPrivateAddress(address), false, address);
+});
+
+test("a server's own keeper is never called, however its address is written", () => {
+  for (const address of [
+    ...["169.254.170.2", "::ffff:a9fe:a9fe", "64:ff9b::a9fe:a9fe", "fd00:ec2::254"],
+    ...["fe80::1", "[fe80::1%25eth0]", "febf::1", "metadata.goog"],
+  ])
+    assert.equal(isMetadataAddress(address), true, address);
+  for (const address of ["fec0::1", "fd00::1", "::1", "2606:4700::1", "fe80.example.com", "fe.80"])
+    assert.equal(isMetadataAddress(address), false, address);
+});
+
 test("cleanCustomModel allows vendor/name and rejects blanks", () => {
   assert.equal(cleanCustomModel("openai/gpt-4o-mini"), "openai/gpt-4o-mini");
   assert.equal(cleanCustomModel(" llama3.1 "), "llama3.1");

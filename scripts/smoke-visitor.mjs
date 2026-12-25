@@ -40,8 +40,8 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { SignJWT, exportJWK } from "jose";
 import { chromium } from "playwright";
-import { answer, startModelStandIn } from "./model-stand-in.mjs";
-import { testBrowserOptions } from "./test-browser.mjs";
+import { answer, startModelStandIn, told } from "./model-stand-in.mjs";
+import { pageOverflow, testBrowserOptions } from "./test-browser.mjs";
 
 const PUBLIC_DEMO_HOST = "aperturesais.grok.me";
 const OWN_PORT = 8096;
@@ -455,6 +455,18 @@ try {
       held && (await page.getByRole("button", { name: "Send back" }).first().isVisible()),
       "signed out, Send back is the way on from a red check",
     );
+    // With no account to save to, an edit stays in this browser: that is no failure.
+    await page.locator(".cm-content").first().click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.type("// a visitor's line\n");
+    await page.waitForTimeout(4_000);
+    const said = await bodyText(page);
+    check(
+      /This browser only/.test(said) && !/Not saved|Could not save|signed out/i.test(said),
+      "signed out, an edit stays in this browser, and nothing says it failed",
+    );
+    const over = await pageOverflow(page);
+    check(over === 0, `signed out, the editor fits its window (${over}px over)`);
     clean(errors, "signed-out demo");
     await context.close();
   }
@@ -744,12 +756,22 @@ try {
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     check(await waitForText(page, /Custom · stand-in/, 15_000), "the editor names their model");
     check(!/Replay model/.test(await bodyText(page)), "and no longer says it is the replay model");
-    const said = `Answered by their own model ${stamp}`;
-    ownModel.will(...Array.from({ length: 6 }, () => answer(said)));
     const composer = page.locator("textarea").first();
-    await composer.fill("What does this project do?");
-    await composer.press("Enter");
-    check(await waitForText(page, new RegExp(said), 30_000), "their own model answers Composer");
+    // Long enough together to fill the window more than once, each with what it used below it.
+    for (const time of ["first", "second"]) {
+      const said = `Answered by their own model ${stamp}, the ${time} time`;
+      const long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the ${time} answer.`);
+      ownModel.will(...Array.from({ length: 6 }, () => told(answer([...long, said].join("\n\n")))));
+      await composer.fill("What does this project do?");
+      await composer.press("Enter");
+      check(
+        await waitForText(page, new RegExp(said), 30_000),
+        `their own model answers Composer, the ${time} time`,
+      );
+    }
+    await page.locator("[data-run-figures]").nth(1).waitFor({ timeout: 10_000 });
+    const over = await pageOverflow(page);
+    check(over === 0, `with two long answers the editor still fits its window (${over}px over)`);
     check(
       ownModel.calls.length > 0 &&
         ownModel.calls.every((call) => call.key === "Bearer smoke-own-key"),

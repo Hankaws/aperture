@@ -1,0 +1,58 @@
+# Phase 8 — Production readiness, release and adoption
+
+Phase 8 follows the handover of 22 December 2026: an independent security and privacy review, a recovery exercise with documented RPO and RTO, alerting and incident procedures, load checks, a release candidate comparison, and an owner-approved release plan. Nothing here merges, deploys, publishes, tags or changes production. Each slice is a draft pull request for review.
+
+The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in draft and is not on `main`. Phase 8 starts from `main`, so it does not depend on those drafts. Live commercial sales stay off, and legacy Paddle stays inactive unless every Paddle setting is present.
+
+| Slice | What | State |
+| --- | --- | --- |
+| 8.1 | Security and privacy audit, held as offline checks, with the gaps it found fixed | Draft PR |
+| 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Planned |
+| 8.3 | Alerting, monitoring, health and incident/support runbooks | Planned |
+| 8.4 | Load and soak checks that run locally, with recorded limits | Planned |
+| 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Planned |
+| 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Planned |
+| 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Planned |
+| 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Planned |
+
+## What `main` already has
+
+- **Security and privacy:** encrypted keys and content at rest, redaction before a send, script-only sandboxed frames, the closed sandbox environment, `__Host-` session cookies, sibling-site request checks, rate limits and caller checks on server functions, and the privacy, security and terms pages.
+- **Backup and recovery:** nightly encrypted copies ([backup.md](backup.md)), the disaster recovery gate ([disaster-recovery.md](disaster-recovery.md)), the deletion journal, isolated restore replay and the runtime recovery guard. No RPO or RTO is approved or measured yet.
+- **Alerting and health:** `/api/health`, "Site watch" (opens an issue, but GitHub can start it hours late), the daily release check, and [live-site.md](live-site.md), which says how the owner hears about an outage.
+- **Load:** `scripts/staging-load.mjs` and `scripts/load-agents.mjs` (merged in #694) put many people on a built app. They are not yet tied to a readiness record.
+- **Release:** release notes, publish and verify scripts, and the release workflows.
+
+## Phase 8.1 — Security and privacy audit
+
+`src/lib/security/production-readiness.test.ts` runs with `npm test` and reads only the repository and pure functions. It holds these promises:
+
+- The deployment lets only this app and Grok frame it, sends `nosniff`, and keeps the header route from ending routing (`continue: true`).
+- Every frame that shows or runs a project's page is `sandbox="allow-scripts"`, without `allow-same-origin`, top navigation, popups or forms.
+- A server verify run gets only `CI`, `NODE_ENV`, `NPM_CONFIG_AUDIT` and `NPM_CONFIG_FUND`.
+- The visitor cookie, the session cookies and the GitHub state cookie are `HttpOnly` and `SameSite=Lax`, and session cookies use the `__Host-` prefix.
+- `/api/health` answers with its known fields only.
+- A nightly copy leaves sign-in tokens, saved keys, the GitHub token, connected tools and sessions behind.
+- GitHub connect returns only to a path on this site.
+- Putting a copy back is refused unless the site is closed for it, and the repository's close switch is off.
+- The site's counts are a day, an event and a number, and nothing is counted when the browser asks not to be tracked.
+- No `.env` file or private key is committed.
+- No workflow uses `pull_request_target` or `write-all`, and every workflow that runs on pull requests starts from read-only contents.
+- Legacy Paddle stays closed unless every Paddle setting is present.
+
+**Fixed in this slice:**
+
+- **Signed-out addresses were stored in plain text.** A public pull request check, and a pull request card in a chat, limited a signed-out visitor by `ip:<address>` in `rate_limit_counts`, which every server copy shares, for up to half an hour. The address is now kept only as `ip:` and 32 hex characters of an HMAC under this server's secrets key, so each address is still counted apart and the stored value does not show the address. The privacy page says so.
+- **Two response headers were missing.** The deployment now sends `Referrer-Policy: strict-origin-when-cross-origin`, so another site learns this site's origin and not the page (a `/check` link names a pull request), and `Permissions-Policy: camera=(), microphone=(), geolocation=()`, which nothing in the app uses. `vite preview` does not apply Vercel's routes, so both are confirmed on a deployment, like the framing policy.
+
+**Not covered here:** an independent human review, a penetration test, the framing and new headers on the live deployment, and dependency advisories (8.5). Server-function rate limits and caller checks stay with `server-fn-limits.test.ts`.
+
+## Later slices
+
+- **8.2 Recovery exercise.** Restore a nightly-copy format into an empty disposable database, replay deletions from the independent journal, and record elapsed time and the recovery point against proposed RPO/RTO for the owner to approve. No production restore.
+- **8.3 Alerting and incidents.** Write down who is told, how fast, and what they do, and close gaps in health signals that the existing site watch cannot see. No outside monitoring account is created without the owner.
+- **8.4 Load and soak.** Run the existing local load scripts against a built app and a disposable database, and record the step where errors or latency pass the limit.
+- **8.5 Release candidate.** Compare `main` with the release candidate, review dependencies and lockfile reproducibility, and draft release notes.
+- **8.6 Release plan.** A written merge, deploy, rollback and publish plan. Every step waits for the owner.
+- **8.7 Adoption.** Contributor onboarding, demo and positioning that match verified behaviour.
+- **8.8 Measures.** A design for check detection, false positives, completion, latency and reliability, collected only after the owner approves.

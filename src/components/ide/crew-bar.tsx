@@ -10,37 +10,55 @@ import { Button } from "@/components/ui/button";
 import {
   workerLabel,
   addWorker,
-  availableSeats,
   canConfirm,
   dropWorker,
+  offeredSeats,
   proposeWorkers,
-  selectedSeats,
   toggleWorkerRole,
   type WorkerSpec,
 } from "@/lib/agent/crew";
-import { quoteRuns } from "@/lib/billing/cost";
+import { runsRefusal } from "@/lib/billing/cost";
+import type { ModelSource } from "@/lib/billing/plans";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useCrew } from "./use-crew";
 import type { PlanEntry } from "@/lib/workspace/types";
 
-export function CrewBar({ account }: { account: AccountSnapshot | null | undefined }) {
-  const crewIds = useIdeUi((s) => s.crewIds);
-  const toggleCrew = useIdeUi((s) => s.toggleCrew);
-  const seats = availableSeats(account).filter((s) => s.ready || crewIds.includes(s.id));
+export function CrewBar({
+  account,
+  source,
+}: {
+  account: AccountSnapshot | null | undefined;
+  /** The model picked beside the box. */
+  source: ModelSource;
+}) {
+  const { seats, crew, crewIds, replay } = useCrew(account, source);
+  const setCrew = useIdeUi((s) => s.setCrew);
+  const atWork = crew.map((seat) => seat.id);
+  const shown = offeredSeats(seats, atWork).filter((s) => s.ready || crewIds.includes(s.id));
+  if (replay) return null;
+  if (source === "local")
+    return (
+      <p className="text-xs text-subtle">
+        A model on this computer works alone. For a crew, pick one of your keys.
+      </p>
+    );
   return (
     <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
       <Users className="size-3.5 shrink-0 text-subtle" />
-      {seats.map((seat) => {
-        const on = crewIds.includes(seat.id);
+      {shown.map((seat) => {
+        const on = atWork.includes(seat.id);
         return (
           <button
             key={seat.id}
             type="button"
             disabled={!seat.ready}
             title={seat.hint}
-            onClick={() => toggleCrew(seat.id)}
+            onClick={() =>
+              setCrew(on ? atWork.filter((id) => id !== seat.id) : [...atWork, seat.id])
+            }
             className={cn(
               "h-6 shrink-0 rounded-md border px-1.5 text-xs",
               on && seat.ready
@@ -61,7 +79,7 @@ export function CrewBar({ account }: { account: AccountSnapshot | null | undefin
 export function WorkerConfirm({
   plan,
   account,
-  quoteSource,
+  source,
   disabled,
   onConfirm,
   onSingle,
@@ -70,21 +88,19 @@ export function WorkerConfirm({
   confirmRef?: Ref<HTMLButtonElement>;
   plan: PlanEntry[];
   account: AccountSnapshot | null | undefined;
-  quoteSource: Parameters<typeof quoteRuns>[1];
+  /** The model picked beside the box. */
+  source: ModelSource;
   disabled?: boolean;
   onConfirm: (workers: WorkerSpec[]) => void;
   onSingle: () => void;
 }) {
   const projectId = useWorkspace((s) => s.projectId);
-  const allSeats = availableSeats(account);
-  const fileList = useWorkspace((s) => s.fileList);
-  const crewIds = useIdeUi((s) => s.crewIds);
-  const seats = selectedSeats(availableSeats(account), crewIds);
-  const files = fileList;
+  const { seats: allSeats, crew: seats, replay } = useCrew(account, source);
+  const files = useWorkspace((s) => s.fileList);
   const suggested = proposeWorkers(plan, files, seats);
   // Content too: a step reworded before Build it keeps its id.
   const planKey = plan.map((p) => `${p.id}:${p.content}`).join("|");
-  const seatKey = seats.map((s) => `${s.id}:${s.ready ? 1 : 0}`).join("|");
+  const seatKey = seats.map((s) => `${s.id}:${s.label}`).join("|");
   const [customized, setCustomized] = useState(false);
   const [workers, setWorkers] = useState<WorkerSpec[]>(suggested);
 
@@ -98,7 +114,8 @@ export function WorkerConfirm({
     setWorkers(proposeWorkers(plan, files, seats));
   }, [planKey, seatKey, inputs]);
 
-  const quote = quoteRuns(account ?? null, quoteSource, Math.max(workers.length, 1));
+  // The server refuses with the same words. A recorded run costs nothing.
+  const refusal = replay ? null : runsRefusal(account ?? null, source, workers.length);
   const builders = workers.filter((w) => w.role !== "review");
   const schedule = planBuilders(builders);
   const valid = workers.every(
@@ -220,7 +237,7 @@ export function WorkerConfirm({
                         );
                     }}
                   >
-                    {allSeats
+                    {offeredSeats(allSeats, [worker.source])
                       .filter((s) => s.kind === "model" && s.ready)
                       .map((s) => (
                         <option key={s.id} value={s.source}>
@@ -310,6 +327,9 @@ export function WorkerConfirm({
           {schedule.error}
         </p>
       )}
+      {account && refusal && workers.length > 0 && (
+        <p className="mt-2 text-xs text-fg">{refusal}</p>
+      )}
       {schedule.ok && schedule.waves.length > 1 && (
         <p className="mt-2 text-xs text-muted">
           Build order{" "}
@@ -323,7 +343,7 @@ export function WorkerConfirm({
           size="sm"
           ref={confirmRef}
           data-team-active={customized ? "yes" : "no"}
-          disabled={disabled || quote.blocked || !ok}
+          disabled={disabled || Boolean(refusal) || !ok}
           onClick={() => onConfirm(confirmed)}
         >
           <Check className="size-3.5" />

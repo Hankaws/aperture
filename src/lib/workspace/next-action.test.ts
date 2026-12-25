@@ -9,23 +9,67 @@ test("nextAction prefers confirm workers over a single build", () => {
     pending: 0,
     workerCount: 2,
     crewModels: 2,
-    keyReady: 2,
+    models: ["Claude", "GPT"],
     messages: 4,
   });
   assert.equal(next.kind, "workers");
 });
 
-test("nextAction asks to connect a second model when keys exist", () => {
-  const next = nextAction({
+test("nextAction names the two models a crew could have, and one model alone asks for none", () => {
+  const idle = {
     running: false,
     awaiting: false,
     pending: 0,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 2,
     messages: 2,
-  });
+  };
+  const next = nextAction({ ...idle, models: ["Gemini", "GPT", "Claude"] });
   assert.equal(next.kind, "crew");
+  assert.equal(next.title, "Put Gemini and GPT on this project");
+  assert.equal(nextAction({ ...idle, models: ["Claude"] }).kind, "compose");
+  assert.equal(nextAction({ ...idle, models: [] }).kind, "compose");
+});
+
+test("nextAction offers to send what was applied, once nothing else waits", () => {
+  const applied = {
+    running: false,
+    awaiting: false,
+    pending: 0,
+    workerCount: 0,
+    crewModels: 1,
+    models: ["Claude", "GPT"],
+    messages: 4,
+    unsent: 2,
+  };
+  const next = nextAction(applied);
+  assert.equal(next.kind, "send");
+  assert.equal(next.title, "Not on GitHub yet: 2 files");
+  assert.equal(nextAction({ ...applied, unsent: 1 }).title, "Not on GitHub yet: 1 file");
+  // The box's own button stays Plan or Iterate: a click there must not leave for GitHub.
+  assert.equal(composerVerb(next.kind, true, next.altKind), null);
+  assert.equal(nextAction({ ...applied, unsent: 0 }).kind, "crew");
+  assert.equal(nextAction({ ...applied, awaiting: true }).kind, "build");
+  assert.equal(nextAction({ ...applied, pending: 1, checks: "clear" }).kind, "reviewer");
+});
+
+test("nextAction offers no review where no model could make one", () => {
+  const clear = {
+    running: false,
+    awaiting: false,
+    pending: 1,
+    workerCount: 0,
+    crewModels: 1,
+    models: [],
+    messages: 4,
+    checks: "clear" as const,
+    verdict: "Safe to apply: all 5 checks passed",
+  };
+  assert.equal(nextAction(clear).kind, "reviewer");
+  const next = nextAction({ ...clear, noReviewer: true });
+  assert.equal(next.kind, "apply");
+  assert.equal(next.title, "Safe to apply: all 5 checks passed");
+  assert.equal(composerVerb(next.kind, true, next.altKind), "apply");
 });
 
 test("nextAction offers a reviewer pass on staged diffs", () => {
@@ -35,7 +79,7 @@ test("nextAction offers a reviewer pass on staged diffs", () => {
     pending: 2,
     workerCount: 0,
     crewModels: 2,
-    keyReady: 2,
+    models: ["Claude", "GPT"],
     messages: 4,
     noteCount: 0,
     reviewerLabel: "GPT",
@@ -51,7 +95,7 @@ test("nextAction sends notes instead of applying", () => {
     pending: 1,
     workerCount: 0,
     crewModels: 2,
-    keyReady: 2,
+    models: ["Claude", "GPT"],
     messages: 4,
     noteCount: 2,
   });
@@ -65,7 +109,7 @@ test("nextAction asks which lines to keep before anything else about a staged di
     pending: 2,
     workerCount: 0,
     crewModels: 2,
-    keyReady: 2,
+    models: ["Claude", "GPT"],
     messages: 4,
     clash: "notes.txt also changed at line 3 while this change waited.",
   };
@@ -92,7 +136,7 @@ test("nextAction reviews a clear diff once, then applies", () => {
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 4,
     checks: "clear" as const,
   };
@@ -112,7 +156,7 @@ test("nextAction offers to send a failed check back, or apply and remember it", 
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 4,
     checks: "failed",
   });
@@ -129,7 +173,7 @@ test("with the checks in, skipping the review is Apply now, not Apply anyway", (
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 4,
     checks: "clear" as const,
   };
@@ -149,7 +193,7 @@ test("what goes with the change is said first, and the button says Keep", () => 
     pending: 2,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 4,
     checks: "clear" as const,
     verdict,
@@ -180,7 +224,7 @@ test("nextAction keeps reviewing while checks are still running", () => {
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 4,
     checks: "running",
   });
@@ -194,7 +238,7 @@ test("nextAction says the check verdict itself once the checks are in, not a sec
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 3,
     noteCount: 0,
   };
@@ -232,7 +276,7 @@ test("nextAction keeps its own words when there is no verdict yet", () => {
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 3,
     noteCount: 0,
   };

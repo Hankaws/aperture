@@ -10,7 +10,7 @@ const red = () =>
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 2,
     checks: "failed",
   });
@@ -43,7 +43,7 @@ test("signed out, a green change keeps its own Apply now: only the red-check ove
     pending: 1,
     workerCount: 0,
     crewModels: 1,
-    keyReady: 1,
+    models: ["Claude"],
     messages: 2,
     checks: "clear",
   });

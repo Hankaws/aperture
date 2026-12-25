@@ -92,6 +92,19 @@ export function changesSince(
   return changes;
 }
 
+/** Which of these files GitHub does not have as they are here. A secret file is never sent, so it does not wait. */
+export function waitingToSend(
+  stamps: Record<string, string>,
+  files: Record<string, string>,
+  paths: Iterable<string>,
+): string[] {
+  return [...new Set(paths)].filter((path) => {
+    const text = files[path];
+    if (text === undefined) return path in stamps;
+    return !isSecretPath(path) && stamps[path] !== fileStamp(text);
+  });
+}
+
 /**
  * The mode to write a changed file with: the mode it had at the commit it came
  * from, so an executable script stays executable and a symlink stays a link.

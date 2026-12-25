@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readCapped, readText } from "./read-capped.ts";
+import { readBytes, readCapped, readText } from "./read-capped.ts";
 
 const post = (body: BodyInit, headers: Record<string, string> = {}) =>
   new Request("https://example.test/api/mcp", {
@@ -58,6 +58,13 @@ test("each part is handed over as it comes, with no character cut in two", async
   });
   assert.equal(await readCapped(post(body), 100, (part) => parts.push(part)), "a✓b");
   assert.deepEqual(parts, ["a", "✓b"]);
+});
+
+test("a body that is not text comes byte for byte, up to the cap", async () => {
+  const bytes = Uint8Array.from({ length: 300 }, (_, i) => i);
+  assert.deepEqual(await readBytes(post(bytes), 300), bytes);
+  assert.equal(await readBytes(post(bytes), 299), null);
+  assert.deepEqual(await readBytes(post(""), 10), new Uint8Array());
 });
 
 test("a limit in characters lets every body within it through, and stops far past it", async () => {

@@ -29,10 +29,12 @@ import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
+import { Route as ApiBackupRouteImport } from './routes/api/backup'
 import { Route as ApiCountsRouteImport } from './routes/api/counts'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
+import { Route as ApiRestoreRouteImport } from './routes/api/restore'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
 import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
@@ -144,6 +146,11 @@ const ApiAgentRoute = ApiAgentRouteImport.update({
   path: '/api/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBackupRoute = ApiBackupRouteImport.update({
+  id: '/api/backup',
+  path: '/api/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCountsRoute = ApiCountsRouteImport.update({
   id: '/api/counts',
   path: '/api/counts',
@@ -162,6 +169,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
 const ApiPrivateChatRoute = ApiPrivateChatRouteImport.update({
   id: '/api/private-chat',
   path: '/api/private-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRestoreRoute = ApiRestoreRouteImport.update({
+  id: '/api/restore',
+  path: '/api/restore',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSandboxCheckRoute = ApiSandboxCheckRouteImport.update({
@@ -236,10 +248,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
+  '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
@@ -272,10 +286,12 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
+  '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
@@ -309,10 +325,12 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/counts': typeof ApiCountsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/private-chat': typeof ApiPrivateChatRoute
+  '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
@@ -347,10 +365,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/backup'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
+    | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
@@ -383,10 +403,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/backup'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
+    | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
@@ -419,10 +441,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/terms'
     | '/api/agent'
+    | '/api/backup'
     | '/api/counts'
     | '/api/health'
     | '/api/mcp'
     | '/api/private-chat'
+    | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
@@ -456,10 +480,12 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
+  ApiBackupRoute: typeof ApiBackupRoute
   ApiCountsRoute: typeof ApiCountsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPrivateChatRoute: typeof ApiPrivateChatRoute
+  ApiRestoreRoute: typeof ApiRestoreRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
   ApiSchedulesRoute: typeof ApiSchedulesRoute
   ApiTabRoute: typeof ApiTabRoute
@@ -614,6 +640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/backup': {
+      id: '/api/backup'
+      path: '/api/backup'
+      fullPath: '/api/backup'
+      preLoaderRoute: typeof ApiBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/counts': {
       id: '/api/counts'
       path: '/api/counts'
@@ -640,6 +673,13 @@ declare module '@tanstack/react-router' {
       path: '/api/private-chat'
       fullPath: '/api/private-chat'
       preLoaderRoute: typeof ApiPrivateChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/restore': {
+      id: '/api/restore'
+      path: '/api/restore'
+      fullPath: '/api/restore'
+      preLoaderRoute: typeof ApiRestoreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/sandbox-check': {
@@ -736,10 +776,12 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
+  ApiBackupRoute: ApiBackupRoute,
   ApiCountsRoute: ApiCountsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPrivateChatRoute: ApiPrivateChatRoute,
+  ApiRestoreRoute: ApiRestoreRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
   ApiSchedulesRoute: ApiSchedulesRoute,
   ApiTabRoute: ApiTabRoute,

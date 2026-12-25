@@ -26,6 +26,8 @@ import { useCurrentUser } from "@/lib/auth/use-current-user";
 
 /** How the headline looks: a red row that came in before the rest still reads as checking, not as a verdict. */
 function verdictLook(verdict: Verdict): Verdict["state"] | "open" {
+  // Lines still to be chosen: the checks ran with the change's lines only, so it does not look open-but-checked.
+  if (verdict.state === "choose") return "choose";
   if (verdict.open) return "open";
   return verdict.state === "held" && !verdict.settled ? "checking" : verdict.state;
 }
@@ -36,10 +38,17 @@ import { MoreBelowHint } from "./more-below-hint";
 import { ReviewNotes } from "./review-notes";
 import { useMoreBelow } from "./use-more-below";
 
-const VERDICT_ICON = { safe: Check, open: MessageSquare, held: X, checking: LoaderCircle };
+const VERDICT_ICON = {
+  safe: Check,
+  open: MessageSquare,
+  choose: FileDiff,
+  held: X,
+  checking: LoaderCircle,
+};
 const VERDICT_INK = {
   safe: "text-ok",
   open: "text-fg",
+  choose: "text-fg",
   held: "text-danger",
   checking: "text-fg",
 };

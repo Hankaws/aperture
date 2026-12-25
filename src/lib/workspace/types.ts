@@ -225,6 +225,8 @@ export type LocalCommit = {
   left?: Record<string, string | null>;
   /** Stamps of `left`. On a commit saved without it, Revert refuses when one no longer fits. */
   after?: Record<string, string | null>;
+  /** What the checks said of it when it was applied (`appliedLine`). */
+  checked?: string;
 };
 
 export type AgentMode = "chat" | "composer" | "inline";

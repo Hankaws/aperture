@@ -92,6 +92,14 @@ export async function removeOldJobs(query: Query): Promise<number> {
 }
 
 /**
+ * For a running job that never said it was alive (one an older version claimed) and for
+ * legacy queued rows without a payload. Everything else is judged by `recover.ts`.
+ */
+const JOB_STALE_MINUTES = 15;
+export const STALE = `(j.status = 'running' or (j.status = 'queued' and j.payload is null))
+  and coalesce(j.job_claimed_at, j.created_at) < now() - interval '${JOB_STALE_MINUTES} minutes'`;
+
+/**
  * Mark abandoned jobs failed only within the requested project. Null is the
  * local/unassigned workspace and is deliberately matched with IS NOT DISTINCT FROM.
  */
@@ -100,17 +108,13 @@ export async function failStaleJobsForProject(
   userId: string,
   projectId: string | null,
   sealedError: string,
-  staleMinutes: number,
 ): Promise<number> {
   const rows = await query(
-    `update user_jobs
+    `update user_jobs j
       set status = 'failed', error = $3, finished_at = now()
-      where user_id = $1
-        and project_id is not distinct from $2
-        and (status = 'running' or (status = 'queued' and payload is null))
-        and coalesce(job_claimed_at, created_at) < now() - make_interval(mins => $4::int)
-      returning id`,
-    [userId, projectId, sealedError, staleMinutes],
+      where j.user_id = $1 and j.project_id is not distinct from $2 and ${STALE}
+      returning j.id`,
+    [userId, projectId, sealedError],
   );
   return rows.length;
 }

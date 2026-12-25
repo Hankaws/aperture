@@ -15,6 +15,7 @@ import { HistoryDialog } from "./history-dialog";
 import { AgentBoard } from "./agent-board";
 import { runSaveHooks } from "./save-hooks";
 import { OpenProjectHost } from "./open-project";
+import { useSignedOutWork } from "./use-signed-out-work";
 import { useSummonBridge } from "./summon-bridge";
 import { SummonButton } from "@/components/bot/summon";
 import { useOpenSidebar } from "@/components/app/sidebar-context";
@@ -143,8 +144,6 @@ const WORKSPACE_SIZES = { files: 18, editor: 54, agent: 28 } as const;
 const WORKSPACE_ORDER = ["files", "editor", "agent"] as const;
 /** Fold the empty start's file tree once. A later open, in this page, is left alone. */
 let foldedFreshTree = false;
-/** That fold is still why the tree is closed. A project that arrives afterwards opens it. */
-let foldedForEmptyStart = false;
 
 export function IdeShell({
   talk = false,
@@ -173,6 +172,7 @@ export function IdeShell({
   const desktopMq = useIsDesktop();
   const keyboardInset = useKeyboardInset();
   const { user, account } = useAccount();
+  useSignedOutWork(user?.id ?? null);
   const desktop = layoutReady && desktopMq;
   const captureCount = useIdeUi((s) => s.captures.length);
   const composerUnread = useIdeUi((s) => s.composerUnread);
@@ -201,8 +201,7 @@ export function IdeShell({
     // The sample tree stays folded until there is a project. One shot, so opening it by hand sticks.
     if (fresh && !foldedFreshTree) {
       foldedFreshTree = true;
-      foldedForEmptyStart = true;
-      useIdeUi.setState({ sidebarOpen: false });
+      useIdeUi.setState({ sidebarOpen: false, treeAwaitsProject: true });
     }
     // A phone shows one pane. An empty thread, including a first visit, is Composer.
     if (window.matchMedia("(max-width: 767px)").matches) {
@@ -213,11 +212,10 @@ export function IdeShell({
   }, []);
 
   useEffect(() => {
-    if (face.fresh || !foldedForEmptyStart) return;
-    foldedForEmptyStart = false;
+    if (face.fresh || !useIdeUi.getState().treeAwaitsProject) return;
     // The empty start folded the tree before this project arrived. Open it,
     // unless Try the demo or the person already did.
-    if (!useIdeUi.getState().sidebarOpen) useIdeUi.setState({ sidebarOpen: true });
+    useIdeUi.setState({ sidebarOpen: true, treeAwaitsProject: false });
   }, [face.fresh]);
 
   useEffect(() => {

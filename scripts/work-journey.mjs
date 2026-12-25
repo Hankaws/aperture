@@ -214,12 +214,16 @@ export async function workJourney(browser, base, [owner, stranger], options) {
 }
 
 /** Opens the demo and saves it as this account's own project. Returns its id. */
-export async function savedDemo(page) {
+/** The demo project with one file of its own: until it is edited, it is not worth keeping. */
+export async function editedDemo(page, file) {
   await page.getByRole("button", { name: "Try the demo" }).click();
-  // Until it is edited, the demo stays in the browser.
   await page.getByRole("button", { name: "New file", exact: true }).click();
-  await page.getByPlaceholder("src/lib/new.ts").fill("rehearsal.txt");
+  await page.getByPlaceholder("src/lib/new.ts").fill(file);
   await page.getByRole("button", { name: "Create", exact: true }).click();
+}
+
+export async function savedDemo(page) {
+  await editedDemo(page, "rehearsal.txt");
   let project;
   await waitFor("The edited demo was not saved as a project", async () => {
     project = await switcher(page).inputValue();

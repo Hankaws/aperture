@@ -1477,12 +1477,14 @@ test("several writes of one step are undone together, without what was typed bet
 /** The page reloads: what this browser saved is all there is. */
 function reload() {
   globalThis.window = globalThis;
+  globalThis.location = new URL("http://localhost/app");
   try {
     app.flushWorkspacePersist();
     app.useWorkspace.setState({ files: {}, messages: [], checkpoints: [], commits: [] });
     ws().hydrate();
   } finally {
     delete globalThis.window;
+    delete globalThis.location;
   }
 }
 

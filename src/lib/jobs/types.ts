@@ -23,6 +23,8 @@ export type JobRecord = {
   savedSteps?: number;
   createdAt: string;
   finishedAt: string | null;
+  /** A new one with every change, so that a list need not be sent again (`known.ts`). */
+  mark?: string;
 };
 
 export type JobEventName =

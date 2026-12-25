@@ -895,9 +895,10 @@ try {
           !keys.includes("session:aperture-composer-draft"),
         `${where}: the person's live storage keys are hidden${keys.length ? ` (left: ${keys.join(", ")})` : ""}`,
       );
+      check(keys.includes("aperture-local-vault"), `${where}: the work is locked, not destroyed`);
       check(
-        keys.includes("aperture-local-vault") && keys.includes("aperture-local-owner"),
-        `${where}: the work is locked, not destroyed`,
+        !keys.includes("aperture-local-owner"),
+        `${where}: what is made now is a visitor's, not theirs`,
       );
     };
     const signInAndFill = async () => {

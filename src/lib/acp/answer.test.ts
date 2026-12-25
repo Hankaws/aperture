@@ -386,8 +386,7 @@ test("a ticket is good for its own account, request and time, and shows nothing"
   assert.equal(open(plain), "refused");
   assert.equal(open(encryptSecret(JSON.stringify(TICKET))), "refused");
   assert.equal(open(encryptSecret("a saved key")), "refused");
-  // A sealed value shows its last four characters.
-  assert.equal(peekLast4(sealed), 'nt"}');
+  assert.equal(peekLast4(sealed), null);
 });
 
 test("an answer needs the agent to be there still, and the ticket to be from this database", async (t) => {

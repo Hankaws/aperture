@@ -67,6 +67,32 @@ test("a tampered value reads as nothing", () => {
   assert.equal(openSecret(parts.join(":"), { legacy, current, previous: null }), null);
 });
 
+test("a tag that was cut short is refused, though its first bytes are right", () => {
+  const keys = { legacy, current, previous: null };
+  const parts = sealSecret("sk-live-0042", keys).split(":");
+  const tag = Buffer.from(parts[4]!, "base64url");
+  for (const length of [4, 8, 12, 15]) {
+    parts[4] = tag.subarray(0, length).toString("base64url");
+    assert.equal(openSecret(parts.join(":"), keys), null, `${length} bytes`);
+  }
+});
+
+test("a value that is no key has nothing readable beside it, and the sweep sees to older ones", () => {
+  const keys = { legacy, current, previous: null };
+  for (const under of [keys, { ...keys, current: null }]) {
+    const stored = sealSecret("Shop", under, "");
+    assert.equal(stored.split(":").length, under.current ? 6 : 5);
+    assert.equal(openSecret(stored, keys), "Shop");
+    assert.equal(sealedLast4(stored), null);
+  }
+  const noEnd = { showsEnd: false };
+  assert.deepEqual(planReseal(sealSecret("Shop", keys, ""), keys, noEnd), { kind: "keep" });
+  const plan = planReseal(sealSecret("Shop", keys), keys, noEnd);
+  assert.ok(plan.kind === "reseal");
+  assert.equal(sealedLast4(plan.next), null);
+  assert.equal(openSecret(plan.next, keys), "Shop");
+});
+
 test("a value saved before encryption existed reads as it is", () => {
   assert.equal(isSealed("sk-plain-1234"), false);
   assert.equal(openSecret("sk-plain-1234", { legacy, current, previous: null }), "sk-plain-1234");

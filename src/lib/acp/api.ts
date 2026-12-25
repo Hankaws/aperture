@@ -72,9 +72,9 @@ export const saveAgent = createServerFn({ method: "POST" })
     if (Number(count[0]?.n ?? 0) >= 8) {
       throw new Error("Eight agents is the cap. Remove one first.");
     }
-    const { encryptSecret } = await import("@/lib/security/secrets.server");
+    const { sealText } = await import("@/lib/security/at-rest");
     const token = data.token.trim();
-    const tokenEnc = token ? encryptSecret(token) : null;
+    const tokenEnc = token ? sealText(token) : null;
     const id = `ag_${crypto.randomUUID()}`;
     await sql`
       insert into user_agents (id, user_id, name, kind, endpoint, token_enc)

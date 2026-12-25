@@ -21,6 +21,20 @@ test("all clear reads Safe to apply, counting the checks that passed out of thos
   assert.equal(v.detail, "");
 });
 
+test("while lines are still to be picked, nothing is called safe: your side was not checked", () => {
+  const v = checkVerdict(rows("pass", "pass", "warn"), { notes: 0, clashes: 1 });
+  assert.equal(v.state, "choose");
+  assert.equal(v.headline, "Choose which lines to keep");
+  assert.match(
+    v.detail,
+    /^Nothing new fails with the change's lines\. Yours were not checked yet\./,
+  );
+  assert.equal(checkVerdict(rows("pass", "fail"), { notes: 0, clashes: 1 }).state, "held");
+  assert.equal(checkVerdict(rows("pass", "running"), { notes: 0, clashes: 1 }).state, "checking");
+  assert.equal(checkVerdict(rows("skip"), { notes: 0, clashes: 1 }).detail, "1 could not run");
+  assert.equal(checkVerdict(rows("pass", "pass"), { notes: 0, clashes: 0 }).state, "safe");
+});
+
 test("an already-failing check is not a pass and not a block, and the headline does not count it against the change", () => {
   const v = checkVerdict(rows("pass", "pass", "pass", "skip", "warn", "pass"));
   assert.equal(v.state, "safe");
@@ -80,7 +94,12 @@ test("with a note to read or a line to choose, the headline says that first, and
   // What Apply goes by stays as it is.
   assert.deepEqual([v.state, v.open], ["safe", true]);
   assert.equal(open(2, 0, "pass").headline, "Before you apply: read the 2 notes");
-  assert.equal(open(2, 1, "pass").headline, "Before you apply: choose which lines to keep");
+  // Lines to choose come first, and say that your side was not checked (#678).
+  const both = open(2, 1, "pass");
+  assert.equal(both.headline, "Choose which lines to keep");
+  assert.match(both.detail, /Yours were not checked yet/);
+  assert.doesNotMatch(both.headline, /Safe to apply/);
+  assert.deepEqual([both.state, both.open], ["choose", true]);
   assert.equal(open(1, 0, "skip").detail, "1 could not run");
   // A red or a running check comes before that.
   assert.match(open(1, 1, "pass", "fail").headline, /^Held back: /);
@@ -114,7 +133,7 @@ test("the verdict agrees with the strip state that gates Apply", () => {
     ["running", "fail"],
     ["skip"],
   ];
-  const map = { safe: "clear", held: "failed", checking: "running" } as const;
+  const map = { safe: "clear", choose: "clear", held: "failed", checking: "running" } as const;
   for (const statuses of cases) {
     assert.equal(
       map[checkVerdict(rows(...statuses)).state],

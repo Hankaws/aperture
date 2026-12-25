@@ -35,7 +35,7 @@ import { testBrowserOptions } from "./test-browser.mjs";
 const NEW = fileURLToPath(new URL("..", import.meta.url));
 const OLD = resolve(process.argv[2] ?? "");
 /** The last migration in the released version. */
-const RELEASED = "0024";
+const RELEASED = "0050";
 const PORT = 8151;
 const BASE = `http://127.0.0.1:${PORT}`;
 const FILE = "upgrade-marker.txt";
@@ -65,6 +65,8 @@ async function serve(root, databaseUrl) {
         APERTURE_SECRETS_KEY: secrets.keys,
         VITE_AUTH_ENABLED: "true",
         APERTURE_MODEL: "replay",
+        // As on Grok's hosting, where an account can be deleted without a journal.
+        GROK_PROJECT_ID: "rehearsal",
       },
     },
   );
@@ -131,10 +133,10 @@ try {
     );
   }
   const saved = async (id) =>
-    (await db.rows("select revision::int r from user_workspaces where user_id=$1", [id]))[0]?.r ??
-    0;
+    (await db.rows("select max(revision)::int r from project_workspaces where user_id=$1", [id]))[0]
+      .r ?? 0;
   const savedAfter = (id, before) =>
-    waitFor("The released app did not save", async () => assert((await saved(id)) > before));
+    waitFor("The app did not save", async () => assert((await saved(id)) > before));
 
   const projects = async (id) =>
     (await db.rows("select count(*)::int n from user_projects where user_id=$1", [id]))[0].n;
@@ -181,37 +183,41 @@ try {
   assert.equal(await openMarker(phone), text);
   console.log("Another device opened the newest work in the new version.");
 
-  // The tab from before the upgrade. It cannot save any more: it has to say so,
-  // and keep the work until the page is loaded again.
+  // The tab from before the upgrade. Whether it can still save or not, its work has to be there
+  // once the page is loaded again, in the same project.
   const later = "typed-into-a-tab-left-open";
+  const last = await saved(ids[0]);
   await type(ann, later);
-  await ann.getByTitle(/The last save did not go through/).waitFor({ state: "visible" });
+  await waitFor("The tab left open neither saved nor said so", async () =>
+    assert(
+      (await saved(ids[0])) > last ||
+        (await ann.getByTitle(/The last save did not go through/).isVisible()),
+    ),
+  );
   await ann.goto(BASE + "/app", { waitUntil: "networkidle" });
   await switcher(ann).waitFor({ state: "visible" });
   assert.equal(await openMarker(ann), later);
-  await waitFor("The kept work was not saved", async () => {
-    const [row] = await db.rows(
-      "select revision::int r from project_workspaces where user_id=$1 order by revision desc",
-      [ids[0]],
-    );
-    assert(row.r > before + 1);
-  });
+  await savedAfter(ids[0], last);
   assert.equal(await projects(ids[0]), 1, "Returning made a second copy of the project");
-  console.log("A tab left open kept its work and saved it to the same project after a reload.");
+  console.log("A tab left open kept its work and saved it to the same project.");
 
-  // Going back: the released version still runs on the migrated database, and what
-  // it saves then is kept beside the newer work rather than over it.
-  await stop(server);
-  server = await serve(OLD, db.url);
-  const back = await profile(browser, BASE);
-  await signIn(back, BASE, accounts[0]);
-  await back.locator(".file-tree").waitFor({ state: "visible" });
-  const returned = await saved(ids[0]);
-  assert.equal(await openMarker(back), text);
-  await type(back, "saved-after-going-back");
-  await savedAfter(ids[0], returned);
-  assert.equal(await projects(ids[0]), 2);
-  console.log("Going back works; it opens the last work saved before the upgrade.");
+  // Going back and forward again: each version opens and saves what the other one saved.
+  for (const [root, seen, next] of [
+    [OLD, later, "saved-after-going-back"],
+    [NEW, "saved-after-going-back", "saved-after-coming-forward"],
+  ]) {
+    await stop(server);
+    server = await serve(root, db.url);
+    const page = await profile(browser, BASE);
+    await signIn(page, BASE, accounts[0]);
+    await switcher(page).waitFor({ state: "visible" });
+    assert.equal(await openMarker(page), seen);
+    const until = await saved(ids[0]);
+    await type(page, next);
+    await savedAfter(ids[0], until);
+    assert.equal(await projects(ids[0]), 1);
+  }
+  console.log("Going back works, and coming forward again: nothing saved on the way is lost.");
 } catch (error) {
   console.error(server?.recent());
   throw error;

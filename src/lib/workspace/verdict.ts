@@ -6,7 +6,8 @@ import type { CheckStatus } from "./checks.ts";
  * them. It never changes what Apply allows: that stays `canApply`.
  */
 export type Verdict = {
-  state: "checking" | "safe" | "held";
+  /** "choose": nothing fails, but the person still has to pick lines, and the checks ran with one side only. */
+  state: "checking" | "safe" | "choose" | "held";
   /** Checks that ran or are running. A skipped check ("a dash") did not run, so it is not counted. */
   total: number;
   passed: number;
@@ -45,7 +46,8 @@ export function checkVerdict(
   const failed = count("fail");
   const alreadyFailing = count("warn");
   const running = count("running");
-  const state: Verdict["state"] = failed > 0 ? "held" : running > 0 ? "checking" : "safe";
+  const state: Verdict["state"] =
+    failed > 0 ? "held" : running > 0 ? "checking" : clashes > 0 ? "choose" : "safe";
   const noun = nounFor(total, "check", "checks");
 
   // An amber check was failing before this change, so the headline never counts it
@@ -57,6 +59,7 @@ export function checkVerdict(
   else if (state === "held")
     headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
+  else if (state === "choose") headline = "Choose which lines to keep";
   else if (total === 0) headline = "Nothing to check here";
   else if (alreadyFailing > 0)
     headline = `Safe to apply: nothing new fails (${passed} passed, ${alreadyFailing} already failing)`;
@@ -64,14 +67,14 @@ export function checkVerdict(
   else headline = `Safe to apply: all ${total} checks passed`;
 
   const lines: string[] = [];
-  const open = state === "safe" && notes + clashes > 0;
-  if (open) {
+  // A line still to be chosen comes first: the checks ran with the change's lines only, not with yours.
+  const open = (state === "safe" || state === "choose") && notes + clashes > 0;
+  if (state === "choose") {
+    if (total > 0)
+      lines.push("Nothing new fails with the change's lines. Yours were not checked yet.");
+  } else if (open) {
     if (total > 0) lines.push(`${passed} ${nounFor(passed, "check", "checks")} passed`);
-    headline = `Before you apply: ${
-      clashes > 0
-        ? "choose which lines to keep"
-        : `read ${notes === 1 ? "the note" : `the ${notes} notes`}`
-    }`;
+    headline = `Before you apply: read ${notes === 1 ? "the note" : `the ${notes} notes`}`;
   }
   if (state === "held") lines.push("Apply is held until it is fixed.");
   if (state === "checking") lines.push("Apply unlocks when every check is in.");

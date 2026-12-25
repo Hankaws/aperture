@@ -193,7 +193,7 @@ export function AgentPanel({
   const steerQueue = useIdeUi((s) => s.steerQueue);
   const nextSteer = steerQueue[0];
   const { user, isPending } = useCurrentUserState();
-  const { account, setAccount, refresh, read } = useAccount();
+  const { account, setAccount, refresh, read, failed } = useAccount();
   const [draft, setDraft] = useState("");
   const draftLoaded = useRef(false);
   useEffect(() => {
@@ -340,6 +340,11 @@ export function AgentPanel({
       opening,
     }),
   );
+  /** Why the gate says "retry". */
+  const noAccount =
+    failed === "signed-out"
+      ? "You are signed out. Reload the page and sign in again."
+      : "Your account could not be read.";
   /** Sent before the gate was open: it goes out once it is, with what the box holds by then. */
   const [held, setHeld] = useState<{
     text: string;
@@ -817,11 +822,11 @@ export function AgentPanel({
     if (!held || gate === "wait" || !settled) return;
     setHeld(null);
     if (gate === "retry") {
-      toast.error("Your account could not be read, so nothing was sent. Try again in a moment.");
+      toast.error(`Nothing was sent. ${noAccount}`);
       return;
     }
     void sendRef.current(held.typed ? draftRef.current : held.text, held.background, held.phase);
-  }, [held, gate, settled, sendRef, draftRef]);
+  }, [held, gate, settled, noAccount, sendRef, draftRef]);
   useEffect(() => {
     if (agentRunning || !canSend) return;
     const next = useIdeUi.getState().steerQueue[0];
@@ -847,7 +852,7 @@ export function AgentPanel({
       useIdeUi.setState({
         handoffBlocked: !canSend
           ? "Sign in to run Composer. The change waits in its box."
-          : `${quote.blockReason ?? (gate === "retry" ? "Your account could not be read." : "Composer cannot run on this plan right now.")} The change waits in its box.`,
+          : `${quote.blockReason ?? (gate === "retry" ? noAccount : "Composer cannot run on this plan right now.")} The change waits in its box.`,
       });
       return;
     }
@@ -857,7 +862,18 @@ export function AgentPanel({
     void sendRef.current(handoff, false, "skip").then(() => {
       if (typed.trim()) setDraft((now) => now || typed);
     });
-  }, [handoff, gate, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
+  }, [
+    handoff,
+    gate,
+    noAccount,
+    mode,
+    canSend,
+    blocked,
+    acpBlocked,
+    quote.blockReason,
+    sendRef,
+    draftRef,
+  ]);
 
   return (
     // Four rows: tabs, notices and plan chrome, the thread (the only part that scrolls), composer.
@@ -1350,7 +1366,7 @@ export function AgentPanel({
                       : held
                         ? "Sends in a moment"
                         : gate === "retry"
-                          ? "Your account could not be read. Send to try again."
+                          ? `${noAccount}${failed === "signed-out" ? "" : " Send to try again."}`
                           : "\u00a0"}
                   </p>
                 </>

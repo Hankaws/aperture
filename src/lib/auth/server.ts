@@ -40,6 +40,7 @@ import { runtimeAuthDialect } from "../runtime-postgres.server";
 import { accountLinkingPolicy } from "./account-linking";
 import { AUTH_COOKIES } from "./cookies";
 import { EmailPassword } from "./email-password";
+import { AUTH_LIMITS } from "./limits";
 import { OAuthState } from "./oauth-state";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
@@ -193,13 +194,9 @@ export const auth = betterAuth({
   // before Better Auth sees it. See `./session-revocation`.
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
-  // Reading the session is not rate-limited. Better Auth's limiter only resets
-  // its count after a full quiet window, so a steady trickle of page loads from
-  // one IP (one person browsing, or an office behind one address) reaches the
-  // cap and every page then loads signed out until it pauses. `/get-session`
-  // is a read, and no password is guessed through it; sign-in and sign-up keep
-  // their stricter limits.
-  rateLimit: { customRules: { "/get-session": false } },
+  // Reading the session is not counted, and many people may sign in with Google
+  // or X at once. A password keeps Better Auth's stricter limit. See `./limits`.
+  rateLimit: AUTH_LIMITS,
 
   // A failed sign-in goes to /login with the error code, never to the bare error page.
   onAPIError: OAuthState.API_ERROR,

@@ -326,7 +326,11 @@ test("a person keeps their newest chats and every pinned one, and nobody else's 
   try {
     const ask = (text: string): Entry[] => [{ id: text, role: "user", text }];
     const id = (n: number) => n.toString(16).padStart(12, "0");
-    const save = (n: number) => saveChat(q, "ada", id(n), ask(`Chat ${n}`), 3);
+    const save = async (n: number) => {
+      await saveChat(q, "ada", id(n), ask(`Chat ${n}`), 3);
+      // This database's clock counts whole milliseconds, and two saves can fit into one.
+      await new Promise((done) => setTimeout(done, 5));
+    };
     await saveChat(q, "eve", id(1), ask("Eve's"), 3);
     // A team bot's chat is not one of these: there is one for each bot.
     await q(`insert into user_bot_chats (bot_id, user_id, entries) values ($1, $2, $3)`, [

@@ -550,6 +550,8 @@ export function CheckResults({
   const notes = notesOn(edits);
   const clashes = edits.filter((edit) => edit.clash).length;
   const verdict = useMemo(() => checkVerdict(rows, { notes, clashes }), [rows, notes, clashes]);
+  // Said beside the message only once it is a verdict on what Apply would write.
+  const settled = verdict.settled && verdict.state !== "choose";
   const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
@@ -574,7 +576,7 @@ export function CheckResults({
             prompt: fixPrompt,
             verificationId: liveId,
             headline: verdict.headline,
-            settled: verdict.settled,
+            settled,
             picture,
           }
         : {
@@ -582,7 +584,7 @@ export function CheckResults({
             path: failedPath,
             verificationId: liveId,
             headline: verdict.headline,
-            settled: verdict.settled,
+            settled,
             open: verdict.open,
             picture,
           },
@@ -596,7 +598,7 @@ export function CheckResults({
     fixPrompt,
     liveId,
     verdict.headline,
-    verdict.settled,
+    settled,
     verdict.open,
     picture,
   ]);

@@ -57,16 +57,15 @@ function elementLabel(capture: DesignCapture): string {
 }
 
 function readCrew(): string[] {
-  if (typeof window === "undefined") return ["hosted"];
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(CREW_KEY);
-    if (!raw) return ["hosted"];
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string")) return ["hosted"];
-    const ids = parsed.filter((x) => x.length > 0 && x.length < 80).slice(0, 6);
-    return ids.length ? ids : ["hosted"];
+    if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string")) return [];
+    return parsed.filter((x) => x.length > 0 && x.length < 80).slice(0, 6);
   } catch {
-    return ["hosted"];
+    return [];
   }
 }
 
@@ -114,6 +113,8 @@ type IdeUiState = {
   /** The file the Rename dialog is open for. */
   renamePath: string | null;
   githubOpen: boolean;
+  /** Send to GitHub, for a project that came from there. */
+  sendOpen: boolean;
   inlineOpen: boolean;
   historyOpen: boolean;
   /** Real `tsc` on the staged change, per file: with the change, and as the files are now. For the margin. */
@@ -128,6 +129,8 @@ type IdeUiState = {
   boardJobs: JobRecord[];
   debug: boolean;
   designOpen: boolean;
+  /** The workspace whose first page opens the preview by itself. Not remembered. */
+  previewAwaits: string | null;
   codePeek: boolean;
   previewDock: PreviewDock;
   swapSides: boolean;
@@ -135,6 +138,8 @@ type IdeUiState = {
   layoutEpoch: number;
   /** What the server answers Composer from (own-model.ts). */
   aiMode: AnswerMode;
+  /** The server has said what `aiMode` is, or could not. */
+  aiModeKnown: boolean;
   /** The signed-in person's account as last read, for what the demo gives them. */
   aiAccount: OwnModels | null;
   /** Composer answers this person from recorded runs, not a model. Follows the two above. */
@@ -176,6 +181,7 @@ type IdeUiState = {
   setNewFileOpen: (open: boolean) => void;
   setRenamePath: (path: string | null) => void;
   setGithubOpen: (open: boolean) => void;
+  setSendOpen: (open: boolean) => void;
   setInlineOpen: (open: boolean) => void;
   setHistoryOpen: (open: boolean) => void;
   setBoardOpen: (open: boolean) => void;
@@ -218,7 +224,6 @@ type IdeUiState = {
   /** Opens Composer and has it send this, as if typed: Composer makes the change and checks it. */
   handToComposer: (text: string | null) => void;
   setComposerSeed: (text: string | null) => void;
-  toggleCrew: (id: string) => void;
   setCrew: (ids: string[]) => void;
 };
 
@@ -233,6 +238,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   newFileOpen: false,
   renamePath: null,
   githubOpen: false,
+  sendOpen: false,
   inlineOpen: false,
   historyOpen: false,
   boardOpen: false,
@@ -242,11 +248,13 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   boardJobs: [],
   debug: false,
   designOpen: false,
+  previewAwaits: null,
   codePeek: false,
   previewDock: DEFAULT_LAYOUT_PREFS.previewDock,
   swapSides: DEFAULT_LAYOUT_PREFS.swapSides,
   layoutEpoch: 0,
   aiMode: "model",
+  aiModeKnown: false,
   aiAccount: null,
   aiReplay: false,
   typeErrors: null,
@@ -268,7 +276,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   composerHandoff: null,
   handoffBlocked: null,
   composerSeed: null,
-  crewIds: ["hosted"],
+  crewIds: [],
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
   setChatOpen: (open) =>
@@ -278,6 +286,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   setNewFileOpen: (open) => set({ newFileOpen: open }),
   setRenamePath: (path) => set({ renamePath: path }),
   setGithubOpen: (open) => set({ githubOpen: open }),
+  setSendOpen: (open) => set({ sendOpen: open }),
   setInlineOpen: (open) => set({ inlineOpen: open }),
   setHistoryOpen: (open) => set({ historyOpen: open }),
   setBoardOpen: (open) => set({ boardOpen: open }),
@@ -428,18 +437,10 @@ export const useIdeUi = create<IdeUiState>((set) => ({
         : { composerHandoff: null },
     ),
   setComposerSeed: (text) => set({ composerSeed: text }),
-  toggleCrew: (id) =>
-    set((s) => {
-      const on = s.crewIds.includes(id);
-      const crewIds = on ? s.crewIds.filter((x) => x !== id) : [...s.crewIds, id].slice(0, 6);
-      const next = crewIds.length ? crewIds : ["hosted"];
-      persistCrew(next);
-      return { crewIds: next };
-    }),
   setCrew: (ids) => {
     const crewIds = ids.slice(0, 6);
     persistCrew(crewIds);
-    set({ crewIds: crewIds.length ? crewIds : ["hosted"] });
+    set({ crewIds });
   },
 }));
 

@@ -715,9 +715,7 @@ export async function submitAgent(
           ...(input.projectId && !reviewing && !event.browserRun && !opts?.agentId
             ? { memoryProjectId: input.projectId }
             : {}),
-          content: claimed
-            ? replyClose(text, event.verify ?? { status: "not_run", script: null, detail: "" })
-            : text,
+          content: claimed ? replyClose(text, event.verify) : text,
           traces,
           edits,
           plan,

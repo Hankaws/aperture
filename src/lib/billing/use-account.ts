@@ -4,7 +4,7 @@ import { noteAnswers } from "@/lib/ui-store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createAccountReader } from "./account-reader";
 import { getAccount, type AccountSnapshot } from "./api";
-import { providerShort } from "./plans";
+import * as names from "./model-caption";
 
 // Filled only from effects and clicks, so never on the server, where it would be shared by everyone.
 // Every read or change goes through here, so the editor's label for what answers follows a new key
@@ -29,35 +29,24 @@ export function useAccount() {
     return () => window.removeEventListener("online", reader.online);
   }, []);
 
+  // Never someone else's, not even for the moment before the effect above has run.
+  const mine = state.userId === userId;
+  const account = mine ? state.account : null;
+  const failed = mine ? state.failed : null;
   return {
-    // Never someone else's, not even for the moment before the effect above has run.
-    account: state.userId === userId ? state.account : null,
-    failed: state.userId === userId ? state.failed : null,
+    account,
+    failed,
+    /** Whether the account is known. Before the first read has begun, it is on its way too. */
+    read: account ? "read" : failed && !state.loading ? "failed" : "reading",
     setAccount: reader.set,
     loading: state.loading,
     user,
     isPending,
     refresh: reader.refresh,
-  };
+  } as const;
 }
 
+/** `modelCaption` with the model set up in this browser. */
 export function modelCaption(account: AccountSnapshot | null): string {
-  if (!account) return "Your Grok key";
-  if (account.modelSource === "hosted") {
-    const last4 = account.keys.grok?.last4;
-    return last4 ? `Your Grok ···${last4}` : "Your Grok key";
-  }
-  if (account.modelSource === "local") {
-    const local = readLocalModel();
-    return local ? `This computer · ${local.model}` : "This computer (set up)";
-  }
-  if (account.modelSource === "custom") {
-    const model = account.custom?.model ?? "endpoint";
-    return account.custom?.keySet && account.custom.last4
-      ? `Custom · ${model} ···${account.custom.last4}`
-      : `Custom · ${model}`;
-  }
-  const name = providerShort(account.modelSource);
-  const last4 = account.keys[account.modelSource]?.last4;
-  return last4 ? `Your ${name} ···${last4}` : `Your ${name}`;
+  return names.modelCaption(account, readLocalModel()?.model ?? null);
 }

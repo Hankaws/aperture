@@ -233,7 +233,7 @@ test("stale job cleanup is isolated to the requested project", async () => {
     [],
   );
   assert.equal(
-    await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error", 15),
+    await failStaleJobsForProject(query, "stale-user", "prj_stale_a", "sealed-error"),
     1,
   );
   const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, [
@@ -264,7 +264,7 @@ test("stale job cleanup treats the local workspace as its own null project", asy
     [],
   );
   await query(`update user_jobs set project_id = 'prj_local_scope' where id = 'project-stale'`, []);
-  assert.equal(await failStaleJobsForProject(query, "local-user", null, "sealed-error", 15), 1);
+  assert.equal(await failStaleJobsForProject(query, "local-user", null, "sealed-error"), 1);
   const rows = await query(`select id, status from user_jobs where user_id = $1 order by id`, [
     "local-user",
   ]);
@@ -286,12 +286,12 @@ test("a late claim preserves the queue timestamp without timing out a new run", 
  values('late','late-user','composer','x','running',now()-interval '1 day',now())`,
       [],
     );
-    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error", 15), 0);
+    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error"), 0);
     await query(
       "update user_jobs set job_claimed_at=now()-interval '16 minutes' where id='late'",
       [],
     );
-    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error", 15), 1);
+    assert.equal(await failStaleJobsForProject(query, "late-user", null, "sealed-error"), 1);
   } finally {
     await pg.close();
   }

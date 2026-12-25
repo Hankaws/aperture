@@ -100,6 +100,11 @@ export type MobilePane = "files" | "editor" | "agent";
 
 type IdeUiState = {
   sidebarOpen: boolean;
+  /**
+   * The file tree is closed only because there is no project to show yet. Nobody asked for that,
+   * so it is not saved as this device's layout, and the project that comes opens it.
+   */
+  treeAwaitsProject: boolean;
   /** What the left sidebar shows: the file tree, find and replace, references, or the project's problems. */
   sidebarView: "files" | "search" | "references" | "problems";
   /** The last Shift+F12: a name and every place it is used. */
@@ -229,6 +234,7 @@ type IdeUiState = {
 
 export const useIdeUi = create<IdeUiState>((set) => ({
   sidebarOpen: true,
+  treeAwaitsProject: false,
   sidebarView: "files",
   references: null,
   searchFocusTick: 0,
@@ -277,7 +283,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   handoffBlocked: null,
   composerSeed: null,
   crewIds: [],
-  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen, treeAwaitsProject: false })),
   toggleChat: () => set((s) => ({ chatOpen: !s.chatOpen })),
   setChatOpen: (open) =>
     set((s) => ({ chatOpen: open, composerUnread: open ? false : s.composerUnread })),
@@ -467,7 +473,7 @@ function persistLayoutPrefs() {
       return;
     }
     const prefs: LayoutPrefs = {
-      sidebarOpen: s.sidebarOpen,
+      sidebarOpen: s.sidebarOpen || s.treeAwaitsProject,
       chatOpen: s.chatOpen,
       previewDock: s.previewDock,
       swapSides: s.swapSides,

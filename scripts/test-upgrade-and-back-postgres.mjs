@@ -18,6 +18,7 @@ import pg from "pg";
 import { after, answer, callTool, refuse, startModelStandIn } from "./model-stand-in.mjs";
 import { admin, cleanUp, database, migrate, ROOT, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
 import {
+  compose,
   editor,
   memory,
   openSettings,
@@ -36,7 +37,7 @@ for (const root of [OLD, ROOT])
 const PORT = 8168;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TASK = "Raise the page size";
-/** More than the older version saves, and more than one run takes. */
+/** More than one run takes. */
 const NOTES = Array.from({ length: 60 }, (_, i) => ({
   kind: "Decision",
   text: `Screen ${i} keeps its header, its menu and its footer. Ask before a move.`,
@@ -141,8 +142,7 @@ try {
   const chat = async (page, text) => {
     // Where a change is expected, a reply without one is asked for once more.
     model.will(answer(text), answer(text));
-    await page.getByPlaceholder(/^Describe the change/).fill("Say something about this project");
-    await page.keyboard.press("Enter");
+    await compose(page, "Say something about this project");
     await page.getByText(text).first().waitFor();
     // Its text is there before the second request, which would take the next plan's answer.
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
@@ -224,7 +224,7 @@ try {
   await tab.getByText("Read by an old tab on the new version.").first().waitFor();
   console.log("A tab left open works on the new version, and finds its way to a newer page.");
 
-  await chat(tab, "Only this version counts tokens.");
+  await chat(tab, "Said by the new version.");
   const broke = refuse(402, "Your account has no credit left");
   await rows(
     "insert into project_second_models(user_id,project_id,source) values ($1,$2,'openai')",
@@ -244,17 +244,20 @@ try {
   await works(phone, "a new tab on the old version");
   assert.match(model.calls.at(-1).body, /Screen \d+ keeps its header/, "No note went along");
   await memory(await openSettings(tab, BASE, project))
-    .getByText("60/24 notes")
+    .getByText("60/100 notes")
     .waitFor();
   await openEditor(tab);
-  await tab.getByText("Only this version counts tokens.").first().waitFor();
+  await tab.getByText("Said by the new version.").first().waitFor();
   const failed = await onBoard(tab, "Done");
   model.calls.length = 0;
   model.will(answer("Nothing to change."));
   await failed.getByRole("button", { name: "Retry job" }).click();
   await jobIs("done");
   const { messages } = JSON.parse(model.calls[0].body);
-  assert(!messages.some((message) => message.role === "tool"), "The older version used a step");
+  assert(
+    messages.some((message) => message.role === "tool"),
+    "The older version lost a step",
+  );
   assert.deepEqual(await rows("select step from user_job_steps"), []);
   assert.deepEqual([...tab.broken, ...phone.broken], []);
   await deleted(tab, ann);

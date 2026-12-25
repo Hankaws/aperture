@@ -7,14 +7,26 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **An applied change can be sent to GitHub from Composer.** In a project from GitHub, Composer says how many of its files the repository does not have yet. The button beside it opens the dialog that the status bar opens: push them, or open a pull request. ([#687](https://github.com/Hankaws/aperture/pull/687))
+
 ### Changed
 
 - **Disconnecting GitHub ends its token on GitHub too.** That goes for a token from **Connect with GitHub**, also when you connect again or delete your account. A token you made yourself and pasted is yours to delete: Aperture now says that it still works, with a link to the page on GitHub. ([#684](https://github.com/Hankaws/aperture/pull/684))
+- **The first model key you save is used at once.** A key for GPT, Claude, Gemini or DeepSeek waited until you had picked that model as well, and Composer kept to recordings or asked for a Grok key. If the model you have can answer, it stays. Settings link to the page where each provider makes keys, and the list of models ends in "Add a model key…". ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **A request with nothing open starts a project.** It used to run on the files of the sample project, which nobody could see. If it writes a page, the preview opens with it. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Review and a plan's workers use the model you picked.** Both asked for Grok, so with any other key they could not start, and said "Need 2 turns for these workers". Until you choose a crew, your model does it. "Show crew" opens the list to choose from, and a run that cannot start says what is missing. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **The editor's checks have the last word on a change.** Each reply on aperturesais.grok.me ended in "Not checked", also when the checks had run in your browser and passed. That line is gone where the server runs no tests, and what your checks found stays with the change you applied. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **The recorded demo answers only what was recorded.** Another request got the last recording again, a bug you had fixed was still listed, and in a project of your own it spoke of the sample's bugs. Now it says what it knows and how to get a real model: sign in and save a key. ([#687](https://github.com/Hankaws/aperture/pull/687))
 
 ### Fixed
 
 - **A moment without the server no longer takes the model menu away.** The editor asked for your account once and gave up if no answer came. The model menu, background jobs, outside agents, History and Import patch were then missing until you reloaded the page, and Settings could not show your plan or keys. Now the page keeps the account it last read and asks again by itself. Opening a project also asks at most twice; it was up to eight times. ([#678](https://github.com/Hankaws/aperture/pull/678))
 - **A change isn't called safe while you still have to choose.** When you had typed in the same lines as a waiting change, the check bar already said "Safe to apply" in green, but the checks had only run with the change's lines, not with yours. It now says "Choose which lines to keep", and that yours were not checked yet. ([#678](https://github.com/Hankaws/aperture/pull/678))
+- **A message sent right after opening the editor is not lost.** Until your account had been read, Enter did nothing, without a word. Now the message waits for it and goes out. If the account cannot be read, Composer says so and tries again with your next send. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
 
 ## 0.56.1 - 2026-12-25
 

@@ -903,7 +903,7 @@ test("an outside agent's follow-up knows what was said and what waits, and is on
   assert.equal(prompt[0], "Now blue");
   assert.match(
     prompt[1],
-    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.\n/,
+    /\n> Rename it\. .* password: \[redacted\]\n\nThe answer:\n> It is two now\.$/,
   );
   assert.match(prompt[2], /^Changed already, .*: app\.yml$/m);
   assert.equal(read, `password: "[redacted]"\nname: two\ncolor: red\n`);

@@ -66,9 +66,10 @@ export async function spendingJourney(browser, base, owner, { client, secret, mo
   };
 
   await page.goto(base + "/settings?tab=models", { waitUntil: "networkidle" });
+  // Grok's first: the first key is the model from then on, and the one saved after it changes nothing.
   for (const [name, placeholder, key] of [
-    ["GPT", "sk-…", SECOND_KEY],
     ["Grok", "xai-…", KEY],
+    ["GPT", "sk-…", SECOND_KEY],
   ]) {
     await page.getByRole("button", { name, exact: true }).click();
     await page.getByPlaceholder(placeholder, { exact: true }).fill(key);

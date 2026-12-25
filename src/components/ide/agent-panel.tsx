@@ -33,6 +33,7 @@ import {
   History,
   LayoutGrid,
   ListTodo,
+  LoaderCircle,
   MessageSquare,
   MousePointer2,
   Play,
@@ -56,6 +57,7 @@ import { MentionPopover } from "./mention-popover";
 import { JobsTray } from "./jobs-tray";
 import { ModelPicker, type RunTarget } from "./model-picker";
 import { CrewBar, WorkerConfirm } from "./crew-bar";
+import { useCrew } from "./use-crew";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
 import { PermissionCard } from "@/components/ide/permission-card";
@@ -75,30 +77,39 @@ import {
 } from "@/lib/workspace/lessons";
 import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
-import { answersFromReplay } from "@/lib/agent/own-model";
+import { answersFromReplay, sendGate } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
+import { RECORDED_DEMO } from "@/lib/billing/model-caption";
 import { modelCaption } from "@/lib/billing/use-account";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { githubStatus } from "@/lib/github/api";
+import { waitingToSend } from "@/lib/github/roundtrip";
 import { mcpStatus } from "@/lib/mcp/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
 import {
-  availableSeats,
   modelSeats,
+  offeredSeats,
   proposeReviewer,
   proposeWorkers,
-  selectedSeats,
+  reviewerSeat,
   type WorkerSpec,
 } from "@/lib/agent/crew";
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
+import type { ModelSource } from "@/lib/billing/plans";
 import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
 import { AgentNotifications } from "./agent-notifications";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
 import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
-import { beginWebsite, canStartWebsite, tryDemo, WEBSITE_ASK } from "./project-start";
+import {
+  beginWebsite,
+  canStartWebsite,
+  startProjectIfNone,
+  tryDemo,
+  WEBSITE_ASK,
+} from "./project-start";
 import {
   activeMention,
   filterMentions,
@@ -181,9 +192,8 @@ export function AgentPanel({
   const removeCapture = useIdeUi((s) => s.removeCapture);
   const steerQueue = useIdeUi((s) => s.steerQueue);
   const nextSteer = steerQueue[0];
-  const crewIds = useIdeUi((s) => s.crewIds);
   const { user, isPending } = useCurrentUserState();
-  const { account, setAccount, refresh } = useAccount();
+  const { account, setAccount, refresh, read, failed } = useAccount();
   const [draft, setDraft] = useState("");
   const draftLoaded = useRef(false);
   useEffect(() => {
@@ -247,6 +257,8 @@ export function AgentPanel({
   const [mounted, setMounted] = useState(false);
   const [agents, setAgents] = useState<AgentConnection[]>([]);
   const [target, setTarget] = useState<RunTarget>({ kind: "model", source: "hosted" });
+  /** Counts the presses on Show crew: each opens the menu that holds it. */
+  const [crewAsked, setCrewAsked] = useState(0);
   /** A Best of 3 waiting for Start: the task, and what three runs cost. */
   const [bestOf, setBestOf] = useState<{ text: string; price: string } | null>(null);
   const [dropOn, setDropOn] = useState(false);
@@ -283,7 +295,9 @@ export function AgentPanel({
       .catch(() => setAgents([]));
   }, [account?.acp]);
 
-  const catalog = useMemo(() => mentionItems(fileList), [fileList]);
+  // With nothing open, the files in memory are the demo's: not the person's to name or to send.
+  const { fresh } = useProjectFace();
+  const catalog = useMemo(() => (fresh ? [] : mentionItems(fileList)), [fresh, fileList]);
   const mention = dismissMention ? null : activeMention(draft, caret);
   const mentionHits = mention ? filterMentions(catalog, mention.query) : [];
   const slash = dismissMention ? null : activeSlash(draft, caret);
@@ -301,12 +315,14 @@ export function AgentPanel({
     [skillFiles],
   );
   const slashHits = slash ? filterSlash(slash.query, skills) : [];
-  const autoPaths = autoContextPaths({
-    activePath,
-    openTabs,
-    recentPaths,
-    mentioned: [],
-  });
+  const autoPaths = fresh
+    ? []
+    : autoContextPaths({
+        activePath,
+        openTabs,
+        recentPaths,
+        mentioned: [],
+      });
   const rulesPath = RULE_CANDIDATES.find((path) => fileList.includes(path)) ?? null;
   const signedOut = mounted && !isPending && !user;
   const suggestions = name === DEMO_WORKSPACE_NAME ? DEMO_SUGGESTIONS : GENERIC_SUGGESTIONS;
@@ -314,6 +330,28 @@ export function AgentPanel({
   const replay = useIdeUi((s) => answersFromReplay(s.aiMode, s.aiAccount, source));
   // Recorded runs cost nothing, so on a replay deployment a signed-out visitor can send too.
   const canSend = Boolean(user) || replay;
+  const opening = useWorkspace((s) => s.syncState === "idle") && fresh;
+  const gate = useIdeUi((s) =>
+    sendGate({
+      mode: s.aiModeKnown ? s.aiMode : null,
+      sessionPending: isPending,
+      signedIn: Boolean(user),
+      account: read,
+      opening,
+    }),
+  );
+  /** Why the gate says "retry". */
+  const noAccount =
+    failed === "signed-out"
+      ? "You are signed out. Reload the page and sign in again."
+      : "Your account could not be read.";
+  /** Sent before the gate was open: it goes out once it is, with what the box holds by then. */
+  const [held, setHeld] = useState<{
+    text: string;
+    typed: boolean;
+    background: boolean;
+    phase?: AgentPhase;
+  } | null>(null);
   const quote = replay ? replayQuote(quoteRun(account, source)) : quoteRun(account, source);
   const blocked = target.kind === "model" && quote.blocked;
   const acpBlocked = target.kind === "acp" && target.remote === false && quote.blocked;
@@ -376,6 +414,7 @@ export function AgentPanel({
         toast.error("No text files in that drop. Images and binaries are skipped.");
         return;
       }
+      startProjectIfNone(replay, result.files);
       for (const [path, content] of Object.entries(result.files)) {
         const current = useWorkspace.getState();
         if (current.files[path] === undefined) current.createFile(path, content);
@@ -486,6 +525,7 @@ export function AgentPanel({
 
   function startBest() {
     if (!bestOf) return;
+    startProjectIfNone(replay);
     const why = startBestOf(bestOf.text, source);
     setBestOf(null);
     if (why) {
@@ -507,7 +547,13 @@ export function AgentPanel({
       text.trim() ||
       (captures.length > 0 ? "Revise the captured element. Keep the rest of the page." : "") ||
       (images.length > 0 ? "Look at the attached image." : "");
-    if (!trimmed || !canSend || shots.busy) return;
+    if (!trimmed || shots.busy) return;
+    if (gate !== "open") {
+      setHeld({ text, typed: text === draft, background, phase });
+      if (gate === "retry") void refresh();
+      return;
+    }
+    if (!canSend) return;
     if (images.length > 0 && (background || agentRunning || target.kind === "acp")) {
       toast.error(
         target.kind === "acp"
@@ -521,6 +567,7 @@ export function AgentPanel({
     // A background run does not wait for the turn on screen: that is the point of it.
     if (background) {
       if (blocked || acpBlocked) return;
+      startProjectIfNone(replay);
       const parsed = parseSlash(trimmed);
       const ws = useWorkspace.getState();
       const slashRun = parsed
@@ -551,6 +598,7 @@ export function AgentPanel({
       return;
     }
     if (blocked || acpBlocked) return;
+    startProjectIfNone(replay);
     setDraft("");
     setDismissMention(false);
     shots.clear();
@@ -718,10 +766,7 @@ export function AgentPanel({
   const sendBlocked =
     (!draft.trim() && captures.length === 0 && shots.images.length === 0) ||
     shots.busy ||
-    isPending ||
-    !canSend ||
-    blocked ||
-    acpBlocked;
+    (gate === "open" && (!canSend || blocked || acpBlocked));
   const autoPhase: AgentPhase =
     phaseHint === "awaiting" && isBuildIntent(draft)
       ? "build"
@@ -740,7 +785,7 @@ export function AgentPanel({
           : "Plan";
   // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const move = useComposerMove(account, source, crewIds, fileList);
+  const move = useComposerMove(account, source, fileList);
   const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
   const verbKind = composerVerb(move.hint.kind, boxEmpty && mode !== "chat", move.hint.altKind);
   const verbLabel =
@@ -770,6 +815,18 @@ export function AgentPanel({
   }
 
   const sendRef = useLatest(send);
+  const draftRef = useLatest(draft);
+  // The model of the account is the choice here one render after the account itself.
+  const settled = target.kind !== "model" || !account || target.source === account.modelSource;
+  useEffect(() => {
+    if (!held || gate === "wait" || !settled) return;
+    setHeld(null);
+    if (gate === "retry") {
+      toast.error(`Nothing was sent. ${noAccount}`);
+      return;
+    }
+    void sendRef.current(held.typed ? draftRef.current : held.text, held.background, held.phase);
+  }, [held, gate, settled, noAccount, sendRef, draftRef]);
   useEffect(() => {
     if (agentRunning || !canSend) return;
     const next = useIdeUi.getState().steerQueue[0];
@@ -781,9 +838,8 @@ export function AgentPanel({
   // "Have Composer do it", from the summoned bot: sent as if typed here, so Composer
   // plans or edits as it would, checks the change, and nothing lands before Apply.
   const handoff = useIdeUi((s) => s.composerHandoff);
-  const draftRef = useLatest(draft);
   useEffect(() => {
-    if (!handoff) return;
+    if (!handoff || gate === "wait") return;
     if (mode !== "composer") {
       setMode("composer");
       return;
@@ -796,7 +852,7 @@ export function AgentPanel({
       useIdeUi.setState({
         handoffBlocked: !canSend
           ? "Sign in to run Composer. The change waits in its box."
-          : `${quote.blockReason ?? "Composer cannot run on this plan right now."} The change waits in its box.`,
+          : `${quote.blockReason ?? (gate === "retry" ? noAccount : "Composer cannot run on this plan right now.")} The change waits in its box.`,
       });
       return;
     }
@@ -806,7 +862,18 @@ export function AgentPanel({
     void sendRef.current(handoff, false, "skip").then(() => {
       if (typed.trim()) setDraft((now) => now || typed);
     });
-  }, [handoff, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
+  }, [
+    handoff,
+    gate,
+    noAccount,
+    mode,
+    canSend,
+    blocked,
+    acpBlocked,
+    quote.blockReason,
+    sendRef,
+    draftRef,
+  ]);
 
   return (
     // Four rows: tabs, notices and plan chrome, the thread (the only part that scrolls), composer.
@@ -877,9 +944,9 @@ export function AgentPanel({
           actDisabled={agentRunning || !canSend}
           account={account}
           source={source}
-          crewIds={crewIds}
           fileList={fileList}
           canRun={canSend && !agentRunning}
+          onShowCrew={() => setCrewAsked((n) => n + 1)}
           onBuild={buildPlan}
           onSendNotes={sendNotes}
           onFocus={() => composerRef.current?.focus()}
@@ -896,7 +963,7 @@ export function AgentPanel({
         onPick={(text) => {
           keepFocusInComposer();
           setDraft(text);
-          if (canSend && !blocked && !acpBlocked) void send(text);
+          if (gate !== "open" || (canSend && !blocked && !acpBlocked)) void send(text);
         }}
         onMakeWebsite={() => {
           if (!canStartWebsite(replay)) return;
@@ -1083,7 +1150,7 @@ export function AgentPanel({
                 </div>
               </div>
             )}
-            {account && <ConnectedRow account={account} />}
+            {account && <ConnectedRow model={replay ? RECORDED_DEMO : modelCaption(account)} />}
             <div
               data-drop="composer"
               className={cn(
@@ -1179,8 +1246,9 @@ export function AgentPanel({
                         ? askBestOf
                         : undefined
                     }
+                    asked={crewAsked}
                   >
-                    <CrewBar account={account} />
+                    <CrewBar account={account} source={source} />
                     <AssistChips />
                   </PlusMenu>
                   <ModeMenu
@@ -1206,10 +1274,11 @@ export function AgentPanel({
                       onTarget={setTarget}
                       onAccount={setAccount}
                       agents={agents}
+                      recorded={replay}
                     />
                   )}
                   <div className="ml-auto flex items-center gap-1">
-                    {signedOut && !replay ? (
+                    {signedOut && !replay && gate === "open" ? (
                       <Link
                         to="/login"
                         search={{ next: "/app" }}
@@ -1253,8 +1322,11 @@ export function AgentPanel({
                         className="h-8 rounded-full"
                         disabled={sendBlocked}
                         aria-label={sendLabel}
+                        aria-busy={held !== null}
                       >
-                        {sendPhase === "build" ? (
+                        {held ? (
+                          <LoaderCircle className="size-3.5 animate-spin" />
+                        ) : sendPhase === "build" ? (
                           <Play className="size-3.5" />
                         ) : (
                           <ArrowUp className="size-3.5" />
@@ -1287,9 +1359,15 @@ export function AgentPanel({
                   {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
                   <p
                     className="ml-auto min-w-0 text-right leading-snug text-balance"
-                    title={`${quote.label} · ${quote.sub}`}
+                    title={gate === "open" ? `${quote.label} · ${quote.sub}` : undefined}
                   >
-                    {`${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
+                    {gate === "open"
+                      ? `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`
+                      : held
+                        ? "Sends in a moment"
+                        : gate === "retry"
+                          ? `${noAccount}${failed === "signed-out" ? "" : " Send to try again."}`
+                          : "\u00a0"}
                   </p>
                 </>
               )}
@@ -1336,14 +1414,16 @@ export function AgentPanel({
   );
 }
 
-function ConnectedRow({ account }: { account: AccountSnapshot }) {
+function ConnectedRow({ model }: { model: string }) {
   const [github, setGithub] = useState<string | null>(null);
   const [tools, setTools] = useState<number | null>(null);
   const [pulse, setPulse] = useState<"model" | "github" | "tools" | null>(null);
   const seen = useRef<{ model: string; github: boolean; tools: number } | null>(null);
-  const model = modelCaption(account);
+  // Connecting and disconnecting GitHub both happen in its dialog: read again once that has closed.
+  const githubOpen = useIdeUi((s) => s.githubOpen);
 
   useEffect(() => {
+    if (githubOpen) return;
     let cancel = false;
     const load = () => {
       void githubStatus()
@@ -1367,7 +1447,7 @@ function ConnectedRow({ account }: { account: AccountSnapshot }) {
       cancel = true;
       window.removeEventListener("focus", load);
     };
-  }, []);
+  }, [githubOpen]);
 
   useEffect(() => {
     if (github === null || tools === null) return;
@@ -1502,10 +1582,12 @@ const DEMO_NEXT_KEY = "aperture-demo-next-dismissed";
  * After a change is applied on the replay demo: what ran here was recorded,
  * on a sample project. Someone who picked a model of their own does not see it.
  * What runs on the visitor's own code is the GitHub side, in their own Actions
- * (Aperture Bot on their own key, Agent Check on none), so that is where this
- * points. Dismissed once, it stays dismissed in this browser.
+ * (Aperture Bot on their own key, Agent Check on none), and on the public demo this
+ * editor with a key of their own, so that is where this points. Dismissed once, it
+ * stays dismissed in this browser.
  */
 function DemoNext() {
+  const ownKey = useIdeUi((s) => s.aiMode === "demo");
   const [dismissed, setDismissed] = useState(true);
   useEffect(() => {
     try {
@@ -1543,6 +1625,7 @@ function DemoNext() {
       </p>
       <p className="mt-0.5 text-xs text-muted">
         On your own repo, Aperture Bot turns an issue into a pull request.
+        {ownKey && " With your own model key, Composer works on your code here too."}
       </p>
       <LearnMore>
         <p>
@@ -1554,6 +1637,15 @@ function DemoNext() {
         <Link to="/bot" hash="by-hand" className={cn(buttonVariants({ size: "sm" }))}>
           Set up Aperture Bot
         </Link>
+        {ownKey && (
+          <Link
+            to="/settings"
+            search={{ tab: "models" }}
+            className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+          >
+            Add a key
+          </Link>
+        )}
         <Link
           to="/bot"
           search={{ tab: "check" }}
@@ -1566,11 +1658,27 @@ function DemoNext() {
   );
 }
 
+let counted: { github: unknown; files: unknown; commits: unknown; count: number } | null = null;
+
+/** How many files of applied changes the repository does not have yet. Kept until one of its parts changes. */
+function unsentFiles({ github, files, commits }: ReturnType<typeof useWorkspace.getState>): number {
+  if (!github) return 0;
+  if (counted?.github !== github || counted.files !== files || counted.commits !== commits) {
+    const paths = commits.flatMap((commit) => commit.paths);
+    counted = {
+      github,
+      files,
+      commits,
+      count: waitingToSend(github.stamps, files, paths).length,
+    };
+  }
+  return counted.count;
+}
+
 /** What Composer should do next, shared by the strip and the one button. */
 function useComposerMove(
   account: AccountSnapshot | null | undefined,
-  source: Parameters<typeof quoteRuns>[1],
-  crewIds: string[],
+  source: ModelSource,
   fileList: string[],
 ) {
   const messages = useWorkspace((s) => s.messages);
@@ -1592,8 +1700,11 @@ function useComposerMove(
     }),
   );
   const drops = useWorkspace(dropNote);
-  const seats = availableSeats(account);
-  const crew = selectedSeats(seats, crewIds);
+  const unsent = useWorkspace(unsentFiles);
+  const { seats, crew, replay } = useCrew(account, source);
+  const { fresh } = useProjectFace();
+  const atWork = modelSeats(crew);
+  const others = modelSeats(offeredSeats(seats, [])).filter((seat) => !atWork.includes(seat));
   const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
   const checkHint = useIdeUi((s) => s.checkHint);
   const next = nextAction({
@@ -1601,15 +1712,18 @@ function useComposerMove(
     awaiting: Boolean(awaitingMsg),
     pending: staged.count,
     workerCount: proposed.length,
-    crewModels: modelSeats(crew).length,
-    keyReady: seats.filter((s) => s.kind === "model" && s.ready).length,
+    crewModels: atWork.length,
+    // A crew is for an open project, and a model on this computer works alone.
+    models: fresh || !atWork.length ? [] : [...atWork, ...others].map((seat) => seat.label),
     messages: messages.length,
     noteCount: staged.notes,
     clash: staged.clash,
-    reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
+    reviewerLabel: reviewerSeat(crew, source)?.label,
     checks: staged.count > 0 ? (checkHint?.state ?? "running") : undefined,
     drops,
     reviewed: staged.count > 0 && staged.reviewed,
+    noReviewer: replay,
+    unsent,
     // The strip's own sentence, once every check is in.
     verdict:
       staged.count > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
@@ -1626,30 +1740,26 @@ function PlanChrome({
   actDisabled,
   account,
   source,
-  crewIds,
   fileList,
   canRun,
   onBuild,
   onSendNotes,
+  onShowCrew,
   onFocus,
 }: {
   confirmRef: { current: HTMLButtonElement | null };
   actDisabled?: boolean;
   account: AccountSnapshot | null | undefined;
-  source: Parameters<typeof quoteRuns>[1];
-  crewIds: string[];
+  source: ModelSource;
   fileList: string[];
   canRun: boolean;
   onBuild: (message: ChatMessage, workers?: WorkerSpec[]) => void;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
+  /** Opens the menu that holds the crew. */
+  onShowCrew: () => void;
   onFocus: () => void;
 }) {
-  const { hint, awaitingMsg, proposed, crew, running } = useComposerMove(
-    account,
-    source,
-    crewIds,
-    fileList,
-  );
+  const { hint, awaitingMsg, proposed, crew, running } = useComposerMove(account, source, fileList);
 
   const projectId = useWorkspace((s) => s.projectId);
 
@@ -1668,17 +1778,19 @@ function PlanChrome({
       return;
     }
     if (hint.kind === "reviewer") {
+      if (!canRun) return;
       const workers = proposeReviewer(
         pendingEdits.map((e) => e.path),
         crew,
         source,
       );
-      if (!workers.length || !canRun) return;
+      // With nobody in the crew the picked model reviews by itself, as one on this computer does,
+      // or its answer is why it cannot.
       void submitAgent("Review the staged diffs.", "composer", workers[0]?.source ?? source, {
         agentId: null,
         agentLabel: "Review",
         phase: "skip",
-        workers,
+        ...(workers.length ? { workers } : {}),
         role: "review",
         apiInstruction: reviewInstruction(pendingEdits.map((edit) => edit.path)),
         pendingEdits,
@@ -1701,8 +1813,12 @@ function PlanChrome({
       if (useIdeUi.getState().designOpen) useIdeUi.getState().setCodePeek(true);
       return;
     }
+    if (hint.kind === "send") {
+      useIdeUi.getState().setSendOpen(true);
+      return;
+    }
     if (hint.kind === "crew") {
-      useIdeUi.getState().setChatOpen(true);
+      onShowCrew();
       return;
     }
     onFocus();
@@ -1717,18 +1833,21 @@ function PlanChrome({
         onAlt={() => useWorkspace.getState().applyAllPending({ anyway: hint.kind === "fix" })}
         actDisabled={actDisabled}
       />
-      {awaitingMsg && !running && (proposed.length > 0 || (projectId && account)) && (
-        <WorkerConfirm
-          key={JSON.stringify([projectId, awaitingMsg.id])}
-          confirmRef={confirmRef}
-          plan={awaitingMsg.plan ?? []}
-          account={account}
-          quoteSource={source}
-          disabled={!canRun}
-          onConfirm={(workers) => void onBuild(awaitingMsg, workers)}
-          onSingle={() => void onBuild(awaitingMsg)}
-        />
-      )}
+      {awaitingMsg &&
+        !running &&
+        crew.length > 0 &&
+        (proposed.length > 0 || (projectId && account)) && (
+          <WorkerConfirm
+            key={JSON.stringify([projectId, awaitingMsg.id])}
+            confirmRef={confirmRef}
+            plan={awaitingMsg.plan ?? []}
+            account={account}
+            source={source}
+            disabled={!canRun}
+            onConfirm={(workers) => void onBuild(awaitingMsg, workers)}
+            onSingle={() => void onBuild(awaitingMsg)}
+          />
+        )}
     </div>
   );
 }
@@ -1780,7 +1899,15 @@ function MessageList({
   const memoryProject = useWorkspace((s) => s.projectId);
   const suggestion =
     memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
-  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
+  // The checks' verdict and the commit line come below a reply that is already there.
+  const verdict = useIdeUi((s) => s.checkHint?.headline ?? "");
+  const commits = useWorkspace((s) => s.commits.length);
+  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}:${verdict}:${commits}`;
+
+  const toEnd = useCallback(() => {
+    const el = listRef.current;
+    if (el && messageCount.current > 0 && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, []);
 
   useEffect(() => {
     const ids = messages.map((message) => message.id);
@@ -1797,11 +1924,17 @@ function MessageList({
     const grew = messages.length > messageCount.current;
     messageCount.current = messages.length;
     if (grew) stickToBottom.current = true;
-    if (!stickToBottom.current) return;
+    toEnd();
+  }, [streamKey, messages.length, toEnd]);
+
+  // The box changes as well: a strip below it comes or goes, or a phone shows Composer again.
+  useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [streamKey, messages.length]);
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [toEnd]);
 
   const notesById = useCallback((id: string) => {
     const msg = useWorkspace.getState().messages.find((m) => m.id === id);
@@ -2176,9 +2309,8 @@ function TaskStrip({
             "h-6 shrink-0 px-2",
             (hint.kind === "apply" || hint.kind === "fix") && "md:hidden",
           )}
-          disabled={
-            actDisabled && hint.kind !== "apply" && hint.kind !== "fix" && hint.kind !== "review"
-          }
+          // What Composer does needs a model. Looking at the change, and sending it, do not.
+          disabled={actDisabled && hint.kind !== "review" && hint.kind !== "send"}
           onClick={onAct}
         >
           {hint.cta}
@@ -2206,9 +2338,12 @@ function CommitLine({ messageId }: { messageId: string }) {
   if (!commit) return null;
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-bg px-3 py-2">
-      <p className="min-w-0 truncate font-mono text-xs text-muted" title={commit.message}>
-        {commit.message}
-      </p>
+      <div className="min-w-0 text-xs text-muted">
+        <p className="truncate font-mono" title={commit.message}>
+          {commit.message}
+        </p>
+        {commit.checked && <p>{commit.checked}</p>}
+      </div>
       {commit.id === latest && (
         <Button
           size="sm"

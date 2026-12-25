@@ -5,6 +5,7 @@ import { Code2, FolderTree, Keyboard, Menu, Search, Sparkles } from "lucide-reac
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { FileTree } from "./file-tree";
 import { EditorColumn } from "./editor-column";
+import { GithubSend } from "./github-send";
 import { StatusBar } from "./status-bar";
 import { AgentPanel } from "./agent-panel";
 import { CommandPalette } from "./command-palette";
@@ -234,7 +235,8 @@ export function IdeShell({
         setAiAvailable(s.available);
         noteAnswers({ aiMode: s.mode });
       })
-      .catch(() => setAiAvailable(false));
+      .catch(() => setAiAvailable(false))
+      .finally(() => useIdeUi.setState({ aiModeKnown: true }));
   }, []);
 
   useEffect(() => {
@@ -295,6 +297,7 @@ export function IdeShell({
           open.commandOpen ||
           open.helpOpen ||
           open.githubOpen ||
+          open.sendOpen ||
           open.historyOpen ||
           open.boardOpen
         )
@@ -503,6 +506,7 @@ export function IdeShell({
         <RenameFileDialog />
         <HelpDialog />
         <HistoryDialog />
+        <GithubSend />
         <AgentBoard />
       </div>
     </div>

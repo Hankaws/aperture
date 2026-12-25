@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/projects/api";
 import type { ProjectSummary } from "@/lib/projects/types";
 import type { AutonomyMode } from "@/lib/agent/autonomy";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createWorkspaceProject, switchWorkspaceProject } from "@/lib/workspace/sync-controller";
 import { useWorkspace } from "@/lib/workspace/store";
 
@@ -25,6 +26,8 @@ export function ProjectSwitcher() {
   const [busy, setBusy] = useState(false);
   const [projectMode, setProjectMode] = useState<ProjectModeChoice>("inherit");
   const [held, setHeld] = useState(false);
+  const { user, isPending } = useCurrentUserState();
+  const navigate = useNavigate();
 
   async function refreshProjects() {
     const rows = await listProjects();
@@ -80,6 +83,17 @@ export function ProjectSwitcher() {
   }
 
   async function addProject() {
+    // Said before a name is asked for, not after.
+    if (!user && !isPending && !projectId) {
+      toast("Sign in to create a project", {
+        description: "Without an account, this browser keeps one project at a time.",
+        action: {
+          label: "Sign in",
+          onClick: () => void navigate({ to: "/login", search: { next: "/app" } }),
+        },
+      });
+      return;
+    }
     const name = window.prompt("Name your new project");
     if (!name?.trim() || busy) return;
     setBusy(true);

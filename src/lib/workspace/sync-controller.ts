@@ -1,5 +1,6 @@
 /** Browser adapter for the workspace synchronization engine. */
 import { toast } from "sonner";
+import { SIGNED_IN_EVENT } from "@/lib/auth/local-user-data";
 import {
   createProject,
   listProjects,
@@ -61,8 +62,10 @@ export function startWorkspaceSync(): () => void {
   const stop = engine.start();
   const online = () => void engine.retry();
   window.addEventListener("online", online);
+  window.addEventListener(SIGNED_IN_EVENT, engine.signedIn);
   return () => {
     window.removeEventListener("online", online);
+    window.removeEventListener(SIGNED_IN_EVENT, engine.signedIn);
     stop();
   };
 }

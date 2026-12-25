@@ -45,6 +45,9 @@ export type KeyValueStore = Pick<Storage, "length" | "key" | "getItem" | "setIte
 /** The browser's two stores; either is null when storage is blocked. */
 export type BrowserStores = { local: KeyValueStore | null; session: KeyValueStore | null };
 
+/** Sent on the page once somebody is signed in, and what this browser holds is theirs. */
+export const SIGNED_IN_EVENT = "aperture-signed-in";
+
 /** What `claim` did with the data that was there. */
 export type ClaimOutcome = "kept" | "adopted" | "wiped" | "locked" | "restored";
 

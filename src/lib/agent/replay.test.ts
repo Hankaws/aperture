@@ -5,7 +5,6 @@ import { editTurnStop } from "./cost.ts";
 import { DEMO_FILES } from "../workspace/demo-repo.ts";
 import { continuationInstruction, handoffToolText } from "./browser-handoff.ts";
 import {
-  REPLAY_INLINE_ERROR,
   TAPES,
   findTape,
   inlineFix,
@@ -13,6 +12,7 @@ import {
   replayCompletion,
   replayEnabled,
   replayInline,
+  replayInlineError,
   streamPieces,
   type ReplayMessage,
 } from "./replay.ts";
@@ -295,6 +295,76 @@ test("an unknown task gets the list of recorded tasks, in plan and build alike",
   }
 });
 
+test("a new request is not answered with the recording of the last one", () => {
+  const tape = TAPES[0]!;
+  const history: ReplayMessage[] = [
+    { role: "user", content: tape.title },
+    { role: "assistant", content: tape.planText },
+    { role: "user", content: "Build it." },
+    { role: "assistant", content: tape.doneText },
+  ];
+  for (const ask of ["Rename the project to pier-api", "Yes, and add a dark mode toggle"]) {
+    const run = runTurn(ask, BUILD_TOOLS, { plan: tape.plan, history });
+    assert.match(run.text, /plays back recorded runs/, ask);
+    assert.deepEqual(run.staged, [], ask);
+  }
+  // Going on with it is not a new request.
+  for (const go of ["Build it.", "Yes, go ahead!", "ok", "please fix it", "Try again", "continue"])
+    assert.equal(findTape([...history, ...history, { role: "user", content: go }]), tape, go);
+});
+
+test("the demo's bugs are named while they are in the files, and not after", () => {
+  const ask = "Find bugs in this project";
+  let files: Record<string, string> = { ...DEMO_FILES };
+  for (const [tape, count] of [
+    [TAPES[0]!, /two known bugs/],
+    [TAPES[1]!, /one known bug:/],
+    [TAPES[2]!, /recorded for harbor-api are no longer in these files/],
+  ] as const) {
+    assert.ok(runTurn(ask, READ_TOOLS, { files }).text.includes(tape.bug!.says));
+    files = runTurn(tape.title, BUILD_TOOLS, { plan: tape.plan, files }).files;
+    const after = runTurn(ask, READ_TOOLS, { files }).text;
+    assert.match(after, count);
+    assert.ok(!after.includes(tape.bug!.says));
+    // Asked for again, or asked about, a fixed bug is not described as if it were there.
+    for (const tools of [PLAN_TOOLS, READ_TOOLS]) {
+      const again = runTurn(tape.title, tools, { files });
+      assert.match(again.text, /no longer in these files/);
+      assert.deepEqual(again.plan, []);
+    }
+  }
+});
+
+test("the way to a real model is the one that this site has", () => {
+  const ask: ReplayMessage[] = [
+    { role: "system", content: "" },
+    { role: "user", content: "" },
+    { role: "user", content: "Add a dark mode toggle" },
+  ];
+  const last = (demo: boolean) =>
+    replayCompletion(ask, PLAN_TOOLS, demo).content.split("\n").at(-1);
+  assert.equal(last(true), "For anything else, sign in and save your own model key in Settings.");
+  assert.equal(last(false), "For anything else, turn replay off and add a model key in Settings.");
+  assert.ok(replayInlineError(true).endsWith(last(true)!));
+  assert.ok(replayInlineError(false).endsWith(last(false)!));
+});
+
+test("on another project nothing is said of harbor-api's code, whatever is asked", () => {
+  // The same name for one of the files is not the same project.
+  const files = { "src/store.ts": "export const store = {};\n", "README.md": "# Shop\n" };
+  for (const [ask, tools] of [
+    ["Find bugs in this project", READ_TOOLS],
+    ["Why does getTask return null?", READ_TOOLS],
+    ["Fix the pagination", PLAN_TOOLS],
+    ["Return 404 when a product is not found", BUILD_TOOLS],
+  ] as const) {
+    const run = runTurn(ask, [...tools], { files });
+    assert.match(run.text, /plays back recorded runs/, ask);
+    assert.doesNotMatch(run.text, /known bugs|slices from|returns `/, ask);
+    assert.deepEqual(run.staged, []);
+  }
+});
+
 test("questions read the code, then answer", () => {
   const overview = runTurn("Find bugs in this project", READ_TOOLS);
   assert.match(overview.text, /three known bugs/);
@@ -512,12 +582,12 @@ test("an inline fix on a line a recorded fix changes gives that fix, and otherwi
 test("an inline edit replay cannot honestly answer is refused, not guessed", () => {
   const ret = "  return tasks.slice(start + 1, start + pageSize + 1);";
   assert.throws(() => inlineEdit("src/store.ts", ret, "add logging here"), {
-    message: REPLAY_INLINE_ERROR,
+    message: replayInlineError(true),
   });
   assert.throws(
     () => inlineEdit("src/store.ts", "export function countTasks(): number {", "fix this"),
     {
-      message: REPLAY_INLINE_ERROR,
+      message: replayInlineError(true),
     },
   );
   // A comment the fix drops is not the fix: selecting only it would leave the bug in.
@@ -529,11 +599,11 @@ test("an inline edit replay cannot honestly answer is refused, not guessed", () 
         "fix this",
       ),
     {
-      message: REPLAY_INLINE_ERROR,
+      message: replayInlineError(true),
     },
   );
   // The recorded bad change (a deliberate type error) is never an inline answer.
   assert.throws(() => inlineEdit("src/store.ts", ret, "make listTasks return a number"), {
-    message: REPLAY_INLINE_ERROR,
+    message: replayInlineError(true),
   });
 });

@@ -14,7 +14,7 @@ export const STALE_AGENT_ERROR =
 
 // A claim by a version without the mark leaves job_seen_at older than the claim.
 // Those rows keep the slower rule in failStaleJobsForProject.
-const ABANDONED = `j.status = 'running' and j.job_seen_at >= j.job_claimed_at
+export const ABANDONED = `j.status = 'running' and j.job_seen_at >= j.job_claimed_at
   and j.job_seen_at < now() - interval '${ABANDONED_SECONDS} seconds'`;
 
 /**

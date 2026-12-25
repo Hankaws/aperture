@@ -13,6 +13,7 @@ import {
   openSettings,
   profile,
   restoreNotes,
+  sendDraft,
   signIn,
   switcher,
   waitFor,
@@ -82,7 +83,7 @@ async function notesJourney(browser, base, owner, model) {
     callTool("set_plan", { entries: [{ content: "Correct the offset" }] }),
     answer("Ready."),
   );
-  await page.getByPlaceholder(/^Describe the change/).press("Enter");
+  await sendDraft(page);
   await page.getByRole("button", { name: "Build it", exact: true }).waitFor();
   const [planned] = model.calls;
   assert(sentNotes(planned).includes(NEEDED), "The plan was made without the note it needs");

@@ -132,7 +132,7 @@ export const Route = createFileRoute("/api/agent")({
               if (!result.ok && !request.signal.aborted)
                 emit({ type: "error", error: result.error });
             } else {
-              const { resolveModel, recordAgentRun, canAffordRuns } =
+              const { resolveModel, recordAgentRun, refuseRuns } =
                 await import("@/lib/billing/api");
               const resolved = await resolveModel(userId, input.source);
               if (!resolved.ok) {
@@ -171,7 +171,7 @@ export const Route = createFileRoute("/api/agent")({
                 },
                 emit,
                 request.signal,
-                (n) => canAffordRuns(userId, resolved.source, n),
+                (n) => refuseRuns(userId, resolved, n),
                 async (source) => {
                   // A recorded run stays recorded, and a real one never gets a recorded helper.
                   const extra =

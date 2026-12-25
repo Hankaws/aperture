@@ -65,7 +65,7 @@ const GONE =
   "This project is not in your account any more. Download its files if you want to keep them, then open another one.";
 
 /** Why the server would not make a project; null when its answer never came, and it may have. */
-function whyNotCreated(error: unknown): string | null {
+export function whyNotCreated(error: unknown): string | null {
   const said = error instanceof Error ? error.message : "";
   return said === TOO_MANY_PROJECTS || isOverLimit(said) ? said : null;
 }

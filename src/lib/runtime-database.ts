@@ -4,12 +4,14 @@ export const RUNTIME_DATABASE_UNAVAILABLE = "PFR01";
 const RECOVERY_DATABASE_PREFIX = "aperture_recovery_";
 const RECOVERY_COMMENT_PREFIX = "aperture-isolated-recovery";
 const PROBE_TIMEOUT_MS = 5_000;
+/** People read this in the editor, operators in a log. It never says which database or why. */
+const NOT_AVAILABLE = "Aperture's database is not available right now.";
 
 export class RuntimeDatabaseUnavailableError extends Error {
   readonly code = RUNTIME_DATABASE_UNAVAILABLE;
   readonly status = 503;
   constructor() {
-    super("Application database is unavailable for runtime access.");
+    super(NOT_AVAILABLE);
     this.name = "RuntimeDatabaseUnavailableError";
   }
 }
@@ -94,6 +96,25 @@ export async function assertRuntimeDatabase(client: RuntimeProbeClient): Promise
   }
 }
 
+/** What a pool of `pg` takes by itself. */
+const POOL_SIZE = 10;
+/** PostgreSQL itself allows 100 connections unless told otherwise. */
+const MAX_POOL_SIZE = 100;
+
+/**
+ * How many connections one pool may open, from APERTURE_DB_CONNECTIONS. Each server has two
+ * pools: the app's and the one for sign-in. More help only where the database is far away,
+ * so that connections spend their time waiting for answers.
+ */
+export function poolSize(setting: string | undefined): number {
+  const size = Number(setting?.trim() || POOL_SIZE);
+  if (Number.isInteger(size) && size >= 1 && size <= MAX_POOL_SIZE) return size;
+  console.warn(
+    `[db] APERTURE_DB_CONNECTIONS is not a number from 1 to ${MAX_POOL_SIZE}; using ${POOL_SIZE}`,
+  );
+  return POOL_SIZE;
+}
+
 /** Hold one actual pool connection for the probe and business statement.
  * Every ordinary statement checks again, even on a warm session. A denied
  * or uncertain connection is discarded on release. ROLLBACK/savepoint cleanup may clean
@@ -158,7 +179,7 @@ export async function checkoutRuntimeConnection(pool: RuntimePool) {
 
 export function runtimeUnavailableResponse(): Response {
   return Response.json(
-    { error: "Application database is unavailable." },
+    { error: NOT_AVAILABLE },
     { status: 503, headers: { "cache-control": "no-store" } },
   );
 }

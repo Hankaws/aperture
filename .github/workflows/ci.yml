@@ -184,11 +184,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: A site without its database, and one closed for a repair
+        run: node scripts/smoke-outage.mjs
+
       - name: Walk the visitor path in a browser
         run: npm run smoke
 
       - name: Signed-in multi-project isolation and disposable account deletion
         run: node scripts/smoke-projects.mjs
+
+      - name: What the browser keeps when a session ends, in every open tab
+        run: node scripts/smoke-sessions.mjs
 
   agent-check:
     name: Aperture Agent Check (bundle + this PR)
@@ -446,15 +452,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 0.55.2, the version people are running now. Move this and RELEASED in
-          # the script when a newer one has been released.
+          # 0.56.1, the newest release. Move this and RELEASED in the script when a
+          # newer one is out.
           - name: upgrade from the released version (PostgreSQL 16)
-            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
+            ref: 86fed7035b1b1fd551946ac14b78702ed03729cb
             script: scripts/test-upgrade-postgres.mjs
-          # 0.55.2, the version before Phase 6. Move this when a newer one has been
+          # 0.56.1, the version to go back to. Move this when a newer one has been
           # released.
           - name: upgrade to this version and back (PostgreSQL 16)
-            ref: f6c7e8fb5433eaaefe4963b278de2510dc47a8c2
+            ref: 86fed7035b1b1fd551946ac14b78702ed03729cb
             script: scripts/test-upgrade-and-back-postgres.mjs
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -541,3 +547,15 @@ jobs:
         env:
           APERTURE_RECOVERY_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_recovery_test
           APERTURE_RECOVERY_TEST_CONTAINER_ID: ${{ job.services.postgres.id }}
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      # docs/backup.md. It builds the app itself, with a key made for this run.
+      - name: A lost site comes back from its nightly copy
+        run: |
+          docker exec "$POSTGRES" createdb -U aperture_test aperture_staging_test
+          node --experimental-strip-types scripts/test-backup-postgres.mjs
+        env:
+          APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
+          POSTGRES: ${{ job.services.postgres.id }}

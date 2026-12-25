@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { ReportLink } from "@/components/ui/report-link";
 import { errorPlace } from "@/lib/error-place";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,12 @@ export class PanelBoundary extends Component<Props, State> {
             </button>
           )}
         </div>
+        <ReportLink
+          error={{ message: `${this.props.name}: ${message}`, place }}
+          className="inline-flex min-h-6 items-center text-xs text-muted underline underline-offset-2 hover:text-fg"
+        >
+          Report this in a public issue
+        </ReportLink>
       </div>
     );
   }

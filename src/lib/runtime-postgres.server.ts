@@ -8,6 +8,7 @@ import {
 import {
   assertRuntimeDatabaseUrl,
   checkoutRuntimeConnection,
+  poolSize,
   RuntimeDatabaseUnavailableError,
   type RuntimePool,
 } from "./runtime-database.ts";
@@ -16,7 +17,11 @@ import {
 export function createRuntimePostgresPool(connectionString: string): Pool {
   try {
     assertRuntimeDatabaseUrl(connectionString);
-    const pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000 });
+    const pool = new Pool({
+      connectionString,
+      connectionTimeoutMillis: 5_000,
+      max: poolSize(process.env.APERTURE_DB_CONNECTIONS),
+    });
     pool.on("error", () => console.warn("[db] idle application database connection failed"));
     return pool;
   } catch {

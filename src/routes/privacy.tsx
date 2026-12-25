@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { makesCopies } from "@/lib/backup/settings";
 import { pageHead } from "@/lib/page-head";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -142,6 +143,23 @@ function PrivacyPage() {
           account needs a new internal ID.
         </p>
 
+        {makesCopies && (
+          <>
+            <h2 className="mt-10 text-lg font-medium tracking-tight">A copy every night</h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              Every night a copy of the database goes to a private repository on GitHub, so that a
+              lost database can be put back. This server locks the copy before it leaves, and only
+              the person who runs this site has the key, on their own computer. In it are accounts
+              with name, email and the hash of a password if there is one, projects, chats, bots
+              with their memory lines, and background jobs that have ended. Your saved keys, your
+              GitHub connection and your sign-ins are not. A copy is deleted after 30 days at the
+              latest, so what you delete here is gone from the copies by then. If one is put back,
+              an account or a project that was deleted after it was made is there again, and has to
+              be deleted once more.
+            </p>
+          </>
+        )}
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">What a send includes</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Composer, Chat, Inline, and Tab each take a server hop. The browser uploads a snapshot for
@@ -222,6 +240,14 @@ function PrivacyPage() {
           not sent to the model. Disconnecting GitHub, or deleting the account, deletes it here, and
           Aperture asks GitHub to end it if it came from GitHub&apos;s approval screen. A token you
           made yourself works until you delete it on GitHub.
+        </p>
+
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Reporting a problem</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          &ldquo;Report a problem&rdquo; opens a new issue in Aperture&apos;s public GitHub
+          repository. The version, the page, your browser&apos;s name and what an error screen said
+          are filled in, with keys and passwords hidden. GitHub gets those words when its page
+          opens. Everybody can read them once you submit the issue, and you can change them before.
         </p>
 
         <h2 className="mt-10 text-lg font-medium tracking-tight">

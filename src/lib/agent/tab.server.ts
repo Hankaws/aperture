@@ -1,4 +1,5 @@
 import type { ProviderId } from "@/lib/billing/plans";
+import { MARK } from "@/lib/security/redact";
 import { openaiCompatBase, type EngineId } from "./complete.server";
 
 type Cfg = { provider: EngineId; apiKey: string; base?: string; model?: string };
@@ -33,7 +34,8 @@ function cleanCompletion(text: string, prefix: string, suffix: string): string {
     next = next.replace(/^```[a-zA-Z0-9]*\n?/, "").replace(/```[\s\S]*$/, "");
   }
   const line = (next.split("\n")[0] ?? "").replace(/^\s+/, "").slice(0, 160);
-  if (!line) return "";
+  // The mark of a hidden value is no code.
+  if (!line || MARK.test(line)) return "";
   if (suffix.startsWith(line)) return "";
   const lastLine = prefix.split("\n").pop() ?? "";
   if (lastLine.endsWith(line)) return "";
@@ -45,8 +47,7 @@ export async function completeTab(
   input: { path: string; prefix: string; suffix: string },
   signal?: AbortSignal,
 ): Promise<string> {
-  const prefix = input.prefix.slice(-2400);
-  const suffix = input.suffix.slice(0, 280);
+  const { prefix, suffix } = input;
   const prompt = [
     "You complete code at the cursor. Return ONLY the characters to insert.",
     "Do not repeat PREFIX. Do not use markdown. One line max. No explanation.",

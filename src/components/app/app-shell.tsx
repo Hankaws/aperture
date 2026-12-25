@@ -130,7 +130,9 @@ export function AppShell({
 
   return (
     <DrawerContext.Provider value={() => setDrawer(true)}>
-      <div className="flex h-dvh bg-bg text-fg">
+      {/* The window's height and no more, whatever is inside. A taller page scrolls as a whole, and
+          the editor or the chat slides out of the window with its bars. */}
+      <div className="relative flex h-dvh overflow-clip bg-bg text-fg">
         <aside
           className={cn(
             "hidden shrink-0 flex-col border-r border-border bg-surface overflow-y-auto transition-[width] duration-200 md:flex",
@@ -217,12 +219,20 @@ export function AppShell({
           {landmark ? (
             <main
               id="main"
-              className={cn("min-h-0 flex-1", scroll ? "overflow-y-auto" : "flex flex-col")}
+              className={cn(
+                "min-h-0 flex-1",
+                scroll ? "relative overflow-y-auto" : "flex flex-col",
+              )}
             >
               {children}
             </main>
           ) : (
-            <div className={cn("min-h-0 flex-1", scroll ? "overflow-y-auto" : "flex flex-col")}>
+            <div
+              className={cn(
+                "min-h-0 flex-1",
+                scroll ? "relative overflow-y-auto" : "flex flex-col",
+              )}
+            >
               {children}
             </div>
           )}

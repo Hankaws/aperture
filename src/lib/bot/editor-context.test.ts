@@ -50,11 +50,28 @@ test("what the editor shows goes under the person's words, fenced, with its plac
     withEditor("x", { ...CONTEXT, text: "b\nc", fromLine: 40, lines: 90 }),
     /The file, lines 40–41 of 90:/,
   );
-  assert.match(withEditor("x", { ...CONTEXT, text: "", selection: null }), /holds secrets/);
+  const none = { ...CONTEXT, text: "", selection: null };
+  assert.match(withEditor("x", { ...none, path: ".env" }), /holds secrets/);
+  assert.match(withEditor("x", none), /The file is empty/);
   assert.match(
     withEditor("x", { ...CONTEXT, path: null, text: "", lines: 0, selection: null }),
     /No file is open\.\]$/,
   );
+});
+
+test("an editor opened before it hid keys and passwords gets them hidden here", () => {
+  const line = 'const db = { password: "correct-horse" };';
+  const shown = 'const db = { password: "[redacted]" };';
+  const context = validEditorContext({
+    ...CONTEXT,
+    text: `${line}\nconst port = 1;`,
+    selection: { fromLine: 1, toLine: 1, text: line },
+    extra: [{ path: "config/app.yml", text: "password: correct-horse\n", why: "import" }],
+  })!;
+  assert.equal(context.text, `${shown}\nconst port = 1;`);
+  assert.equal(context.selection?.text, shown);
+  assert.equal(context.extra[0]?.text, "password: [redacted]\n");
+  assert.deepEqual(validEditorContext(context), context);
 });
 
 test("a long file is cut around the selection, never past the limit", () => {

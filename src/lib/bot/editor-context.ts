@@ -9,6 +9,7 @@
  */
 import { fenceFor } from "./attachments.ts";
 import { isRecord } from "../guards.ts";
+import { isSecretPath, redactSecrets } from "../security/redact.ts";
 
 /** One of the open file's problems, as TypeScript gives it. */
 export type EditorProblem = { line: number; message: string; severity: "error" | "warning" };
@@ -122,12 +123,15 @@ const whole = (v: unknown, min = 0) =>
 /**
  * What the editor sent, as sent: checked and held to the limits, so a page
  * cannot make the bot read more than it would show. Null when it is not one.
+ * The editor hid keys and passwords; one opened before it did gets them hidden here.
  */
 export function validEditorContext(raw: unknown): EditorContext | null {
   if (!isRecord(raw)) return null;
   const { project, files, path, text, fromLine, lines, selection, problems } = raw;
   if (typeof project !== "string" || !whole(files)) return null;
   if (path !== null && typeof path !== "string") return null;
+  const shown = (text: string, at = path) =>
+    redactSecrets(text, at ?? undefined, { keepLines: true });
   if (typeof text !== "string" || !whole(fromLine, 1) || !whole(lines)) return null;
   let sel: EditorContext["selection"] = null;
   if (selection !== null && selection !== undefined) {
@@ -137,7 +141,7 @@ export function validEditorContext(raw: unknown): EditorContext | null {
     sel = {
       fromLine: selection.fromLine as number,
       toLine: Math.max(selection.fromLine as number, selection.toLine as number),
-      text: selection.text.slice(0, EDITOR_LIMITS.selection),
+      text: shown(selection.text.slice(0, EDITOR_LIMITS.selection)),
     };
   }
   if (!Array.isArray(problems)) return null;
@@ -173,7 +177,7 @@ export function validEditorContext(raw: unknown): EditorContext | null {
       total += text.length;
       others.push({
         path: clipLine(f.path, EDITOR_LIMITS.path),
-        text,
+        text: shown(text, f.path),
         why: f.why === "asked" ? "asked" : "import",
       });
     }
@@ -182,7 +186,7 @@ export function validEditorContext(raw: unknown): EditorContext | null {
     project: clipLine(project.trim() || "Untitled", 120),
     files: files as number,
     path: path === null ? null : clipLine(path, EDITOR_LIMITS.path),
-    text: text.slice(0, EDITOR_LIMITS.text),
+    text: shown(text.slice(0, EDITOR_LIMITS.text)),
     fromLine: fromLine as number,
     lines: lines as number,
     selection: sel,
@@ -257,7 +261,9 @@ export function withEditor(text: string, editor: EditorContext): string {
         ? `, lines ${editor.fromLine}–${last} of ${editor.lines}`
         : "";
     parts.push(`The file${cut}:\n${fenced(editor.text, editor.path)}`);
-  } else parts.push("(The file holds secrets, so its text was not sent.)");
+  } else if (isSecretPath(editor.path))
+    parts.push("(The file holds secrets, so its text was not sent.)");
+  else parts.push("(The file is empty.)");
   return [...parts, ...elsewhere(editor)].join("\n\n");
 }
 

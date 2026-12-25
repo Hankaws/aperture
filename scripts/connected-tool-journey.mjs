@@ -136,6 +136,10 @@ export async function connectedToolJourney(browser, base, owner, { model, tools 
   await send("Control+Shift+Enter", "search_issues", { query: "page 2" }, "Find the issue");
   await waitFor("The read did not run", async () => assert.equal(tools.calls.length, 3));
   assert.deepEqual(sent().at(-1), ["search_issues", { query: "page 2" }, `Bearer ${TOKEN}`]);
+  // It has asked the model what to do next, or it would take what the next run is planned to get.
+  await waitFor("The first run did not go on", async () =>
+    assert.match(model.calls.at(-1).body, /search_issues is done/),
+  );
   await send("Control+Shift+Enter", "create_issue", ISSUE, "File the issue");
   await page.keyboard.press("Control+Shift+B");
   await page

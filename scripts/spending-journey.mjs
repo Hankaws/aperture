@@ -394,6 +394,8 @@ export async function otherModelInChat(page, base, { model, second }) {
     model.will(...behaviour);
     model.calls.length = 0;
     second.calls.length = 0;
+    // The words of an answer show while it is still being written, and Enter waits for its end.
+    await chat.getByRole("button", { name: "Stop the answer" }).waitFor({ state: "hidden" });
     await chat.getByRole("textbox", { name: /^Message to/ }).fill(question);
     await page.keyboard.press("Enter");
   };

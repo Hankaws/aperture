@@ -11,6 +11,7 @@ import { agentFigures } from "../agent/figures.ts";
 import {
   conversation,
   everyProject,
+  hiddenValues,
   projectOf,
   selected,
   selectedCode,
@@ -253,6 +254,7 @@ export async function runRemoteAcp(
           everyProject(input),
           conversation(input),
           listFiles(project, input.activePath),
+          hiddenValues(project),
           selectedCode(selection, project),
           mayWrite ? "" : "Answer only: in Ask mode no change to a file is kept.",
         ]

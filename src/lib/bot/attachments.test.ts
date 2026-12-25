@@ -6,6 +6,7 @@ import {
   fileName,
   isPicture,
   isTextFile,
+  keptBack,
   turnWithNote,
   validFiles,
   withFiles,
@@ -57,6 +58,17 @@ test("text files are checked: how many, how long, alone and together", () => {
     /too long together/,
   );
   assert.match((validFiles([{ name: 1 }]) as { error: string }).error, /could not be read/);
+});
+
+test("a file that holds secrets is kept back, and in another a password is hidden", () => {
+  assert.deepEqual(validFiles([{ name: "credentials.json", text: "{}" }]), {
+    error: "credentials.json holds secrets, so it does not go to a model.",
+  });
+  assert.equal(keptBack("cart.ts"), null);
+  const text = "name: shop\npassword: correct-horse\n";
+  assert.deepEqual(validFiles([{ name: "app.yml", text }]), {
+    files: [{ name: "app.yml", text: "name: shop\npassword: [redacted]\n" }],
+  });
 });
 
 test("a file goes into its message fenced, so its own backticks cannot close it", () => {

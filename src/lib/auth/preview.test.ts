@@ -6,10 +6,12 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   GROK_ISSUER_DEFAULT,
+  isLoopback,
   PREVIEW_ALLOWED_HOSTS,
   PREVIEW_CLIENT_ID_DEFAULT,
   previewClientId,
   previewClientSecret,
+  trustedOrigins,
 } from "./preview.ts";
 
 const ID_KEY = "GROK_PREVIEW_CLIENT_ID";
@@ -65,6 +67,23 @@ test("the preview secret is read from the environment", () => {
 test("the preview issuer and allowed hosts stay sandbox-only", () => {
   assert.equal(GROK_ISSUER_DEFAULT, "https://auth.grok.me");
   assert.deepEqual(PREVIEW_ALLOWED_HOSTS, ["*.grok-sandbox.com"]);
+});
+
+test("a site with a public address trusts that one; a local server, every name of this machine", () => {
+  for (const site of ["https://app.example.com", "http://10.0.0.5:8080", "https://localhost.dev"])
+    assert.deepEqual(trustedOrigins(site), [site]);
+  const local = ["http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"];
+  assert.deepEqual(trustedOrigins("http://127.0.0.1:8096"), ["http://127.0.0.1:8096", ...local]);
+  const anywhere = trustedOrigins(undefined);
+  for (const origin of [...local, "*.grok-sandbox.com", "https://*.grok-sandbox.com"])
+    assert.ok(anywhere.includes(origin), origin);
+});
+
+test("only this machine's own names are loopback", () => {
+  for (const url of ["http://localhost", "https://127.0.0.1:1", "http://[::1]:8080/x"])
+    assert.equal(isLoopback(url), true, url);
+  for (const url of [undefined, "", "localhost", "https://localhost.example.com", "http://[::2]"])
+    assert.equal(isLoopback(url), false, String(url));
 });
 
 // SHA-256 of the previously hard-coded preview client secret, so the test can

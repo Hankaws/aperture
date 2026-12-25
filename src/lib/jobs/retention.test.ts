@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { failStaleJobsForProject, pruneFinishedJobs, type Query } from "./retention.ts";
+import {
+  failStaleJobsForProject,
+  makeRoomForJob,
+  pruneFinishedJobs,
+  removeOldJobs,
+  type Query,
+} from "./retention.ts";
 
 // One database for the file: starting PGLite is most of the test's time.
 let shared: Promise<{ pg: PGlite; query: Query }> | null = null;
@@ -110,6 +117,103 @@ test("retention limits are independent across projects", async () => {
   assert.equal(remainingA.length, 30);
   assert.equal(remainingB.length, 0);
   await pg.close();
+});
+
+test("a job that starts makes room: the oldest finished ones past an account's size go whole", async () => {
+  const { pg, query } = await open();
+  try {
+    await query(
+      `insert into user_projects (id, user_id, name) values
+        ('prj_a', 'ann', 'A'), ('prj_b', 'ann', 'B'), ('prj_c', 'bob', 'C')`,
+      [],
+    );
+    // Text the database cannot pack, as sealed text is.
+    const text = (length: number) => randomBytes(length).toString("base64url").slice(0, length);
+    const add = (
+      id: string,
+      projectId: string,
+      status: string,
+      hoursAgo: number,
+      kept: { payload?: number; result?: number } = {},
+    ) =>
+      query(
+        `insert into user_jobs (id, user_id, project_id, kind, instruction, status, created_at, finished_at, payload, result_edits)
+         values ($1, $2, $3, 'composer', 'x', $4, now() - make_interval(hours => $5::int),
+           case when $4 in ('done', 'failed', 'stopped') then now() end, $6, $7)`,
+        [
+          id,
+          projectId === "prj_c" ? "bob" : "ann",
+          projectId,
+          status,
+          hoursAgo,
+          kept.payload ? text(kept.payload) : null,
+          kept.result ? text(kept.result) : null,
+        ],
+      );
+    await add("newest", "prj_a", "failed", 1, { payload: 3_000 });
+    await query(
+      `insert into user_job_steps (job_id, step, result) values ('newest', 'model#1', $1)`,
+      [text(3_000)],
+    );
+    await add("next", "prj_b", "done", 2, { result: 3_000 });
+    await add("third", "prj_a", "stopped", 3, { payload: 3_000 });
+    await add("small-but-older", "prj_b", "done", 4, { result: 10 });
+    await add("waiting", "prj_a", "paused", 50, { payload: 9_000 });
+    await add("running", "prj_b", "running", 0, { payload: 9_000 });
+    await add("theirs", "prj_c", "failed", 9, { payload: 20_000 });
+    const left = async () => (await ids(query, "ann")).sort();
+
+    // 3,000 and its step's 3,000, then 3,000: within 10,000. The next would pass it.
+    assert.equal(await makeRoomForJob(query, "ann", "prj_a", 10_000), 2);
+    assert.deepEqual(await left(), ["newest", "next", "running", "waiting"]);
+    assert.equal(await makeRoomForJob(query, "ann", "prj_a", 10_000), 0);
+    assert.deepEqual(await ids(query, "bob"), ["theirs"]);
+
+    // The time and number of its own project's jobs are held at the same moment.
+    await add("month-old", "prj_a", "done", 24 * 31);
+    await query("update user_jobs set finished_at = created_at where id = 'month-old'", []);
+    assert.equal(await makeRoomForJob(query, "ann", "prj_a"), 1);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("old jobs go for every account, also when nobody opens the project", async () => {
+  const { pg, query } = await open();
+  try {
+    await job(query, "ann-old", "ann", "done", 31);
+    await job(query, "ann-new", "ann", "failed", 29);
+    await job(query, "bob-old", "bob", "stopped", 400);
+    // Given up long ago: its server ended, and nobody came back to it.
+    await job(query, "bob-lost", "bob", "running", 31);
+    await job(query, "bob-waits", "bob", "queued", 31);
+    await job(query, "bob-paused", "bob", "paused", 31);
+    // Queued long ago, but a server was at it this month.
+    await job(query, "bob-seen", "bob", "queued", 40);
+    await query(
+      `update user_jobs set job_seen_at = now() - interval '2 days' where id = 'bob-seen'`,
+      [],
+    );
+    // Kept by an older version: done, with its copy of the project.
+    await query("update user_jobs set payload = 'the project'", []);
+    await job(query, "bob-done", "bob", "done", 3);
+    await query("update user_jobs set payload = 'the project' where id = 'bob-done'", []);
+
+    assert.equal(await removeOldJobs(query), 4);
+    const rows = await query("select id, payload from user_jobs order by id", []);
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.payload]),
+      [
+        ["ann-new", "the project"],
+        ["bob-done", null],
+        ["bob-paused", "the project"],
+        ["bob-seen", "the project"],
+      ],
+    );
+    assert.equal(await removeOldJobs(query), 0);
+  } finally {
+    await pg.close();
+  }
 });
 
 test("stale job cleanup is isolated to the requested project", async () => {

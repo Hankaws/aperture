@@ -296,3 +296,43 @@ test("deployed: a failed flush still signs out, and a failed sign-out still ran 
   await assert.rejects(kept.run());
   assert.deepEqual(kept.order, ["flush"]);
 });
+
+test("deployed: work that could not be saved goes only with the person's yes", async () => {
+  for (const [flushWork, answer, order] of [
+    // Saved, or a flush that does not say: there is nothing to ask.
+    [() => Promise.resolve(true), false, ["request", "clear", "wipe", "redirect"]],
+    [() => Promise.resolve(), false, ["request", "clear", "wipe", "redirect"]],
+    [() => Promise.resolve(false), true, ["ask", "request", "clear", "wipe", "redirect"]],
+    [() => Promise.resolve(false), false, ["ask"]],
+    [rejects, false, ["ask"]],
+    [hangs, false, ["ask"]],
+  ]) {
+    const h = deployed({
+      flushWork,
+      confirmLoss: () => {
+        h.order.push("ask");
+        return answer;
+      },
+      requestSignOut: () => {
+        h.order.push("request");
+        return Promise.resolve();
+      },
+      clearLocalData: () => h.order.push("wipe"),
+    });
+    if (order.includes("redirect")) await h.run();
+    else await assert.rejects(h.run(), /still signed in/);
+    assert.deepEqual(h.order, order);
+  }
+});
+
+test("preview: nothing is asked, because the browser would answer no in the person's place", async () => {
+  const h = preview({
+    flushWork: () => Promise.resolve(false),
+    confirmLoss: () => {
+      h.order.push("ask");
+      return false;
+    },
+  });
+  await h.run();
+  assert.deepEqual(h.order, ["clear", "redirect"]);
+});

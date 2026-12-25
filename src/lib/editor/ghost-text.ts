@@ -8,8 +8,8 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { requestTabCompletion } from "@/lib/agent/tab";
+import { tabContext } from "@/lib/agent/tab-context";
 import { ED } from "@/lib/editor/theme";
-import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { takeGhostWord } from "./ghost-word";
 class GhostWidget extends WidgetType {
@@ -58,6 +58,9 @@ const ghostTheme = EditorView.theme({
   },
 });
 
+/** How far around the cursor to look for what may not be sent. A private key can be long. */
+const LOOK_AROUND = 50_000;
+
 const clientCache = new Map<string, string>();
 const CLIENT_CACHE_MAX = 80;
 
@@ -99,14 +102,18 @@ export function ghostText(path: () => string | null): Extension[] {
       }
       async request() {
         const filePath = path();
-        // The server drops a file with secrets too: its text stays here.
-        if (!filePath || isSecretPath(filePath)) return;
+        if (!filePath) return;
         const state = this.view.state;
         const pos = state.selection.main.head;
         if (!state.selection.main.empty) return;
         if (state.doc.length < 12 || pos < 2) return;
-        const prefix = state.doc.sliceString(Math.max(0, pos - 2400), pos);
-        const suffix = state.doc.sliceString(pos, Math.min(state.doc.length, pos + 280));
+        const context = tabContext(
+          filePath,
+          state.doc.sliceString(Math.max(0, pos - LOOK_AROUND), pos),
+          state.doc.sliceString(pos, Math.min(state.doc.length, pos + LOOK_AROUND)),
+        );
+        if (!context) return;
+        const { prefix, suffix } = context;
         const key = `${filePath}:${prefix.slice(-100)}:${suffix.slice(0, 24)}`;
         if (key === lastKey) return;
         const cached = clientGet(key);

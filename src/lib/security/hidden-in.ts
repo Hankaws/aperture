@@ -52,6 +52,10 @@ export function hiddenIn(text: string, path?: string): HiddenValue[] {
   return out;
 }
 
+/** The same with each mark on one line, for a text whose line numbers nobody needs. */
+export const onOneLine = (hidden: HiddenValue[]): HiddenValue[] =>
+  hidden.map((value) => ({ ...value, mark: value.mark.trimEnd() }));
+
 /** A part of a text without what is hidden in the whole of it. */
 export function shownPart(
   text: string,
@@ -74,7 +78,7 @@ export function aroundCursor(
   at: number,
   path?: string,
 ): { before: string; after: string } | null {
-  const hidden = hiddenIn(text, path);
+  const hidden = onOneLine(hiddenIn(text, path));
   if (hidden.some(({ from, to }) => from < at && at <= to)) return null;
   return {
     before: shownPart(text, hidden, { to: at }),

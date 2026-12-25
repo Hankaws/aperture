@@ -1,5 +1,5 @@
 import type { ChatMessage, ProposedEdit } from "./types";
-import { hiddenIn, shownPart } from "../security/hidden-in.ts";
+import { hiddenIn, onOneLine, shownPart } from "../security/hidden-in.ts";
 import { isSecretPath } from "../security/redact.ts";
 import { openCopyIds, pendingForRun, type RunCopy } from "./copies.ts";
 import { fitEdits, type FittedEdit } from "./fit.ts";
@@ -291,7 +291,6 @@ export function shownSelection(file: string | undefined, selection: SelectedText
   if (hasTextAt(shownPart(real, hidden), selection)) return text;
   const above = real.split("\n", fromLine - 1).reduce((n, line) => n + line.length + 1, 0);
   const from = `${real}\n`.indexOf(text, above);
-  // On one line, as in the copy an agent has: an inline edit looks for the selection there.
-  const marks = hidden.map((value) => ({ ...value, mark: value.mark.trimEnd() }));
-  return shownPart(real, marks, { from, to: from + text.length });
+  // As in the copy an agent has: an inline edit looks for the selection there.
+  return shownPart(real, onOneLine(hidden), { from, to: from + text.length });
 }

@@ -1,5 +1,6 @@
 import type { ModelSource, ProviderId } from "../billing/plans.ts";
 import { PROVIDERS } from "../billing/plans.ts";
+import { RECORDED_DEMO } from "../billing/model-caption.ts";
 import { BUILTIN_ACP } from "../acp/kinds.ts";
 import { MAX_FANOUT, fanoutWorkers, pathsInStep, type FanoutWorker } from "./fanout.ts";
 import type { PlanEntry } from "../workspace/types.ts";
@@ -33,20 +34,34 @@ export type SeatAccount = {
   custom?: { base: string | null; model: string | null } | null;
 };
 
-export function availableSeats(account: SeatAccount | null | undefined): CrewSeat[] {
+/** Everyone who could work, and whether they can. While runs are recorded, only the recording can. */
+export function availableSeats(
+  account: SeatAccount | null | undefined,
+  replay = false,
+): CrewSeat[] {
+  const grokReady = !replay && Boolean(account?.keys.grok?.set);
   const seats: CrewSeat[] = [
-    {
-      id: "hosted",
-      kind: "model",
-      label: "Grok",
-      source: "hosted",
-      ready: true,
-      hint: "Your Grok key",
-    },
+    replay
+      ? {
+          id: "hosted",
+          kind: "model",
+          label: RECORDED_DEMO,
+          source: "hosted",
+          ready: true,
+          hint: "Recorded runs. No model is called.",
+        }
+      : {
+          id: "hosted",
+          kind: "model",
+          label: "Grok",
+          source: "hosted",
+          ready: !account || grokReady,
+          hint: !account || grokReady ? "Your Grok key" : "Add key in Settings",
+        },
   ];
   for (const provider of PROVIDERS) {
     if (provider.id === "grok") continue;
-    const ready = Boolean(account?.keys[provider.id]?.set);
+    const ready = !replay && Boolean(account?.keys[provider.id]?.set);
     seats.push({
       id: provider.id,
       kind: "model",
@@ -56,7 +71,6 @@ export function availableSeats(account: SeatAccount | null | undefined): CrewSea
       hint: ready ? "Your key" : "Add key in Settings",
     });
   }
-  const grokReady = Boolean(account?.keys.grok?.set);
   if (grokReady) {
     seats.push({
       id: "grok",
@@ -67,7 +81,7 @@ export function availableSeats(account: SeatAccount | null | undefined): CrewSea
       hint: "Your key",
     });
   }
-  const customReady = Boolean(account?.custom?.base && account.custom.model);
+  const customReady = !replay && Boolean(account?.custom?.base && account.custom.model);
   seats.push({
     id: "custom",
     kind: "model",
@@ -89,10 +103,30 @@ export function availableSeats(account: SeatAccount | null | undefined): CrewSea
   return seats;
 }
 
-export function selectedSeats(seats: CrewSeat[], ids: string[]): CrewSeat[] {
-  const set = new Set(ids.length ? ids : ["hosted"]);
-  const picked = seats.filter((s) => set.has(s.id) && s.ready);
-  return picked.length ? picked : seats.filter((s) => s.id === "hosted");
+/** "grok" is the "hosted" seat's key by an older name: one model, not two. */
+const seatOf = (source: ModelSource) => (source === "grok" ? "hosted" : source);
+
+const sameModel = (a?: ModelSource | null, b?: ModelSource | null) =>
+  Boolean(a && b) && seatOf(a!) === seatOf(b!);
+
+/**
+ * The seats at work: the crew the person chose or, until they choose one, the model picked beside the box.
+ * A model on this computer works alone, because a crew runs on the server and the server cannot reach it.
+ */
+export function selectedSeats(
+  seats: CrewSeat[],
+  ids: string[],
+  source: ModelSource = "hosted",
+): CrewSeat[] {
+  if (source === "local") return [];
+  const chosen = seats.filter((s) => s.ready && ids.includes(s.id));
+  if (chosen.some((s) => s.kind === "model")) return chosen;
+  return [...seats.filter((s) => s.ready && s.id === seatOf(source)), ...chosen];
+}
+
+/** The seats a person can choose from: "grok" only where it was chosen before it had a second name. */
+export function offeredSeats(seats: CrewSeat[], chosen: readonly unknown[]): CrewSeat[] {
+  return seats.filter((s) => s.id !== "grok" || chosen.includes("grok"));
 }
 
 export function modelSeats(seats: CrewSeat[]): CrewSeat[] {
@@ -179,10 +213,14 @@ export function proposeReviewer(
   exclude?: ModelSource | null,
 ): WorkerSpec[] {
   if (paths.length === 0) return [];
-  const pool = modelSeats(seats);
-  const seat = pool.find((s) => s.source && s.source !== exclude) ?? pool[0];
+  const seat = reviewerSeat(seats, exclude) ?? modelSeats(seats)[0];
   if (!seat) return [];
   return [specFrom(seat, { files: paths, steps: [] }, [], "review")];
+}
+
+/** A second pair of eyes: a model at work that is not the one that wrote the change. */
+export function reviewerSeat(seats: CrewSeat[], writer?: ModelSource | null): CrewSeat | undefined {
+  return modelSeats(seats).find((s) => s.source && !sameModel(s.source, writer));
 }
 
 export function addWorker(

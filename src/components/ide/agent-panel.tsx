@@ -55,7 +55,7 @@ import { AssistChips } from "./selection-actions";
 import { MentionPopover } from "./mention-popover";
 import { JobsTray } from "./jobs-tray";
 import { ModelPicker, type RunTarget } from "./model-picker";
-import { CrewBar, WorkerConfirm } from "./crew-bar";
+import { CrewBar, useCrew, WorkerConfirm } from "./crew-bar";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
 import { PermissionCard } from "@/components/ide/permission-card";
@@ -85,14 +85,15 @@ import { mcpStatus } from "@/lib/mcp/api";
 import { billedWorkers } from "@/lib/agent/fanout";
 import { TraceLabel } from "@/lib/agent/trace-label";
 import {
-  availableSeats,
   modelSeats,
+  offeredSeats,
   proposeReviewer,
   proposeWorkers,
-  selectedSeats,
+  reviewerSeat,
   type WorkerSpec,
 } from "@/lib/agent/crew";
 import { formatDiffNotes, notesOn, reviewInstruction } from "@/lib/workspace/diff-notes";
+import type { ModelSource } from "@/lib/billing/plans";
 import { useAccount } from "@/lib/billing/use-account";
 import { startJob } from "@/lib/jobs/api";
 import { AgentNotifications } from "./agent-notifications";
@@ -188,7 +189,6 @@ export function AgentPanel({
   const removeCapture = useIdeUi((s) => s.removeCapture);
   const steerQueue = useIdeUi((s) => s.steerQueue);
   const nextSteer = steerQueue[0];
-  const crewIds = useIdeUi((s) => s.crewIds);
   const { user, isPending } = useCurrentUserState();
   const { account, setAccount, refresh } = useAccount();
   const [draft, setDraft] = useState("");
@@ -254,6 +254,8 @@ export function AgentPanel({
   const [mounted, setMounted] = useState(false);
   const [agents, setAgents] = useState<AgentConnection[]>([]);
   const [target, setTarget] = useState<RunTarget>({ kind: "model", source: "hosted" });
+  /** Counts the presses on Show crew: each opens the menu that holds it. */
+  const [crewAsked, setCrewAsked] = useState(0);
   /** A Best of 3 waiting for Start: the task, and what three runs cost. */
   const [bestOf, setBestOf] = useState<{ text: string; price: string } | null>(null);
   const [dropOn, setDropOn] = useState(false);
@@ -755,7 +757,7 @@ export function AgentPanel({
           : "Plan";
   // One next move. An empty box takes Build it, Send back, or Apply. Typed text still sends.
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const move = useComposerMove(account, source, crewIds, fileList);
+  const move = useComposerMove(account, source, fileList);
   const boxEmpty = !draft.trim() && captures.length === 0 && shots.images.length === 0;
   const verbKind = composerVerb(move.hint.kind, boxEmpty && mode !== "chat", move.hint.altKind);
   const verbLabel =
@@ -892,9 +894,9 @@ export function AgentPanel({
           actDisabled={agentRunning || !canSend}
           account={account}
           source={source}
-          crewIds={crewIds}
           fileList={fileList}
           canRun={canSend && !agentRunning}
+          onShowCrew={() => setCrewAsked((n) => n + 1)}
           onBuild={buildPlan}
           onSendNotes={sendNotes}
           onFocus={() => composerRef.current?.focus()}
@@ -1194,8 +1196,9 @@ export function AgentPanel({
                         ? askBestOf
                         : undefined
                     }
+                    asked={crewAsked}
                   >
-                    <CrewBar account={account} />
+                    <CrewBar account={account} source={source} />
                     <AssistChips />
                   </PlusMenu>
                   <ModeMenu
@@ -1587,8 +1590,7 @@ function DemoNext() {
 /** What Composer should do next, shared by the strip and the one button. */
 function useComposerMove(
   account: AccountSnapshot | null | undefined,
-  source: Parameters<typeof quoteRuns>[1],
-  crewIds: string[],
+  source: ModelSource,
   fileList: string[],
 ) {
   const messages = useWorkspace((s) => s.messages);
@@ -1610,8 +1612,10 @@ function useComposerMove(
     }),
   );
   const drops = useWorkspace(dropNote);
-  const seats = availableSeats(account);
-  const crew = selectedSeats(seats, crewIds);
+  const { seats, crew, replay } = useCrew(account, source);
+  const { fresh } = useProjectFace();
+  const atWork = modelSeats(crew);
+  const others = modelSeats(offeredSeats(seats, [])).filter((seat) => !atWork.includes(seat));
   const proposed = awaitingMsg?.plan ? proposeWorkers(awaitingMsg.plan, fileList, crew) : [];
   const checkHint = useIdeUi((s) => s.checkHint);
   const next = nextAction({
@@ -1619,15 +1623,17 @@ function useComposerMove(
     awaiting: Boolean(awaitingMsg),
     pending: staged.count,
     workerCount: proposed.length,
-    crewModels: modelSeats(crew).length,
-    keyReady: seats.filter((s) => s.kind === "model" && s.ready).length,
+    crewModels: atWork.length,
+    // A crew is for an open project, and a model on this computer works alone.
+    models: fresh || !atWork.length ? [] : [...atWork, ...others].map((seat) => seat.label),
     messages: messages.length,
     noteCount: staged.notes,
     clash: staged.clash,
-    reviewerLabel: modelSeats(crew).find((s) => s.source && s.source !== source)?.label,
+    reviewerLabel: reviewerSeat(crew, source)?.label,
     checks: staged.count > 0 ? (checkHint?.state ?? "running") : undefined,
     drops,
     reviewed: staged.count > 0 && staged.reviewed,
+    noReviewer: replay,
     // The strip's own sentence, once every check is in.
     verdict:
       staged.count > 0 && checkHint && checkHint.state !== "running" && checkHint.settled !== false
@@ -1644,30 +1650,26 @@ function PlanChrome({
   actDisabled,
   account,
   source,
-  crewIds,
   fileList,
   canRun,
   onBuild,
   onSendNotes,
+  onShowCrew,
   onFocus,
 }: {
   confirmRef: { current: HTMLButtonElement | null };
   actDisabled?: boolean;
   account: AccountSnapshot | null | undefined;
-  source: Parameters<typeof quoteRuns>[1];
-  crewIds: string[];
+  source: ModelSource;
   fileList: string[];
   canRun: boolean;
   onBuild: (message: ChatMessage, workers?: WorkerSpec[]) => void;
   onSendNotes: (edits: ChatMessage["edits"]) => void;
+  /** Opens the menu that holds the crew. */
+  onShowCrew: () => void;
   onFocus: () => void;
 }) {
-  const { hint, awaitingMsg, proposed, crew, running } = useComposerMove(
-    account,
-    source,
-    crewIds,
-    fileList,
-  );
+  const { hint, awaitingMsg, proposed, crew, running } = useComposerMove(account, source, fileList);
 
   const projectId = useWorkspace((s) => s.projectId);
 
@@ -1686,17 +1688,19 @@ function PlanChrome({
       return;
     }
     if (hint.kind === "reviewer") {
+      if (!canRun) return;
       const workers = proposeReviewer(
         pendingEdits.map((e) => e.path),
         crew,
         source,
       );
-      if (!workers.length || !canRun) return;
+      // With nobody in the crew the picked model reviews by itself, as one on this computer does,
+      // or its answer is why it cannot.
       void submitAgent("Review the staged diffs.", "composer", workers[0]?.source ?? source, {
         agentId: null,
         agentLabel: "Review",
         phase: "skip",
-        workers,
+        ...(workers.length ? { workers } : {}),
         role: "review",
         apiInstruction: reviewInstruction(pendingEdits.map((edit) => edit.path)),
         pendingEdits,
@@ -1720,7 +1724,7 @@ function PlanChrome({
       return;
     }
     if (hint.kind === "crew") {
-      useIdeUi.getState().setChatOpen(true);
+      onShowCrew();
       return;
     }
     onFocus();
@@ -1735,18 +1739,21 @@ function PlanChrome({
         onAlt={() => useWorkspace.getState().applyAllPending({ anyway: hint.kind === "fix" })}
         actDisabled={actDisabled}
       />
-      {awaitingMsg && !running && (proposed.length > 0 || (projectId && account)) && (
-        <WorkerConfirm
-          key={JSON.stringify([projectId, awaitingMsg.id])}
-          confirmRef={confirmRef}
-          plan={awaitingMsg.plan ?? []}
-          account={account}
-          quoteSource={source}
-          disabled={!canRun}
-          onConfirm={(workers) => void onBuild(awaitingMsg, workers)}
-          onSingle={() => void onBuild(awaitingMsg)}
-        />
-      )}
+      {awaitingMsg &&
+        !running &&
+        crew.length > 0 &&
+        (proposed.length > 0 || (projectId && account)) && (
+          <WorkerConfirm
+            key={JSON.stringify([projectId, awaitingMsg.id])}
+            confirmRef={confirmRef}
+            plan={awaitingMsg.plan ?? []}
+            account={account}
+            source={source}
+            disabled={!canRun}
+            onConfirm={(workers) => void onBuild(awaitingMsg, workers)}
+            onSingle={() => void onBuild(awaitingMsg)}
+          />
+        )}
     </div>
   );
 }

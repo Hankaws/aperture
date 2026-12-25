@@ -28,7 +28,8 @@ export function nextAction(input: {
   pending: number;
   workerCount: number;
   crewModels: number;
-  keyReady: number;
+  /** The person's own models by name, those at work first: two of them can make a crew. */
+  models: readonly string[];
   messages: number;
   noteCount?: number;
   /** A staged file the person changed at the same lines, and where: Apply waits until they pick. */
@@ -40,6 +41,8 @@ export function nextAction(input: {
   drops?: string | null;
   /** Every staged edit has already had its review pass. */
   reviewed?: boolean;
+  /** Set when no model could look at the diff again: a recorded run has none. */
+  noReviewer?: boolean;
   /**
    * The check strip's verdict headline ("Safe to apply: …", "Held back: …").
    * Composer says the same sentence as the strip instead of a second, vaguer one.
@@ -105,7 +108,7 @@ export function nextAction(input: {
       altCta: "Apply anyway",
     };
   }
-  if (input.pending > 0 && input.checks === "clear" && !input.reviewed) {
+  if (input.pending > 0 && input.checks === "clear" && !input.reviewed && !input.noReviewer) {
     return {
       kind: "reviewer",
       ...safe(`${verdict ?? "Checks done"}. Review the diff?`),
@@ -141,10 +144,10 @@ export function nextAction(input: {
       cta: "Open review",
     };
   }
-  if (input.keyReady >= 2 && input.crewModels < 2) {
+  if (input.models.length >= 2 && input.crewModels < 2) {
     return {
       kind: "crew",
-      title: "Put Claude and GPT on this project",
+      title: `Put ${input.models[0]} and ${input.models[1]} on this project`,
       detail: "Toggle seats in Crew. Plan with one, confirm workers to split the build.",
       cta: "Show crew",
     };

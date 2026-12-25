@@ -10,7 +10,7 @@ import {
   MIN_SESSION_CENTS,
   MIN_SESSION_TURNS,
   estimateCents,
-  quoteRuns,
+  runsRefusal,
   sessionSnapshot,
   type SessionSnapshot,
 } from "./cost";
@@ -937,13 +937,14 @@ export async function recordTabUse(userId: string, hosted: boolean) {
   `;
 }
 
-export async function canAffordRuns(
+/** Why `n` workers on this model may not start, or null when they may. A recorded run costs nothing. */
+export async function refuseRuns(
   userId: string,
-  source: ModelSource | null | undefined,
+  { provider, source }: { provider: ProviderId | "replay" | "custom"; source: ModelSource },
   n: number,
-): Promise<boolean> {
-  const account = await snapshotOf(await loadAccount(userId));
-  return !quoteRuns(account, source ?? account.modelSource, n).blocked;
+): Promise<string | null> {
+  if (provider === "replay") return null;
+  return runsRefusal(await snapshotOf(await loadAccount(userId)), source, n);
 }
 
 export async function recordAgentRun(userId: string, hosted: boolean, cents: number) {

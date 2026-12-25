@@ -10,7 +10,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The agent hears where your cursor is, and what the line says once.** The line was in every request twice: with the selection, which is cleaned as your files are, and with what you just did. Now only the selection has it. In a file that holds secrets, such as `.env`, only the place goes along, an inline edit says so, and Tab asks for nothing. ([#680](https://github.com/Hankaws/aperture/pull/680))
-- **Keys and passwords are hidden in more places, and more kinds of them.** The rules your files go through now also hold for what you select, type or attach, for the bots' chats, and for the thread and the diff Aperture Bot reads. They know the keys of more services, passwords of several words and those in an address. Tab waits while you type a password, and a file of secrets you attach is kept back with a line that says so. ([#681](https://github.com/Hankaws/aperture/pull/681))
+- **Keys and passwords are hidden in more places, and more kinds of them.** The rules your files go through now also hold for what you select, type or attach, for the bots' chats, and for the thread and the diff Aperture Bot reads. They know the keys of more services, passwords of several words and those in an address. Tab waits while you type a password, and a file of secrets you attach is kept back with a line that says so. Files such as `.dev.vars`, `.pgpass` and `.aws/credentials` stay on your device, as `.env` does. ([#681](https://github.com/Hankaws/aperture/pull/681))
 - **The privacy page says what a bot's chat sends.** It also has a send on the demo without an account, and the script Grok adds to every page. ([#681](https://github.com/Hankaws/aperture/pull/681))
 
 ### Fixed

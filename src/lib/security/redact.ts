@@ -6,26 +6,49 @@ import { withoutNamed } from "./named-secrets.ts";
 export const MARK = /\[redacted(?: private key)?\]/;
 
 const SKIP_SECRET_FILES = new Set([
-  ".env",
-  ".env.local",
-  ".env.production",
-  ".env.development",
-  ".env.staging",
   ".netrc",
+  "_netrc",
   ".npmrc",
   ".pypirc",
+  ".git-credentials",
+  ".pgpass",
+  "pgpass.conf",
+  ".my.cnf",
+  ".mylogin.cnf",
+  ".s3cfg",
+  ".boto",
+  ".vault-token",
   "id_rsa",
   "id_dsa",
   "id_ecdsa",
   "id_ed25519",
   "credentials.json",
   "service-account.json",
-  ".bash_history",
-  ".zsh_history",
   "wallet.dat",
 ]);
 
-const SKIP_SECRET_EXT = new Set(["pem", "p12", "pfx", "key", "kdbx", "jks", "keystore", "ovpn"]);
+/** Where a tool keeps its sign-in under a name that says nothing by itself. */
+const SKIP_SECRET_ENDS = [
+  ".aws/credentials",
+  ".cargo/credentials",
+  ".cargo/credentials.toml",
+  ".docker/config.json",
+  ".gem/credentials",
+  ".kube/config",
+  ".streamlit/secrets.toml",
+];
+
+const SKIP_SECRET_EXT = new Set([
+  "pem",
+  "p12",
+  "pfx",
+  "key",
+  "ppk",
+  "kdbx",
+  "jks",
+  "keystore",
+  "ovpn",
+]);
 
 export function safeRelPath(path: string): string | null {
   const n = path.replace(/\\/g, "/").replace(/^\//, "").replace(/\0/g, "");
@@ -41,8 +64,14 @@ export function isSecretPath(path: string): boolean {
   if (!safe) return true;
   const base = (safe.split("/").pop() ?? safe).toLowerCase();
   if (SKIP_SECRET_FILES.has(base)) return true;
-  if (base.startsWith(".env") && base !== ".env.example") return true;
+  // `.dev.vars` is what Cloudflare's tools read in place of `.env`.
+  for (const env of [".env", ".dev.vars"])
+    if (base.startsWith(env) && base !== `${env}.example`) return true;
+  // What was typed in a shell or a database's prompt.
+  if (/^\..*_history$/.test(base)) return true;
   if (base.includes("service-account") && base.endsWith(".json")) return true;
+  const whole = `/${safe.toLowerCase()}`;
+  if (SKIP_SECRET_ENDS.some((end) => whole.endsWith(`/${end}`))) return true;
   const dot = base.lastIndexOf(".");
   const ext = dot >= 0 ? base.slice(dot + 1) : "";
   return SKIP_SECRET_EXT.has(ext);

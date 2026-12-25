@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { quickly } from "../test-helpers.ts";
-import { redactSecrets, sanitizeFileMap } from "./redact.ts";
+import { isSecretPath, redactSecrets, sanitizeFileMap } from "./redact.ts";
 
 const CODE = "src/a.ts";
 /** Drawn at random, as a token is. */
@@ -370,6 +370,44 @@ test("redacting twice gives the same text as once", () => {
     const once = redactSecrets(line, path);
     assert.equal(redactSecrets(once, path), once, line);
   }
+});
+
+test("the files that tools keep a sign-in in are secret files, and their look-alikes are not", () => {
+  for (const path of [
+    ".env",
+    "apps/web/.env.production.local",
+    ".envrc",
+    ".dev.vars",
+    "worker/.dev.vars.staging",
+    ".git-credentials",
+    "home/.pgpass",
+    "AppData/postgresql/pgpass.conf",
+    ".my.cnf",
+    "_netrc",
+    ".aws/credentials",
+    "home/.AWS/credentials",
+    ".docker/config.json",
+    ".kube/config",
+    ".cargo/credentials.toml",
+    "app/.streamlit/secrets.toml",
+    "deploy/server.ppk",
+    ".psql_history",
+    ".bash_history",
+  ])
+    assert.equal(isSecretPath(path), true, path);
+  for (const path of [
+    ".env.example",
+    ".dev.vars.example",
+    "src/credentials/index.ts",
+    "docs/credentials",
+    "config.json",
+    "docker/config.json",
+    "src/kube/config",
+    ".streamlit/config.toml",
+    "src/chat_history.ts",
+    "db/schema_history",
+  ])
+    assert.equal(isSecretPath(path), false, path);
 });
 
 test("sanitizeFileMap drops secret files and redacts by each file's kind", () => {

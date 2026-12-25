@@ -5,8 +5,9 @@
  * until the person picks. None of this is stored: the chat keeps each edit as it
  * was made, and undoing what was typed gives that edit back.
  */
+import { redactSecrets } from "../security/redact.ts";
 import { LESSONS_PATH } from "./lessons.ts";
-import { mergeLines, placesOf } from "./merge3.ts";
+import { mergeLines, placesOf, type Clash } from "./merge3.ts";
 import type { ProposedEdit } from "./types.ts";
 
 /** A waiting edit on its file as it is now: `oldText` is that file, `newText` what Apply writes. */
@@ -23,6 +24,13 @@ export type FittedEdit = ProposedEdit & {
     mine: string | null;
   };
 };
+
+/** Whether the change was made on the agent's copy of the file, and each of these lines has a value hidden there. */
+function onHidden(edit: ProposedEdit, now: string, clashes: Clash[]): boolean {
+  if (!edit.oldText.includes("[redacted")) return false;
+  const shown = new Set(redactSecrets(now, edit.path).split("\n"));
+  return clashes.every(({ ours }) => ours.some((line) => !shown.has(line)));
+}
 
 function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
   // The app writes the lessons itself, and takes their file away with the last of them.
@@ -50,11 +58,14 @@ function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
   if (clashes.length === 0 || lessons)
     return { ...onNow, newText: text(({ ours, theirs }) => [...ours, ...theirs]) };
   const mine = text(({ ours }) => ours);
+  const places = placesOf(clashes);
   return {
     ...onNow,
     newText: text(({ theirs }) => theirs),
     clash: {
-      text: `also changed at ${placesOf(clashes)} while this change waited`,
+      text: onHidden(edit, onNow.oldText, clashes)
+        ? `has a value hidden from the agent at ${places}, and this change writes over it`
+        : `also changed at ${places} while this change waited`,
       line: clashes[0]!.line,
       mine: mine === now ? null : mine,
     },

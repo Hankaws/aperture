@@ -6,6 +6,7 @@ import {
   REDACTED_GONE_NOTE,
   REDACTED_LINE_NOTE,
   losesValue,
+  notesLeft,
   restoreRedacted,
   takesValue,
 } from "./unredact.ts";
@@ -158,6 +159,70 @@ test("a second [redacted] in the same file is held up, and the first keeps its v
   assert.ok(out!.newText.startsWith(KEY));
   assert.ok(losesValue(out!));
   assert.match(out!.notes![0]!.excerpt, /spare/);
+});
+
+test("once a line is dropped, what is said of hidden values goes by the lines that are left", () => {
+  const path = "src/keys.ts";
+  const was = `${KEY}\n\nexport const a = 1;\n`;
+  const shown = redactSecrets(was, path);
+  const wrong = shown
+    .replace("const apiKey", "const first")
+    .replace("export const a = 1;", 'const second = { apiKey: "[redacted]" };');
+  const [out] = restoreRedacted([edit(shown, wrong, { path })], { [path]: was });
+  const [first, , second] = out!.newText.split("\n") as [string, string, string];
+  assert.deepEqual(
+    out!.notes?.map((note) => note.excerpt),
+    [first],
+  );
+  // The line the note stands on is dropped, and the other one still writes [redacted].
+  const now = { ...out!, oldText: was, newText: `${KEY}\n\n${second}\n` };
+  now.notes = notesLeft({ ...out!, oldText: was }, now.newText);
+  assert.deepEqual(
+    now.notes.map(({ text, type, excerpt }) => ({ text, type, excerpt })),
+    [{ text: REDACTED_LINE_NOTE, type: "add", excerpt: second }],
+  );
+  // With that dropped as well, nothing is held up.
+  assert.deepEqual(notesLeft(now, `${KEY}\n\nexport const b = 1;\n`), []);
+});
+
+test("a note on a value that is taken out goes once the line with it stays", () => {
+  const path = "src/keys.ts";
+  const was = `${KEY}\n}\n\nexport const a = 1;\n}\n`;
+  const shown = redactSecrets(was, path);
+  const wants = shown.split("\n").slice(1).join("\n").replace("a = 1;\n}", "a = 2;");
+  const [out] = restoreRedacted([edit(shown, wants, { path })], { [path]: was });
+  assert.deepEqual(
+    out!.notes?.map(({ text, excerpt }) => ({ text, excerpt })),
+    [{ text: REDACTED_GONE_NOTE, excerpt: "}" }],
+  );
+  // The other change is dropped, with a line that reads like the note's own.
+  assert.deepEqual(notesLeft(out!, was.split("\n").slice(1).join("\n")), out!.notes);
+  // The line with the value is what stays: nothing to say.
+  assert.deepEqual(notesLeft(out!, was.replace("a = 1;\n}", "a = 2;")), []);
+});
+
+test("other notes go with their line, and one on the whole change stays", () => {
+  const note = (id: string, excerpt: string) => ({ id, excerpt, type: "add" as const, text: id });
+  const notes = [note("on two", "two"), note("on all", ""), note("on four", "four")];
+  const out = edit("1\n2\n3\n4\n", "1\ntwo\n\n3\nfour\n", { path: "notes.txt", notes });
+  assert.deepEqual(
+    notesLeft(out, "1\n2\n3\nfour\n").map(({ id }) => id),
+    ["on all", "on four"],
+  );
+});
+
+test("an edit that copies a hidden value and takes another out has two notes, each with its own id", () => {
+  const path = "app.yml";
+  const was = "password: correct-horse-battery\napi_key: another-real-value-1\nname: one\n";
+  const shown = redactSecrets(was, path);
+  const wants = "password: [redacted]\nname: one\nspare:\n  password: [redacted]\n";
+  const [out] = restoreRedacted([edit(shown, wants, { path })], { [path]: was });
+  assert.match(out!.newText, /^password: correct-horse-battery\n/);
+  assert.deepEqual(
+    out!.notes?.map((note) => note.text),
+    [REDACTED_GONE_NOTE, REDACTED_COPY_NOTE],
+  );
+  assert.equal(new Set(out!.notes?.map((note) => note.id)).size, 2);
 });
 
 test("edits on files with nothing redacted, or changed for another reason, pass through", () => {

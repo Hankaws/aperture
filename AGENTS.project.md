@@ -910,6 +910,10 @@ A change that waits is kept in its run's messages, so what drops messages
 leaves those runs: Clear chat (`clearedChat`), which also leaves the run at
 work, and the save in this browser (`savedChat`: the newest 40 messages).
 
+A note on a change (from a review, or about a hidden value) is read above the
+verdict, in `review-notes.tsx`. While one is open, or a line is to be chosen,
+`checkVerdict` says that instead of "Safe to apply" (`open`).
+
 The board (`agent-board.tsx`, Ctrl/Cmd+J) stores nothing: it reads the chat
 and the jobs the Composer panel loaded (`ui-store.boardJobs`).
 
@@ -930,8 +934,9 @@ files.
   its own place, found by the text around it and the name before it (`putBack`
   in `hidden-values.ts`), also after the file moved (`movedFrom` on the edit).
   An edit that would still write `[redacted]` (`losesValue`) or takes a hidden
-  value out (`takesValue`) gets a note, and a note holds up Apply. The agent is
-  told the rule wherever it is shown a hidden value (`REDACTED_RULE`).
+  value out (`takesValue`) gets a note, and a note holds up Apply. Once the
+  person drops or keeps lines, `notesLeft` works out which notes still hold. The
+  agent is told the rule wherever it is shown a hidden value (`REDACTED_RULE`).
 - `openBackgroundRun` stages the edits as the run made them (`editsToOpen`).
   `fit.ts` puts them on the current files, as it does any waiting change, and
   asks where the person changed the same lines. The change goes where `place`

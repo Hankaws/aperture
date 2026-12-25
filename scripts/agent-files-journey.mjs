@@ -95,9 +95,10 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
     says("Added a line."),
   );
   await page.getByText("Staged 1 file").first().waitFor();
-  const [task, files, code] = told();
+  const [task, files, hidden, code] = told();
   assert.equal(task, TASK);
   assert.match(files, new RegExp(`^${FILE}$`, "m"), "The files were not named");
+  assert.match(hidden.trim(), /^\[redacted\] in a file stands for a real value /);
   assert.equal(code.trim(), `Selected in the editor: line 2 of ${FILE}\n> last line`);
   assert.deepEqual(got.splice(0), [
     "Not read: .env is a secrets file, which Aperture does not keep.",
@@ -130,6 +131,28 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await apply();
   await shows(FILE, TEXT + SHORTER, "What the agent wrote was not applied once, with its password");
   console.log("An outside agent changed a file, then its own change, and the project waited.");
+
+  // It copies the line with the password to a file where nothing can put that back: the editor says why it waits.
+  await say(
+    "Give the password a file of its own",
+    "Enter",
+    reads(
+      `/${FILE}`,
+      keep((text) => [writes("/secret-notes.txt", text.split("\n")[0], keep())]),
+    ),
+    says("It has one."),
+  );
+  const note = page.getByRole("list", { name: "Notes to read" }).getByRole("listitem");
+  await note
+    .getByText(/^secret-notes\.txt: This edit writes \[redacted\] where Aperture hid /)
+    .waitFor();
+  await note.getByText("+ password = [redacted]", { exact: true }).waitFor();
+  assert.deepEqual(got.splice(0), [HIDDEN + SHORTER, null]);
+  assert(await page.locator('[data-apply="primary"]').isDisabled());
+  await page.getByRole("button", { name: "Reject secret-notes.txt" }).click();
+  await note.waitFor({ state: "detached" });
+  await shows(FILE, TEXT + SHORTER, "The file with the password changed as well");
+  console.log("A change that copied a hidden password waited, with the reason in the editor.");
 
   // A password picked without its name does not look like one: the agent learns only where it is.
   await editor(page).focus();

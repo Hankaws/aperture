@@ -46,10 +46,16 @@ import {
   openCopyIds,
   type RunCopy,
 } from "./copies";
-import { dropHunk, hunksFromDiff, hunkLines } from "@/lib/agent/apply-edit";
+import { dropHunk, hunksFromDiff } from "@/lib/agent/apply-edit";
+import { notesLeft } from "@/lib/agent/unredact";
 import { hunkAnchorLines, hunkIndexAt } from "@/lib/editor/review-nav";
 import { moveFileKey } from "@/lib/editor/session";
-import { mergeEdits as overlayEdits, needsTheRest, previewNotesForEdit } from "./preview-check";
+import {
+  isPreviewNote,
+  mergeEdits as overlayEdits,
+  needsTheRest,
+  previewNotesForEdit,
+} from "./preview-check";
 import { fileListOf, keepFileList, withFiles } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { checksMatch } from "./verify-id";
@@ -1216,8 +1222,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         return;
       }
       noteRefusal(edit.path, `a hunk of ${edit.description}`);
-      const dropped = new Set(hunkLines(edit.oldText, hunk).map((text) => text.slice(0, 80)));
-      const notes = (edit.notes ?? []).filter((note) => !dropped.has(note.excerpt));
+      const notes = notesLeft(edit, nextText);
       // The lines were counted in the file as it is now.
       const { oldText } = edit;
       set({
@@ -1243,12 +1248,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         );
       // Nothing of it is left: it goes, with those it was built on.
       const gone = new Set(newText === null ? settledBy(get().messages, edit) : []);
+      const notes = newText === null ? [] : notesLeft(edit, newText);
       set({
         messages: get().messages.map((m) => ({
           ...m,
           edits: m.edits?.map((e) => {
             if (gone.has(e.id)) return { ...e, status: "rejected" as const };
-            return e.id === editId && newText !== null ? { ...e, oldText, newText } : e;
+            return e.id === editId && newText !== null ? { ...e, oldText, newText, notes } : e;
           }),
         })),
       });
@@ -1280,6 +1286,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         .find((row) => row.id === editId);
       const note = edit?.notes?.find((row) => row.id === noteId);
       if (edit && note) noteRefusal(edit.path, `review note: ${note.text}`);
+      // Read and dismissed, it is not put back by the next press of Apply.
+      if (note && isPreviewNote(note)) previewForce.add(editId);
       set({
         messages: get().messages.map((m) => ({
           ...m,

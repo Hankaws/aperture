@@ -10,6 +10,9 @@ export const REDACTED_COPY_NOTE =
 export const REDACTED_GONE_NOTE =
   "This edit takes out a value Aperture hid from the agent. Check that nothing needs it before you apply.";
 
+/** All that a note can say about a hidden value. An edit has each at most once. */
+const ABOUT_HIDDEN = [REDACTED_LINE_NOTE, REDACTED_COPY_NOTE, REDACTED_GONE_NOTE];
+
 /** What the agent is told about the hidden values in the files it is shown. */
 export const REDACTED_RULE =
   "[redacted] in a file stands for a real value that is kept from you. Leave it in its place, under the name it has, and the value stays. Do not copy it anywhere else: have the code read the value from where it is.";
@@ -23,7 +26,8 @@ function held<T extends ProposedEdit>(
   const notes = edit.notes ?? [];
   if (notes.some((note) => note.text === text)) return edit;
   const at = line ?? { excerpt: "", type: "eq" as const };
-  return { ...edit, notes: [...notes, { id: `redacted_${edit.id}`, ...at, text }] };
+  const id = `redacted_${ABOUT_HIDDEN.indexOf(text)}_${edit.id}`;
+  return { ...edit, notes: [...notes, { id, ...at, text }] };
 }
 
 /** Held up for a [redacted] it would write, on the first changed line that shows it. */
@@ -58,6 +62,32 @@ export const losesValue = (edit: ProposedEdit): boolean =>
   says(edit, REDACTED_LINE_NOTE, REDACTED_COPY_NOTE);
 /** Whether applying it takes a hidden value out of the file, and writes nothing in its place that is not the agent's own. */
 export const takesValue = (edit: ProposedEdit): boolean => says(edit, REDACTED_GONE_NOTE);
+
+/**
+ * The notes of an edit that writes only `newText` now, because the person dropped or chose lines of it. A
+ * note goes with its line. What one says about a hidden value is worked out again from the lines that are
+ * left: another of them may still write [redacted].
+ */
+export function notesLeft(edit: ProposedEdit, newText: string): DiffNote[] {
+  const rows = lineDiff(edit.oldText, newText);
+  const lines = (diff: typeof rows) =>
+    new Set(diff.flatMap(({ type, text }) => (type === "eq" ? [] : [text.slice(0, 80)])));
+  const [was, now] = [lines(lineDiff(edit.oldText, edit.newText)), lines(rows)];
+  const notes = (edit.notes ?? []).filter(
+    ({ excerpt, text }) =>
+      !ABOUT_HIDDEN.includes(text) && (!excerpt || !was.has(excerpt) || now.has(excerpt)),
+  );
+  let left: ProposedEdit = { ...edit, newText, notes };
+  if (rows.some((row) => row.type === "add" && row.text.includes("[redacted")))
+    for (const text of [REDACTED_LINE_NOTE, REDACTED_COPY_NOTE])
+      if (says(edit, text)) left = lost(left, text);
+  if (takesValue(edit)) {
+    const shown = new Set(redactSecrets(edit.oldText, edit.path).split("\n"));
+    const gone = rows.flatMap(({ type, text }) => (type === "del" && !shown.has(text) ? text : []));
+    if (gone.length > 0) left = taken(left, gone);
+  }
+  return left.notes ?? [];
+}
 
 /** The files as the agent had them: the staged edits a follow-up turn sends are on top (`runLoop`). */
 function overlay(files: Record<string, string>, pending: ProposedEdit[]): Record<string, string> {

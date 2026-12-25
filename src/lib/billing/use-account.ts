@@ -37,6 +37,7 @@ export function useAccount() {
   const userId = user?.id ?? null;
   const [account, keepAccount] = useState<AccountSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   // Every read or change of the account goes through here, so the editor's label for what
   // answers follows a new key or a switched model at once.
@@ -55,9 +56,11 @@ export function useAccount() {
       const next = await getAccount();
       noteAnswers({ aiAccount: next });
       keepAccount((prev) => (prev && sameAccount(prev, next) ? prev : next));
+      setFailed(false);
       return next;
     } catch {
       keepAccount(null);
+      setFailed(true);
       return null;
     } finally {
       setLoading(false);
@@ -69,7 +72,9 @@ export function useAccount() {
     void refresh();
   }, [isPending, refresh]);
 
-  return { account, setAccount, loading, user, isPending, refresh };
+  /** Whether the account is known. Before the first read has begun, it is on its way too. */
+  const read = account ? "read" : failed && !loading ? "failed" : "reading";
+  return { account, setAccount, loading, read, user, isPending, refresh } as const;
 }
 
 /** `modelCaption` with the model set up in this browser. */

@@ -138,6 +138,8 @@ type IdeUiState = {
   layoutEpoch: number;
   /** What the server answers Composer from (own-model.ts). */
   aiMode: AnswerMode;
+  /** The server has said what `aiMode` is, or could not. */
+  aiModeKnown: boolean;
   /** The signed-in person's account as last read, for what the demo gives them. */
   aiAccount: OwnModels | null;
   /** Composer answers this person from recorded runs, not a model. Follows the two above. */
@@ -252,6 +254,7 @@ export const useIdeUi = create<IdeUiState>((set) => ({
   swapSides: DEFAULT_LAYOUT_PREFS.swapSides,
   layoutEpoch: 0,
   aiMode: "model",
+  aiModeKnown: false,
   aiAccount: null,
   aiReplay: false,
   typeErrors: null,

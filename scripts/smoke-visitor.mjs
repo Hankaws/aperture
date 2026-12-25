@@ -792,6 +792,22 @@ try {
         ownModel.calls.every((call) => !call.body.includes("harbor-api")),
       "asked with nothing open, it got a project of its own and not the hidden sample's files",
     );
+    // Sent before the page knows whose account this is: taken for a visitor's, it would get a recording.
+    await page.route(/_serverFn/, async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    const early = `Asked before the account was read ${stamp}`;
+    ownModel.will(answer(early), answer(early));
+    await page.goto(`${base}/app`, { waitUntil: "load" });
+    const send = page.locator('form:has(textarea) button[type="submit"]').last();
+    for (let left = 50; left > 0; left -= 1) {
+      await composer.fill("And what would you change?");
+      if (await send.isEnabled().catch(() => false)) break;
+      await page.waitForTimeout(100);
+    }
+    await composer.press("Enter");
+    check(await waitForText(page, new RegExp(early), 30_000), "one sent too early waits for it");
     clean(errors, "own model on the demo host");
     await context.close();
   }

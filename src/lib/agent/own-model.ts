@@ -45,6 +45,31 @@ export function isSignedInUserId(userId: string): boolean {
 /** What this server answers Composer from: `replay` for everyone, `demo` for whoever has no model of their own. */
 export type AnswerMode = "model" | "demo" | "replay";
 
+/** Whether a send can go out: not yet, not without another try at reading the account, or now. */
+export type SendGate = "wait" | "retry" | "open";
+
+/**
+ * Who answers a send is known a moment after the editor opens. Pressed before that, it waits. Sent as a
+ * guess, it would ask a model the person has no key for, or get a recording in place of their own model.
+ */
+export function sendGate(now: {
+  /** What the server answers from. Null until it has said so. */
+  mode: AnswerMode | null;
+  /** Whether somebody is signed in is not known yet. */
+  sessionPending: boolean;
+  signedIn: boolean;
+  /** The account: read, still being read, or not to be had just now. */
+  account: "read" | "reading" | "failed";
+  /** Nothing is open, and the project saved last may still come. */
+  opening: boolean;
+}): SendGate {
+  if (now.mode === "replay") return "open";
+  if (now.mode === null || now.sessionPending) return "wait";
+  if (!now.signedIn) return "open";
+  if (now.account !== "read") return now.account === "failed" ? "retry" : "wait";
+  return now.opening ? "wait" : "open";
+}
+
 export function answersFromReplay(
   mode: AnswerMode,
   account: OwnModels | null,

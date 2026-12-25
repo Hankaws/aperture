@@ -33,6 +33,7 @@ import {
   History,
   LayoutGrid,
   ListTodo,
+  LoaderCircle,
   MessageSquare,
   MousePointer2,
   Play,
@@ -76,7 +77,7 @@ import {
 } from "@/lib/workspace/lessons";
 import { listAgents, type AgentConnection } from "@/lib/acp/api";
 import { useCurrentUser, useCurrentUserState } from "@/lib/auth/use-current-user";
-import { answersFromReplay } from "@/lib/agent/own-model";
+import { answersFromReplay, sendGate } from "@/lib/agent/own-model";
 import { formatUsd, quoteRun, quoteRuns, replayQuote } from "@/lib/billing/cost";
 import { RECORDED_DEMO } from "@/lib/billing/model-caption";
 import { modelCaption } from "@/lib/billing/use-account";
@@ -192,7 +193,7 @@ export function AgentPanel({
   const steerQueue = useIdeUi((s) => s.steerQueue);
   const nextSteer = steerQueue[0];
   const { user, isPending } = useCurrentUserState();
-  const { account, setAccount, refresh } = useAccount();
+  const { account, setAccount, refresh, read } = useAccount();
   const [draft, setDraft] = useState("");
   const draftLoaded = useRef(false);
   useEffect(() => {
@@ -329,6 +330,23 @@ export function AgentPanel({
   const replay = useIdeUi((s) => answersFromReplay(s.aiMode, s.aiAccount, source));
   // Recorded runs cost nothing, so on a replay deployment a signed-out visitor can send too.
   const canSend = Boolean(user) || replay;
+  const opening = useWorkspace((s) => s.syncState === "idle") && fresh;
+  const gate = useIdeUi((s) =>
+    sendGate({
+      mode: s.aiModeKnown ? s.aiMode : null,
+      sessionPending: isPending,
+      signedIn: Boolean(user),
+      account: read,
+      opening,
+    }),
+  );
+  /** Sent before the gate was open: it goes out once it is, with what the box holds by then. */
+  const [held, setHeld] = useState<{
+    text: string;
+    typed: boolean;
+    background: boolean;
+    phase?: AgentPhase;
+  } | null>(null);
   const quote = replay ? replayQuote(quoteRun(account, source)) : quoteRun(account, source);
   const blocked = target.kind === "model" && quote.blocked;
   const acpBlocked = target.kind === "acp" && target.remote === false && quote.blocked;
@@ -524,7 +542,13 @@ export function AgentPanel({
       text.trim() ||
       (captures.length > 0 ? "Revise the captured element. Keep the rest of the page." : "") ||
       (images.length > 0 ? "Look at the attached image." : "");
-    if (!trimmed || !canSend || shots.busy) return;
+    if (!trimmed || shots.busy) return;
+    if (gate !== "open") {
+      setHeld({ text, typed: text === draft, background, phase });
+      if (gate === "retry") void refresh();
+      return;
+    }
+    if (!canSend) return;
     if (images.length > 0 && (background || agentRunning || target.kind === "acp")) {
       toast.error(
         target.kind === "acp"
@@ -737,10 +761,7 @@ export function AgentPanel({
   const sendBlocked =
     (!draft.trim() && captures.length === 0 && shots.images.length === 0) ||
     shots.busy ||
-    isPending ||
-    !canSend ||
-    blocked ||
-    acpBlocked;
+    (gate === "open" && (!canSend || blocked || acpBlocked));
   const autoPhase: AgentPhase =
     phaseHint === "awaiting" && isBuildIntent(draft)
       ? "build"
@@ -789,6 +810,18 @@ export function AgentPanel({
   }
 
   const sendRef = useLatest(send);
+  const draftRef = useLatest(draft);
+  // The model of the account is the choice here one render after the account itself.
+  const settled = target.kind !== "model" || !account || target.source === account.modelSource;
+  useEffect(() => {
+    if (!held || gate === "wait" || !settled) return;
+    setHeld(null);
+    if (gate === "retry") {
+      toast.error("Your account could not be read, so nothing was sent. Try again in a moment.");
+      return;
+    }
+    void sendRef.current(held.typed ? draftRef.current : held.text, held.background, held.phase);
+  }, [held, gate, settled, sendRef, draftRef]);
   useEffect(() => {
     if (agentRunning || !canSend) return;
     const next = useIdeUi.getState().steerQueue[0];
@@ -800,9 +833,8 @@ export function AgentPanel({
   // "Have Composer do it", from the summoned bot: sent as if typed here, so Composer
   // plans or edits as it would, checks the change, and nothing lands before Apply.
   const handoff = useIdeUi((s) => s.composerHandoff);
-  const draftRef = useLatest(draft);
   useEffect(() => {
-    if (!handoff) return;
+    if (!handoff || gate === "wait") return;
     if (mode !== "composer") {
       setMode("composer");
       return;
@@ -815,7 +847,7 @@ export function AgentPanel({
       useIdeUi.setState({
         handoffBlocked: !canSend
           ? "Sign in to run Composer. The change waits in its box."
-          : `${quote.blockReason ?? "Composer cannot run on this plan right now."} The change waits in its box.`,
+          : `${quote.blockReason ?? (gate === "retry" ? "Your account could not be read." : "Composer cannot run on this plan right now.")} The change waits in its box.`,
       });
       return;
     }
@@ -825,7 +857,7 @@ export function AgentPanel({
     void sendRef.current(handoff, false, "skip").then(() => {
       if (typed.trim()) setDraft((now) => now || typed);
     });
-  }, [handoff, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
+  }, [handoff, gate, mode, canSend, blocked, acpBlocked, quote.blockReason, sendRef, draftRef]);
 
   return (
     // Four rows: tabs, notices and plan chrome, the thread (the only part that scrolls), composer.
@@ -915,7 +947,7 @@ export function AgentPanel({
         onPick={(text) => {
           keepFocusInComposer();
           setDraft(text);
-          if (canSend && !blocked && !acpBlocked) void send(text);
+          if (gate !== "open" || (canSend && !blocked && !acpBlocked)) void send(text);
         }}
         onMakeWebsite={() => {
           if (!canStartWebsite(replay)) return;
@@ -1230,7 +1262,7 @@ export function AgentPanel({
                     />
                   )}
                   <div className="ml-auto flex items-center gap-1">
-                    {signedOut && !replay ? (
+                    {signedOut && !replay && gate === "open" ? (
                       <Link
                         to="/login"
                         search={{ next: "/app" }}
@@ -1274,8 +1306,11 @@ export function AgentPanel({
                         className="h-8 rounded-full"
                         disabled={sendBlocked}
                         aria-label={sendLabel}
+                        aria-busy={held !== null}
                       >
-                        {sendPhase === "build" ? (
+                        {held ? (
+                          <LoaderCircle className="size-3.5 animate-spin" />
+                        ) : sendPhase === "build" ? (
                           <Play className="size-3.5" />
                         ) : (
                           <ArrowUp className="size-3.5" />
@@ -1308,9 +1343,15 @@ export function AgentPanel({
                   {/* What it costs, and how: "Replay model · recorded runs · no API call · no cost". */}
                   <p
                     className="ml-auto min-w-0 text-right leading-snug text-balance"
-                    title={`${quote.label} · ${quote.sub}`}
+                    title={gate === "open" ? `${quote.label} · ${quote.sub}` : undefined}
                   >
-                    {`${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`}
+                    {gate === "open"
+                      ? `${quote.label}${target.kind === "acp" ? ` · ACP ${target.name}` : ""} · ${quote.sub}`
+                      : held
+                        ? "Sends in a moment"
+                        : gate === "retry"
+                          ? "Your account could not be read. Send to try again."
+                          : "\u00a0"}
                   </p>
                 </>
               )}

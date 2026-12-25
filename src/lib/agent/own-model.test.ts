@@ -5,6 +5,7 @@ import {
   answersFromReplay,
   hasOwnModel,
   isSignedInUserId,
+  sendGate,
   sourceAfterKey,
   usesKeyOf,
   type OwnModels,
@@ -86,4 +87,32 @@ test("a visitor's cookie and the pool they share are not a signed-in person", ()
   assert.equal(isSignedInUserId("visitor:5b0f6c0e-6f0b-4c56-9a3c-0d6b6b1f2a11"), false);
   assert.equal(isSignedInUserId("dev-user"), false);
   assert.equal(isSignedInUserId("Vb3k9"), true);
+});
+
+const ready = {
+  mode: "model",
+  sessionPending: false,
+  signedIn: true,
+  account: "read",
+  opening: false,
+} as const;
+
+test("a send waits until it is known who answers it, and with which project", () => {
+  assert.equal(sendGate(ready), "open");
+  assert.equal(sendGate({ ...ready, mode: null }), "wait");
+  assert.equal(sendGate({ ...ready, sessionPending: true, signedIn: false }), "wait");
+  // On the demo a guess would be a recording, in place of the person's own model.
+  assert.equal(sendGate({ ...ready, mode: "demo", account: "reading" }), "wait");
+  // In a new browser the project saved last arrives after the account.
+  assert.equal(sendGate({ ...ready, opening: true }), "wait");
+});
+
+test("a visitor has no account to wait for, and where all is recorded nobody waits", () => {
+  const visitor = { ...ready, signedIn: false, account: "reading", opening: true } as const;
+  assert.equal(sendGate({ ...visitor, mode: "demo" }), "open");
+  assert.equal(sendGate({ ...ready, mode: "replay", account: "reading" }), "open");
+});
+
+test("an account that could not be read is asked for again, not waited for", () => {
+  assert.equal(sendGate({ ...ready, account: "failed" }), "retry");
 });

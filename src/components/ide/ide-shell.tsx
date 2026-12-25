@@ -235,7 +235,8 @@ export function IdeShell({
         setAiAvailable(s.available);
         noteAnswers({ aiMode: s.mode });
       })
-      .catch(() => setAiAvailable(false));
+      .catch(() => setAiAvailable(false))
+      .finally(() => useIdeUi.setState({ aiModeKnown: true }));
   }, []);
 
   useEffect(() => {

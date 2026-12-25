@@ -10,6 +10,9 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **An applied change can be sent to GitHub from Composer.** In a project from GitHub, Composer says how many of its files the repository does not have yet. The button beside it opens the dialog that the status bar opens: push them, or open a pull request. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **"Report a problem", where something broke.** It is on the error screen, on a panel that stopped, in the footer and under "How this works" in the editor, and opens a public GitHub issue. The version, the page, your browser and what the screen said are filled in, with keys hidden. You can change them before you submit it. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **The whole site can be closed for a repair.** One switch in the code does it, or `APERTURE_CLOSED=1` where the host has settings. Every page then says so, and nobody can sign in, read or save. What people had open stays in their browser and is saved once the site is back. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **A lost site can come back from last night's copy.** A site can give a copy of its database to a private GitHub repository every night. It leaves the server locked, and only the owner's key opens it. Saved model keys and sign-ins are not in it. `docs/backup.md` says how to set it up, try a copy and put one back, and until then nothing is copied. ([#693](https://github.com/Hankaws/aperture/pull/693))
 
 ### Changed
 
@@ -19,6 +22,8 @@ release notes are every line from there down to the previous version.
 - **Review and a plan's workers use the model you picked.** Both asked for Grok, so with any other key they could not start, and said "Need 2 turns for these workers". Until you choose a crew, your model does it. "Show crew" opens the list to choose from, and a run that cannot start says what is missing. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **The editor's checks have the last word on a change.** Each reply on aperturesais.grok.me ended in "Not checked", also when the checks had run in your browser and passed. That line is gone where the server runs no tests, and what your checks found stays with the change you applied. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **The recorded demo answers only what was recorded.** Another request got the last recording again, a bug you had fixed was still listed, and in a project of your own it spoke of the sample's bugs. Now it says what it knows and how to get a real model: sign in and save a key. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **`/api/health` notices more.** It says since when the database is in use, so an empty new one cannot pass for the old one, and whether the server's key still opens what was saved last. The check of the live site reads both, opens the front page and one of its scripts, and prints how long the database takes. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **The terms say to keep a copy of what matters to you.** Work saved on the hosted site can be lost. ([#689](https://github.com/Hankaws/aperture/pull/689))
 
 ### Fixed
 
@@ -27,6 +32,8 @@ release notes are every line from there down to the previous version.
 - **A message sent right after opening the editor is not lost.** Until your account had been read, Enter did nothing, without a word. Now the message waits for it and goes out. If the account cannot be read, Composer says so and tries again with your next send. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Composer keeps to the end of the thread** when the verdict or the line of an applied change comes in, and on a phone when you go back to it. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **Small things of a first visit.** "GitHub off" went away only when you left the window and came back. "Your Grok key" was shown to people without a key. The line under the box named files with nothing open. On a phone the number of a pull request was drawn over the plan's count. ([#687](https://github.com/Hankaws/aperture/pull/687))
+- **A published site without its database says so.** When the host left it out, Aperture went on with an empty one in the server's memory. The editor said "Saved", and all of it was gone with the server. Now nothing is saved there, your work stays in the browser, and `/api/health` says what to do. ([#689](https://github.com/Hankaws/aperture/pull/689))
+- **A sign-in that cannot start says why.** "Continue with Google" and "Continue with X" did nothing at all when Aperture was busy or did not answer. ([#689](https://github.com/Hankaws/aperture/pull/689))
 - **Signing in again brings back what this browser kept.** After your session ran out, the project came back from your account, but the Composer conversation and edits that were not saved yet were gone. Now all of it returns, and the editor says so when you were signed out. What you make in the meantime stays when the page loads again, and becomes a project of its own in your account. ([#695](https://github.com/Hankaws/aperture/pull/695))
 - **Open tabs follow when you sign in or out.** Do either in one tab, and the others load again, as does a page you go back to. ([#695](https://github.com/Hankaws/aperture/pull/695))
 

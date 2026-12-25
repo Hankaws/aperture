@@ -20,6 +20,16 @@ export function openText(stored: string | null | undefined): string {
   return openSecret(stored, secretKeys()) ?? "";
 }
 
+/** Of these stored values, how many are sealed, and how many of those this server's key opens. */
+export function countOpened(stored: readonly string[]): { looked: number; opened: number } {
+  const sealed = stored.filter(isSealed);
+  const keys = secretKeys();
+  return {
+    looked: sealed.length,
+    opened: sealed.filter((value) => openSecret(value, keys) !== null).length,
+  };
+}
+
 /** A jsonb document: `{ _sealed }` or, for a row from before, the files themselves. */
 export function sealFiles(files: Record<string, string>): string {
   return JSON.stringify({ _sealed: sealText(JSON.stringify(files)) });

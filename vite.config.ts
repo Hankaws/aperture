@@ -157,6 +157,10 @@ export default defineConfig(({ command, isPreview }) => ({
     strictPort: true,
   },
   resolve: { tsconfigPaths: true },
+  define: {
+    // A build that was given a database never falls back to the embedded one (src/lib/database-source.ts).
+    __BUILT_WITH_DATABASE__: JSON.stringify(Boolean(process.env.DATABASE_URL?.trim())),
+  },
   // ES-module workers can split: the TypeScript worker (tsc.worker.ts) loads each
   // standard-library file it needs as its own chunk instead of all of them inline.
   worker: { format: "es" as const },

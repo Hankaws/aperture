@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { LocalUserData } from "@/lib/auth/local-user-data";
 import { stampFiles, type GithubOrigin, type GithubSource } from "@/lib/github/roundtrip";
 import { symbolIndex } from "@/lib/indexer/search";
 import { isSecretPath, safeRelPath } from "@/lib/security/redact";
@@ -239,6 +240,8 @@ function validRefusals(raw: unknown): string[] {
 
 function persist(state: WorkspaceState) {
   if (typeof window === "undefined") return;
+  // Somebody signed out, or back in, since this page read the project: it is not theirs to keep now.
+  if (LocalUserData.pageState(LocalUserData.browser()) !== "current") return;
   const base: PersistShape = {
     name: state.name,
     files: state.files,

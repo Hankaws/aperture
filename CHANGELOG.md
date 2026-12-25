@@ -7,6 +7,11 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **The editor stays inside its window.** With a few replies from your own model in Composer the whole page became taller than the window and scrolled: the title bar, the verdict of the checks and Apply slid out of sight. On a phone one plan was enough. On Windows and Linux a second scrollbar stood beside the editor, with nothing to scroll. ([#685](https://github.com/Hankaws/aperture/pull/685))
+- **Without an account, nothing says that a save failed.** Typing or pressing Apply showed "Could not save this project" and "Not saved" to visitors who have no account to save to. The status bar now says "This browser only", and the button for a new project says to sign in before it asks for a name. Sign in from another tab, and what is open is saved to your account. If your session has ended, the message says that instead of leaving you to guess. ([#685](https://github.com/Hankaws/aperture/pull/685))
+
 ## 0.56.0 - 2026-12-24
 
 ### Added

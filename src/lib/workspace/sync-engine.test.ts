@@ -65,6 +65,11 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     view = { ...view, ...patch };
     for (const cb of listeners) cb(view, before);
   }
+  /** Opens another project, as the store does: its state starts over. */
+  function open(next: SyncView) {
+    state = "idle";
+    change(next);
+  }
   const engine = createWorkspaceSync({
     read: () => view,
     subscribe(cb) {
@@ -112,10 +117,20 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     },
     notify: (message) => notices.push(message),
     demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
-    debounceMs: 60_000,
+    debounceMs: overrides.debounceMs ?? 60_000,
     retryMs: overrides.retryMs,
   });
-  return { engine, change, read: () => view, state: () => state, writes, loads, creates, notices };
+  return {
+    engine,
+    change,
+    open,
+    read: () => view,
+    state: () => state,
+    writes,
+    loads,
+    creates,
+    notices,
+  };
 }
 
 test("a late first create response saves the captured project, never binds the imported same-name workspace", async () => {
@@ -719,6 +734,110 @@ test("being online again starts no save when none failed", async (t) => {
   await f.engine.retry();
   assert.equal(f.state(), "local");
   assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+/** What every server function answers when nobody is signed in. */
+const nobody = async (): Promise<never> => {
+  throw new Error("Unauthorized");
+};
+const SIGN_IN = "You are signed out. Sign in to save this project.";
+
+test("without an account, edits stay in the browser: no save is tried, and nothing is said", async (t) => {
+  const f = fixture(localView("visitor"), { debounceMs: 1, list: nobody, create: nobody });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  await pause(20);
+  assert.equal(f.state(), "local");
+  // A folder or a repository opened after it.
+  f.open(localView("opened"));
+  await pause(20);
+  await f.engine.retry();
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+test("a project opened before the first answer says nobody is signed in stays there too", async (t) => {
+  let answer = () => {};
+  const f = fixture(localView("visitor"), {
+    debounceMs: 1,
+    list: () =>
+      new Promise<never>((_, refuse) => (answer = () => refuse(new Error("Unauthorized")))),
+    create: nobody,
+  });
+  t.after(f.engine.start());
+  f.open(localView("opened"));
+  answer();
+  await pause(20);
+  assert.equal(f.state(), "local");
+  assert.deepEqual([f.creates.length, f.notices.length], [0, 0]);
+});
+
+test("signing in from another tab saves what was made without an account, once", async (t) => {
+  let here = false;
+  const f = fixture(localView("visitor"), {
+    list: async () => (here ? [] : nobody()),
+    create: async () => (here ? summary("made") : nobody()),
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  here = true;
+  f.engine.signedIn();
+  await pause(5);
+  assert.equal(f.state(), "saved");
+  assert.equal(f.read().projectId, "made");
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "typed" });
+  f.engine.signedIn();
+  await pause(5);
+  assert.deepEqual([f.creates.length, f.writes.length, f.notices.length], [1, 1, 0]);
+});
+
+test("a session that ends under an open project says to sign in, once, and goes on after it", async (t) => {
+  let here = true;
+  const f = fixture(savedView("a"), {
+    debounceMs: 1,
+    retryMs: [1],
+    save: async (data) => (here ? ok(data.baseRevision + 1) : nobody()),
+  });
+  t.after(f.engine.start());
+  await tick();
+  here = false;
+  for (const text of ["mine", "more"]) {
+    f.change({ files: { "app.ts": text } });
+    await pause(20);
+  }
+  assert.equal(f.state(), "error");
+  assert.deepEqual(f.notices, [SIGN_IN]);
+  // Signed in again, wherever that was: the next try goes through.
+  here = true;
+  while (f.state() !== "saved") await pause(1);
+  assert.deepEqual(f.writes.at(-1)?.files, { "app.ts": "more" });
+});
+
+test("an account's project in a browser that is signed out says to sign in, not to reload", async (t) => {
+  let here = false;
+  const f = fixture(savedView("a"), { list: async () => (here ? [summary("a")] : nobody()) });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "mine" } });
+  assert.deepEqual([f.state(), f.notices, f.writes.length], ["error", [SIGN_IN], 0]);
+  here = true;
+  f.engine.signedIn();
+  await pause(5);
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(f.writes, [{ projectId: "a", files: { "app.ts": "mine" }, baseRevision: 1 }]);
+});
+
+test("a page that says somebody is signed in, to a server that disagrees, is not silent", async (t) => {
+  const f = fixture(localView("mine"), { debounceMs: 1, list: nobody, create: nobody });
+  t.after(f.engine.start());
+  f.engine.signedIn();
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  await pause(20);
+  assert.equal(f.state(), "error");
+  assert.deepEqual(f.notices, [SIGN_IN]);
 });
 
 /** The page is gone while its save is on the way, and comes back with what the browser kept. */

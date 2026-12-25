@@ -14,6 +14,7 @@ on:
     types: [completed]
 
 permissions:
+  contents: read
   actions: write # re-running the macOS job
   checks: read # the annotation that says no runner took it
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MACOS_JOB, NOT_ACQUIRED, decideRetry } from "./retry-unacquired-macos.mjs";
 
@@ -98,4 +99,17 @@ test("it does not compete with a newer CI run of the same branch", () => {
 
 test("a run without a macOS job is left alone", () => {
   assert.equal(decide({ jobs: [{ id: 1, name: "typecheck · lint · test" }] }).retry, false);
+});
+
+test("it looks for the job and the workflow by the names they have", () => {
+  const workflow = (file) =>
+    readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
+  const ci = workflow("ci.yml");
+  const systems = [...ci.matchAll(/^ *- system: (.+?)\r?$/gm)].map((m) => m[1]);
+  const names = [...ci.matchAll(/^ *name: (.+?)\r?$/gm)].flatMap((m) =>
+    systems.map((system) => m[1].replace("${{ matrix.system }}", system)),
+  );
+  assert(names.includes(MACOS_JOB), `ci.yml has no job named "${MACOS_JOB}"`);
+  const [, ciName] = /^name: (.+?)\r?$/m.exec(ci);
+  assert.match(workflow("retry-unacquired-macos.yml"), new RegExp(`workflows: \\[${ciName}\\]`));
 });

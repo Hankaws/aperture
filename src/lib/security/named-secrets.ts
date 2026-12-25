@@ -81,6 +81,11 @@ const REST_OF_LINE = new RegExp(
 );
 const SENTENCE = /\S{0,200}[^\s,;}\]](?:[ \t]{1,20}\S{1,200}){5}/y;
 const LABEL = / .*\b(?:password|secret|token|key)|\b(?:password|secret|token|key)s?\b.* /i;
+/** `form.value` */
+const MEMBER = /^[\w$]+(?:\??\.[\w$]+)*$/;
+/** In a text, where a password can have a dot too: `read(`, `config.apiKey`, `password`. */
+const CODE_IN_TEXT =
+  /^[a-z_$][\w$]*(?:\??\.[\w$]+)*(?:\?\.)?\(|^[\w$]+\??\.(?:[\w$]+\??\.)*[\w$]*(?:pass|secret|token|key)[\w$]*$|^(?:password|secret|token|api_?key)s?$/i;
 /** `file: ./password.txt`, `- one` */
 const ENTRY = /[^\s:]+:(?:\s|$)|-\s/y;
 /** What a value drawn at random is made of. It ends where the next name could start. */
@@ -185,10 +190,13 @@ function bareValue(text: string, found: Found, strong: boolean, kind: Kind): str
     if (whole && whole.length >= 6) return whole;
   }
   const value = readAt(BARE, text, at) ?? "";
-  // In a page's script: `password = form.value;`, `token: read(`.
+  // In a page's script or in code that is quoted: `password = form.value;`, `token: read(`.
   const next = text[at + value.length] ?? "";
-  const expression = /\(/.test(value) || (/^[\w$.?]+$/.test(value) && /[;,)\]}]/.test(next));
-  return kind === "page" && expression ? undefined : value;
+  const expression =
+    kind === "page"
+      ? /\(/.test(value) || (MEMBER.test(value) && /[;,)\]}]/.test(next))
+      : kind === "text" && CODE_IN_TEXT.test(value);
+  return expression ? undefined : value;
 }
 
 /** Where the secret after a name is. Null when there is none. */

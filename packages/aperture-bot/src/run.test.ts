@@ -176,12 +176,11 @@ test("a value hidden from the agent stays in a file it edits, and the model is n
   const { model, sent } = heard(
     scripted([[{ path: "src/config.ts", search: "retries = 3", replace: "retries = 4" }]]).model,
   );
-  const result = await run.runTask(
-    options(dir, { task: "Try it four times, see @src/config.ts" }),
-    {
-      model,
-    },
-  );
+  const url = "postgres://app:asked-for-horse@db/shop";
+  const task = `Try it four times, see @src/config.ts (the database is ${url})`;
+  const result = await run.runTask(options(dir, { task, context: `Issue #1: use ${url}` }), {
+    model,
+  });
   assert.equal(result.outcome, "clear", result.text);
   assert.deepEqual(result.written, ["src/config.ts"]);
   assert.equal(
@@ -189,7 +188,9 @@ test("a value hidden from the agent stays in a file it edits, and the model is n
     config.replace("retries = 3", "retries = 4"),
   );
   assert.ok(sent.some((text) => text.includes('password = "[redacted]"')));
-  assert.ok(!sent.some((text) => text.includes(PASSWORD)));
+  assert.ok(sent.some((text) => text.includes("Issue #1: use postgres://app:[redacted]@db/shop")));
+  for (const secret of [PASSWORD, "asked-for-horse"])
+    assert.ok(!sent.some((text) => text.includes(secret)));
 });
 
 /** Takes the password out of its file, and writes the word it stands for into another one. */

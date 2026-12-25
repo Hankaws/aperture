@@ -279,6 +279,18 @@ test("in code, a bare value is an expression; elsewhere it may be the secret", (
   assert.equal(redactSecrets("secret: true", "config.yml"), "secret: true");
 });
 
+test("code in a text without a file's name is code, and a password beside it is none", () => {
+  const code = [
+    'const password = randomBytes(24).toString("hex");',
+    "login({ user, password: account.password });",
+    "secret: config.scheduleSecret,",
+    "password = password;",
+  ];
+  for (const line of code) assert.equal(redactSecrets(line), line);
+  assert.equal(redactSecrets("password: correct.horse, ok"), "password: [redacted], ok");
+  assert.equal(redactSecrets("password: my.battery"), "password: [redacted]");
+});
+
 test("a private key block is hidden whole", () => {
   const pem =
     "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";

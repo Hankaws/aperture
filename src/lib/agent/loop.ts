@@ -342,7 +342,7 @@ export type LoopHost = {
 };
 
 export async function runLoop(
-  input: AgentInput,
+  asked: AgentInput,
   config: CompletionCfg & {
     userId?: string;
     deadline?: number;
@@ -355,6 +355,12 @@ export async function runLoop(
   host: LoopHost,
 ): Promise<AgentResult> {
   const { memoryReceipt, ...cfg } = config;
+  // As the files below: whoever starts a run, no key or password in it goes to the model.
+  const input: AgentInput = {
+    ...asked,
+    instruction: redactSecrets(asked.instruction),
+    history: asked.history.map((turn) => ({ ...turn, content: redactSecrets(turn.content) })),
+  };
   const flavor = flavorOf(input);
   const reviewing = input.role === "review";
   // The agent works on the files as they will be once staged edits apply: a

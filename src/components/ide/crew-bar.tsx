@@ -10,31 +10,21 @@ import { Button } from "@/components/ui/button";
 import {
   workerLabel,
   addWorker,
-  availableSeats,
   canConfirm,
   dropWorker,
   offeredSeats,
   proposeWorkers,
-  selectedSeats,
   toggleWorkerRole,
   type WorkerSpec,
 } from "@/lib/agent/crew";
-import { answersFromReplay } from "@/lib/agent/own-model";
 import { runsRefusal } from "@/lib/billing/cost";
 import type { ModelSource } from "@/lib/billing/plans";
 import type { AccountSnapshot } from "@/lib/billing/api";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { useWorkspace } from "@/lib/workspace/store";
+import { useCrew } from "./use-crew";
 import type { PlanEntry } from "@/lib/workspace/types";
-
-/** The seats there are, and those at work: the crew the person chose, or the model picked beside the box. */
-export function useCrew(account: AccountSnapshot | null | undefined, source: ModelSource) {
-  const crewIds = useIdeUi((s) => s.crewIds);
-  const replay = useIdeUi((s) => answersFromReplay(s.aiMode, s.aiAccount, source));
-  const seats = availableSeats(account, replay);
-  return { seats, crew: selectedSeats(seats, crewIds, source), crewIds, replay };
-}
 
 export function CrewBar({
   account,

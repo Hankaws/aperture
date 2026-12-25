@@ -55,7 +55,8 @@ import { AssistChips } from "./selection-actions";
 import { MentionPopover } from "./mention-popover";
 import { JobsTray } from "./jobs-tray";
 import { ModelPicker, type RunTarget } from "./model-picker";
-import { CrewBar, useCrew, WorkerConfirm } from "./crew-bar";
+import { CrewBar, WorkerConfirm } from "./crew-bar";
+import { useCrew } from "./use-crew";
 import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
 import { PermissionCard } from "@/components/ide/permission-card";
@@ -1841,7 +1842,15 @@ function MessageList({
   const memoryProject = useWorkspace((s) => s.projectId);
   const suggestion =
     memoryProject && !running && account ? suggestMemory(messages, memoryProject) : null;
-  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}`;
+  // The checks' verdict and the commit line come below a reply that is already there.
+  const verdict = useIdeUi((s) => s.checkHint?.headline ?? "");
+  const commits = useWorkspace((s) => s.commits.length);
+  const streamKey = `${messages.length}:${last?.id ?? ""}:${last?.content.length ?? 0}:${last?.edits?.length ?? 0}:${last?.traces?.length ?? 0}:${last?.permissions?.length ?? 0}:${running ? "1" : "0"}:${verdict}:${commits}`;
+
+  const toEnd = useCallback(() => {
+    const el = listRef.current;
+    if (el && messageCount.current > 0 && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, []);
 
   useEffect(() => {
     const ids = messages.map((message) => message.id);
@@ -1858,11 +1867,17 @@ function MessageList({
     const grew = messages.length > messageCount.current;
     messageCount.current = messages.length;
     if (grew) stickToBottom.current = true;
-    if (!stickToBottom.current) return;
+    toEnd();
+  }, [streamKey, messages.length, toEnd]);
+
+  // The box changes as well: a strip below it comes or goes, or a phone shows Composer again.
+  useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [streamKey, messages.length]);
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [toEnd]);
 
   const notesById = useCallback((id: string) => {
     const msg = useWorkspace.getState().messages.find((m) => m.id === id);

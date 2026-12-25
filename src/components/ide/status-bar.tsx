@@ -10,7 +10,6 @@ import { languageLabel } from "@/lib/parser/language";
 import { useIdeUi } from "@/lib/ui-store";
 import { resolveAgentTask } from "@/lib/workspace/agent-task";
 import { cn } from "@/lib/utils";
-import { GithubSendDialog } from "./github-send";
 import { PrChecksBadge } from "./pr-checks";
 import { HooksBadge } from "./hooks-badge";
 import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
@@ -40,7 +39,6 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
   const line = selection && selection.path === activePath ? selection.fromLine : null;
   const fileCount = files.length;
   const github = useWorkspace((s) => s.github);
-  const sendOpen = useIdeUi((s) => s.sendOpen);
   const setSendOpen = useIdeUi((s) => s.setSendOpen);
   const background = useVisibleBackgroundRuns();
   const backgroundLive = background.filter(isLive).length;
@@ -58,7 +56,6 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
 
   return (
     <div className="ide-status">
-      {sendOpen && <GithubSendDialog onClose={() => setSendOpen(false)} />}
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -182,7 +179,8 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           <Link
             to="/settings"
             search={{ tab: "models" }}
-            className="max-w-36 truncate hover:text-fg"
+            // On a phone the repository needs the room, and the model stands above Composer's box.
+            className={cn("max-w-36 truncate hover:text-fg", github && "max-sm:hidden")}
           >
             {aiLabel}
           </Link>

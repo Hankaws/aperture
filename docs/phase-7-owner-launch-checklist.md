@@ -6,10 +6,10 @@ Work through every item below and record the decision before setting `APERTURE_P
 
 ## 1. Pricing and seats
 
-- [ ] Confirm the final **Pro** monthly and yearly prices.
-- [ ] Confirm the final **Team** monthly and yearly price **per seat**.
+- [x] Pro costs $12 USD per month. No annual offer.
+- [x] Team costs $29 USD per seat per month. No annual offer.
 - [ ] Confirm the **Team seat minimum**. The code currently allows a minimum of 1 seat (`TEAM_ORG_MIN_SEATS` in `src/lib/billing/team-org.server.ts`) and at most 500 seats per org.
-- [ ] Decide whether the founding prices (first 50 customers, locked for 12 months) stay enabled at launch, and set `POLAR_DISCOUNT_PRO` / `POLAR_DISCOUNT_TEAM` accordingly.
+- [x] Use list prices only. Leave both Polar discount IDs unset and verify that neither product allows a trial or a coupon.
 - [ ] Decide whether `paidPlansForSale` in `src/lib/billing/plans.ts` should be turned on so public pricing shows paid plans.
 
 ## 2. Polar sandbox end-to-end test

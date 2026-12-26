@@ -13,15 +13,15 @@ const settings = z.object({
   POLAR_ACCESS_TOKEN: z.string().trim().min(1),
   POLAR_PRODUCT_PRO: id,
   POLAR_PRODUCT_TEAM: id,
-  POLAR_DISCOUNT_PRO: id,
-  POLAR_DISCOUNT_TEAM: id,
+  POLAR_DISCOUNT_PRO: id.optional(),
+  POLAR_DISCOUNT_TEAM: id.optional(),
 });
 const identity = z.object({ id, external_customer_id: id, status: z.string() });
 const session = identity.extend({
   url: z.string().url(),
   expires_at: z.string(),
   product_id: id,
-  discount_id: id,
+  discount_id: id.nullable(),
   allow_trial: z.literal(false),
   trial_end: z.null().optional(),
   allow_discount_codes: z.literal(false),
@@ -61,7 +61,8 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
   const cfg = parsed.data;
   if (
     cfg.POLAR_PRODUCT_PRO === cfg.POLAR_PRODUCT_TEAM ||
-    cfg.POLAR_DISCOUNT_PRO === cfg.POLAR_DISCOUNT_TEAM
+    Boolean(cfg.POLAR_DISCOUNT_PRO) !== Boolean(cfg.POLAR_DISCOUNT_TEAM) ||
+    (cfg.POLAR_DISCOUNT_PRO && cfg.POLAR_DISCOUNT_PRO === cfg.POLAR_DISCOUNT_TEAM)
   )
     throw new Error("Use distinct Polar products and discounts.");
   async function request(path: string, body?: unknown): Promise<unknown> {
@@ -82,6 +83,11 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
     const product = plan === "pro" ? cfg.POLAR_PRODUCT_PRO : cfg.POLAR_PRODUCT_TEAM;
     const discount = plan === "pro" ? cfg.POLAR_DISCOUNT_PRO : cfg.POLAR_DISCOUNT_TEAM;
     const offer = planById(plan);
+    if (!discount) {
+      if (offer.id !== plan || offer.monthly !== (plan === "pro" ? 12 : 29))
+        throw new Error("Unexpected monthly list price.");
+      return { product, discount: null, list: offer.monthly * 100, saving: 0, months: 0 };
+    }
     if (
       offer.id !== plan ||
       offer.foundingLimit !== 50 ||
@@ -101,6 +107,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
   }
   async function catalog(plan: PaidPlan) {
     const t = terms(plan);
+    if (!t.discount) return t;
     const result = discountSchema.safeParse(await request("discounts/" + t.discount));
     if (!result.success) throw new Error("Invalid Polar founding discount.");
     const d = result.data;
@@ -220,7 +227,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
         products: [t.product],
         external_customer_id: owner,
         metadata: { operation_id: id.parse(operationId) },
-        discount_id: t.discount,
+        ...(t.discount ? { discount_id: t.discount } : {}),
         allow_discount_codes: false,
         allow_trial: false,
       });

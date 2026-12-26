@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Circle, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
@@ -36,16 +36,47 @@ function actOf(phase: number): number {
 }
 
 function useStoryClock(reduced: boolean) {
-  const [phase, setPhase] = useState(reduced ? PHASES - 1 : 0);
+  const root = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState(0);
+  const [manual, setManual] = useState<number | null>(null);
   useEffect(() => {
-    if (reduced) {
-      setPhase(PHASES - 1);
-      return;
+    const element = root.current;
+    if (!element || reduced || manual !== null) return;
+    let visible = !("IntersectionObserver" in window);
+    let timer: number | undefined;
+    const sync = () => {
+      window.clearInterval(timer);
+      if (visible && !document.hidden) {
+        timer = window.setInterval(() => setPhase((p) => (p + 1) % PHASES), TICK_MS);
+      }
+    };
+    const observer = visible
+      ? null
+      : new IntersectionObserver(([entry]) => {
+          visible = Boolean(entry?.isIntersecting);
+          sync();
+        });
+    observer?.observe(element);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      window.clearInterval(timer);
+    };
+  }, [manual, reduced]);
+  const current = manual ?? (reduced ? PHASES - 1 : phase);
+  function selectStep(i: number) {
+    setManual((ACTS[i + 1] ?? PHASES) - 1);
+  }
+  function toggle() {
+    if (manual === null) selectStep(actOf(current));
+    else {
+      setPhase((manual + 1) % PHASES);
+      setManual(null);
     }
-    const id = window.setInterval(() => setPhase((p) => (p + 1) % PHASES), TICK_MS);
-    return () => window.clearInterval(id);
-  }, [reduced]);
-  return [phase, setPhase] as const;
+  }
+  return { root, phase: current, selectStep, toggle, paused: manual !== null };
 }
 
 type RowState = "wait" | "run" | "pass" | "fail";
@@ -113,8 +144,9 @@ function Line({
 }
 
 export function CatchDemo() {
-  const reduced = usePrefersReducedMotion();
-  const [phase, setPhase] = useStoryClock(reduced);
+  const quiet = usePrefersReducedMotion();
+  const { root, phase, selectStep, toggle, paused } = useStoryClock(quiet);
+  const reduced = quiet || paused;
   const act = actOf(phase);
   const again = act === 3;
 
@@ -159,11 +191,12 @@ export function CatchDemo() {
   return (
     <div
       className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-float)]"
+      ref={root}
       data-catch-demo
       data-a11y-illustration
       data-act={act}
     >
-      <div className="flex h-10 items-center gap-2 border-b border-border px-3">
+      <div className="flex min-h-11 items-center gap-2 border-b border-border px-3">
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
@@ -174,6 +207,15 @@ export function CatchDemo() {
           <span className={cn("size-1.5 rounded-full", statusTone)} />
           <span className="hidden sm:inline">{status}</span>
         </span>
+        {!quiet && (
+          <button
+            type="button"
+            onClick={toggle}
+            className="min-h-11 shrink-0 px-2 text-xs font-medium text-fg underline underline-offset-4"
+          >
+            {paused ? "Resume demo" : "Pause demo"}
+          </button>
+        )}
       </div>
 
       <div className="grid md:min-h-72 md:grid-cols-[minmax(0,1fr)_17rem]">
@@ -317,7 +359,7 @@ export function CatchDemo() {
           >
             <button
               type="button"
-              onClick={() => setPhase(ACTS[i]!)}
+              onClick={() => selectStep(i)}
               aria-current={act === i ? "step" : undefined}
               className={cn(
                 "flex h-full min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors",

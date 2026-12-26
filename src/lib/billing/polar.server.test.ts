@@ -327,3 +327,30 @@ test("legacy receipts still require provider verification and never reapply", as
     await db.close();
   }
 });
+
+for (const plan of ["pro", "team"] as const) {
+  test("validates monthly list price without a discount for " + plan, async () => {
+    const settings = { ...env, POLAR_DISCOUNT_PRO: undefined, POLAR_DISCOUNT_TEAM: undefined };
+    const { checkout } = fixtures(plan);
+    const cents = plan === "pro" ? 1200 : 2900;
+    const full = { ...checkout, discount_id: null, discount_amount: 0, net_amount: cents };
+    const api = polarSandbox(settings, async (url, init) => {
+      assert.ok(String(url).startsWith("https://sandbox-api.polar.sh/v1/checkouts/"));
+      if (init?.method === "POST") assert.ok(!("discount_id" in JSON.parse(String(init.body))));
+      return Response.json(full);
+    });
+    assert.equal((await api.create(plan, "owner", "op")).netCents, cents);
+    const read = await api.inspect(plan, "owner", "c");
+    assert.equal(read.state === "open" && read.netCents, cents);
+    for (const bad of [
+      checkout,
+      { ...full, product: { ...full.product, recurring_interval: "year" } },
+      { ...full, net_amount: cents - 1 },
+    ]) {
+      await assert.rejects(
+        polarSandbox(settings, async () => Response.json(bad)).create(plan, "owner", "op"),
+      );
+    }
+    assert.throws(() => polarSandbox({ ...settings, POLAR_DISCOUNT_PRO: "only-one" }));
+  });
+}

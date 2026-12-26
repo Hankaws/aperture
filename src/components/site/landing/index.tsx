@@ -125,6 +125,10 @@ export function Landing() {
               </Link>
               <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
             </div>
+            <p className="mt-3 text-sm text-muted">
+              In the editor, choose “Try the demo” to run a recorded example without signing in or
+              using an API key.
+            </p>
             <div className="mt-12">
               <CatchDemo />
             </div>

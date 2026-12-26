@@ -294,6 +294,20 @@ try {
       (await page.getByRole("link", { name: `v${pkg.version} changelog` }).count()) > 0,
       `${device} footer shows v${pkg.version}`,
     );
+    const story = page.locator("[data-catch-demo]");
+    await story.getByRole("button", { name: /The checks hold it/ }).click();
+    await story.getByRole("button", { name: "Resume demo" }).waitFor();
+    check((await story.getAttribute("data-act")) === "1", `${device} keeps the selected demo step`);
+    await story.getByRole("button", { name: "Resume demo" }).click();
+    await story.getByRole("button", { name: "Pause demo" }).click();
+    check((await story.getAttribute("data-act")) === "2", `${device} resumes at the next step`);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await story.getByRole("button", { name: "Resume demo" }).waitFor({ state: "hidden" });
+    await story.getByRole("button", { name: /Never twice/ }).click();
+    check(
+      (await story.getAttribute("data-act")) === "3",
+      `${device} supports manual steps with reduced motion`,
+    );
     clean(errors, `${device} public pages`);
     await context.close();
   }

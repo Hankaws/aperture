@@ -136,21 +136,21 @@ test("Hobby, the plan anyone can choose, has Tab, five keys, a background job an
   assert.equal(hobby.sandboxRuns, 0);
 });
 
-test("paid plans are not for sale, and public cards hide prices, caps and checkout wording", () => {
-  assert.equal(paidPlansForSale, false);
-  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
-  assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
+test("paid plans are for sale at list price, and public cards show the price and checkout wording", () => {
+  assert.equal(paidPlansForSale, true);
+  assert.match(PRICING_INTRO, /Pro is \$12 a month/);
+  assert.match(PRICING_INTRO, /Team is \$29 per seat a month/);
+  assert.doesNotMatch(PRICING_INTRO, /coming soon|Founding price/);
   const hobby = publicPlanCard(planById("hobby"));
   assert.equal(hobby.comingSoon, false);
   assert.equal(hobby.showPrice, true);
   assert.ok(hobby.features.length > 0);
   assert.equal(hobby.cta, "Start free");
-  for (const id of ["pro", "team"]) {
+  for (const id of ["pro", "team"] as const) {
     const card = publicPlanCard(planById(id));
-    assert.equal(card.comingSoon, true, id);
-    assert.equal(card.showPrice, false, id);
-    assert.equal(card.cta, "Join waitlist", id);
+    assert.equal(card.comingSoon, false, id);
+    assert.equal(card.showPrice, true, id);
+    assert.equal(card.cta, id === "pro" ? "Get Pro" : "Get Team", id);
     assert.ok(card.features.length > 0, id);
-    assert.doesNotMatch(card.blurb, /\$\d/);
   }
 });

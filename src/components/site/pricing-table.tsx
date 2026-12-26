@@ -4,6 +4,8 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
+import { setPlan } from "@/lib/billing/api";
+import { openPolarPortal, startPolarCheckout } from "@/lib/billing/polar.api";
 import {
   paidPlansForSale,
   PLANS,
@@ -12,7 +14,6 @@ import {
   type Plan,
   type PlanId,
 } from "@/lib/billing/plans";
-import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/billing/api";
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
@@ -31,22 +32,7 @@ toast.success = async (...args: Parameters<(typeof import("sonner"))["toast"]["s
   return toast.success(...args);
 };
 
-type Period = "monthly" | "yearly";
-type Quote = {
-  plan: "pro" | "team";
-  period: Period;
-  action: "charge" | "credit";
-  amount: string;
-  currency: string;
-};
 type PaidPlanId = "pro" | "team";
-
-/** Paddle's amount, in the currency's minor units ("1850" USD), as the person reads it ("$18.50"). */
-function money(amount: string, currency: string): string {
-  const format = new Intl.NumberFormat(undefined, { style: "currency", currency });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-  return format.format(Number(amount) / 10 ** digits);
-}
 
 function isPaidPlan(id: PlanId): id is PaidPlanId {
   return id === "pro" || id === "team";
@@ -63,9 +49,7 @@ export function PricingTable({
   billing?: BillingView | null;
 }) {
   const [busy, setBusy] = useState<PlanId | null>(null);
-  const [quote, setQuote] = useState<Quote | null>(null);
   const subscribed = Boolean(billing && billing.status !== "ended");
-  const period: Period = billing?.period === "yearly" ? "yearly" : "monthly";
   const { user, isPending } = useCurrentUserState();
   const navigate = useNavigate();
 
@@ -82,48 +66,33 @@ export function PricingTable({
       return;
     }
     setBusy(id);
-    if (paidPlansForSale && subscribed && id !== "hobby") {
-      // A subscriber switches: show what Paddle will charge or credit before anything changes.
-      try {
-        const next = await previewPlanChange({ data: { plan: id, period } });
-        setQuote({ plan: id, period, ...next });
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not price this change");
-      }
-      setBusy(null);
-      return;
-    }
     try {
       if (id === "hobby") {
         await setPlan({ data: id });
         toast.success("Hobby is active on this account");
         void navigate({ to: "/settings", search: { tab: "plan" } });
-        setBusy(null);
         return;
       }
-      // Paid public checkout is a Polar URL on the button, not this path.
-      // A forced click still reaches the server, which refuses when checkout is closed.
-      const { url } = await startCheckout({ data: { plan: id, period: "monthly" } });
-      window.location.assign(url);
+      if (subscribed) {
+        const portal = await openPolarPortal();
+        if (!portal.ok) {
+          toast.error(portal.error);
+          return;
+        }
+        window.location.assign(portal.url);
+        return;
+      }
+      const result = await startPolarCheckout({ data: { plan: id } });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      window.location.assign(result.url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update plan");
+    } finally {
       setBusy(null);
     }
-  }
-
-  async function confirmSwitch(target: Quote) {
-    setBusy(target.plan);
-    try {
-      await changePlan({ data: { plan: target.plan, period: target.period } });
-      setQuote(null);
-      void navigate({
-        to: "/settings",
-        search: { tab: "plan", switched: `${target.plan}-${target.period}` },
-      });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not change plan");
-    }
-    setBusy(null);
   }
 
   return (
@@ -131,19 +100,9 @@ export function PricingTable({
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
-          const active =
-            currentPlan === plan.id &&
-            (!subscribed || plan.monthly === 0 || !billing?.period || billing.period === period);
+          const active = currentPlan === plan.id;
           const switchLabel =
-            subscribed && plan.monthly > 0 && !active && paidPlansForSale
-              ? currentPlan === plan.id
-                ? `Switch to ${period}`
-                : `Switch to ${plan.name}`
-              : null;
-          const asking =
-            !card.comingSoon && quote && quote.plan === plan.id && quote.period === period
-              ? quote
-              : null;
+            subscribed && plan.monthly > 0 && !active && paidPlansForSale ? "Manage billing" : null;
           return (
             <article
               key={plan.id}
@@ -181,47 +140,16 @@ export function PricingTable({
                   ))}
                 </ul>
               )}
-              {asking ? (
-                <div
-                  className="mt-6 rounded-xl border border-border bg-elevated p-3 text-sm"
-                  aria-live="polite"
-                >
-                  <p className="text-fg">
-                    {asking.action === "charge"
-                      ? `You pay ${money(asking.amount, asking.currency)} now for the rest of this period.`
-                      : `${money(asking.amount, asking.currency)} of what you paid goes toward your next payments.`}{" "}
-                    Then {plan.name} is ${plan.monthly} a month.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      disabled={busy === plan.id}
-                      onClick={() => void confirmSwitch(asking)}
-                    >
-                      {busy === plan.id ? "Switching…" : `Switch to ${plan.name}`}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === plan.id}
-                      onClick={() => setQuote(null)}
-                    >
-                      Keep current plan
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <PlanButton
-                  plan={plan}
-                  active={active}
-                  busy={busy === plan.id}
-                  pending={isPending}
-                  switchLabel={switchLabel}
-                  subscribed={subscribed}
-                  comingSoon={card.comingSoon}
-                  onActivate={() => void activate(plan.id)}
-                />
-              )}
+              <PlanButton
+                plan={plan}
+                active={active}
+                busy={busy === plan.id}
+                pending={isPending}
+                switchLabel={switchLabel}
+                subscribed={subscribed}
+                comingSoon={card.comingSoon}
+                onActivate={() => void activate(plan.id)}
+              />
             </article>
           );
         })}
@@ -261,8 +189,8 @@ function PlanButton({
   comingSoon: boolean;
   onActivate: () => void;
 }) {
-  // Paid plans are not sold: never turn the button into a checkout link,
-  // even if a Polar URL is set in the environment.
+  // A static Polar link is used when one is configured. Otherwise the button
+  // asks the hosted server to open a Polar checkout for this account.
   const checkout =
     !comingSoon && isPaidPlan(plan.id)
       ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS)
@@ -323,7 +251,9 @@ function PlanButton({
     );
   }
 
-  if (checkout?.kind === "soon") {
+  // No static Polar link: the hosted server creates a checkout for this account.
+  // While sales are off, a missing link stays disabled.
+  if (checkout?.kind === "soon" && !paidPlansForSale) {
     return (
       <Button
         className={buttonClass}

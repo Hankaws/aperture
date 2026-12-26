@@ -133,7 +133,7 @@ export function siteItems(query: string, context: SiteContext): SiteItem[] {
       ? [
           {
             label: "Pricing",
-            hint: "Hobby is free and open source. Pro and Team are coming soon.",
+            hint: "Hobby is free. Pro is $12 a month. Team is $29 per seat.",
             to: "/pricing",
           },
         ]

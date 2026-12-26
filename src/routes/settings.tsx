@@ -27,8 +27,7 @@ import { ProjectExecutionSettings } from "@/components/site/project-execution-se
 
 type SettingsTab = "plan" | "models" | "limits" | "agents" | "appearance";
 
-// Models first: it is what a new account needs (a key, or the hosted model), and while paid plans
-// are not for sale, Plan is the least useful place to land.
+// Models first: it is what a new account needs (a key, or the hosted model).
 const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "models", label: "Models" },
   { id: "plan", label: "Plan" },

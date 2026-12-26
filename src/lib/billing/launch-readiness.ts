@@ -102,11 +102,11 @@ export function ownerLaunchReadiness(
         : "APERTURE_POLAR_LIVE_APPROVED is off (required for Polar production).",
     },
     {
-      id: "public_pricing_off",
-      label: "Public paid pricing stays hidden until launch",
-      ok: !paidPlansForSale,
+      id: "public_pricing",
+      label: "Public pricing shows the paid plans",
+      ok: paidPlansForSale,
       detail: paidPlansForSale
-        ? "paidPlansForSale is on: public pricing shows paid plans."
+        ? "paidPlansForSale is on: Pro and Team show their list prices."
         : "paidPlansForSale is off: Pro and Team show as coming soon.",
     },
   ];

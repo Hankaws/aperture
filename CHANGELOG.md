@@ -10,7 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
-- **The first page leads with one sentence.** Check it before you merge. The paste box stays. The longer explanation and the demo sit under it.
+- **The first page follows a product layout.** A short headline, two buttons, then Check, Editor, and Bot. Each card fades its example in and repeats it. The paste box stays under them.
 - **The message box grows with the text.** The chat box sizes itself from what you type, up to its old limit. Memory opens beside the chat when the chat is wide enough, not when the window is.
 - **The chat preview matches the chat.** The window has the bot's name, the lock line, and the same message box. It does not name Grok.
 - **The chat page shows the chat working.** Signed out, a tab plays that scene once. The scenes are an answer, a pull-request card, the memory column, Composer waiting on Apply, another saved key, speaking into the box, the open file, and a bot that opens a pull request only when the checks are clear. It does not advance on its own. Nothing moves when motion is reduced.

@@ -1840,6 +1840,27 @@ html[data-theme="contrast"][data-accent="pink"] {
 .meet-in-3 {
   animation-delay: 1s;
 }
+@keyframes product-in {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  24%,
+  76% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.product-in {
+  animation: product-in 8s var(--ease-smooth-out) infinite both;
+}
 @keyframes meet-in {
   from {
     opacity: 0;
@@ -1867,6 +1888,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-face,
   .meet-in,
   .meet-line,
+  .product-in,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
@@ -1883,6 +1905,10 @@ html[data-theme="contrast"][data-accent="pink"] {
     opacity: 0;
   }
   .meet-line:first-child {
+    opacity: 1;
+    transform: none;
+  }
+  .product-in {
     opacity: 1;
     transform: none;
   }

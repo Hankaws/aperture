@@ -134,7 +134,7 @@ export function Landing() {
 
           <div className="mx-auto w-full max-w-6xl border-t border-border pt-10">
             <p className="text-sm text-subtle">Products</p>
-            <div className="mt-6 grid items-stretch gap-4 md:grid-cols-3">
+            <div className="mt-6 grid items-stretch gap-4 md:grid-cols-2">
               <Link
                 to="/check"
                 className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
@@ -210,57 +210,62 @@ export function Landing() {
                   </span>
                 </span>
               </Link>
-              <Link
-                to="/app"
-                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
-              >
-                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
-                  <span className="flex items-baseline justify-between gap-4">
-                    <span className="text-2xl font-medium tracking-tight">Editor</span>
-                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
-                      Apply
-                    </span>
-                  </span>
-                  <span className="mt-3 block text-sm leading-6 text-muted">
-                    The files, the change, and Composer. The agent writes the line. Nothing is
-                    written until you press Apply.
-                  </span>
-                </span>
-                <span className="mx-4 mt-5 mb-4 overflow-hidden rounded-2xl border border-border bg-bg shadow-[var(--shadow-float)]">
-                  <span className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted">
-                    <span className="font-mono text-fg">cart.ts</span>
-                    <span className="text-ok">+1</span>
-                  </span>
-                  <span className="grid grid-cols-[4.75rem_1fr]">
-                    <span className="border-r border-border px-2 py-3 text-xs text-subtle">
-                      <span className="block px-1.5">src</span>
-                      <span className="mt-1 block rounded-md bg-elevated px-1.5 py-0.5 text-fg">
-                        cart.ts
-                      </span>
-                      <span className="mt-1 block px-1.5">tax.ts</span>
-                    </span>
-                    <span className="px-3 py-3 font-mono text-[13px] leading-7 text-muted">
-                      <span className="block">
-                        <span className="mr-3 text-subtle">10</span>let tax = oldTax()
-                      </span>
-                      <span className="editor-line -mx-3 mt-0.5 block bg-ok/15 px-3 text-ok">
-                        <span className="mr-3">11</span>+ let total = 0
-                        <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
-                      </span>
-                      <span className="block">
-                        <span className="mr-3 text-subtle">12</span>return total
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex items-center gap-3 border-t border-border px-3 py-2.5">
-                    <span className="min-w-0 flex-1 text-sm">Set the total first.</span>
-                    <span className="editor-apply inline-flex h-7 items-center rounded-md bg-fg px-2.5 text-xs font-medium text-bg">
-                      Apply
-                    </span>
-                  </span>
-                </span>
-              </Link>
             </div>
+            <Link
+              to="/app"
+              className="mt-4 flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+            >
+              <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                <span className="flex items-baseline justify-between gap-4">
+                  <span className="text-2xl font-medium tracking-tight">Editor</span>
+                  <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                    Apply
+                  </span>
+                </span>
+                <span className="mt-3 block max-w-xl text-sm leading-6 text-muted">
+                  Files on the left, the change in the middle, Composer on the right. The agent
+                  writes the line. Nothing is written until you press Apply.
+                </span>
+              </span>
+              <span className="mx-4 mt-5 mb-4 overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-6">
+                <span className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3 text-xs">
+                  <span className="text-subtle">shop</span>
+                  <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
+                </span>
+                <span className="grid min-h-52 sm:grid-cols-[9rem_minmax(0,1fr)_13rem]">
+                  <span className="hidden border-r border-border bg-surface px-2 py-2 text-xs text-subtle sm:block">
+                    <span className="block px-1.5">src</span>
+                    <span className="mt-1 block rounded-md bg-list-selected px-1.5 py-0.5 text-fg">
+                      cart.ts
+                    </span>
+                    <span className="mt-0.5 block px-1.5">tax.ts</span>
+                  </span>
+                  <span className="px-4 py-3 font-mono text-[13px] leading-7 text-muted">
+                    <span className="block">
+                      <span className="mr-4 text-subtle">10</span>let tax = oldTax()
+                    </span>
+                    <span className="editor-line -mx-4 mt-0.5 block bg-ok/15 px-4 text-ok">
+                      <span className="mr-4">11</span>+ let total = 0
+                      <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
+                    </span>
+                    <span className="block">
+                      <span className="mr-4 text-subtle">12</span>return total
+                    </span>
+                  </span>
+                  <span className="flex flex-col border-t border-border bg-surface px-3 py-3 sm:border-t-0 sm:border-l">
+                    <span className="text-xs text-subtle">Composer</span>
+                    <span className="mt-2 text-sm">Set the total first.</span>
+                    <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
+                      Apply
+                    </span>
+                  </span>
+                </span>
+                <span className="flex h-7 items-center justify-between border-t border-border bg-surface px-3 text-[11px] text-subtle">
+                  <span>You apply</span>
+                  <span>Ln 11</span>
+                </span>
+              </span>
+            </Link>
           </div>
 
           <div className="mx-auto mt-16 w-full max-w-6xl pb-16">

@@ -64,7 +64,10 @@ test("a checkout's live owner and subscription are checked before reuse or cance
 });
 
 test("late subscription cancellation is idempotent and verifies exact ownership", () => {
-  assert.match(polar, /parsed\.data\.status === "canceled" \|\| parsed\.data\.status === "revoked"/);
+  assert.match(
+    polar,
+    /parsed\.data\.status === "canceled" \|\| parsed\.data\.status === "revoked"/,
+  );
 });
 
 test("ambiguous cancel responses require a fresh provider confirmation, never a success guess", () => {

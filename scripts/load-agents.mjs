@@ -6,6 +6,7 @@
  *   LOAD_PEOPLE   people at each step (default 25,100)
  *   LOAD_SECONDS  how long new work starts at each step (default 12)
  *   LOAD_DELAY    milliseconds to the database and back (default 0, on this machine)
+ *   LOAD_TIMER_MS  pause between timer requests (default 3000, range 500–10000)
  *   LOAD_ONLY     some of save,run,job (default all three)
  *
  * What the editor sends is recorded once in a browser, then sent for everyone.
@@ -26,6 +27,8 @@ import { savedDemo } from "./work-journey.mjs";
 const steps = (process.env.LOAD_PEOPLE ?? "25,100").split(",").map(Number);
 const seconds = Number(process.env.LOAD_SECONDS ?? 12);
 const delay = Number(process.env.LOAD_DELAY ?? 0);
+const timerMs = Number(process.env.LOAD_TIMER_MS ?? 3000);
+assert(Number.isInteger(timerMs) && timerMs >= 500 && timerMs <= 10000, "Invalid timer pause");
 const only = (process.env.LOAD_ONLY ?? "save,run,job").split(",");
 assert(
   steps.every((n) => Number.isInteger(n) && n > 0 && n <= 500),
@@ -279,6 +282,7 @@ try {
       }
     };
     Object.assign(model.counts, { calls: 0, most: 0 });
+    const admissions = [];
     let working = true;
     // The timer of a site calls once a minute. Here it calls more often, to see what one holds.
     const timer = (async () => {
@@ -290,9 +294,12 @@ try {
             signal: AbortSignal.timeout(PATIENCE_MS),
           });
           assert.equal(reply.status, 200);
-          assert.equal((await reply.json()).failed, 0);
+          const result = await reply.json();
+          assert.equal(result.failed, 0);
+          assert(Number.isSafeInteger(result.queued) && result.queued >= 0);
+          admissions.push(result.queued);
         });
-        await wait(3000);
+        await wait(timerMs);
       }
     })();
     const end = Date.now() + seconds * 1000;
@@ -320,6 +327,8 @@ try {
     console.log(
       `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once`,
     );
+    if (admissions.length)
+      console.log(`Timer pause ${timerMs} ms, newly queued per call: ${admissions.join(", ")}`);
     for (const [text, n] of errors) console.log(`  ${n}× ${text}`);
   }
   assert.equal(failed, 0, "Something failed under load");

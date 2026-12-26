@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { EXAMPLE } from "@/lib/mcp-server/example";
 import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
-import { Frame } from "./story";
+import { Frame, useClock } from "./story";
+import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };
-const MARK: Record<string, string> = { pass: "✓", fail: "✗", warn: "!", skip: "–" };
 
 /** The rows of a real check_change answer, the one /agents shows and a test keeps word for word. */
 const ANSWER = EXAMPLE.answer
@@ -122,21 +122,63 @@ export function AgentCheckStory() {
             Add it to a repository →
           </Link>
         </div>
-        <Frame title=".github/workflows">
-          <p className="font-mono text-xs text-muted [overflow-wrap:anywhere]">
-            - uses: {ACTION_USES}
-          </p>
-          <ul className="mt-4 divide-y divide-border border-t border-border">
-            {RUN_EXAMPLE.rows.map((row) => (
-              <Row
-                key={row.label}
-                mark={MARK[row.status] ?? "–"}
-                text={`${row.label}: ${row.detail}`}
-              />
-            ))}
-          </ul>
-        </Frame>
+        <MarkedLine />
       </div>
     </section>
+  );
+}
+
+/** The line the action marks, not a second copy of the check list above it. */
+function MarkedLine() {
+  const reduced = usePrefersReducedMotion();
+  const phase = useClock(5, 1200, reduced);
+  const cart = RUN_EXAMPLE.base["src/cart.ts"] ?? "";
+  const lines = [10, 11].map((n) => ({ n, text: cart.split("\n")[n - 1] ?? "" }));
+  const types = RUN_EXAMPLE.rows.find((row) => row.label === "Types");
+  const steps = [
+    "A pull request opens",
+    "It runs on your runner",
+    "The red mark lands on the line",
+  ];
+  return (
+    <Frame title="src/cart.ts">
+      <p className="font-mono text-xs text-subtle [overflow-wrap:anywhere]">
+        - uses: {ACTION_USES}
+      </p>
+      <ol className="mt-4 space-y-2">
+        {steps.map((step, i) => {
+          const on = phase > i;
+          return (
+            <li key={step} className="flex items-center gap-3 text-sm">
+              <span
+                className={`size-1.5 rounded-full transition-colors duration-300 ${on ? "bg-fg" : "bg-border"}`}
+              />
+              <span className={on ? "text-fg" : "text-subtle"}>{step}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-4 overflow-hidden rounded-xl border border-border">
+        {lines.map((line) => {
+          const marked = line.n === 11 && phase >= 4;
+          return (
+            <div
+              key={line.n}
+              className={`flex gap-3 border-t border-border px-3 py-2 font-mono text-xs first:border-t-0 ${marked ? "bg-danger/10 text-fg" : "text-muted"}`}
+            >
+              <span className={`w-6 shrink-0 ${marked ? "text-danger" : "text-subtle"}`}>
+                {line.n}
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
+            </div>
+          );
+        })}
+        {phase >= 4 && types && (
+          <p className="border-t border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+            {types.label}: {types.detail.replace(/^src\/cart\.ts:\s*/, "")}
+          </p>
+        )}
+      </div>
+    </Frame>
   );
 }

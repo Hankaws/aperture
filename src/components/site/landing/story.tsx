@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
-function useClock(steps: number, ms: number, reduced: boolean) {
+export function useClock(steps: number, ms: number, reduced: boolean) {
   const [phase, setPhase] = useState(reduced ? steps - 1 : 0);
   useEffect(() => {
     if (reduced) {

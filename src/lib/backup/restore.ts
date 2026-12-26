@@ -15,7 +15,10 @@ import { COPIED, quoted, sealedColumns } from "./tables.ts";
  * Migrations that leave every row from before them as it was, so that a copy made without them can
  * be put back into a database that has them. backup.test.ts asks about each new one.
  */
-export const LEAVES_ROWS: readonly string[] = [];
+export const LEAVES_ROWS: readonly string[] = [
+  "0056_billing_webhook_deliveries.sql",
+  "0057_billing_org_members.sql",
+];
 
 /** Said to the owner as it is. Nothing was changed when one of these is thrown. */
 export class CannotRestore extends Error {}

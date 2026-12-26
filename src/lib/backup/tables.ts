@@ -30,7 +30,7 @@ const RUNNING = "only of use to the server that works on the job";
 export const COPIED: readonly CopiedTable[] = [
   {
     table: "billing_orgs",
-    columns: names("id seats sandbox_runs_used sandbox_run_period created_at updated_at"),
+    columns: names("id name seats sandbox_runs_used sandbox_run_period created_at updated_at"),
   },
   { table: "user", columns: names("id name email emailVerified image createdAt updatedAt") },
   {
@@ -152,6 +152,18 @@ export const COPIED: readonly CopiedTable[] = [
       job_seen_at: RUNNING,
     },
     large: true,
+  },
+  // Delivery receipts of billing webhooks: without them a replayed webhook could run again after a restore.
+  {
+    table: "billing_webhook_deliveries",
+    columns: names(
+      "provider delivery_id event_type subscription_id customer_id outcome received_at",
+    ),
+  },
+  // Seats of a team billing org: after billing_orgs and "user", which each row points at.
+  {
+    table: "billing_org_members",
+    columns: names("org_id user_id role created_at"),
   },
   { table: "event_counts", columns: names("day event n") },
   { table: "account_deletion_fences", columns: names("owner_hash") },

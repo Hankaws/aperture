@@ -1,0 +1,555 @@
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { describe, it } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { ANONYMOUS_POOL_ID } from "../auth/visitor.ts";
+import type { Sql } from "../db.ts";
+import {
+  createPolarCheckoutSession,
+  createPolarPortalSession,
+  resolvePolarSalesConfig,
+  validatePolarReturnUrl,
+} from "./polar-checkout.server.ts";
+
+const RAW_KEY = Buffer.from("0123456789abcdef0123456789abcdef");
+const SECRET = "whsec_" + RAW_KEY.toString("base64");
+const TOKEN = "polar_oat_super_secret_token_987654";
+const NOW_MS = Date.parse("2026-02-02T10:00:00Z");
+const FUTURE_ISO = "2026-02-02T11:00:00Z";
+const PAST_ISO = "2026-02-02T09:00:00Z";
+
+function polarSalesEnv(
+  extra: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  return {
+    APERTURE_DEPLOYMENT_MODE: "hosted",
+    APERTURE_BILLING_PROVIDER: "polar",
+    APERTURE_BILLING_ENABLED: "1",
+    POLAR_ENVIRONMENT: "sandbox",
+    POLAR_ACCESS_TOKEN: TOKEN,
+    POLAR_WEBHOOK_SECRET: SECRET,
+    POLAR_PRODUCT_PRO: "prod_pro",
+    POLAR_PRODUCT_TEAM: "prod_team",
+    BETTER_AUTH_URL: "https://aperture.test",
+    ...extra,
+  };
+}
+
+function wrapSql(db: PGlite): Sql {
+  const queryFn = async <T>(text: string, params: unknown[]) => {
+    const res = await db.query<T>(text, params);
+    return res.rows;
+  };
+  const sql = (async <T = Record<string, unknown>>(
+    strings: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<T[]> => {
+    let text = strings[0];
+    for (let i = 0; i < values.length; i += 1) text += `$${i + 1}${strings[i + 1]}`;
+    return queryFn<T>(text, values);
+  }) as unknown as Sql;
+  sql.query = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
+    queryFn<T>(text, params);
+  return sql;
+}
+
+async function openMigratedDb(): Promise<{
+  db: PGlite;
+  sql: Sql;
+  seedUser: (
+    userId: string,
+    billing?: {
+      customerId?: string | null;
+      subscriptionId?: string | null;
+      status?: string | null;
+      operationKind?: string | null;
+    },
+  ) => Promise<void>;
+}> {
+  const db = new PGlite();
+  const dir = new URL("../../../migrations/", import.meta.url);
+  for (const file of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
+    await db.exec(await readFile(new URL(file, dir), "utf8"));
+  }
+  const sql = wrapSql(db);
+  const seedUser = async (
+    userId: string,
+    billing?: {
+      customerId?: string | null;
+      subscriptionId?: string | null;
+      status?: string | null;
+      operationKind?: string | null;
+    },
+  ) => {
+    await db.query(
+      `insert into "user" ("id","name","email","emailVerified") values ($1,'Test',$1 || '@example.test',true)`,
+      [userId],
+    );
+    await db.query(
+      `insert into user_settings(
+        user_id, billing_customer_id, billing_subscription_id, billing_status,
+        billing_operation_kind, billing_operation_id, billing_operation_started_at
+      ) values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        userId,
+        billing?.customerId ?? null,
+        billing?.subscriptionId ?? null,
+        billing?.status ?? null,
+        billing?.operationKind ?? null,
+        billing?.operationKind ? "op_" + userId : null,
+        billing?.operationKind ? new Date(NOW_MS).toISOString() : null,
+      ],
+    );
+  };
+  return { db, sql, seedUser };
+}
+
+function neverFetch(): typeof fetch {
+  return (async () => {
+    throw new Error("fetch must not be called");
+  }) as typeof fetch;
+}
+
+describe("Polar checkout & portal — fail-closed config gates", () => {
+  it("fails closed for self-hosted, legacy Paddle, billing disabled, and unapproved production", () => {
+    assert.equal(resolvePolarSalesConfig({}).ok, false);
+    assert.equal(
+      resolvePolarSalesConfig(polarSalesEnv({ APERTURE_DEPLOYMENT_MODE: "self-hosted" })).ok,
+      false,
+    );
+    assert.equal(
+      resolvePolarSalesConfig(polarSalesEnv({ APERTURE_BILLING_ENABLED: "0" })).ok,
+      false,
+    );
+    assert.equal(
+      resolvePolarSalesConfig(
+        polarSalesEnv({
+          APERTURE_BILLING_PROVIDER: "paddle",
+          PADDLE_API_KEY: "pdl_test_key",
+        }),
+      ).ok,
+      false,
+    );
+    assert.equal(
+      resolvePolarSalesConfig(polarSalesEnv({ POLAR_ENVIRONMENT: "production" })).ok,
+      false,
+    );
+    assert.equal(
+      resolvePolarSalesConfig(
+        polarSalesEnv({
+          POLAR_ENVIRONMENT: "production",
+          APERTURE_POLAR_LIVE_APPROVED: "1",
+        }),
+      ).ok,
+      true,
+    );
+    const authOff = resolvePolarSalesConfig(polarSalesEnv({ VITE_AUTH_ENABLED: "false" }));
+    assert.deepEqual(authOff.ok ? null : authOff.code, "auth_required");
+  });
+
+  it("never calls fetch or database when sales are disabled", async () => {
+    const checkout = await createPolarCheckoutSession(
+      { userId: "user_1", plan: "pro" },
+      { env: polarSalesEnv({ APERTURE_BILLING_ENABLED: "0" }), fetch: neverFetch() },
+    );
+    assert.equal(checkout.ok, false);
+    if (!checkout.ok) assert.equal(checkout.code, "billing_unavailable");
+
+    const portal = await createPolarPortalSession(
+      { userId: "user_1" },
+      { env: polarSalesEnv({ POLAR_ENVIRONMENT: "production" }), fetch: neverFetch() },
+    );
+    assert.equal(portal.ok, false);
+    if (!portal.ok) assert.equal(portal.code, "billing_unavailable");
+  });
+});
+
+describe("Polar return/success URL validation", () => {
+  it("accepts same-origin HTTPS URLs and safe relative paths", () => {
+    const env = polarSalesEnv();
+    assert.deepEqual(validatePolarReturnUrl(undefined, env), { ok: true, url: undefined });
+    assert.deepEqual(validatePolarReturnUrl("https://aperture.test/settings?tab=plan", env), {
+      ok: true,
+      url: "https://aperture.test/settings?tab=plan",
+    });
+    assert.deepEqual(validatePolarReturnUrl("/settings?tab=plan", env), {
+      ok: true,
+      url: "https://aperture.test/settings?tab=plan",
+    });
+  });
+
+  it("rejects non-HTTPS, cross-origin, credentialed, and protocol-relative URLs", () => {
+    const env = polarSalesEnv();
+    for (const bad of [
+      "http://aperture.test/settings",
+      "javascript:alert(1)",
+      "https://evil.test/settings",
+      "//evil.test/settings",
+      "https://user:pass@aperture.test/settings",
+      "/\\evil.test",
+    ]) {
+      const result = validatePolarReturnUrl(bad, env);
+      assert.equal(result.ok, false, `expected ${bad} to be rejected`);
+      if (!result.ok) assert.equal(result.code, "invalid_return_url");
+    }
+
+    const noOrigin = validatePolarReturnUrl(
+      "https://aperture.test/settings",
+      polarSalesEnv({ BETTER_AUTH_URL: undefined, APERTURE_SITE_URL: undefined }),
+    );
+    assert.equal(noOrigin.ok, false);
+  });
+});
+
+describe("createPolarCheckoutSession — PGLite integration with stubbed fetch", () => {
+  it("rejects anonymous, visitor, deleted, deleting, and missing accounts", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      for (const badUser of ["", "   ", ANONYMOUS_POOL_ID, "visitor:abc123", "user with spaces"]) {
+        const res = await createPolarCheckoutSession(
+          { userId: badUser, plan: "pro" },
+          { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+        );
+        assert.equal(res.ok, false);
+        if (!res.ok) assert.equal(res.code, "auth_required");
+      }
+
+      const missing = await createPolarCheckoutSession(
+        { userId: "user_missing", plan: "pro" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+      );
+      assert.equal(missing.ok, false);
+      if (!missing.ok) assert.equal(missing.code, "account_not_found");
+
+      await seedUser("user_deleting", { operationKind: "delete" });
+      const deleting = await createPolarCheckoutSession(
+        { userId: "user_deleting", plan: "pro" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+      );
+      assert.equal(deleting.ok, false);
+      if (!deleting.ok) assert.equal(deleting.code, "account_deleted");
+
+      await seedUser("user_purged");
+      await db.query("select * from aperture_purge_account($1)", ["user_purged"]);
+      const purged = await createPolarCheckoutSession(
+        { userId: "user_purged", plan: "pro" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+      );
+      assert.equal(purged.ok, false);
+      if (!purged.ok) assert.equal(purged.code, "account_deleted");
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("blocks duplicate live checkouts and points active subscribers to the portal", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_active", {
+        customerId: "cus_active",
+        subscriptionId: "sub_active",
+        status: "active",
+      });
+      const activeRes = await createPolarCheckoutSession(
+        { userId: "user_active", plan: "team" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+      );
+      assert.equal(activeRes.ok, false);
+      if (!activeRes.ok) {
+        assert.equal(activeRes.code, "already_subscribed");
+        assert.match(activeRes.error, /portal/i);
+      }
+
+      await seedUser("user_past_due", {
+        customerId: "cus_pd",
+        subscriptionId: "sub_pd",
+        status: "past_due",
+      });
+      const pastDueRes = await createPolarCheckoutSession(
+        { userId: "user_past_due", plan: "pro" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch(), now: () => NOW_MS },
+      );
+      assert.equal(pastDueRes.ok, false);
+      if (!pastDueRes.ok) assert.equal(pastDueRes.code, "already_subscribed");
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("creates a verified sandbox checkout bound to the signed-in userId", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_1", {
+        customerId: "cus_old",
+        subscriptionId: "sub_old",
+        status: "canceled",
+      });
+
+      const calls: Array<{ url: string; init?: RequestInit }> = [];
+      const stubFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return Response.json({
+          id: "chk_123",
+          url: "https://sandbox.polar.sh/checkout/polar_c_123",
+          status: "open",
+          expires_at: FUTURE_ISO,
+          external_customer_id: "user_1",
+          product_id: "prod_pro",
+          products: [{ id: "prod_pro" }],
+        });
+      }) as typeof fetch;
+
+      const res = await createPolarCheckoutSession(
+        {
+          userId: "user_1",
+          plan: "pro",
+          successUrl: "/settings?tab=plan&checkout=ok",
+          returnUrl: "https://aperture.test/pricing",
+        },
+        {
+          env: polarSalesEnv({ POLAR_DISCOUNT_PRO: "disc_pro" }),
+          sql,
+          fetch: stubFetch,
+          now: () => NOW_MS,
+        },
+      );
+
+      assert.deepEqual(res, {
+        ok: true,
+        environment: "sandbox",
+        checkoutId: "chk_123",
+        url: "https://sandbox.polar.sh/checkout/polar_c_123",
+        expiresAt: FUTURE_ISO,
+        plan: "pro",
+      });
+
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]!.url, "https://sandbox-api.polar.sh/v1/checkouts/");
+      assert.equal(calls[0]!.init?.method, "POST");
+      assert.equal(calls[0]!.init?.redirect, "error");
+      const sentBody = JSON.parse(String(calls[0]!.init?.body));
+      assert.deepEqual(sentBody, {
+        products: ["prod_pro"],
+        external_customer_id: "user_1",
+        metadata: { aperture_user_id: "user_1", aperture_plan: "pro" },
+        allow_discount_codes: false,
+        allow_trial: false,
+        discount_id: "disc_pro",
+        success_url: "https://aperture.test/settings?tab=plan&checkout=ok",
+        return_url: "https://aperture.test/pricing",
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("rejects spoofed Polar checkout hosts, mismatched owners, expired sessions, and redacts upstream errors", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_1");
+
+      // Wrong Polar origin (prod host in sandbox)
+      const wrongOrigin = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          now: () => NOW_MS,
+          fetch: (async () =>
+            Response.json({
+              id: "chk_bad",
+              url: "https://polar.sh/checkout/wrong_env",
+              status: "open",
+              expires_at: FUTURE_ISO,
+              external_customer_id: "user_1",
+              product_id: "prod_pro",
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(wrongOrigin.ok, false);
+      if (!wrongOrigin.ok) assert.equal(wrongOrigin.code, "provider_error");
+
+      // Mismatched external_customer_id
+      const wrongOwner = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          now: () => NOW_MS,
+          fetch: (async () =>
+            Response.json({
+              id: "chk_other",
+              url: "https://sandbox.polar.sh/checkout/other",
+              status: "open",
+              expires_at: FUTURE_ISO,
+              external_customer_id: "user_2",
+              product_id: "prod_pro",
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(wrongOwner.ok, false);
+
+      // Expired checkout
+      const expired = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          now: () => NOW_MS,
+          fetch: (async () =>
+            Response.json({
+              id: "chk_exp",
+              url: "https://sandbox.polar.sh/checkout/exp",
+              status: "open",
+              expires_at: PAST_ISO,
+              external_customer_id: "user_1",
+              product_id: "prod_pro",
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(expired.ok, false);
+
+      // Upstream 401 containing token and internal body — must never leak
+      const upstreamFail = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          now: () => NOW_MS,
+          fetch: (async () =>
+            new Response(`Unauthorized for Bearer ${TOKEN} internal_stack_trace`, {
+              status: 401,
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(upstreamFail.ok, false);
+      if (!upstreamFail.ok) {
+        assert.equal(upstreamFail.code, "provider_error");
+        assert.equal(upstreamFail.error.includes(TOKEN), false);
+        assert.equal(upstreamFail.error.includes("internal_stack_trace"), false);
+      }
+
+      // Network throw containing token — must never leak
+      const thrownFail = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          now: () => NOW_MS,
+          fetch: (async () => {
+            throw new Error(`ECONNRESET with ${TOKEN}`);
+          }) as typeof fetch,
+        },
+      );
+      assert.equal(thrownFail.ok, false);
+      if (!thrownFail.ok) {
+        assert.equal(thrownFail.code, "provider_error");
+        assert.equal(thrownFail.error.includes(TOKEN), false);
+      }
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe("createPolarPortalSession — PGLite integration with stubbed fetch", () => {
+  it("opens portal only for the signed-in user's own verified Polar customer", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_no_cus");
+      const noCustomer = await createPolarPortalSession(
+        { userId: "user_no_cus" },
+        { env: polarSalesEnv(), sql, fetch: neverFetch() },
+      );
+      assert.equal(noCustomer.ok, false);
+      if (!noCustomer.ok) assert.equal(noCustomer.code, "no_customer");
+
+      await seedUser("user_1", { customerId: "cus_1", subscriptionId: "sub_1", status: "active" });
+
+      // Cross-owner mismatch in Polar response must be rejected
+      const crossOwner = await createPolarPortalSession(
+        { userId: "user_1" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          fetch: (async () =>
+            Response.json({
+              customer: { id: "cus_other", external_id: "user_1" },
+              customer_portal_url:
+                "https://sandbox.polar.sh/aperture/portal?customer_session_token=tok",
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(crossOwner.ok, false);
+      if (!crossOwner.ok) assert.equal(crossOwner.code, "provider_error");
+
+      // Wrong portal origin must be rejected
+      const spoofedHost = await createPolarPortalSession(
+        { userId: "user_1" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          fetch: (async () =>
+            Response.json({
+              customer: { id: "cus_1", external_id: "user_1" },
+              customer_portal_url: "https://evil.test/portal",
+            })) as typeof fetch,
+        },
+      );
+      assert.equal(spoofedHost.ok, false);
+
+      // Happy path in sandbox
+      const calls: Array<{ url: string; init?: RequestInit }> = [];
+      const happy = await createPolarPortalSession(
+        { userId: "user_1" },
+        {
+          env: polarSalesEnv(),
+          sql,
+          fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+            calls.push({ url: String(input), init });
+            return Response.json({
+              customer: { id: "cus_1", external_id: "user_1" },
+              customer_portal_url:
+                "https://sandbox.polar.sh/aperture/portal?customer_session_token=tok_ok",
+            });
+          }) as typeof fetch,
+        },
+      );
+      assert.deepEqual(happy, {
+        ok: true,
+        environment: "sandbox",
+        url: "https://sandbox.polar.sh/aperture/portal?customer_session_token=tok_ok",
+      });
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]!.url, "https://sandbox-api.polar.sh/v1/customer-sessions/");
+      assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), {
+        external_customer_id: "user_1",
+      });
+
+      // Production host enforcement when explicitly approved
+      const prodCalls: string[] = [];
+      const prodHappy = await createPolarPortalSession(
+        { userId: "user_1" },
+        {
+          env: polarSalesEnv({
+            POLAR_ENVIRONMENT: "production",
+            APERTURE_POLAR_LIVE_APPROVED: "1",
+          }),
+          sql,
+          fetch: (async (input: string | URL | Request) => {
+            prodCalls.push(String(input));
+            return Response.json({
+              customer: { id: "cus_1", external_id: "user_1" },
+              customer_portal_url:
+                "https://polar.sh/aperture/portal?customer_session_token=tok_live",
+            });
+          }) as typeof fetch,
+        },
+      );
+      assert.equal(prodHappy.ok, true);
+      assert.deepEqual(prodCalls, ["https://api.polar.sh/v1/customer-sessions/"]);
+    } finally {
+      await db.close();
+    }
+  });
+});

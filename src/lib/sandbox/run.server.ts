@@ -107,6 +107,12 @@ export async function runScript(
   const gate = checkAllowance(accountPlan, quota.used, quota.period, period, quota.seats);
   if (!gate.ok) return { text: gate.reason, passed: false, counted: false, ran: false };
 
+  // Hosted deployments also check the account's server-side entitlements here,
+  // before any approval is spent or run is counted. Self-hosted mode skips it.
+  const { authorizeSandboxRun } = await import("../billing/enforcement.server.ts");
+  const entitled = await authorizeSandboxRun(ctx.userId, { database: sql });
+  if (!entitled.ok) return { text: entitled.error, passed: false, counted: false, ran: false };
+
   if (ctx.signal?.aborted) return { text: "Stopped.", passed: false, counted: false, ran: false };
   let approved = false;
   if (ask) {

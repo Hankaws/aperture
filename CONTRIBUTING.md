@@ -4,7 +4,8 @@ Thanks for helping. Small, focused pull requests get merged fastest.
 
 ## Set up
 
-Needs Node 22.6 or newer.
+Needs Node 22.6 or newer, and npm. Node 22 is what CI uses, and some tests start
+Node with its permission model (`--permission`), which needs Node 22.
 
 ```sh
 npm ci
@@ -26,6 +27,11 @@ work with yet.
 CI runs these, so run them locally first:
 
 ```sh
+npm run format:check   # formatting
+npm run typecheck
+npm run lint
+npm test               # every *.test.ts / *.test.mjs, no build step
+
 npm run qa -- --fast   # typecheck, lint and unit tests, a few minutes
 npm run qa             # everything CI runs, browsers included, about 25 minutes
 ```
@@ -49,6 +55,34 @@ Then:
   `src/lib/runner/runner.test.ts`, which runs real bundles.
 - **Keep checks honest.** Nothing may report "passed" unless a check actually
   ran and passed. "Not run", with the reason, is always the fallback.
+- **Add a changelog line.** Every pull request that changes the product adds one
+  line to `CHANGELOG.md` under `## Unreleased`. `scripts/check-changelog-line.mjs`
+  fails a pull request that changes `src/`, `server/`, `migrations/`, `public/`
+  or a package's `src/` without one. A change nobody using Aperture could notice
+  puts `No changelog: <why>` on its own line in a commit message instead.
+- **Give a new server function a limit.** A server function that asks another
+  server, starts work or adds a row begins with `overLimit`, and takes its input
+  through a zod schema. `src/lib/security/server-fn-limits.test.ts` fails a new
+  POST function without a limit, or one that does not ask who is calling.
+- **Don't end a script or test with `process.exit(0)`.** It ends the run early
+  and can hide a failure, and Agent Check marks it red in tests. Set
+  `process.exitCode = ...` and let the process end by itself.
+
+## Pull requests
+
+- Keep each pull request small and focused on one change.
+- Stacked work goes in draft pull requests, each based on the branch before it.
+- Don't force-push a branch that others review or that other branches are
+  stacked on. Add a commit instead.
+
+## Where to start
+
+- Read [`AGENTS.project.md`](AGENTS.project.md) and the traps it lists.
+- The [adoption, demo and positioning guide](docs/phase-8-adoption-demo-positioning.md)
+  walks through the demo and the checks, and maps the documents.
+- Tests live next to the code they test, so a failing test names its area.
+- Documentation fixes are welcome: a command or link that no longer works is a
+  good first change.
 
 ## Recording a new replay
 

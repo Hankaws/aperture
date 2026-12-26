@@ -575,24 +575,18 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // While checkout is closed, Pro and Team offer "Join waitlist". Clicking it
-    // confirms the waitlist and must not also ask the server for a checkout,
-    // whose refusal showed as an error beside the confirmation (#413).
+    // Paid plans are on sale. CI has no Polar account, so Get Pro must refuse
+    // and leave the account on Hobby. It must not open a checkout.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: clicking any sooner tests the race, not the button.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Join waitlist" }).first();
-    check(await pro.isEnabled(), "Pro offers Join waitlist on the pricing page");
+    const pro = page.getByRole("button", { name: "Get Pro" }).first();
+    check(await pro.isEnabled(), "Pro offers Get Pro on the pricing page");
     await pro.click();
     check(
-      await waitForText(page, /You're on the list/, 10_000),
-      "Join waitlist confirms the waitlist",
-    );
-    await page.waitForTimeout(2_000);
-    check(
-      !(await bodyText(page)).includes("Paid plans are not available"),
-      "Join waitlist shows no checkout error beside the confirmation",
+      await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
+      "Get Pro refuses when this deployment has no Polar account",
     );
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");

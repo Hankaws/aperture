@@ -144,12 +144,11 @@ function PrivacyPage() {
         </p>
         <h2 className="mt-10 text-lg font-medium tracking-tight">Payment</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          Pro and Team on the hosted site are sold through Polar (polar.sh). Polar
-          receives the email on the account, the plan, and the payment details. Aperture does not
-          receive the card number. Aperture keeps the plan, Polar's customer id, and whether
-          the subscription is still active, so the account can stay on that plan until the period
-          ends. Canceling the plan or deleting the account here does not delete Polar's record
-          of the payment.
+          Pro and Team on the hosted site are sold through Polar (polar.sh). Polar receives the
+          email on the account, the plan, and the payment details. Aperture does not receive the
+          card number. Aperture keeps the plan, Polar's customer id, and whether the subscription is
+          still active, so the account can stay on that plan until the period ends. Canceling the
+          plan or deleting the account here does not delete Polar's record of the payment.
         </p>
 
         {makesCopies && (

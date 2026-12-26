@@ -12,7 +12,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | 8.4 | Load and soak checks that run locally, with recorded limits | Draft PR |
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Draft PR |
 | 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Draft PR |
-| 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Planned |
+| 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Draft PR |
 | 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Planned |
 
 ## What `main` already has
@@ -69,7 +69,12 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 [phase-8-release-plan.md](phase-8-release-plan.md) is a written plan only: the merge order of the Phase 8 stack (#700 → #701 → #703 → #704 → #705 → #706, with the Phase 7 Polar stack kept separate), the gates before a merge or deploy, the deploy sequence, the rollback plan, the version, tag and publish steps, and a 24 to 72 hour watch afterwards. `src/lib/ops/release-plan.ts` and `scripts/release-plan-check.ts` check a readiness record and the merge order offline, and stay blocked without the owner's approval. Nothing was merged, deployed, tagged or published.
 
+## Phase 8.7 — Documentation, contributor onboarding, demo and positioning
+
+[phase-8-adoption-demo-positioning.md](phase-8-adoption-demo-positioning.md) says what Aperture does today (the editor, Aperture Bot, and Agent Check as a command, GitHub Action, MCP tool and public pull request check), where each part runs, and what it does not claim: paid plans are not sold, and the Phase 7 Polar work is not on `main`. It gives a local demo whose commands and output were run on this branch, including Agent Check on a change that breaks a test, one that skips a test, and a good change, and maps the documents. [CONTRIBUTING.md](../CONTRIBUTING.md) now lists the checks to run, the changelog, server-function limit and `process.exit(0)` rules, pull request hygiene, and where to start.
+
+`src/lib/ops/doc-claims.ts` and `scripts/doc-claims-check.ts` check the documents offline: every relative link leads to a file in the repository, every `npm run` script exists in `package.json`, every `scripts/...` path exists, and no checked document says paid plans are live. On this branch it passes with no findings.
+
 ## Later slices
 
-- **8.7 Adoption.** Contributor onboarding, demo and positioning that match verified behaviour.
 - **8.8 Measures.** A design for check detection, false positives, completion, latency and reliability, collected only after the owner approves.

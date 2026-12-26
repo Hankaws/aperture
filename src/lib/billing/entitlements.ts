@@ -10,7 +10,7 @@
  * sandboxes, hosted PR checks, multi-job concurrency, and team org billing.
  */
 import { planById, type Plan, type PlanId } from "./plans.ts";
-import { polarBillingConfig } from "./polar-webhook.ts";
+import { polarBillingConfig } from "./polar-config.ts";
 
 export type DeploymentMode = "self-hosted" | "hosted";
 export type BillingProvider = "none" | "polar";

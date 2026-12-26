@@ -42,7 +42,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
           select billing_checkout_txn,billing_subscription_id from user_settings where user_id=${userId}
         `;
         if (billing?.billing_checkout_txn || billing?.billing_subscription_id) {
-          const { polarBillingConfig } = await import("@/lib/billing/polar-webhook");
+          const { polarBillingConfig } = await import("@/lib/billing/polar-config");
           const config = polarBillingConfig(process.env);
           if (!config)
             throw new Error(

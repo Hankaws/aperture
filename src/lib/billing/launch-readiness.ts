@@ -7,7 +7,7 @@
  * reported only as set or missing.
  */
 import { paidPlansForSale } from "./plans.ts";
-import { polarBillingConfig } from "./polar-webhook.ts";
+import { polarBillingConfig } from "./polar-config.ts";
 import { activeBillingProvider, commercialSalesEnabled, deploymentMode } from "./entitlements.ts";
 
 export type ReadinessItem = {

@@ -238,15 +238,16 @@ export function Landing() {
                   </span>
                   <span className="min-w-0 px-2 py-2 font-mono text-muted">
                     <span className="block">const tax = oldTax()</span>
-                    <span className="editor-arrive mt-1 block bg-ok/15 text-ok [animation-delay:0.6s]">
+                    <span className="editor-line mt-1 block bg-ok/15 text-ok">
                       + const total = items.sum()
+                      <span className="editor-caret ml-px inline-block h-3 w-px bg-current" />
                     </span>
                     <span className="block">return total</span>
                   </span>
                   <span className="flex flex-col border-l border-border px-2 py-2">
                     <span className="text-subtle">Composer</span>
                     <span className="mt-1 text-fg">Set the total first.</span>
-                    <span className="editor-arrive mt-auto inline-flex h-6 w-fit items-center rounded-md bg-fg px-2 font-medium text-bg [animation-delay:1.3s]">
+                    <span className="editor-apply mt-auto inline-flex h-6 w-fit items-center rounded-md bg-fg px-2 font-medium text-bg">
                       Apply
                     </span>
                   </span>

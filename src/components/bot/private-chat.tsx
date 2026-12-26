@@ -549,12 +549,8 @@ export function PrivateChat({
       <div className="mx-auto w-full max-w-3xl">
         <div
           className={cn(
-            "border border-border bg-elevated focus-within:border-fg/30",
-            empty
-              ? "rounded-3xl p-1 shadow-lg"
-              : summoned
-                ? "rounded-3xl shadow-sm"
-                : "rounded-2xl",
+            "border border-border bg-surface shadow-sm focus-within:border-fg/25",
+            empty ? "rounded-3xl p-1 shadow-lg" : "rounded-3xl",
           )}
         >
           <ToggleChips toggles={toggles} />
@@ -644,7 +640,7 @@ export function PrivateChat({
       className={cn("relative flex h-full min-h-0 flex-col", className)}
       aria-label={`Private chat with ${name}`}
     >
-      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
+      <div className="flex min-h-14 items-center justify-between gap-2 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           {lead}
           <Face bot={bot} size="sm" working={busy} />
@@ -704,7 +700,7 @@ export function PrivateChat({
       {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
 
       <div data-chat-scroll className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
           <AddToChat thread={thread} onAdd={quoting.quote} />
           {/* In the editor, the code comes first: the editor says what is missing itself. */}
           {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
@@ -772,7 +768,7 @@ export function PrivateChat({
                       <Mentioned
                         text={entry.text}
                         paragraph
-                        className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        className="max-w-[min(32rem,85%)] rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap shadow-sm [overflow-wrap:anywhere]"
                         render={(part) => part}
                       />
                     )}

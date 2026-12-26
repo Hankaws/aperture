@@ -5,7 +5,7 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 | Slice | What | State |
 | --- | --- | --- |
 | 7.1 | Open-source/hosted boundary, server-side entitlements, and Polar webhook foundation | Draft PR |
-| 7.2 | Polar webhook route, idempotent delivery receipts, and account state transitions | Planned |
+| 7.2 | Polar webhook route, idempotent delivery receipts, and account state transitions | Draft PR |
 | 7.3 | Polar checkout & customer portal server functions (sandbox-tested, gated off by default) | Planned |
 | 7.4 | Server-side entitlement enforcement across hosted PR checks, sandbox runs, and concurrent jobs | Planned |
 | 7.5 | Team org seat management, billing usage view, and owner launch checklist | Planned |
@@ -29,6 +29,14 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 - Plan prices and founding-seat terms in `src/lib/billing/plans.ts` are not published for live sales until the owner confirms final pricing, VAT/tax handling, and terms.
 
 **Evidence:** `src/lib/billing/entitlements.test.ts` and `src/lib/billing/polar-webhook.test.ts` verify open-source invariants, lapsed-subscription downgrades, quota exhaustion, provider fail-closed guards, Standard Webhooks signature verification, and subscription transition decisions offline without real credentials.
+
+## Phase 7.2 — Polar webhook HTTP route and idempotent delivery receipts
+
+- **HTTP endpoint (`POST /api/billing/polar/webhook`, `src/routes/api/billing/polar/webhook.ts`, `src/lib/billing/polar-webhook.server.ts`).** Fails closed (HTTP 503) unless `APERTURE_BILLING_PROVIDER=polar` and all Polar configuration values are valid, caps raw bodies at 1 MB, verifies Standard Webhooks HMAC-SHA256 signatures with a 5-minute replay window before JSON parsing, and leaves legacy Paddle (`/api/billing/webhook`) untouched and inactive.
+- **Persistent idempotent delivery receipts (`migrations/0056_billing_webhook_deliveries.sql`).** Stores `(provider, delivery_id)` receipts with event metadata and outcome (no PII or `user_id`, so receipts survive account deletion and keep replays idempotent).
+- **Atomic account state transitions (`withTransaction` in `src/lib/db.ts`).** Claims the delivery receipt, checks the account deletion fence (`aperture_account_deleted`), locks the `user_settings` row with `FOR UPDATE`, rejects anonymous/visitor IDs and unknown products, cancels duplicate live subscriptions or delayed live subscriptions for deleted accounts, and rolls back the receipt on any retryable 503 (in-progress deletion, lock contention, runtime DB recovery guard, or cancellation API failure).
+
+**Evidence:** `src/lib/billing/polar-webhook.server.test.ts` runs offline against PGLite with all migrations applied (`0001`–`0056`), verifying fail-closed config guards, signature/replay rejection, duplicate delivery idempotency, rollback on retryable 503, stale out-of-order events, deletion fence enforcement, and duplicate live subscription cancellation without real credentials or network calls.
 
 ## Owner decisions needed before Slice 7.3 / live launch
 

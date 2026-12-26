@@ -153,6 +153,13 @@ export const COPIED: readonly CopiedTable[] = [
     },
     large: true,
   },
+  // Delivery receipts of billing webhooks: without them a replayed webhook could run again after a restore.
+  {
+    table: "billing_webhook_deliveries",
+    columns: names(
+      "provider delivery_id event_type subscription_id customer_id outcome received_at",
+    ),
+  },
   { table: "event_counts", columns: names("day event n") },
   { table: "account_deletion_fences", columns: names("owner_hash") },
 ];

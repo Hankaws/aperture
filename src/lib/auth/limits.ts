@@ -18,7 +18,7 @@ const GOOGLE_OR_X = { window: 1, max: 100 };
 export const AUTH_LIMITS = {
   customRules: {
     "/get-session": false as const,
-    "/sign-in/oauth2": GOOGLE_OR_X,
-    "/oauth2/callback/*": GOOGLE_OR_X,
+    "/sign-in/social": GOOGLE_OR_X,
+    "/callback/*": GOOGLE_OR_X,
   },
 };

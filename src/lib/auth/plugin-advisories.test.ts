@@ -13,9 +13,7 @@ import { test } from "node:test";
  * - GHSA-44jh-23m7-hpcf (low, fixed in 1.7.7): with the rate limit's counts in PostgreSQL, requests sent at once
  *   get past it. They are in memory here, the default.
  *
- * 1.7 moves the generic OAuth callback from /api/auth/oauth2/callback/:id to /api/auth/callback/:id, and the
- * Grok auth broker only accepts the first, so the upgrade waits on the broker. Until then this test fails if
- * any of those is switched on while the installed version is still affected.
+ * Keep the check for accidental downgrades that reintroduce an affected version.
  */
 const RISKY = ["magicLink", "oAuthProxy", "deviceAuthorization", "phoneNumber"] as const;
 const FIXED = [1, 7, 16];

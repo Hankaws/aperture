@@ -37,6 +37,7 @@ function makeAuth() {
       genericOAuth({
         config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
           providerId,
+          authorizationUrlParams: { idp, prompt: "login" },
           clientId: "client",
           clientSecret: "secret",
           authorizationUrl: "https://broker.test/authorize",
@@ -60,14 +61,25 @@ type Auth = ReturnType<typeof makeAuth>["auth"];
 
 async function start(auth: Auth, providerId: string) {
   const res = await auth.handler(
-    new Request(`${BASE}/api/auth/sign-in/oauth2`, {
+    new Request(`${BASE}/api/auth/sign-in/social`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: BASE },
-      body: JSON.stringify({ providerId, callbackURL: "/app", errorCallbackURL: "/login" }),
+      body: JSON.stringify({
+        provider: providerId,
+        callbackURL: "/app",
+        errorCallbackURL: "/login",
+      }),
     }),
   );
   assert.equal(res.status, 200);
   const { url } = (await res.json()) as { url: string };
+  assert.equal(
+    new URL(url).searchParams.get("redirect_uri"),
+    `${BASE}/api/auth/callback/${providerId}`,
+  );
+  const params = new URL(url).searchParams;
+  assert.equal(params.get("idp"), GROK_PROVIDERS.find((p) => p.providerId === providerId)?.idp);
+  assert.equal(params.get("prompt"), "login");
   const setCookies = res.headers.getSetCookie();
   return {
     state: new URL(url).searchParams.get("state") ?? "",
@@ -79,7 +91,7 @@ async function start(auth: Auth, providerId: string) {
 function callback(auth: Auth, providerId: string, state: string, cookie: string) {
   return auth.handler(
     new Request(
-      `${BASE}/api/auth/oauth2/callback/${providerId}?code=abc&state=${encodeURIComponent(state)}`,
+      `${BASE}/api/auth/callback/${providerId}?code=abc&state=${encodeURIComponent(state)}`,
       { headers: cookie ? { cookie } : {} },
     ),
   );

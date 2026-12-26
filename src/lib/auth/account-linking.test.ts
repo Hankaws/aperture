@@ -19,19 +19,24 @@ async function signInWith(
     },
     trustedProviders: ["grok-google", "grok-x", "grok-gate"],
     logger: { error() {}, warn() {}, info() {} },
+    socialProviders: [],
+    adapter: { transaction: async (run: (db: object) => Promise<unknown>) => run({}) },
     internalAdapter: {
-      async findOAuthUser(email: string, accountId: string, providerId: string) {
-        if (!existing || existing.user.email !== email) return null;
-        const linkedAccount = existing.accounts.find(
+      async findAccountOwnerByKey({ accountId, providerId }: Account) {
+        const account = existing?.accounts.find(
           (a) => a.providerId === providerId && a.accountId === accountId,
         );
-        return {
-          user: existing.user,
-          accounts: existing.accounts,
-          linkedAccount: linkedAccount ?? null,
-        };
+        return existing && account
+          ? {
+              kind: "owned",
+              user: existing.user,
+              account: { ...account, userId: existing.user.id },
+            }
+          : { kind: "missing" };
       },
-      // Returns the saved account, as the real adapter does: Better Auth 1.6.34 treats nothing as a failed link.
+      async findUserByEmail(email: string) {
+        return existing?.user.email === email ? existing : null;
+      },
       async linkAccount(account: Account) {
         linked.push({ providerId: account.providerId, accountId: account.accountId });
         return account;
@@ -39,12 +44,14 @@ async function signInWith(
       async updateUser() {
         return null;
       },
-      async updateAccount() {},
-      async createOAuthUser() {
-        return {
-          user: { id: "new", email: provider.email, emailVerified: provider.emailVerified },
-          account: {},
-        };
+      async updateAccount() {
+        return existing?.accounts[0];
+      },
+      async createUser(user: Omit<DbUser, "id">) {
+        return { ...user, id: "new" };
+      },
+      async createAccount(account: Account) {
+        return account;
       },
       // Stop before cookies: which user the session is for is all these tests need.
       async createSession(userId: string) {

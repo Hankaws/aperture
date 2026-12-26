@@ -36,7 +36,6 @@ release notes are every line from there down to the previous version.
 - **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
 - **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
 - **The first screen and Settings are shorter.** The home page no longer repeats the same explanation four times before the demo. Settings → Plan no longer shows the pricing cards again, and its tabs scroll instead of squeezing on a phone.
-- **The first page sells one thing.** Paste a pull request. One marked line. Propose, check, decide. A price line. The editor, Bot, and your own agent are links at the bottom.
 - **The two check cards are no longer the same.** “Your agent can ask too” keeps the check list. “Every pull request, checked” shows the line the action marks, and that mark arrives in steps.
 - **The privacy page says what Polar would receive.** Pro and Team are still not on sale. When they are, Polar gets the email, the plan, and the payment details, and Aperture does not get the card number. A refund of a first payment is asked of Polar within 14 days.
 - **Pause the homepage demo.** Choose a step to read its result at your own pace, then resume. The demo pauses automatically when it leaves the screen or you switch tabs. ([#713](https://github.com/Hankaws/aperture/pull/713))

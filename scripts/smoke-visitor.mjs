@@ -256,7 +256,7 @@ try {
 
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [
-    ["/", /The model does not grade its own homework\./],
+    ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
     ["/proof", /137 real agent pull requests/],
     ["/pricing", /Hobby is free and open source\. You bring your own model key/],

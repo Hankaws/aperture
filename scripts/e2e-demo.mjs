@@ -99,7 +99,9 @@ try {
     });
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
     check(
-      /The model does not grade its own homework\./.test(await bodyText(page)),
+      /Open-source, deterministic checks\s+for AI agents' pull requests\./.test(
+        await bodyText(page),
+      ),
       "landing page renders",
     );
     const kb = Math.round(jsBytes / 1024);

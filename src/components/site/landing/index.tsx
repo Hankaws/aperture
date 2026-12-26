@@ -1,14 +1,12 @@
 import { Link } from "@tanstack/react-router";
+import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
-import { SiteTabs } from "@/components/site/site-tabs";
 import { PricingTable } from "@/components/site/pricing-table";
 import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
 import type { BenchSummary } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
 import { summary as benchSummary } from "@/lib/bench/results.json";
-import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { UserButton } from "@/lib/auth/gates";
 import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
@@ -66,102 +64,68 @@ const WORKS_WITH = [
   "LM Studio",
 ] as const;
 
-function WorksWith() {
+function WorksStrip() {
   return (
-    <section className="border-y border-border py-10" aria-label="Works with">
-      <p className="text-center text-xs tracking-[0.22em] text-subtle uppercase">Your key</p>
-      <ul className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 sm:gap-x-12">
-        {WORKS_WITH.map((name) => (
-          <li key={name} className="text-sm font-medium tracking-tight text-muted sm:text-base">
-            {name}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="flex shrink-0 items-center gap-10 pr-10 sm:gap-16 sm:pr-16">
+      {WORKS_WITH.map((name) => (
+        <span key={name} className="text-xl font-medium tracking-tight text-muted sm:text-3xl">
+          {name}
+        </span>
+      ))}
+    </div>
   );
 }
 
-function LandingBar() {
-  const { user, isPending } = useCurrentUserState();
-  const link = "text-sm text-muted hover:text-fg";
+function WorksWith() {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-4 sm:px-6">
-      <div className="pointer-events-auto flex h-14 w-full max-w-5xl items-center gap-3 rounded-full border border-border bg-surface px-3 shadow-[var(--shadow-float)] sm:gap-6 sm:px-5">
-        <Link to="/" className="shrink-0 pl-2 text-sm font-medium tracking-tight text-fg">
-          Aperture
-        </Link>
-        <nav className="hidden items-center gap-6 lg:flex" aria-label="Sections">
-          <Link to="/bot" className={link}>
-            Bot
-          </Link>
-          <Link to="/docs" className={link}>
-            Docs
-          </Link>
-          {showPricing && (
-            <Link to="/pricing" className={link}>
-              Pricing
-            </Link>
-          )}
-        </nav>
-        <div className="ml-auto flex items-center gap-2 sm:gap-4">
-          <SiteTabs />
-          {!isPending && !user && (
-            <Link to="/login" search={{ next: "/app" }} className={`${link} hidden sm:inline`}>
-              Sign in
-            </Link>
-          )}
-          {user && <UserButton compact />}
-          <Link
-            to="/check"
-            className="inline-flex h-9 items-center rounded-full bg-fg px-4 text-sm font-medium text-bg"
-          >
-            Check a PR
-          </Link>
+    <section className="overflow-hidden border-y border-border py-8" aria-label="Works with">
+      <p className="text-center text-xs tracking-[0.22em] text-subtle uppercase">Your key</p>
+      <div className="marquee-fade mt-6 overflow-hidden">
+        <div className="logo-marquee flex w-max">
+          <WorksStrip />
+          <WorksStrip />
         </div>
       </div>
-    </header>
+    </section>
   );
 }
 
 export function Landing() {
   return (
-    <div className="marketing min-h-dvh bg-bg text-fg">
-      <LandingBar />
+    <div className="min-h-dvh bg-bg text-fg">
+      <SiteNav overlay />
       <main>
-        <section className="flex min-h-dvh flex-col items-center justify-center px-6 pt-24 pb-20 text-center">
-          <h1 className="max-w-4xl text-[clamp(2.75rem,6.4vw,5.25rem)] leading-[0.96] font-medium tracking-[-0.045em]">
-            Open-source, deterministic checks for AI agents' pull requests.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg text-pretty text-muted">
-            Paste a pull request link. It says what the agent got wrong, and what it could not
-            check.
-          </p>
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-            <Link
-              to="/check"
-              className="inline-flex h-12 items-center rounded-full bg-fg px-6 text-sm font-medium text-bg"
-            >
-              Check a pull request
-            </Link>
-            <OpenLink className="text-sm text-muted hover:text-fg" label="Open the editor" />
+        <section className="px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
+          <div className="mx-auto flex w-full max-w-6xl flex-col">
+            <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
+              Open-source, deterministic checks{" "}
+              <span className="block">for AI agents&apos; pull requests.</span>
+            </h1>
+            <p className="mt-6 max-w-3xl text-lg text-pretty text-muted sm:text-xl">
+              Paste a pull request link. It says what the agent got wrong, and what it could not
+              check.
+            </p>
+            <HeroCheck />
+            <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-lg">
+              <Link to="/bot" search={{ tab: "check" }} className="w-fit text-muted hover:text-fg">
+                Add one step to your pull requests →
+              </Link>
+              <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
+            </div>
+            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted">
+              Or open the editor and choose “Try the demo”. No account and no API key.{" "}
+              {benchmarkCopy}{" "}
+              <Link to="/benchmark" className="text-fg underline underline-offset-2">
+                See the list →
+              </Link>
+            </p>
+            <div className="mt-12">
+              <CatchDemo />
+            </div>
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-3xl px-6 pb-20">
-          <HeroCheck />
-        </section>
-
         <WorksWith />
-
-        <section className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-5 sm:py-24">
-          <CatchDemo />
-          <p className="mt-6 max-w-2xl text-sm text-pretty text-muted">
-            Or open the editor and choose “Try the demo”. No account and no API key. {benchmarkCopy}{" "}
-            <Link to="/benchmark" className="text-fg underline underline-offset-2">
-              See the list →
-            </Link>
-          </p>
-        </section>
 
         <AskStory />
         <ChecksStory />
@@ -177,7 +141,7 @@ export function Landing() {
           >
             <h2
               id="plans-heading"
-              className="text-center text-3xl font-medium tracking-tight sm:text-4xl"
+              className="text-center text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]"
             >
               Plans
             </h2>
@@ -191,7 +155,9 @@ export function Landing() {
         )}
 
         <section className="mx-auto max-w-3xl px-4 py-16 sm:px-5 sm:py-28">
-          <h2 className="text-3xl font-medium tracking-tight sm:text-4xl">Questions</h2>
+          <h2 className="text-[clamp(3rem,7vw,6rem)] leading-[0.9] font-medium tracking-[-0.03em]">
+            Questions
+          </h2>
           <div className="mt-12 border-t border-border">
             {FAQ.map((item) => (
               <details key={item.q} className="group border-b border-border py-5">

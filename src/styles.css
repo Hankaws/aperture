@@ -70,22 +70,6 @@ html[data-theme="cursor"] {
   color-scheme: dark;
 }
 
-/* The home page only. Other pages stay on the theme the reader picked. */
-.marketing {
-  color-scheme: light;
-  --color-bg: #ffffff;
-  --color-surface: #ffffff;
-  --color-elevated: #f4f4f5;
-  --color-fg: #18181b;
-  --color-muted: #52525b;
-  --color-subtle: #6b6b75;
-  --color-primary: #18181b;
-  --color-primary-fg: #ffffff;
-  --color-border: #e7e7ea;
-  --color-accent: #18181b;
-  --shadow-float: 0 10px 40px -18px rgb(0 0 0 / 0.28);
-}
-
 html[data-theme="clay"] {
   --color-bg: #161412;
   --color-surface: #1e1b18;

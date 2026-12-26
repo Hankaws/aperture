@@ -57,9 +57,9 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   );
 }
 
-export function SiteNav() {
+export function SiteNav({ overlay = false }: { overlay?: boolean }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-bg">
+    <header className={`${overlay ? "absolute inset-x-0 top-0" : "sticky top-0"} z-30 bg-bg`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5">
         <Link
           to="/"

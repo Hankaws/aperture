@@ -11,7 +11,6 @@ import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
 import { EditorStory } from "./editor-story";
-import { HeroCheck } from "./hero-check";
 
 const benchmarkCopy = homepageBenchmarkCopy(benchSummary as BenchSummary);
 
@@ -133,76 +132,98 @@ export function Landing() {
 
           <div className="mx-auto w-full max-w-6xl border-t border-border pt-8">
             <p className="text-sm text-subtle">Products</p>
-            <div className="mt-5 grid gap-4 md:grid-cols-3">
-              <article className="flex min-h-80 flex-col rounded-3xl border border-border bg-surface p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-2xl font-medium">Check</h2>
-                  <span className="text-xs tracking-[0.16em] text-subtle uppercase">A link</span>
-                </div>
-                <p className="mt-3 max-w-[16rem] text-sm leading-relaxed text-muted">
-                  Paste a pull request. The failing line is marked. Nothing is merged.
-                </p>
-                <div className="mt-auto flex flex-col items-end gap-3 pt-8">
-                  <p className="product-in rounded-full bg-elevated px-3 py-1.5 text-sm">
+            <div className="mt-5 grid items-stretch gap-4 md:grid-cols-3">
+              <Link
+                to="/check"
+                className="flex min-h-[30rem] flex-col overflow-hidden rounded-[28px] bg-surface p-6 hover:bg-elevated"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-[1.7rem] font-medium tracking-tight">Check</span>
+                  <span className="text-[11px] tracking-[0.18em] text-subtle uppercase">
+                    A link
+                  </span>
+                </span>
+                <span className="mt-3 max-w-[18rem] text-[15px] leading-relaxed text-muted">
+                  Paste a pull request. The failing line is marked, and what could not be checked is
+                  said too.
+                </span>
+                <span className="relative mt-auto h-56">
+                  <span className="product-float absolute right-1 bottom-28 z-10 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)]">
                     Why did the cart test fail?
-                  </p>
-                  <div className="product-in mr-6 w-full max-w-[15rem] rounded-2xl border border-border bg-bg px-3 py-2.5 shadow-[var(--shadow-float)] [animation-delay:1.1s]">
-                    <p className="font-mono text-xs text-subtle">src/cart.ts</p>
-                    <p className="mt-1 font-mono text-xs">
-                      <span className="text-danger">11</span> const total = cart.total
-                    </p>
-                    <p className="mt-1 text-sm text-danger">used before it is set</p>
-                  </div>
-                </div>
-              </article>
-              <article className="flex min-h-80 flex-col rounded-3xl border border-border bg-surface p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-2xl font-medium">Editor</h2>
-                  <span className="text-xs tracking-[0.16em] text-subtle uppercase">Apply</span>
-                </div>
-                <p className="mt-3 max-w-[16rem] text-sm leading-relaxed text-muted">
-                  The agent changes the file. Nothing is written until you press Apply.
-                </p>
-                <div className="product-in mt-auto rounded-2xl border border-border bg-bg px-3 py-2.5 font-mono text-xs leading-relaxed shadow-[var(--shadow-float)] [animation-delay:0.4s]">
-                  <p className="text-subtle">src/old-tax.ts</p>
-                  <p className="mt-2 text-danger">− old tax path</p>
-                  <p className="product-in text-ok [animation-delay:1.4s]">
-                    + the total is set first
-                  </p>
-                  <p className="product-in mt-3 [animation-delay:2s]">
-                    <span className="inline-flex h-7 items-center rounded-full bg-fg px-3 font-sans text-xs font-medium text-bg">
-                      Apply
+                  </span>
+                  <span className="product-bar absolute right-6 -bottom-2 h-28 w-14 rounded-t-xl bg-accent/70" />
+                  <span className="product-bar absolute right-16 -bottom-6 h-36 w-12 rounded-t-xl bg-accent [animation-delay:-2s]" />
+                  <span className="absolute bottom-0 left-0 z-20 w-[82%] rounded-2xl bg-bg p-4 shadow-[var(--shadow-float)]">
+                    <span className="flex items-center gap-2 text-xs text-subtle">
+                      <span className="size-4 rounded-full bg-danger/20" />
+                      Check
+                      <span className="ml-auto">2 lines</span>
                     </span>
-                  </p>
-                </div>
-              </article>
-              <article className="flex min-h-80 flex-col rounded-3xl border border-border bg-surface p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="text-2xl font-medium">Bot</h2>
-                  <span className="text-xs tracking-[0.16em] text-subtle uppercase">GitHub</span>
-                </div>
-                <p className="mt-3 max-w-[16rem] text-sm leading-relaxed text-muted">
-                  A bot on the repository. A red check stops the pull request.
-                </p>
-                <div className="product-in mt-auto max-w-[15rem] rounded-2xl border border-border bg-bg px-3.5 py-3 shadow-[var(--shadow-float)] [animation-delay:0.7s]">
-                  <p className="text-xs text-subtle">Open · #490</p>
-                  <p className="mt-1 text-sm font-medium">Set the cart total</p>
-                  <p className="product-in mt-2 text-xs text-danger [animation-delay:1.8s]">
-                    Held back. The check is red.
-                  </p>
-                </div>
-              </article>
+                    <span className="mt-3 block text-4xl font-medium tracking-tight">
+                      Held back
+                    </span>
+                    <span className="mt-1 block text-xs text-muted">
+                      src/cart.ts is used before it is set.
+                    </span>
+                  </span>
+                </span>
+              </Link>
+              <Link
+                to="/bot"
+                className="flex min-h-[30rem] flex-col overflow-hidden rounded-[28px] bg-surface p-6 hover:bg-elevated"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-[1.7rem] font-medium tracking-tight">Bot</span>
+                  <span className="text-[11px] tracking-[0.18em] text-subtle uppercase">
+                    GitHub
+                  </span>
+                </span>
+                <span className="mt-3 max-w-[18rem] text-[15px] leading-relaxed text-muted">
+                  A bot on the repository. It hands the pull request back when a check is red.
+                </span>
+                <span className="relative mt-auto h-56">
+                  <span className="absolute -bottom-10 left-1/2 h-32 w-44 -translate-x-1/2 rounded-full bg-ok/25 blur-2xl" />
+                  <span className="product-float absolute inset-x-3 bottom-3 rounded-2xl bg-elevated p-4 shadow-[var(--shadow-float)] [animation-delay:-1.5s]">
+                    <span className="block text-xs text-subtle">Needs your OK</span>
+                    <span className="mt-1 block text-base font-medium">Pull request #490</span>
+                    <span className="mt-0.5 block text-sm text-muted">Set the cart total</span>
+                    <span className="mt-4 flex items-center gap-4 text-sm">
+                      <span className="rounded-full bg-fg/10 px-3 py-1">Hold it</span>
+                      <span className="text-muted">Edit first</span>
+                    </span>
+                  </span>
+                </span>
+              </Link>
+              <Link
+                to="/app"
+                className="flex min-h-[30rem] flex-col overflow-hidden rounded-[28px] bg-surface p-6 hover:bg-elevated"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-[1.7rem] font-medium tracking-tight">Editor</span>
+                  <span className="text-[11px] tracking-[0.18em] text-subtle uppercase">Apply</span>
+                </span>
+                <span className="mt-3 max-w-[18rem] text-[15px] leading-relaxed text-muted">
+                  The agent changes the file. Nothing is written until you press Apply.
+                </span>
+                <span className="relative mt-auto h-56">
+                  <span className="product-float absolute inset-x-1 -bottom-6 overflow-hidden rounded-t-2xl border border-border bg-bg shadow-[var(--shadow-float)] [animation-delay:-3s]">
+                    <span className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted">
+                      <span className="font-mono">cart.ts</span>
+                      <span className="text-ok">+1</span>
+                    </span>
+                    <span className="block px-3 py-3 font-mono text-[13px] leading-7 text-muted">
+                      <span className="block">const tax = oldTax()</span>
+                      <span className="block bg-ok/15 text-ok">+ const total = items.sum()</span>
+                      <span className="block">return total</span>
+                    </span>
+                  </span>
+                </span>
+              </Link>
             </div>
           </div>
 
           <div className="mx-auto mt-16 w-full max-w-6xl pb-16">
-            <HeroCheck />
-            <p className="mt-4 text-sm text-muted">
-              <Link to="/bot" search={{ tab: "check" }} className="hover:text-fg">
-                Add one step to your pull requests
-              </Link>
-            </p>
-            <p className="mt-8 text-sm text-pretty text-muted">
+            <p className="text-sm text-pretty text-muted">
               Or open the editor and choose “Try the demo”. No account and no API key.{" "}
               {benchmarkCopy}{" "}
               <Link to="/benchmark" className="text-fg underline underline-offset-2">

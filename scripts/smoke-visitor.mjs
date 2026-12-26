@@ -313,10 +313,10 @@ try {
   }
 
   // 1b. The anonymous counts (src/lib/event-counts.ts), only on a server on this computer, so a
-  // real site's counts never get the smoke's. A visitor opens the home page's example, checks a
-  // pull request (the test site's recorded one, as GitHub is not read here) and presses "Check
-  // every new change": the server takes `add-after-example`. A browser that asks not to be
-  // tracked (Global Privacy Control) sends no count at all.
+  // real site's counts never get the smoke's. A visitor opens /check, checks a pull request
+  // (the test site's recorded one, as GitHub is not read here) and presses "Check every new
+  // change": the server takes `add-after-example`. A browser that asks not to be tracked
+  // (Global Privacy Control) sends no count at all.
   if (/^(localhost|127\.|\[::1\]$)/.test(new URL(base).hostname)) {
     for (const declines of [false, true]) {
       const who = declines ? "a visitor who declines tracking" : "a visitor";
@@ -336,9 +336,7 @@ try {
           );
         if (event) sent.push(event[0]);
       });
-      await page.goto(`${base}/`, { waitUntil: "networkidle" });
-      await page.locator("[data-hero-example]").first().click();
-      await page.waitForURL(/\/check/, { timeout: 15_000 });
+      await page.goto(`${base}/check`, { waitUntil: "networkidle" });
       // Opened from a link someone passed on: `shared-opened`, and the address drops the marker.
       const opened = declines
         ? null
@@ -412,7 +410,7 @@ try {
           res?.ok() === true,
           `${who}: Check every new change after an example is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
         );
-        check(sent.includes("example-home"), `${who}: opening the home page's example is counted`);
+        check(sent.includes("add-after-example"), `${who}: Check every new change is counted`);
       } else {
         await page.waitForTimeout(3000);
         check(

@@ -1840,26 +1840,33 @@ html[data-theme="contrast"][data-accent="pink"] {
 .meet-in-3 {
   animation-delay: 1s;
 }
-@keyframes product-in {
+@keyframes product-float {
   0%,
-  10% {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  24%,
-  76% {
-    opacity: 1;
-    transform: none;
-  }
-  90%,
   100% {
-    opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
+  }
+  50% {
+    transform: translateY(0);
   }
 }
 
-.product-in {
-  animation: product-in 8s var(--ease-smooth-out) infinite both;
+@keyframes product-bar {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.product-float {
+  animation: product-float 7s var(--ease-smooth-out) infinite;
+}
+
+.product-bar {
+  transform-origin: bottom;
+  animation: product-bar 7s var(--ease-smooth-out) infinite;
 }
 @keyframes meet-in {
   from {
@@ -1888,7 +1895,8 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-face,
   .meet-in,
   .meet-line,
-  .product-in,
+  .product-float,
+  .product-bar,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
@@ -1908,7 +1916,8 @@ html[data-theme="contrast"][data-accent="pink"] {
     opacity: 1;
     transform: none;
   }
-  .product-in {
+  .product-float,
+  .product-bar {
     opacity: 1;
     transform: none;
   }

@@ -10,7 +10,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Draft PR |
 | 8.3 | Alerting, monitoring, health and incident/support runbooks | Draft PR |
 | 8.4 | Load and soak checks that run locally, with recorded limits | Draft PR |
-| 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Planned |
+| 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Draft PR |
 | 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Planned |
 | 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Planned |
 | 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Planned |
@@ -61,9 +61,12 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 `src/lib/ops/load-soak-run.ts` and `scripts/load-soak-check.ts` run a burst and several soak rounds on a disposable database in memory (PGLite): concurrent rate-limit counts, project saves and reads, bot chat writes and reads, background job starts racing for one account's slots, and `/api/health` reports. `src/lib/ops/load-soak.ts` sums up p50, p95 and p99 latency, the error rate, throughput and memory growth over the soak, and checks them against proposed budgets, together with the rate-limit and job-slot limits. The check takes no database address, refuses any target that is not on this computer, and makes no network calls. [phase-8-load-soak.md](phase-8-load-soak.md) records the local measurements, which are not production capacity, and what still needs a run on staging with PostgreSQL.
 
+## Phase 8.5 — Release candidate review
+
+`src/lib/ops/release-candidate.ts` and `scripts/release-candidate-check.ts` compare the last release tag with a candidate ref, list the changed migrations, auth and security, billing, workflow, public package and dependency files, check that `package.json` and `package-lock.json` agree, that no dependency is a git, URL or wildcard spec, and that every locked registry package has an integrity hash, look at `engines`, install scripts, licenses and the publishable packages, and draft release notes from the Unreleased part of `CHANGELOG.md`, marked DRAFT with the version TBD. It reads only the repository and its git history. [phase-8-release-candidate.md](phase-8-release-candidate.md) records the run from `v0.56.1` to Phase 8.4: no blocking findings, one warning (no `engines.node`), and the draft notes.
+
 ## Later slices
 
-- **8.5 Release candidate.** Compare `main` with the release candidate, review dependencies and lockfile reproducibility, and draft release notes.
 - **8.6 Release plan.** A written merge, deploy, rollback and publish plan. Every step waits for the owner.
 - **8.7 Adoption.** Contributor onboarding, demo and positioning that match verified behaviour.
 - **8.8 Measures.** A design for check detection, false positives, completion, latency and reliability, collected only after the owner approves.

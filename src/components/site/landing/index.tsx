@@ -151,18 +151,18 @@ export function Landing() {
                     failed and says what it could not check. Nothing here is merged.
                   </span>
                 </span>
-                <span className="relative mt-5 h-80">
-                  <span className="absolute inset-x-4 bottom-0 flex h-64 items-end gap-2">
+                <span className="relative mt-6 h-80">
+                  <span className="absolute inset-x-6 bottom-0 flex h-64 items-end gap-2 sm:inset-x-7">
                     <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
                     <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
                     <span className="h-[40%] flex-1 rounded-t-md bg-elevated" />
                     <span className="h-[62%] flex-1 rounded-t-md bg-elevated" />
                     <span className="product-bar h-[94%] w-10 rounded-t-md bg-accent" />
                   </span>
-                  <span className="absolute top-2 right-5 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)]">
+                  <span className="absolute top-2 right-6 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)] sm:right-7">
                     Why did the cart test fail?
                   </span>
-                  <span className="absolute bottom-16 left-5 z-10 w-[76%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)]">
+                  <span className="absolute bottom-16 left-6 z-10 w-[72%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)] sm:left-7">
                     <span className="flex items-center gap-2 text-xs text-subtle">
                       <span className="size-4 rounded-full bg-danger/25" />
                       Check
@@ -193,7 +193,7 @@ export function Landing() {
                     back. It does not open one until the checks are clear.
                   </span>
                 </span>
-                <span className="mt-5 flex h-80 flex-col items-center justify-between px-5 pb-4">
+                <span className="mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
                   <span className="w-full rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
                     <span className="block text-xs text-subtle">Needs your OK</span>
                     <span className="mt-1 block text-lg font-medium">Pull request #490</span>
@@ -227,42 +227,47 @@ export function Landing() {
                   writes the line. Nothing is written until you press Apply.
                 </span>
               </span>
-              <span className="mx-4 mt-5 mb-4 overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-6">
+              <span className="mx-6 mt-6 mb-6 overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
                 <span className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3 text-xs">
                   <span className="text-subtle">shop</span>
                   <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
                 </span>
-                <span className="grid min-h-52 sm:grid-cols-[9rem_minmax(0,1fr)_13rem]">
+                <span className="grid sm:min-h-56 sm:grid-cols-[9.5rem_minmax(0,1fr)_14rem]">
                   <span className="hidden border-r border-border bg-surface px-2 py-2 text-xs text-subtle sm:block">
-                    <span className="block px-1.5">src</span>
-                    <span className="mt-1 block rounded-md bg-list-selected px-1.5 py-0.5 text-fg">
+                    <span className="flex h-7 items-center px-2">src</span>
+                    <span className="flex h-7 items-center rounded-md bg-list-selected px-2 text-fg">
                       cart.ts
                     </span>
-                    <span className="mt-0.5 block px-1.5">tax.ts</span>
+                    <span className="flex h-7 items-center px-2">tax.ts</span>
                   </span>
-                  <span className="px-4 py-3 font-mono text-[13px] leading-7 text-muted">
-                    <span className="block">
-                      <span className="mr-4 text-subtle">10</span>let tax = oldTax()
+                  <span className="py-3 font-mono text-[13px] leading-7 text-muted">
+                    <span className="grid grid-cols-[2.75rem_1fr] px-4">
+                      <span className="text-subtle">10</span>
+                      <span>let tax = oldTax()</span>
                     </span>
-                    <span className="editor-line -mx-4 mt-0.5 block bg-ok/15 px-4 text-ok">
-                      <span className="mr-4">11</span>+ let total = 0
-                      <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
+                    <span className="editor-line grid grid-cols-[2.75rem_1fr] bg-ok/15 px-4 text-ok">
+                      <span>11</span>
+                      <span>
+                        + let total = 0
+                        <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
+                      </span>
                     </span>
-                    <span className="block">
-                      <span className="mr-4 text-subtle">12</span>return total
+                    <span className="grid grid-cols-[2.75rem_1fr] px-4">
+                      <span className="text-subtle">12</span>
+                      <span>return total</span>
                     </span>
                   </span>
-                  <span className="flex flex-col border-t border-border bg-surface px-3 py-3 sm:border-t-0 sm:border-l">
+                  <span className="flex flex-col border-t border-border bg-surface px-4 py-4 sm:border-t-0 sm:border-l">
                     <span className="text-xs text-subtle">Composer</span>
                     <span className="mt-2 text-sm">Set the total first.</span>
-                    <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
+                    <span className="editor-apply mt-auto inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
                       Apply
                     </span>
                   </span>
                 </span>
-                <span className="flex h-7 items-center justify-between border-t border-border bg-surface px-3 text-[11px] text-subtle">
+                <span className="flex h-8 items-center justify-between border-t border-border bg-surface px-4 text-[11px] text-subtle">
                   <span>You apply</span>
-                  <span>Ln 11</span>
+                  <span className="tabular-nums">Ln 11</span>
                 </span>
               </span>
             </Link>

@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The product pictures line up with the type.** The chart, the pull request, and the editor window use the same inset as the title. Line numbers in the editor share one column.
 - **The Editor card is the editor.** It is as wide as the row. Files, the change, and Composer sit side by side, and the status line says you apply.
 - **The Editor card fits.** Files and the change sit side by side. Composer and Apply are a line under them, so the code is readable.
 - **The editor card arrives in order.** The new line comes in, the caret blinks, then Apply. The chart bar only breathes. Nothing unused is left in that animation.

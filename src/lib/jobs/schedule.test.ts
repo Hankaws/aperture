@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { enqueueOccurrence } from "./schedule.ts";
+import { enqueueOccurrence, scheduleBatchSql } from "./schedule.ts";
 
 test("scheduled jobs respect ownership, policy, budgets, capacity and cadence", async () => {
   const db = new PGlite();
@@ -76,6 +76,36 @@ test("scheduled jobs respect ownership, policy, budgets, capacity and cadence", 
     assert.equal(await run("next"), true);
     await db.exec("delete from user_projects");
     assert.equal((await db.query("select * from project_schedules")).rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("the scheduler flags only live jobs for the matching owner and skips seen schedules", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create table project_schedules(id text primary key, user_id text, project_id text,
+        instruction text, enabled boolean default true, next_run timestamptz default now(), checked_at timestamptz);
+      create table user_jobs(schedule_id text,user_id text,status text);
+      insert into project_schedules(id,user_id)
+        select id,'a' from unnest(array['idle','done','queued','paused','running','other']) as id;
+      insert into user_jobs values ('done','a','done'), ('queued','a','queued'),
+        ('paused','a','paused'), ('running','a','running'), ('other','b','running');
+      update project_schedules set next_run=now()+interval '1 day' where id='queued';
+    `);
+    const batch = async (seen: string[]) =>
+      (await db.query<{ id: string; has_active: boolean }>(scheduleBatchSql, [seen, 10])).rows;
+    const rows = await batch([]);
+    assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.has_active])), {
+      idle: false,
+      done: false,
+      other: false,
+      queued: true,
+      paused: true,
+      running: true,
+    });
+    assert.deepEqual(await batch(rows.map((r) => r.id)), []);
   } finally {
     await db.close();
   }

@@ -32,6 +32,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
+
 - **Pause the homepage demo.** Choose a step to read its result at your own pace, then resume. The demo pauses automatically when it leaves the screen or you switch tabs. ([#713](https://github.com/Hankaws/aperture/pull/713))
 - **Public pages download less JavaScript before they are interactive.** The toast library loads after first paint, the sample project's files are no longer part of the shared entry script, the home page ships only the benchmark summary, and Check, Docs, Proof, the scoreboard and Bot load the signed-in sidebar only for someone who is signed in.
 - **Upgraded core framework and build tooling dependencies.** Bumped `vite` (`8.4.6`), `rolldown` (`1.6.0`), `@tanstack/react-start` (`1.170.3`), `@tanstack/react-router` (`1.172.1`), `react` / `react-dom` (`19.3.1`), `tailwindcss` / `@tailwindcss/vite` (`4.3.5`), `@electric-sql/pglite` (`0.5.17`), and `@codemirror/*` packages to their latest compatible minor/patch releases, and dropped the superseded `@tanstack/start-server-core` override. Preview servers pass Vite 8.4's `--bypass-lock`, so the checks that serve one build twice at once (two servers on PostgreSQL, and a site without its database beside one closed for a repair) still start. The `undici` and `zod` ranges now start at the patched versions already locked (`^7.30.2`, `^4.6.7`).

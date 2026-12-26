@@ -10,7 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
-- **The chat page shows the chat working.** Signed out, a tab plays that scene once. The scenes are a real answer, a pull-request card, the memory column, Composer waiting on Apply, and another saved key when a model is down. It does not advance on its own. Nothing moves when motion is reduced.
+- **The chat page shows the chat working.** Signed out, a tab plays that scene once. The scenes are an answer, a pull-request card, the memory column, Composer waiting on Apply, another saved key, speaking into the box, the open file, and a bot that opens a pull request only when the checks are clear. It does not advance on its own. Nothing moves when motion is reduced.
 - **The hosted site can make a nightly copy.** The copy goes to a private GitHub repository, locked before it leaves, and only the owner's key opens it. Sign-ins and saved model keys stay out. The first copy is made after this version is published and the nightly job is run.
 
 - **Phase 7.5 team seats, usage view, and launch checklist.** On the hosted service, a Team account can create a team organization and its owner or admins can add and remove members within the seat count; Settings → Plan shows your plan, server sandbox runs this month, and background jobs running now, with upgrade and billing buttons only when paid plans are on sale. Self-hosted mode is unchanged, and paid sales stay off until the owner completes the launch checklist.

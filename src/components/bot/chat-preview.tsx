@@ -8,6 +8,7 @@ import {
   CornerDownRight,
   GitPullRequest,
   LoaderCircle,
+  Mic,
   Plus,
   Volume2,
 } from "lucide-react";
@@ -17,7 +18,7 @@ import { mascotFor } from "@/lib/bot/mascot";
 import { cn } from "@/lib/utils";
 import { MascotAvatar } from "./mascot";
 
-type Kind = "chat" | "check" | "memory" | "composer" | "backup";
+type Kind = "chat" | "check" | "memory" | "composer" | "backup" | "voice" | "file" | "bot";
 
 type Scene = {
   id: Kind;
@@ -93,6 +94,39 @@ const SCENES: Scene[] = [
     ask: "Why does the cart test fail?",
     follow: "Ask GPT this time",
     lines: ["Grok is not answering. The model is overloaded."],
+  },
+  {
+    id: "voice",
+    label: "Voice",
+    chat: "Said, not typed",
+    left: "Press the microphone.",
+    right: "What you say lands in the box, then it answers.",
+    ask: "Why does the cart test fail?",
+    follow: "And the fix?",
+    lines: [
+      "You said it. total is read before anything sets it.",
+      "Set it from the items, then assert.",
+    ],
+  },
+  {
+    id: "file",
+    label: "Open file",
+    chat: "cart.ts is open",
+    left: "It sees the file you have open.",
+    right: "Ask about the code without pasting it.",
+    ask: "What is wrong on this line?",
+    follow: "Change it",
+    lines: ["Line 11 reads cart.total.", "Nothing in this file sets it first."],
+  },
+  {
+    id: "bot",
+    label: "Bot",
+    chat: "Open the fix",
+    left: "A bot can do the work on GitHub.",
+    right: "It opens a pull request only when the checks are clear.",
+    ask: "Fix the cart total and open a pull request.",
+    follow: "Show the diff",
+    lines: ["Agent Check is clear.", "Opened pull request #490."],
   },
 ];
 
@@ -176,6 +210,7 @@ export function ChatPreview() {
 
   const composer = sent ? follow : draft;
   const showCaret = !reduced && composer.length > 0;
+  const listening = scene.id === "voice" && !sent && draft.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -228,7 +263,7 @@ export function ChatPreview() {
               Play again
             </button>
             <p className="mt-5 px-2 text-xs text-subtle">Chats</p>
-            <ul className="mt-1 flex flex-1 flex-col gap-0.5">
+            <ul className="mt-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
               {SCENES.map((item, index) => (
                 <li key={item.id}>
                   <button
@@ -255,6 +290,11 @@ export function ChatPreview() {
 
           <div className="flex min-w-0 flex-1 flex-col" aria-hidden>
             <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden px-4 py-5 sm:px-6">
+              {scene.id === "file" && (
+                <p className="mr-auto rounded-full border border-border px-3 py-1 font-mono text-xs text-muted">
+                  Open · src/cart.ts
+                </p>
+              )}
               {sent && (
                 <div className="ml-auto flex w-full max-w-[85%] flex-col items-end gap-2">
                   {scene.id === "check" && <PullStub />}
@@ -290,6 +330,14 @@ export function ChatPreview() {
                 </p>
                 <div className="mt-3 flex items-center gap-3 text-subtle">
                   <Plus className="size-4" />
+                  <span
+                    className={cn(
+                      "grid size-7 place-items-center rounded-full",
+                      listening ? "bg-danger/15 text-danger" : "text-subtle",
+                    )}
+                  >
+                    <Mic className="size-3.5" />
+                  </span>
                   <span className="ml-auto text-xs">
                     {scene.id === "backup" && done ? "GPT" : "Grok"}
                   </span>
@@ -491,6 +539,27 @@ function Reply({ scene, reply, done }: { scene: Kind; reply: string; done: boole
       </>
     );
   }
+  if (scene === "bot") {
+    return (
+      <>
+        {lines.map((line) => (
+          <p key={line} className="mt-1 first:mt-0">
+            {line}
+          </p>
+        ))}
+        {done && (
+          <div className="mt-3 rounded-2xl border border-border bg-bg px-3.5 py-3">
+            <p className="flex items-center gap-1.5 text-xs text-muted">
+              <GitPullRequest className="size-3.5" aria-hidden />
+              Open · #490
+            </p>
+            <p className="mt-1 text-sm font-medium">Set the cart total</p>
+            <p className="mt-1 text-xs text-subtle">A red check would have stopped it.</p>
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {lines.map((line) => (
@@ -498,7 +567,13 @@ function Reply({ scene, reply, done }: { scene: Kind; reply: string; done: boole
           {line}
         </p>
       ))}
-      {done && (
+      {scene === "voice" && done && (
+        <p className="mt-3 inline-flex items-center gap-1 text-xs text-subtle">
+          <Volume2 className="size-3.5" aria-hidden />
+          Read aloud
+        </p>
+      )}
+      {scene === "memory" && done && (
         <p className="mt-3 text-xs text-subtle lg:hidden">
           Memory would open on the right: one thing waiting, two remembered.
         </p>

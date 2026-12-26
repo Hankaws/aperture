@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { EXAMPLE } from "@/lib/mcp-server/example";
 import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
-import { Frame, useClock } from "./story";
+import { Frame } from "./story";
+import { useClock } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };

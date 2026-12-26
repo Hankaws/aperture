@@ -1,18 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useClock } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
-
-export function useClock(steps: number, ms: number, reduced: boolean) {
-  const [phase, setPhase] = useState(reduced ? steps - 1 : 0);
-  useEffect(() => {
-    if (reduced) {
-      setPhase(steps - 1);
-      return;
-    }
-    const id = window.setInterval(() => setPhase((n) => (n + 1) % steps), ms);
-    return () => window.clearInterval(id);
-  }, [reduced, steps, ms]);
-  return phase;
-}
 
 export function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (

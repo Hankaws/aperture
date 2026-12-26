@@ -12,9 +12,9 @@ export const pullCardFacts = createServerFn({ method: "POST" })
     const link = parsePullLink(data.url);
     if (!link) return null;
     const { overLimit } = await import("@/lib/security/rate-limit");
-    const { callerAddress } = await import("./public-pull.server");
+    const { callerLimitId } = await import("./public-pull.server");
     // Past the limit it is a plain link, as for a page that cannot be read.
-    if (await overLimit("pullCards", context.userId ?? `ip:${callerAddress()}`)) return null;
+    if (await overLimit("pullCards", context.userId ?? callerLimitId())) return null;
     const { readPullCard } = await import("./pull-card.server");
     return readPullCard(link);
   });

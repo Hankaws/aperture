@@ -295,7 +295,9 @@ function PrivacyPage() {
           <span className="text-fg">APERTURE_MODEL=replay</span>, every send is a recording, even
           with your own key saved. On any other host, the key you pick is the one that is called. A
           send without an account puts a random ID in a cookie in this browser, for six months, so
-          that each browser has its own limit.
+          that each browser has its own limit. A check of a public pull request, or a pull request
+          shown as a card in a chat, is limited per address when nobody is signed in. The address
+          itself is not kept for that: only a keyed hash of it, deleted within half an hour.
         </p>
 
         <p className="mt-10 text-sm text-muted">

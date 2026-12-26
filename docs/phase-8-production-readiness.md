@@ -7,7 +7,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | Slice | What | State |
 | --- | --- | --- |
 | 8.1 | Security and privacy audit, held as offline checks, with the gaps it found fixed | Draft PR |
-| 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Planned |
+| 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Draft PR |
 | 8.3 | Alerting, monitoring, health and incident/support runbooks | Planned |
 | 8.4 | Load and soak checks that run locally, with recorded limits | Planned |
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Planned |
@@ -47,9 +47,12 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 **Not covered here:** an independent human review, a penetration test, the framing and new headers on the live deployment, and dependency advisories (8.5). Server-function rate limits and caller checks stay with `server-fn-limits.test.ts`.
 
+## Phase 8.2 — Recovery exercise
+
+`src/lib/backup/recovery-exercise.ts` and `scripts/recovery-exercise.ts` restore a nightly copy into a fresh database in memory, replay deletions from a disposable journal, and measure the steps. [phase-8-recovery-rpo-rto.md](phase-8-recovery-rpo-rto.md) records the drill, its measurements and the proposed RPO and RTO, which wait for the owner.
+
 ## Later slices
 
-- **8.2 Recovery exercise.** Restore a nightly-copy format into an empty disposable database, replay deletions from the independent journal, and record elapsed time and the recovery point against proposed RPO/RTO for the owner to approve. No production restore.
 - **8.3 Alerting and incidents.** Write down who is told, how fast, and what they do, and close gaps in health signals that the existing site watch cannot see. No outside monitoring account is created without the owner.
 - **8.4 Load and soak.** Run the existing local load scripts against a built app and a disposable database, and record the step where errors or latency pass the limit.
 - **8.5 Release candidate.** Compare `main` with the release candidate, review dependencies and lockfile reproducibility, and draft release notes.

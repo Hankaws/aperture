@@ -9,7 +9,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | 8.1 | Security and privacy audit, held as offline checks, with the gaps it found fixed | Draft PR |
 | 8.2 | Recovery exercise on disposable databases, with measured and documented RPO/RTO | Draft PR |
 | 8.3 | Alerting, monitoring, health and incident/support runbooks | Draft PR |
-| 8.4 | Load and soak checks that run locally, with recorded limits | Planned |
+| 8.4 | Load and soak checks that run locally, with recorded limits | Draft PR |
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Planned |
 | 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Planned |
 | 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Planned |
@@ -57,9 +57,12 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 [phase-8-incident-support-runbooks.md](phase-8-incident-support-runbooks.md) writes down what watches the site today and how late it can be, the severity levels and triage, and what to do for health, database and 5xx problems, a missed nightly copy and the restore lock, a failed account deletion, and sign-in, provider key or webhook outages, with a support checklist. The thresholds are proposals. No outside monitoring account or alert destination is set up; that waits for the owner.
 
+## Phase 8.4 — Local load and soak checks
+
+`src/lib/ops/load-soak-run.ts` and `scripts/load-soak-check.ts` run a burst and several soak rounds on a disposable database in memory (PGLite): concurrent rate-limit counts, project saves and reads, bot chat writes and reads, background job starts racing for one account's slots, and `/api/health` reports. `src/lib/ops/load-soak.ts` sums up p50, p95 and p99 latency, the error rate, throughput and memory growth over the soak, and checks them against proposed budgets, together with the rate-limit and job-slot limits. The check takes no database address, refuses any target that is not on this computer, and makes no network calls. [phase-8-load-soak.md](phase-8-load-soak.md) records the local measurements, which are not production capacity, and what still needs a run on staging with PostgreSQL.
+
 ## Later slices
 
-- **8.4 Load and soak.** Run the existing local load scripts against a built app and a disposable database, and record the step where errors or latency pass the limit.
 - **8.5 Release candidate.** Compare `main` with the release candidate, review dependencies and lockfile reproducibility, and draft release notes.
 - **8.6 Release plan.** A written merge, deploy, rollback and publish plan. Every step waits for the owner.
 - **8.7 Adoption.** Contributor onboarding, demo and positioning that match verified behaviour.

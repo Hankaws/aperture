@@ -636,304 +636,326 @@ export function PrivateChat({
   );
 
   return (
-    <section
-      className={cn("relative flex h-full min-h-0 flex-col", className)}
-      aria-label={`Private chat with ${name}`}
-    >
-      <div className="flex min-h-14 items-center justify-between gap-2 px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {lead}
-          <Face bot={bot} size="sm" working={busy} />
-          <div className="min-w-0">
-            {/* On the chat page, the bot's name is the page's heading; in a bubble, a line of it. */}
-            {page ? (
-              <h1 className="truncate text-sm font-medium">{name}</h1>
-            ) : (
-              <p className="truncate text-sm font-medium">
-                {bot || summoned ? name : "Private chat"}
+    <div className={cn("flex h-full min-h-0 min-w-0 flex-1", className)}>
+      <section
+        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+        aria-label={`Private chat with ${name}`}
+      >
+        <div className="flex min-h-14 items-center justify-between gap-2 px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {lead}
+            <Face bot={bot} size="sm" working={busy} />
+            <div className="min-w-0">
+              {/* On the chat page, the bot's name is the page's heading; in a bubble, a line of it. */}
+              {page ? (
+                <h1 className="truncate text-sm font-medium">{name}</h1>
+              ) : (
+                <p className="truncate text-sm font-medium">
+                  {bot || summoned ? name : "Private chat"}
+                </p>
+              )}
+              <p className="flex items-center gap-1 truncate text-xs text-subtle">
+                <Lock className="size-3 shrink-0" aria-hidden />
+                {editor && peek
+                  ? `In the editor, on ${peek.project}`
+                  : summoned
+                    ? "Private. Nothing is posted anywhere."
+                    : "Just you and the bot. Nothing is posted anywhere."}
               </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {memory.available && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setMemoryOpen((v) => !v)}
+                aria-pressed={memoryOpen}
+                aria-label={`Memory: ${kept} ${kept === 1 ? "thing" : "things"} remembered`}
+                title={`What ${name} remembers about you`}
+              >
+                <Brain className="size-4" />
+                {kept > 0 && <span className="text-xs tabular-nums">{kept}</span>}
+              </Button>
             )}
-            <p className="flex items-center gap-1 truncate text-xs text-subtle">
-              <Lock className="size-3 shrink-0" aria-hidden />
-              {editor && peek
-                ? `In the editor, on ${peek.project}`
-                : summoned
-                  ? "Private. Nothing is posted anywhere."
-                  : "Just you and the bot. Nothing is posted anywhere."}
-            </p>
+            {entries.length > 0 && (
+              <ChatExportMenu title={title || titleOf(entries)} botName={name} entries={entries} />
+            )}
+            {/* On the chat page, a chat is deleted from the list of chats instead. */}
+            {entries.length > 0 && !page && !summoned && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => update([])}
+                disabled={busy}
+                aria-label="Clear the chat"
+                title="Clear the chat"
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
+            {actions}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {memory.available && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setMemoryOpen((v) => !v)}
-              aria-pressed={memoryOpen}
-              aria-label={`Memory: ${kept} ${kept === 1 ? "thing" : "things"} remembered`}
-              title={`What ${name} remembers about you`}
-            >
-              <Brain className="size-4" />
-              {kept > 0 && <span className="text-xs tabular-nums">{kept}</span>}
-            </Button>
-          )}
-          {entries.length > 0 && (
-            <ChatExportMenu title={title || titleOf(entries)} botName={name} entries={entries} />
-          )}
-          {/* On the chat page, a chat is deleted from the list of chats instead. */}
-          {entries.length > 0 && !page && !summoned && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => update([])}
-              disabled={busy}
-              aria-label="Clear the chat"
-              title="Clear the chat"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
-          {actions}
-        </div>
-      </div>
 
-      {memoryOpen && <MemoryPanel store={memory} onClose={() => setMemoryOpen(false)} />}
+        {memoryOpen && (
+          <MemoryPanel
+            store={memory}
+            onClose={() => setMemoryOpen(false)}
+            className={page ? "md:hidden" : undefined}
+          />
+        )}
 
-      <div data-chat-scroll className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-          <AddToChat thread={thread} onAdd={quoting.quote} />
-          {/* In the editor, the code comes first: the editor says what is missing itself. */}
-          {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
-            <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
-          )}
-          {empty && (
-            <div className="flex min-h-[min(60dvh,32rem)] flex-col items-center justify-center py-6 text-center">
-              <Face bot={bot} size="xl" />
-              <h1 className="mt-5 text-2xl font-medium tracking-tight text-balance sm:text-3xl">
-                {greetingFor(new Date().getHours())}
-                {firstName ? `, ${firstName}` : ""}.
-              </h1>
-              <p className="mt-1.5 text-pretty text-muted">
-                I&apos;m {name}. What&apos;s on your mind?
-              </p>
-              <div className="mt-7 w-full max-w-2xl text-left">{composer}</div>
-              {suggestions}
-              {/* Someone new: getting set up, under the greeting rather than over it. */}
-              <div className="mt-10 w-full max-w-2xl text-left">
-                <WelcomeTour onNavigate={onNavigate} />
-              </div>
-            </div>
-          )}
-          {entries.length === 0 && !busy && !page && (
-            <div className="flex flex-col items-center px-2 py-6 text-center">
-              <Face bot={bot} size="lg" />
-              <p className="mt-4 text-lg font-medium text-balance">
-                {editor
-                  ? `What should we do in ${peek?.project ?? "your project"}?`
-                  : summoned
-                    ? `${greetingFor(new Date().getHours())}. How can I help?`
-                    : "Ask me anything."}
-              </p>
-              <p className="mt-1 max-w-md text-sm text-pretty text-muted">
-                {editor
-                  ? "I see your open file and the whole project. Ask about the code, or tell me what to change: I have Composer do it and check it, and you press Apply."
-                  : "Questions, writing, planning, code. This chat is yours alone: it belongs to no repository, and nothing here reaches GitHub."}
-              </p>
-              {suggestions}
-              {/* Over a page, someone new gets set up under the greeting, as on the chat page. */}
-              {summoned && !editor && (
-                <div className="mt-8 w-full max-w-2xl text-left">
+        <div
+          data-chat-scroll
+          className="relative min-h-0 flex-1 overflow-y-auto"
+          aria-live="polite"
+        >
+          <div ref={thread} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+            <AddToChat thread={thread} onAdd={quoting.quote} />
+            {/* In the editor, the code comes first: the editor says what is missing itself. */}
+            {!empty && !editor && !(summoned && entries.length === 0 && !busy) && (
+              <WelcomeTour onNavigate={onNavigate} compact={entries.length > 0 || busy} />
+            )}
+            {empty && (
+              <div className="flex min-h-[min(60dvh,32rem)] flex-col items-center justify-center py-6 text-center">
+                <Face bot={bot} size="xl" />
+                <h1 className="mt-5 text-2xl font-medium tracking-tight text-balance sm:text-3xl">
+                  {greetingFor(new Date().getHours())}
+                  {firstName ? `, ${firstName}` : ""}.
+                </h1>
+                <p className="mt-1.5 text-pretty text-muted">
+                  I&apos;m {name}. What&apos;s on your mind?
+                </p>
+                <div className="mt-7 w-full max-w-2xl text-left">{composer}</div>
+                {suggestions}
+                {/* Someone new: getting set up, under the greeting rather than over it. */}
+                <div className="mt-10 w-full max-w-2xl text-left">
                   <WelcomeTour onNavigate={onNavigate} />
                 </div>
-              )}
-            </div>
-          )}
-
-          {entries.map((entry, at) =>
-            entry.role === "user" ? (
-              <div key={entry.id} className="group flex flex-col items-end gap-1.5">
-                <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
-                {editing?.id === entry.id ? (
-                  <EditMessage
-                    text={editing.text}
-                    dropped={droppedBy(entries, entry.id)}
-                    hadFiles={(entry.files?.length ?? 0) > 0}
-                    onChange={(text) => setEditing({ id: entry.id, text })}
-                    onCancel={() => setEditing(null)}
-                    onSend={() => void askAgainFrom(entry.id, editing.text)}
-                  />
-                ) : (
-                  <>
-                    {entry.text && (
-                      <Mentioned
-                        text={entry.text}
-                        paragraph
-                        className="max-w-[min(32rem,85%)] rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap shadow-sm [overflow-wrap:anywhere]"
-                        render={(part) => part}
-                      />
-                    )}
-                    {(entry.versions || (entry.text && !busy)) && (
-                      <div className="flex items-center gap-1">
-                        {entry.versions && (
-                          <VersionSwitch
-                            versions={entry.versions}
-                            disabled={busy}
-                            what="question"
-                            onShow={(index) => showOther(at, index)}
-                          />
-                        )}
-                        {entry.text && !busy && (
-                          <button
-                            type="button"
-                            onClick={() => setEditing({ id: entry.id, text: entry.text })}
-                            className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
-                            aria-label="Edit this message and ask again from here"
-                            title="Edit and ask again from here"
-                            data-edit-message
-                          >
-                            <Pencil className="size-3" aria-hidden />
-                            Edit
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
               </div>
-            ) : (
-              <div key={entry.id} className="min-w-0">
-                {entry.error ? (
-                  <ChatError
-                    text={entry.text}
-                    busy={busy}
-                    onNavigate={onNavigate}
-                    other={
-                      at === entries.length - 1 && others[entry.id]
-                        ? {
-                            id: others[entry.id]!,
-                            sends:
-                              editor && seeing ? "this chat and what you have open" : "this chat",
-                            onAsk: () => void regenerate(others[entry.id]),
-                          }
-                        : undefined
-                    }
-                    onRetry={
-                      askedBefore(entries, at)
-                        ? () => {
-                            const again = askedBefore(entries, at);
-                            if (again) void send(again);
-                          }
-                        : undefined
-                    }
-                  >
-                    {entry.versions && (
-                      <VersionSwitch
-                        versions={entry.versions}
-                        disabled={busy}
-                        what="answer"
-                        onShow={(index) => showOther(at, index)}
-                      />
-                    )}
-                  </ChatError>
-                ) : (
-                  <div className="space-y-2.5">
-                    {entry.aside && <p className="text-xs text-pretty text-muted">{entry.aside}</p>}
-                    {entry.looked && entry.looked.length > 0 && (
-                      <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
-                        Read {entry.looked.join(" · ")}
-                      </p>
-                    )}
-                    <Reply
-                      text={entry.text}
-                      onNavigate={onNavigate}
-                      onComposer={
-                        editor ? (instruction) => handOff(entry.id, instruction) : undefined
-                      }
-                      openRef={editor?.open}
-                      handoff={
-                        editor && handoffs[entry.id]
-                          ? {
-                              live: entry.id === liveHandoff,
-                              view: handoffView(
-                                following,
-                                handoffs[entry.id]!.since,
-                                handoffs[entry.id]!.ended,
-                              ),
-                              onApply: () => {
-                                if (editor.apply())
-                                  setHandoffs((now) => ({
-                                    ...now,
-                                    [entry.id]: { ...now[entry.id]!, ended: "applied" },
-                                  }));
-                                else editor.showComposer();
-                              },
-                              onDiscard: () => {
-                                editor.discard();
-                                setHandoffs((now) => ({
-                                  ...now,
-                                  [entry.id]: { ...now[entry.id]!, ended: "discarded" },
-                                }));
-                              },
-                              onShow: editor.showComposer,
-                              drops: following.drops,
-                              picture: following.picture,
-                            }
-                          : undefined
-                      }
-                    />
-                    {offers[entry.id]?.map((offerId) => (
-                      <MemoryOffer key={offerId} id={offerId} store={memory} />
-                    ))}
-                    <ReplyTools
-                      text={entry.text}
-                      onRegenerate={
-                        at === entries.length - 1 && !busy ? () => void regenerate() : undefined
-                      }
-                      versions={
-                        entry.versions && (
-                          <VersionSwitch
-                            versions={entry.versions}
-                            disabled={busy}
-                            what="answer"
-                            onShow={(index) => showOther(at, index)}
-                          />
-                        )
-                      }
-                    />
-                    {at === entries.length - 1 && !busy && (
-                      <FollowUps
-                        asks={replyFollowUps(entry.text).asks}
-                        onAsk={(ask) => void send(ask)}
-                      />
-                    )}
+            )}
+            {entries.length === 0 && !busy && !page && (
+              <div className="flex flex-col items-center px-2 py-6 text-center">
+                <Face bot={bot} size="lg" />
+                <p className="mt-4 text-lg font-medium text-balance">
+                  {editor
+                    ? `What should we do in ${peek?.project ?? "your project"}?`
+                    : summoned
+                      ? `${greetingFor(new Date().getHours())}. How can I help?`
+                      : "Ask me anything."}
+                </p>
+                <p className="mt-1 max-w-md text-sm text-pretty text-muted">
+                  {editor
+                    ? "I see your open file and the whole project. Ask about the code, or tell me what to change: I have Composer do it and check it, and you press Apply."
+                    : "Questions, writing, planning, code. This chat is yours alone: it belongs to no repository, and nothing here reaches GitHub."}
+                </p>
+                {suggestions}
+                {/* Over a page, someone new gets set up under the greeting, as on the chat page. */}
+                {summoned && !editor && (
+                  <div className="mt-8 w-full max-w-2xl text-left">
+                    <WelcomeTour onNavigate={onNavigate} />
                   </div>
                 )}
               </div>
-            ),
-          )}
+            )}
 
-          {busy &&
-            (live && !reading ? (
-              <div className="min-w-0">
-                <Reply text={live} onNavigate={onNavigate} writing />
-              </div>
-            ) : (
-              <Typing
-                name={name}
-                avatar={<Face bot={bot} size="sm" working />}
-                phrases={
-                  reading
-                    ? [`Reading ${reading.map((p) => p.split("/").pop()).join(", ")}`]
-                    : THINKING
-                }
-              />
-            ))}
-          <div ref={end} />
+            {entries.map((entry, at) =>
+              entry.role === "user" ? (
+                <div key={entry.id} className="group flex flex-col items-end gap-1.5">
+                  <SentAttachments pictures={sentPictures[entry.id]} names={entry.files} />
+                  {editing?.id === entry.id ? (
+                    <EditMessage
+                      text={editing.text}
+                      dropped={droppedBy(entries, entry.id)}
+                      hadFiles={(entry.files?.length ?? 0) > 0}
+                      onChange={(text) => setEditing({ id: entry.id, text })}
+                      onCancel={() => setEditing(null)}
+                      onSend={() => void askAgainFrom(entry.id, editing.text)}
+                    />
+                  ) : (
+                    <>
+                      {entry.text && (
+                        <Mentioned
+                          text={entry.text}
+                          paragraph
+                          className="max-w-[min(32rem,85%)] rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap shadow-sm [overflow-wrap:anywhere]"
+                          render={(part) => part}
+                        />
+                      )}
+                      {(entry.versions || (entry.text && !busy)) && (
+                        <div className="flex items-center gap-1">
+                          {entry.versions && (
+                            <VersionSwitch
+                              versions={entry.versions}
+                              disabled={busy}
+                              what="question"
+                              onShow={(index) => showOther(at, index)}
+                            />
+                          )}
+                          {entry.text && !busy && (
+                            <button
+                              type="button"
+                              onClick={() => setEditing({ id: entry.id, text: entry.text })}
+                              className="inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-xs text-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+                              aria-label="Edit this message and ask again from here"
+                              title="Edit and ask again from here"
+                              data-edit-message
+                            >
+                              <Pencil className="size-3" aria-hidden />
+                              Edit
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div key={entry.id} className="min-w-0">
+                  {entry.error ? (
+                    <ChatError
+                      text={entry.text}
+                      busy={busy}
+                      onNavigate={onNavigate}
+                      other={
+                        at === entries.length - 1 && others[entry.id]
+                          ? {
+                              id: others[entry.id]!,
+                              sends:
+                                editor && seeing ? "this chat and what you have open" : "this chat",
+                              onAsk: () => void regenerate(others[entry.id]),
+                            }
+                          : undefined
+                      }
+                      onRetry={
+                        askedBefore(entries, at)
+                          ? () => {
+                              const again = askedBefore(entries, at);
+                              if (again) void send(again);
+                            }
+                          : undefined
+                      }
+                    >
+                      {entry.versions && (
+                        <VersionSwitch
+                          versions={entry.versions}
+                          disabled={busy}
+                          what="answer"
+                          onShow={(index) => showOther(at, index)}
+                        />
+                      )}
+                    </ChatError>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {entry.aside && (
+                        <p className="text-xs text-pretty text-muted">{entry.aside}</p>
+                      )}
+                      {entry.looked && entry.looked.length > 0 && (
+                        <p className="truncate text-xs text-subtle" title={entry.looked.join("\n")}>
+                          Read {entry.looked.join(" · ")}
+                        </p>
+                      )}
+                      <Reply
+                        text={entry.text}
+                        onNavigate={onNavigate}
+                        onComposer={
+                          editor ? (instruction) => handOff(entry.id, instruction) : undefined
+                        }
+                        openRef={editor?.open}
+                        handoff={
+                          editor && handoffs[entry.id]
+                            ? {
+                                live: entry.id === liveHandoff,
+                                view: handoffView(
+                                  following,
+                                  handoffs[entry.id]!.since,
+                                  handoffs[entry.id]!.ended,
+                                ),
+                                onApply: () => {
+                                  if (editor.apply())
+                                    setHandoffs((now) => ({
+                                      ...now,
+                                      [entry.id]: { ...now[entry.id]!, ended: "applied" },
+                                    }));
+                                  else editor.showComposer();
+                                },
+                                onDiscard: () => {
+                                  editor.discard();
+                                  setHandoffs((now) => ({
+                                    ...now,
+                                    [entry.id]: { ...now[entry.id]!, ended: "discarded" },
+                                  }));
+                                },
+                                onShow: editor.showComposer,
+                                drops: following.drops,
+                                picture: following.picture,
+                              }
+                            : undefined
+                        }
+                      />
+                      {offers[entry.id]?.map((offerId) => (
+                        <MemoryOffer key={offerId} id={offerId} store={memory} />
+                      ))}
+                      <ReplyTools
+                        text={entry.text}
+                        onRegenerate={
+                          at === entries.length - 1 && !busy ? () => void regenerate() : undefined
+                        }
+                        versions={
+                          entry.versions && (
+                            <VersionSwitch
+                              versions={entry.versions}
+                              disabled={busy}
+                              what="answer"
+                              onShow={(index) => showOther(at, index)}
+                            />
+                          )
+                        }
+                      />
+                      {at === entries.length - 1 && !busy && (
+                        <FollowUps
+                          asks={replyFollowUps(entry.text).asks}
+                          onAsk={(ask) => void send(ask)}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              ),
+            )}
+
+            {busy &&
+              (live && !reading ? (
+                <div className="min-w-0">
+                  <Reply text={live} onNavigate={onNavigate} writing />
+                </div>
+              ) : (
+                <Typing
+                  name={name}
+                  avatar={<Face bot={bot} size="sm" working />}
+                  phrases={
+                    reading
+                      ? [`Reading ${reading.map((p) => p.split("/").pop()).join(", ")}`]
+                      : THINKING
+                  }
+                />
+              ))}
+            <div ref={end} />
+          </div>
         </div>
-      </div>
 
-      {!empty && composer}
-    </section>
+        {!empty && composer}
+      </section>
+      {page && memoryOpen && (
+        <MemoryPanel
+          store={memory}
+          onClose={() => setMemoryOpen(false)}
+          place="side"
+          className="hidden md:flex"
+        />
+      )}
+    </div>
   );
 }
 

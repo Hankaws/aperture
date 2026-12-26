@@ -28,7 +28,6 @@ export type SiteItem = {
 export const SITE_PAGES: SiteItem[] = [
   { label: "Docs", hint: "The editor, Agent Check, and the bot.", to: "/docs" },
   { label: "How it works", hint: "You ask. It waits.", href: "/#how" },
-  { label: "Checks", hint: "Six checks, then Apply.", href: "/#checks" },
   { label: "Benchmark", hint: "What the checks caught, and what they missed.", to: "/benchmark" },
   { label: "Proof", hint: "How the Action did on 137 real pull requests.", to: "/proof" },
   { label: "Chat", hint: "Your own bot: ask it anything.", to: "/chat" },

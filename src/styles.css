@@ -1840,16 +1840,6 @@ html[data-theme="contrast"][data-accent="pink"] {
 .meet-in-3 {
   animation-delay: 1s;
 }
-@keyframes product-float {
-  0%,
-  100% {
-    transform: translateY(6px);
-  }
-  50% {
-    transform: translateY(0);
-  }
-}
-
 @keyframes product-bar {
   0%,
   100% {
@@ -1860,13 +1850,25 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 }
 
-.product-float {
-  animation: product-float 7s var(--ease-smooth-out) infinite;
-}
-
 .product-bar {
   transform-origin: bottom;
   animation: product-bar 7s var(--ease-smooth-out) infinite;
+}
+
+@keyframes product-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(-50%) scale(0.92);
+  }
+  50% {
+    opacity: 0.75;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+.product-glow {
+  animation: product-glow 7s var(--ease-smooth-out) infinite;
 }
 @keyframes meet-in {
   from {
@@ -1895,8 +1897,8 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-face,
   .meet-in,
   .meet-line,
-  .product-float,
   .product-bar,
+  .product-glow,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
@@ -1916,7 +1918,6 @@ html[data-theme="contrast"][data-accent="pink"] {
     opacity: 1;
     transform: none;
   }
-  .product-float,
   .product-bar {
     opacity: 1;
     transform: none;

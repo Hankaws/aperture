@@ -53,6 +53,7 @@ function startServer(port, databaseUrl, delay) {
       "scripts/with-app-env.mjs",
       "vite",
       "preview",
+      "--bypass-lock",
       "--host",
       "127.0.0.1",
       "--port",

@@ -107,6 +107,7 @@ async function serve(log, port, env) {
       "scripts/with-app-env.mjs",
       "vite",
       "preview",
+      "--bypass-lock",
       "--host",
       "127.0.0.1",
       "--port",

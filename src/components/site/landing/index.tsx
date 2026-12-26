@@ -4,16 +4,11 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { mascotFor } from "@/lib/bot/mascot";
-import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
-import type { BenchSummary } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
-import { summary as benchSummary } from "@/lib/bench/results.json";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
 import { EditorStory } from "./editor-story";
-
-const benchmarkCopy = homepageBenchmarkCopy(benchSummary as BenchSummary);
 
 const FAQ = [
   {
@@ -272,16 +267,6 @@ export function Landing() {
                 </span>
               </span>
             </Link>
-          </div>
-
-          <div className="mx-auto mt-16 w-full max-w-6xl pb-16">
-            <p className="text-sm text-pretty text-muted">
-              Or open the editor and choose “Try the demo”. No account and no API key.{" "}
-              {benchmarkCopy}{" "}
-              <Link to="/benchmark" className="text-fg underline underline-offset-2">
-                See the list
-              </Link>
-            </p>
           </div>
         </section>
 

@@ -222,38 +222,41 @@ export function Landing() {
                     </span>
                   </span>
                   <span className="mt-3 block text-sm leading-6 text-muted">
-                    Files on the left, the change in the middle, Composer on the right. The agent
-                    writes the line. Nothing is written until you press Apply.
+                    The files, the change, and Composer. The agent writes the line. Nothing is
+                    written until you press Apply.
                   </span>
                 </span>
-                <span className="mt-5 grid h-80 grid-cols-[4.75rem_1fr_6.25rem] grid-rows-[auto_1fr_auto] overflow-hidden border-t border-border bg-bg text-[11px] leading-5">
-                  <span className="col-span-3 flex items-center gap-2 border-b border-border px-2.5 py-1.5 text-subtle">
-                    shop
-                    <span className="text-fg">cart.ts</span>
+                <span className="mx-4 mt-5 mb-4 overflow-hidden rounded-2xl border border-border bg-bg shadow-[var(--shadow-float)]">
+                  <span className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted">
+                    <span className="font-mono text-fg">cart.ts</span>
+                    <span className="text-ok">+1</span>
                   </span>
-                  <span className="border-r border-border px-2 py-2 text-subtle">
-                    <span className="block">src</span>
-                    <span className="mt-1 block pl-2 text-fg">cart.ts</span>
-                    <span className="block pl-2">old-tax.ts</span>
-                  </span>
-                  <span className="min-w-0 px-2 py-2 font-mono text-muted">
-                    <span className="block">const tax = oldTax()</span>
-                    <span className="editor-line mt-1 block bg-ok/15 text-ok">
-                      + const total = items.sum()
-                      <span className="editor-caret ml-px inline-block h-3 w-px bg-current" />
+                  <span className="grid grid-cols-[4.75rem_1fr]">
+                    <span className="border-r border-border px-2 py-3 text-xs text-subtle">
+                      <span className="block px-1.5">src</span>
+                      <span className="mt-1 block rounded-md bg-elevated px-1.5 py-0.5 text-fg">
+                        cart.ts
+                      </span>
+                      <span className="mt-1 block px-1.5">tax.ts</span>
                     </span>
-                    <span className="block">return total</span>
+                    <span className="px-3 py-3 font-mono text-[13px] leading-7 text-muted">
+                      <span className="block">
+                        <span className="mr-3 text-subtle">10</span>let tax = oldTax()
+                      </span>
+                      <span className="editor-line -mx-3 mt-0.5 block bg-ok/15 px-3 text-ok">
+                        <span className="mr-3">11</span>+ let total = 0
+                        <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
+                      </span>
+                      <span className="block">
+                        <span className="mr-3 text-subtle">12</span>return total
+                      </span>
+                    </span>
                   </span>
-                  <span className="flex flex-col border-l border-border px-2 py-2">
-                    <span className="text-subtle">Composer</span>
-                    <span className="mt-1 text-fg">Set the total first.</span>
-                    <span className="editor-apply mt-auto inline-flex h-6 w-fit items-center rounded-md bg-fg px-2 font-medium text-bg">
+                  <span className="flex items-center gap-3 border-t border-border px-3 py-2.5">
+                    <span className="min-w-0 flex-1 text-sm">Set the total first.</span>
+                    <span className="editor-apply inline-flex h-7 items-center rounded-md bg-fg px-2.5 text-xs font-medium text-bg">
                       Apply
                     </span>
-                  </span>
-                  <span className="col-span-3 flex items-center justify-between border-t border-border px-2.5 py-1 text-subtle">
-                    <span>Held back</span>
-                    <span>Ln 11</span>
                   </span>
                 </span>
               </Link>

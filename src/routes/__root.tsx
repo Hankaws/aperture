@@ -1,10 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { LocalUserGuard } from "@/lib/auth/local-user-guard";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { SkipLink } from "@/components/site/skip-link";
-import { Toaster } from "sonner";
 // A side-effect import, not `?url`, so the stylesheet is route CSS in the Start manifest,
 // which `inlineCss` in vite.config.ts renders as a <style> in the SSR HTML.
 import "../styles.css";
@@ -24,9 +23,26 @@ const DESCRIPTION =
 /** Below the title bar of the editor and of every other page. */
 const PHONE_MESSAGES = { top: "calc(3.75rem + env(safe-area-inset-top))" };
 
+type ToasterProps = ComponentProps<(typeof import("sonner"))["Toaster"]>;
+
+/**
+ * The toast host (sonner, with its own stylesheet) loads after first paint.
+ * sonner keeps a toast made before the host mounts and shows it once the host
+ * subscribes, so nothing is lost while it loads.
+ */
 function ToastHost() {
   const desktop = useIsDesktop();
   const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [Toaster, setToaster] = useState<((props: ToasterProps) => ReactNode) | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void import("sonner").then((m) => {
+      if (!cancelled) setToaster(() => m.Toaster as (props: ToasterProps) => ReactNode);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     const sync = () =>
       setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
@@ -35,6 +51,7 @@ function ToastHost() {
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => obs.disconnect();
   }, []);
+  if (!Toaster) return null;
   return (
     <Toaster
       theme={theme}

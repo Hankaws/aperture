@@ -102,7 +102,7 @@ import { startJob } from "@/lib/jobs/api";
 import { AgentNotifications } from "./agent-notifications";
 import { useJobs } from "@/lib/jobs/use-jobs";
 import { basename, cn, modSymbol } from "@/lib/utils";
-import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-repo";
+import { DEMO_PLAIN_EXAMPLES, DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
 import {
   beginWebsite,
   canStartWebsite,

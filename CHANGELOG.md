@@ -30,6 +30,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Public pages download less JavaScript before they are interactive.** The toast library loads after first paint, the sample project's files are no longer part of the shared entry script, the home page ships only the benchmark summary, and Check, Docs, Proof, the scoreboard and Bot load the signed-in sidebar only for someone who is signed in.
 - **Disconnecting GitHub ends its token on GitHub too.** That goes for a token from **Connect with GitHub**, also when you connect again or delete your account. A token you made yourself and pasted is yours to delete: Aperture now says that it still works, with a link to the page on GitHub. ([#684](https://github.com/Hankaws/aperture/pull/684))
 - **The first model key you save is used at once.** A key for GPT, Claude, Gemini or DeepSeek waited until you had picked that model as well, and Composer kept to recordings or asked for a Grok key. If the model you have can answer, it stays. Settings link to the page where each provider makes keys, and the list of models ends in "Add a model key…". ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **A request with nothing open starts a project.** It used to run on the files of the sample project, which nobody could see. If it writes a page, the preview opens with it. ([#687](https://github.com/Hankaws/aperture/pull/687))

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { ArrowRight, Bot, PlugZap, ShieldCheck, type LucideIcon } from "lucide-react";
-import { PageFrame } from "@/components/app/app-shell";
+import { PageFrame } from "@/components/app/page-frame";
 import { GithubAccountCard } from "@/components/site/github-account";
 import { CopyBlock } from "@/components/site/copy-block";
 import { AgentTokens } from "@/components/site/agent-tokens";

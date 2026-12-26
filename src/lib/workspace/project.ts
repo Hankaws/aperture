@@ -1,4 +1,4 @@
-import { DEMO_WORKSPACE_NAME } from "./demo-repo.ts";
+import { DEMO_WORKSPACE_NAME } from "./demo-name.ts";
 
 /** Set once this browser leaves the empty start (demo, an example, or a real project). */
 export const PROJECT_STARTED_KEY = "aperture-project-started";

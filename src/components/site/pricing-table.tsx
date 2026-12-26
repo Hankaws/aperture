@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
@@ -18,6 +17,20 @@ import { changePlan, previewPlanChange, setPlan, startCheckout } from "@/lib/bil
 import type { BillingView } from "@/lib/billing/subscription";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
+
+/** sonner loads on the click that needs a message, not with the page. */
+async function toast(...args: Parameters<(typeof import("sonner"))["toast"]["message"]>) {
+  const { toast } = await import("sonner");
+  return toast(...args);
+}
+toast.error = async (...args: Parameters<(typeof import("sonner"))["toast"]["error"]>) => {
+  const { toast } = await import("sonner");
+  return toast.error(...args);
+};
+toast.success = async (...args: Parameters<(typeof import("sonner"))["toast"]["success"]>) => {
+  const { toast } = await import("sonner");
+  return toast.success(...args);
+};
 
 type Period = "monthly" | "yearly";
 type Quote = {
@@ -64,7 +77,7 @@ export function PricingTable({
       return;
     }
     if (subscribed && id === "hobby") {
-      toast.message(
+      toast(
         "To move to Hobby, cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.",
       );
       return;
@@ -269,7 +282,7 @@ function PlanButton({
         // server's refusal ("Paid plans are not available…") showed as an
         // error beside the waitlist confirmation.
         onClick={() => {
-          toast.message("You're on the list. We'll reach out when Pro and Team open.");
+          toast("You're on the list. We'll reach out when Pro and Team open.");
         }}
       >
         Join waitlist

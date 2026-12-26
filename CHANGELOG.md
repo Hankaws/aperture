@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The product cards share one layout.** The title and the sentence sit at the top. The picture fills the same lower area on each card, and it no longer covers the words.
 - **The first page follows a product layout.** A short headline and two buttons, then Check, Bot, and Editor. Each card keeps a picture that drifts, the way a product page does. The paste box is gone from this page. A pull request is still checked at Check.
 - **The message box grows with the text.** The chat box sizes itself from what you type, up to its old limit. Memory opens beside the chat when the chat is wide enough, not when the window is.
 - **The chat preview matches the chat.** The window has the bot's name, the lock line, and the same message box. It does not name Grok.

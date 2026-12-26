@@ -1843,7 +1843,7 @@ html[data-theme="contrast"][data-accent="pink"] {
 @keyframes product-float {
   0%,
   100% {
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   50% {
     transform: translateY(0);

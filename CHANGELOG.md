@@ -30,6 +30,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Upgraded core framework and build tooling dependencies.** Bumped `vite` (`8.4.6`), `rolldown` (`1.6.0`), `@tanstack/react-start` (`1.170.3`), `@tanstack/react-router` (`1.172.1`), `react` / `react-dom` (`19.3.1`), `tailwindcss` / `@tailwindcss/vite` (`4.3.5`), `@electric-sql/pglite` (`0.5.17`), and `@codemirror/*` packages to their latest compatible minor/patch releases, and dropped the superseded `@tanstack/start-server-core` override.
 - **Disconnecting GitHub ends its token on GitHub too.** That goes for a token from **Connect with GitHub**, also when you connect again or delete your account. A token you made yourself and pasted is yours to delete: Aperture now says that it still works, with a link to the page on GitHub. ([#684](https://github.com/Hankaws/aperture/pull/684))
 - **The first model key you save is used at once.** A key for GPT, Claude, Gemini or DeepSeek waited until you had picked that model as well, and Composer kept to recordings or asked for a Grok key. If the model you have can answer, it stays. Settings link to the page where each provider makes keys, and the list of models ends in "Add a model key…". ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **A request with nothing open starts a project.** It used to run on the files of the sample project, which nobody could see. If it writes a page, the preview opens with it. ([#687](https://github.com/Hankaws/aperture/pull/687))

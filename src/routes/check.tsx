@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { outcomeMessage, type ConnectOutcome } from "@/lib/github/oauth";
 import { cn } from "@/lib/utils";
 import { pageHead } from "@/lib/page-head";
-import { PageFrame } from "@/components/app/app-shell";
+import { PageFrame } from "@/components/app/page-frame";
 import { PullCheck } from "@/components/site/pull-check";
 import { takeCheckReturn } from "@/lib/workspace/project";
 import { countOnce } from "@/lib/count-once";

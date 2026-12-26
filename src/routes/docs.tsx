@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { PageFrame } from "@/components/app/app-shell";
+import { PageFrame } from "@/components/app/page-frame";
 import { ACTION_USES } from "../../packages/agent-check/src/run-example.ts";
 
 export const Route = createFileRoute("/docs")({

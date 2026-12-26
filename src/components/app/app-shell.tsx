@@ -18,8 +18,7 @@ import {
 import { ApertureMark } from "@/components/ide/logo";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { useMyBot } from "@/components/bot/use-my-bot";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteNav, ThemeToggle } from "@/components/site/site-nav";
+import { ThemeToggle } from "@/components/site/site-nav";
 import { authEnabled } from "@/lib/auth/client";
 import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -727,23 +726,5 @@ function RecentChats() {
         </p>
       )}
     </nav>
-  );
-}
-
-/**
- * A page of the app, which has its own `<main>`: in the sidebar frame once
- * signed in, and on the site, with its bar and footer, before. While sign-in
- * settles, the page alone.
- */
-export function PageFrame({ children }: { children: ReactNode }) {
-  const { user, isPending } = useCurrentUserState();
-  if (user) return <AppShell landmark={false}>{children}</AppShell>;
-  if (isPending) return <div className="min-h-dvh bg-bg text-fg">{children}</div>;
-  return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
-      {children}
-      <SiteFooter />
-    </div>
   );
 }

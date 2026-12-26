@@ -2,19 +2,18 @@ import { Link } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
-import type { BenchResults } from "@/lib/bench/run";
 import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
+import type { BenchSummary } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
-import benchData from "@/lib/bench/results.json";
+import { summary as benchSummary } from "@/lib/bench/results.json";
 import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
 import { EditorStory } from "./editor-story";
 import { HeroCheck } from "./hero-check";
 
-const bench = benchData as BenchResults;
-const benchmarkCopy = homepageBenchmarkCopy(bench.summary);
+const benchmarkCopy = homepageBenchmarkCopy(benchSummary as BenchSummary);
 
 const FAQ = [
   {

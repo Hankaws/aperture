@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The agent section is three cards.** The headline and Connect an agent sit on one line. Under them: the check list, the red line, and the instruction not to apply.
 - **The benchmark sentence is off the first page.** “Try the demo” and “See the list” are gone from under the products. The list is still on Benchmark.
 - **The landing demo card is gone.** The sentence under the products stays. The demo itself is no longer on the first page.
 - **Check and Bot start on the same line.** Their descriptions share a height, the file names sit under their folder, and the line numbers share a right edge.

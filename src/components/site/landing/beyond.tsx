@@ -22,86 +22,63 @@ function Row({ mark, text }: { mark: string; text: string }) {
   );
 }
 
-function AgentMark() {
-  return (
-    <div
-      className="agent-mark pointer-events-none absolute -top-4 -right-1 size-32 sm:-top-6 sm:-right-6 sm:size-64"
-      aria-hidden
-    >
-      <svg
-        viewBox="0 0 32 32"
-        className="size-full text-fg drop-shadow-[0_18px_30px_rgba(0,0,0,0.35)]"
-      >
-        <defs>
-          <mask id="agent-aperture">
-            <rect width="32" height="32" fill="white" />
-            <g className="agent-eyes">
-              <rect
-                className="agent-eye"
-                x="11.2"
-                y="8"
-                width="2.5"
-                height="5.4"
-                rx="1.25"
-                fill="black"
-              />
-              <rect
-                className="agent-eye agent-eye-r"
-                x="18.3"
-                y="8"
-                width="2.5"
-                height="5.4"
-                rx="1.25"
-                fill="black"
-              />
-            </g>
-            <polygon
-              className="agent-iris"
-              fill="black"
-              points="16,15.6 19.4,17.5 19.4,21.2 16,23.1 12.6,21.2 12.6,17.5"
-            />
-          </mask>
-        </defs>
-        <polygon
-          fill="currentColor"
-          mask="url(#agent-aperture)"
-          points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10"
-        />
-      </svg>
-    </div>
-  );
-}
-
 export function AgentsStory() {
-  // overflow-x-clip: the agent mark bleeds past its card by design, not past the screen.
+  const held = EXAMPLE.answer.split("\n")[0] ?? "";
+  const marked = EXAMPLE.answer.split("\n").find((line) => line.includes("> 4 |")) ?? "";
+  const types = ANSWER.find((row) => row.mark === "✗")?.text ?? "";
   return (
-    <section id="agents" className="overflow-x-clip border-t border-border">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-5 sm:py-28 lg:grid-cols-2">
-        <div className="relative">
-          <div className="rounded-[28px] border border-border bg-surface px-6 py-8 pr-28 sm:min-h-72 sm:px-8 sm:py-10 sm:pr-44">
-            <h2 className="max-w-[12rem] text-[clamp(1.7rem,3vw,2.4rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance sm:max-w-[14rem]">
-              Your agent can ask too.
-            </h2>
-            <p className="mt-4 max-w-[13rem] text-sm leading-relaxed text-muted sm:max-w-[15rem] sm:text-base">
-              Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
-            </p>
-            <Link
-              to="/bot"
-              search={{ tab: "agents" }}
-              className="mt-6 inline-flex min-h-6 items-center text-sm text-fg sm:text-base"
-            >
-              Connect an agent →
-            </Link>
-          </div>
-          <AgentMark />
+    <section id="agents" className="border-t border-border">
+      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <h2 className="max-w-xl text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance">
+            Your agent can ask too.
+          </h2>
+          <Link
+            to="/bot"
+            search={{ tab: "agents" }}
+            className="shrink-0 text-sm text-fg sm:text-base"
+          >
+            Connect an agent →
+          </Link>
         </div>
-        <Frame title="check_change">
-          <ul className="divide-y divide-border">
-            {ANSWER.map((row) => (
-              <Row key={row.text} {...row} />
-            ))}
-          </ul>
-        </Frame>
+        <p className="mt-5 max-w-md text-base leading-7 text-muted sm:text-lg">
+          Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
+        </p>
+        <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
+          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-2xl font-medium tracking-tight">It calls check_change</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              The answer is one list: what parsed, what failed, and what this server does not run.
+            </p>
+            <ul className="mt-8 divide-y divide-border rounded-2xl border border-border bg-bg px-4">
+              {ANSWER.map((row) => (
+                <Row key={row.text} {...row} />
+              ))}
+            </ul>
+          </article>
+          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-2xl font-medium tracking-tight">A red check names the line</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              The type error is on the call, not only in a summary.
+            </p>
+            <div className="mt-auto rounded-2xl border border-border bg-bg p-4 pt-8">
+              <p className="font-mono text-xs text-subtle">src/cart.ts</p>
+              <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 font-mono text-xs leading-6 text-fg [overflow-wrap:anywhere]">
+                {marked.replace(/^\s*>\s*/, "")}
+              </p>
+              <p className="mt-3 text-sm text-danger [overflow-wrap:anywhere]">{types}</p>
+            </div>
+          </article>
+          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-2xl font-medium tracking-tight">It is told not to apply</h3>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              While a check is red, the answer says to fix the line and call again.
+            </p>
+            <p className="mt-auto rounded-2xl border border-border bg-bg p-4 text-sm leading-6 text-fg">
+              {held}
+            </p>
+          </article>
+        </div>
       </div>
     </section>
   );

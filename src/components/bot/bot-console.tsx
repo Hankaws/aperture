@@ -120,12 +120,12 @@ export function SetupCard({
                     . Merge it, then check again.
                   </p>
                 ) : setup.canWrite ? (
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="mt-2 flex min-w-0 flex-col gap-2">
                     <select
                       value={provider}
                       onChange={(event) => setProvider(event.target.value as Provider)}
                       aria-label="Model provider"
-                      className="h-10 rounded-lg border border-border bg-elevated px-3 text-sm text-fg"
+                      className="h-10 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 text-sm text-fg"
                     >
                       {PROVIDERS.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -133,11 +133,16 @@ export function SetupCard({
                         </option>
                       ))}
                     </select>
-                    <Button size="md" onClick={() => void add()} disabled={busy}>
+                    <Button
+                      size="md"
+                      onClick={() => void add()}
+                      disabled={busy}
+                      className="h-auto w-full justify-start py-2 text-left whitespace-normal"
+                    >
                       {busy ? (
-                        <Loader2 className="size-4 animate-spin" />
+                        <Loader2 className="size-4 shrink-0 animate-spin" />
                       ) : (
-                        <GitPullRequest className="size-4" />
+                        <GitPullRequest className="size-4 shrink-0" />
                       )}
                       Open a pull request that adds it
                     </Button>

@@ -57,22 +57,10 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   );
 }
 
-export function SiteNav({ overlay = false }: { overlay?: boolean }) {
+export function SiteNav() {
   return (
-    <header
-      className={
-        overlay
-          ? "absolute inset-x-0 top-0 z-30 px-3 pt-3 sm:px-5 sm:pt-4"
-          : "sticky top-0 z-30 border-b border-border bg-bg"
-      }
-    >
-      <div
-        className={
-          overlay
-            ? "mx-auto flex h-12 max-w-6xl items-center gap-4 rounded-full border border-border bg-bg/90 px-4 shadow-[var(--shadow-float)] backdrop-blur-md sm:px-5"
-            : "mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5"
-        }
-      >
+    <header className="sticky top-0 z-30 border-b border-border bg-bg">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5">
         <Link
           to="/"
           className="inline-flex min-h-6 items-center shrink-0 text-sm font-medium tracking-tight text-fg"

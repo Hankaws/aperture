@@ -14,6 +14,7 @@ import {
 } from "./entitlements.ts";
 import { effectivePlan, runPeriod, type BillingRow } from "./subscription.ts";
 import { loadSandboxQuota } from "../sandbox/quota.ts";
+import type { Sql } from "@/lib/db";
 
 type UsageSettingsRow = BillingRow & {
   hosted_used: number | string | null;
@@ -44,10 +45,10 @@ export async function entitlementsFor(
   userId: string,
   env: Record<string, string | undefined> = process.env,
   now = new Date(),
+  database?: Sql,
 ): Promise<EntitlementSnapshot> {
-  const { getSql } = await import("@/lib/db");
-  const { spendOwnerId } = await import("@/lib/auth/visitor");
-  const sql = await getSql();
+  const { spendOwnerId } = await import("../auth/visitor.ts");
+  const sql = database ?? (await (await import("../db.ts")).getSql());
   const payer = spendOwnerId(userId);
   const month = utcMonth(now);
   const day = utcDay(now);

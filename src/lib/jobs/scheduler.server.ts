@@ -102,6 +102,9 @@ async function startOccurrence(
   }
   const cap = (await planFor(userId)).backgroundJobs;
   if (cap <= 0) return null;
+  // Hosted deployments also hold scheduled runs to the concurrent-job entitlement.
+  const { authorizeBackgroundJobStart } = await import("@/lib/billing/enforcement.server");
+  if (!(await authorizeBackgroundJobStart(userId, { database: sql })).ok) return null;
   const [snapshot] = await sql<{
     files: unknown;
     revision: string;

@@ -7,7 +7,7 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 | 7.1   | Open-source/hosted boundary, server-side entitlements, and Polar webhook foundation            | Draft PR |
 | 7.2   | Polar webhook route, idempotent delivery receipts, and account state transitions               | Draft PR |
 | 7.3   | Polar checkout & customer portal server functions (sandbox-tested, gated off by default)       | Draft PR |
-| 7.4   | Server-side entitlement enforcement across hosted PR checks, sandbox runs, and concurrent jobs | Planned  |
+| 7.4   | Server-side entitlement enforcement across hosted PR checks, sandbox runs, and concurrent jobs | Draft PR |
 | 7.5   | Team org seat management, billing usage view, and owner launch checklist                       | Planned  |
 
 ## Non-negotiable boundary
@@ -45,9 +45,18 @@ Phase 7 builds the commercial hosted platform on top of Aperture's MIT open-sour
 
 **Evidence:** `src/lib/billing/polar-checkout.server.test.ts` runs offline against PGLite with stubbed `fetch`, verifying fail-closed gates, anonymous/visitor and deleted-account rejection, duplicate active subscription blocking, cross-owner portal isolation, safe URL validation, Polar host enforcement, upstream error redaction, and happy-path sandbox checkout and portal creation without real credentials or network calls.
 
-## Next slice — Phase 7.4
+## Phase 7.4 — Server-side entitlement enforcement at hosted boundaries
 
-- Enforce server-side entitlements (`entitlementsFor` / `requireEntitlement`) across hosted PR checks, server Node sandbox runs, and concurrent background jobs while keeping every MIT open-source capability ungated.
+- **Hosted enforcement helper (`src/lib/billing/enforcement.server.ts`).** `checkHostedEntitlement`, `authorizeHostedPrCheck`, `authorizeSandboxRun`, and `authorizeBackgroundJobStart` answer "allowed" without any database lookup unless the deployment explicitly sets `APERTURE_DEPLOYMENT_MODE=hosted`, so self-hosted / open-source mode behaves exactly as before. In hosted mode they check the account deletion fence (`aperture_account_deleted` and `billing_operation_kind = 'delete'`), load the account's server-side entitlements (`entitlementsFor`, which now accepts the caller's database), and return typed, user-safe results: `{ ok: true, enforced }` or `{ ok: false, code, capability, status, error, requiredPlan? }` with codes `entitlement_required` (HTTP 403), `quota_exceeded` and `concurrency_limit_reached` (HTTP 429), `account_unavailable` (HTTP 403), and `entitlement_unavailable` (HTTP 503). Any lookup failure in hosted mode fails closed as `entitlement_unavailable`, and refusals never include provider, database, or billing internals.
+- **Server Node sandbox runs (`src/lib/sandbox/run.server.ts`).** `runScript`, the one quota gate in front of the runner, checks `sandbox_runs` after the existing plan allowance and before any approval is spent or run counted. A refusal comes back as the agent's usual text and neither starts the runner nor counts a run.
+- **Concurrent background jobs (`src/lib/jobs/api.ts`, `src/lib/jobs/scheduler.server.ts`).** `startJob` and `retryJob` check `concurrent_background_jobs` before queuing or requeuing, and scheduled runs do the same before `enqueueOccurrence`. The existing atomic slot insert still enforces the plan cap when starts race. Hobby and Pro keep their one background job; Team may run three at once. Pausing, resuming, and recovering jobs that already hold a slot are unchanged.
+- **Hosted PR checks.** `authorizeHostedPrCheck` is the server-side gate for hosted Agent Check / Aperture Bot on pull requests (Pro or Team). Today Agent Check and Aperture Bot run in the repository's own GitHub Actions, MCP `check_change` runs for the person's own agent, and public pull request checks from a link are open to everyone; none of these is a hosted runner, so they stay ungated and do not call it. A future hosted PR-check runner must call `authorizeHostedPrCheck` before it starts work.
+
+**Evidence:** `src/lib/billing/enforcement.server.test.ts` and `src/lib/billing/enforcement.pglite.test.ts` run offline (PGLite with all migrations, no credentials or network calls). They verify that self-hosted mode allows every gated capability without loading entitlements, that hosted Hobby is refused hosted PR checks and sandbox runs while keeping its one background job, that Pro and Team limits and the Team concurrency cap of three are enforced, that lapsed subscriptions fall back to Hobby, that deleting accounts are refused, that lookup failures fail closed without leaking the error, and that `runScript` refuses hosted Hobby before the runner starts.
+
+## Next slice — Phase 7.5
+
+- Team org seat management, billing usage view, and owner launch checklist: org seats and pooled sandbox quota administration, a signed-in usage/plan view that reads the same server-side entitlements, and the owner's pre-launch checklist, while public sales stay off by default.
 
 ## Owner decisions needed before live launch
 

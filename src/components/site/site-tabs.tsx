@@ -5,23 +5,18 @@ import { showPricing } from "@/lib/billing/pricing-visible";
 import { AppearancePicker } from "./appearance-picker";
 
 /**
- * `wide`: in the bar only on wide screens. `menu`: never in the bar, which
- * stops at 1152 px however wide the screen, so the footer and search carry
- * it. Everything is always in the narrow-screen menu.
+ * The first page's links: Aperture is the word on the left. The rest are
+ * these. Search finds the other pages; they are not tabs.
  */
-type Item = { label: string; href?: string; to?: string; wide?: boolean; menu?: boolean };
+type Item = { label: string; to: string };
 
 const ITEMS: Item[] = [
-  { label: "Check a PR", to: "/check" },
+  { label: "Editor", to: "/editor" },
   { label: "Chat", to: "/chat" },
   { label: "Bot", to: "/bot" },
-  { label: "Scoreboard", to: "/scoreboard", menu: true },
-  { label: "Benchmark", to: "/benchmark", menu: true },
-  { label: "Proof", to: "/proof", menu: true },
-  { label: "Docs", to: "/docs", menu: true },
-  { label: "Privacy", to: "/privacy", menu: true },
-  { label: "Changelog", to: "/changelog", menu: true },
   ...(showPricing ? [{ label: "Pricing", to: "/pricing" } satisfies Item] : []),
+  { label: "Benchmark", to: "/benchmark" },
+  { label: "Docs", to: "/docs" },
 ];
 
 export function SiteLinks() {
@@ -32,18 +27,11 @@ export function SiteLinks() {
       className="hidden min-w-0 flex-1 items-center gap-5 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       aria-label="Sections"
     >
-      {ITEMS.filter((item) => !item.menu).map((item) => {
-        const className = item.wide ? `${base} hidden xl:inline-flex` : base;
-        return item.to ? (
-          <Link key={item.label} to={item.to} className={className}>
-            {item.label}
-          </Link>
-        ) : (
-          <a key={item.label} href={item.href} className={className}>
-            {item.label}
-          </a>
-        );
-      })}
+      {ITEMS.map((item) => (
+        <Link key={item.label} to={item.to} className={base}>
+          {item.label}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -119,29 +107,11 @@ export function SiteTabs() {
             <p className="px-3 py-2 text-sm text-subtle">Nothing matches.</p>
           ) : (
             <div role="menu" aria-label="Pages">
-              {items.map((item) =>
-                item.to ? (
-                  <Link
-                    key={item.label}
-                    to={item.to}
-                    role="menuitem"
-                    className={row}
-                    onClick={close}
-                  >
-                    {item.label}
-                  </Link>
-                ) : (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    role="menuitem"
-                    className={row}
-                    onClick={close}
-                  >
-                    {item.label}
-                  </a>
-                ),
-              )}
+              {items.map((item) => (
+                <Link key={item.label} to={item.to} role="menuitem" className={row} onClick={close}>
+                  {item.label}
+                </Link>
+              ))}
             </div>
           )}
           {!q.trim() && <AppearancePicker />}

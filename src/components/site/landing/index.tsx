@@ -26,7 +26,7 @@ const FAQ = [
   },
   {
     q: "Do the tests cost anything?",
-    a: "No. They run in your browser. Tests that need real Node run in your own CI with Agent Check.",
+    a: "In the browser, no. Tests that need real Node run in your own GitHub Actions, or in the hosted sandbox on Pro and Team.",
   },
   {
     q: "Can my own agent use the checks?",
@@ -102,32 +102,22 @@ export function Landing() {
               <span className="block">for AI agents&apos; pull requests.</span>
             </h1>
             <p className="mt-6 max-w-3xl text-lg text-pretty text-muted sm:text-xl">
-              Paste the link someone sent you, or see one an agent got wrong.
+              Paste a pull request link. It says what the agent got wrong, and what it could not
+              check.
             </p>
             <HeroCheck />
-            <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
-              The agent in the editor follows the same rule. It does not call a change done until a
-              check agrees, and the last line of its reply is that check.
-            </p>
-            <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
-              It tells you what the agent got wrong, including a change that weakens the tests, and
-              what it could not check. You can also add one step so every pull request is checked.
-            </p>
-            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted sm:text-base">
-              {benchmarkCopy}{" "}
-              <Link to="/benchmark" className="text-fg underline underline-offset-2">
-                See the list →
-              </Link>
-            </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-lg">
               <Link to="/bot" search={{ tab: "check" }} className="w-fit text-muted hover:text-fg">
                 Add one step to your pull requests →
               </Link>
               <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
             </div>
-            <p className="mt-3 text-sm text-muted">
-              In the editor, choose “Try the demo” to run a recorded example without signing in or
-              using an API key.
+            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted">
+              Or open the editor and choose “Try the demo”. No account and no API key.{" "}
+              {benchmarkCopy}{" "}
+              <Link to="/benchmark" className="text-fg underline underline-offset-2">
+                See the list →
+              </Link>
             </p>
             <div className="mt-12">
               <CatchDemo />

@@ -4,7 +4,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
 import { ModelKeys } from "@/components/site/model-keys";
 import { GithubAccountCard } from "@/components/site/github-account";
-import { PricingTable } from "@/components/site/pricing-table";
 import { SessionLimits } from "@/components/site/session-limits";
 import { AgentTokens } from "@/components/site/agent-tokens";
 import { ExternalAgents } from "@/components/site/external-agents";
@@ -97,7 +96,7 @@ function SettingsPage() {
           </p>
         </LearnMore>
 
-        <div className="mt-8 flex rounded-lg border border-border p-1">
+        <div className="mt-8 flex gap-1 overflow-x-auto rounded-lg border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TABS.map((item) => (
             <Link
               key={item.id}
@@ -105,7 +104,7 @@ function SettingsPage() {
               search={{ tab: item.id }}
               replace
               className={cn(
-                "flex h-11 min-w-0 flex-1 items-center justify-center rounded-md px-1 text-[13px] sm:text-sm",
+                "flex h-11 shrink-0 items-center justify-center rounded-md px-3 text-sm whitespace-nowrap",
                 tab === item.id ? "bg-elevated text-fg" : "text-muted hover:text-fg",
               )}
             >
@@ -166,16 +165,6 @@ function SettingsPage() {
             />
             <BillingUsagePanel />
             <GithubAccountCard />
-            {showPricing && (
-              <div>
-                <h2 className="mb-4 text-lg font-medium tracking-tight">Plans</h2>
-                <PricingTable
-                  currentPlan={account.plan}
-                  checkoutOpen={account.checkoutOpen}
-                  billing={account.billing}
-                />
-              </div>
-            )}
           </section>
         )}
 

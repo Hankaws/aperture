@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
 import {
-  foundingPriceNote,
   paidPlansForSale,
   PLANS,
   planPriceUnit,
@@ -166,9 +165,7 @@ export function PricingTable({
                   {plan.monthly === 0 ? (
                     <p className="mt-1 text-xs text-subtle">No card required</p>
                   ) : (
-                    foundingPriceNote(plan) && (
-                      <p className="mt-1 text-xs text-subtle">{foundingPriceNote(plan)}</p>
-                    )
+                    <p className="mt-1 text-xs text-subtle">Billed monthly</p>
                   )}
                 </>
               ) : (

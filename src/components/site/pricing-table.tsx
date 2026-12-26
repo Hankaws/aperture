@@ -123,6 +123,8 @@ export function PricingTable({
                   </p>
                   {plan.monthly === 0 ? (
                     <p className="mt-1 text-xs text-subtle">No card required</p>
+                  ) : plan.perSeat ? (
+                    <p className="mt-1 text-xs text-subtle">2 seats minimum. Billed monthly.</p>
                   ) : (
                     <p className="mt-1 text-xs text-subtle">Billed monthly</p>
                   )}
@@ -232,7 +234,7 @@ function PlanButton({
         disabled={busy || pending}
         onClick={onActivate}
       >
-        {busy ? "Pricing the change…" : (switchLabel ?? plan.cta)}
+        {busy ? "Opening billing…" : (switchLabel ?? plan.cta)}
       </Button>
     );
   }
@@ -275,7 +277,7 @@ function PlanButton({
       disabled={busy || pending}
       onClick={onActivate}
     >
-      {busy ? "Activating…" : plan.cta}
+      {busy ? "Opening checkout…" : plan.cta}
     </Button>
   );
 }

@@ -107,7 +107,7 @@ export const PLANS: Plan[] = [
     features: [
       "Sandbox tests (200 per seat a month, shared across your team)",
       "Three concurrent background jobs",
-      "Org billing for your team",
+      "Starts at 2 seats, one bill for the org",
     ],
   },
 ];

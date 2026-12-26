@@ -9,7 +9,6 @@ import type { BenchSummary } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
 import { summary as benchSummary } from "@/lib/bench/results.json";
-import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
 import { EditorStory } from "./editor-story";
@@ -283,9 +282,6 @@ export function Landing() {
                 See the list
               </Link>
             </p>
-            <div className="mt-16">
-              <CatchDemo />
-            </div>
           </div>
         </section>
 

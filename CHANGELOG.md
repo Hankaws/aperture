@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **The hosted site can make a nightly copy.** The copy goes to a private GitHub repository, locked before it leaves, and only the owner's key opens it. Sign-ins and saved model keys stay out. The first copy is made after this version is published and the nightly job is run.
+
 - **Phase 7.5 team seats, usage view, and launch checklist.** On the hosted service, a Team account can create a team organization and its owner or admins can add and remove members within the seat count; Settings → Plan shows your plan, server sandbox runs this month, and background jobs running now, with upgrade and billing buttons only when paid plans are on sale. Self-hosted mode is unchanged, and paid sales stay off until the owner completes the launch checklist.
 - **Phase 7.4 server-side entitlement enforcement.** Hosted deployments (`APERTURE_DEPLOYMENT_MODE=hosted`) now check server-side entitlements before server Node sandbox runs and before background jobs are started, retried, or scheduled, with typed user-safe refusals that fail closed; a hosted pull request check gate is ready for a hosted runner. Self-hosted / open-source mode is unchanged and every MIT open-source capability stays ungated.
 - **Phase 7.3 Polar checkout and customer portal server functions.** Added rate-limited, fail-closed Polar checkout and customer portal server functions with strict authenticated owner checks, deletion-fence enforcement, duplicate-subscription protection, safe return URL validation, and offline sandbox tests while keeping public sales disabled and legacy Paddle inactive.

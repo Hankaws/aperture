@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The product cards show the whole picture.** Check has a chart under the verdict. Bot has three faces under the pull request. Editor has the file and the line you send.
 - **The product pictures sit still.** The chart bars grow, and the green glow behind the pull request breathes. The question, the verdict, and the file no longer bob.
 - **The product cards share one layout.** The title and the sentence sit at the top. The picture fills the same lower area on each card, and it no longer covers the words.
 - **The first page follows a product layout.** A short headline and two buttons, then Check, Bot, and Editor. Each card keeps a picture that drifts, the way a product page does. The paste box is gone from this page. A pull request is still checked at Check.

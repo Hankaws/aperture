@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowUp } from "lucide-react";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
+import { MascotAvatar } from "@/components/bot/mascot";
+import { mascotFor } from "@/lib/bot/mascot";
 import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
 import type { BenchSummary } from "@/lib/bench/run";
 import { showPricing } from "@/lib/billing/pricing-visible";
@@ -135,7 +138,7 @@ export function Landing() {
             <div className="mt-6 grid items-stretch gap-4 md:grid-cols-3">
               <Link
                 to="/check"
-                className="flex min-h-[34rem] flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface p-6 pb-0 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7 sm:pb-0"
+                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
               >
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="text-2xl font-medium tracking-tight">Check</span>
@@ -143,26 +146,28 @@ export function Landing() {
                     A link
                   </span>
                 </span>
-                <span className="mt-3 text-sm leading-6 text-muted">
+                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
                   Paste a pull request. The failing line is marked, and what could not be checked is
                   said too.
                 </span>
-                <span className="relative mt-auto h-64">
-                  <span className="absolute inset-x-0 bottom-0 flex h-44 items-end justify-end gap-2 pr-4">
-                    <span className="product-bar h-[42%] w-8 rounded-t-md bg-accent/35" />
-                    <span className="product-bar h-[86%] w-8 rounded-t-md bg-accent [animation-delay:-1.6s]" />
-                    <span className="product-bar h-[58%] w-8 rounded-t-md bg-accent/70 [animation-delay:-3s]" />
+                <span className="relative mt-auto h-72">
+                  <span className="absolute inset-x-2 bottom-0 flex h-40 items-end gap-2.5">
+                    <span className="h-[34%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[52%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[44%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[66%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="product-bar h-[96%] w-9 rounded-t-md bg-accent" />
                   </span>
-                  <span className="absolute top-5 right-3 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)]">
+                  <span className="absolute top-6 right-1 z-20 rounded-full bg-elevated px-3 py-1.5 text-sm shadow-[var(--shadow-float)]">
                     Why did the cart test fail?
                   </span>
-                  <span className="absolute bottom-4 left-0 z-10 w-[74%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)]">
+                  <span className="absolute bottom-10 left-0 z-10 w-[78%] rounded-2xl bg-bg px-4 py-3.5 shadow-[var(--shadow-float)]">
                     <span className="flex items-center gap-2 text-xs text-subtle">
-                      <span className="size-4 rounded-full bg-danger/20" />
+                      <span className="size-4 rounded-full bg-danger/25" />
                       Check
                       <span className="ml-auto">2 lines</span>
                     </span>
-                    <span className="mt-3 block text-[2rem] leading-none font-medium tracking-tight">
+                    <span className="mt-2 block text-[2rem] leading-none font-medium tracking-tight">
                       Held back
                     </span>
                     <span className="mt-2 block text-xs leading-5 text-muted">
@@ -173,7 +178,7 @@ export function Landing() {
               </Link>
               <Link
                 to="/bot"
-                className="flex min-h-[34rem] flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface p-6 pb-0 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7 sm:pb-0"
+                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
               >
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="text-2xl font-medium tracking-tight">Bot</span>
@@ -181,27 +186,29 @@ export function Landing() {
                     GitHub
                   </span>
                 </span>
-                <span className="mt-3 text-sm leading-6 text-muted">
+                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
                   A bot on the repository. It hands the pull request back when a check is red.
                 </span>
-                <span className="relative mt-auto h-64">
-                  <span className="product-glow absolute -bottom-6 left-1/2 h-36 w-52 -translate-x-1/2 rounded-full bg-ok/40 blur-3xl" />
-                  <span className="absolute inset-x-3 bottom-8 rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
+                <span className="relative mt-auto flex h-72 flex-col items-center justify-end">
+                  <span className="w-full max-w-[16rem] rounded-2xl bg-elevated px-4 py-3.5 shadow-[var(--shadow-float)]">
                     <span className="block text-xs text-subtle">Needs your OK</span>
-                    <span className="mt-1.5 block text-base font-medium">Pull request #490</span>
+                    <span className="mt-1 block font-medium">Pull request #490</span>
                     <span className="mt-0.5 block text-sm text-muted">Set the cart total</span>
-                    <span className="mt-4 flex items-center gap-3 text-sm">
-                      <span className="rounded-full border border-border bg-bg px-3 py-1">
-                        Hold it
-                      </span>
-                      <span className="px-1 text-muted">Edit first</span>
+                    <span className="mt-3 flex items-center gap-3 text-sm">
+                      <span className="rounded-full bg-bg px-3 py-1">Hold it</span>
+                      <span className="text-muted">Edit first</span>
                     </span>
+                  </span>
+                  <span className="mt-6 flex items-end justify-center gap-2 pb-1">
+                    <MascotAvatar mascot={mascotFor("pebble")} size={56} label="" />
+                    <MascotAvatar mascot={mascotFor("lens")} size={76} label="" className="-mx-1" />
+                    <MascotAvatar mascot={mascotFor("iris")} size={56} label="" />
                   </span>
                 </span>
               </Link>
               <Link
                 to="/app"
-                className="flex min-h-[34rem] flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface p-6 pb-0 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7 sm:pb-0"
+                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
               >
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="text-2xl font-medium tracking-tight">Editor</span>
@@ -209,26 +216,31 @@ export function Landing() {
                     Apply
                   </span>
                 </span>
-                <span className="mt-3 text-sm leading-6 text-muted">
+                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
                   The agent changes the file. Nothing is written until you press Apply.
                 </span>
-                <span className="relative mt-auto h-64">
-                  <span className="absolute inset-x-2 -bottom-12 overflow-hidden rounded-t-2xl border border-b-0 border-border bg-bg shadow-[var(--shadow-float)]">
-                    <span className="flex items-center justify-between px-3.5 py-2.5 text-xs text-muted">
+                <span className="mt-auto flex h-72 flex-col justify-end gap-3">
+                  <span className="overflow-hidden rounded-2xl border border-border bg-bg shadow-[var(--shadow-float)]">
+                    <span className="flex items-center justify-between px-3 py-2 text-xs text-muted">
                       <span className="inline-flex items-center gap-2 font-mono">
                         <span className="size-3.5 rounded-[4px] bg-elevated" />
                         cart.ts
                       </span>
                       <span className="text-ok">+1</span>
                     </span>
-                    <span className="block border-t border-border px-3.5 py-2.5 font-mono text-[13px] leading-7 text-muted">
-                      <span className="block">function total() {"{"}</span>
+                    <span className="block border-t border-border px-3 py-2 font-mono text-[13px] leading-6 text-muted">
                       <span className="block">const tax = oldTax()</span>
-                      <span className="-mx-3.5 block bg-ok/15 px-3.5 text-ok">
+                      <span className="-mx-3 block bg-ok/15 px-3 text-ok">
                         + const total = items.sum()
                       </span>
                       <span className="block">return total</span>
-                      <span className="block">{"}"}</span>
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2 rounded-2xl border border-border bg-bg px-3 py-2 shadow-[var(--shadow-float)]">
+                    <span className="min-w-0 flex-1 text-sm">Set the cart total first.</span>
+                    <span className="text-xs text-subtle">Apply</span>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-bg">
+                      <ArrowUp className="size-4" />
                     </span>
                   </span>
                 </span>

@@ -19,7 +19,7 @@ export function SiteFooter() {
         </span>
         <nav className="flex flex-wrap gap-x-5 gap-y-2">
           <Link
-            to="/editor"
+            to="/app"
             className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg"
           >
             Editor
@@ -31,30 +31,10 @@ export function SiteFooter() {
             Benchmark
           </Link>
           <Link
-            to="/proof"
-            className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg"
-          >
-            Proof
-          </Link>
-          <Link
             to="/bot"
             className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg"
           >
             Bot
-          </Link>
-          <Link
-            to="/bot"
-            search={{ tab: "check" }}
-            className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg"
-          >
-            Agent Check
-          </Link>
-          <Link
-            to="/bot"
-            search={{ tab: "agents" }}
-            className="inline-flex min-h-6 min-w-6 items-center justify-center hover:text-fg"
-          >
-            Agents
           </Link>
           <Link
             to="/docs"

@@ -12,14 +12,12 @@ import { AppearancePicker } from "./appearance-picker";
 type Item = { label: string; href?: string; to?: string; wide?: boolean; menu?: boolean };
 
 const ITEMS: Item[] = [
-  { label: "How", href: "/#how" },
-  { label: "Checks", href: "/#checks" },
   { label: "Check a PR", to: "/check" },
-  { label: "Scoreboard", to: "/scoreboard" },
-  { label: "Benchmark", to: "/benchmark" },
-  { label: "Proof", to: "/proof", menu: true },
   { label: "Chat", to: "/chat" },
   { label: "Bot", to: "/bot" },
+  { label: "Scoreboard", to: "/scoreboard", menu: true },
+  { label: "Benchmark", to: "/benchmark", menu: true },
+  { label: "Proof", to: "/proof", menu: true },
   { label: "Docs", to: "/docs", menu: true },
   { label: "Privacy", to: "/privacy", menu: true },
   { label: "Changelog", to: "/changelog", menu: true },

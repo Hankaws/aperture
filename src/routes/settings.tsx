@@ -36,7 +36,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "appearance", label: "Appearance" },
 ];
 
-/** A plan switch just sent to Paddle, waiting for its webhook: "team-yearly". */
+/** A plan switch just sent to Polar, waiting for its webhook: "team-yearly". */
 type SwitchedTo = "pro-monthly" | "pro-yearly" | "team-monthly" | "team-yearly";
 const isSwitchedTo = (value: unknown): value is SwitchedTo =>
   value === "pro-monthly" ||

@@ -38,10 +38,8 @@ import { Route as ApiRestoreRouteImport } from './routes/api/restore'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
 import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
-import { Route as BillingPayRouteImport } from './routes/billing/pay'
 import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiBillingWebhookRouteImport } from './routes/api/billing/webhook'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 import { Route as ApiGithubConnectRouteImport } from './routes/api/github/connect'
 import { Route as ApiBillingPolarWebhookRouteImport } from './routes/api/billing/polar/webhook'
@@ -191,11 +189,6 @@ const ApiTabRoute = ApiTabRouteImport.update({
   path: '/api/tab',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BillingPayRoute = BillingPayRouteImport.update({
-  id: '/billing/pay',
-  path: '/billing/pay',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TestTeamChatRoute = TestTeamChatRouteImport.update({
   id: '/test/team-chat',
   path: '/test/team-chat',
@@ -204,11 +197,6 @@ const TestTeamChatRoute = TestTeamChatRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBillingWebhookRoute = ApiBillingWebhookRouteImport.update({
-  id: '/api/billing/webhook',
-  path: '/api/billing/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
@@ -257,10 +245,8 @@ export interface FileRoutesByFullPath {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
-  '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
@@ -295,10 +281,8 @@ export interface FileRoutesByTo {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
-  '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
@@ -334,10 +318,8 @@ export interface FileRoutesById {
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
   '/api/tab': typeof ApiTabRoute
-  '/billing/pay': typeof BillingPayRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/billing/webhook': typeof ApiBillingWebhookRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
@@ -374,10 +356,8 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
-    | '/billing/pay'
     | '/test/team-chat'
     | '/api/auth/$'
-    | '/api/billing/webhook'
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/billing/polar/webhook'
@@ -412,10 +392,8 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
-    | '/billing/pay'
     | '/test/team-chat'
     | '/api/auth/$'
-    | '/api/billing/webhook'
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/billing/polar/webhook'
@@ -450,10 +428,8 @@ export interface FileRouteTypes {
     | '/api/sandbox-check'
     | '/api/schedules'
     | '/api/tab'
-    | '/billing/pay'
     | '/test/team-chat'
     | '/api/auth/$'
-    | '/api/billing/webhook'
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/billing/polar/webhook'
@@ -489,10 +465,8 @@ export interface RootRouteChildren {
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
   ApiSchedulesRoute: typeof ApiSchedulesRoute
   ApiTabRoute: typeof ApiTabRoute
-  BillingPayRoute: typeof BillingPayRoute
   TestTeamChatRoute: typeof TestTeamChatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiBillingWebhookRoute: typeof ApiBillingWebhookRoute
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubConnectRoute: typeof ApiGithubConnectRoute
   ApiBillingPolarWebhookRoute: typeof ApiBillingPolarWebhookRoute
@@ -703,13 +677,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTabRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/billing/pay': {
-      id: '/billing/pay'
-      path: '/billing/pay'
-      fullPath: '/billing/pay'
-      preLoaderRoute: typeof BillingPayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/test/team-chat': {
       id: '/test/team-chat'
       path: '/test/team-chat'
@@ -722,13 +689,6 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/billing/webhook': {
-      id: '/api/billing/webhook'
-      path: '/api/billing/webhook'
-      fullPath: '/api/billing/webhook'
-      preLoaderRoute: typeof ApiBillingWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/github/callback': {
@@ -785,10 +745,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
   ApiSchedulesRoute: ApiSchedulesRoute,
   ApiTabRoute: ApiTabRoute,
-  BillingPayRoute: BillingPayRoute,
   TestTeamChatRoute: TestTeamChatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiBillingWebhookRoute: ApiBillingWebhookRoute,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubConnectRoute: ApiGithubConnectRoute,
   ApiBillingPolarWebhookRoute: ApiBillingPolarWebhookRoute,

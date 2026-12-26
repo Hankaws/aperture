@@ -33,6 +33,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
+- **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
 
 - **Pause the homepage demo.** Choose a step to read its result at your own pace, then resume. The demo pauses automatically when it leaves the screen or you switch tabs. ([#713](https://github.com/Hankaws/aperture/pull/713))
 - **Public pages download less JavaScript before they are interactive.** The toast library loads after first paint, the sample project's files are no longer part of the shared entry script, the home page ships only the benchmark summary, and Check, Docs, Proof, the scoreboard and Bot load the signed-in sidebar only for someone who is signed in.

@@ -8,6 +8,7 @@
  *   LOAD_DELAY    milliseconds to the database and back (default 0, on this machine)
  *   LOAD_TIMER_MS  pause between timer requests (default 3000, range 500–10000)
  *   LOAD_TIMER_LIMIT  opt in to faster polling with a soft model-call limit (default 0, off)
+ *   LOAD_MODEL_SLOTS  maximum simultaneous stand-in calls (default 0, unlimited)
  *   LOAD_ONLY     some of save,run,job (default all three)
  *
  * What the editor sends is recorded once in a browser, then sent for everyone.
@@ -20,6 +21,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import pg from "pg";
 import { admin, cleanUp, database, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
+import { modelSlots } from "./agent-load-slots.mjs";
 import { pauseTimer } from "./agent-load-timer.mjs";
 import { compose, signIn } from "./smoke-projects.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
@@ -49,17 +51,30 @@ const PAUSE_MS = { save: 2500, run: 3000, job: 1000 };
 const PATIENCE_MS = 90_000;
 const secret = randomBytes(32).toString("hex");
 
-/** Reads a file, then answers. Any number of runs at a time, unlike the stand-in for tests. */
+/** Reads a file, then answers. Optionally queue calls at the model. */
 async function busyModel() {
-  const counts = { calls: 0, now: 0, most: 0 };
+  const slots = modelSlots(Number(process.env.LOAD_MODEL_SLOTS ?? 0));
+  const counts = { calls: 0, now: 0, most: 0, waiting: 0 };
   const line = (data) => `data: ${JSON.stringify(data)}\n\n`;
   const server = http.createServer(async (request, response) => {
     let raw = "";
     for await (const part of request) raw += part;
+    if (response.destroyed) return;
+    const controller = new AbortController();
+    response.once("close", () => controller.abort());
+    const admission = slots.acquire(controller.signal);
+    counts.waiting = Math.max(counts.waiting, slots.waiting);
+    const release = await admission;
+    if (!release) return;
+    if (response.destroyed) return release();
     counts.calls++;
     counts.most = Math.max(counts.most, ++counts.now);
-    response.on("close", () => counts.now--);
+    response.once("close", () => {
+      counts.now--;
+      release();
+    });
     await wait(THINKS_MS);
+    if (response.destroyed) return;
     const { messages, tools, stream } = JSON.parse(raw);
     const read = !tools || messages.some(({ role }) => role === "tool");
     const call = { name: "read_file", arguments: JSON.stringify({ path: "src/store.ts" }) };
@@ -285,7 +300,7 @@ try {
         errors.set(line, (errors.get(line) ?? 0) + 1);
       }
     };
-    Object.assign(model.counts, { calls: 0, most: 0 });
+    Object.assign(model.counts, { calls: 0, most: 0, waiting: 0 });
     const admissions = [];
     let accelerated = false,
       faster = 0;
@@ -341,7 +356,7 @@ try {
     const wrong = [...errors.values()].reduce((sum, n) => sum + n, 0);
     failed += wrong;
     console.log(
-      `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once`,
+      `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once, ${model.counts.waiting} peak waiting`,
     );
     if (admissions.length)
       console.log(

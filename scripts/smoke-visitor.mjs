@@ -299,7 +299,7 @@ try {
   }
 
   // 1b. The anonymous counts (src/lib/event-counts.ts), only on a server on this computer, so a
-  // real site's counts never get the smoke's. A visitor opens /check, checks a pull request
+  // real site's counts never get the smoke's. A visitor opens the example on /check, checks a pull request
   // (the test site's recorded one, as GitHub is not read here) and presses "Check every new
   // change": the server takes `add-after-example`. A browser that asks not to be tracked
   // (Global Privacy Control) sends no count at all.
@@ -323,6 +323,20 @@ try {
         if (event) sent.push(event[0]);
       });
       await page.goto(`${base}/check`, { waitUntil: "networkidle" });
+      const example = declines
+        ? null
+        : page.waitForResponse(
+            (res) =>
+              res.request().method() === "POST" &&
+              (res.request().postData() ?? "").includes("example-check"),
+            { timeout: 20000 },
+          );
+      await page.locator("summary").filter({ hasText: "What a result looks like" }).click();
+      if (example)
+        check(
+          (await example.catch(() => null))?.ok() === true,
+          who + ": opening the check example is counted",
+        );
       // Opened from a link someone passed on: `shared-opened`, and the address drops the marker.
       const opened = declines
         ? null

@@ -136,7 +136,7 @@ export function Landing() {
                 <span className="px-6 pt-6 sm:px-7 sm:pt-7">
                   <span className="flex items-baseline justify-between gap-4">
                     <span className="text-2xl font-medium tracking-tight">Check</span>
-                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                    <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
                       A link
                     </span>
                   </span>
@@ -178,7 +178,7 @@ export function Landing() {
                 <span className="px-6 pt-6 sm:px-7 sm:pt-7">
                   <span className="flex items-baseline justify-between gap-4">
                     <span className="text-2xl font-medium tracking-tight">Bot</span>
-                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                    <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
                       GitHub
                     </span>
                   </span>
@@ -214,7 +214,7 @@ export function Landing() {
               <span className="px-6 pt-6 sm:px-7 sm:pt-7">
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="text-2xl font-medium tracking-tight">Editor</span>
-                  <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                  <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
                     Apply
                   </span>
                 </span>
@@ -241,7 +241,7 @@ export function Landing() {
                       <span className="pr-3 text-right text-subtle tabular-nums">10</span>
                       <span>let tax = oldTax()</span>
                     </span>
-                    <span className="editor-line grid grid-cols-[2.75rem_1fr] items-baseline bg-ok/15 px-4 text-ok">
+                    <span className="editor-line grid grid-cols-[2.75rem_1fr] items-baseline bg-ok/15 px-4 text-ok [[data-theme=light]_&]:text-emerald-900">
                       <span className="pr-3 text-right tabular-nums">11</span>
                       <span>
                         + let total = 0
@@ -261,7 +261,7 @@ export function Landing() {
                     </span>
                   </span>
                 </span>
-                <span className="flex h-8 items-center justify-between border-t border-border bg-surface px-4 text-[11px] text-subtle">
+                <span className="flex h-8 items-center justify-between border-t border-border bg-surface px-4 text-xs text-subtle">
                   <span>You apply</span>
                   <span className="tabular-nums">Ln 11</span>
                 </span>

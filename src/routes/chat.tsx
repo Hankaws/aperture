@@ -29,7 +29,7 @@ function Chat() {
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
       {!isPending && <SiteNav />}
-      <main className="mx-auto flex w-full max-w-5xl min-h-0 flex-1 flex-col px-4 py-6 sm:px-5">
+      <main className="mx-auto flex w-full max-w-6xl min-h-0 flex-1 flex-col px-4 py-6 sm:px-5">
         {isPending ? (
           <Skeleton className="min-h-[28rem] flex-1 rounded-[28px]" aria-hidden />
         ) : (

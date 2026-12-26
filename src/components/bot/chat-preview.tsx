@@ -1,37 +1,49 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import {
+  ArrowUp,
+  Brain,
+  Check,
+  Circle,
+  CornerDownRight,
+  GitPullRequest,
+  LoaderCircle,
+  Plus,
+  Volume2,
+} from "lucide-react";
 import { usePrefersReducedMotion } from "@/components/site/landing/use-reduced-motion";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { mascotFor } from "@/lib/bot/mascot";
 import { cn } from "@/lib/utils";
 import { MascotAvatar } from "./mascot";
 
+type Kind = "chat" | "check" | "memory" | "composer" | "backup";
+
 type Scene = {
-  id: string;
+  id: Kind;
   label: string;
   chat: string;
   left: string;
   right: string;
   ask: string;
-  lines: string[];
-  /** Left in the box after the answer, unsent, the way a person pauses. */
   follow: string;
-  mark?: { file: string; line: string; note: string };
+  lines: string[];
 };
 
-/** What this chat really does. No picture, voice, or search tab: those are not it. */
+/** Real parts of this chat. Nothing here is a picture, a web search, or a second agent. */
 const SCENES: Scene[] = [
   {
     id: "chat",
     label: "Chat",
     chat: "The failing test",
-    left: "Ask about the change.",
-    right: "It names the cause, then the smallest fix.",
+    left: "Start with a question.",
+    right: "Leave with the cause, and the smallest fix.",
     ask: "Why does the cart test fail?",
     follow: "Show the line",
     lines: [
-      "total is read on line 11 before anything sets it.",
+      "Two things, and the second is the one that fails.",
+      "The test reads cart.total.",
+      "Nothing sets it before line 11.",
       "Set it from the items, then assert.",
     ],
   },
@@ -40,35 +52,68 @@ const SCENES: Scene[] = [
     label: "Check",
     chat: "cart.ts",
     left: "Paste a pull request.",
-    right: "Pass or fail, in the same thread.",
-    ask: "Check this pull request.",
+    right: "The card, the failing line, and the verdict.",
+    ask: "Check github.com/acme/shop/pull/482",
     follow: "What else failed?",
-    lines: ["cart.ts:11 fails. The other checks pass.", "Nothing was merged."],
-    mark: { file: "src/cart.ts", line: "const total = cart.total", note: "used before it is set" },
+    lines: [
+      "cart.ts:11 fails. total is used before it is set.",
+      "Types, imports, and the preview pass.",
+      "Nothing was merged.",
+    ],
   },
   {
     id: "memory",
     label: "Memory",
     chat: "How we ship",
-    left: "It keeps what you told it.",
-    right: "The next chat starts from there.",
+    left: "It asks before it keeps something.",
+    right: "What you keep sits in the column on the right.",
     ask: "What did we decide about tests?",
     follow: "And the sandbox?",
-    lines: ["Browser tests stay free.", "Tests that need Node run in your GitHub Actions."],
+    lines: [
+      "Browser tests stay free.",
+      "Tests that need Node run in your GitHub Actions, or in the hosted sandbox on Pro.",
+    ],
   },
   {
-    id: "files",
-    label: "Files",
+    id: "composer",
+    label: "Composer",
     chat: "Remove the old helper",
     left: "It can change a file.",
-    right: "Nothing lands before Apply.",
+    right: "The checks run, then it waits for Apply.",
     ask: "Delete src/old-tax.ts.",
     follow: "Apply it",
-    lines: ["Staged. That file would be removed.", "It stays until you press Apply."],
+    lines: ["Handed to Composer.", "src/old-tax.ts would be removed."],
+  },
+  {
+    id: "backup",
+    label: "Backup key",
+    chat: "Grok is down",
+    left: "When one model is down.",
+    right: "The same chat can go to another key you saved.",
+    ask: "Why does the cart test fail?",
+    follow: "Ask GPT this time",
+    lines: ["Grok is not answering. The model is overloaded."],
   },
 ];
 
+const STEPS = [
+  "Handed to Composer",
+  "Make the change",
+  "Check it: parses, imports, types, preview, tests",
+  "Your Apply",
+] as const;
+
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+function stageOf(reply: string, full: string): number {
+  if (!full || reply.length < full.length) {
+    const p = full ? reply.length / full.length : 0;
+    if (p < 0.34) return 0;
+    if (p < 0.7) return 1;
+    return 2;
+  }
+  return 3;
+}
 
 export function ChatPreview() {
   const reduced = usePrefersReducedMotion();
@@ -80,9 +125,10 @@ export function ChatPreview() {
   const [reply, setReply] = useState("");
   const [follow, setFollow] = useState("");
   const scene = SCENES[sceneIndex]!;
+  const full = scene.lines.join("\n");
+  const done = sent && !thinking && reply.length >= full.length;
 
   useEffect(() => {
-    const full = scene.lines.join("\n");
     if (reduced) {
       setDraft("");
       setSent(true);
@@ -101,35 +147,34 @@ export function ChatPreview() {
       for (let i = 1; i <= scene.ask.length; i++) {
         if (cancel) return;
         setDraft(scene.ask.slice(0, i));
-        await wait(28);
+        await wait(22);
       }
-      await wait(360);
+      await wait(320);
       if (cancel) return;
       setDraft("");
       setSent(true);
       setThinking(true);
-      await wait(520);
+      await wait(480);
       if (cancel) return;
       setThinking(false);
       for (let i = 1; i <= full.length; i++) {
         if (cancel) return;
         setReply(full.slice(0, i));
-        await wait(14);
+        await wait(12);
       }
-      await wait(480);
+      await wait(420);
       for (let i = 1; i <= scene.follow.length; i++) {
         if (cancel) return;
         setFollow(scene.follow.slice(0, i));
-        await wait(34);
+        await wait(30);
       }
     })();
     return () => {
       cancel = true;
     };
-  }, [scene, reduced, play]);
+  }, [scene, full, reduced, play]);
 
   const composer = sent ? follow : draft;
-  const answerDone = reply.length >= scene.lines.join("\n").length && !thinking;
   const showCaret = !reduced && composer.length > 0;
 
   return (
@@ -168,8 +213,8 @@ export function ChatPreview() {
         aria-labelledby={`chat-scene-${scene.id}`}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex min-h-[28rem] flex-1 overflow-hidden rounded-[28px] border border-border bg-surface">
-          <aside className="hidden w-52 shrink-0 flex-col border-r border-border p-3 sm:flex">
+        <div className="flex min-h-[34rem] flex-1 overflow-hidden rounded-[28px] border border-border bg-surface">
+          <aside className="hidden w-52 shrink-0 flex-col border-r border-border p-3 md:flex">
             <div className="flex items-center gap-2 px-1 py-1">
               <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
               <span className="text-sm font-medium">Lens</span>
@@ -183,7 +228,7 @@ export function ChatPreview() {
               Play again
             </button>
             <p className="mt-5 px-2 text-xs text-subtle">Chats</p>
-            <ul className="mt-1 flex flex-col gap-0.5">
+            <ul className="mt-1 flex flex-1 flex-col gap-0.5">
               {SCENES.map((item, index) => (
                 <li key={item.id}>
                   <button
@@ -200,73 +245,99 @@ export function ChatPreview() {
                 </li>
               ))}
             </ul>
+            <div className="mt-3 flex items-center gap-2 px-1 text-sm text-muted">
+              <span className="grid size-6 place-items-center rounded-full bg-elevated text-xs text-fg">
+                Y
+              </span>
+              You
+            </div>
           </aside>
 
-          <div className="flex min-w-0 flex-1 flex-col px-4 py-5 sm:px-6" aria-hidden>
-            <div className="flex flex-1 flex-col justify-end gap-4">
+          <div className="flex min-w-0 flex-1 flex-col" aria-hidden>
+            <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden px-4 py-5 sm:px-6">
               {sent && (
-                <p className="ml-auto max-w-[80%] rounded-2xl bg-elevated px-4 py-2.5 text-sm">
-                  {scene.ask}
-                </p>
+                <div className="ml-auto flex w-full max-w-[85%] flex-col items-end gap-2">
+                  {scene.id === "check" && <PullStub />}
+                  <p className="rounded-2xl bg-elevated px-4 py-2.5 text-sm">{scene.ask}</p>
+                </div>
               )}
               {thinking && (
                 <p className="flex items-center gap-2 text-sm text-subtle">
                   <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
-                  <span className="tracking-widest">···</span>
+                  Thinking it through
                 </p>
               )}
               {reply.length > 0 && (
                 <div className="flex items-start gap-2.5">
                   <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
-                  <div className="min-w-0 text-sm leading-relaxed">
-                    {scene.mark && reply.length > 8 && (
-                      <p className="mb-2 overflow-hidden rounded-xl border border-border bg-bg px-3 py-2 font-mono text-xs">
-                        <span className="text-subtle">{scene.mark.file}</span>
-                        <span className="mt-1 flex gap-2">
-                          <span className="text-danger">11</span>
-                          <span>{scene.mark.line}</span>
-                        </span>
-                        <span className="mt-1 block text-danger">{scene.mark.note}</span>
-                      </p>
-                    )}
-                    {reply.split("\n").map((line) => (
-                      <p key={line} className="mt-1 first:mt-0">
-                        {line}
-                      </p>
-                    ))}
+                  <div className="min-w-0 flex-1 text-sm leading-relaxed">
+                    <Reply scene={scene.id} reply={reply} done={done} />
                   </div>
                 </div>
               )}
             </div>
-            <div className="mt-4 rounded-2xl border border-border bg-bg px-4 py-3">
-              <p className="min-h-6 text-sm">
-                {composer ? (
-                  <span className="text-fg">{composer}</span>
-                ) : (
-                  answerDone && <span className="text-subtle">Ask a follow-up</span>
-                )}
-                {showCaret && (
-                  <span className="ml-px inline-block w-px animate-pulse bg-fg">|</span>
-                )}
-              </p>
-              <div className="mt-3 flex items-center justify-between text-subtle">
-                <Plus className="size-4" />
-                <span
-                  className={cn(
-                    "grid size-7 place-items-center rounded-full",
-                    composer ? "bg-fg text-bg" : "bg-elevated",
+            <div className="px-3 pb-3 sm:px-4">
+              <div className="rounded-3xl border border-border bg-bg px-4 py-3">
+                <p className="min-h-6 text-sm">
+                  {composer ? (
+                    <span className="text-fg">{composer}</span>
+                  ) : (
+                    done && <span className="text-subtle">Ask a follow-up</span>
                   )}
-                >
-                  ↑
-                </span>
+                  {showCaret && (
+                    <span className="ml-px inline-block w-px animate-pulse bg-fg">|</span>
+                  )}
+                </p>
+                <div className="mt-3 flex items-center gap-3 text-subtle">
+                  <Plus className="size-4" />
+                  <span className="ml-auto text-xs">
+                    {scene.id === "backup" && done ? "GPT" : "Grok"}
+                  </span>
+                  <span
+                    className={cn(
+                      "grid size-7 place-items-center rounded-full",
+                      composer ? "bg-fg text-bg" : "bg-elevated",
+                    )}
+                  >
+                    <ArrowUp className="size-3.5" />
+                  </span>
+                </div>
               </div>
             </div>
           </div>
+
+          {scene.id === "memory" && done && (
+            <aside className="hidden w-64 shrink-0 flex-col border-l border-border lg:flex">
+              <div className="flex items-center gap-1.5 border-b border-border px-4 py-3 text-sm font-medium">
+                <Brain className="size-4" aria-hidden />
+                Memory
+              </div>
+              <div className="flex flex-col gap-4 px-4 py-4 text-sm">
+                <div>
+                  <p className="text-xs tracking-[0.14em] text-subtle uppercase">Waiting for you</p>
+                  <p className="mt-2 leading-relaxed">
+                    Tests that need Node run in GitHub Actions.
+                  </p>
+                  <div className="mt-2 flex gap-2 text-xs">
+                    <span className="rounded-md bg-fg px-2 py-1 text-bg">Keep</span>
+                    <span className="rounded-md border border-border px-2 py-1 text-muted">
+                      Forget
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs tracking-[0.14em] text-subtle uppercase">Remembered · 2</p>
+                  <p className="mt-2 text-muted">The cart total comes from the items.</p>
+                  <p className="mt-2 text-muted">Nothing lands before Apply.</p>
+                </div>
+              </div>
+            </aside>
+          )}
         </div>
 
         <div className="mt-4 flex flex-col gap-1 text-sm text-muted sm:flex-row sm:items-start sm:justify-between">
           <p>{scene.left}</p>
-          <p className="sm:max-w-sm sm:text-right">{scene.right}</p>
+          <p className="sm:max-w-md sm:text-right">{scene.right}</p>
         </div>
       </div>
 
@@ -277,5 +348,161 @@ export function ChatPreview() {
         </Link>
       </p>
     </div>
+  );
+}
+
+function PullStub() {
+  return (
+    <div className="w-full rounded-2xl border border-border bg-bg px-3.5 py-3 text-left shadow-sm">
+      <p className="flex items-center gap-1.5 text-xs text-muted">
+        <GitPullRequest className="size-3.5" aria-hidden />
+        Open · #482
+      </p>
+      <p className="mt-1 text-sm font-medium">Fix the cart total</p>
+      <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-subtle">
+        <span className="font-mono">acme/shop</span>
+        <span>Copilot</span>
+        <span>
+          <span className="text-ok">+18</span> <span className="text-danger">−4</span>
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function Reply({ scene, reply, done }: { scene: Kind; reply: string; done: boolean }) {
+  const lines = reply.split("\n").filter((line) => line.length > 0);
+  if (scene === "chat") {
+    return (
+      <>
+        <p>{lines[0]}</p>
+        {lines.slice(1, 3).map((line) => (
+          <p key={line} className="mt-1">
+            · {line}
+          </p>
+        ))}
+        {lines[3] && <p className="mt-2">{lines[3]}</p>}
+        {done && (
+          <>
+            <p className="mt-3 inline-flex items-center gap-1 text-xs text-subtle">
+              <Volume2 className="size-3.5" aria-hidden />
+              Read aloud
+            </p>
+            <div className="mt-2 flex flex-col items-start gap-1.5">
+              {["Show the line", "Write the assertion"].map((ask) => (
+                <span
+                  key={ask}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-muted"
+                >
+                  <CornerDownRight className="size-3.5" aria-hidden />
+                  {ask}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </>
+    );
+  }
+  if (scene === "check") {
+    return (
+      <>
+        {lines[0] && (
+          <p className="mb-2 overflow-hidden rounded-xl border border-border bg-bg px-3 py-2 font-mono text-xs">
+            <span className="text-subtle">src/cart.ts</span>
+            <span className="mt-1 flex gap-2">
+              <span className="text-danger">11</span>
+              <span>const total = cart.total</span>
+            </span>
+            <span className="mt-1 block text-danger">used before it is set</span>
+          </p>
+        )}
+        {lines.map((line) => (
+          <p key={line} className="mt-1 first:mt-0">
+            {line}
+          </p>
+        ))}
+      </>
+    );
+  }
+  if (scene === "composer") {
+    const at = stageOf(reply, SCENES.find((s) => s.id === "composer")!.lines.join("\n"));
+    return (
+      <>
+        {lines.map((line) => (
+          <p key={line} className="mt-1 first:mt-0">
+            {line}
+          </p>
+        ))}
+        <div className="mt-3 rounded-2xl border border-ok/30 bg-ok/5 p-3.5">
+          <p className="text-sm font-medium">
+            {at === 3
+              ? "Ready: 1 file changed and checked, safe to apply."
+              : "Working in Composer."}
+          </p>
+          <p className="mt-0.5 text-xs text-muted">Delete src/old-tax.ts.</p>
+          <ol className="mt-3 space-y-1.5">
+            {STEPS.map((label, i) => (
+              <li key={label} className="flex items-center gap-2 text-xs">
+                <span className="grid size-4 place-items-center">
+                  {i < at ? (
+                    <Check className="size-3.5 text-ok" aria-hidden />
+                  ) : i === at ? (
+                    at === 3 ? (
+                      <span className="size-2 rounded-full bg-accent" />
+                    ) : (
+                      <LoaderCircle
+                        className="size-3.5 motion-safe:animate-spin text-accent"
+                        aria-hidden
+                      />
+                    )
+                  ) : (
+                    <Circle className="size-3 text-subtle" aria-hidden />
+                  )}
+                </span>
+                <span className={i > at ? "text-subtle" : "text-fg"}>{label}</span>
+              </li>
+            ))}
+          </ol>
+          {at === 3 && (
+            <span className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-fg">
+              <Check className="size-3.5" aria-hidden />
+              Apply
+            </span>
+          )}
+        </div>
+      </>
+    );
+  }
+  if (scene === "backup") {
+    return (
+      <>
+        <p>{lines[0]}</p>
+        {done && (
+          <div className="mt-3 rounded-2xl border border-border bg-bg px-3 py-2.5">
+            <p className="text-xs text-muted">
+              Asking GPT sends this chat to OpenAI GPT, on the key you saved.
+            </p>
+            <span className="mt-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium">
+              Ask GPT this time
+            </span>
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      {lines.map((line) => (
+        <p key={line} className="mt-1 first:mt-0">
+          {line}
+        </p>
+      ))}
+      {done && (
+        <p className="mt-3 text-xs text-subtle lg:hidden">
+          Memory would open on the right: one thing waiting, two remembered.
+        </p>
+      )}
+    </>
   );
 }

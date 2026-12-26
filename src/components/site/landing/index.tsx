@@ -95,33 +95,35 @@ export function Landing() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
       <main>
-        <section className="px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
-          <div className="mx-auto flex w-full max-w-6xl flex-col">
-            <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
-              Open-source, deterministic checks{" "}
-              <span className="block">for AI agents&apos; pull requests.</span>
+        <section className="px-4 pt-28 pb-16 sm:px-5 sm:pt-36">
+          <div className="mx-auto flex w-full max-w-3xl flex-col items-center text-center">
+            <h1 className="text-[clamp(2.75rem,6vw,4.75rem)] leading-[0.95] font-medium tracking-[-0.03em] text-balance">
+              Open-source, deterministic checks for AI agents' pull requests.
             </h1>
-            <p className="mt-6 max-w-3xl text-lg text-pretty text-muted sm:text-xl">
+            <p className="mt-5 max-w-xl text-lg text-pretty text-muted sm:text-xl">
               Paste a pull request link. It says what the agent got wrong, and what it could not
               check.
             </p>
-            <HeroCheck />
-            <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-lg">
-              <Link to="/bot" search={{ tab: "check" }} className="w-fit text-muted hover:text-fg">
-                Add one step to your pull requests →
-              </Link>
-              <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
+            <div className="flex w-full justify-center text-left">
+              <HeroCheck />
             </div>
-            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted">
+            <p className="mt-4 text-sm text-muted">
+              <OpenLink className="text-fg underline underline-offset-2" label="Open the editor" />
+              <span className="mx-2 text-subtle">·</span>
+              <Link to="/bot" search={{ tab: "check" }} className="hover:text-fg">
+                Add one step to your pull requests
+              </Link>
+            </p>
+            <p className="mt-3 max-w-xl text-sm text-pretty text-muted">
               Or open the editor and choose “Try the demo”. No account and no API key.{" "}
               {benchmarkCopy}{" "}
               <Link to="/benchmark" className="text-fg underline underline-offset-2">
-                See the list →
+                See the list
               </Link>
             </p>
-            <div className="mt-12">
-              <CatchDemo />
-            </div>
+          </div>
+          <div className="mx-auto mt-16 w-full max-w-6xl">
+            <CatchDemo />
           </div>
         </section>
 

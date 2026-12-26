@@ -237,20 +237,22 @@ try {
     },
     async job(person) {
       const from = new Date();
-      await rows(
-        "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now()) on conflict (id) do update set next_run=now()",
+      const [schedule] = await rows(
+        "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now()) on conflict (id) do update set next_run=now() returning next_run::text as due",
         [`s_${person.id}`, person.id, person.project, TASK],
       );
       let job;
       while (Date.now() - from < PATIENCE_MS) {
         await wait(500);
         [job] = await rows(
-          "select status from user_jobs where user_id=$1 and created_at>=$2 order by created_at desc limit 1",
-          [person.id, from],
+          "select status, extract(epoch from (created_at - $2::timestamptz))*1000 as dispatch_ms, extract(epoch from (finished_at - created_at))*1000 as completion_ms from user_jobs where user_id=$1 and created_at>=$2 order by created_at desc limit 1",
+          [person.id, schedule.due],
         );
         if (job && job.status !== "queued" && job.status !== "running") break;
       }
       assert.equal(job?.status ?? "never queued", "done");
+      assert(job.completion_ms != null, "Completed job has no finish time");
+      return [Number(job.dispatch_ms), Number(job.completion_ms)];
     },
   };
 
@@ -259,11 +261,17 @@ try {
   let failed = 0;
   for (const count of steps) {
     const times = Object.fromEntries([...only, "timer"].map((name) => [name, []]));
+    // Report these separately so the timer and polling delays are visible.
+    const phases = { "due-to-created": [], "created-to-finished": [] };
     const errors = new Map();
     const timed = async (name, work) => {
       const from = performance.now();
       try {
-        await work();
+        const result = await work();
+        if (name === "job") {
+          phases["due-to-created"].push(result[0]);
+          phases["created-to-finished"].push(result[1]);
+        }
         times[name].push(performance.now() - from);
       } catch (error) {
         const line = `${name}: ${error.message.split("\n")[0]}`;
@@ -301,7 +309,7 @@ try {
     );
     working = false;
     await timer;
-    const line = Object.entries(times)
+    const line = Object.entries({ ...times, ...phases })
       .filter(([, list]) => list.length)
       .map(([name, list]) => {
         list.sort((a, b) => a - b);

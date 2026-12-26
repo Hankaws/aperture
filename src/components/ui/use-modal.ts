@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FOCUSABLE, trapTarget } from "@/lib/ui/focus-trap";
+import { FOCUSABLE, PASSED_OVER, trapTarget } from "@/lib/ui/focus-trap";
 
 /**
  * The element that had focus before the open modal took it. Recorded on every
@@ -21,6 +21,7 @@ if (typeof document !== "undefined") {
 function reachable(panel: HTMLElement): HTMLElement[] {
   return [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (el) =>
+      !el.matches(PASSED_OVER) &&
       el.getClientRects().length > 0 &&
       !el.closest("[inert]") &&
       getComputedStyle(el).visibility !== "hidden",
@@ -63,13 +64,22 @@ export function useModal<T extends HTMLElement>(onClose: () => void) {
         close.current();
         return;
       }
-      if (event.key !== "Tab") return;
-      const items = reachable(panel);
-      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const target = trapTarget(items.length, active ? items.indexOf(active) : -1, event.shiftKey);
-      if (target === null) return;
+      // A field that uses Tab for itself has said so too.
+      if (event.key !== "Tab" || event.defaultPrevented) return;
       event.preventDefault();
-      (target === -1 ? panel : items[target]!).focus();
+      const items = reachable(panel);
+      let at = items.findIndex((el) => el === document.activeElement);
+      for (let tries = items.length; tries > 0; tries--) {
+        at = trapTarget(items.length, at, event.shiftKey);
+        const next = items[at]!;
+        next.focus();
+        // One that does not take it, such as a control in a disabled group, is passed over.
+        if (document.activeElement !== next) continue;
+        // Tab selects what a field holds, so that typing replaces it.
+        if (next instanceof HTMLInputElement) next.select();
+        return;
+      }
+      panel.focus();
     }
     document.addEventListener("keydown", onKey);
     return () => {

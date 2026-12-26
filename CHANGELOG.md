@@ -54,6 +54,9 @@ release notes are every line from there down to the previous version.
 - **A check's link opens for everyone who has it.** Every visit counted as a new check, and one address could have six a minute. When many people opened the same link at once, most of them read "Too many pull request checks". Now they share one result, and GitHub is read once for it. ([#696](https://github.com/Hankaws/aperture/pull/696))
 - **Many people can sign in at the same moment.** A sign-in with Google or X was held to the limit that is meant for guessing passwords, three within ten seconds from one address. The fourth person in an office read "Too many requests". A password keeps that limit. ([#696](https://github.com/Hankaws/aperture/pull/696))
 - **The editor asks for less while a job runs on the server.** Every two seconds it got the project's whole list of jobs again, with each reply and change, up to 2 MB. Now it gets only what is new, about 4 KB. ([#696](https://github.com/Hankaws/aperture/pull/696))
+- **A link you click before the page has loaded takes you there.** On a slow connection, Firefox and Safari could lose a click at the wrong moment: the page loaded itself again, and you stayed where you were. Now it stays on the screen until the next one comes. ([#702](https://github.com/Hankaws/aperture/pull/702))
+- **An iPhone no longer zooms in when you tap a field.** It does that where the text is under 16px, and the page stays that large. Every field has text of that size there now, except the code editor. Composer's box over the Preview shows its hint in full on a phone. ([#702](https://github.com/Hankaws/aperture/pull/702))
+- **Tab stays in a dialog in Safari as well.** Safari's own Tab passes over buttons and links unless a setting is on, and so went on behind the dialog. ([#702](https://github.com/Hankaws/aperture/pull/702))
 
 ## 0.56.1 - 2026-12-25
 

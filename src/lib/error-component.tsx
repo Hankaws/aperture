@@ -3,6 +3,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { ReportLink } from "@/components/ui/report-link";
 import { errorPlace } from "./error-place";
+import { LEFT } from "./leaving";
 
 const FALLBACK_MESSAGE = "An unexpected error occurred. Try reloading the page.";
 const RELOAD_KEY = "aperture-chunk-reload";
@@ -41,7 +42,9 @@ function hardReload() {
 export function AppErrorComponent({ error }: ErrorComponentProps) {
   const message = errorMessage(error);
   const stale = isStaleChunk(message);
-  const place = stale ? [] : errorPlace(error);
+  // Neither is a fault of the page: a file that is gone, and one that stopped loading as the person left.
+  const missing = stale || message === LEFT;
+  const place = missing ? [] : errorPlace(error);
 
   useEffect(() => {
     if (!stale || typeof window === "undefined") return;
@@ -84,7 +87,7 @@ export function AppErrorComponent({ error }: ErrorComponentProps) {
       >
         Reload
       </button>
-      {!stale && (
+      {!missing && (
         <p className="max-w-xs text-xs text-subtle">
           <ReportLink
             error={{ message, place }}

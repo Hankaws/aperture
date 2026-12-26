@@ -1,18 +1,21 @@
 /**
- * Where Tab goes inside a modal dialog (WAI-ARIA dialog pattern): past the
- * last control it wraps to the first, before the first to the last, and from
- * anywhere outside it comes back in. Null leaves the browser's own step,
- * which already stays inside. -1 means the dialog has nothing to focus, so it
- * takes focus itself.
+ * Where Tab goes inside a modal dialog (WAI-ARIA dialog pattern): to the next
+ * control, past the last one to the first, before the first to the last, and
+ * from anywhere outside back in. Every step is taken here, none is left to
+ * the browser: unless a setting is on, Safari's own Tab passes over buttons
+ * and links, and so goes on to a field behind the dialog. -1 means there is
+ * nothing to focus.
  */
-export function trapTarget(count: number, index: number, backwards: boolean): number | null {
+export function trapTarget(count: number, index: number, backwards: boolean): number {
   if (count <= 0) return -1;
   if (index < 0) return backwards ? count - 1 : 0;
-  if (backwards && index === 0) return count - 1;
-  if (!backwards && index === count - 1) return 0;
-  return null;
+  return (index + (backwards ? count - 1 : 1)) % count;
 }
 
-/** What Tab can reach, in document order; the caller drops what is hidden or disabled. */
+/** What Tab can reach, in document order; the caller drops what is hidden or passed over. */
 export const FOCUSABLE =
-  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), details > summary:first-of-type, iframe, [contenteditable="true"], [tabindex]';
+
+/** What Tab passes over: a control that says so, and what a closed "details" holds back. */
+export const PASSED_OVER =
+  '[tabindex^="-"], details:not([open]) > :not(summary) *, details:not([open]) > :not(summary)';

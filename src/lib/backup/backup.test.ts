@@ -47,12 +47,14 @@ const ALLOWED: Record<string, unknown> = {
   "user_jobs.agent_id": null,
   "user_settings.billing_operation_kind": "checkout",
   "user_settings.billing_org_id": "billing_orgs-ann",
+  "billing_org_members.role": "member",
 };
 const NAMED: Record<string, (owner: string) => string> = {
   user_id: (owner) => owner,
   userId: (owner) => owner,
   project_id: (owner) => `project-${owner}`,
   bot_id: (owner) => `user_bots-${owner}`,
+  org_id: (owner) => `billing_orgs-${owner}`,
 };
 
 let n = 0;

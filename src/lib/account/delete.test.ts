@@ -22,6 +22,7 @@ test("account purge is atomic, covers the complete schema, and preserves another
         insert into "verification" ("id","identifier","value","expiresAt")
           values ('verify-${owner}','${owner}@example.test','code',now()+interval '1 day');
         insert into user_settings(user_id,grok_key,billing_org_id) values ('${owner}','fixture-key','shared-org');
+        insert into billing_org_members(org_id,user_id,role) values ('shared-org','${owner}','member');
         insert into user_workspaces(user_id,name,files) values ('${owner}','Legacy','{"old.ts":"old"}');
         insert into user_projects(id,user_id,name) values ('${p}','${owner}','Same name');
         insert into project_workspaces(user_id,project_id,files) values ('${owner}','${p}','{"app.ts":"fixture"}');

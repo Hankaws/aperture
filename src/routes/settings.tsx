@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
 import { BillingCard } from "@/components/site/billing-card";
+import { BillingUsagePanel } from "@/components/site/billing-usage";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoredSettings } from "@/components/site/restored-settings";
@@ -164,6 +165,7 @@ function SettingsPage() {
               switching={switchTarget(switched)}
               refresh={refresh}
             />
+            <BillingUsagePanel />
             <GithubAccountCard />
             {showPricing && (
               <div>

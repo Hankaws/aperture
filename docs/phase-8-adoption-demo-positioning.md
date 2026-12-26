@@ -198,6 +198,7 @@ find the newest release tag; give it `--base HEAD` or fetch the tags.
 | [phase-8-load-soak.md](phase-8-load-soak.md) | Operators | Local load and soak measurements and their limits. |
 | [phase-8-release-candidate.md](phase-8-release-candidate.md) | Reviewers | The release candidate comparison and draft notes. |
 | [phase-8-release-plan.md](phase-8-release-plan.md) | The owner | The written merge, deploy, rollback, version and publish plan. |
+| [phase-8-product-measures.md](phase-8-product-measures.md) | The owner | The design for privacy-appropriate product measures. Design only; collection waits for approval. |
 | [backup.md](backup.md), [disaster-recovery.md](disaster-recovery.md), [live-site.md](live-site.md), [staging.md](staging.md) | Operators | Nightly copies, recovery, the live site and staging. |
 
 ## The documentation check

@@ -13,7 +13,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 | 8.5 | Release candidate comparison, dependency and reproducibility review, release notes draft | Draft PR |
 | 8.6 | Owner-approved merge, deploy, rollback, version and publish plan (written, not carried out) | Draft PR |
 | 8.7 | Documentation, contributor onboarding, demo and positioning, grounded in verified behaviour | Draft PR |
-| 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Planned |
+| 8.8 | Privacy-appropriate product measures, designed only; collection waits for owner approval | Draft PR |
 
 ## What `main` already has
 
@@ -75,6 +75,12 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 `src/lib/ops/doc-claims.ts` and `scripts/doc-claims-check.ts` check the documents offline: every relative link leads to a file in the repository, every `npm run` script exists in `package.json`, every `scripts/...` path exists, and no checked document says paid plans are live. On this branch it passes with no findings.
 
-## Later slices
+## Phase 8.8 — Product measures (design only)
 
-- **8.8 Measures.** A design for check detection, false positives, completion, latency and reliability, collected only after the owner approves.
+[phase-8-product-measures.md](phase-8-product-measures.md) designs measures in five families: check detection, false positives, completion, latency and reliability. It is design only: no collection is enabled or wired, and collection waits for the owner's approval. It lists what is never collected (code, diffs, prompts, AI responses, file paths, repository names, commit messages, emails, usernames, user IDs, raw IP addresses, device fingerprints, and third-party analytics scripts or cookies), proposes daily UTC buckets, suppressing cells under k = 10, and keeping aggregates for 90 days, and requires the privacy page to be updated before any collection starts. It ends with the owner's approval checklist.
+
+`src/lib/ops/product-measures.ts` and `scripts/product-measures-check.ts` check the proposed catalog and any proposed aggregate cell offline, and fail closed if collection is on without the owner's explicit approval or if a forbidden, personal or free-text field appears. `COLLECTION_ENABLED_DEFAULT` is `false`. On this branch the check passes with no violations.
+
+## Status
+
+All eight Phase 8 slices, 8.1 to 8.8, are now open as draft pull requests and wait for the owner's review. Nothing in Phase 8 has been merged, deployed, tagged or published.

@@ -53,10 +53,10 @@ export const checkPublicPull = createServerFn({ method: "POST" })
   });
 
 async function checkFor(userId: string | null, link: PullLink): Promise<PublicCheckResult> {
-  const { callerAddress, readAndCheck } = await reader();
+  const { callerLimitId, readAndCheck } = await reader();
   const busy = userId
     ? await overLimit("publicCheck", userId)
-    : ((await overLimit("publicCheckAddress", callerAddress())) ??
+    : ((await overLimit("publicCheckAddress", callerLimitId())) ??
       (await overLimit("publicCheckAll", "everyone")));
   if (busy) return { ok: false, error: busy };
   let token: string | null = null;

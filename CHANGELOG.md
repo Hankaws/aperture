@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The product pictures fill the cards.** The sentences are longer. The Editor card is the editor itself: files, the change, Composer, and Apply, and the new line arrives before Apply does.
 - **The product cards show the whole picture.** Check has a chart under the verdict. Bot has three faces under the pull request. Editor has the file and the line you send.
 - **The product pictures sit still.** The chart bars grow, and the green glow behind the pull request breathes. The question, the verdict, and the file no longer bob.
 - **The product cards share one layout.** The title and the sentence sit at the top. The picture fills the same lower area on each card, and it no longer covers the words.

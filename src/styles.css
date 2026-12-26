@@ -1870,6 +1870,21 @@ html[data-theme="contrast"][data-accent="pink"] {
 .product-glow {
   animation: product-glow 7s var(--ease-smooth-out) infinite;
 }
+
+@keyframes editor-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.editor-arrive {
+  animation: editor-arrive 0.7s var(--ease-smooth-out) both;
+}
 @keyframes meet-in {
   from {
     opacity: 0;
@@ -1899,6 +1914,7 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-line,
   .product-bar,
   .product-glow,
+  .editor-arrive,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
@@ -1919,6 +1935,10 @@ html[data-theme="contrast"][data-accent="pink"] {
     transform: none;
   }
   .product-bar {
+    opacity: 1;
+    transform: none;
+  }
+  .editor-arrive {
     opacity: 1;
     transform: none;
   }

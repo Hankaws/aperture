@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUp } from "lucide-react";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
@@ -138,39 +137,41 @@ export function Landing() {
             <div className="mt-6 grid items-stretch gap-4 md:grid-cols-3">
               <Link
                 to="/check"
-                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
+                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
               >
-                <span className="flex items-baseline justify-between gap-4">
-                  <span className="text-2xl font-medium tracking-tight">Check</span>
-                  <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
-                    A link
+                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                  <span className="flex items-baseline justify-between gap-4">
+                    <span className="text-2xl font-medium tracking-tight">Check</span>
+                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                      A link
+                    </span>
+                  </span>
+                  <span className="mt-3 block text-sm leading-6 text-muted">
+                    Paste a pull request. A second program, with no model in it, marks the line that
+                    failed and says what it could not check. Nothing here is merged.
                   </span>
                 </span>
-                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
-                  Paste a pull request. The failing line is marked, and what could not be checked is
-                  said too.
-                </span>
-                <span className="relative mt-auto h-72">
-                  <span className="absolute inset-x-2 bottom-0 flex h-40 items-end gap-2.5">
-                    <span className="h-[34%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[52%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[44%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[66%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="product-bar h-[96%] w-9 rounded-t-md bg-accent" />
+                <span className="relative mt-5 h-80">
+                  <span className="absolute inset-x-4 bottom-0 flex h-64 items-end gap-2">
+                    <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[40%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[62%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="product-bar h-[94%] w-10 rounded-t-md bg-accent" />
                   </span>
-                  <span className="absolute top-6 right-1 z-20 rounded-full bg-elevated px-3 py-1.5 text-sm shadow-[var(--shadow-float)]">
+                  <span className="absolute top-2 right-5 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)]">
                     Why did the cart test fail?
                   </span>
-                  <span className="absolute bottom-10 left-0 z-10 w-[78%] rounded-2xl bg-bg px-4 py-3.5 shadow-[var(--shadow-float)]">
+                  <span className="absolute bottom-16 left-5 z-10 w-[76%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)]">
                     <span className="flex items-center gap-2 text-xs text-subtle">
                       <span className="size-4 rounded-full bg-danger/25" />
                       Check
                       <span className="ml-auto">2 lines</span>
                     </span>
-                    <span className="mt-2 block text-[2rem] leading-none font-medium tracking-tight">
+                    <span className="mt-3 block text-4xl leading-none font-medium tracking-tight">
                       Held back
                     </span>
-                    <span className="mt-2 block text-xs leading-5 text-muted">
+                    <span className="mt-2 block text-sm leading-5 text-muted">
                       src/cart.ts is used before it is set.
                     </span>
                   </span>
@@ -178,70 +179,80 @@ export function Landing() {
               </Link>
               <Link
                 to="/bot"
-                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
+                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
               >
-                <span className="flex items-baseline justify-between gap-4">
-                  <span className="text-2xl font-medium tracking-tight">Bot</span>
-                  <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
-                    GitHub
+                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                  <span className="flex items-baseline justify-between gap-4">
+                    <span className="text-2xl font-medium tracking-tight">Bot</span>
+                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                      GitHub
+                    </span>
+                  </span>
+                  <span className="mt-3 block text-sm leading-6 text-muted">
+                    A bot on the repository reads the change. A red check hands the pull request
+                    back. It does not open one until the checks are clear.
                   </span>
                 </span>
-                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
-                  A bot on the repository. It hands the pull request back when a check is red.
-                </span>
-                <span className="relative mt-auto flex h-72 flex-col items-center justify-end">
-                  <span className="w-full max-w-[16rem] rounded-2xl bg-elevated px-4 py-3.5 shadow-[var(--shadow-float)]">
+                <span className="mt-5 flex h-80 flex-col items-center justify-between px-5 pb-4">
+                  <span className="w-full rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
                     <span className="block text-xs text-subtle">Needs your OK</span>
-                    <span className="mt-1 block font-medium">Pull request #490</span>
+                    <span className="mt-1 block text-lg font-medium">Pull request #490</span>
                     <span className="mt-0.5 block text-sm text-muted">Set the cart total</span>
-                    <span className="mt-3 flex items-center gap-3 text-sm">
+                    <span className="mt-4 flex items-center gap-3 text-sm">
                       <span className="rounded-full bg-bg px-3 py-1">Hold it</span>
                       <span className="text-muted">Edit first</span>
                     </span>
                   </span>
-                  <span className="mt-6 flex items-end justify-center gap-2 pb-1">
-                    <MascotAvatar mascot={mascotFor("pebble")} size={56} label="" />
-                    <MascotAvatar mascot={mascotFor("lens")} size={76} label="" className="-mx-1" />
-                    <MascotAvatar mascot={mascotFor("iris")} size={56} label="" />
+                  <span className="flex items-end justify-center gap-3">
+                    <MascotAvatar mascot={mascotFor("pebble")} size={72} label="" />
+                    <MascotAvatar mascot={mascotFor("lens")} size={96} label="" />
+                    <MascotAvatar mascot={mascotFor("iris")} size={72} label="" />
                   </span>
                 </span>
               </Link>
               <Link
                 to="/app"
-                className="flex min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface p-6 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none sm:p-7"
+                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
               >
-                <span className="flex items-baseline justify-between gap-4">
-                  <span className="text-2xl font-medium tracking-tight">Editor</span>
-                  <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
-                    Apply
-                  </span>
-                </span>
-                <span className="mt-3 max-w-[16rem] text-sm leading-6 text-muted">
-                  The agent changes the file. Nothing is written until you press Apply.
-                </span>
-                <span className="mt-auto flex h-72 flex-col justify-end gap-3">
-                  <span className="overflow-hidden rounded-2xl border border-border bg-bg shadow-[var(--shadow-float)]">
-                    <span className="flex items-center justify-between px-3 py-2 text-xs text-muted">
-                      <span className="inline-flex items-center gap-2 font-mono">
-                        <span className="size-3.5 rounded-[4px] bg-elevated" />
-                        cart.ts
-                      </span>
-                      <span className="text-ok">+1</span>
-                    </span>
-                    <span className="block border-t border-border px-3 py-2 font-mono text-[13px] leading-6 text-muted">
-                      <span className="block">const tax = oldTax()</span>
-                      <span className="-mx-3 block bg-ok/15 px-3 text-ok">
-                        + const total = items.sum()
-                      </span>
-                      <span className="block">return total</span>
+                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                  <span className="flex items-baseline justify-between gap-4">
+                    <span className="text-2xl font-medium tracking-tight">Editor</span>
+                    <span className="text-[11px] font-medium tracking-[0.16em] text-subtle uppercase">
+                      Apply
                     </span>
                   </span>
-                  <span className="flex items-center gap-2 rounded-2xl border border-border bg-bg px-3 py-2 shadow-[var(--shadow-float)]">
-                    <span className="min-w-0 flex-1 text-sm">Set the cart total first.</span>
-                    <span className="text-xs text-subtle">Apply</span>
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-bg">
-                      <ArrowUp className="size-4" />
+                  <span className="mt-3 block text-sm leading-6 text-muted">
+                    Files on the left, the change in the middle, Composer on the right. The agent
+                    writes the line. Nothing is written until you press Apply.
+                  </span>
+                </span>
+                <span className="mt-5 grid h-80 grid-cols-[4.75rem_1fr_6.25rem] grid-rows-[auto_1fr_auto] overflow-hidden border-t border-border bg-bg text-[11px] leading-5">
+                  <span className="col-span-3 flex items-center gap-2 border-b border-border px-2.5 py-1.5 text-subtle">
+                    shop
+                    <span className="text-fg">cart.ts</span>
+                  </span>
+                  <span className="border-r border-border px-2 py-2 text-subtle">
+                    <span className="block">src</span>
+                    <span className="mt-1 block pl-2 text-fg">cart.ts</span>
+                    <span className="block pl-2">old-tax.ts</span>
+                  </span>
+                  <span className="min-w-0 px-2 py-2 font-mono text-muted">
+                    <span className="block">const tax = oldTax()</span>
+                    <span className="editor-arrive mt-1 block bg-ok/15 text-ok [animation-delay:0.6s]">
+                      + const total = items.sum()
                     </span>
+                    <span className="block">return total</span>
+                  </span>
+                  <span className="flex flex-col border-l border-border px-2 py-2">
+                    <span className="text-subtle">Composer</span>
+                    <span className="mt-1 text-fg">Set the total first.</span>
+                    <span className="editor-arrive mt-auto inline-flex h-6 w-fit items-center rounded-md bg-fg px-2 font-medium text-bg [animation-delay:1.3s]">
+                      Apply
+                    </span>
+                  </span>
+                  <span className="col-span-3 flex items-center justify-between border-t border-border px-2.5 py-1 text-subtle">
+                    <span>Held back</span>
+                    <span>Ln 11</span>
                   </span>
                 </span>
               </Link>

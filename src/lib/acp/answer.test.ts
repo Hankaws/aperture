@@ -380,7 +380,11 @@ test("a ticket is good for its own account, request and time, and shows nothing"
   assert.equal(open(sealed, "u2"), "refused");
   assert.equal(open(sealed, "u1", "always"), "refused");
   assert.equal(open(sealed, "u1", "yes", 2000), "refused");
-  assert.equal(open(`${sealed.slice(0, -2)}AA`), "refused");
+  // Always change the sealed text: replacing the last two characters with
+  // "AA" is a no-op when the seal already ends in "AA".
+  const tampered = sealed.slice(0, -2) + (sealed.endsWith("AA") ? "BB" : "AA");
+  assert.notEqual(tampered, sealed);
+  assert.equal(open(tampered), "refused");
   // Not sealed at all, or sealed by Aperture for something else.
   const plain = JSON.stringify({ ...TICKET, purpose: "answer-agent" });
   assert.equal(open(plain), "refused");

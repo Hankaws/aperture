@@ -56,6 +56,8 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 
 Compare timer pauses on the same build with `LOAD_PEOPLE=100 LOAD_TIMER_MS=3000 node scripts/load-agents.mjs` and again with `LOAD_TIMER_MS=1500`. The harness pauses after each response. It accepts 500–10000 ms and defaults to 3000 ms. This does not change a deployed timer. Compare due-to-created time, end-to-end job time, failures and peak simultaneous model calls. Each timer count shows new admissions only. A count of 50 means the call filled its allowance. Smaller counts can include calls that resumed existing work.
 
+For a local adaptive trial, run `LOAD_PEOPLE=100 LOAD_TIMER_LIMIT=150 node scripts/load-agents.mjs`. The default is off. After 50 new admissions, the harness waits at least half the base pause, then checks every 100 ms for room for 50 more model calls. A shortened pause must be followed by a full one. Pauses under 1000 ms are never shortened. The limit only controls early polling. Normal ticks still run, and other work can start between samples, so peak concurrency may exceed the threshold. Compare multiple trials on the same machine before drawing conclusions.
+
 Measured on 2026-12-25 on one machine with four cores: with 200 people at once and the database next to it, nothing failed. 19 saves in 20 took under 0.7 seconds, and a run took 1.7 seconds longer than with 25 people.
 
 ## Check by hand

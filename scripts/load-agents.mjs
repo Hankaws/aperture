@@ -7,6 +7,7 @@
  *   LOAD_SECONDS  how long new work starts at each step (default 12)
  *   LOAD_DELAY    milliseconds to the database and back (default 0, on this machine)
  *   LOAD_TIMER_MS  pause between timer requests (default 3000, range 500–10000)
+ *   LOAD_TIMER_LIMIT  opt in to faster polling with a soft model-call limit (default 0, off)
  *   LOAD_ONLY     some of save,run,job (default all three)
  *
  * What the editor sends is recorded once in a browser, then sent for everyone.
@@ -19,6 +20,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import pg from "pg";
 import { admin, cleanUp, database, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
+import { pauseTimer } from "./agent-load-timer.mjs";
 import { compose, signIn } from "./smoke-projects.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
 import { testBrowserOptions } from "./test-browser.mjs";
@@ -29,6 +31,8 @@ const seconds = Number(process.env.LOAD_SECONDS ?? 12);
 const delay = Number(process.env.LOAD_DELAY ?? 0);
 const timerMs = Number(process.env.LOAD_TIMER_MS ?? 3000);
 assert(Number.isInteger(timerMs) && timerMs >= 500 && timerMs <= 10000, "Invalid timer pause");
+const limit = Number(process.env.LOAD_TIMER_LIMIT ?? 0);
+assert(Number.isSafeInteger(limit) && limit >= 0, "Invalid timer limit");
 const only = (process.env.LOAD_ONLY ?? "save,run,job").split(",");
 assert(
   steps.every((n) => Number.isInteger(n) && n > 0 && n <= 500),
@@ -283,10 +287,13 @@ try {
     };
     Object.assign(model.counts, { calls: 0, most: 0 });
     const admissions = [];
+    let accelerated = false,
+      faster = 0;
     let working = true;
     // The timer of a site calls once a minute. Here it calls more often, to see what one holds.
     const timer = (async () => {
       while (working && only.includes("job")) {
+        let queued = 0;
         await timed("timer", async () => {
           const reply = await fetch(`${site.at}/api/schedules`, {
             method: "POST",
@@ -297,9 +304,18 @@ try {
           const result = await reply.json();
           assert.equal(result.failed, 0);
           assert(Number.isSafeInteger(result.queued) && result.queued >= 0);
-          admissions.push(result.queued);
+          queued = result.queued;
+          admissions.push(queued);
         });
-        await wait(timerMs);
+        accelerated = await pauseTimer({
+          base: timerMs,
+          queued,
+          accelerated,
+          active: () => model.counts.now,
+          limit,
+          sleep: wait,
+        });
+        if (accelerated) faster++;
       }
     })();
     const end = Date.now() + seconds * 1000;
@@ -328,7 +344,9 @@ try {
       `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once`,
     );
     if (admissions.length)
-      console.log(`Timer pause ${timerMs} ms, newly queued per call: ${admissions.join(", ")}`);
+      console.log(
+        `Timer base ${timerMs} ms, ${faster} shortened pauses, newly queued per call: ${admissions.join(", ")}`,
+      );
     for (const [text, n] of errors) console.log(`  ${n}× ${text}`);
   }
   assert.equal(failed, 0, "Something failed under load");

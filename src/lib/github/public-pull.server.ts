@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 /**
  * Reads a public pull request for the check page (`public-check.ts` judges
  * it), with nothing from GitHub's API when it can: the pull request's page
@@ -13,6 +14,7 @@
  * (`workOn`), and all of them together a part of every minute.
  */
 import { getRequest } from "@tanstack/react-start/server";
+import { secretKeys } from "../security/secrets.server.ts";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "../bot/scorecard.ts";
 import { isRecord } from "../guards.ts";
@@ -95,13 +97,40 @@ export type PublicCheckResult =
     };
 
 /** The caller's address, for a signed-out visitor's rate limit. Vercel sets the first `x-forwarded-for` entry. */
-export function callerAddress(): string {
+function callerAddress(): string {
   try {
     const request = getRequest();
     const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     return forwarded || request?.headers.get("x-real-ip") || "unknown";
   } catch {
     return "unknown";
+  }
+}
+
+/**
+ * The rate-limit id of a signed-out visitor. The shared count is kept in the database
+ * (`rate_limit_counts`), so the address itself is not written there: only a keyed hash of it,
+ * which still counts each address apart. The key is this server's secrets key, so the hash cannot
+ * be reversed by trying every address. Without one, a key made once per server copy is used.
+ */
+export function callerLimitId(): string {
+  return addressLimitId(callerAddress(), limitKey());
+}
+
+/** `ip:` and 32 hex characters of an HMAC of the address. Pure, for tests. */
+export function addressLimitId(address: string, key: Buffer): string {
+  return `ip:${createHmac("sha256", key).update(address).digest("hex").slice(0, 32)}`;
+}
+
+let copyKey: Buffer | undefined;
+
+function limitKey(): Buffer {
+  try {
+    const keys = secretKeys();
+    return keys.current?.key ?? keys.legacy;
+  } catch {
+    copyKey ??= randomBytes(32);
+    return copyKey;
   }
 }
 

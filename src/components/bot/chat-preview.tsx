@@ -8,6 +8,7 @@ import {
   CornerDownRight,
   GitPullRequest,
   LoaderCircle,
+  Lock,
   Mic,
   Plus,
   Volume2,
@@ -88,12 +89,12 @@ const SCENES: Scene[] = [
   {
     id: "backup",
     label: "Backup key",
-    chat: "Grok is down",
-    left: "When one model is down.",
+    chat: "The model is down",
+    left: "When the model you chose is down.",
     right: "The same chat can go to another key you saved.",
     ask: "Why does the cart test fail?",
-    follow: "Ask GPT this time",
-    lines: ["Grok is not answering. The model is overloaded."],
+    follow: "Try again",
+    lines: ["The model is not answering. It is overloaded."],
   },
   {
     id: "voice",
@@ -288,7 +289,22 @@ export function ChatPreview() {
             </div>
           </aside>
 
-          <div className="flex min-w-0 flex-1 flex-col" aria-hidden>
+          <div className="flex min-w-0 flex-1 flex-col bg-bg" aria-hidden>
+            <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MascotAvatar mascot={mascotFor("lens")} size={28} label="" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">Lens</p>
+                  <p className="flex items-center gap-1 truncate text-xs text-subtle">
+                    <Lock className="size-3 shrink-0" aria-hidden />
+                    Just you and the bot. Nothing is posted anywhere.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+                <Brain className="size-4" aria-hidden />2
+              </span>
+            </div>
             <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden px-4 py-5 sm:px-6">
               {scene.id === "file" && (
                 <p className="mr-auto rounded-full border border-border px-3 py-1 font-mono text-xs text-muted">
@@ -298,7 +314,9 @@ export function ChatPreview() {
               {sent && (
                 <div className="ml-auto flex w-full max-w-[85%] flex-col items-end gap-2">
                   {scene.id === "check" && <PullStub />}
-                  <p className="rounded-2xl bg-elevated px-4 py-2.5 text-sm">{scene.ask}</p>
+                  <p className="max-w-[min(32rem,85%)] rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-relaxed shadow-sm">
+                    {scene.ask}
+                  </p>
                 </div>
               )}
               {thinking && (
@@ -317,40 +335,46 @@ export function ChatPreview() {
               )}
             </div>
             <div className="px-3 pb-3 sm:px-4">
-              <div className="rounded-3xl border border-border bg-bg px-4 py-3">
-                <p className="min-h-6 text-sm">
-                  {composer ? (
-                    <span className="text-fg">{composer}</span>
-                  ) : (
-                    done && <span className="text-subtle">Ask a follow-up</span>
-                  )}
-                  {showCaret && (
-                    <span className="ml-px inline-block w-px animate-pulse bg-fg">|</span>
-                  )}
-                </p>
-                <div className="mt-3 flex items-center gap-3 text-subtle">
-                  <Plus className="size-4" />
+              <div className="rounded-3xl border border-border bg-surface shadow-sm">
+                <div className="flex items-end gap-2 p-1.5">
+                  <span className="grid size-9 shrink-0 place-items-center text-muted">
+                    <Plus className="size-4" />
+                  </span>
+                  <p className="min-h-10 flex-1 py-2 text-sm">
+                    {composer ? (
+                      <span className="text-fg">{composer}</span>
+                    ) : listening ? (
+                      <span className="text-subtle">Listening…</span>
+                    ) : (
+                      done && <span className="text-subtle">Message Lens</span>
+                    )}
+                    {showCaret && (
+                      <span className="ml-px inline-block w-px animate-pulse bg-fg">|</span>
+                    )}
+                  </p>
                   <span
                     className={cn(
-                      "grid size-7 place-items-center rounded-full",
-                      listening ? "bg-danger/15 text-danger" : "text-subtle",
+                      "grid size-9 shrink-0 place-items-center rounded-full",
+                      listening ? "bg-danger/15 text-danger ring-2 ring-danger/40" : "text-muted",
                     )}
                   >
-                    <Mic className="size-3.5" />
-                  </span>
-                  <span className="ml-auto text-xs">
-                    {scene.id === "backup" && done ? "GPT" : "Grok"}
+                    <Mic className="size-4" />
                   </span>
                   <span
                     className={cn(
-                      "grid size-7 place-items-center rounded-full",
-                      composer ? "bg-fg text-bg" : "bg-elevated",
+                      "grid size-9 shrink-0 place-items-center rounded-full",
+                      composer
+                        ? "bg-primary text-primary-fg"
+                        : "bg-primary text-primary-fg opacity-40",
                     )}
                   >
-                    <ArrowUp className="size-3.5" />
+                    <ArrowUp className="size-4" />
                   </span>
                 </div>
               </div>
+              <p className="mt-2 px-1 text-xs text-subtle">
+                Uses your model key from Settings. Enter sends, Shift+Enter adds a line.
+              </p>
             </div>
           </div>
 
@@ -524,19 +548,27 @@ function Reply({ scene, reply, done }: { scene: Kind; reply: string; done: boole
   }
   if (scene === "backup") {
     return (
-      <>
-        <p>{lines[0]}</p>
+      <div className="space-y-2">
+        <div className="rounded-xl border border-border bg-elevated/40 px-3 py-2.5">
+          <p>{lines[0]}</p>
+        </div>
         {done && (
-          <div className="mt-3 rounded-2xl border border-border bg-bg px-3 py-2.5">
+          <>
+            <div className="flex flex-wrap gap-2 text-xs font-medium">
+              <span className="inline-flex h-8 items-center rounded-md border border-border px-3">
+                Try again
+              </span>
+              <span className="inline-flex h-8 items-center rounded-md border border-border px-3">
+                Ask the other key this time
+              </span>
+            </div>
             <p className="text-xs text-muted">
-              Asking GPT sends this chat to OpenAI GPT, on the key you saved.
+              Asking the other key sends this chat there, on the key you saved. Nothing goes there
+              until you press it.
             </p>
-            <span className="mt-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium">
-              Ask GPT this time
-            </span>
-          </div>
+          </>
         )}
-      </>
+      </div>
     );
   }
   if (scene === "bot") {

@@ -783,7 +783,7 @@ export function BotChat({
                 maxLength={6000}
                 placeholder={voice.listening ? "Listening…" : `Message ${bot.name}`}
                 aria-label={`Message to ${bot.name}`}
-                className="max-h-40 min-h-10 border-0 bg-transparent focus-visible:ring-0"
+                className="max-h-40 min-h-10 [field-sizing:content] border-0 bg-transparent focus-visible:ring-0"
               />
               <VoiceButton
                 voice={voice}

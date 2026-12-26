@@ -586,7 +586,7 @@ export function PrivateChat({
               }
               aria-label={`Message to ${name}`}
               className={cn(
-                "max-h-40 border-0 bg-transparent focus-visible:ring-0",
+                "max-h-40 [field-sizing:content] border-0 bg-transparent focus-visible:ring-0",
                 empty ? "min-h-14 text-base" : "min-h-10",
               )}
             />
@@ -636,7 +636,7 @@ export function PrivateChat({
   );
 
   return (
-    <div className={cn("flex h-full min-h-0 min-w-0 flex-1", className)}>
+    <div className={cn("@container flex h-full min-h-0 min-w-0 flex-1", className)}>
       <section
         className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
         aria-label={`Private chat with ${name}`}
@@ -702,7 +702,7 @@ export function PrivateChat({
           <MemoryPanel
             store={memory}
             onClose={() => setMemoryOpen(false)}
-            className={page ? "md:hidden" : undefined}
+            className={page ? "@4xl:hidden" : undefined}
           />
         )}
 
@@ -952,7 +952,7 @@ export function PrivateChat({
           store={memory}
           onClose={() => setMemoryOpen(false)}
           place="side"
-          className="hidden md:flex"
+          className="hidden @4xl:flex"
         />
       )}
     </div>

@@ -249,8 +249,8 @@ export function ChatPreview() {
         aria-labelledby={`chat-scene-${scene.id}`}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="flex min-h-[34rem] flex-1 overflow-hidden rounded-[28px] border border-border bg-surface">
-          <aside className="hidden w-52 shrink-0 flex-col border-r border-border p-3 md:flex">
+        <div className="@container flex min-h-[34rem] flex-1 overflow-hidden rounded-[28px] border border-border bg-surface">
+          <aside className="hidden w-52 shrink-0 flex-col border-r border-border p-3 @md:flex">
             <div className="flex items-center gap-2 px-1 py-1">
               <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
               <span className="text-sm font-medium">Lens</span>
@@ -379,7 +379,7 @@ export function ChatPreview() {
           </div>
 
           {scene.id === "memory" && done && (
-            <aside className="hidden w-64 shrink-0 flex-col border-l border-border lg:flex">
+            <aside className="hidden w-64 shrink-0 flex-col border-l border-border @4xl:flex">
               <div className="flex items-center gap-1.5 border-b border-border px-4 py-3 text-sm font-medium">
                 <Brain className="size-4" aria-hidden />
                 Memory
@@ -606,7 +606,7 @@ function Reply({ scene, reply, done }: { scene: Kind; reply: string; done: boole
         </p>
       )}
       {scene === "memory" && done && (
-        <p className="mt-3 text-xs text-subtle lg:hidden">
+        <p className="mt-3 text-xs text-subtle @4xl:hidden">
           Memory would open on the right: one thing waiting, two remembered.
         </p>
       )}

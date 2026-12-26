@@ -146,7 +146,7 @@ export function Landing() {
                       A link
                     </span>
                   </span>
-                  <span className="mt-3 block text-sm leading-6 text-muted">
+                  <span className="mt-3 block text-sm leading-6 text-muted md:min-h-24">
                     Paste a pull request. A second program, with no model in it, marks the line that
                     failed and says what it could not check. Nothing here is merged.
                   </span>
@@ -164,7 +164,7 @@ export function Landing() {
                   </span>
                   <span className="absolute bottom-16 left-6 z-10 w-[72%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)] sm:left-7">
                     <span className="flex items-center gap-2 text-xs text-subtle">
-                      <span className="size-4 rounded-full bg-danger/25" />
+                      <span className="size-2 rounded-full bg-danger" />
                       Check
                       <span className="ml-auto">2 lines</span>
                     </span>
@@ -188,7 +188,7 @@ export function Landing() {
                       GitHub
                     </span>
                   </span>
-                  <span className="mt-3 block text-sm leading-6 text-muted">
+                  <span className="mt-3 block text-sm leading-6 text-muted md:min-h-24">
                     A bot on the repository reads the change. A red check hands the pull request
                     back. It does not open one until the checks are clear.
                   </span>
@@ -198,8 +198,10 @@ export function Landing() {
                     <span className="block text-xs text-subtle">Needs your OK</span>
                     <span className="mt-1 block text-lg font-medium">Pull request #490</span>
                     <span className="mt-0.5 block text-sm text-muted">Set the cart total</span>
-                    <span className="mt-4 flex items-center gap-3 text-sm">
-                      <span className="rounded-full bg-bg px-3 py-1">Hold it</span>
+                    <span className="mt-4 flex h-8 items-center gap-3 text-sm">
+                      <span className="inline-flex h-8 items-center rounded-full bg-bg px-3">
+                        Hold it
+                      </span>
                       <span className="text-muted">Edit first</span>
                     </span>
                   </span>
@@ -233,34 +235,34 @@ export function Landing() {
                   <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
                 </span>
                 <span className="grid sm:min-h-56 sm:grid-cols-[9.5rem_minmax(0,1fr)_14rem]">
-                  <span className="hidden border-r border-border bg-surface px-2 py-2 text-xs text-subtle sm:block">
-                    <span className="flex h-7 items-center px-2">src</span>
-                    <span className="flex h-7 items-center rounded-md bg-list-selected px-2 text-fg">
+                  <span className="hidden border-r border-border bg-surface py-3 text-xs text-subtle sm:block">
+                    <span className="flex h-7 items-center px-3">src</span>
+                    <span className="flex h-7 items-center bg-list-selected px-3 pl-5 text-fg">
                       cart.ts
                     </span>
-                    <span className="flex h-7 items-center px-2">tax.ts</span>
+                    <span className="flex h-7 items-center px-3 pl-5">tax.ts</span>
                   </span>
                   <span className="py-3 font-mono text-[13px] leading-7 text-muted">
-                    <span className="grid grid-cols-[2.75rem_1fr] px-4">
-                      <span className="text-subtle">10</span>
+                    <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4">
+                      <span className="pr-3 text-right text-subtle tabular-nums">10</span>
                       <span>let tax = oldTax()</span>
                     </span>
-                    <span className="editor-line grid grid-cols-[2.75rem_1fr] bg-ok/15 px-4 text-ok">
-                      <span>11</span>
+                    <span className="editor-line grid grid-cols-[2.75rem_1fr] items-baseline bg-ok/15 px-4 text-ok">
+                      <span className="pr-3 text-right tabular-nums">11</span>
                       <span>
                         + let total = 0
-                        <span className="editor-caret ml-px inline-block h-3.5 w-px translate-y-0.5 bg-current" />
+                        <span className="editor-caret ml-0.5 inline-block h-[1em] w-px translate-y-0.5 bg-current align-[-2px]" />
                       </span>
                     </span>
-                    <span className="grid grid-cols-[2.75rem_1fr] px-4">
-                      <span className="text-subtle">12</span>
+                    <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4">
+                      <span className="pr-3 text-right text-subtle tabular-nums">12</span>
                       <span>return total</span>
                     </span>
                   </span>
-                  <span className="flex flex-col border-t border-border bg-surface px-4 py-4 sm:border-t-0 sm:border-l">
+                  <span className="flex flex-col border-t border-border bg-surface px-4 py-3 sm:border-t-0 sm:border-l">
                     <span className="text-xs text-subtle">Composer</span>
-                    <span className="mt-2 text-sm">Set the total first.</span>
-                    <span className="editor-apply mt-auto inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
+                    <span className="mt-2 text-sm leading-6">Set the total first.</span>
+                    <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
                       Apply
                     </span>
                   </span>

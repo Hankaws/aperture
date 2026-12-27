@@ -32,8 +32,7 @@ export function AgentsStory() {
     .filter((hit) => hit?.[3]?.trim())
     .map((hit) => ({ hot: Boolean(hit?.[1]), n: hit?.[2] ?? "", text: hit?.[3] ?? "" }));
   const shown = (step: number) =>
-    !beat.leaving && beat.phase >= step ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0";
-  const stage = beat.leaving ? "opacity-0" : "opacity-100";
+    !beat.leaving && beat.phase >= step ? "translate-y-0 visible" : "translate-y-1 invisible";
   return (
     <section id="agents" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -60,9 +59,7 @@ export function AgentsStory() {
             <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               The agent calls check_change. The answer is the same list the editor shows.
             </p>
-            <div
-              className={`mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
-            >
+            <div className="mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
               <p className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm">
                 <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
                 <span className="font-medium">Agent</span>
@@ -74,11 +71,11 @@ export function AgentsStory() {
                   return (
                     <li
                       key={row.text}
-                      className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && on ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
+                      className={`flex items-center gap-2.5 px-1 py-2 text-sm transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${row.mark === "✗" && on ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
                       style={reduced ? undefined : { transitionDelay: `${i * 70}ms` }}
                     >
                       <span
-                        className={`inline-block w-4 origin-center text-center transition duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
+                        className={`inline-block w-4 origin-center text-center transition-transform duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
                       >
                         {row.mark}
                       </span>
@@ -98,9 +95,7 @@ export function AgentsStory() {
             <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               The type error comes back on the call, so the agent can fix that line.
             </p>
-            <div
-              className={`mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
-            >
+            <div className="mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
               <p className="border-b border-border px-4 py-3 font-mono text-xs text-subtle">
                 src/cart.ts
               </p>
@@ -121,7 +116,7 @@ export function AgentsStory() {
                 })}
               </div>
               <p
-                className={`border-t border-border px-4 py-3 text-sm text-danger transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
+                className={`border-t border-border px-4 py-3 text-sm text-danger transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${shown(3)}`}
               >
                 {reason}
               </p>
@@ -134,9 +129,7 @@ export function AgentsStory() {
             <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               While a check is red, the answer says to stop and call again after the line is fixed.
             </p>
-            <div
-              className={`mt-8 flex h-72 flex-col rounded-2xl bg-elevated p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
-            >
+            <div className="mt-8 flex h-72 flex-col rounded-2xl bg-elevated p-4">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <MascotAvatar mascot={mascotFor("iris")} size={22} label="" />
                 check_change
@@ -144,12 +137,12 @@ export function AgentsStory() {
               <p className="mt-3 text-sm leading-6">{held}</p>
               <p className="mt-auto flex items-center gap-3 pt-4 text-sm">
                 <span
-                  className={`inline-flex h-9 origin-left items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-500 ease-out motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${shown(4)} ${!beat.leaving && beat.phase >= 4 ? "scale-100" : "scale-95"}`}
+                  className={`inline-flex h-9 origin-left items-center rounded-full bg-fg px-3.5 font-medium text-bg transition-transform duration-500 ease-out motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:visible ${shown(4)} ${!beat.leaving && beat.phase >= 4 ? "scale-100" : "scale-95"}`}
                 >
                   Call again
                 </span>
                 <span
-                  className={`text-muted transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(5)}`}
+                  className={`text-muted transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${shown(5)}`}
                 >
                   Fix the line
                 </span>
@@ -283,7 +276,11 @@ export function AgentCheckStory() {
         </div>
         <p className="mt-8 text-sm text-muted">
           A red check marks the line.{" "}
-          <Link to="/bot" search={{ tab: "check" }} className="text-fg">
+          <Link
+            to="/bot"
+            search={{ tab: "check" }}
+            className="text-fg underline underline-offset-4"
+          >
             Add it to a repository →
           </Link>
         </p>

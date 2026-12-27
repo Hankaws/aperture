@@ -67,7 +67,14 @@ import {
   shouldAutoVerify,
   verifiedLine,
 } from "@/lib/sandbox/auto-verify";
-import { MIN_STEP_MS, noTimeToRunText, outOfTimeText, runAllowance, timeLeft } from "./turn-budget";
+import {
+  MIN_STEP_MS,
+  StepTimeExpired,
+  noTimeToRunText,
+  outOfTimeText,
+  runAllowance,
+  timeLeft,
+} from "./turn-budget";
 import { runnableScripts } from "@/lib/sandbox/policy";
 import {
   carriedSkillsLine,
@@ -1187,7 +1194,8 @@ export async function runLoop(
     return await stopEarly("steps", maxSteps);
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: "Stopped." };
-    if (timeUp.signal.aborted) return await stopEarly("time", stepsTaken);
+    if (timeUp.signal.aborted || error instanceof StepTimeExpired)
+      return await stopEarly("time", stepsTaken);
     if (error instanceof ProviderFailure && error.note) notes.add(error.note);
     const message = [failureLine(error, "Agent failed"), ...notes].join("\n\n");
     emit({ type: "error", error: message });

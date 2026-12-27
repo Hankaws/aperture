@@ -25,6 +25,8 @@ function run(options: {
   cfg?: CompletionCfg;
   secondCfg?: CompletionCfg;
   left?: number;
+  onChoose?: () => void;
+  onOpen?: () => void;
 }) {
   const sent = { first: [] as unknown[], second: [] as unknown[] };
   const log: string[] = [];
@@ -46,12 +48,14 @@ function run(options: {
     retryingHost(model("first", options.first), deadline),
     {
       chosen: async () => {
+        options.onChoose?.();
         const look = looks.length > 1 ? looks.shift()! : looks[0]!;
         if (look instanceof Error) throw look;
         return look;
       },
       open: async (source, sending) => {
         opened.push(source);
+        options.onOpen?.();
         if (options.refuse) return { error: options.refuse };
         return {
           cfg: options.secondCfg ?? { provider: source, apiKey: "second" },
@@ -297,3 +301,43 @@ test("a server that carries on the run still knows that the second model was use
   assert.deepEqual(replayed, { content: "1", note: NOTE });
   assert.deepEqual([after.sent.first, after.sent.second], [[], []]);
 });
+
+test("Stop while checking the project choice prevents opening a backup", async () => {
+  const ctrl = new AbortController();
+  const { ask, opened } = run({ first: [fails("credit")], onChoose: () => ctrl.abort() });
+  await assert.rejects(ask(SECRET, ctrl.signal), { name: "AbortError" });
+  assert.deepEqual(opened, []);
+});
+
+test("opening the backup can consume the remaining step budget", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000000 });
+  const failure = fails("credit");
+  const { ask, sent, log } = run({
+    first: [failure],
+    second: [{ content: "late" }],
+    onOpen: () => t.mock.timers.tick(200001),
+  });
+  await assert.rejects(ask(), (error) => error === failure);
+  assert.match(failure.note ?? "", /no time left/);
+  assert.deepEqual(sent.second, []);
+  assert.deepEqual(log, []);
+});
+
+for (const choice of ["openai", null] as const) {
+  test(`slow backup recheck skips a late request when choice is ${choice}`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1000000 });
+    let checks = 0;
+    const { ask, sent } = run({
+      first: [fails("credit"), { content: "late primary" }],
+      second: [{ content: "ok" }, { content: "late backup" }],
+      chosen: ["openai", choice],
+      onChoose: () => {
+        if (++checks === 2) t.mock.timers.tick(185000);
+      },
+    });
+    assert.equal((await ask()).content, "ok");
+    await assert.rejects(ask(), /time left/);
+    assert.equal(sent.first.length, 1);
+    assert.equal(sent.second.length, 1);
+  });
+}

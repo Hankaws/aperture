@@ -8,7 +8,7 @@ import type { Completion, CompletionCfg } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { seesImages } from "./images.ts";
 import { failureOf, nextFor, ProviderFailure, type FailureKind } from "./provider-failure.ts";
-import { MIN_STEP_MS } from "./turn-budget.ts";
+import { MIN_STEP_MS, StepTimeExpired } from "./turn-budget.ts";
 import { providerLabel } from "../billing/plans.ts";
 
 /** "hosted" is Grok by another name, and the server cannot reach a model on the person's computer. */
@@ -86,8 +86,14 @@ export function secondModelHost(
   let using: InUse | null = null;
 
   /** Opens the second model for a run whose first one failed with `error`, or throws that error. */
-  async function takeOver(error: ProviderFailure, cfg: CompletionCfg, images: boolean) {
+  async function takeOver(
+    error: ProviderFailure,
+    cfg: CompletionCfg,
+    images: boolean,
+    signal?: AbortSignal,
+  ) {
     const source = await second.chosen().catch(() => null);
+    signal?.throwIfAborted();
     if (!source) throw error;
     const refuse = (why: string): never => {
       error.note = `This project's second model could not take over. ${why}`;
@@ -102,7 +108,10 @@ export function secondModelHost(
       if (!told) said(tookOver(next));
       told = true;
     });
+    signal?.throwIfAborted();
     if ("error" in opened) return refuse(opened.error);
+    // Opening the backup may have used up the time reserved for its first call.
+    if (deadline - Date.now() < MIN_STEP_MS) refuse("There was no time left for it.");
     const why = `${nameOf(cfg)} ${WHY[error.kind]}`;
     const next: InUse = { ...opened, source, why, leaving: false, reached: false };
     return next;
@@ -115,14 +124,19 @@ export function secondModelHost(
     ask: (host: LoopHost, cfg: CompletionCfg) => Promise<Completion>,
   ): Promise<Completion> {
     // Turned off or changed since the last step: back to the model the person picked.
-    if (using && (await second.chosen().catch(() => null)) !== using.source) using = null;
+    if (using) {
+      const source = await second.chosen().catch(() => null);
+      signal?.throwIfAborted();
+      if (source !== using.source) using = null;
+      if (deadline - Date.now() < MIN_STEP_MS) throw new StepTimeExpired();
+    }
     if (!using) {
       try {
         return await ask(first, cfg);
       } catch (error) {
         const may = error instanceof ProviderFailure && nextFor(error).second && !signal?.aborted;
         if (!may) throw error;
-        using = await takeOver(error, cfg, images);
+        using = await takeOver(error, cfg, images, signal);
       }
     }
     const now = using;

@@ -17,7 +17,7 @@ export function useSoftLoop(steps: number, stepMs: number, holdMs: number, reduc
       const id = window.setTimeout(() => {
         setLeaving(false);
         setPhase(0);
-      }, 680);
+      }, 760);
       return () => window.clearTimeout(id);
     }
     if (phase < steps - 1) {

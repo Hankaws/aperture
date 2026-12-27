@@ -19,17 +19,19 @@ export function AgentsStory() {
   const reduced = usePrefersReducedMotion();
   const beat = useSoftLoop(6, 480, 2800, reduced);
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
-  const marked = (EXAMPLE.answer.split("\n").find((line) => line.includes("> 4 |")) ?? "").replace(
-    /^\s*>\s*/,
-    "",
-  );
   const reason =
     ANSWER.find((row) => row.mark === "✗")
       ?.text.split(":")
       .pop()
       ?.trim() ?? "";
+  const lines = EXAMPLE.answer
+    .split("\n")
+    .map((line) => line.match(/^\s*(>)?\s*(\d+)\s\| ?(.*)$/))
+    .filter((hit) => hit?.[3]?.trim())
+    .map((hit) => ({ hot: Boolean(hit?.[1]), n: hit?.[2] ?? "", text: hit?.[3] ?? "" }));
   const shown = (step: number) =>
     !beat.leaving && beat.phase >= step ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0";
+  const stage = beat.leaving ? "opacity-0" : "opacity-100";
   return (
     <section id="agents" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -56,7 +58,9 @@ export function AgentsStory() {
             <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
               The agent calls check_change. The answer is the same list the editor shows.
             </p>
-            <div className="mt-auto space-y-3 pt-10">
+            <div
+              className={`mt-auto space-y-3 pt-10 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+            >
               <div className="rounded-2xl border border-border bg-bg px-4 py-3">
                 <p className="flex items-center gap-2 text-sm">
                   <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
@@ -64,21 +68,29 @@ export function AgentsStory() {
                 </p>
                 <p className="mt-2 text-sm leading-6 text-muted">
                   Changed formatPrice. Checking src/cart.ts before I write.
+                  <span className="editor-caret ml-0.5 inline-block h-[1em] w-px translate-y-0.5 bg-current align-[-2px]" />
                 </p>
               </div>
               <ul className="rounded-2xl border border-border bg-bg px-3">
-                {ANSWER.map((row, i) => (
-                  <li
-                    key={row.text}
-                    className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && !beat.leaving && beat.phase >= i ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
-                    style={reduced ? undefined : { transitionDelay: `${i * 60}ms` }}
-                  >
-                    <span className={TONE[row.mark] ?? "text-subtle"}>{row.mark}</span>
-                    <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
-                      {row.text.split(":")[0]}
-                    </span>
-                  </li>
-                ))}
+                {ANSWER.map((row, i) => {
+                  const on = !beat.leaving && beat.phase >= i;
+                  return (
+                    <li
+                      key={row.text}
+                      className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && on ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
+                      style={reduced ? undefined : { transitionDelay: `${i * 70}ms` }}
+                    >
+                      <span
+                        className={`inline-block origin-center transition duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
+                      >
+                        {row.mark}
+                      </span>
+                      <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
+                        {row.text.split(":")[0]}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </article>
@@ -89,13 +101,24 @@ export function AgentsStory() {
             <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
               The type error comes back on the call, so the agent can fix that line.
             </p>
-            <div className="mt-auto rounded-2xl border border-border bg-bg p-4">
+            <div
+              className={`mt-auto rounded-2xl border border-border bg-bg p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+            >
               <p className="font-mono text-xs text-subtle">src/cart.ts</p>
-              <p
-                className={`mt-3 rounded-lg bg-danger/15 px-3 py-2 font-mono text-[13px] leading-6 text-fg transition duration-500 ease-in-out [overflow-wrap:anywhere] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(2)}`}
-              >
-                {marked}
-              </p>
+              <div className="mt-3 overflow-hidden rounded-lg border border-border font-mono text-[13px] leading-7">
+                {lines.map((line) => {
+                  const hot = line.hot && !beat.leaving && beat.phase >= 2;
+                  return (
+                    <p
+                      key={line.n}
+                      className={`grid grid-cols-[1.5rem_1fr] px-3 transition-colors duration-700 ease-in-out ${hot ? "bg-danger/15 text-fg" : "text-muted"}`}
+                    >
+                      <span className={hot ? "text-danger" : "text-subtle"}>{line.n}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
+                    </p>
+                  );
+                })}
+              </div>
               <p
                 className={`mt-3 text-sm text-danger transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
               >
@@ -110,7 +133,9 @@ export function AgentsStory() {
             <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
               While a check is red, the answer says to stop and call again after the line is fixed.
             </p>
-            <div className="mt-auto rounded-2xl bg-elevated p-4">
+            <div
+              className={`mt-auto rounded-2xl bg-elevated p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+            >
               <p className="flex items-center gap-2 text-sm font-medium">
                 <MascotAvatar mascot={mascotFor("iris")} size={22} label="" />
                 check_change
@@ -118,7 +143,7 @@ export function AgentsStory() {
               <p className="mt-3 text-sm leading-6">{held}</p>
               <p className="mt-4 flex items-center gap-3 text-sm">
                 <span
-                  className={`inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(4)}`}
+                  className={`inline-flex h-9 origin-left items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-500 ease-out motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${shown(4)} ${!beat.leaving && beat.phase >= 4 ? "scale-100" : "scale-95"}`}
                 >
                   Call again
                 </span>

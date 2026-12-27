@@ -424,3 +424,45 @@ test("a team bot's newest message carries its pictures and files; earlier ones a
   assert.equal(plain.at(-1)!.images, undefined);
   assert.equal(plain.at(-1)!.content, "Hi");
 });
+
+test("Stop during a lookup prevents the next lookup and model turn, even on lookup failure", async () => {
+  for (const fail of [false, true]) {
+    const ctrl = new AbortController();
+    const { model, seen } = scripted([
+      { content: "", tool_calls: [call("list_open", {}), call("ci_status", {})] },
+      { content: "late" },
+    ]);
+    const actions: string[] = [];
+    const source = {
+      ...github,
+      listOpen: async () => {
+        actions.push("first");
+        ctrl.abort();
+        if (fail) throw new Error("offline");
+        return "empty";
+      },
+      ciStatus: async () => {
+        actions.push("late");
+        return "late";
+      },
+    };
+    await assert.rejects(
+      runBotChat(
+        "acme/shop",
+        [{ role: "user", text: "Check CI" }],
+        model,
+        source,
+        undefined,
+        null,
+        null,
+        undefined,
+        undefined,
+        [],
+        ctrl.signal,
+      ),
+      { name: "AbortError" },
+    );
+    assert.deepEqual(actions, ["first"]);
+    assert.equal(seen.length, 1);
+  }
+});

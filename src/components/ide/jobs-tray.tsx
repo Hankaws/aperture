@@ -52,7 +52,7 @@ export function JobsTray({
 
   return (
     <div className="border-t border-border">
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
         <p className="text-xs text-subtle">
           <Clock className="mr-1 inline size-3" />
           {liveCount}/{cap} background {cap === 1 ? "job" : "jobs"}

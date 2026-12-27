@@ -504,6 +504,24 @@ html[data-theme="contrast"][data-accent="pink"] {
       display: none !important;
     }
 
+    /* The plan card is outside the thread. On a phone a tall one left the thread
+       no height, so its lines drew on the jobs row and the box. Cap only the
+       card: a short notice stays short, and the thread keeps the rest. */
+    .ide-workspace[data-pane="agent"] .ide-stack {
+      overflow: hidden;
+    }
+
+    .ide-workspace[data-pane="agent"] .ide-stack > :nth-child(2) {
+      max-height: 42vh;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
+    .ide-workspace[data-pane="agent"] .ide-stack > :nth-child(3) {
+      min-height: 0;
+    }
+
     /* A diff or the preview is the screen. Composer is a pill over its bottom, above the dock.
        The Composer tab (data-pane=agent) still shows the thread, so the pill stays off there. */
     .ide-workspace[data-pill="on"][data-pane="editor"] [data-testid="agent"] {

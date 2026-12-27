@@ -7,7 +7,7 @@ export function RunFiguresLine({ figures }: { figures: RunFigures | undefined })
   if (!figures) return null;
   return (
     <details className="group mt-2 min-w-0 text-xs text-subtle" data-run-figures>
-      <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 tabular-nums hover:text-fg [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-6 cursor-pointer list-none items-start gap-1 tabular-nums hover:text-fg [&::-webkit-details-marker]:hidden">
         <ChevronRight
           className="size-3 shrink-0 transition-transform group-open:rotate-90"
           aria-hidden

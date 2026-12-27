@@ -22,10 +22,11 @@ export function fallbackNote(chosen: string | null, answered: string): string {
 export function noteFirst(
   note: string | null,
   onText: (text: string) => void,
+  signal?: AbortSignal,
 ): (delta: string) => void {
   let first = note ? `${note}\n\n` : "";
   return (delta) => {
-    if (!delta) return;
+    if (!delta || signal?.aborted) return;
     onText(first + delta);
     first = "";
   };

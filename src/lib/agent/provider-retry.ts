@@ -50,8 +50,11 @@ export async function withProviderRetry<T>(
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted();
     try {
-      return await operation();
+      const result = await operation();
+      signal?.throwIfAborted();
+      return result;
     } catch (error) {
+      signal?.throwIfAborted();
       const delay = retryDelay(error, attempt, Date.now(), deadline);
       if (delay === null) throw error;
       notify?.(
@@ -74,7 +77,16 @@ export function retryingHost(
     ...host,
     complete: (...args) =>
       withProviderRetry(() => host.complete(...args), deadline, args[3], notify),
-    completeStreaming: (...args) =>
-      withProviderRetry(() => host.completeStreaming(...args), deadline, args[4], notify),
+    completeStreaming: (cfg, messages, useTools, onText, signal, tools) => {
+      const emit = (delta: string) => {
+        if (!signal?.aborted) onText(delta);
+      };
+      return withProviderRetry(
+        () => host.completeStreaming(cfg, messages, useTools, emit, signal, tools),
+        deadline,
+        signal,
+        notify,
+      );
+    },
   };
 }

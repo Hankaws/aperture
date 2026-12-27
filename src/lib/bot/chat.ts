@@ -267,7 +267,9 @@ export async function runBotChat(
   /** Pictures and text files attached to the newest message. */
   attached?: { images: AgentImage[]; files: ChatFile[] },
   teammates: Teammate[] = [],
+  signal?: AbortSignal,
 ): Promise<BotChatResult> {
+  signal?.throwIfAborted();
   let lessons = "";
   if (github.lessons) {
     try {
@@ -290,7 +292,9 @@ export async function runBotChat(
   const looked: string[] = [];
   for (let step = 1; ; step += 1) {
     const last = step >= CHAT_LIMITS.steps;
+    signal?.throwIfAborted();
     const out = await model(messages, !last, BOT_CHAT_TOOLS);
+    signal?.throwIfAborted();
     const calls = last ? [] : (out.tool_calls ?? []).slice(0, MAX_CALLS);
     if (calls.length === 0) {
       const reply =
@@ -307,12 +311,14 @@ export async function runBotChat(
     for (const call of calls) {
       const a = args(call.function.arguments);
       onLook?.(lookingLine(call.function.name, a));
+      signal?.throwIfAborted();
       let result: string;
       try {
         result = await runTool(call.function.name, a, github, proposals);
       } catch (error) {
         result = `The lookup failed: ${error instanceof Error ? error.message : "unknown error"}.`;
       }
+      signal?.throwIfAborted();
       if (call.function.name !== "propose_task") looked.push(lookedLabel(call.function.name, a));
       messages.push({ role: "tool", tool_call_id: call.id, content: result });
     }

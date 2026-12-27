@@ -104,7 +104,12 @@ test("a cached session stops working as soon as its row is revoked, for that ses
 
   // Someone else's live token does not vouch for the revoked session's cache.
   const mixed = `${b.token}; ${a.data}`;
-  assert.equal(await serverUser(mixed), null);
+  // A mismatched cache is discarded and the live token identifies its own user.
+  assert.equal(await serverUser(mixed), "bystander");
+  // A valid cache cannot revive a revoked token.
+  const reversed = `${a.token}; ${b.data}`;
+  assert.equal(await serverUser(reversed), null);
+  assert.equal((await httpUser({ cookie: reversed })).name, null);
   assert.equal((await httpUser({ cookie: mixed })).name, "bystander");
   assert.equal(await serverUser(b.cookie), "bystander");
 });

@@ -26,7 +26,7 @@ test("closed, every page says so in words, and no data comes with it", async () 
 test("closed, nothing else runs: API routes, server functions, sign-in", async () => {
   for (const [path, accept] of [
     ["/api/agent", "text/event-stream"],
-    ["/api/auth/sign-in/oauth2", "application/json"],
+    ["/api/auth/sign-in/social", "application/json"],
     ["/api/github/callback", "text/html"],
     ["/_serverFn/abc", "application/json"],
     ["/_serverFn/abc", null],

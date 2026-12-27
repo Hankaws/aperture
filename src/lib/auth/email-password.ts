@@ -105,11 +105,14 @@ export class EmailPassword {
     for (const account of accounts) {
       const email = account.email.toLowerCase();
       if (await context.internalAdapter.findUserByEmail(email)) continue;
-      const user = await context.internalAdapter.createUser({
-        email,
-        name: account.name,
-        emailVerified: false,
-      });
+      const user = await context.internalAdapter.createUser(
+        {
+          email,
+          name: account.name,
+          emailVerified: false,
+        },
+        { method: "email-password" },
+      );
       await context.internalAdapter.linkAccount({
         userId: user.id,
         providerId: "credential",

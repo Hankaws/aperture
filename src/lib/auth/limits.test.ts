@@ -49,9 +49,9 @@ function site(address: string) {
     return answer.status;
   };
   return {
-    start: () => ask("/sign-in/oauth2", { providerId: "grok-google", callbackURL: "/app" }),
+    start: () => ask("/sign-in/social", { provider: "grok-google", callbackURL: "/app" }),
     // Back from Google without an account picked: it lands on the sign-in page.
-    back: () => ask("/oauth2/callback/grok-google?error=access_denied"),
+    back: () => ask("/callback/grok-google?error=access_denied"),
     password: () => ask("/sign-in/email", { email: "someone@example.com", password: randomUUID() }),
   };
 }

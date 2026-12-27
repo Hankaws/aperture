@@ -62,6 +62,8 @@ release notes are every line from there down to the previous version.
 
 - **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
 
+- **Google and X sign-in use the new Better Auth callbacks.** Before deploying, register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x` with the sign-in broker for each site.
+
 - **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
 - **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
 - **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.

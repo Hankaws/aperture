@@ -67,11 +67,14 @@ async function addPasswordAccount(
   password: string,
 ) {
   const ctx = await auth.$context;
-  const user = await ctx.internalAdapter.createUser({
-    email,
-    name: "Existing",
-    emailVerified: false,
-  });
+  const user = await ctx.internalAdapter.createUser(
+    {
+      email,
+      name: "Existing",
+      emailVerified: false,
+    },
+    { method: "email-password" },
+  );
   await ctx.internalAdapter.linkAccount({
     userId: user.id,
     providerId: "credential",
@@ -134,8 +137,8 @@ test("an existing password account still signs in, and a wrong password is still
 
 test("Google sign-in still creates a new account", async () => {
   const { auth, db } = makeAuth();
-  const start = await post(auth, "/sign-in/oauth2", {
-    providerId: "grok-google",
+  const start = await post(auth, "/sign-in/social", {
+    provider: "grok-google",
     callbackURL: "/app",
   });
   assert.equal(start.status, 200);
@@ -144,7 +147,7 @@ test("Google sign-in still creates a new account", async () => {
   const cookie = (start.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
   const callback = await auth.handler(
     new Request(
-      `${BASE}/api/auth/oauth2/callback/grok-google?code=abc&state=${encodeURIComponent(state)}`,
+      `${BASE}/api/auth/callback/grok-google?code=abc&state=${encodeURIComponent(state)}`,
       {
         headers: { cookie },
       },

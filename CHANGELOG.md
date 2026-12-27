@@ -86,6 +86,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- The Agent ignores late text from finished attempts and avoids replaying a reply after streaming has begun.
+
 - **Stop in Agent and Bot.** Late model replies no longer restart a stopped turn. Stopping a repository chat during a lookup prevents the next lookup and model call.
 
 - **Google and X login behind a proxy.** Aperture now recognizes the hosted callback when the proxy forwards it to an internal HTTP address.

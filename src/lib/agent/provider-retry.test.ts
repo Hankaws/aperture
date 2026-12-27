@@ -160,3 +160,89 @@ test("a streaming provider cannot emit more text after Stop", async () => {
   );
   assert.deepEqual(seen, ["first"]);
 });
+
+test("a completed stream ignores callbacks arriving after its result", async () => {
+  const seen: string[] = [];
+  let late: (text: string) => void = () => {};
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        late = send;
+        send("done");
+        return { content: "done" };
+      },
+    },
+    null,
+  );
+  await host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, (text) =>
+    seen.push(text),
+  );
+  late("stale");
+  assert.deepEqual(seen, ["done"]);
+});
+
+test("a transient error after visible output never replays a partial answer", async () => {
+  const seen: string[] = [];
+  let attempts = 0;
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        attempts++;
+        send("partial");
+        throw new ProviderFailure("unreachable", "connection lost");
+      },
+    },
+    null,
+  );
+  await assert.rejects(
+    host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, (text) =>
+      seen.push(text),
+    ),
+    { kind: "broken" },
+  );
+  assert.equal(attempts, 1);
+  assert.deepEqual(seen, ["partial"]);
+});
+
+test("a retry before output ignores late text from the failed attempt", async () => {
+  let previous: ((text: string) => void) | undefined;
+  const seen: string[] = [];
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        if (!previous) {
+          previous = send;
+          throw refusal(503);
+        }
+        previous("stale");
+        send("fresh");
+        return { content: "fresh" };
+      },
+    },
+    null,
+  );
+  await host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, (text) =>
+    seen.push(text),
+  );
+  assert.deepEqual(seen, ["fresh"]);
+});
+
+test("partial output prevents fallback even for a second-model-only failure", async () => {
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        send("partial");
+        throw new ProviderFailure("credit", "quota reached");
+      },
+    },
+    null,
+  );
+  await assert.rejects(
+    host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, () => {}),
+    { kind: "broken" },
+  );
+});

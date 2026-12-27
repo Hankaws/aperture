@@ -1,5 +1,5 @@
 import type { LoopHost } from "./loop.ts";
-import { nextFor, ProviderRefusal } from "./provider-failure.ts";
+import { nextFor, ProviderFailure, ProviderRefusal } from "./provider-failure.ts";
 import { MIN_STEP_MS } from "./turn-budget.ts";
 
 /** The longest wait for a run without a deadline, which is one in the person's browser. */
@@ -78,11 +78,32 @@ export function retryingHost(
     complete: (...args) =>
       withProviderRetry(() => host.complete(...args), deadline, args[3], notify),
     completeStreaming: (cfg, messages, useTools, onText, signal, tools) => {
-      const emit = (delta: string) => {
-        if (!signal?.aborted) onText(delta);
-      };
       return withProviderRetry(
-        () => host.completeStreaming(cfg, messages, useTools, emit, signal, tools),
+        async () => {
+          let active = true;
+          let started = false;
+          const emit = (delta: string) => {
+            if (!active || signal?.aborted) return;
+            if (delta) started = true;
+            onText(delta);
+          };
+          try {
+            return await host.completeStreaming(cfg, messages, useTools, emit, signal, tools);
+          } catch (error) {
+            // Once output arrives, replay could duplicate text and bill the user twice.
+            const next = nextFor(error);
+            if (started && (next.again || next.second)) {
+              throw new ProviderFailure(
+                "broken",
+                "The model stopped responding mid-answer.",
+                error,
+              );
+            }
+            throw error;
+          } finally {
+            active = false;
+          }
+        },
         deadline,
         signal,
         notify,

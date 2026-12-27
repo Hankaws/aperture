@@ -504,6 +504,20 @@ html[data-theme="contrast"][data-accent="pink"] {
       display: none !important;
     }
 
+    /* The plan card is outside the thread. On a phone it was taller than the
+       screen, so the thread height became nothing and its lines drew on the
+       jobs row and the box. The card scrolls. The thread keeps the rest. */
+    .ide-workspace[data-pane="agent"] .ide-stack {
+      grid-template-rows: auto minmax(0, 42vh) minmax(8rem, 1fr) auto !important;
+      overflow: hidden;
+    }
+
+    .ide-workspace[data-pane="agent"] .ide-stack > :nth-child(2) {
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
     /* A diff or the preview is the screen. Composer is a pill over its bottom, above the dock.
        The Composer tab (data-pane=agent) still shows the thread, so the pill stays off there. */
     .ide-workspace[data-pill="on"][data-pane="editor"] [data-testid="agent"] {

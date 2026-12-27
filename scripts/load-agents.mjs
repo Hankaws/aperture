@@ -6,6 +6,9 @@
  *   LOAD_PEOPLE   people at each step (default 25,100)
  *   LOAD_SECONDS  how long new work starts at each step (default 12)
  *   LOAD_DELAY    milliseconds to the database and back (default 0, on this machine)
+ *   LOAD_TIMER_MS  pause between timer requests (default 3000, range 500–10000)
+ *   LOAD_TIMER_LIMIT  opt in to faster polling with a soft model-call limit (default 0, off)
+ *   LOAD_MODEL_SLOTS  maximum simultaneous stand-in calls (default 0, unlimited)
  *   LOAD_ONLY     some of save,run,job (default all three)
  *
  * What the editor sends is recorded once in a browser, then sent for everyone.
@@ -18,6 +21,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import pg from "pg";
 import { admin, cleanUp, database, SCHEDULE_SECRET, serve } from "./rehearsal.mjs";
+import { modelSlots } from "./agent-load-slots.mjs";
+import { pauseTimer } from "./agent-load-timer.mjs";
 import { compose, signIn } from "./smoke-projects.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
 import { testBrowserOptions } from "./test-browser.mjs";
@@ -26,6 +31,10 @@ import { savedDemo } from "./work-journey.mjs";
 const steps = (process.env.LOAD_PEOPLE ?? "25,100").split(",").map(Number);
 const seconds = Number(process.env.LOAD_SECONDS ?? 12);
 const delay = Number(process.env.LOAD_DELAY ?? 0);
+const timerMs = Number(process.env.LOAD_TIMER_MS ?? 3000);
+assert(Number.isInteger(timerMs) && timerMs >= 500 && timerMs <= 10000, "Invalid timer pause");
+const limit = Number(process.env.LOAD_TIMER_LIMIT ?? 0);
+assert(Number.isSafeInteger(limit) && limit >= 0, "Invalid timer limit");
 const only = (process.env.LOAD_ONLY ?? "save,run,job").split(",");
 assert(
   steps.every((n) => Number.isInteger(n) && n > 0 && n <= 500),
@@ -42,17 +51,30 @@ const PAUSE_MS = { save: 2500, run: 3000, job: 1000 };
 const PATIENCE_MS = 90_000;
 const secret = randomBytes(32).toString("hex");
 
-/** Reads a file, then answers. Any number of runs at a time, unlike the stand-in for tests. */
+/** Reads a file, then answers. Optionally queue calls at the model. */
 async function busyModel() {
-  const counts = { calls: 0, now: 0, most: 0 };
+  const slots = modelSlots(Number(process.env.LOAD_MODEL_SLOTS ?? 0));
+  const counts = { calls: 0, now: 0, most: 0, waiting: 0 };
   const line = (data) => `data: ${JSON.stringify(data)}\n\n`;
   const server = http.createServer(async (request, response) => {
     let raw = "";
     for await (const part of request) raw += part;
+    if (response.destroyed) return;
+    const controller = new AbortController();
+    response.once("close", () => controller.abort());
+    const admission = slots.acquire(controller.signal);
+    counts.waiting = Math.max(counts.waiting, slots.waiting);
+    const release = await admission;
+    if (!release) return;
+    if (response.destroyed) return release();
     counts.calls++;
     counts.most = Math.max(counts.most, ++counts.now);
-    response.on("close", () => counts.now--);
+    response.once("close", () => {
+      counts.now--;
+      release();
+    });
     await wait(THINKS_MS);
+    if (response.destroyed) return;
     const { messages, tools, stream } = JSON.parse(raw);
     const read = !tools || messages.some(({ role }) => role === "tool");
     const call = { name: "read_file", arguments: JSON.stringify({ path: "src/store.ts" }) };
@@ -237,20 +259,22 @@ try {
     },
     async job(person) {
       const from = new Date();
-      await rows(
-        "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now()) on conflict (id) do update set next_run=now()",
+      const [schedule] = await rows(
+        "insert into project_schedules(id,user_id,project_id,instruction,every_minutes,next_run) values ($1,$2,$3,$4,15,now()) on conflict (id) do update set next_run=now() returning next_run::text as due",
         [`s_${person.id}`, person.id, person.project, TASK],
       );
       let job;
       while (Date.now() - from < PATIENCE_MS) {
         await wait(500);
         [job] = await rows(
-          "select status from user_jobs where user_id=$1 and created_at>=$2 order by created_at desc limit 1",
-          [person.id, from],
+          "select status, extract(epoch from (created_at - $2::timestamptz))*1000 as dispatch_ms, extract(epoch from (finished_at - created_at))*1000 as completion_ms from user_jobs where user_id=$1 and created_at>=$2 order by created_at desc limit 1",
+          [person.id, schedule.due],
         );
         if (job && job.status !== "queued" && job.status !== "running") break;
       }
       assert.equal(job?.status ?? "never queued", "done");
+      assert(job.completion_ms != null, "Completed job has no finish time");
+      return [Number(job.dispatch_ms), Number(job.completion_ms)];
     },
   };
 
@@ -259,22 +283,32 @@ try {
   let failed = 0;
   for (const count of steps) {
     const times = Object.fromEntries([...only, "timer"].map((name) => [name, []]));
+    // Report these separately so the timer and polling delays are visible.
+    const phases = { "due-to-created": [], "created-to-finished": [] };
     const errors = new Map();
     const timed = async (name, work) => {
       const from = performance.now();
       try {
-        await work();
+        const result = await work();
+        if (name === "job") {
+          phases["due-to-created"].push(result[0]);
+          phases["created-to-finished"].push(result[1]);
+        }
         times[name].push(performance.now() - from);
       } catch (error) {
         const line = `${name}: ${error.message.split("\n")[0]}`;
         errors.set(line, (errors.get(line) ?? 0) + 1);
       }
     };
-    Object.assign(model.counts, { calls: 0, most: 0 });
+    Object.assign(model.counts, { calls: 0, most: 0, waiting: 0 });
+    const admissions = [];
+    let accelerated = false,
+      faster = 0;
     let working = true;
     // The timer of a site calls once a minute. Here it calls more often, to see what one holds.
     const timer = (async () => {
       while (working && only.includes("job")) {
+        let queued = 0;
         await timed("timer", async () => {
           const reply = await fetch(`${site.at}/api/schedules`, {
             method: "POST",
@@ -282,9 +316,21 @@ try {
             signal: AbortSignal.timeout(PATIENCE_MS),
           });
           assert.equal(reply.status, 200);
-          assert.equal((await reply.json()).failed, 0);
+          const result = await reply.json();
+          assert.equal(result.failed, 0);
+          assert(Number.isSafeInteger(result.queued) && result.queued >= 0);
+          queued = result.queued;
+          admissions.push(queued);
         });
-        await wait(3000);
+        accelerated = await pauseTimer({
+          base: timerMs,
+          queued,
+          accelerated,
+          active: () => model.counts.now,
+          limit,
+          sleep: wait,
+        });
+        if (accelerated) faster++;
       }
     })();
     const end = Date.now() + seconds * 1000;
@@ -301,7 +347,7 @@ try {
     );
     working = false;
     await timer;
-    const line = Object.entries(times)
+    const line = Object.entries({ ...times, ...phases })
       .filter(([, list]) => list.length)
       .map(([name, list]) => {
         list.sort((a, b) => a - b);
@@ -310,8 +356,12 @@ try {
     const wrong = [...errors.values()].reduce((sum, n) => sum + n, 0);
     failed += wrong;
     console.log(
-      `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once`,
+      `${count} people: ${wrong} failed; ${line.join("; ")}; ${model.counts.most} model calls at once, ${model.counts.waiting} peak waiting`,
     );
+    if (admissions.length)
+      console.log(
+        `Timer base ${timerMs} ms, ${faster} shortened pauses, newly queued per call: ${admissions.join(", ")}`,
+      );
     for (const [text, n] of errors) console.log(`  ${n}× ${text}`);
   }
   assert.equal(failed, 0, "Something failed under load");

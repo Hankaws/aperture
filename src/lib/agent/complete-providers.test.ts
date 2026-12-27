@@ -461,7 +461,7 @@ test("a connection lost after the request was sent may have been charged for", a
   );
 });
 
-test("a provider that was never reached was sent nothing", async () => {
+test("connection and DNS failures are distinguishable from a dropped socket", async () => {
   const real = globalThis.fetch;
   const to = (url: string) =>
     ((_url: string, init: RequestInit) => real(url, init)) as unknown as typeof fetch;
@@ -477,8 +477,16 @@ test("a provider that was never reached was sent nothing", async () => {
       assert.equal((error.cause as { code?: string }).code, "ECONNREFUSED");
       return failure("unreachable", /^Could not reach xAI Grok\.$/)(error);
     });
-    globalThis.fetch = to("http://nowhere.invalid/");
-    await assert.rejects(complete(grok, ask, false), failure("unreachable", /xAI Grok/));
+    // A proxy can turn a missing domain into a socket failure after the request was sent.
+    for (const code of ["ENOTFOUND", "EAI_AGAIN", "UND_ERR_SOCKET"]) {
+      globalThis.fetch = (async () => {
+        throw new TypeError("fetch failed", { cause: { code } });
+      }) as typeof fetch;
+      await assert.rejects(
+        complete(grok, ask, false),
+        failure(code === "UND_ERR_SOCKET" ? "broken" : "unreachable", /xAI Grok/),
+      );
+    }
     globalThis.fetch = (async () => {
       throw new TypeError("fetch failed", { cause: { code: "CERT_HAS_EXPIRED" } });
     }) as typeof fetch;

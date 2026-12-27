@@ -13,6 +13,13 @@ export const SERVER_TURN_MS = 240_000;
 /** A model step is not started with less than this left: it would only be cut off. */
 export const MIN_STEP_MS = 20_000;
 
+/** Model setup used the time reserved for the next step. */
+export class StepTimeExpired extends Error {
+  constructor() {
+    super("Not enough time left for another model step.");
+  }
+}
+
 /** A sandbox run is not started with less than this left: setup alone takes most of it. */
 export const MIN_RUN_MS = 30_000;
 

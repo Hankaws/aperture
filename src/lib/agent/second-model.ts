@@ -8,7 +8,7 @@ import type { Completion, CompletionCfg } from "./complete.server";
 import type { LoopHost } from "./loop";
 import { seesImages } from "./images.ts";
 import { failureOf, nextFor, ProviderFailure, type FailureKind } from "./provider-failure.ts";
-import { MIN_STEP_MS } from "./turn-budget.ts";
+import { MIN_STEP_MS, StepTimeExpired } from "./turn-budget.ts";
 import { providerLabel } from "../billing/plans.ts";
 
 /** "hosted" is Grok by another name, and the server cannot reach a model on the person's computer. */
@@ -124,7 +124,12 @@ export function secondModelHost(
     ask: (host: LoopHost, cfg: CompletionCfg) => Promise<Completion>,
   ): Promise<Completion> {
     // Turned off or changed since the last step: back to the model the person picked.
-    if (using && (await second.chosen().catch(() => null)) !== using.source) using = null;
+    if (using) {
+      const source = await second.chosen().catch(() => null);
+      signal?.throwIfAborted();
+      if (source !== using.source) using = null;
+      if (deadline - Date.now() < MIN_STEP_MS) throw new StepTimeExpired();
+    }
     if (!using) {
       try {
         return await ask(first, cfg);

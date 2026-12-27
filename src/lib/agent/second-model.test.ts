@@ -322,3 +322,22 @@ test("opening the backup can consume the remaining step budget", async (t) => {
   assert.deepEqual(sent.second, []);
   assert.deepEqual(log, []);
 });
+
+for (const choice of ["openai", null] as const) {
+  test(`slow backup recheck skips a late request when choice is ${choice}`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1000000 });
+    let checks = 0;
+    const { ask, sent } = run({
+      first: [fails("credit"), { content: "late primary" }],
+      second: [{ content: "ok" }, { content: "late backup" }],
+      chosen: ["openai", choice],
+      onChoose: () => {
+        if (++checks === 2) t.mock.timers.tick(185000);
+      },
+    });
+    assert.equal((await ask()).content, "ok");
+    await assert.rejects(ask(), /time left/);
+    assert.equal(sent.first.length, 1);
+    assert.equal(sent.second.length, 1);
+  });
+}

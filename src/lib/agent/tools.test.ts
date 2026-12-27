@@ -298,6 +298,23 @@ test("delete_file stages the removal and names what still imports it", async () 
   );
 });
 
+test("delete_file removes every file in a folder and leaves the lessons file", async () => {
+  const c = ctx();
+  c.files["old/a.ts"] = "export const a = 1;\n";
+  c.files["old/b.ts"] = "export const b = 2;\n";
+  c.files[".aperture/lessons.md"] = "- keep\n";
+  c.files[".aperture/notes.md"] = "note\n";
+  const out = await executeTool("delete_file", { path: "old", reason: "unused", ...sure }, c);
+  assert.match(out, /^Edit staged: old removed \(2 files\)\./);
+  assert.equal(c.files["old/a.ts"], undefined);
+  assert.equal(c.files["old/b.ts"], undefined);
+  assert.equal(c.edits.filter((edit) => edit.deleted).length, 2);
+  const lessons = await executeTool("delete_file", { path: ".aperture", ...sure }, c);
+  assert.match(lessons, /The lessons file stays/);
+  assert.equal(c.files[".aperture/lessons.md"], "- keep\n");
+  assert.equal(c.files[".aperture/notes.md"], undefined);
+});
+
 test("move_file moves a file that is not TypeScript, and says nothing was updated to point at it", async () => {
   const c = ctx();
   const out = await executeTool(

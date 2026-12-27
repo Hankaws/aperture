@@ -52,15 +52,13 @@ const NO_LIMIT_OF_ITS_OWN = [
 
 /** The limit is counted by a helper they start with. */
 const IN_A_HELPER: Record<string, [file: string, helper: string]> = {
-  previewPlanChange: ["lib/billing/api.ts", "changeTarget"],
-  changePlan: ["lib/billing/api.ts", "changeTarget"],
   privateChat: ["lib/bot/private-chat.server.ts", "runPrivateChat"],
   botChat: ["lib/github/bot.ts", "chatTurn"],
 };
 
 /** Open to everybody, and the same for everybody. */
-const NOBODY_ASKED = named(`billingOpen countEvent ensureVisitor getAiStatus getConnectorReadiness
-  getDirectGoogleMode githubConnectAvailable isTestSite paddleClient readChangelog`);
+const NOBODY_ASKED = named(`countEvent ensureVisitor getAiStatus getConnectorReadiness
+  getDirectGoogleMode githubConnectAvailable isTestSite readChangelog`);
 
 const COUNTS = /\b(?:overLimit|withinLimit)\(/;
 

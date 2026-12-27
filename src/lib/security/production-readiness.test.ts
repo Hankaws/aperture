@@ -192,14 +192,15 @@ test("workflows may only read the repository unless they say why they need more"
   }
 });
 
-test("legacy Paddle checkout stays closed unless every Paddle setting is present", async () => {
-  const { billingConfig } = await import("../billing/subscription.ts");
-  assert.equal(
-    billingConfig(() => undefined),
-    null,
-  );
-  assert.equal(
-    billingConfig((name) => (name === "PADDLE_ENVIRONMENT" ? "production" : undefined)),
-    null,
-  );
+test("Paddle checkout is not part of the app", async () => {
+  const { existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = join(import.meta.dirname, "../../..");
+  for (const path of [
+    "src/lib/billing/paddle.server.ts",
+    "src/routes/api/billing/webhook.ts",
+    "src/routes/billing/pay.tsx",
+  ]) {
+    assert.equal(existsSync(join(root, path)), false, path);
+  }
 });

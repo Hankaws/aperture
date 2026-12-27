@@ -30,7 +30,7 @@ export function PullCardView({ link }: { link: PullLink }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="my-2 block rounded-xl border border-border bg-surface px-3 py-2.5 text-left no-underline hover:border-fg/30"
+      className="my-2 block rounded-2xl border border-border bg-surface px-3.5 py-3 text-left no-underline shadow-sm hover:border-fg/30"
     >
       <span className="flex items-center gap-1.5 text-xs text-muted">
         <GitPullRequest className="size-3.5 shrink-0" aria-hidden />

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
 import { applyAppearance, readDensity } from "@/lib/appearance";
 import { AuthSlot } from "./auth-slot";
+import { ApertureMark } from "@/components/ide/logo";
 import { SiteSearch } from "./site-search";
 import { SiteLinks, SiteTabs } from "./site-tabs";
 
@@ -63,8 +64,9 @@ export function SiteNav({ overlay = false }: { overlay?: boolean }) {
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-5">
         <Link
           to="/"
-          className="inline-flex min-h-6 items-center shrink-0 text-sm font-medium tracking-tight text-fg"
+          className="inline-flex min-h-6 items-center gap-2 shrink-0 text-sm font-medium tracking-tight text-fg"
         >
+          <ApertureMark className="size-4" />
           Aperture
         </Link>
         <SiteTabs />

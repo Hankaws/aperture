@@ -132,7 +132,7 @@ export function ComposerMenu({
       root.current?.closest("form")?.parentElement?.querySelector("[data-chat-scroll]");
     const top = Math.max(chat?.getBoundingClientRect().top ?? 0, 8);
     const at = button.getBoundingClientRect();
-    const height = el.scrollHeight;
+    const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
     const above = at.top - 8 - top;
     const below = window.innerHeight - at.bottom - 16;
     if (height <= above) return setFit({});
@@ -144,8 +144,8 @@ export function ComposerMenu({
         maxHeight: below,
         overflowY: "auto",
       });
-    setFit({ maxHeight: Math.max(above, 80), overflowY: "auto" });
-  }, [open]);
+    setFit({ maxHeight: Math.max(above, 0), overflowY: "auto" });
+  }, [open, camera, clipboard]);
   const picker = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const menuId = useId();
@@ -157,7 +157,7 @@ export function ComposerMenu({
     // Reading pictures off the clipboard needs the async Clipboard API.
     setClipboard(typeof navigator.clipboard?.read === "function");
     const first = root.current?.querySelector<HTMLElement>('[role^="menuitem"]');
-    first?.focus();
+    first?.focus({ preventScroll: true });
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };

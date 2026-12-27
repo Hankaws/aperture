@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SITE_PAGES, siteItems, type SiteContext } from "./site-actions.ts";
+import { siteItems, type SiteContext } from "./site-actions.ts";
 
 const context: SiteContext = {
   signedIn: true,
@@ -10,19 +10,14 @@ const context: SiteContext = {
   density: "compact",
 };
 
-test("with no query, every page comes first, then the actions", () => {
-  const items = siteItems("", context);
+test("with no query, only the first page's links", () => {
   assert.deepEqual(
-    items.slice(0, SITE_PAGES.length).map((item) => item.label),
-    SITE_PAGES.map((item) => item.label),
+    siteItems("", context).map((item) => item.label),
+    ["Editor", "Chat", "Bot", "Benchmark", "Docs"],
   );
-  const labels = items.map((item) => item.label);
-  assert.ok(labels.includes("Check a pull request"));
-  assert.ok(labels.includes("Theme: Light"));
-  assert.ok(labels.includes("Density: Comfortable"));
-  assert.ok(!labels.includes("Pricing"));
-  assert.ok(
-    siteItems("", { ...context, showPricing: true }).some((item) => item.label === "Pricing"),
+  assert.deepEqual(
+    siteItems("", { ...context, showPricing: true }).map((item) => item.label),
+    ["Editor", "Chat", "Bot", "Pricing", "Benchmark", "Docs"],
   );
 });
 
@@ -70,13 +65,15 @@ test("every word of the query must match; the theme in use says so", () => {
 });
 
 test("signed out, the chat and the editor say what is different", () => {
-  const out = siteItems("", { ...context, signedIn: false });
+  const out = siteItems("chat", { ...context, signedIn: false });
   assert.equal(
     out.find((item) => item.label === "New chat with your bot")!.hint,
     "Sign in to keep your chats.",
   );
   assert.equal(
-    out.find((item) => item.label === "Open the editor")!.hint,
+    siteItems("open the editor", { ...context, signedIn: false }).find(
+      (item) => item.label === "Open the editor",
+    )!.hint,
     "Try the demo. No account needed.",
   );
 });

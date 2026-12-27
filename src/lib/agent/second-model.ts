@@ -86,8 +86,14 @@ export function secondModelHost(
   let using: InUse | null = null;
 
   /** Opens the second model for a run whose first one failed with `error`, or throws that error. */
-  async function takeOver(error: ProviderFailure, cfg: CompletionCfg, images: boolean) {
+  async function takeOver(
+    error: ProviderFailure,
+    cfg: CompletionCfg,
+    images: boolean,
+    signal?: AbortSignal,
+  ) {
     const source = await second.chosen().catch(() => null);
+    signal?.throwIfAborted();
     if (!source) throw error;
     const refuse = (why: string): never => {
       error.note = `This project's second model could not take over. ${why}`;
@@ -102,7 +108,10 @@ export function secondModelHost(
       if (!told) said(tookOver(next));
       told = true;
     });
+    signal?.throwIfAborted();
     if ("error" in opened) return refuse(opened.error);
+    // Opening the backup may have used up the time reserved for its first call.
+    if (deadline - Date.now() < MIN_STEP_MS) refuse("There was no time left for it.");
     const why = `${nameOf(cfg)} ${WHY[error.kind]}`;
     const next: InUse = { ...opened, source, why, leaving: false, reached: false };
     return next;
@@ -122,7 +131,7 @@ export function secondModelHost(
       } catch (error) {
         const may = error instanceof ProviderFailure && nextFor(error).second && !signal?.aborted;
         if (!may) throw error;
-        using = await takeOver(error, cfg, images);
+        using = await takeOver(error, cfg, images, signal);
       }
     }
     const now = using;

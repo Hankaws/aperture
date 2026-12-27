@@ -86,6 +86,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Agent backup model.** Stopping during model selection cancels setup. If setup leaves too little time for a reply, the Agent skips the backup request.
+
 - **Composer fits a phone.** The workers card scrolls on its own, so the thread and the box keep their place. The job line wraps instead of drawing on the model names.
 - **A model that stops mid-answer is asked to continue once.** The text already shown stays. The same model goes on from it and is not asked again if that also stops. A failure that would switch models still ends the turn.
 - The Agent ignores late text from finished attempts and avoids replaying a reply after streaming has begun.

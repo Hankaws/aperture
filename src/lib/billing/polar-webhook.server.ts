@@ -3,7 +3,7 @@
  * idempotent delivery receipts, and atomic account state transitions.
  *
  * Fails closed unless APERTURE_BILLING_PROVIDER=polar and all required Polar
- * environment settings are valid. Legacy Paddle remains untouched and inactive.
+ * environment settings are valid.
  */
 import { z } from "zod";
 import type { Sql, TransactionRunner } from "../db.ts";

@@ -9,6 +9,34 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The Check card is the chart again.** The red line on that card is gone.
+- **A second speed.** One line changed in a file of 10,000 lines. Seven runs took 1.8–4.1 ms, so the card says 5 ms. This machine, not every file.
+- **A speed, for the listed example only.** With tests off it finished in 291–433 ms, so the card says under 500 ms. With its tests, about a second. It does not claim that for every repository.
+- **The first card is the lead.** The check makes 0 model calls, so it does not wait on a model and the answer stays the same. There is no made-up speed.
+- **The pull-request section is six cards.** The numbers are the listed set: 27 of 27, the ones stopped before a test runs, the clear edit that was flagged, and the changes no test covers. They count up once. No customer names.
+- **The agent card no longer says Cursor.** The picture is labelled Agent. The sentence says your editor.
+- **The agent pictures fit the cards.** Each picture is the same height, the long line stays on one line, and the buttons sit at the bottom of their card.
+- **The agent pictures settle, then replay.** The checks tick in, line 4 of `src/cart.ts` turns red, and Call again eases into place. The whole picture fades before the loop starts again.
+- **The agent cards loop.** They build, hold, fade, and start again. If motion is reduced, the finished cards stay.
+- **The agent cards play once, then stay.** The checks arrive in order, the red line in `src/cart.ts` follows, then Call again. If motion is reduced, the finished cards stay.
+- **The agent cards show the exchange.** Each card has a title, a sentence, and a small picture: the agent asking, the red line, and the instruction to call again.
+- **The agent section is three cards.** The headline and Connect an agent sit on one line. Under them: the check list, the red line, and the instruction not to apply.
+- **The benchmark sentence is off the first page.** “Try the demo” and “See the list” are gone from under the products. The list is still on Benchmark.
+- **The landing demo card is gone.** The sentence under the products stays. The demo itself is no longer on the first page.
+- **Check and Bot start on the same line.** Their descriptions share a height, the file names sit under their folder, and the line numbers share a right edge.
+- **The product pictures line up with the type.** The chart, the pull request, and the editor window use the same inset as the title. Line numbers in the editor share one column.
+- **The Editor card is the editor.** It is as wide as the row. Files, the change, and Composer sit side by side, and the status line says you apply.
+- **The Editor card fits.** Files and the change sit side by side. Composer and Apply are a line under them, so the code is readable.
+- **The editor card arrives in order.** The new line comes in, the caret blinks, then Apply. The chart bar only breathes. Nothing unused is left in that animation.
+- **The product pictures fill the cards.** The sentences are longer. The Editor card is the editor itself: files, the change, Composer, and Apply, and the new line arrives before Apply does.
+- **The product cards show the whole picture.** Check has a chart under the verdict. Bot has three faces under the pull request. Editor has the file and the line you send.
+- **The product pictures sit still.** The chart bars grow, and the green glow behind the pull request breathes. The question, the verdict, and the file no longer bob.
+- **The product cards share one layout.** The title and the sentence sit at the top. The picture fills the same lower area on each card, and it no longer covers the words.
+- **The first page follows a product layout.** A short headline and two buttons, then Check, Bot, and Editor. Each card keeps a picture that drifts, the way a product page does. The paste box is gone from this page. A pull request is still checked at Check.
+- **The message box grows with the text.** The chat box sizes itself from what you type, up to its old limit. Memory opens beside the chat when the chat is wide enough, not when the window is.
+- **The chat preview matches the chat.** The window has the bot's name, the lock line, and the same message box. It does not name Grok.
+- **The chat page shows the chat working.** Signed out, a tab plays that scene once. The scenes are an answer, a pull-request card, the memory column, Composer waiting on Apply, another saved key, speaking into the box, the open file, and a bot that opens a pull request only when the checks are clear. It does not advance on its own. Nothing moves when motion is reduced.
 - **The hosted site can make a nightly copy.** The copy goes to a private GitHub repository, locked before it leaves, and only the owner's key opens it. Sign-ins and saved model keys stay out. The first copy is made after this version is published and the nightly job is run.
 
 - **Phase 7.5 team seats, usage view, and launch checklist.** On the hosted service, a Team account can create a team organization and its owner or admins can add and remove members within the seat count; Settings → Plan shows your plan, server sandbox runs this month, and background jobs running now, with upgrade and billing buttons only when paid plans are on sale. Self-hosted mode is unchanged, and paid sales stay off until the owner completes the launch checklist.
@@ -32,6 +60,13 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
+- **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
+- **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
+- **The first screen is centered.** The claim and the paste box sit in the middle. The check plays in a wide window under them. The rest of the page is unchanged.
+- **The first screen and Settings are shorter.** The home page no longer repeats the same explanation four times before the demo. Settings → Plan no longer shows the pricing cards again, and its tabs scroll instead of squeezing on a phone.
+- **The two check cards are no longer the same.** “Your agent can ask too” keeps the check list. “Every pull request, checked” shows the line the action marks, and that mark arrives in steps.
+- **The privacy page says what Polar would receive.** Pro and Team are still not on sale. When they are, Polar gets the email, the plan, and the payment details, and Aperture does not get the card number. A refund of a first payment is asked of Polar within 14 days.
 - **Pause the homepage demo.** Choose a step to read its result at your own pace, then resume. The demo pauses automatically when it leaves the screen or you switch tabs. ([#713](https://github.com/Hankaws/aperture/pull/713))
 - **Public pages download less JavaScript before they are interactive.** The toast library loads after first paint, the sample project's files are no longer part of the shared entry script, the home page ships only the benchmark summary, and Check, Docs, Proof, the scoreboard and Bot load the signed-in sidebar only for someone who is signed in.
 - **Upgraded core framework and build tooling dependencies.** Bumped `vite` (`8.4.6`), `rolldown` (`1.6.0`), `@tanstack/react-start` (`1.170.3`), `@tanstack/react-router` (`1.172.1`), `react` / `react-dom` (`19.3.1`), `tailwindcss` / `@tailwindcss/vite` (`4.3.5`), `@electric-sql/pglite` (`0.5.17`), and `@codemirror/*` packages to their latest compatible minor/patch releases, and dropped the superseded `@tanstack/start-server-core` override. Preview servers pass Vite 8.4's `--bypass-lock`, so the checks that serve one build twice at once (two servers on PostgreSQL, and a site without its database beside one closed for a repair) still start. The `undici` and `zod` ranges now start at the patched versions already locked (`^7.30.2`, `^4.6.7`).

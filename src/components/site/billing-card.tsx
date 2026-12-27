@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { manageBilling, type AccountSnapshot } from "@/lib/billing/api";
+import { type AccountSnapshot } from "@/lib/billing/api";
+import { openPolarPortal } from "@/lib/billing/polar.api";
 import { planById } from "@/lib/billing/plans";
 
 const when = (iso: string | null) =>
@@ -15,7 +16,7 @@ const when = (iso: string | null) =>
 
 /**
  * The subscription on Settings → Plan: when it renews or ends, a failed
- * payment, and Paddle's billing page. After checkout it waits for Paddle's
+ * payment, and Polar's billing page. After checkout it waits for Polar's
  * webhook, which is what actually changes the plan.
  */
 export function BillingCard({
@@ -26,7 +27,7 @@ export function BillingCard({
 }: {
   account: AccountSnapshot;
   justPaid: boolean;
-  /** A plan switch just sent to Paddle: shown as pending until its webhook lands. */
+  /** A plan switch just sent to Polar: shown as pending until its webhook lands. */
   switching?: { plan: "pro" | "team"; period: "monthly" | "yearly" } | null;
   refresh: () => Promise<unknown>;
 }) {
@@ -48,8 +49,13 @@ export function BillingCard({
   async function openBilling() {
     setBusy(true);
     try {
-      const { url } = await manageBilling();
-      window.location.assign(url);
+      const portal = await openPolarPortal();
+      if (!portal.ok) {
+        toast.error(portal.error);
+        setBusy(false);
+        return;
+      }
+      window.location.assign(portal.url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not open billing");
       setBusy(false);
@@ -66,19 +72,19 @@ export function BillingCard({
       <p className="text-sm font-medium">Billing</p>
       <p className="mt-1 text-sm text-muted">
         {waiting && switchPending
-          ? `Switching to ${target}. It shows here as soon as Paddle confirms it, usually within a minute.`
+          ? `Switching to ${target}. It shows here as soon as Polar confirms it, usually within a minute.`
           : waiting
-            ? "Payment received. Your plan changes as soon as Paddle confirms it, usually within a minute."
+            ? "Payment received. Your plan changes as soon as Polar confirms it, usually within a minute."
             : switchPending
-              ? `Paddle has not confirmed the switch to ${target} yet. Reload this page in a few minutes, and do not switch again.`
+              ? `Polar has not confirmed the switch to ${target} yet. Reload this page in a few minutes, and do not switch again.`
               : justPaid && account.plan === "hobby" && !billing
-                ? "Paddle has not confirmed the payment yet. Reload this page in a few minutes, and do not pay again."
+                ? "Polar has not confirmed the payment yet. Reload this page in a few minutes, and do not pay again."
                 : billing?.status === "active"
                   ? `${name}${billing.period ? ` ${billing.period}` : ""} renews on ${when(billing.until)}.`
                   : billing?.status === "canceling"
                     ? `${name} is cancelled and stays on until ${when(billing.until)}. Then this account moves to Hobby; nothing is deleted.`
                     : billing?.status === "past_due"
-                      ? `The last payment failed. ${name} stays on until ${when(billing.until)} while Paddle retries. Update your payment method to keep it.`
+                      ? `The last payment failed. ${name} stays on until ${when(billing.until)} while Polar retries. Update your payment method to keep it.`
                       : "The subscription has ended. This account is on Hobby; nothing was deleted."}
       </p>
       {billing && (
@@ -94,7 +100,7 @@ export function BillingCard({
       )}
       {billing && (
         <p className="mt-2 text-xs text-subtle">
-          Payment method, invoices and cancelling are on Paddle&apos;s page.
+          Payment method, invoices and cancelling are on Polar&apos;s page.
         </p>
       )}
     </div>

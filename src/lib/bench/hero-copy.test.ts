@@ -17,12 +17,12 @@ test("the homepage benchmark copy matches results.json and names the listed set"
   );
 });
 
-test("the landing hero uses the computed benchmark copy, not a hard-coded catch-rate line", () => {
+test("the landing page does not paste the benchmark sentence under the products", () => {
   const src = readFileSync(
     new URL("../../components/site/landing/index.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(src, /homepageBenchmarkCopy/);
-  assert.doesNotMatch(src, /Stopped \{stopped\} of \{visible\}/);
-  assert.doesNotMatch(src, /that no check can see got through/);
+  assert.doesNotMatch(src, /homepageBenchmarkCopy/);
+  assert.doesNotMatch(src, /Try the demo/);
+  assert.doesNotMatch(src, /See the list/);
 });

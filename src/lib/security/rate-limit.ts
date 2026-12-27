@@ -33,7 +33,7 @@ export const LIMITS = {
   bot: 30,
   botAsk: 6,
   botChat: 12,
-  /** Checkouts and billing pages: each one calls Paddle. */
+  /** Checkouts and billing pages: each one calls Polar. */
   billing: 10,
   /** Model lists from a custom endpoint. */
   models: 12,

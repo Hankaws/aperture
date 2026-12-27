@@ -99,14 +99,32 @@ export function MemoryOffer({ id, store }: { id: string; store: MemoryStore }) {
 }
 
 /**
- * Everything Aperture Bot remembers, as a panel over its chat: Memory, closed
- * with the X. The list is `MemoryList`, as in a team bot's Knowledge.
+ * Everything Aperture Bot remembers. On the chat page it is the column to the
+ * right of the conversation. In a small window it covers the chat, and the X
+ * closes it.
  */
-export function MemoryPanel({ store, onClose }: { store: MemoryStore; onClose: () => void }) {
+export function MemoryPanel({
+  store,
+  onClose,
+  place = "over",
+  className,
+}: {
+  store: MemoryStore;
+  onClose: () => void;
+  /** `over` covers the chat. `side` is the column to its right. */
+  place?: "over" | "side";
+  className?: string;
+}) {
   return (
     <section
       aria-label="Memory"
-      className="absolute inset-x-0 top-14 bottom-0 z-10 flex flex-col overflow-hidden bg-surface"
+      className={cn(
+        "flex flex-col overflow-hidden bg-surface",
+        place === "side"
+          ? "h-full w-[22rem] shrink-0 border-l border-border"
+          : "absolute inset-x-0 top-14 bottom-0 z-10",
+        className,
+      )}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <div className="min-w-0">

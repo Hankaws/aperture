@@ -108,6 +108,31 @@ describe("team org seats against PGLite", () => {
     assert.equal(codeOf(again), "already_in_org");
   });
 
+  it("starts a Team org at two seats and shares 200 runs per seat", async () => {
+    await seed("n_owner", "team");
+    await seed("n_member", "team");
+    await seed("n_extra", "team");
+    const created = await createTeamOrg("n_owner", {}, deps);
+    assert.equal(created.ok, true);
+    if (!created.ok || !created.org) return assert.fail("expected org");
+    assert.equal(created.org.seats, 2);
+    assert.equal(created.org.assignedSeats, 1);
+    assert.equal(created.org.sandboxPool.cap, 400);
+
+    const added = await addTeamOrgMember("n_owner", { member: "n_member" }, deps);
+    assert.equal(added.ok, true);
+    if (added.ok && added.org) {
+      assert.equal(added.org.assignedSeats, 2);
+      assert.equal(added.org.availableSeats, 0);
+      assert.equal(added.org.sandboxPool.cap, 400);
+    }
+    assert.equal(
+      codeOf(await addTeamOrgMember("n_owner", { member: "n_extra" }, deps)),
+      "seat_limit_reached",
+    );
+    assert.equal(await orgOf("n_extra"), null);
+  });
+
   it("refuses to create an org without the Team plan, and refuses visitors", async () => {
     await seed("t_pro", "pro");
     await seed("t_hobby", "hobby");
@@ -116,6 +141,7 @@ describe("team org seats against PGLite", () => {
     assert.equal(codeOf(await createTeamOrg("visitor:abc", {}, deps)), "auth_required");
     assert.equal(codeOf(await createTeamOrg("dev-user", {}, deps)), "auth_required");
     assert.equal(codeOf(await createTeamOrg("t_pro", { seats: 0 }, deps)), "invalid_seats");
+    assert.equal(codeOf(await createTeamOrg("t_pro", { seats: 1 }, deps)), "invalid_seats");
     assert.equal(codeOf(await createTeamOrg("t_pro", { seats: 501 }, deps)), "invalid_seats");
     assert.equal(
       codeOf(await createTeamOrg("t_pro", { name: "x".repeat(81) }, deps)),
@@ -271,6 +297,7 @@ describe("team org seats against PGLite", () => {
       "seats_below_assigned",
     );
     assert.equal(codeOf(await setTeamOrgSeats("c_owner", { seats: 0 }, deps)), "invalid_seats");
+    assert.equal(codeOf(await setTeamOrgSeats("c_owner", { seats: 1 }, deps)), "invalid_seats");
     assert.equal(codeOf(await setTeamOrgSeats("c_owner", { seats: 1.5 }, deps)), "invalid_seats");
     const same = await setTeamOrgSeats("c_owner", { seats: 3 }, deps);
     assert.ok(same.ok && same.org && same.org.seats === 3);

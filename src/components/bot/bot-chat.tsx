@@ -507,7 +507,7 @@ export function BotChat({
 
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label={`Chat with ${bot.name}`}>
-      <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-4">
+      <div className="flex min-h-14 items-center justify-between gap-2 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">{lead}</div>
         <div className="flex shrink-0 items-center gap-1">
           {entries.length > 0 && (
@@ -530,7 +530,7 @@ export function BotChat({
       {notice}
 
       <div data-chat-scroll className="relative min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5">
+        <div ref={thread} className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6">
           <AddToChat thread={thread} onAdd={quoting.quote} />
           {entries.length === 0 && !busy && (
             <div className="flex flex-col items-center px-2 py-6 text-center">
@@ -576,7 +576,7 @@ export function BotChat({
                       <Mentioned
                         text={entry.text}
                         paragraph
-                        className="max-w-[85%] rounded-xl bg-elevated px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+                        className="max-w-[min(32rem,85%)] rounded-2xl border border-border bg-surface px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap shadow-sm [overflow-wrap:anywhere]"
                         render={(part) => part}
                       />
                     )}
@@ -743,7 +743,7 @@ export function BotChat({
         }}
       >
         <div className="mx-auto w-full max-w-3xl">
-          <div className="rounded-2xl border border-border bg-elevated focus-within:border-fg/30">
+          <div className="rounded-3xl border border-border bg-surface shadow-sm focus-within:border-fg/25">
             <AttachTray att={att} />
             <div className="flex items-end gap-2 p-1.5">
               <ComposerMenu
@@ -783,7 +783,7 @@ export function BotChat({
                 maxLength={6000}
                 placeholder={voice.listening ? "Listening…" : `Message ${bot.name}`}
                 aria-label={`Message to ${bot.name}`}
-                className="max-h-40 min-h-10 border-0 bg-transparent focus-visible:ring-0"
+                className="max-h-40 min-h-10 [field-sizing:content] border-0 bg-transparent focus-visible:ring-0"
               />
               <VoiceButton
                 voice={voice}

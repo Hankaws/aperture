@@ -17,8 +17,7 @@
  *   an org id, so one org cannot reach another.
  * - Owners and admins add and remove members; only the owner changes roles or
  *   the seat count. Members can view the org and leave it.
- * - Seats: at least `TEAM_ORG_MIN_SEATS` (1 until the owner confirms the
- *   launch minimum), at most `TEAM_ORG_MAX_SEATS`, never fewer than the seats
+ * - Seats: at least `TEAM_ORG_MIN_SEATS` (2 at launch), at most `TEAM_ORG_MAX_SEATS`, never fewer than the seats
  *   already assigned, and never more members than seats.
  * - Anonymous visitors, deleted accounts, and accounts being deleted are
  *   refused. Creating an org and adding members need an effective Team plan;
@@ -32,8 +31,8 @@ import type { Sql, TransactionRunner } from "../db.ts";
 import { deploymentMode } from "./entitlements.ts";
 import { effectivePlan, type BillingRow } from "./subscription.ts";
 
-/** Smallest seat count an org may have. The owner confirms the launch minimum. */
-export const TEAM_ORG_MIN_SEATS = 1;
+/** Smallest seat count an org may have. Two seats at launch; the cap stays 500. */
+export const TEAM_ORG_MIN_SEATS = 2;
 /** Largest seat count this deployment stores for one org. */
 export const TEAM_ORG_MAX_SEATS = 500;
 const MAX_ORG_NAME = 80;

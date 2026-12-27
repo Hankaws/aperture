@@ -279,8 +279,8 @@ const browser = await chromium.launch(testBrowserOptions());
 const results = [];
 
 /**
- * Opens the home page's example and /check's once in a fresh tab, so the site counts them and
- * /proof's "Does the example help?" has a chart to judge. True when both were counted.
+ * Opens /check's example once in a fresh tab, so the site counts it and /proof's "Does the
+ * example help?" has a chart to judge. True when it was counted.
  */
 async function openExamples() {
   const context = await browser.newContext();
@@ -293,18 +293,13 @@ async function openExamples() {
       { timeout: 30_000 },
     );
   try {
-    // Once the page has settled, so the click reaches the page's own handler (which counts it).
-    await page.goto(`${opts.base}/`, { waitUntil: "networkidle" });
-    const home = taken("example-home");
-    await page.locator("[data-hero-example]").first().click({ timeout: 10_000 });
-    await home;
     await page.goto(`${opts.base}/check`, { waitUntil: "networkidle" });
     const check = taken("example-check");
     await page.locator("[data-check-sample-toggle] summary").first().click({ timeout: 10_000 });
     await check;
-    // Read back once both are in, which also leaves /api/counts holding them for /proof.
+    // Read back once it is in, which also leaves /api/counts holding it for /proof.
     const counts = await (await page.request.get(`${opts.base}/api/counts`)).json();
-    return counts.events["example-home"].total > 0 && counts.events["example-check"].total > 0;
+    return counts.events["example-check"].total > 0;
   } catch {
     return false;
   } finally {

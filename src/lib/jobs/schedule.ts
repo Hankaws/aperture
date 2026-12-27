@@ -1,6 +1,18 @@
 import type { Query } from "./retention.ts";
 import { operatorCredentialFloor } from "../security/credential-floor.ts";
 
+// Read recovery candidates in the same statement that rotates the batch.
+export const scheduleBatchSql = `
+ with candidates as (
+ select s.id from project_schedules s where s.enabled and s.id<>all($1::text[]) and
+ (s.next_run<=now() or exists (select 1 from user_jobs j where j.schedule_id=s.id and j.status in ('queued','running')))
+ order by s.checked_at nulls first,s.next_run,s.id limit $2 for update skip locked
+ )
+ update project_schedules s set checked_at=now() from candidates c where s.id=c.id
+ returning s.id,s.user_id,s.project_id,s.instruction,
+ exists (select 1 from user_jobs j where j.schedule_id=s.id and j.user_id=s.user_id
+ and j.status in ('queued','running','paused')) as has_active`;
+
 // Lock one schedule and advance only alongside a successful slot insert.
 // Coalesce missed runs, keeping the original UTC cadence.
 export async function enqueueOccurrence(

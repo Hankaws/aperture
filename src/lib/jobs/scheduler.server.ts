@@ -4,7 +4,7 @@ import { openFiles, openText, sealText } from "@/lib/security/at-rest";
 import { sanitizeAgentInput } from "@/lib/security/agent-guard.server";
 import { operatorCredentialFloor } from "@/lib/security/credential-floor";
 import { removeExpired } from "@/lib/housekeeping";
-import { enqueueOccurrence } from "./schedule";
+import { enqueueOccurrence, scheduleBatchSql } from "./schedule";
 import { runJob } from "./runner.server";
 import { keepAlive } from "./keep-alive.server";
 import { makeRoomForJob } from "./retention";
@@ -22,7 +22,13 @@ const MAX_STARTED = 50;
 /** No further batch after this long: the jobs share the time that the host gives this call. */
 const LOOK_FOR_MS = 10_000;
 
-type Task = { id: string; user_id: string; project_id: string; instruction: string };
+type Task = {
+  id: string;
+  user_id: string;
+  project_id: string;
+  instruction: string;
+  has_active: boolean;
+};
 
 /** Jobs of any account whose server is gone: handed to this one. Few at a time, the timer comes back. */
 async function continueJobs(sql: Awaited<ReturnType<typeof getSql>>) {
@@ -52,14 +58,7 @@ export async function tickSchedules() {
     failed = 0;
   for (;;) {
     // Rotate blocked schedules behind unchecked ones. Recovery also covers a crash after enqueue.
-    const tasks = await sql<Task>`
- with candidates as (
- select s.id from project_schedules s where s.enabled and s.id<>all(${seen}::text[]) and
- (s.next_run<=now() or exists (select 1 from user_jobs j where j.schedule_id=s.id and j.status in ('queued','running')))
- order by s.checked_at nulls first,s.next_run,s.id limit ${BATCH} for update skip locked
- )
- update project_schedules s set checked_at=now() from candidates c where s.id=c.id
- returning s.id,s.user_id,s.project_id,s.instruction`;
+    const tasks = await sql.query<Task>(scheduleBatchSql, [seen, BATCH]);
     seen.push(...tasks.map((task) => task.id));
     // One account's schedules one after the other: they share its slots.
     await Promise.all(
@@ -89,16 +88,20 @@ async function startOccurrence(
   task: Task,
 ): Promise<"queued" | "again" | null> {
   const { id, user_id: userId, project_id: projectId } = task;
-  await sql`update user_jobs set status='failed',finished_at=now(),error=${sealText("Scheduled run exceeded its recovery window.")}
+  // This snapshot only skips recovery work. enqueueOccurrence rechecks active jobs
+  // under the schedule lock if another worker raced this batch.
+  if (task.has_active) {
+    await sql`update user_jobs set status='failed',finished_at=now(),error=${sealText("Scheduled run exceeded its recovery window.")}
  where schedule_id=${id} and user_id=${userId} and status='running' and coalesce(job_claimed_at,created_at)<now()-interval '15 minutes'`;
-  const [active] = await sql<{
-    id: string;
-    status: string;
-  }>`select id,status from user_jobs where schedule_id=${id} and user_id=${userId} and status in ('queued','running','paused') limit 1`;
-  if (active) {
-    if (active.status !== "queued") return null;
-    keepAlive(runJob(active.id, userId));
-    return "again";
+    const [active] = await sql<{
+      id: string;
+      status: string;
+    }>`select id,status from user_jobs where schedule_id=${id} and user_id=${userId} and status in ('queued','running','paused') limit 1`;
+    if (active) {
+      if (active.status !== "queued") return null;
+      keepAlive(runJob(active.id, userId));
+      return "again";
+    }
   }
   const cap = (await planFor(userId)).backgroundJobs;
   if (cap <= 0) return null;

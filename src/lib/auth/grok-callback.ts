@@ -12,9 +12,15 @@ export function grokRedirectURI(base: string | undefined, id: string) {
 
 // Dispatch internally so the browser never has to forward the code or state.
 // Better Auth still validates state, PKCE and the provider and sets the cookie.
-export function grokCallback(request: Request) {
+export function grokCallback(request: Request, configuredBase?: string) {
   const url = new URL(request.url);
-  if (url.origin !== hosted || request.method !== "GET") return request;
+  // TLS may terminate at the proxy. Use the same configured public origin as
+  // the authorization request, never a forwarded header. Only rewrite the path.
+  if (
+    request.method !== "GET" ||
+    (configuredBase ? new URL(configuredBase).origin : url.origin) !== hosted
+  )
+    return request;
   const match = GROK_PROVIDERS.find(({ providerId }) => url.pathname === legacy + providerId);
   if (!match) return request;
   url.pathname = "/api/auth/callback/" + match.providerId;

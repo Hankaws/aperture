@@ -43,7 +43,7 @@ import { EmailPassword } from "./email-password";
 import { AUTH_LIMITS } from "./limits";
 import { OAuthState } from "./oauth-state";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
-import { grokRedirectURI } from "./grok-callback";
+import { grokCallback, grokRedirectURI } from "./grok-callback";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
 import { pgliteDialect } from "./pglite-dialect";
@@ -95,6 +95,7 @@ export const directGoogleEnabled = Boolean(google);
 // preview allowlist, which makes the OAuth `redirect_uri` the concrete preview URL
 // the broker's preview client accepts.
 const explicitBaseURL = env("BETTER_AUTH_URL");
+export const normalizeAuthCallback = (request: Request) => grokCallback(request, explicitBaseURL);
 // Explicit `string[]` (not a readonly tuple) — Better Auth's DynamicBaseURLConfig
 // requires a mutable `allowedHosts: string[]`.
 const previewAllowedHosts: string[] = [...PREVIEW_ALLOWED_HOSTS];

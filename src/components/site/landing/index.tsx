@@ -153,7 +153,7 @@ export function Landing() {
                     <span className="grid grid-cols-[2.25rem_minmax(0,1fr)] px-3 text-muted">
                       <span className="text-right text-subtle tabular-nums">10</span>
                       <span className="min-w-0 truncate pl-3">
-                        const count = items.reduce((n, item) => n + item.quantity, 0);
+                        {"const count = items.reduce((n, item) => n + item.quantity, 0);"}
                       </span>
                     </span>
                     <span className="grid grid-cols-[2.25rem_minmax(0,1fr)] bg-danger/15 px-3 text-fg">

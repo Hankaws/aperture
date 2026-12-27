@@ -86,6 +86,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A model that stops mid-answer is asked to continue once.** The text already shown stays. The same model goes on from it and is not asked again if that also stops. A failure that would switch models still ends the turn.
 - The Agent ignores late text from finished attempts and avoids replaying a reply after streaming has begun.
 
 - **Stop in Agent and Bot.** Late model replies no longer restart a stopped turn. Stopping a repository chat during a lookup prevents the next lookup and model call.

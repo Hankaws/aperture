@@ -51,27 +51,22 @@ export function AgentsStory() {
           Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
         </p>
         <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
-          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+          <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="min-h-14 text-[1.65rem] leading-tight font-medium tracking-tight">
               It asks before it writes
             </h3>
-            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+            <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               The agent calls check_change. The answer is the same list the editor shows.
             </p>
             <div
-              className={`mt-auto space-y-3 pt-10 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+              className={`mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
             >
-              <div className="rounded-2xl border border-border bg-bg px-4 py-3">
-                <p className="flex items-center gap-2 text-sm">
-                  <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
-                  <span className="font-medium">Cursor</span>
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Changed formatPrice. Checking src/cart.ts before I write.
-                  <span className="editor-caret ml-0.5 inline-block h-[1em] w-px translate-y-0.5 bg-current align-[-2px]" />
-                </p>
-              </div>
-              <ul className="rounded-2xl border border-border bg-bg px-3">
+              <p className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm">
+                <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
+                <span className="font-medium">Cursor</span>
+                <span className="editor-caret ml-auto inline-block h-4 w-px bg-current" />
+              </p>
+              <ul className="flex flex-1 flex-col justify-center px-3">
                 {ANSWER.map((row, i) => {
                   const on = !beat.leaving && beat.phase >= i;
                   return (
@@ -81,11 +76,11 @@ export function AgentsStory() {
                       style={reduced ? undefined : { transitionDelay: `${i * 70}ms` }}
                     >
                       <span
-                        className={`inline-block origin-center transition duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
+                        className={`inline-block w-4 origin-center text-center transition duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
                       >
                         {row.mark}
                       </span>
-                      <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
+                      <span className={`truncate ${row.mark === "✗" ? "text-fg" : "text-muted"}`}>
                         {row.text.split(":")[0]}
                       </span>
                     </li>
@@ -94,54 +89,58 @@ export function AgentsStory() {
               </ul>
             </div>
           </article>
-          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+          <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="min-h-14 text-[1.65rem] leading-tight font-medium tracking-tight">
               A red check names the line
             </h3>
-            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+            <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               The type error comes back on the call, so the agent can fix that line.
             </p>
             <div
-              className={`mt-auto rounded-2xl border border-border bg-bg p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+              className={`mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
             >
-              <p className="font-mono text-xs text-subtle">src/cart.ts</p>
-              <div className="mt-3 overflow-hidden rounded-lg border border-border font-mono text-[13px] leading-7">
+              <p className="border-b border-border px-4 py-3 font-mono text-xs text-subtle">
+                src/cart.ts
+              </p>
+              <div className="flex flex-1 flex-col justify-center font-mono text-xs leading-6">
                 {lines.map((line) => {
                   const hot = line.hot && !beat.leaving && beat.phase >= 2;
                   return (
                     <p
                       key={line.n}
-                      className={`grid grid-cols-[1.5rem_1fr] px-3 transition-colors duration-700 ease-in-out ${hot ? "bg-danger/15 text-fg" : "text-muted"}`}
+                      className={`grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-4 transition-colors duration-700 ease-in-out ${hot ? "bg-danger/15 text-fg" : "text-muted"}`}
                     >
-                      <span className={hot ? "text-danger" : "text-subtle"}>{line.n}</span>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
+                      <span className={`text-right ${hot ? "text-danger" : "text-subtle"}`}>
+                        {line.n}
+                      </span>
+                      <span className="min-w-0 truncate">{line.text.trim()}</span>
                     </p>
                   );
                 })}
               </div>
               <p
-                className={`mt-3 text-sm text-danger transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
+                className={`border-t border-border px-4 py-3 text-sm text-danger transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
               >
                 {reason}
               </p>
             </div>
           </article>
-          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+          <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="min-h-14 text-[1.65rem] leading-tight font-medium tracking-tight">
               It is told not to apply
             </h3>
-            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+            <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
               While a check is red, the answer says to stop and call again after the line is fixed.
             </p>
             <div
-              className={`mt-auto rounded-2xl bg-elevated p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
+              className={`mt-8 flex h-72 flex-col rounded-2xl bg-elevated p-4 transition-opacity duration-700 ease-in-out motion-reduce:opacity-100 ${stage}`}
             >
               <p className="flex items-center gap-2 text-sm font-medium">
                 <MascotAvatar mascot={mascotFor("iris")} size={22} label="" />
                 check_change
               </p>
               <p className="mt-3 text-sm leading-6">{held}</p>
-              <p className="mt-4 flex items-center gap-3 text-sm">
+              <p className="mt-auto flex items-center gap-3 pt-4 text-sm">
                 <span
                   className={`inline-flex h-9 origin-left items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-500 ease-out motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${shown(4)} ${!beat.leaving && beat.phase >= 4 ? "scale-100" : "scale-95"}`}
                 >

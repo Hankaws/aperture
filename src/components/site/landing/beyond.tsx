@@ -216,6 +216,8 @@ export function AgentCheckStory() {
   const bench = benchSummary as BenchSummary;
   const total = bench.bad + bench.good;
   const unseen = unseenMisses(bench);
+  // Seven runs of the listed example, tests off: 291–433 ms. 500 is the ceiling, not a median.
+  const exampleMs = 500;
   return (
     <section id="agent-check" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -233,17 +235,24 @@ export function AgentCheckStory() {
             delay="0s"
           />
           <Stat
+            kicker="The listed example, tests off"
+            value={exampleMs}
+            rest=" ms"
+            note="Parse, imports, types and safety, under that. With its tests, about a second. Not a time for every repository."
+            delay="0.08s"
+          />
+          <Stat
             kicker="A check can see"
             value={bench.caughtCatchable}
             rest={` of ${bench.catchable}`}
             note={`Stopped, in a listed set of ${total} staged edits.`}
-            delay="0.08s"
+            delay="0.16s"
           />
           <Stat
             kicker="Before any test runs"
             value={AGENT_STOPS}
             note="Bad edits stopped without running the project."
-            delay="0.16s"
+            delay="0.24s"
           />
           <Stat
             kicker="Correct edits flagged"
@@ -254,27 +263,21 @@ export function AgentCheckStory() {
                 ? "A clear edit the check still marked."
                 : "Clear edits the check still marked."
             }
-            delay="0.24s"
+            delay="0.32s"
           />
           <Stat
             kicker="No test covers them"
             value={unseen}
             note="Changes that got through. A check cannot see them."
-            delay="0.32s"
+            delay="0.4s"
           />
-          <article
-            className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
-            style={{ animationDelay: "0.4s" }}
-          >
-            <p className="text-sm text-muted">On the line</p>
-            <p className="mt-8 text-2xl leading-tight font-medium tracking-tight">
-              A red check marks the line.
-            </p>
-            <Link to="/bot" search={{ tab: "check" }} className="mt-auto pt-6 text-sm text-fg">
-              Add it to a repository →
-            </Link>
-          </article>
         </div>
+        <p className="mt-8 text-sm text-muted">
+          A red check marks the line.{" "}
+          <Link to="/bot" search={{ tab: "check" }} className="text-fg">
+            Add it to a repository →
+          </Link>
+        </p>
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { grokCallback } from "@/lib/auth/grok-callback";
 import { auth, SESSION_COOKIES } from "@/lib/auth/server";
 import { withoutStaleSession } from "@/lib/auth/session-revocation";
 import { assertRuntimeDatabaseAvailable, getSql } from "@/lib/db";
@@ -12,7 +13,7 @@ const handle = (request: Request) =>
 export const Route = createFileRoute("/api/auth/$")({
   server: {
     handlers: {
-      GET: ({ request }) => handle(request),
+      GET: ({ request }) => handle(grokCallback(request)),
       POST: ({ request }) => handle(request),
     },
   },

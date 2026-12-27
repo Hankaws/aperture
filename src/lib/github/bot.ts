@@ -1738,6 +1738,7 @@ async function chatTurn(
       return Buffer.from(body.content.replace(/\n/g, ""), "base64").toString("utf8");
     },
   };
+  let modelStarted = false;
   try {
     // A team bot of the person's own remembers what they kept: none for an unsaved one.
     const store = bot ? await import("@/lib/bot/memory-store") : null;
@@ -1764,18 +1765,20 @@ async function chatTurn(
     const out = await runBotChat(
       repo,
       data.turns,
-      (messages, useTools, tools) =>
-        live
+      (messages, useTools, tools) => {
+        modelStarted = true;
+        return live
           ? completeStreaming(
               cfg,
               messages,
               useTools,
               // Each step anew: what was written before a lookup is dropped, the note with it.
-              noteFirst(note, live.onText),
+              noteFirst(note, live.onText, live.signal),
               live.signal,
               tools,
             )
-          : complete(cfg, messages, useTools, undefined, tools),
+          : complete(cfg, messages, useTools, undefined, tools);
+      },
       lookups,
       undefined,
       bot ? { name: bot.name, instructions: bot.personality } : null,
@@ -1783,8 +1786,10 @@ async function chatTurn(
       live?.onLook,
       { images: images.images, files: files.files },
       teammates,
+      live?.signal,
     );
     await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    if (live?.signal?.aborted) return { ok: false, error: "Stopped." };
     const { text, proposed } = replyMemories(out.reply);
     const memories =
       bot && store && q && known && proposed.length
@@ -1804,7 +1809,8 @@ async function chatTurn(
     const failed = { ok: false as const, error: failureLine(error, "The model could not answer.") };
     if (live?.signal?.aborted) {
       // Stopped partway: the model worked until then, so it counts as a run.
-      await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
+      if (modelStarted)
+        await recordAgentRun(userId, resolved.hosted, resolved.cents).catch(() => {});
       return failed;
     }
     const pictures = images.images.length > 0;

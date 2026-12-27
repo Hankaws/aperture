@@ -106,11 +106,13 @@ export async function runPrivateChat(
     },
     editor,
   );
+  if (signal?.aborted) return { ok: false, error: "Stopped." };
   try {
     const out = onText
-      ? await completeStreaming(cfg, messages, false, noteFirst(note, onText), signal, [])
+      ? await completeStreaming(cfg, messages, false, noteFirst(note, onText, signal), signal, [])
       : await complete(cfg, messages, false, signal, []);
     await recordAgentRun(userId, resolved.hosted, resolved.cents);
+    if (signal?.aborted) return { ok: false, error: "Stopped." };
     const { text, proposed } = replyMemories(privateReply(out.content));
     const memories =
       q && known && proposed.length

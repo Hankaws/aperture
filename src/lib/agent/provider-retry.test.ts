@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderFailure, ProviderRefusal } from "./provider-failure.ts";
-import { retryDelay, withProviderRetry } from "./provider-retry.ts";
+import { retryDelay, retryingHost, withProviderRetry } from "./provider-retry.ts";
 
 function refusal(status: number, after?: string) {
   return new ProviderRefusal(
@@ -110,4 +110,53 @@ test("cancellation during backoff prevents another attempt", async () => {
     { name: "AbortError" },
   );
   assert.equal(calls, 1);
+});
+
+test("Stop discards late model results and suppresses retry messages", async () => {
+  for (const fail of [false, true]) {
+    const ctrl = new AbortController();
+    const notices: string[] = [];
+    await assert.rejects(
+      withProviderRetry(
+        async () => {
+          ctrl.abort();
+          if (fail) throw refusal(503);
+          return "late";
+        },
+        null,
+        ctrl.signal,
+        (message) => notices.push(message),
+      ),
+      { name: "AbortError" },
+    );
+    assert.deepEqual(notices, []);
+  }
+});
+
+test("a streaming provider cannot emit more text after Stop", async () => {
+  const ctrl = new AbortController();
+  const seen: string[] = [];
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        send("first");
+        ctrl.abort();
+        send("late");
+        return { content: "late" };
+      },
+    },
+    null,
+  );
+  await assert.rejects(
+    host.completeStreaming(
+      { provider: "grok", apiKey: "test" },
+      [],
+      false,
+      (text) => seen.push(text),
+      ctrl.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(seen, ["first"]);
 });

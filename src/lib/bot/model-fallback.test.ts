@@ -79,3 +79,12 @@ test("an answer from another model says so, in front of its first words", () => 
   noteFirst(null, (text) => plain.push(text))("Hello");
   assert.deepEqual(plain, ["Hello"]);
 });
+
+test("stopped bot streams drop late text and the fallback notice", () => {
+  const ctrl = new AbortController();
+  const seen: string[] = [];
+  const send = noteFirst("Fallback", (text) => seen.push(text), ctrl.signal);
+  ctrl.abort();
+  send("late");
+  assert.deepEqual(seen, []);
+});

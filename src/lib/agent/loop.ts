@@ -119,7 +119,7 @@ function systemPrompt(
     "Cite paths as path:line when answering questions.",
     role === "review"
       ? "When you find an issue, call note_diff. Do not dump entire files into chat unless asked."
-      : "When the user wants a change, call propose_edit with confidence from 0 to 1. Below 0.8 the edit is dropped and the turn stops. Do not dump entire files into chat unless asked.",
+      : "When the user wants a change, call propose_edit with confidence from 0 to 1. Below 0.8 the edit is dropped and the turn stops. To remove a file or a folder, call delete_file. To rename or move one, call move_file. Do not delete a file by emptying it. Do not dump entire files into chat unless asked.",
     "The user may attach files with @path, @codebase (indexed search), or @repo-map. Treat those as the primary context.",
     "mcp_call uses MCP servers from Settings → Agents. Read-only tools return now. Anything that changes state waits for the user to confirm.",
     "Never repeat API keys, tokens, passwords, private keys, or secret-looking strings. If one appears, write [redacted].",

@@ -42,9 +42,9 @@ available in four places:
 
 **Boundaries: what Aperture does not claim.**
 
-- **Paid plans are not sold.** Hobby is free. Pro and Team are shown as "Coming soon", with no
-  prices and no checkout. Legacy Paddle stays inactive, and the Phase 7 Polar work is still in
-  draft and not on `main`. Setting Paddle or Polar environment variables does not open checkout.
+- **Paid plans are sold only on the hosted site.** Hobby is free. Pro is $12 a month and Team is
+  $29 per seat a month, with a minimum of two seats. Polar is the seller. A self-hosted copy does
+  not sell plans, and legacy Paddle stays inactive.
 - **No benchmark beyond the published one.** [/benchmark](https://aperturesais.grok.me/benchmark)
   lists 48 staged edits, misses and false alarms included, and `npm run bench` reproduces it.
   Nothing here claims more than that.
@@ -184,7 +184,7 @@ find the newest release tag; give it `--base HEAD` or fetch the tags.
 
 | Document | For | What it holds |
 | --- | --- | --- |
-| [README.md](../README.md) | Everyone | What Aperture does, the one-minute demo, configuration, and that paid plans are not sold. |
+| [README.md](../README.md) | Everyone | What Aperture does, the one-minute demo, configuration, and that Pro and Team are sold only on the hosted site. |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Contributors | Setup, the checks to run before a pull request, and the repository's rules. |
 | [AGENTS.project.md](../AGENTS.project.md) | Contributors and agents | Traps that typecheck and fail later, the changelog rule, and releasing. |
 | [SECURITY.md](../SECURITY.md) | Everyone | How to report a security problem. |

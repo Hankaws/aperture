@@ -2,18 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
-import { homepageBenchmarkCopy } from "@/lib/bench/hero-copy";
-import type { BenchSummary } from "@/lib/bench/run";
+import { MascotAvatar } from "@/components/bot/mascot";
+import { mascotFor } from "@/lib/bot/mascot";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { PRICING_INTRO } from "@/lib/billing/plans";
-import { summary as benchSummary } from "@/lib/bench/results.json";
-import { CatchDemo } from "./catch-demo";
 import { AgentCheckStory, AgentsStory } from "./beyond";
 import { AskStory, ChecksStory, Vision } from "./story";
 import { EditorStory } from "./editor-story";
-import { HeroCheck } from "./hero-check";
-
-const benchmarkCopy = homepageBenchmarkCopy(benchSummary as BenchSummary);
 
 const FAQ = [
   {
@@ -26,7 +21,7 @@ const FAQ = [
   },
   {
     q: "Do the tests cost anything?",
-    a: "No. They run in your browser. Tests that need real Node run in your own CI with Agent Check.",
+    a: "In the browser, no. Tests that need real Node run in your own GitHub Actions, or in the hosted sandbox on Pro and Team.",
   },
   {
     q: "Can my own agent use the checks?",
@@ -95,43 +90,183 @@ export function Landing() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
       <main>
-        <section className="px-4 pt-24 pb-8 sm:px-5 sm:pt-28">
-          <div className="mx-auto flex w-full max-w-6xl flex-col">
-            <h1 className="max-w-6xl text-[clamp(2.5rem,5.6vw,4.75rem)] leading-[0.92] font-medium tracking-[-0.03em]">
-              Open-source, deterministic checks{" "}
-              <span className="block">for AI agents&apos; pull requests.</span>
-            </h1>
-            <p className="mt-6 max-w-3xl text-lg text-pretty text-muted sm:text-xl">
-              Paste the link someone sent you, or see one an agent got wrong.
-            </p>
-            <HeroCheck />
-            <p className="mt-4 max-w-3xl text-sm text-pretty text-muted">
-              The agent in the editor follows the same rule. It does not call a change done until a
-              check agrees, and the last line of its reply is that check.
-            </p>
-            <p className="mt-6 max-w-3xl text-base text-pretty text-muted">
-              It tells you what the agent got wrong, including a change that weakens the tests, and
-              what it could not check. You can also add one step so every pull request is checked.
-            </p>
-            <p className="mt-3 max-w-3xl text-sm text-pretty text-muted sm:text-base">
-              {benchmarkCopy}{" "}
-              <Link to="/benchmark" className="text-fg underline underline-offset-2">
-                See the list →
-              </Link>
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3 text-lg">
-              <Link to="/bot" search={{ tab: "check" }} className="w-fit text-muted hover:text-fg">
-                Add one step to your pull requests →
-              </Link>
-              <OpenLink className="w-fit text-muted hover:text-fg" label="Open the editor →" />
+        <section className="px-4 pt-28 sm:px-5 sm:pt-32">
+          <div className="mx-auto grid min-h-[58vh] w-full max-w-6xl items-start gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-16">
+            <div>
+              <h1 className="text-[clamp(3.5rem,7.5vw,6.25rem)] leading-[0.9] font-medium tracking-[-0.04em]">
+                Check it
+                <span className="block">before you merge.</span>
+              </h1>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <OpenLink
+                  className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
+                  label="Open the editor"
+                />
+                {showPricing ? (
+                  <Link
+                    to="/pricing"
+                    className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
+                  >
+                    Compare plans
+                  </Link>
+                ) : (
+                  <Link
+                    to="/bot"
+                    search={{ tab: "check" }}
+                    className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
+                  >
+                    Add one step
+                  </Link>
+                )}
+              </div>
             </div>
-            <p className="mt-3 text-sm text-muted">
-              In the editor, choose “Try the demo” to run a recorded example without signing in or
-              using an API key.
+            <p className="max-w-sm text-lg text-pretty text-muted lg:pt-4">
+              Open-source, deterministic checks for AI agents' pull requests. Paste a link. It says
+              what the agent got wrong, and what it could not check.
             </p>
-            <div className="mt-12">
-              <CatchDemo />
+          </div>
+
+          <div className="mx-auto w-full max-w-6xl border-t border-border pt-10">
+            <p className="text-sm text-subtle">Products</p>
+            <div className="mt-6 grid items-stretch gap-4 md:grid-cols-2">
+              <Link
+                to="/check"
+                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+              >
+                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                  <span className="flex items-baseline justify-between gap-4">
+                    <span className="text-2xl font-medium tracking-tight">Check</span>
+                    <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
+                      A link
+                    </span>
+                  </span>
+                  <span className="mt-3 block text-sm leading-6 text-muted md:min-h-24">
+                    Paste a pull request. A second program, with no model in it, marks the line that
+                    failed and says what it could not check. Nothing here is merged.
+                  </span>
+                </span>
+                <span className="relative mt-6 h-80">
+                  <span className="absolute inset-x-6 bottom-0 flex h-64 items-end gap-2 sm:inset-x-7">
+                    <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[40%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="h-[62%] flex-1 rounded-t-md bg-elevated" />
+                    <span className="product-bar h-[94%] w-10 rounded-t-md bg-accent" />
+                  </span>
+                  <span className="absolute top-2 right-6 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)] sm:right-7">
+                    Why did the cart test fail?
+                  </span>
+                  <span className="absolute bottom-16 left-6 z-10 w-[72%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)] sm:left-7">
+                    <span className="flex items-center gap-2 text-xs text-subtle">
+                      <span className="size-2 rounded-full bg-danger" />
+                      Check
+                      <span className="ml-auto">2 lines</span>
+                    </span>
+                    <span className="mt-3 block text-4xl leading-none font-medium tracking-tight">
+                      Held back
+                    </span>
+                    <span className="mt-2 block text-sm leading-5 text-muted">
+                      src/cart.ts is used before it is set.
+                    </span>
+                  </span>
+                </span>
+              </Link>
+              <Link
+                to="/bot"
+                className="flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+              >
+                <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                  <span className="flex items-baseline justify-between gap-4">
+                    <span className="text-2xl font-medium tracking-tight">Bot</span>
+                    <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
+                      GitHub
+                    </span>
+                  </span>
+                  <span className="mt-3 block text-sm leading-6 text-muted md:min-h-24">
+                    A bot on the repository reads the change. A red check hands the pull request
+                    back. It does not open one until the checks are clear.
+                  </span>
+                </span>
+                <span className="mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
+                  <span className="w-full rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
+                    <span className="block text-xs text-subtle">Needs your OK</span>
+                    <span className="mt-1 block text-lg font-medium">Pull request #490</span>
+                    <span className="mt-0.5 block text-sm text-muted">Set the cart total</span>
+                    <span className="mt-4 flex h-8 items-center gap-3 text-sm">
+                      <span className="inline-flex h-8 items-center rounded-full bg-bg px-3">
+                        Hold it
+                      </span>
+                      <span className="text-muted">Edit first</span>
+                    </span>
+                  </span>
+                  <span className="flex items-end justify-center gap-3">
+                    <MascotAvatar mascot={mascotFor("pebble")} size={72} label="" />
+                    <MascotAvatar mascot={mascotFor("lens")} size={96} label="" />
+                    <MascotAvatar mascot={mascotFor("iris")} size={72} label="" />
+                  </span>
+                </span>
+              </Link>
             </div>
+            <Link
+              to="/app"
+              className="mt-4 flex flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+            >
+              <span className="px-6 pt-6 sm:px-7 sm:pt-7">
+                <span className="flex items-baseline justify-between gap-4">
+                  <span className="text-2xl font-medium tracking-tight">Editor</span>
+                  <span className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
+                    Apply
+                  </span>
+                </span>
+                <span className="mt-3 block max-w-xl text-sm leading-6 text-muted">
+                  Files on the left, the change in the middle, Composer on the right. The agent
+                  writes the line. Nothing is written until you press Apply.
+                </span>
+              </span>
+              <span className="mx-6 mt-6 mb-6 overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
+                <span className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3 text-xs">
+                  <span className="text-subtle">shop</span>
+                  <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
+                </span>
+                <span className="grid sm:min-h-56 sm:grid-cols-[9.5rem_minmax(0,1fr)_14rem]">
+                  <span className="hidden border-r border-border bg-surface py-3 text-xs text-subtle sm:block">
+                    <span className="flex h-7 items-center px-3">src</span>
+                    <span className="flex h-7 items-center bg-list-selected px-3 pl-5 text-fg">
+                      cart.ts
+                    </span>
+                    <span className="flex h-7 items-center px-3 pl-5">tax.ts</span>
+                  </span>
+                  <span className="py-3 font-mono text-[13px] leading-7 text-muted">
+                    <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4">
+                      <span className="pr-3 text-right text-subtle tabular-nums">10</span>
+                      <span>let tax = oldTax()</span>
+                    </span>
+                    <span className="editor-line grid grid-cols-[2.75rem_1fr] items-baseline bg-ok/15 px-4 text-ok [[data-theme=light]_&]:text-emerald-900">
+                      <span className="pr-3 text-right tabular-nums">11</span>
+                      <span>
+                        + let total = 0
+                        <span className="editor-caret ml-0.5 inline-block h-[1em] w-px translate-y-0.5 bg-current align-[-2px]" />
+                      </span>
+                    </span>
+                    <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4">
+                      <span className="pr-3 text-right text-subtle tabular-nums">12</span>
+                      <span>return total</span>
+                    </span>
+                  </span>
+                  <span className="flex flex-col border-t border-border bg-surface px-4 py-3 sm:border-t-0 sm:border-l">
+                    <span className="text-xs text-subtle">Composer</span>
+                    <span className="mt-2 text-sm leading-6">Set the total first.</span>
+                    <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
+                      Apply
+                    </span>
+                  </span>
+                </span>
+                <span className="flex h-8 items-center justify-between border-t border-border bg-surface px-4 text-xs text-subtle">
+                  <span>You apply</span>
+                  <span className="tabular-nums">Ln 11</span>
+                </span>
+              </span>
+            </Link>
           </div>
         </section>
 

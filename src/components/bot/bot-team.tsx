@@ -840,11 +840,11 @@ function BotRoom({
 
       {panel && (
         <aside
-          className="absolute inset-0 z-20 flex flex-col bg-surface xl:static xl:z-auto xl:w-[25rem] xl:shrink-0 xl:border-l xl:border-border"
+          className="absolute inset-0 z-20 flex min-w-0 flex-col overflow-hidden bg-surface xl:static xl:inset-auto xl:z-auto xl:w-96 xl:max-w-[40%] xl:shrink xl:border-l xl:border-border"
           aria-label={`${bot.name}: ${panel}`}
         >
-          <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-3">
-            <div className="flex gap-1" role="tablist">
+          <div className="flex min-h-14 min-w-0 items-center justify-between gap-2 border-b border-border px-3">
+            <div className="flex min-w-0 gap-1 overflow-x-auto" role="tablist">
               {TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -865,7 +865,7 @@ function BotRoom({
               <X className="size-4" />
             </Button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4">
             {panel === "profile" && (
               <PanelBoundary name="The profile" className={PANEL_CARD}>
                 <ProfilePanel

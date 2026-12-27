@@ -36,43 +36,24 @@ function PricingPage() {
           />
         </div>
         <div className="mx-auto mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
-          <h2 className="text-lg font-medium tracking-tight">What the plan actually limits</h2>
+          <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
-            <li>Composer, Chat, and Inline on Hobby.</li>
-            <li>One send is one call on the key you attached.</li>
-            <li>You pick your Grok, GPT, Claude, Gemini, or DeepSeek key. No silent Auto.</li>
             <li>
-              Or a custom OpenAI-compatible endpoint, such as Ollama, LM Studio, or OpenRouter.
+              Hobby stays free. Your model key is still yours, and tokens on it are not marked up.
             </li>
+            <li>Pro is the hosted check on your pull requests, plus 70 sandbox runs a month.</li>
+            <li>Team starts at 2 seats, so the first bill is $58 a month before VAT.</li>
             <li>
-              Session cap on by default: about $1 on your keys per 24 hours. Raise it in Settings.
+              Polar takes the card. Cancel in Settings → Plan → Manage billing. The plan lasts until
+              the period you already paid for.
             </li>
-            <li>Tab ghost-text uses a fast model on your key, not grok-4.5 per keystroke.</li>
-            <li>
-              Tests run free in your browser on every plan:{" "}
-              <code className="font-mono text-xs whitespace-nowrap">node --test</code>, Vitest, or
-              Jest, for projects without a build step or a DOM.
-            </li>
-            <li>
-              Tests that need real Node run in your own CI: Agent Check runs them on your GitHub
-              Actions runner.
-            </li>
-            <li>The public demo plays recorded runs until you sign in with your own key.</li>
-            <li>Your provider bill is theirs. We do not markup tokens on a key you attached.</li>
           </ul>
           <Link
             to="/settings"
-            search={{ tab: "models" }}
+            search={{ tab: "plan" }}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}
           >
-            Go to model settings
-          </Link>
-          <Link
-            to="/bot"
-            search={{ tab: "check" }}
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "mt-4 ml-2")}
-          >
-            Set up Agent Check
+            Open your plan
           </Link>
         </div>
       </main>

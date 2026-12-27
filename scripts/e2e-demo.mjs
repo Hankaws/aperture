@@ -854,7 +854,7 @@ try {
     await page.close();
   }
 
-  // 8. The check page leads with a real catch, and the landing page takes a link straight to it.
+  // 8. The check page leads with a real catch, and the landing page's Check card opens it.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(`${base}/check`, { waitUntil: "networkidle" });
@@ -870,13 +870,13 @@ try {
     );
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
     await page
-      .getByLabel("Link someone sent you")
-      .fill("https://github.com/acme/shop/pull/42/files");
-    await page.locator("[data-hero-check]").getByRole("button", { name: "Check it" }).click();
-    await page.waitForURL(/\/check\?pr=/, { timeout: 10_000 }).catch(() => {});
+      .getByRole("link", { name: /^Check/ })
+      .first()
+      .click();
+    await page.waitForURL(/\/check/, { timeout: 10_000 }).catch(() => {});
     check(
-      new URL(page.url()).searchParams.get("pr") === "acme/shop/42",
-      `the landing paste box opens the check for that link (${page.url()})`,
+      new URL(page.url()).pathname === "/check",
+      `the landing Check card opens the check page (${page.url()})`,
     );
     await page.close();
   }

@@ -280,8 +280,7 @@ environment settings, never in a committed file.
 | `APERTURE_LOCAL_ENDPOINTS`                                                                                                                                                                             | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine                                                         |
 | `APERTURE_SANDBOX=vercel-oidc`                                                                                                                                                                         | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel                                                                                                                                                                                                                        |
 | `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`                                                                                                                                          | Vercel Sandbox from any other host                                                                                                                                                                                                                                                            |
-| `PADDLE_ENVIRONMENT`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_CLIENT_TOKEN`, `PADDLE_PRICE_PRO_MONTHLY`, `PADDLE_PRICE_PRO_YEARLY`, `PADDLE_PRICE_TEAM_MONTHLY`, `PADDLE_PRICE_TEAM_YEARLY` | Unused. These belong to a Paddle billing integration that remains in the codebase. Paid plans are not sold, and setting them does not open checkout                                                                                                                                           |
-| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM`                                                                                                                                                  | Unused. Polar checkout URLs for when paid plans are sold. The pricing page does not use them, and setting them does not open checkout                                                                                                                                                         |
+| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM`                                                                                                                                                  | Unused. The pricing page starts a Polar checkout on the server. Setting these does not open checkout. |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
@@ -289,14 +288,9 @@ without sign-in.
 
 ### Selling Pro and Team
 
-Paid plans are not sold yet. Hobby is free: the editor, your own model key, and
-the self-hosted Agent Check Action. Pro and Team are shown as "Coming soon",
-with no prices, run counts, or checkout.
-
-When paid plans are sold, billing will go through Polar (polar.sh), which will
-be the merchant of record and will handle payment and VAT. The Paddle
-integration remains in the codebase but is unused, and setting Paddle or Polar
-environment variables does not open checkout.
+On the hosted site, Pro is $12 a month and Team is $29 per seat a month, with a
+minimum of two seats. Polar (polar.sh) is the merchant of record and handles
+payment and VAT. A self-hosted deployment does not sell these plans.
 
 ## Development
 

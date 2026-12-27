@@ -4,7 +4,6 @@ import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
 import { ModelKeys } from "@/components/site/model-keys";
 import { GithubAccountCard } from "@/components/site/github-account";
-import { PricingTable } from "@/components/site/pricing-table";
 import { SessionLimits } from "@/components/site/session-limits";
 import { AgentTokens } from "@/components/site/agent-tokens";
 import { ExternalAgents } from "@/components/site/external-agents";
@@ -27,8 +26,7 @@ import { ProjectExecutionSettings } from "@/components/site/project-execution-se
 
 type SettingsTab = "plan" | "models" | "limits" | "agents" | "appearance";
 
-// Models first: it is what a new account needs (a key, or the hosted model), and while paid plans
-// are not for sale, Plan is the least useful place to land.
+// Models first: it is what a new account needs (a key, or the hosted model).
 const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "models", label: "Models" },
   { id: "plan", label: "Plan" },
@@ -37,7 +35,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "appearance", label: "Appearance" },
 ];
 
-/** A plan switch just sent to Paddle, waiting for its webhook: "team-yearly". */
+/** A plan switch just sent to Polar, waiting for its webhook: "team-yearly". */
 type SwitchedTo = "pro-monthly" | "pro-yearly" | "team-monthly" | "team-yearly";
 const isSwitchedTo = (value: unknown): value is SwitchedTo =>
   value === "pro-monthly" ||
@@ -98,7 +96,7 @@ function SettingsPage() {
           </p>
         </LearnMore>
 
-        <div className="mt-8 flex rounded-lg border border-border p-1">
+        <div className="mt-8 flex gap-1 overflow-x-auto rounded-lg border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TABS.map((item) => (
             <Link
               key={item.id}
@@ -106,7 +104,7 @@ function SettingsPage() {
               search={{ tab: item.id }}
               replace
               className={cn(
-                "flex h-11 min-w-0 flex-1 items-center justify-center rounded-md px-1 text-[13px] sm:text-sm",
+                "flex h-11 shrink-0 items-center justify-center rounded-md px-3 text-sm whitespace-nowrap",
                 tab === item.id ? "bg-elevated text-fg" : "text-muted hover:text-fg",
               )}
             >
@@ -167,16 +165,6 @@ function SettingsPage() {
             />
             <BillingUsagePanel />
             <GithubAccountCard />
-            {showPricing && (
-              <div>
-                <h2 className="mb-4 text-lg font-medium tracking-tight">Plans</h2>
-                <PricingTable
-                  currentPlan={account.plan}
-                  checkoutOpen={account.checkoutOpen}
-                  billing={account.billing}
-                />
-              </div>
-            )}
           </section>
         )}
 

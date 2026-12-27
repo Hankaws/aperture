@@ -198,11 +198,14 @@ export const AGENT_TOOLS = [
     function: {
       name: "delete_file",
       description:
-        "Remove a file the change no longer needs, staged for the user to accept like an edit. The answer names the files that still import it: fix or remove those too, or the checks fail. Same locks and confidence rule as propose_edit.",
+        "Remove a file, or every file in a folder, that the change no longer needs. Staged for the user to accept, like an edit. Do not empty a file to delete it. The answer names the files that still import what was removed: fix or remove those too, or the checks fail. Same locks and confidence rule as propose_edit.",
       parameters: {
         type: "object",
         properties: {
-          path: { type: "string", description: "The file to remove." },
+          path: {
+            type: "string",
+            description: "The file to remove, or a folder: every file under it goes.",
+          },
           reason: { type: "string", description: "One line on why it can go." },
           confidence: {
             type: "number",
@@ -762,27 +765,44 @@ export async function executeTool(
     const path = safeRelPath(String(args.path ?? "")) ?? "";
     const tooLarge = leftOutRefusal(ctx.leftOut, path);
     if (tooLarge) return tooLarge;
-    const current = ctx.files[path];
-    if (!path || current === undefined) return `File not found: ${path}`;
-    if (path === LESSONS_PATH) return "The lessons file stays; edit it with propose_edit instead.";
+    const folder = path && ctx.files[path] === undefined ? filesIn(ctx.files, path).sort() : [];
+    if (!path || (ctx.files[path] === undefined && folder.length === 0))
+      return `File not found: ${path}`;
+    const targets = (ctx.files[path] !== undefined ? [path] : folder).filter(
+      (target) => target !== LESSONS_PATH,
+    );
+    if (targets.length === 0) return "The lessons file stays; edit it with propose_edit instead.";
+    for (const target of targets) {
+      const blocked = leftOutRefusal(ctx.leftOut, target);
+      if (blocked) return blocked;
+    }
     const reason = String(args.reason ?? "")
       .trim()
       .slice(0, 120);
     const before = { ...ctx.files };
-    delete ctx.files[path];
-    ctx.edits.push({
-      id: `edit_${ctx.edits.length + 1}_${path}`,
-      path,
-      oldText: current,
-      newText: "",
-      description: reason ? `Remove ${path}: ${reason}` : `Remove ${path}`,
-      status: "pending",
-      deleted: true,
-    });
-    const importers = importersOf(before, ctx.files, [path]);
+    for (const target of targets) {
+      const current = ctx.files[target];
+      if (current === undefined) continue;
+      delete ctx.files[target];
+      ctx.edits.push({
+        id: `edit_${ctx.edits.length + 1}_${target}`,
+        path: target,
+        oldText: current,
+        newText: "",
+        description: reason ? `Remove ${target}: ${reason}` : `Remove ${target}`,
+        status: "pending",
+        deleted: true,
+      });
+    }
+    const importers = importersOf(before, ctx.files, targets);
+    const what =
+      ctx.files[path] === undefined && folder.length > 0
+        ? `${path} removed (${targets.length} ${targets.length === 1 ? "file" : "files"})`
+        : `${path} removed`;
+    const kept = folder.includes(LESSONS_PATH) ? " The lessons file stays." : "";
     return importers.length
-      ? `Edit staged: ${path} removed. Still imported by ${importers.slice(0, 8).join(", ")}${importers.length > 8 ? ", …" : ""}: fix those imports with propose_edit, or the checks fail.`
-      : `Edit staged: ${path} removed. Nothing imports it.`;
+      ? `Edit staged: ${what}.${kept} Still imported by ${importers.slice(0, 8).join(", ")}${importers.length > 8 ? ", …" : ""}: fix those imports with propose_edit, or the checks fail.`
+      : `Edit staged: ${what}.${kept} Nothing imports it.`;
   }
 
   if (name === "propose_edit") {

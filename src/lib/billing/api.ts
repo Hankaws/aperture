@@ -26,19 +26,11 @@ import {
 } from "./plans";
 import { quotaFromRow } from "@/lib/sandbox/quota";
 import { readOrMakeSettings } from "./settings-row";
-import {
-  billingView,
-  effectivePlan,
-  recentCheckout,
-  switchRefusal,
-  type BillingRow,
-  type BillingView,
-} from "./subscription";
-import type { ChangeQuote } from "./paddle.server";
+import { billingView, effectivePlan, type BillingRow, type BillingView } from "./subscription";
+import { commercialSalesEnabled } from "./entitlements";
 import { cleanCustomModel, normalizeCustomBase, sameEndpoint } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
 import {
-  checkoutInput,
   customEndpointInput,
   modelSourceInput,
   planInput,
@@ -197,7 +189,6 @@ function planOfRow(row: BillingRow) {
 // Marked as the server's, or `npm run dev` warns at length that the browser would load them.
 const peek = createServerOnlyFn(() => import("@/lib/security/secrets.server"));
 const reencrypt = createServerOnlyFn(() => import("@/lib/security/reencrypt.server"));
-const paddle = createServerOnlyFn(() => import("./paddle.server"));
 const publicDemo = createServerOnlyFn(() => import("@/lib/agent/public-demo.server"));
 
 async function loadSettings(userId: string): Promise<SettingsRow> {
@@ -390,12 +381,11 @@ function snapshot(
 
 async function snapshotOf(row: SettingsRow): Promise<AccountSnapshot> {
   const { peekLast4, protectionOf } = await peek();
-  const { checkoutOpen } = await paddle();
   return snapshot(
     row,
     peekLast4,
     protectionOf([...KEY_COLS.map((col) => row[col]), row.custom_key]),
-    checkoutOpen(),
+    commercialSalesEnabled(process.env),
   );
 }
 
@@ -441,7 +431,7 @@ export const setPlan = createServerFn({ method: "POST" })
     const sql = await getSql();
     const payer = spendOwnerId(context.userId);
     const current = await loadSettings(payer);
-    // Dropping to Hobby here would leave Paddle charging for a plan the account no longer has.
+    // Dropping to Hobby here would leave Polar charging for a plan the account no longer has.
     if (effectivePlan(current) !== "hobby" && current.billing_subscription_id) {
       throw new Error(
         "Cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.",
@@ -453,165 +443,6 @@ export const setPlan = createServerFn({ method: "POST" })
       where user_id = ${payer}
     `;
     return snapshotOf(await loadAccount(context.userId));
-  });
-
-/** Whether paid plans can be bought here. Public: the pricing page asks before sign-in. */
-export const billingOpen = createServerFn({ method: "GET" }).handler(async (): Promise<boolean> => {
-  if (process.env.VITE_AUTH_ENABLED?.trim() === "false") return false;
-  const { checkoutOpen } = await import("./paddle.server");
-  return checkoutOpen();
-});
-
-/**
- * What the checkout page needs to load Paddle.js: the client-side token, which
- * Paddle makes to be public, and which environment it belongs to. Never the API key.
- */
-export const paddleClient = createServerFn({ method: "GET" }).handler(
-  async (): Promise<{ token: string; environment: "sandbox" | "production" } | null> => {
-    const { paddleConfig } = await import("./paddle.server");
-    const config = paddleConfig();
-    return config ? { token: config.clientToken, environment: config.environment } : null;
-  },
-);
-
-/**
- * A Paddle checkout for a paid plan. The plan changes only when Paddle's
- * webhook confirms the payment, never on the way back from checkout.
- */
-export const startCheckout = createServerFn({ method: "POST" })
-  .validator(checkoutInput)
-  .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<{ url: string }> => {
-    const busy = await overLimit("billing", context.userId);
-    if (busy) throw new Error(busy);
-    const signInOff =
-      process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
-    if (signInOff) throw new Error("Paid plans need an account. Sign in first.");
-    const { checkoutOpen, ownedCheckoutState, cancelOwnedCheckout, createCheckout, paddleConfig } =
-      await import("./paddle.server");
-    const config = paddleConfig();
-    if (!config || !checkoutOpen())
-      throw new Error("Paid plans are not available on this deployment yet.");
-    const { withBillingOperation } = await import("./operation-lock");
-    const { checkoutDecision } = await import("./checkout-guard");
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    const userId = context.userId;
-    return withBillingOperation(sql, userId, "checkout", async (operation) => {
-      const row = await loadSettings(userId);
-      // A lapsed local plan is not proof that the provider stopped charging.
-      if (row.billing_subscription_id && row.billing_status !== "canceled") {
-        throw new Error(
-          "This account already has a subscription. Manage it in Settings → Plan before buying again.",
-        );
-      }
-      const price = config.prices[data.plan][data.period];
-      if (row.billing_checkout_txn) {
-        const state = await ownedCheckoutState(config, row.billing_checkout_txn, userId);
-        const recent = recentCheckout(row);
-        const verdict = checkoutDecision(
-          state,
-          recent?.price === price,
-          row.billing_status === "canceled" ? row.billing_subscription_id : null,
-        );
-        if (verdict === "reuse" && state.url) return { url: state.url };
-        if (verdict === "wait")
-          throw new Error(
-            "Your previous checkout has not settled. Check Settings → Plan or contact support before paying again.",
-          );
-        if (verdict === "cancel")
-          await cancelOwnedCheckout(config, row.billing_checkout_txn, userId);
-      }
-      operation.uncertain();
-      const checkout = await createCheckout(config, {
-        userId,
-        plan: data.plan,
-        period: data.period,
-        customerId: row.billing_customer_id,
-        operationId: operation.id,
-      });
-      if (!checkout.id)
-        throw new Error(
-          "The payment provider did not confirm a transaction ID. Contact support before paying again.",
-        );
-      const recorded = await sql<{ user_id: string }>`
-        update user_settings
-        set billing_checkout_txn = ${checkout.id}, billing_checkout_price = ${price}, billing_checkout_at = now(),
-            updated_at = now()
-        where user_id = ${userId} and billing_operation_id = ${operation.id}
-        returning user_id
-      `;
-      if (!recorded.length)
-        throw new Error("Could not record checkout. Contact support before paying again.");
-      operation.resolved();
-      return { url: checkout.url };
-    });
-  });
-
-/** The subscription a plan change applies to, or why there is none to change. */
-async function changeTarget(
-  userId: string,
-  target: { plan: "pro" | "team"; period: "monthly" | "yearly" },
-) {
-  const busy = await overLimit("billing", userId);
-  if (busy) throw new Error(busy);
-  const { paddleConfig } = await import("./paddle.server");
-  const config = paddleConfig();
-  if (!config) throw new Error("Paid plans are not available on this deployment.");
-  const row = await loadSettings(userId);
-  const refusal = switchRefusal(row, target);
-  if (refusal) throw new Error(refusal);
-  return { config, subscriptionId: row.billing_subscription_id! };
-}
-
-/**
- * What switching plan or period costs now: Paddle's own preview, charged or
- * credited for the rest of the period. Nothing changes.
- */
-export const previewPlanChange = createServerFn({ method: "POST" })
-  .validator(checkoutInput)
-  .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<ChangeQuote> => {
-    const { config, subscriptionId } = await changeTarget(context.userId, data);
-    const { previewChange } = await import("./paddle.server");
-    return previewChange(config, subscriptionId, data.plan, data.period);
-  });
-
-/**
- * Switches the subscription to another plan or period, prorated now. The plan
- * changes on this account when Paddle's webhook confirms it, as with a checkout.
- */
-export const changePlan = createServerFn({ method: "POST" })
-  .validator(checkoutInput)
-  .middleware([authMiddleware])
-  .handler(async ({ context, data }): Promise<{ ok: true }> => {
-    const { withBillingOperation } = await import("./operation-lock");
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    return withBillingOperation<{ ok: true }>(sql, context.userId, "change", async (operation) => {
-      const { config, subscriptionId } = await changeTarget(context.userId, data);
-      const { changeSubscription, assertOwnedPlanChange } = await import("./paddle.server");
-      await assertOwnedPlanChange(config, subscriptionId, context.userId, data.plan, data.period);
-      operation.uncertain();
-      await changeSubscription(config, subscriptionId, data.plan, data.period);
-      operation.resolved();
-      return { ok: true };
-    });
-  });
-
-/** Paddle's billing page for this account's subscription: payment method, invoices, cancel. */
-export const manageBilling = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ url: string; cancel: string | null }> => {
-    const busy = await overLimit("billing", context.userId);
-    if (busy) throw new Error(busy);
-    const { paddleConfig, portalLinks } = await import("./paddle.server");
-    const config = paddleConfig();
-    const row = await loadSettings(context.userId);
-    if (!config || !row.billing_customer_id)
-      throw new Error("This account has no subscription to manage.");
-    const links = await portalLinks(config, row.billing_customer_id, row.billing_subscription_id);
-    return { url: links.overview, cancel: links.cancel };
   });
 
 export const saveProviderKey = createServerFn({ method: "POST" })

@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { EXAMPLE } from "@/lib/mcp-server/example";
+import { MascotAvatar } from "@/components/bot/mascot";
+import { mascotFor } from "@/lib/bot/mascot";
 import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
 import { Frame } from "./story";
 import { useClock } from "./use-clock";
@@ -13,24 +15,13 @@ const ANSWER = EXAMPLE.answer
   .filter((line) => /^[✓✗–] /.test(line))
   .map((line) => ({ mark: line[0]!, text: line.slice(2) }));
 
-function Row({ mark, text }: { mark: string; text: string }) {
-  return (
-    <li className="flex gap-3 py-2.5 text-sm [overflow-wrap:anywhere]">
-      <span className={TONE[mark] ?? "text-subtle"}>{mark}</span>
-      <span className={mark === "✗" ? "text-fg" : "text-muted"}>{text}</span>
-    </li>
-  );
-}
-
 export function AgentsStory() {
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
-  const marked = EXAMPLE.answer.split("\n").find((line) => line.includes("> 4 |")) ?? "";
-  const types = ANSWER.find((row) => row.mark === "✗")?.text ?? "";
   return (
     <section id="agents" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-          <h2 className="max-w-xl text-[clamp(2.2rem,4vw,3.25rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance">
+        <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4">
+          <h2 className="max-w-xl text-[clamp(2.4rem,4.2vw,3.5rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance">
             Your agent can ask too.
           </h2>
           <Link
@@ -45,38 +36,83 @@ export function AgentsStory() {
           Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
         </p>
         <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
-          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-2xl font-medium tracking-tight">It calls check_change</h3>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              The answer is one list: what parsed, what failed, and what this server does not run.
+          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+              It asks before it writes
+            </h3>
+            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+              The agent calls check_change. The answer is the same list the editor shows.
             </p>
-            <ul className="mt-8 divide-y divide-border rounded-2xl border border-border bg-bg px-4">
-              {ANSWER.map((row) => (
-                <Row key={row.text} {...row} />
-              ))}
-            </ul>
-          </article>
-          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-2xl font-medium tracking-tight">A red check names the line</h3>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              The type error is on the call, not only in a summary.
-            </p>
-            <div className="mt-auto rounded-2xl border border-border bg-bg p-4 pt-8">
-              <p className="font-mono text-xs text-subtle">src/cart.ts</p>
-              <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 font-mono text-xs leading-6 text-fg [overflow-wrap:anywhere]">
-                {marked.replace(/^\s*>\s*/, "")}
-              </p>
-              <p className="mt-3 text-sm text-danger [overflow-wrap:anywhere]">{types}</p>
+            <div className="mt-auto space-y-3 pt-10">
+              <div className="rounded-2xl border border-border bg-bg px-4 py-3">
+                <p className="flex items-center gap-2 text-sm">
+                  <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
+                  <span className="font-medium">Cursor</span>
+                </p>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  Changed formatPrice. Checking src/cart.ts before I write.
+                </p>
+              </div>
+              <ul className="rounded-2xl border border-border bg-bg px-4">
+                {ANSWER.map((row) => (
+                  <li key={row.text} className="flex items-center gap-2.5 py-2 text-sm">
+                    <span className={TONE[row.mark] ?? "text-subtle"}>{row.mark}</span>
+                    <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
+                      {row.text.split(":")[0]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </article>
-          <article className="flex flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <h3 className="text-2xl font-medium tracking-tight">It is told not to apply</h3>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              While a check is red, the answer says to fix the line and call again.
+          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+              A red check names the line
+            </h3>
+            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+              The type error comes back on the call, so the agent can fix that line.
             </p>
-            <p className="mt-auto rounded-2xl border border-border bg-bg p-4 text-sm leading-6 text-fg">
-              {held}
+            <div className="mt-auto space-y-3 rounded-2xl border border-border bg-bg p-4">
+              <p className="px-1 font-mono text-xs text-subtle">check_change</p>
+              <div className="flex gap-2.5 px-1">
+                <MascotAvatar mascot={mascotFor("pebble")} size={28} label="" />
+                <p className="text-sm leading-6">
+                  <span className="font-medium">Cursor</span>
+                  <span className="mt-0.5 block text-muted">formatPrice now takes a currency.</span>
+                </p>
+              </div>
+              <div className="flex gap-2.5 px-1">
+                <MascotAvatar mascot={mascotFor("iris")} size={28} label="" />
+                <p className="text-sm leading-6">
+                  <span className="font-medium">check_change</span>
+                  <span className="mt-0.5 block text-danger">
+                    src/cart.ts line 4. Expected 2 arguments, but got 1.
+                  </span>
+                </p>
+              </div>
+              <p className="px-1 pb-1 text-sm text-muted">Fix the line and call again.</p>
+            </div>
+          </article>
+          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+            <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
+              It is told not to apply
+            </h3>
+            <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
+              While a check is red, the answer says to stop and call again after the line is fixed.
             </p>
+            <div className="mt-auto rounded-2xl bg-elevated p-4">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <MascotAvatar mascot={mascotFor("iris")} size={22} label="" />
+                check_change
+              </p>
+              <p className="mt-3 text-sm leading-6">{held}</p>
+              <p className="mt-4 flex items-center gap-3 text-sm">
+                <span className="inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg">
+                  Call again
+                </span>
+                <span className="text-muted">Fix the line</span>
+              </p>
+            </div>
           </article>
         </div>
       </div>

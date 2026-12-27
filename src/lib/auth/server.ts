@@ -43,6 +43,7 @@ import { EmailPassword } from "./email-password";
 import { AUTH_LIMITS } from "./limits";
 import { OAuthState } from "./oauth-state";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
+import { grokRedirectURI } from "./grok-callback";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
 import { pgliteDialect } from "./pglite-dialect";
@@ -142,6 +143,7 @@ const grokOAuthPlugin = brokerConfigured
   ? genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
+        redirectURI: grokRedirectURI(explicitBaseURL, providerId),
         clientId: grokClientId as string,
         clientSecret: grokClientSecret as string,
         // Prefer static endpoints over `discoveryUrl` so initiating (and

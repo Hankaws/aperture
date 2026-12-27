@@ -62,8 +62,6 @@ release notes are every line from there down to the previous version.
 
 - **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
 
-- **Google and X sign-in use the new Better Auth callbacks.** Before deploying, register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x` with the sign-in broker for each site.
-
 - **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
 - **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
 - **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
@@ -85,6 +83,8 @@ release notes are every line from there down to the previous version.
 - **The terms say to keep a copy of what matters to you.** Work saved on the hosted site can be lost. ([#689](https://github.com/Hankaws/aperture/pull/689))
 
 ### Fixed
+
+- **Google and X sign-in on aperturesais.grok.me** uses the original `/api/auth/oauth2/callback/` addresses. Other deployments using the broker should register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x`.
 
 - **An update can install on top of the previous one.** Vite, TanStack Start and React stay on the new versions. A second copy of one small library stays installed, because taking it away makes `npm install` crash when the old install is still there.
 - **A moment without the server no longer takes the model menu away.** The editor asked for your account once and gave up if no answer came. The model menu, background jobs, outside agents, History and Import patch were then missing until you reloaded the page, and Settings could not show your plan or keys. Now the page keeps the account it last read and asks again by itself. Opening a project also asks at most twice; it was up to eight times. ([#678](https://github.com/Hankaws/aperture/pull/678))

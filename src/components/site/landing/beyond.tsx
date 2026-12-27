@@ -4,7 +4,7 @@ import { MascotAvatar } from "@/components/bot/mascot";
 import { mascotFor } from "@/lib/bot/mascot";
 import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
 import { Frame } from "./story";
-import { useClock } from "./use-clock";
+import { useClock, usePlay } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };
@@ -16,7 +16,20 @@ const ANSWER = EXAMPLE.answer
   .map((line) => ({ mark: line[0]!, text: line.slice(2) }));
 
 export function AgentsStory() {
+  const reduced = usePrefersReducedMotion();
+  const phase = usePlay(6, 700, reduced);
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
+  const marked = (EXAMPLE.answer.split("\n").find((line) => line.includes("> 4 |")) ?? "").replace(
+    /^\s*>\s*/,
+    "",
+  );
+  const reason =
+    ANSWER.find((row) => row.mark === "✗")
+      ?.text.split(":")
+      .pop()
+      ?.trim() ?? "";
+  const shown = (step: number) =>
+    phase >= step ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0";
   return (
     <section id="agents" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -36,7 +49,7 @@ export function AgentsStory() {
           Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
         </p>
         <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
-          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
             <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
               It asks before it writes
             </h3>
@@ -53,9 +66,12 @@ export function AgentsStory() {
                   Changed formatPrice. Checking src/cart.ts before I write.
                 </p>
               </div>
-              <ul className="rounded-2xl border border-border bg-bg px-4">
-                {ANSWER.map((row) => (
-                  <li key={row.text} className="flex items-center gap-2.5 py-2 text-sm">
+              <ul className="rounded-2xl border border-border bg-bg px-3">
+                {ANSWER.map((row, i) => (
+                  <li
+                    key={row.text}
+                    className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && phase >= i ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
+                  >
                     <span className={TONE[row.mark] ?? "text-subtle"}>{row.mark}</span>
                     <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
                       {row.text.split(":")[0]}
@@ -65,35 +81,28 @@ export function AgentsStory() {
               </ul>
             </div>
           </article>
-          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
             <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
               A red check names the line
             </h3>
             <p className="mt-3 max-w-[18rem] text-[15px] leading-6 text-muted">
               The type error comes back on the call, so the agent can fix that line.
             </p>
-            <div className="mt-auto space-y-3 rounded-2xl border border-border bg-bg p-4">
-              <p className="px-1 font-mono text-xs text-subtle">check_change</p>
-              <div className="flex gap-2.5 px-1">
-                <MascotAvatar mascot={mascotFor("pebble")} size={28} label="" />
-                <p className="text-sm leading-6">
-                  <span className="font-medium">Cursor</span>
-                  <span className="mt-0.5 block text-muted">formatPrice now takes a currency.</span>
-                </p>
-              </div>
-              <div className="flex gap-2.5 px-1">
-                <MascotAvatar mascot={mascotFor("iris")} size={28} label="" />
-                <p className="text-sm leading-6">
-                  <span className="font-medium">check_change</span>
-                  <span className="mt-0.5 block text-danger">
-                    src/cart.ts line 4. Expected 2 arguments, but got 1.
-                  </span>
-                </p>
-              </div>
-              <p className="px-1 pb-1 text-sm text-muted">Fix the line and call again.</p>
+            <div className="mt-auto rounded-2xl border border-border bg-bg p-4">
+              <p className="font-mono text-xs text-subtle">src/cart.ts</p>
+              <p
+                className={`mt-3 rounded-lg bg-danger/15 px-3 py-2 font-mono text-[13px] leading-6 text-fg transition duration-700 ease-out [overflow-wrap:anywhere] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(2)}`}
+              >
+                {marked}
+              </p>
+              <p
+                className={`mt-3 text-sm text-danger transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
+              >
+                {reason}
+              </p>
             </div>
           </article>
-          <article className="flex min-h-[28rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
+          <article className="flex min-h-[32rem] flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7">
             <h3 className="text-[1.65rem] leading-tight font-medium tracking-tight">
               It is told not to apply
             </h3>
@@ -107,10 +116,16 @@ export function AgentsStory() {
               </p>
               <p className="mt-3 text-sm leading-6">{held}</p>
               <p className="mt-4 flex items-center gap-3 text-sm">
-                <span className="inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg">
+                <span
+                  className={`inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(4)}`}
+                >
                   Call again
                 </span>
-                <span className="text-muted">Fix the line</span>
+                <span
+                  className={`text-muted transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(5)}`}
+                >
+                  Fix the line
+                </span>
               </p>
             </div>
           </article>

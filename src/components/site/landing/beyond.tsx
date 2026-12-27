@@ -4,7 +4,7 @@ import { MascotAvatar } from "@/components/bot/mascot";
 import { mascotFor } from "@/lib/bot/mascot";
 import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
 import { Frame } from "./story";
-import { useClock, usePlay } from "./use-clock";
+import { useClock, useSoftLoop } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };
@@ -17,7 +17,7 @@ const ANSWER = EXAMPLE.answer
 
 export function AgentsStory() {
   const reduced = usePrefersReducedMotion();
-  const phase = usePlay(6, 700, reduced);
+  const beat = useSoftLoop(6, 480, 2800, reduced);
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
   const marked = (EXAMPLE.answer.split("\n").find((line) => line.includes("> 4 |")) ?? "").replace(
     /^\s*>\s*/,
@@ -29,7 +29,7 @@ export function AgentsStory() {
       .pop()
       ?.trim() ?? "";
   const shown = (step: number) =>
-    phase >= step ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0";
+    !beat.leaving && beat.phase >= step ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0";
   return (
     <section id="agents" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -70,7 +70,8 @@ export function AgentsStory() {
                 {ANSWER.map((row, i) => (
                   <li
                     key={row.text}
-                    className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && phase >= i ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
+                    className={`flex items-center gap-2.5 px-1 py-2 text-sm transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${row.mark === "✗" && !beat.leaving && beat.phase >= i ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
+                    style={reduced ? undefined : { transitionDelay: `${i * 60}ms` }}
                   >
                     <span className={TONE[row.mark] ?? "text-subtle"}>{row.mark}</span>
                     <span className={row.mark === "✗" ? "text-fg" : "text-muted"}>
@@ -91,12 +92,12 @@ export function AgentsStory() {
             <div className="mt-auto rounded-2xl border border-border bg-bg p-4">
               <p className="font-mono text-xs text-subtle">src/cart.ts</p>
               <p
-                className={`mt-3 rounded-lg bg-danger/15 px-3 py-2 font-mono text-[13px] leading-6 text-fg transition duration-700 ease-out [overflow-wrap:anywhere] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(2)}`}
+                className={`mt-3 rounded-lg bg-danger/15 px-3 py-2 font-mono text-[13px] leading-6 text-fg transition duration-500 ease-in-out [overflow-wrap:anywhere] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(2)}`}
               >
                 {marked}
               </p>
               <p
-                className={`mt-3 text-sm text-danger transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
+                className={`mt-3 text-sm text-danger transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(3)}`}
               >
                 {reason}
               </p>
@@ -117,12 +118,12 @@ export function AgentsStory() {
               <p className="mt-3 text-sm leading-6">{held}</p>
               <p className="mt-4 flex items-center gap-3 text-sm">
                 <span
-                  className={`inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(4)}`}
+                  className={`inline-flex h-9 items-center rounded-full bg-fg px-3.5 font-medium text-bg transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(4)}`}
                 >
                   Call again
                 </span>
                 <span
-                  className={`text-muted transition duration-700 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(5)}`}
+                  className={`text-muted transition duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:opacity-100 ${shown(5)}`}
                 >
                   Fix the line
                 </span>

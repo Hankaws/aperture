@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The agent cards loop.** They build, hold, fade, and start again. If motion is reduced, the finished cards stay.
 - **The agent cards play once, then stay.** The checks arrive in order, the red line in `src/cart.ts` follows, then Call again. If motion is reduced, the finished cards stay.
 - **The agent cards show the exchange.** Each card has a title, a sentence, and a small picture: the agent asking, the red line, and the instruction to call again.
 - **The agent section is three cards.** The headline and Connect an agent sit on one line. Under them: the check list, the red line, and the instruction not to apply.

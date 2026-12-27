@@ -22,8 +22,11 @@ const lasts = ({ kind }: MemoryNote) => kind === "Decision" || kind === "Convent
 /** Whether a note names this file or folder, not just one whose path begins or ends like it. */
 function names(text: string, path: string): boolean {
   for (let at = text.indexOf(path); path && at >= 0; at = text.indexOf(path, at + 1)) {
-    const next = text.charAt(at + path.length);
-    if (!/[\w./-]/.test(text.charAt(at - 1)) && !/[\w-]/.test(next)) return true;
+    // Allow a leading ./ only at a boundary, never inside old/./src.
+    const start = at >= 2 && text.slice(at - 2, at) === "./" ? at - 2 : at;
+    if (/[\p{L}\p{N}_./-]/u.test(text.charAt(start - 1))) continue;
+    // A sentence can end in "file.ts." but "file.ts.bak" is another file.
+    if (!/^(?:\.?[\p{L}\p{N}_-])/u.test(text.slice(at + path.length))) return true;
   }
   return false;
 }
@@ -41,11 +44,16 @@ export function rankMemory(notes: MemoryNote[], task: MemoryTask): MemoryNote[] 
   const asked = askedWords(text, rarity(read));
   const all = [...asked.values()].reduce((sum, says) => sum + says, 0);
   const average = averageLength(read);
-  const about = files();
+  const about = [
+    ...new Set(files().map((path) => path.replaceAll("\\", "/").replace(/^\.\//, ""))),
+  ];
   return read
     .map(({ note, ...words }, index) => {
       let score = all ? bm25(asked, words, average, 0.5) / all : 0;
-      if (about.some((path) => names(note.text, path))) score += NAMES_FILE;
+      if (about.length) {
+        const normalized = note.text.replaceAll("\\", "/");
+        if (about.some((path) => names(normalized, path))) score += NAMES_FILE;
+      }
       if (lasts(note)) score += LASTING;
       return { note, index, score };
     })

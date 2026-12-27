@@ -113,3 +113,35 @@ test("a note that names a file of the task is chosen; files are looked for only 
   const rootFile = { text: "tidy up", files: () => ["package.json"] };
   assert.equal(selectMemory([root, ...others], rootFile).noteIds[0], root.id);
 });
+
+test("a tight memory budget favors the file being edited over similarly named backups", () => {
+  const task = { text: "", files: () => ["src/lib/tax.ts"] };
+  for (const path of [
+    "./src/lib/tax.ts",
+    ".\\src\\lib\\tax.ts",
+    "src/lib/tax.ts:42",
+    "src/lib/tax.ts.",
+  ]) {
+    const relevant = note("Edit " + path);
+    const newer = [
+      "src/lib/tax.ts.bak",
+      "old/src/lib/tax.ts",
+      "old\\src\\lib\\tax.ts",
+      "src/lib/tax.tsx",
+    ].map((p) => note(p));
+    const room = Math.max(...[relevant, ...newer].map((n) => activeContext([n]).length));
+    assert.deepEqual(selectMemory([relevant, ...newer], task, room).noteIds, [relevant.id], path);
+  }
+});
+
+test("file references respect path boundaries and keep folder matches", () => {
+  const task = { text: "", files: () => ["src/lib"] };
+  const relevant = note("See ./src/lib/math.ts");
+  const others = [
+    note("src/library"),
+    note("src/lib.old"),
+    note("old/./src/lib/math.ts"),
+    note("ésrc/lib"),
+  ];
+  assert.equal(rankMemory([relevant, ...others], task)[0], relevant);
+});

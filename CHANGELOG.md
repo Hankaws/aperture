@@ -84,6 +84,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Google and X login behind a proxy.** Aperture now recognizes the hosted callback when the proxy forwards it to an internal HTTP address.
+
 - **Google and X sign-in on aperturesais.grok.me** uses the original `/api/auth/oauth2/callback/` addresses. Other deployments using the broker should register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x`.
 
 - **An update can install on top of the previous one.** Vite, TanStack Start and React stay on the new versions. A second copy of one small library stays installed, because taking it away makes `npm install` crash when the old install is still there.

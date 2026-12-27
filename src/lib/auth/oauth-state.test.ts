@@ -229,38 +229,43 @@ test("only the codes that mean the state is gone get the 'took too long' message
 });
 
 for (const { providerId } of GROK_PROVIDERS) {
-  test(`${providerId}: hosted login and token exchange use the same registered callback`, async (t) => {
-    const origin = "https://aperturesais.grok.me";
-    const expected = origin + "/api/auth/oauth2/callback/" + providerId;
-    const { auth, db } = makeAuth(origin);
-    const res = await auth.handler(
-      new Request(origin + "/api/auth/sign-in/social", {
-        method: "POST",
-        headers: { origin, "content-type": "application/json" },
-        body: JSON.stringify({ provider: providerId, callbackURL: "/app" }),
-      }),
-    );
-    const params = new URL((await res.json()).url).searchParams;
-    assert.equal(params.get("redirect_uri"), expected);
-    const cookie = res.headers
-      .getSetCookie()
-      .map((c) => c.split(";")[0])
-      .join("; ");
-    const back = new URL(expected);
-    back.searchParams.set("code", "example");
-    back.searchParams.set("state", params.get("state")!);
-    let exchanged = "";
-    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      const req = new Request(input, init);
-      assert.equal(req.url, "https://broker.test/token");
-      exchanged = new URLSearchParams(await req.text()).get("redirect_uri") ?? "";
-      return Response.json({ access_token: "token", token_type: "Bearer" });
+  for (const incoming of ["https://aperturesais.grok.me", "http://internal:8080"]) {
+    test(`${providerId}: hosted login via ${incoming} and token exchange use the same registered callback`, async (t) => {
+      const origin = "https://aperturesais.grok.me";
+      const expected = origin + "/api/auth/oauth2/callback/" + providerId;
+      const { auth, db } = makeAuth(origin);
+      const res = await auth.handler(
+        new Request(origin + "/api/auth/sign-in/social", {
+          method: "POST",
+          headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify({ provider: providerId, callbackURL: "/app" }),
+        }),
+      );
+      const params = new URL((await res.json()).url).searchParams;
+      assert.equal(params.get("redirect_uri"), expected);
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const back = new URL(expected.replace(origin, incoming));
+      back.searchParams.set("code", "example");
+      back.searchParams.set("state", params.get("state")!);
+      let exchanged = "";
+      t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = new Request(input, init);
+        assert.equal(req.url, "https://broker.test/token");
+        exchanged = new URLSearchParams(await req.text()).get("redirect_uri") ?? "";
+        return Response.json({ access_token: "token", token_type: "Bearer" });
+      });
+      const result = await auth.handler(
+        grokCallback(new Request(back, { headers: { cookie } }), origin),
+      );
+      assert.equal(result.status, 302);
+      assert.equal(exchanged, expected);
+      assert.equal(landing(result).pathname, "/app");
+      assert.equal(db.session!.length, 1);
     });
-    const result = await auth.handler(grokCallback(new Request(back, { headers: { cookie } })));
-    assert.equal(exchanged, expected);
-    assert.equal(landing(result).pathname, "/app");
-    assert.equal(db.session!.length, 1);
-  });
+  }
 }
 
 test("other hosts and unrelated callbacks keep their normal routing", () => {
@@ -274,4 +279,14 @@ test("other hosts and unrelated callbacks keep their normal routing", () => {
     const request = new Request(url);
     assert.equal(grokCallback(request), request);
   }
+});
+
+test("the hosted alias only rewrites the callback path, ignoring forwarded headers", () => {
+  const hosted = "https://aperturesais.grok.me";
+  const url = "http://internal:8080/api/auth/oauth2/callback/grok-google?state=a%2Bb&code=test";
+  const request = new Request(url, { headers: { "x-forwarded-host": "aperturesais.grok.me" } });
+  assert.equal(grokCallback(request, BASE), request);
+  assert.equal(grokCallback(request, hosted).url, url.replace("/oauth2/", "/"));
+  const post = new Request(url, { method: "POST" });
+  assert.equal(grokCallback(post, hosted), post);
 });

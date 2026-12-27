@@ -72,34 +72,84 @@ export function retryingHost(
   host: LoopHost,
   deadline: number | null,
   notify?: (message: string) => void,
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void> = wait,
 ): LoopHost {
   return {
     ...host,
     complete: (...args) =>
-      withProviderRetry(() => host.complete(...args), deadline, args[3], notify),
+      withProviderRetry(() => host.complete(...args), deadline, args[3], notify, sleep),
     completeStreaming: (cfg, messages, useTools, onText, signal, tools) => {
       return withProviderRetry(
         async () => {
           let active = true;
           let started = false;
+          const parts: string[] = [];
           const emit = (delta: string) => {
             if (!active || signal?.aborted) return;
-            if (delta) started = true;
+            if (delta) {
+              started = true;
+              parts.push(delta);
+            }
             onText(delta);
           };
           try {
             return await host.completeStreaming(cfg, messages, useTools, emit, signal, tools);
           } catch (error) {
-            // Once output arrives, replay could duplicate text and bill the user twice.
             const next = nextFor(error);
-            if (started && (next.again || next.second)) {
+            // A second model would start over. The same model may continue once.
+            if (!(started && next.again)) {
+              if (started && next.second) {
+                throw new ProviderFailure(
+                  "broken",
+                  "The model stopped responding mid-answer.",
+                  error,
+                );
+              }
+              throw error;
+            }
+            active = false;
+            const partial = parts.join("");
+            const delay = retryDelay(error, 0, Date.now(), deadline);
+            if (delay === null) {
               throw new ProviderFailure(
                 "broken",
                 "The model stopped responding mid-answer.",
                 error,
               );
             }
-            throw error;
+            notify?.("The model stopped. Continuing from what it already said.");
+            await sleep(delay, signal);
+            signal?.throwIfAborted();
+            const rest = await host
+              .completeStreaming(
+                cfg,
+                [
+                  ...messages,
+                  { role: "assistant", content: partial },
+                  {
+                    role: "user",
+                    content: "Continue from there. Do not repeat what you already said.",
+                  },
+                ],
+                useTools,
+                (delta) => {
+                  if (signal?.aborted) return;
+                  onText(delta);
+                },
+                signal,
+                tools,
+              )
+              .catch((again: unknown) => {
+                throw new ProviderFailure(
+                  "broken",
+                  "The model stopped responding mid-answer.",
+                  again,
+                );
+              });
+            const added = rest.content.startsWith(partial)
+              ? rest.content.slice(partial.length)
+              : rest.content;
+            return { ...rest, content: partial + added };
           } finally {
             active = false;
           }
@@ -107,6 +157,7 @@ export function retryingHost(
         deadline,
         signal,
         notify,
+        sleep,
       );
     },
   };

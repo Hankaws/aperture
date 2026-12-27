@@ -182,7 +182,42 @@ test("a completed stream ignores callbacks arriving after its result", async () 
   assert.deepEqual(seen, ["done"]);
 });
 
-test("a transient error after visible output never replays a partial answer", async () => {
+test("a transient error after visible output continues once and does not replay it", async () => {
+  const seen: string[] = [];
+  let attempts = 0;
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, messages, _tools, send) => {
+        attempts++;
+        if (attempts === 1) {
+          send("partial");
+          throw new ProviderFailure("unreachable", "connection lost");
+        }
+        assert.equal(
+          messages.some((message) => message.role === "assistant" && message.content === "partial"),
+          true,
+        );
+        send(" rest");
+        return { content: " rest" };
+      },
+    },
+    null,
+    undefined,
+    async () => {},
+  );
+  const result = await host.completeStreaming(
+    { provider: "grok", apiKey: "test" },
+    [],
+    false,
+    (text) => seen.push(text),
+  );
+  assert.equal(attempts, 2);
+  assert.deepEqual(seen, ["partial", " rest"]);
+  assert.equal(result.content, "partial rest");
+});
+
+test("a continuation that also stops is not asked again", async () => {
   const seen: string[] = [];
   let attempts = 0;
   const host = retryingHost(
@@ -190,11 +225,13 @@ test("a transient error after visible output never replays a partial answer", as
       complete: async () => ({ content: "" }),
       completeStreaming: async (_cfg, _messages, _tools, send) => {
         attempts++;
-        send("partial");
+        send(attempts === 1 ? "partial" : " more");
         throw new ProviderFailure("unreachable", "connection lost");
       },
     },
     null,
+    undefined,
+    async () => {},
   );
   await assert.rejects(
     host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, (text) =>
@@ -202,8 +239,8 @@ test("a transient error after visible output never replays a partial answer", as
     ),
     { kind: "broken" },
   );
-  assert.equal(attempts, 1);
-  assert.deepEqual(seen, ["partial"]);
+  assert.equal(attempts, 2);
+  assert.deepEqual(seen, ["partial", " more"]);
 });
 
 test("a retry before output ignores late text from the failed attempt", async () => {
@@ -231,18 +268,23 @@ test("a retry before output ignores late text from the failed attempt", async ()
 });
 
 test("partial output prevents fallback even for a second-model-only failure", async () => {
+  let attempts = 0;
   const host = retryingHost(
     {
       complete: async () => ({ content: "" }),
       completeStreaming: async (_cfg, _messages, _tools, send) => {
+        attempts++;
         send("partial");
         throw new ProviderFailure("credit", "quota reached");
       },
     },
     null,
+    undefined,
+    async () => {},
   );
   await assert.rejects(
     host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, () => {}),
     { kind: "broken" },
   );
+  assert.equal(attempts, 1);
 });

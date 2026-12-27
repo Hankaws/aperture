@@ -48,7 +48,7 @@ export function AgentsStory() {
           </Link>
         </div>
         <p className="mt-5 max-w-md text-base leading-7 text-muted sm:text-lg">
-          Claude Code, Cursor or Grok Bot gets the same checks before it changes a file.
+          Claude Code, your editor, or Grok Bot gets the same checks before it changes a file.
         </p>
         <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
           <article className="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface p-6 sm:p-7">
@@ -63,7 +63,7 @@ export function AgentsStory() {
             >
               <p className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm">
                 <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
-                <span className="font-medium">Cursor</span>
+                <span className="font-medium">Agent</span>
                 <span className="editor-caret ml-auto inline-block h-4 w-px bg-current" />
               </p>
               <ul className="flex flex-1 flex-col justify-center px-3">

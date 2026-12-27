@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The agent card no longer says Cursor.** The picture is labelled Agent. The sentence says your editor.
 - **The agent pictures fit the cards.** Each picture is the same height, the long line stays on one line, and the buttons sit at the bottom of their card.
 - **The agent pictures settle, then replay.** The checks tick in, line 4 of `src/cart.ts` turns red, and Call again eases into place. The whole picture fades before the loop starts again.
 - **The agent cards loop.** They build, hold, fade, and start again. If motion is reduced, the finished cards stay.

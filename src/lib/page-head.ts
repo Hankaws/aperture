@@ -93,9 +93,9 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   pricing: {
     title: "Pricing",
     description:
-      "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro and Team are coming soon.",
+      "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro is $12 a month. Team is $29 per seat a month, two seats minimum.",
   },
-  pay: { title: "Checkout", description: "Checkout is not open. Paid plans are not sold yet." },
+  pay: { title: "Checkout", description: "Polar checkout for Pro and Team on the hosted site." },
   privacy: {
     title: "Privacy",
     description: "What leaves your browser when you use Aperture, and what does not.",

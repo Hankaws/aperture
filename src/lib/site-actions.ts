@@ -26,9 +26,9 @@ export type SiteItem = {
 };
 
 export const SITE_PAGES: SiteItem[] = [
+  { label: "Editor", hint: "Write and review code in the browser.", to: "/editor" },
   { label: "Docs", hint: "The editor, Agent Check, and the bot.", to: "/docs" },
   { label: "How it works", hint: "You ask. It waits.", href: "/#how" },
-  { label: "Checks", hint: "Six checks, then Apply.", href: "/#checks" },
   { label: "Benchmark", hint: "What the checks caught, and what they missed.", to: "/benchmark" },
   { label: "Proof", hint: "How the Action did on 137 real pull requests.", to: "/proof" },
   { label: "Chat", hint: "Your own bot: ask it anything.", to: "/chat" },
@@ -120,11 +120,14 @@ export function siteActions(context: SiteContext): SiteItem[] {
   ];
 }
 
+/** What an empty search shows: the same links as the first page, nothing else. */
+const FIRST_PAGE = ["Editor", "Chat", "Bot", "Pricing", "Benchmark", "Docs"];
+
 /**
  * The items for a query, in order. A pull request's link (or `owner/repo#12`) comes first, as its
  * own check; then every page and action whose words hold every word of the query. With no query,
- * the pages come first, then the actions. Items whose label holds every word come before those
- * found by their hint or other words.
+ * only the first page's links, so the list is not every page and every theme. Items whose label
+ * holds every word come before those found by their hint or other words.
  */
 export function siteItems(query: string, context: SiteContext): SiteItem[] {
   const all: SiteItem[] = [
@@ -133,7 +136,7 @@ export function siteItems(query: string, context: SiteContext): SiteItem[] {
       ? [
           {
             label: "Pricing",
-            hint: "Hobby is free and open source. Pro and Team are coming soon.",
+            hint: "Hobby is free. Pro is $12 a month. Team is $29 per seat.",
             to: "/pricing",
           },
         ]
@@ -146,7 +149,12 @@ export function siteItems(query: string, context: SiteContext): SiteItem[] {
     ...siteActions(context),
   ];
   const trimmed = query.trim();
-  if (!trimmed) return all;
+  if (!trimmed) {
+    return FIRST_PAGE.flatMap((label) => {
+      const item = all.find((one) => one.label === label);
+      return item ? [item] : [];
+    });
+  }
   const pull = parsePullLink(trimmed);
   const found: SiteItem[] = pull
     ? [

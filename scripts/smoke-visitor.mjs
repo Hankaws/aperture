@@ -294,29 +294,15 @@ try {
       (await page.getByRole("link", { name: `v${pkg.version} changelog` }).count()) > 0,
       `${device} footer shows v${pkg.version}`,
     );
-    const story = page.locator("[data-catch-demo]");
-    await story.getByRole("button", { name: /The checks hold it/ }).click();
-    await story.getByRole("button", { name: "Resume demo" }).waitFor();
-    check((await story.getAttribute("data-act")) === "1", `${device} keeps the selected demo step`);
-    await story.getByRole("button", { name: "Resume demo" }).click();
-    await story.getByRole("button", { name: "Pause demo" }).click();
-    check((await story.getAttribute("data-act")) === "2", `${device} resumes at the next step`);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await story.getByRole("button", { name: "Resume demo" }).waitFor({ state: "hidden" });
-    await story.getByRole("button", { name: /Never twice/ }).click();
-    check(
-      (await story.getAttribute("data-act")) === "3",
-      `${device} supports manual steps with reduced motion`,
-    );
     clean(errors, `${device} public pages`);
     await context.close();
   }
 
   // 1b. The anonymous counts (src/lib/event-counts.ts), only on a server on this computer, so a
-  // real site's counts never get the smoke's. A visitor opens the home page's example, checks a
-  // pull request (the test site's recorded one, as GitHub is not read here) and presses "Check
-  // every new change": the server takes `add-after-example`. A browser that asks not to be
-  // tracked (Global Privacy Control) sends no count at all.
+  // real site's counts never get the smoke's. A visitor opens the example on /check, checks a pull request
+  // (the test site's recorded one, as GitHub is not read here) and presses "Check every new
+  // change": the server takes `add-after-example`. A browser that asks not to be tracked
+  // (Global Privacy Control) sends no count at all.
   if (/^(localhost|127\.|\[::1\]$)/.test(new URL(base).hostname)) {
     for (const declines of [false, true]) {
       const who = declines ? "a visitor who declines tracking" : "a visitor";
@@ -336,9 +322,21 @@ try {
           );
         if (event) sent.push(event[0]);
       });
-      await page.goto(`${base}/`, { waitUntil: "networkidle" });
-      await page.locator("[data-hero-example]").first().click();
-      await page.waitForURL(/\/check/, { timeout: 15_000 });
+      await page.goto(`${base}/check`, { waitUntil: "networkidle" });
+      const example = declines
+        ? null
+        : page.waitForResponse(
+            (res) =>
+              res.request().method() === "POST" &&
+              (res.request().postData() ?? "").includes("example-check"),
+            { timeout: 20000 },
+          );
+      await page.locator("summary").filter({ hasText: "What a result looks like" }).click();
+      if (example)
+        check(
+          (await example.catch(() => null))?.ok() === true,
+          who + ": opening the check example is counted",
+        );
       // Opened from a link someone passed on: `shared-opened`, and the address drops the marker.
       const opened = declines
         ? null
@@ -412,7 +410,7 @@ try {
           res?.ok() === true,
           `${who}: Check every new change after an example is counted${res ? ` (answered ${res.status()})` : ", but nothing was sent"}`,
         );
-        check(sent.includes("example-home"), `${who}: opening the home page's example is counted`);
+        check(sent.includes("add-after-example"), `${who}: Check every new change is counted`);
       } else {
         await page.waitForTimeout(3000);
         check(
@@ -575,24 +573,18 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // While checkout is closed, Pro and Team offer "Join waitlist". Clicking it
-    // confirms the waitlist and must not also ask the server for a checkout,
-    // whose refusal showed as an error beside the confirmation (#413).
+    // Paid plans are on sale. CI has no Polar account, so Get Pro must refuse
+    // and leave the account on Hobby. It must not open a checkout.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: clicking any sooner tests the race, not the button.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Join waitlist" }).first();
-    check(await pro.isEnabled(), "Pro offers Join waitlist on the pricing page");
+    const pro = page.getByRole("button", { name: "Get Pro" }).first();
+    check(await pro.isEnabled(), "Pro offers Get Pro on the pricing page");
     await pro.click();
     check(
-      await waitForText(page, /You're on the list/, 10_000),
-      "Join waitlist confirms the waitlist",
-    );
-    await page.waitForTimeout(2_000);
-    check(
-      !(await bodyText(page)).includes("Paid plans are not available"),
-      "Join waitlist shows no checkout error beside the confirmation",
+      await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
+      "Get Pro refuses when this deployment has no Polar account",
     );
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");

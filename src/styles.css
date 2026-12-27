@@ -1840,6 +1840,44 @@ html[data-theme="contrast"][data-accent="pink"] {
 .meet-in-3 {
   animation-delay: 1s;
 }
+@keyframes product-bar {
+  0%,
+  100% {
+    transform: scaleY(0.88);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.product-bar {
+  transform-origin: bottom;
+  animation: product-bar 8s var(--ease-smooth-out) infinite;
+}
+
+/* The new line, then Apply. The delay is part of the animation, so a utility cannot clear it. */
+@keyframes editor-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.editor-line {
+  animation: editor-arrive 0.55s var(--ease-smooth-out) 0.45s both;
+}
+
+.editor-apply {
+  animation: editor-arrive 0.55s var(--ease-smooth-out) 1.15s both;
+}
+
+.editor-caret {
+  animation: caret-blink 1.1s step-end infinite;
+}
 @keyframes meet-in {
   from {
     opacity: 0;
@@ -1867,6 +1905,10 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-face,
   .meet-in,
   .meet-line,
+  .product-bar,
+  .editor-line,
+  .editor-apply,
+  .editor-caret,
   .reply-writing > :last-child::after,
   .reply-writing li::after {
     animation: none;
@@ -1885,6 +1927,19 @@ html[data-theme="contrast"][data-accent="pink"] {
   .meet-line:first-child {
     opacity: 1;
     transform: none;
+  }
+  .product-bar {
+    opacity: 1;
+    transform: none;
+  }
+  .editor-line,
+  .editor-apply {
+    opacity: 1;
+    transform: none;
+  }
+  .editor-caret {
+    animation: none;
+    opacity: 0;
   }
 }
 

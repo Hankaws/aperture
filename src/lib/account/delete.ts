@@ -42,21 +42,26 @@ export const deleteAccount = createServerFn({ method: "POST" })
           select billing_checkout_txn,billing_subscription_id from user_settings where user_id=${userId}
         `;
         if (billing?.billing_checkout_txn || billing?.billing_subscription_id) {
-          const { paddleConfig, ownedCheckoutState, cancelOwnedCheckout, cancelOwnedSubscription } =
-            await import("@/lib/billing/paddle.server");
-          const config = paddleConfig();
+          const { polarBillingConfig } = await import("@/lib/billing/polar-config");
+          const config = polarBillingConfig(process.env);
           if (!config)
             throw new Error(
               "Billing is not configured. Contact support to resolve your payment before deleting the account.",
             );
+          const { cancelPolarSubscription } = await import("@/lib/billing/polar-webhook.server");
           await settleBillingForDeletion(billing, {
-            checkout: (id) => ownedCheckoutState(config, id, userId),
-            cancelCheckout: async (id) => {
-              await cancelOwnedCheckout(config, id, userId, operation.uncertain);
-              operation.resolved();
+            checkout: async () => {
+              throw new Error(
+                "A checkout is still being processed. Wait for the payment to settle before deleting your account.",
+              );
+            },
+            cancelCheckout: async () => {
+              throw new Error(
+                "A checkout is still being processed. Wait for the payment to settle before deleting your account.",
+              );
             },
             cancelSubscription: async (id) => {
-              await cancelOwnedSubscription(config, id, userId, operation.uncertain);
+              await cancelPolarSubscription(config, id, userId);
               operation.resolved();
             },
           });

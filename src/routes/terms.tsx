@@ -107,8 +107,8 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
         plan renews each month or year until you cancel it in Polar’s customer portal, linked from
         your receipt, and stays on until the end of the period you paid for. If a renewal payment
         fails, the plan stays on while Polar retries the payment, and if it still fails the account
-        moves to Hobby. Moving to Hobby deletes nothing. You can ask for a refund within 14 days of
-        your first payment.
+        moves to Hobby. Moving to Hobby deletes nothing. You can ask Polar for a refund within 14
+        days of your first payment. Polar handles that request.
       </>
     ),
   },

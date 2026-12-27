@@ -458,15 +458,26 @@ try {
     check(seen, "on a phone's first visit Composer is on screen");
     await openDemo(page);
     // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
-    const suggestions = await page
-      .getByText("Make listTasks return a number", { exact: true })
-      .first()
-      .evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
-      });
-    check(suggestions, "after Try the demo, the suggestions are on screen, not under the guide");
+    const tasks = page.getByRole("list", { name: "Suggested tasks" });
+    await tasks.waitFor({ state: "visible" });
+    const suggestions = await tasks.evaluate((list) => {
+      const buttons = Array.from(list.querySelectorAll("button"));
+      return (
+        buttons.length === 3 &&
+        buttons.every((button) => {
+          const box = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return (
+            box.height >= 44 &&
+            box.left >= 0 &&
+            box.right <= window.innerWidth &&
+            button.scrollWidth <= button.clientWidth &&
+            button.contains(hit)
+          );
+        })
+      );
+    });
+    check(suggestions, "all three demo tasks are visible and at least 44px tall on a phone");
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });

@@ -1,10 +1,12 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { EXAMPLE } from "@/lib/mcp-server/example";
+import { EXAMPLE, AGENT_STOPS } from "@/lib/mcp-server/example";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { mascotFor } from "@/lib/bot/mascot";
-import { ACTION_USES, RUN_EXAMPLE } from "../../../../packages/agent-check/src/run-example.ts";
-import { Frame } from "./story";
-import { useClock, useSoftLoop } from "./use-clock";
+import { summary as benchSummary } from "@/lib/bench/results.json";
+import { unseenMisses } from "@/lib/bench/hero-copy";
+import type { BenchSummary } from "@/lib/bench/run";
+import { useSoftLoop } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };
@@ -160,79 +162,125 @@ export function AgentsStory() {
   );
 }
 
-export function AgentCheckStory() {
+function useCount(target: number, reduced: boolean) {
+  const [n, setN] = useState(reduced ? target : 0);
+  useEffect(() => {
+    if (reduced) {
+      setN(target);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / 900);
+      setN(Math.round((1 - (1 - t) ** 3) * target));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, reduced]);
+  return n;
+}
+
+function Stat({
+  kicker,
+  value,
+  rest,
+  note,
+  delay,
+}: {
+  kicker: string;
+  value: number;
+  rest?: string;
+  note: string;
+  delay: string;
+}) {
+  const reduced = usePrefersReducedMotion();
+  const n = useCount(value, reduced);
   return (
-    <section id="agent-check" className="border-t border-border">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-5 sm:py-28 lg:grid-cols-2">
-        <div>
-          <h2 className="max-w-md text-[clamp(2.6rem,5vw,4.25rem)] leading-[0.95] font-medium tracking-[-0.03em] text-balance">
-            Every pull request, checked.
-          </h2>
-          <p className="mt-5 max-w-sm text-lg text-muted">
-            Aperture Agent Check runs them in GitHub Actions, on your runner, on its own or through
-            Aperture Bot. A red check marks the line.
-          </p>
-          <Link to="/bot" search={{ tab: "check" }} className="mt-8 inline-block text-lg text-fg">
-            Add it to a repository →
-          </Link>
-        </div>
-        <MarkedLine />
-      </div>
-    </section>
+    <article
+      className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
+      style={reduced ? undefined : { animationDelay: delay }}
+    >
+      <p className="text-sm text-muted">{kicker}</p>
+      <p className="mt-8 text-5xl font-medium tracking-tight tabular-nums">
+        {n}
+        {rest}
+      </p>
+      <p className="mt-3 text-sm leading-6 text-muted">{note}</p>
+    </article>
   );
 }
 
-/** The line the action marks, not a second copy of the check list above it. */
-function MarkedLine() {
-  const reduced = usePrefersReducedMotion();
-  const phase = useClock(5, 1200, reduced);
-  const cart = RUN_EXAMPLE.base["src/cart.ts"] ?? "";
-  const lines = [10, 11].map((n) => ({ n, text: cart.split("\n")[n - 1] ?? "" }));
-  const types = RUN_EXAMPLE.rows.find((row) => row.label === "Types");
-  const steps = [
-    "A pull request opens",
-    "It runs on your runner",
-    "The red mark lands on the line",
-  ];
+export function AgentCheckStory() {
+  const bench = benchSummary as BenchSummary;
+  const total = bench.bad + bench.good;
+  const unseen = unseenMisses(bench);
   return (
-    <Frame title="src/cart.ts">
-      <p className="font-mono text-xs text-subtle [overflow-wrap:anywhere]">
-        - uses: {ACTION_USES}
-      </p>
-      <ol className="mt-4 space-y-2">
-        {steps.map((step, i) => {
-          const on = phase > i;
-          return (
-            <li key={step} className="flex items-center gap-3 text-sm">
-              <span
-                className={`size-1.5 rounded-full transition-colors duration-300 ${on ? "bg-fg" : "bg-border"}`}
-              />
-              <span className={on ? "text-fg" : "text-subtle"}>{step}</span>
-            </li>
-          );
-        })}
-      </ol>
-      <div className="mt-4 overflow-hidden rounded-xl border border-border">
-        {lines.map((line) => {
-          const marked = line.n === 11 && phase >= 4;
-          return (
-            <div
-              key={line.n}
-              className={`flex gap-3 border-t border-border px-3 py-2 font-mono text-xs first:border-t-0 ${marked ? "bg-danger/10 text-fg" : "text-muted"}`}
-            >
-              <span className={`w-6 shrink-0 ${marked ? "text-danger" : "text-subtle"}`}>
-                {line.n}
-              </span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
-            </div>
-          );
-        })}
-        {phase >= 4 && types && (
-          <p className="border-t border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-            {types.label}: {types.detail.replace(/^src\/cart\.ts:\s*/, "")}
-          </p>
-        )}
+    <section id="agent-check" className="border-t border-border">
+      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
+        <h2 className="max-w-xl text-[clamp(2.4rem,4.2vw,3.5rem)] leading-[1.05] font-medium tracking-[-0.03em] text-balance">
+          Every pull request, checked.
+        </h2>
+        <p className="mt-5 max-w-lg text-base leading-7 text-muted sm:text-lg">
+          Aperture Agent Check runs them in GitHub Actions, on your runner, on its own or through
+          Aperture Bot.
+        </p>
+        <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Stat
+            kicker="A check can see"
+            value={bench.caughtCatchable}
+            rest={` of ${bench.catchable}`}
+            note={`Stopped, in a listed set of ${total} staged edits.`}
+            delay="0s"
+          />
+          <Stat
+            kicker="Before any test runs"
+            value={AGENT_STOPS}
+            note="Bad edits stopped without running the project."
+            delay="0.08s"
+          />
+          <Stat
+            kicker="Correct edits flagged"
+            value={bench.falseAlarms}
+            rest={` of ${bench.good}`}
+            note={
+              bench.falseAlarms === 1
+                ? "A clear edit the check still marked."
+                : "Clear edits the check still marked."
+            }
+            delay="0.16s"
+          />
+          <Stat
+            kicker="No test covers them"
+            value={unseen}
+            note="Changes that got through. A check cannot see them."
+            delay="0.24s"
+          />
+          <article
+            className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
+            style={{ animationDelay: "0.32s" }}
+          >
+            <p className="text-sm text-muted">On your runner</p>
+            <p className="mt-8 text-2xl leading-tight font-medium tracking-tight">
+              GitHub Actions, or on its own.
+            </p>
+            <p className="mt-3 text-sm leading-6 text-muted">The same checks, either way.</p>
+          </article>
+          <article
+            className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
+            style={{ animationDelay: "0.4s" }}
+          >
+            <p className="text-sm text-muted">On the line</p>
+            <p className="mt-8 text-2xl leading-tight font-medium tracking-tight">
+              A red check marks the line.
+            </p>
+            <Link to="/bot" search={{ tab: "check" }} className="mt-auto pt-6 text-sm text-fg">
+              Add it to a repository →
+            </Link>
+          </article>
+        </div>
       </div>
-    </Frame>
+    </section>
   );
 }

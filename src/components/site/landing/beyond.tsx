@@ -218,6 +218,8 @@ export function AgentCheckStory() {
   const unseen = unseenMisses(bench);
   // Seven runs of the listed example, tests off: 291–433 ms. 500 is the ceiling, not a median.
   const exampleMs = 500;
+  // Seven runs of one renamed line in a file of 10,000 lines: 1.8–4.1 ms. 5 is the ceiling.
+  const longFileMs = 5;
   return (
     <section id="agent-check" className="border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -240,6 +242,13 @@ export function AgentCheckStory() {
             rest=" ms"
             note="Parse, imports, types and safety, under that. With its tests, about a second. Not a time for every repository."
             delay="0.08s"
+          />
+          <Stat
+            kicker="One line in 10,000"
+            value={longFileMs}
+            rest=" ms"
+            note="How long that diff took, seven times, on this machine. Not a time for every file."
+            delay="0.12s"
           />
           <Stat
             kicker="A check can see"

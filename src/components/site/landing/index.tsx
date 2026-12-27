@@ -145,29 +145,30 @@ export function Landing() {
                     failed and says what it could not check. Nothing here is merged.
                   </span>
                 </span>
-                <span className="relative mt-6 h-80">
-                  <span className="absolute inset-x-6 bottom-0 flex h-64 items-end gap-2 sm:inset-x-7">
-                    <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[40%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="h-[62%] flex-1 rounded-t-md bg-elevated" />
-                    <span className="product-bar h-[94%] w-10 rounded-t-md bg-accent" />
+                <span className="mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg">
+                  <span className="flex h-9 items-center border-b border-border px-3 font-mono text-xs text-subtle">
+                    src/cart.ts
                   </span>
-                  <span className="absolute top-2 right-6 z-20 rounded-full bg-elevated px-3.5 py-2 text-sm shadow-[var(--shadow-float)] sm:right-7">
-                    Why did the cart test fail?
+                  <span className="block py-3 font-mono text-[12px] leading-6">
+                    <span className="grid grid-cols-[2.25rem_minmax(0,1fr)] px-3 text-muted">
+                      <span className="text-right text-subtle tabular-nums">10</span>
+                      <span className="min-w-0 truncate pl-3">
+                        const count = items.reduce((n, item) => n + item.quantity, 0);
+                      </span>
+                    </span>
+                    <span className="grid grid-cols-[2.25rem_minmax(0,1fr)] bg-danger/15 px-3 text-fg">
+                      <span className="text-right text-danger tabular-nums">11</span>
+                      <span className="min-w-0 truncate pl-3">
+                        {`return \`\${count} \${count === 1 ? "item" : "items"} · \${formatPrice(cartTotal(items))}\`;`}
+                      </span>
+                    </span>
+                    <span className="grid grid-cols-[2.25rem_minmax(0,1fr)] px-3 text-muted">
+                      <span className="text-right text-subtle tabular-nums">12</span>
+                      <span className="pl-3">{"}"}</span>
+                    </span>
                   </span>
-                  <span className="absolute bottom-16 left-6 z-10 w-[72%] rounded-2xl bg-bg px-4 py-4 shadow-[var(--shadow-float)] sm:left-7">
-                    <span className="flex items-center gap-2 text-xs text-subtle">
-                      <span className="size-2 rounded-full bg-danger" />
-                      Check
-                      <span className="ml-auto">2 lines</span>
-                    </span>
-                    <span className="mt-3 block text-4xl leading-none font-medium tracking-tight">
-                      Held back
-                    </span>
-                    <span className="mt-2 block text-sm leading-5 text-muted">
-                      src/cart.ts is used before it is set.
-                    </span>
+                  <span className="mt-auto border-t border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
+                    Types: Expected 2 arguments, but got 1.
                   </span>
                 </span>
               </Link>

@@ -10,6 +10,8 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
+- **The Check card shows the red line.** `src/cart.ts` line 11, and the type error: expected 2 arguments, but got 1. The bar chart is gone.
+- **A second speed.** One line changed in a file of 10,000 lines. Seven runs took 1.8–4.1 ms, so the card says 5 ms. This machine, not every file.
 - **A speed, for the listed example only.** With tests off it finished in 291–433 ms, so the card says under 500 ms. With its tests, about a second. It does not claim that for every repository.
 - **The first card is the lead.** The check makes 0 model calls, so it does not wait on a model and the answer stays the same. There is no made-up speed.
 - **The pull-request section is six cards.** The numbers are the listed set: 27 of 27, the ones stopped before a test runs, the clear edit that was flagged, and the changes no test covers. They count up once. No customer names.

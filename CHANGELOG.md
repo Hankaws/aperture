@@ -60,6 +60,10 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
+
+- **Google and X sign-in use the new Better Auth callbacks.** Before deploying, register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x` with the sign-in broker for each site.
+
 - **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
 - **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
 - **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
@@ -79,8 +83,6 @@ release notes are every line from there down to the previous version.
 - **The recorded demo answers only what was recorded.** Another request got the last recording again, a bug you had fixed was still listed, and in a project of your own it spoke of the sample's bugs. Now it says what it knows and how to get a real model: sign in and save a key. ([#687](https://github.com/Hankaws/aperture/pull/687))
 - **`/api/health` notices more.** It says since when the database is in use, so an empty new one cannot pass for the old one, and whether the server's key still opens what was saved last. The check of the live site reads both, opens the front page and one of its scripts, and prints how long the database takes. ([#689](https://github.com/Hankaws/aperture/pull/689))
 - **The terms say to keep a copy of what matters to you.** Work saved on the hosted site can be lost. ([#689](https://github.com/Hankaws/aperture/pull/689))
-
-- **Google and X sign-in use the new Better Auth callbacks.** Before deploying, register `/api/auth/callback/grok-google` and `/api/auth/callback/grok-x` with the sign-in broker for each site.
 
 ### Fixed
 

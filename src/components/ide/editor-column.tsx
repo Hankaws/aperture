@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { FileText } from "lucide-react";
 import { TabBar } from "./tab-bar";
 import { Breadcrumbs } from "./breadcrumbs";
-import { CodePane } from "./code-pane";
 import { ApplyDockContext } from "./apply-dock";
 import { ReviewStrip } from "./review-strip";
 import { GenerateOverlay } from "./generate-overlay";
@@ -18,11 +17,22 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
 
+// The empty workspace starts in Composer. Load the code editor only for an open project.
+const CodePane = lazy(() => import("./code-pane").then(({ CodePane }) => ({ default: CodePane })));
+
 function CodeStage() {
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
       <div className="absolute inset-0">
-        <CodePane />
+        <Suspense
+          fallback={
+            <p role="status" className="p-3 text-sm text-muted">
+              Loading editor…
+            </p>
+          }
+        >
+          <CodePane />
+        </Suspense>
       </div>
       <GenerateOverlay />
       <SelectionActions />

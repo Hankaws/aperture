@@ -1546,12 +1546,12 @@ function EmptyComposer({
             : "Review the proposed edits before you apply them."}
         </p>
       </div>
-      <ul className="rise-in space-y-2" aria-label="Suggested tasks">
+      <ul className="space-y-2" aria-label="Suggested tasks">
         {shown.map((s) => (
           <li key={s}>
             <button
               type="button"
-              className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-sm text-fg hover:border-fg/30"
+              className="flex min-h-[46px] w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-sm text-fg hover:border-fg/30"
               onClick={() => onPick(s)}
             >
               <span className="min-w-0 flex-1 basis-40">{s}</span>

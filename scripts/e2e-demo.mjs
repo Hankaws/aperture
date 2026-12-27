@@ -460,24 +460,23 @@ try {
     // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
     const tasks = page.getByRole("list", { name: "Suggested tasks" });
     await tasks.waitFor({ state: "visible" });
-    const suggestions = await tasks.evaluate((list) => {
-      const buttons = Array.from(list.querySelectorAll("button"));
-      return (
-        buttons.length === 3 &&
-        buttons.every((button) => {
-          const box = button.getBoundingClientRect();
-          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-          return (
-            box.height >= 44 &&
-            box.left >= 0 &&
-            box.right <= window.innerWidth &&
-            button.scrollWidth <= button.clientWidth &&
-            button.contains(hit)
-          );
-        })
-      );
+    const targets = await tasks.evaluate(async (list) => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Array.from(list.querySelectorAll("button"), (button) => {
+        const box = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return {
+          height: box.height,
+          inView: box.left >= 0 && box.right <= window.innerWidth && button.contains(hit),
+          overflow: button.scrollWidth - button.clientWidth,
+        };
+      });
     });
-    check(suggestions, "all three demo tasks are visible and at least 44px tall on a phone");
+    check(
+      targets.length === 3 && targets.every((t) => t.height >= 44 && t.inView && t.overflow <= 0),
+      `all three demo tasks are visible and at least 44px tall on a phone: ${JSON.stringify(targets)}`,
+    );
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });

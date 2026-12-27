@@ -86,6 +86,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Interrupted Agent replies.** Resuming an answer skips repeated opening text in the live view, ignores late updates, and checks the remaining time before contacting the model again.
+
 - **Agent backup model.** Stopping during model selection cancels setup. If setup leaves too little time for a reply, the Agent skips the backup request.
 
 - **Composer fits a phone.** The workers card scrolls on its own, so the thread and the box keep their place. The job line wraps instead of drawing on the model names.

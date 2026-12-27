@@ -1,6 +1,6 @@
 import type { LoopHost } from "./loop.ts";
 import { nextFor, ProviderFailure, ProviderRefusal } from "./provider-failure.ts";
-import { MIN_STEP_MS } from "./turn-budget.ts";
+import { MIN_STEP_MS, StepTimeExpired } from "./turn-budget.ts";
 
 /** The longest wait for a run without a deadline, which is one in the person's browser. */
 const LONGEST_WAIT_MS = 60_000;
@@ -120,8 +120,27 @@ export function retryingHost(
             notify?.("The model stopped. Continuing from what it already said.");
             await sleep(delay, signal);
             signal?.throwIfAborted();
-            const rest = await host
-              .completeStreaming(
+            if (deadline !== null && Date.now() + MIN_STEP_MS > deadline) {
+              throw new StepTimeExpired();
+            }
+            // A provider may repeat the original text across several chunks.
+            // Hold only a matching prefix until it either diverges or repeats in full.
+            let pending = "";
+            let checking = true;
+            let open = true;
+            const resume = (delta: string) => {
+              if (!open || signal?.aborted) return;
+              if (!checking) return onText(delta);
+              pending += delta;
+              if (pending.length < partial.length && partial.startsWith(pending)) return;
+              checking = false;
+              const fresh = pending.startsWith(partial) ? pending.slice(partial.length) : pending;
+              pending = "";
+              if (fresh) onText(fresh);
+            };
+            let rest;
+            try {
+              rest = await host.completeStreaming(
                 cfg,
                 [
                   ...messages,
@@ -132,20 +151,20 @@ export function retryingHost(
                   },
                 ],
                 useTools,
-                (delta) => {
-                  if (signal?.aborted) return;
-                  onText(delta);
-                },
+                resume,
                 signal,
                 tools,
-              )
-              .catch((again: unknown) => {
-                throw new ProviderFailure(
-                  "broken",
-                  "The model stopped responding mid-answer.",
-                  again,
-                );
-              });
+              );
+            } catch (again) {
+              throw new ProviderFailure(
+                "broken",
+                "The model stopped responding mid-answer.",
+                again,
+              );
+            } finally {
+              open = false;
+            }
+            if (pending && !signal?.aborted) onText(pending);
             const added = rest.content.startsWith(partial)
               ? rest.content.slice(partial.length)
               : rest.content;

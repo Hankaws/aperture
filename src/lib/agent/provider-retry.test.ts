@@ -288,3 +288,61 @@ test("partial output prevents fallback even for a second-model-only failure", as
   );
   assert.equal(attempts, 1);
 });
+
+for (const chunks of [["par", "tial rest"], ["par", "rot"], ["par"], [" rest"]]) {
+  test(`resumed stream matches the saved answer for ${JSON.stringify(chunks)}`, async () => {
+    const seen: string[] = [];
+    let late: ((text: string) => void) | undefined;
+    const host = retryingHost(
+      {
+        complete: async () => ({ content: "" }),
+        completeStreaming: async (_cfg, messages, _tools, send) => {
+          if (!messages.length) {
+            send("partial");
+            throw new ProviderFailure("unreachable", "connection lost");
+          }
+          late = send;
+          chunks.forEach(send);
+          return { content: chunks.join("") };
+        },
+      },
+      null,
+      undefined,
+      async () => {},
+    );
+    const result = await host.completeStreaming(
+      { provider: "grok", apiKey: "test" },
+      [],
+      false,
+      (text) => seen.push(text),
+    );
+    assert.equal(seen.join(""), result.content);
+    late?.("stale");
+    assert.equal(seen.join(""), result.content);
+  });
+}
+
+test("a delayed continuation checks the step budget again before sending", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000000 });
+  let calls = 0;
+  const host = retryingHost(
+    {
+      complete: async () => ({ content: "" }),
+      completeStreaming: async (_cfg, _messages, _tools, send) => {
+        calls++;
+        send("partial");
+        throw new ProviderFailure("unreachable", "connection lost");
+      },
+    },
+    Date.now() + 30000,
+    undefined,
+    async () => {
+      t.mock.timers.tick(15000);
+    },
+  );
+  await assert.rejects(
+    host.completeStreaming({ provider: "grok", apiKey: "test" }, [], false, () => {}),
+    /time left/,
+  );
+  assert.equal(calls, 1);
+});

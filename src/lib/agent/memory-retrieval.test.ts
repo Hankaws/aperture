@@ -145,3 +145,19 @@ test("file references respect path boundaries and keep folder matches", () => {
   ];
   assert.equal(rankMemory([relevant, ...others], task)[0], relevant);
 });
+
+test("the receipt reconstructs the exact redacted context across budgets", () => {
+  const notes = [
+    note('Use "quotes" and\nnewlines'),
+    note("Never include this", "Decision", false),
+    note("Keep braces },{ and brackets []", "Convention"),
+    note("Bearer abcdefghijklmnopqrstuvwxyz123456789"),
+  ];
+  for (const limit of [0, 70, 150, CONTEXT_LIMIT]) {
+    const { context, noteIds } = selectMemory(notes, "quotes", limit);
+    const sent = noteIds.map((id) => notes.find((n) => n.id === id)!);
+    assert.equal(context, activeContext(sent));
+    assert.ok(context.length <= limit);
+    assert.ok(!noteIds.includes(notes[1].id));
+  }
+});

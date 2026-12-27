@@ -66,19 +66,31 @@ export function selectMemory(notes: MemoryNote[], task: MemoryTask, limit = CONT
   const budget = Number.isFinite(limit)
     ? Math.max(0, Math.min(CONTEXT_LIMIT, Math.floor(limit)))
     : 0;
-  const fit = activeContext(notes).length <= budget;
+  // Redact and serialize each active note once for both budgeting and output.
+  const entries = new Map<MemoryNote, string>();
+  let total = 1;
+  for (const note of notes) {
+    const encoded = activeContext([note]);
+    if (!encoded) continue;
+    entries.set(note, encoded.slice(1, -1));
+    total += encoded.length - 1;
+  }
+  if (!entries.size || !budget) return { context: "", noteIds: [] as string[] };
   const selected: MemoryNote[] = [];
   let used = 1;
-  for (const note of rankMemory(notes, fit && typeof task === "object" ? task.text : task)) {
-    // With its comma or closing bracket: together the length of their `activeContext`.
-    const length = activeContext([note]).length - 1;
+  for (const note of rankMemory(
+    notes,
+    total <= budget && typeof task === "object" ? task.text : task,
+  )) {
+    const length = entries.get(note)!.length + 1;
     if (used + length > budget) continue;
     used += length;
     selected.push(note);
   }
   // Decisions and conventions are read first.
   selected.sort((a, b) => Number(lasts(b)) - Number(lasts(a)));
-  return { context: activeContext(selected), noteIds: selected.map((note) => note.id) };
+  const context = selected.length ? `[${selected.map((note) => entries.get(note)).join(",")}]` : "";
+  return { context, noteIds: selected.map((note) => note.id) };
 }
 
 export function retrieveMemory(

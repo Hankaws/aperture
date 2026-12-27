@@ -223,22 +223,27 @@ export function AgentCheckStory() {
           Every pull request, checked.
         </h2>
         <p className="mt-5 max-w-lg text-base leading-7 text-muted sm:text-lg">
-          Aperture Agent Check runs them in GitHub Actions, on your runner, on its own or through
-          Aperture Bot.
+          A second program, with no model in it. A model review waits. This check does not.
         </p>
         <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Stat
+            kicker="Model calls in the check"
+            value={0}
+            note="It does not wait on a model. The answer is the same every time."
+            delay="0s"
+          />
           <Stat
             kicker="A check can see"
             value={bench.caughtCatchable}
             rest={` of ${bench.catchable}`}
             note={`Stopped, in a listed set of ${total} staged edits.`}
-            delay="0s"
+            delay="0.08s"
           />
           <Stat
             kicker="Before any test runs"
             value={AGENT_STOPS}
             note="Bad edits stopped without running the project."
-            delay="0.08s"
+            delay="0.16s"
           />
           <Stat
             kicker="Correct edits flagged"
@@ -249,24 +254,14 @@ export function AgentCheckStory() {
                 ? "A clear edit the check still marked."
                 : "Clear edits the check still marked."
             }
-            delay="0.16s"
+            delay="0.24s"
           />
           <Stat
             kicker="No test covers them"
             value={unseen}
             note="Changes that got through. A check cannot see them."
-            delay="0.24s"
+            delay="0.32s"
           />
-          <article
-            className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
-            style={{ animationDelay: "0.32s" }}
-          >
-            <p className="text-sm text-muted">On your runner</p>
-            <p className="mt-8 text-2xl leading-tight font-medium tracking-tight">
-              GitHub Actions, or on its own.
-            </p>
-            <p className="mt-3 text-sm leading-6 text-muted">The same checks, either way.</p>
-          </article>
           <article
             className="editor-arrive flex min-h-64 flex-col rounded-3xl border border-border bg-surface p-6 sm:p-7"
             style={{ animationDelay: "0.4s" }}

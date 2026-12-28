@@ -1499,9 +1499,14 @@ function EmptyComposer({
     const website = canStartWebsite(replay);
     return (
       <div className="flex min-h-full flex-col justify-end gap-3 py-2" data-project-start>
-        <p className="text-sm font-medium text-fg">
-          {website ? "Make a website, or try the demo." : "Try the recorded demo."}
-        </p>
+        <div>
+          <h2 className="text-sm font-medium text-fg">Start a project</h2>
+          <p className="mt-1 text-sm text-muted">
+            {replay
+              ? "Try a recorded fix on sample code. No API key needed."
+              : "Try a change on sample code or open your own project."}
+          </p>
+        </div>
         <div className="rise-in flex flex-col gap-2">
           {website && (
             <button
@@ -1533,33 +1538,23 @@ function EmptyComposer({
   return (
     // min-h-full, not h-full: with the guide it can be taller than the panel, and must scroll rather than spill off the top.
     <div className="flex min-h-full flex-col justify-end gap-3 py-2">
-      <FirstRunGuide replay={replay} />
       <div>
-        {/* The promise first: the last word is the check, not the model. */}
-        <p className="text-sm font-medium text-fg">
-          It does not call a change done until a check agrees. A failure that was already there is
-          not blamed on the change. What it learns stays in this browser, unless you save it to the
-          project or the repository.
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
+        <h2 className="text-sm font-medium text-fg">Choose a task</h2>
+        <p className="mt-1 text-sm text-muted">
           {planFirst
-            ? "Composer plans first and waits for Build it."
-            : "Composer edits straight away; you Apply."}{" "}
-          Type @ to add a file, or click part of the Preview.
-        </p>
-        <p className="mt-2 rounded-lg border border-border bg-elevated px-3 py-2 text-xs text-subtle">
-          The last line of a reply is the check, not the model saying it is done.
+            ? "Review the plan, then choose Build it. You decide which edits to apply."
+            : "Review the proposed edits before you apply them."}
         </p>
       </div>
-      <ul className="rise-in space-y-1.5">
-        {shown.slice(0, 3).map((s) => (
+      <ul className="space-y-2" aria-label="Suggested tasks">
+        {shown.map((s) => (
           <li key={s}>
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-[13px] text-fg hover:border-fg/30"
+              className="flex min-h-[46px] w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-elevated px-3 py-2.5 text-left text-sm text-fg hover:border-fg/30"
               onClick={() => onPick(s)}
             >
-              <span className="min-w-0 flex-1">{s}</span>
+              <span className="min-w-0 flex-1 basis-40">{s}</span>
               {s === HELD_DEMO && (
                 <span className="shrink-0 rounded-full border border-danger/40 px-1.5 py-px text-xs text-danger">
                   a check holds this
@@ -1569,6 +1564,10 @@ function EmptyComposer({
           </li>
         ))}
       </ul>
+      <p className="text-xs leading-relaxed text-muted">
+        Type @ to add a file, or select part of the preview for context.
+      </p>
+      <FirstRunGuide replay={replay} />
     </div>
   );
 }

@@ -254,7 +254,10 @@ jobs:
           - system: Windows
             runner: windows-latest
           - system: macOS
-            runner: macos-latest
+            # GitHub's macOS arm64 pool (macos-latest) has been short of machines since late
+            # 2026: jobs waited about 15 minutes and were cancelled before a runner took them.
+            # The Intel x64 pool is separate, so macOS runs there instead.
+            runner: macos-26-intel
     steps:
       - uses: actions/checkout@v4
         with:

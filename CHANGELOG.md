@@ -90,7 +90,9 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Team checkout.** Aperture checks that two seats cost $58 a month before tax and rejects a checkout link with a lower seat minimum or mismatched terms.
+- **Tax-inclusive checkout.** Team now accepts a $58 monthly quote when the price includes tax and the net amount plus tax matches the total. The two-seat minimum still applies.
+
+- **Team checkout.** Aperture checks that two seats have a $58 monthly list price and rejects a checkout link with a lower seat minimum or mismatched terms.
 
 - **Interrupted Agent replies.** Resuming an answer skips repeated opening text in the live view, ignores late updates, and checks the remaining time before contacting the model again.
 

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { teamCheckoutSeats, validTeamQuote } from "./team-checkout.server.ts";
+import { matchesPolarTax, teamCheckoutSeats, validTeamQuote } from "./team-checkout.server.ts";
 import { planById } from "./plans.ts";
 import type { PaidPlan, SubscriptionChange } from "./subscription.ts";
 
@@ -151,7 +151,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
       s.discount_id !== t.discount ||
       s.amount !== total ||
       s.discount_amount !== t.saving ||
-      s.net_amount !== total - t.saving
+      (!seated && !matchesPolarTax(raw, total - t.saving))
     )
       throw new Error("Unexpected Polar checkout owner, state or terms.");
     return { id: s.id, url: s.url, expiresAt: s.expires_at, netCents: s.net_amount };

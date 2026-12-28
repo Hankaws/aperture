@@ -95,6 +95,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
+- **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 
 - **Tax-inclusive checkout.** Team now accepts a $58 monthly quote when the price includes tax and the net amount plus tax matches the total. The two-seat minimum still applies.
 

@@ -36,7 +36,7 @@ import {
   type TscResult,
 } from "./tsc-core.ts";
 import { pathsToCheck } from "./tsc-paths.ts";
-import { configFor } from "./tsconfig-for.ts";
+import { configFor, configIncludesPath } from "./tsconfig-for.ts";
 import { tsParseCheck } from "./ts-parse.ts";
 import type { ProposedEdit } from "./types.ts";
 
@@ -74,6 +74,7 @@ export function typecheckChange(
   const groups = new Map<string | null, string[]>();
   for (const path of paths) {
     const config = configFor(tsc, after, path);
+    if (config !== null && !configIncludesPath(tsc, after, config, path)) continue;
     groups.set(config, [...(groups.get(config) ?? []), path]);
   }
   const afterIssues: Record<string, string[]> = {};

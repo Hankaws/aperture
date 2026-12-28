@@ -895,23 +895,29 @@ try {
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.locator(".cm-content").first().waitFor({ timeout: 15_000 });
     let down = false;
     let reads = 0;
+    let reloaded = false;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) reloaded = true;
+    });
     await page.route("**/_serverFn/**", async (route) => {
+      // A request from demo setup can finish after reload. Classify it before awaiting I/O.
+      const countRead = reloaded;
       const answer = await route.fetch().catch(() => null);
       if (!answer) return route.abort().catch(() => {});
       const body = await answer.text();
       const account = body.includes("byokSlots");
-      if (account) reads++;
+      if (account && countRead) reads++;
       return (
         account && down
           ? route.fulfill({ status: 503, body: "down" })
           : route.fulfill({ response: answer, body })
       ).catch(() => {});
     });
-    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
-    await openDemo(page);
-    reads = 0;
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Import patch" }).first().waitFor({ timeout: 10_000 });
     // The code editor loads a moment after the rest, and may ask again then.

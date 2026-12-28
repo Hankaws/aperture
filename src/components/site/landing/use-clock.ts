@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
  * Reveals each step, holds the last one, fades out, then starts again.
  * Reduced motion stays on the last step and never leaves.
  */
-export function useSoftLoop(steps: number, stepMs: number, holdMs: number, reduced: boolean) {
+export function useSoftLoop(
+  steps: number,
+  stepMs: number,
+  holdMs: number,
+  reduced: boolean,
+  active = true,
+) {
   const [phase, setPhase] = useState(reduced ? steps - 1 : 0);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -13,6 +19,8 @@ export function useSoftLoop(steps: number, stepMs: number, holdMs: number, reduc
       setLeaving(false);
       return;
     }
+    // Paused off screen or in a hidden tab: keep the current beat until it is seen again.
+    if (!active) return;
     if (leaving) {
       const id = window.setTimeout(() => {
         setLeaving(false);
@@ -26,7 +34,7 @@ export function useSoftLoop(steps: number, stepMs: number, holdMs: number, reduc
     }
     const id = window.setTimeout(() => setLeaving(true), holdMs);
     return () => window.clearTimeout(id);
-  }, [phase, leaving, reduced, steps, stepMs, holdMs]);
+  }, [phase, leaving, reduced, steps, stepMs, holdMs, active]);
   return { phase, leaving };
 }
 

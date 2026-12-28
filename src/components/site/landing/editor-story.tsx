@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
-import { useInView } from "./use-in-view";
+import { hiddenStageClass, loopTimeline, usePreviewLoop } from "./use-preview-loop";
 import { Frame } from "./story";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
@@ -13,32 +13,22 @@ const ROWS = [
   { title: "Open any file or symbol", key: "⌘P" },
 ] as const;
 
+const EDITOR_PLAY_MS = 960 + ROWS.length * 260 + 160;
+const EDITOR_STEP_AT = [100, 260, 420, 540, 660, 780] as const;
+
 export function EditorStory() {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { threshold: 0.25 });
   const reduced = usePrefersReducedMotion();
-  const [step, setStep] = useState(reduced ? 6 : 0);
-  const [sweepIndex, setSweepIndex] = useState(-1);
+  const loop = usePreviewLoop(ref, reduced, EDITOR_PLAY_MS);
+  const at = reduced ? EDITOR_PLAY_MS : loopTimeline(loop, EDITOR_PLAY_MS);
+  const step = reduced ? 6 : EDITOR_STEP_AT.filter((ms) => at >= ms).length;
+  let sweepIndex = -1;
+  if (!reduced && at >= 960 && at < 960 + ROWS.length * 260) {
+    sweepIndex = Math.floor((at - 960) / 260);
+  }
+  const hidden = hiddenStageClass(loop);
 
-  useEffect(() => {
-    if (reduced) {
-      setStep(6);
-      setSweepIndex(-1);
-      return;
-    }
-    if (!inView) return;
-    const timers: number[] = [];
-    [100, 260, 420, 540, 660, 780].forEach((ms, i) => {
-      timers.push(window.setTimeout(() => setStep(i + 1), ms));
-    });
-    ROWS.forEach((_, i) => {
-      timers.push(window.setTimeout(() => setSweepIndex(i), 960 + i * 260));
-    });
-    timers.push(window.setTimeout(() => setSweepIndex(-1), 960 + ROWS.length * 260));
-    return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [inView, reduced]);
-
-  const stage = (at: number) => cn("mo-stage", step < at && "mo-stage-hidden");
+  const stage = (n: number) => cn("mo-stage", step < n && hidden);
 
   return (
     <section id="editor" className="mt-4 px-4 sm:px-5">

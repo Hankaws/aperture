@@ -9,6 +9,7 @@ import type { BenchSummary } from "@/lib/bench/run";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
 import { useInView } from "./use-in-view";
+import { useOnScreen } from "./use-preview-loop";
 import { useSoftLoop } from "./use-clock";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
@@ -22,7 +23,9 @@ const ANSWER = EXAMPLE.answer
 
 export function AgentsStory() {
   const reduced = usePrefersReducedMotion();
-  const beat = useSoftLoop(6, 480, 2800, reduced);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const onScreen = useOnScreen(gridRef);
+  const beat = useSoftLoop(6, 480, 3500, reduced, onScreen);
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
   const reason =
     ANSWER.find((row) => row.mark === "✗")
@@ -56,7 +59,7 @@ export function AgentsStory() {
             Claude Code, your editor, or Grok Bot gets the same checks before it changes a file.
           </p>
         </Reveal>
-        <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
+        <div ref={gridRef} className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
           <Reveal card sheen delay={80} className="flex">
             <article className="flex w-full flex-col overflow-hidden rounded-3xl bg-surface p-6 sm:p-7">
               <h3 className="min-h-14 text-[1.65rem] leading-tight font-medium tracking-tight">

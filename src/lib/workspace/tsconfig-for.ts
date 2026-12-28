@@ -132,3 +132,21 @@ function resolveSolution(
   }
   return configPath;
 }
+
+/**
+ * Whether the governing tsconfig at `configPath` includes `path` by its own
+ * `files`, `include`, and `exclude`. Solution configs (`files: []` with
+ * `references`) only reach here when no referenced config matched, so they
+ * exclude the file as `tsc -b` does.
+ */
+export function configIncludesPath(
+  ts: Ts,
+  files: Record<string, string>,
+  configPath: string,
+  path: string,
+): boolean {
+  const config = readConfig(ts, files, configPath);
+  if (!config) return true;
+  if (isSolution(config)) return false;
+  return configIncludes(config, configPath, path);
+}

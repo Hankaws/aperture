@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
-import { importersOf, staticChangeChecks } from "./static-checks.ts";
+import { importersOf, staticChangeChecks, typecheckChange } from "./static-checks.ts";
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
 const readLib = (name: string) => {
@@ -76,4 +76,34 @@ test("deleting a file nothing uses, alongside a good change, is not red", () => 
   );
   for (const row of Object.values(rows))
     assert.notEqual(row.status, "fail", `${row.id}: ${row.detail}`);
+});
+
+test("typecheckChange skips files excluded by their package tsconfig include scope", () => {
+  const before = {
+    "packages/review/tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "ES2022",
+        module: "ESNext",
+        moduleResolution: "Bundler",
+      },
+      include: ["src"],
+    }),
+    "packages/review/src/index.ts": "export const ok: number = 1;\n",
+    "packages/review/test/merge-seats.test.ts": "export const existing = 1;\n",
+  };
+  const after = {
+    ...before,
+    "packages/review/test/merge-seats.test.ts": "export const fn = (d) => d;\n",
+  };
+  const result = typecheckChange(
+    ts,
+    before,
+    after,
+    ["packages/review/test/merge-seats.test.ts"],
+    readLib,
+    new Map(),
+  );
+  assert.ok(result && result.state === "done");
+  assert.deepEqual(result.after, {});
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
 import { quickly } from "../test-helpers.ts";
-import { configFor, configIncludes } from "./tsconfig-for.ts";
+import { configFor, configIncludes, configIncludesPath } from "./tsconfig-for.ts";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -59,4 +59,28 @@ test("a pattern with many stars is read as fast as any other", () => {
   assert.ok(quickly(() => configIncludes({ include }, "tsconfig.json", path)));
   const exclude = [`${"**/*".repeat(60)}!`];
   assert.ok(quickly(() => configIncludes({ include, exclude }, "tsconfig.json", path)));
+});
+
+test("configIncludesPath respects a package tsconfig include/exclude scope", () => {
+  const files = {
+    "packages/review/tsconfig.json": json({
+      compilerOptions: { strict: true },
+      include: ["src"],
+    }),
+    "packages/review/src/index.ts": "export const x = 1;",
+    "packages/review/test/merge-seats.test.ts": "const f = (d) => d;",
+  };
+  assert.equal(
+    configIncludesPath(ts, files, "packages/review/tsconfig.json", "packages/review/src/index.ts"),
+    true,
+  );
+  assert.equal(
+    configIncludesPath(
+      ts,
+      files,
+      "packages/review/tsconfig.json",
+      "packages/review/test/merge-seats.test.ts",
+    ),
+    false,
+  );
 });

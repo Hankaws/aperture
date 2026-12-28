@@ -354,7 +354,20 @@ for (const plan of ["pro", "team"] as const) {
     assert.equal((await api.create(plan, "owner", "op")).netCents, cents);
     const read = await api.inspect(plan, "owner", "c");
     assert.equal(read.state === "open" && read.netCents, cents);
+    const inclusive = {
+      ...full,
+      tax_behavior: "inclusive",
+      tax_amount: cents / 5,
+      net_amount: (cents * 4) / 5,
+      total_amount: cents,
+    };
+    const taxed = polarSandbox(settings, async () => Response.json(inclusive));
+    assert.equal((await taxed.create(plan, "owner", "op")).netCents, inclusive.net_amount);
+    const verified = await taxed.inspect(plan, "owner", "c");
+    assert.equal(verified.state === "open" && verified.netCents, inclusive.net_amount);
     for (const bad of [
+      { ...inclusive, total_amount: cents + 1 },
+      { ...inclusive, tax_amount: 0 },
       checkout,
       { ...full, product: { ...full.product, recurring_interval: "year" } },
       { ...full, net_amount: cents - 1 },

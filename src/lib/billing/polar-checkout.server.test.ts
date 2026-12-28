@@ -276,7 +276,7 @@ describe("createPolarCheckoutSession — PGLite integration with stubbed fetch",
     }
   });
 
-  it("requires two monthly Team seats at $58 before tax", async () => {
+  it("checks two monthly Team seats at $58 with inclusive or exclusive tax", async () => {
     const { db, sql, seedUser } = await openMigratedDb();
     try {
       await seedUser("user_1");
@@ -322,6 +322,41 @@ describe("createPolarCheckoutSession — PGLite integration with stubbed fetch",
         return result;
       }
       assert.equal((await create(quote)).ok, true);
+      const inclusive = {
+        ...quote,
+        tax_behavior: "inclusive",
+        tax_amount: 1160,
+        net_amount: 4640,
+        total_amount: 5800,
+      };
+      assert.equal((await create(inclusive)).ok, true);
+      assert.equal(
+        (
+          await create({
+            ...quote,
+            tax_behavior: "exclusive",
+            tax_amount: 1450,
+            total_amount: 7250,
+          })
+        ).ok,
+        true,
+      );
+      for (const patch of [
+        { total_amount: 5799 },
+        { tax_amount: 1159 },
+        { net_amount: 4641 },
+        { tax_behavior: "exclusive" },
+        { tax_behavior: null },
+        { tax_amount: null },
+        { tax_amount: -1, net_amount: 5801 },
+        { tax_amount: 1160.5, net_amount: 4639.5 },
+        { total_amount: undefined },
+        { amount: 2900 },
+        { seats: 1 },
+        { discount_amount: 1 },
+      ]) {
+        assert.equal((await create({ ...inclusive, ...patch })).ok, false);
+      }
       for (const patch of [
         { seats: 1, amount: 2900, net_amount: 2900 },
         { seats: 1 },

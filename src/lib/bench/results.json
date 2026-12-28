@@ -511,7 +511,8 @@
         "types": "pass",
         "preview": "skip",
         "tests": "warn",
-        "safety": "pass"
+        "safety": "pass",
+        "contracts": "warn"
       }
     },
     {

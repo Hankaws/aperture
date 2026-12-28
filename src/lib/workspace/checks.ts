@@ -19,6 +19,7 @@ import { excerpt } from "../runner/stack.ts";
 import { testChanges } from "../runner/tampering.ts";
 import { projectChecksRow } from "./project-checks.ts";
 import { safetyFindings, type SafetyFinding } from "./safety.ts";
+import { ContractDiff, type ContractFinding } from "./contract-diff.ts";
 import { ApplyOverride } from "./apply-override.ts";
 import { motionLook } from "../agent/ui-graph.ts";
 
@@ -34,6 +35,7 @@ export type CheckId =
   | "tests"
   | "safety"
   | "motion"
+  | "contracts"
   | "project"
   | "maintainer"
   | "claims"
@@ -612,6 +614,7 @@ export function changeChecks(input: {
   );
   const safety = safetyRow(safetyFindings(files, edits));
   const motion = motionRow(edits);
+  const contracts = contractsRow(ContractDiff.findings(edits));
   const project = projectChecksRow(files, edits, input.projectMs);
   return [
     parsesRow,
@@ -621,6 +624,7 @@ export function changeChecks(input: {
     tests,
     safety,
     ...(motion ? [motion] : []),
+    ...(contracts ? [contracts] : []),
     ...(project ? [project] : []),
     ...(input.hooks ?? []).map(hookRow),
     ...skillRows(verify ?? null),
@@ -645,6 +649,24 @@ export function motionRow(edits: ProposedEdit[]): CheckRow | null {
     status: "warn",
     detail: `${look.path} adds motion and no prefers-reduced-motion. With reduced motion, change the content without sliding it.`,
     path: look.path,
+  };
+}
+
+/**
+ * Before-vs-after contract narrowing (`contract-diff.ts`): amber only so the
+ * human reviewer decides whether dropping an accepted value was intentional.
+ */
+export function contractsRow(findings: ContractFinding[]): CheckRow | null {
+  if (findings.length === 0) return null;
+  const line = (f: ContractFinding) => `${f.path}: ${f.what}`;
+  const more = findings.length > 1 ? ` (+${findings.length - 1} more)` : "";
+  return {
+    id: "contracts",
+    label: "Contracts",
+    status: "warn",
+    detail: `${line(findings[0]!)}${more}`,
+    path: findings[0]!.path,
+    evidence: findings.map(line).join("\n"),
   };
 }
 

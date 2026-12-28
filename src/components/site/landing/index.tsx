@@ -103,7 +103,7 @@ export function Landing() {
                 <HeroLine delay={170}>Aperture catches it</HeroLine>
                 <HeroLine delay={280}>before you merge.</HeroLine>
               </h1>
-              <Reveal immediate delay={420}>
+              <Reveal immediate delay={180}>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <OpenLink
                     className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
@@ -128,7 +128,7 @@ export function Landing() {
                 </div>
               </Reveal>
             </div>
-            <Reveal immediate delay={340}>
+            <Reveal immediate delay={140}>
               <p className="max-w-sm text-lg text-pretty text-muted lg:pt-4">
                 Open-source, deterministic checks for AI agents' pull requests. Paste a link. It
                 says what the agent got wrong, and what it could not check.
@@ -137,11 +137,11 @@ export function Landing() {
           </div>
 
           <div className="mx-auto w-full max-w-6xl border-t border-border pt-10 pb-16">
-            <Reveal immediate delay={480}>
+            <Reveal immediate delay={180}>
               <p className="text-sm text-subtle">Products</p>
             </Reveal>
             <div className="mt-6 grid items-stretch gap-4 lg:grid-cols-3">
-              <Reveal immediate card sheen delay={540} className="flex">
+              <Reveal immediate card sheen delay={160} className="flex">
                 <Link
                   to="/check"
                   className="flex w-full flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
@@ -185,7 +185,7 @@ export function Landing() {
                   </span>
                 </Link>
               </Reveal>
-              <Reveal immediate card sheen delay={650} className="flex">
+              <Reveal immediate card sheen delay={240} className="flex">
                 <Link
                   to="/bot"
                   className="flex w-full flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
@@ -222,7 +222,7 @@ export function Landing() {
                   </span>
                 </Link>
               </Reveal>
-              <Reveal immediate card sheen delay={760} className="flex">
+              <Reveal immediate card sheen delay={320} className="flex">
                 <Link
                   to="/app"
                   className="flex w-full flex-col overflow-hidden rounded-3xl bg-surface focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"

@@ -75,6 +75,7 @@ export function Reveal({
       ref={ref}
       className={cn(
         "mo-reveal",
+        immediate && "mo-above-fold",
         card && "mo-card-reveal",
         sheen && "mo-sheen-host",
         on && "mo-in",

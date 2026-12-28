@@ -1980,6 +1980,17 @@ html[data-theme="contrast"][data-accent="pink"] {
   transform: translateY(22px) scale(0.985);
 }
 
+.mo-reveal.mo-above-fold {
+  opacity: 1;
+  transform: translateY(14px);
+  transition: transform 680ms var(--mo-ease);
+  transition-delay: var(--mo-delay, 0ms);
+}
+
+.mo-reveal.mo-above-fold.mo-card-reveal {
+  transform: translateY(18px) scale(0.988);
+}
+
 .mo-reveal.mo-in {
   opacity: 1;
   transform: none;
@@ -1994,11 +2005,8 @@ html[data-theme="contrast"][data-accent="pink"] {
 
 .mo-line > span {
   display: block;
-  opacity: 0;
   transform: translateY(105%);
-  transition:
-    transform 900ms var(--mo-ease),
-    opacity 600ms var(--mo-ease);
+  transition: transform 820ms var(--mo-ease);
   transition-delay: var(--mo-delay, 0ms);
 }
 

@@ -60,6 +60,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The home page shares one card layout and moves as you scroll.** The headline reads “Your AI agent writes it. Aperture catches it before you merge.”, Check, Bot, and Editor sit in one three-column row on desktop, the Plan, Checks, Editor, and How it works sections use the same rounded card shell, and the pull-request check numbers count up when you scroll to them. Reduced motion skips every animation.
+
 - **Composer on phones.** Suggested tasks appear before the first-run guide, with larger buttons and a shorter explanation of how to review edits.
 
 - The Agent prepares each enabled project memory once per task, reducing time spent redacting and formatting notes.

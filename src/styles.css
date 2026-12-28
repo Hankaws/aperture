@@ -1961,6 +1961,203 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 }
 
+/* ---------- Landing page motion ---------- */
+:root {
+  --mo-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mo-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 720ms var(--mo-ease),
+    transform 820ms var(--mo-ease);
+  transition-delay: var(--mo-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.mo-reveal.mo-card-reveal {
+  transform: translateY(22px) scale(0.985);
+}
+
+.mo-reveal.mo-in {
+  opacity: 1;
+  transform: none;
+}
+
+.mo-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+  margin-bottom: -0.06em;
+}
+
+.mo-line > span {
+  display: block;
+  opacity: 0;
+  transform: translateY(105%);
+  transition:
+    transform 900ms var(--mo-ease),
+    opacity 600ms var(--mo-ease);
+  transition-delay: var(--mo-delay, 0ms);
+}
+
+.mo-line.mo-in > span {
+  opacity: 1;
+  transform: none;
+}
+
+.mo-sheen-host {
+  position: relative;
+}
+
+.mo-sheen {
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  pointer-events: none;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--color-fg) 42%, transparent),
+    transparent
+  );
+  opacity: 0;
+  transform: scaleX(0.2);
+  z-index: 3;
+}
+
+.mo-sheen-host.mo-in > .mo-sheen {
+  animation: mo-sheen 1500ms var(--mo-ease) both;
+  animation-delay: calc(var(--mo-delay, 0ms) + 260ms);
+}
+
+@keyframes mo-sheen {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+.mo-stage {
+  transition:
+    opacity 520ms var(--mo-ease),
+    transform 560ms var(--mo-ease),
+    background-color 420ms ease,
+    box-shadow 420ms ease;
+}
+
+.mo-stage-hidden {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.mo-stage-hidden.mo-row {
+  transform: translateX(-6px);
+}
+
+.mo-plan-head {
+  transition:
+    background-color 600ms ease,
+    box-shadow 600ms ease;
+}
+
+.mo-plan-live .mo-plan-head {
+  background-color: color-mix(in oklch, var(--color-fg) 4%, var(--color-elevated));
+  box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--color-fg) 10%, transparent);
+}
+
+.mo-check-fail {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--color-danger) 12%, transparent),
+    transparent 80%
+  );
+  border-radius: 8px;
+}
+
+.mo-apply-off {
+  transition:
+    opacity 400ms ease,
+    text-shadow 500ms ease;
+}
+
+.mo-apply-off.mo-alert {
+  text-shadow: 0 0 18px color-mix(in oklch, var(--color-danger) 48%, transparent);
+}
+
+.mo-code-line {
+  border-radius: 6px;
+  transition:
+    background-color 500ms ease,
+    box-shadow 500ms ease;
+}
+
+.mo-code-line.mo-active {
+  background-color: color-mix(in oklch, var(--color-fg) 5%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in oklch, var(--color-fg) 55%, transparent);
+}
+
+.mo-ide-row {
+  border-radius: 6px;
+  transition: background-color 320ms ease;
+}
+
+.mo-ide-row.mo-sweep {
+  background-color: color-mix(in oklch, var(--color-fg) 6%, transparent);
+}
+
+.mo-count {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.mo-count-pulse {
+  animation: mo-count-pulse 900ms var(--mo-ease) both;
+}
+
+@keyframes mo-count-pulse {
+  0% {
+    text-shadow: 0 0 0 transparent;
+  }
+  35% {
+    text-shadow: 0 0 22px color-mix(in oklch, var(--color-fg) 42%, transparent);
+  }
+  100% {
+    text-shadow: 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mo-reveal,
+  .mo-reveal.mo-card-reveal,
+  .mo-line > span,
+  .mo-stage,
+  .mo-stage-hidden {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .mo-sheen {
+    display: none !important;
+  }
+
+  .mo-count-pulse {
+    animation: none !important;
+  }
+}
+
 /* An iPhone zooms into a field whose text is under 16px, and the page stays that way. Only Safari on a phone or
    tablet knows this property. */
 @supports (-webkit-touch-callout: none) {

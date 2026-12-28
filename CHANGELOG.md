@@ -64,6 +64,8 @@ release notes are every line from there down to the previous version.
 
 - The Agent prepares each enabled project memory once per task, reducing time spent redacting and formatting notes.
 
+- **Opening the editor.** The empty workspace waits to download the code pane until you open a project or try the demo.
+
 - **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
 
 - **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.

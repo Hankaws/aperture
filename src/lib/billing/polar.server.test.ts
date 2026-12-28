@@ -332,11 +332,23 @@ for (const plan of ["pro", "team"] as const) {
   test("validates monthly list price without a discount for " + plan, async () => {
     const settings = { ...env, POLAR_DISCOUNT_PRO: undefined, POLAR_DISCOUNT_TEAM: undefined };
     const { checkout } = fixtures(plan);
-    const cents = plan === "pro" ? 1200 : 2900;
-    const full = { ...checkout, discount_id: null, discount_amount: 0, net_amount: cents };
+    const cents = plan === "pro" ? 1200 : 5800;
+    const full = {
+      ...checkout,
+      discount_id: null,
+      discount_amount: 0,
+      amount: cents,
+      net_amount: cents,
+      ...(plan === "team" ? { seats: 2, min_seats: 2, product_price: null } : {}),
+    };
     const api = polarSandbox(settings, async (url, init) => {
       assert.ok(String(url).startsWith("https://sandbox-api.polar.sh/v1/checkouts/"));
-      if (init?.method === "POST") assert.ok(!("discount_id" in JSON.parse(String(init.body))));
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        assert.ok(!("discount_id" in body));
+        assert.equal(body.seats, plan === "team" ? 2 : undefined);
+        assert.equal(body.min_seats, plan === "team" ? 2 : undefined);
+      }
       return Response.json(full);
     });
     assert.equal((await api.create(plan, "owner", "op")).netCents, cents);
@@ -346,10 +358,16 @@ for (const plan of ["pro", "team"] as const) {
       checkout,
       { ...full, product: { ...full.product, recurring_interval: "year" } },
       { ...full, net_amount: cents - 1 },
+      ...(plan === "team"
+        ? [
+            { ...full, seats: 1, amount: 2900, net_amount: 2900 },
+            { ...full, min_seats: 1 },
+          ]
+        : []),
     ]) {
-      await assert.rejects(
-        polarSandbox(settings, async () => Response.json(bad)).create(plan, "owner", "op"),
-      );
+      const invalid = polarSandbox(settings, async () => Response.json(bad));
+      await assert.rejects(invalid.create(plan, "owner", "op"));
+      await assert.rejects(invalid.inspect(plan, "owner", "c"));
     }
     assert.throws(() => polarSandbox({ ...settings, POLAR_DISCOUNT_PRO: "only-one" }));
   });

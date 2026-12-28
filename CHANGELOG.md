@@ -90,6 +90,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Team checkout.** Aperture checks that two seats cost $58 a month before tax and rejects a checkout link with a lower seat minimum or mismatched terms.
+
 - **Interrupted Agent replies.** Resuming an answer skips repeated opening text in the live view, ignores late updates, and checks the remaining time before contacting the model again.
 
 - **Agent backup model.** Stopping during model selection cancels setup. If setup leaves too little time for a reply, the Agent skips the backup request.

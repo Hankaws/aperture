@@ -60,6 +60,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Composer on phones.** Suggested tasks appear before the first-run guide, with larger buttons and a shorter explanation of how to review edits.
+
 - The Agent prepares each enabled project memory once per task, reducing time spent redacting and formatting notes.
 
 - **Opening the editor.** The empty workspace waits to download the code pane until you open a project or try the demo.

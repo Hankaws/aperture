@@ -458,15 +458,25 @@ try {
     check(seen, "on a phone's first visit Composer is on screen");
     await openDemo(page);
     // After the demo, the suggestions come before the guide: above them, it pushed them out of sight.
-    const suggestions = await page
-      .getByText("Make listTasks return a number", { exact: true })
-      .first()
-      .evaluate((el) => {
-        const box = el.getBoundingClientRect();
+    const tasks = page.getByRole("list", { name: "Suggested tasks" });
+    await tasks.waitFor({ state: "visible" });
+    const targets = await tasks.evaluate(async (list) => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Array.from(list.querySelectorAll("button"), (button) => {
+        const box = button.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        return Boolean(hit && (hit === el || el.contains(hit) || hit.contains(el)));
+        return {
+          height: box.height,
+          inView: box.left >= 0 && box.right <= window.innerWidth && button.contains(hit),
+          overflow: button.scrollWidth - button.clientWidth,
+        };
       });
-    check(suggestions, "after Try the demo, the suggestions are on screen, not under the guide");
+    });
+    check(
+      targets.length === 3 && targets.every((t) => t.height >= 44 && t.inView && t.overflow <= 0),
+      `all three demo tasks are visible and at least 44px tall on a phone: ${JSON.stringify(targets)}`,
+    );
     // A red result overflows the capped check strip: the strip says what is below and scrolls to it.
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
     const build = page.locator("button:visible", { hasText: /^Build it$/ });

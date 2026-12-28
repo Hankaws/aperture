@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { teamCheckoutSeats, validTeamQuote } from "./team-checkout.server.ts";
 import { planById } from "./plans.ts";
 import type { PaidPlan, SubscriptionChange } from "./subscription.ts";
 
@@ -36,13 +37,14 @@ const session = identity.extend({
     recurring_interval: z.literal("month"),
     recurring_interval_count: z.literal(1),
   }),
-  product_price: z.object({
-    product_id: id,
-    amount_type: z.literal("fixed"),
-    price_currency: z.literal("usd"),
-    price_amount: z.number(),
-  }),
+  product_price: z.unknown(),
   products: z.array(z.object({ id })).length(1),
+});
+const fixedPrice = z.object({
+  product_id: id,
+  amount_type: z.literal("fixed"),
+  price_currency: z.literal("usd"),
+  price_amount: z.number(),
 });
 const discountSchema = z.object({
   id,
@@ -120,11 +122,21 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
       throw new Error("Polar discount does not match founding terms.");
     return t;
   }
+  // Legacy founding-discount fixtures use fixed prices. The launch probe uses seats.
+  function teamList(t: ReturnType<typeof terms>) {
+    return t.product === cfg.POLAR_PRODUCT_TEAM && !t.discount;
+  }
   function verify(raw: unknown, owner: string, t: ReturnType<typeof terms>) {
     const result = session.safeParse(raw);
     if (!result.success) throw new Error("Incomplete Polar checkout.");
     const s = result.data;
     const url = new URL(s.url);
+    const seated = teamList(t);
+    const total = seated ? teamCheckoutSeats.seats * t.list : t.list;
+    const price = fixedPrice.safeParse(s.product_price);
+    const priceMatches = seated
+      ? validTeamQuote(raw, t.product)
+      : price.success && price.data.product_id === t.product && price.data.price_amount === t.list;
     if (
       s.external_customer_id !== owner ||
       s.status !== "open" ||
@@ -135,12 +147,11 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
       s.product_id !== t.product ||
       s.products[0]?.id !== t.product ||
       s.product.id !== t.product ||
-      s.product_price.product_id !== t.product ||
-      s.product_price.price_amount !== t.list ||
+      !priceMatches ||
       s.discount_id !== t.discount ||
-      s.amount !== t.list ||
+      s.amount !== total ||
       s.discount_amount !== t.saving ||
-      s.net_amount !== t.list - t.saving
+      s.net_amount !== total - t.saving
     )
       throw new Error("Unexpected Polar checkout owner, state or terms.");
     return { id: s.id, url: s.url, expiresAt: s.expires_at, netCents: s.net_amount };
@@ -225,6 +236,7 @@ export function polarSandbox(env: Record<string, string | undefined>, send: type
       const t = await catalog(plan);
       const raw = await request("checkouts/", {
         products: [t.product],
+        ...(teamList(t) ? teamCheckoutSeats : {}),
         external_customer_id: owner,
         metadata: { operation_id: id.parse(operationId) },
         ...(t.discount ? { discount_id: t.discount } : {}),

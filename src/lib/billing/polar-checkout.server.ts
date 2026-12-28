@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ANONYMOUS_POOL_ID, isVisitorUserId } from "../auth/visitor.ts";
 import type { Sql } from "../db.ts";
 import { isRuntimeDatabaseUnavailable } from "../runtime-database.ts";
+import { teamCheckoutSeats, validTeamQuote } from "./team-checkout.server.ts";
 import { publicCheckoutUrl } from "./checkout-urls.ts";
 import { commercialSalesEnabled } from "./entitlements.ts";
 import {
@@ -403,6 +404,7 @@ export async function createPolarCheckoutSession(
 
   const payload: Record<string, unknown> = {
     products: [productId],
+    ...(input.plan === "team" ? teamCheckoutSeats : {}),
     external_customer_id: owner.userId,
     metadata: {
       aperture_user_id: owner.userId,
@@ -448,7 +450,8 @@ export async function createPolarCheckoutSession(
     session.status !== "open" ||
     !(Date.parse(session.expires_at) > nowMs) ||
     !hostedUrl ||
-    !productMatches
+    !productMatches ||
+    (input.plan === "team" && !validTeamQuote(upstream.body, productId))
   ) {
     return {
       ok: false,

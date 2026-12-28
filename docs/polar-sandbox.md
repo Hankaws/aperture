@@ -6,7 +6,7 @@ These commands exercise the sandbox without changing Aperture accounts or enabli
 
 Supply `POLAR_ENVIRONMENT=sandbox`, `POLAR_ACCESS_TOKEN`, `POLAR_PRODUCT_PRO`, `POLAR_PRODUCT_TEAM` through the environment. Leave both discount IDs unset. Run `node scripts/check-polar-sandbox.mjs`.
 
-This creates two unpaid sessions and reads them back. Expect 1200 USD cents for Pro and 2900 for one Team seat before tax. The checks require a monthly USD product and reject discounts, trials and annual billing. They do not submit payment or test multiple seats.
+This creates two unpaid sessions and reads them back. Expect 1200 USD cents for Pro and 5800 for two Team seats at 2900 each before tax. The checks require a monthly USD product and reject discounts, trials and annual billing. Configure Team for seat-based billing. Both the initial seat count and minimum must be two. The checks do not submit payment.
 
 ## Subscription access
 

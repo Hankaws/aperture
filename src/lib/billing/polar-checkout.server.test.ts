@@ -276,6 +276,72 @@ describe("createPolarCheckoutSession — PGLite integration with stubbed fetch",
     }
   });
 
+  it("requires two monthly Team seats at $58 before tax", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_1");
+      const quote = {
+        id: "chk_team",
+        status: "open",
+        expires_at: FUTURE_ISO,
+        url: "https://sandbox.polar.sh/checkout/polar_c_123",
+        external_customer_id: "user_1",
+        product_id: "prod_team",
+        products: [{ id: "prod_team" }],
+        product: {
+          id: "prod_team",
+          is_recurring: true,
+          recurring_interval: "month",
+          recurring_interval_count: 1,
+        },
+        seats: 2,
+        min_seats: 2,
+        amount: 5800,
+        net_amount: 5800,
+        currency: "usd",
+        allow_trial: false,
+        allow_discount_codes: false,
+        discount_amount: 0,
+      };
+      async function create(response: unknown) {
+        let sent: unknown;
+        const result = await createPolarCheckoutSession(
+          { userId: "user_1", plan: "team" },
+          {
+            sql,
+            env: polarSalesEnv(),
+            now: () => NOW_MS,
+            fetch: async (_url, init) => {
+              sent = JSON.parse(String(init?.body));
+              return Response.json(response);
+            },
+          },
+        );
+        assert.equal((sent as { seats: number }).seats, 2);
+        assert.equal((sent as { min_seats: number }).min_seats, 2);
+        return result;
+      }
+      assert.equal((await create(quote)).ok, true);
+      for (const patch of [
+        { seats: 1, amount: 2900, net_amount: 2900 },
+        { seats: 1 },
+        { seats: undefined },
+        { min_seats: 1 },
+        { amount: 2900, net_amount: 2900 },
+        { net_amount: 5799 },
+        { currency: "eur" },
+        { product: { ...quote.product, recurring_interval: "year" } },
+        { products: [{ id: "prod_team" }, { id: "prod_pro" }] },
+      ]) {
+        const result = await create({ ...quote, ...patch });
+        assert.equal(result.ok, false);
+        assert.ok(!("url" in result));
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
   it("creates a verified sandbox checkout bound to the signed-in userId", async () => {
     const { db, sql, seedUser } = await openMigratedDb();
     try {

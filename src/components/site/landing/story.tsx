@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
-import { useInView } from "./use-in-view";
+import { hiddenStageClass, loopTimeline, usePreviewLoop } from "./use-preview-loop";
+
+const ease = (t: number) => 1 - (1 - t) ** 3;
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 export function Frame({
@@ -28,30 +30,19 @@ export function Frame({
 
 const PLAN_LINES = ["Read the file", "Show what would change", "Wait for you"] as const;
 
+const PLAN_AT = [120, 340, 620, 860, 1100] as const;
+const PLAN_PLAY_MS = 1650;
+
 export function AskStory() {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { threshold: 0.25 });
   const reduced = usePrefersReducedMotion();
-  const [step, setStep] = useState(reduced ? 5 : 0);
-  const [live, setLive] = useState(false);
+  const loop = usePreviewLoop(ref, reduced, PLAN_PLAY_MS);
+  const at = reduced ? PLAN_PLAY_MS : loopTimeline(loop, PLAN_PLAY_MS);
+  const step = reduced ? 5 : PLAN_AT.filter((ms) => at >= ms).length;
+  const live = !reduced && loop.started && !loop.resetting && loop.playMs < PLAN_PLAY_MS;
+  const hidden = hiddenStageClass(loop);
 
-  useEffect(() => {
-    if (reduced) {
-      setStep(5);
-      setLive(false);
-      return;
-    }
-    if (!inView) return;
-    setLive(true);
-    const timers: number[] = [];
-    [120, 340, 620, 860, 1100].forEach((ms, i) => {
-      timers.push(window.setTimeout(() => setStep(i + 1), ms));
-    });
-    timers.push(window.setTimeout(() => setLive(false), 1650));
-    return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [inView, reduced]);
-
-  const stage = (at: number) => cn("mo-stage", step < at && "mo-stage-hidden");
+  const stage = (n: number) => cn("mo-stage", step < n && hidden);
 
   return (
     <section id="how" className="mt-16 px-4 sm:px-5">
@@ -106,51 +97,33 @@ const CHECKS = [
 
 type RowState = "waiting" | "running" | "ok" | "fail" | "skipped";
 
+const CHECKS_PLAY_MS = 1700;
+
+function checksAt(at: number) {
+  const rows: RowState[] = ["waiting", "waiting", "waiting", "waiting", "waiting", "waiting"];
+  for (let i = 0; i <= 3; i++) {
+    const start = 180 + i * 320;
+    if (at >= start) rows[i] = "running";
+    if (at >= start + 180) {
+      rows[i] = i === 3 ? "fail" : "ok";
+      if (i === 3) {
+        rows[4] = "skipped";
+        rows[5] = "skipped";
+      }
+    }
+  }
+  return { rows, footerShown: at >= 1520 };
+}
+
 export function ChecksStory() {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { threshold: 0.25 });
   const reduced = usePrefersReducedMotion();
-  const [rows, setRows] = useState<RowState[]>(() =>
-    reduced
-      ? ["ok", "ok", "ok", "fail", "skipped", "skipped"]
-      : ["waiting", "waiting", "waiting", "waiting", "waiting", "waiting"],
-  );
-  const [footerShown, setFooterShown] = useState(reduced);
-  const [alertOn, setAlertOn] = useState(false);
-
-  useEffect(() => {
-    if (reduced) {
-      setRows(["ok", "ok", "ok", "fail", "skipped", "skipped"]);
-      setFooterShown(true);
-      setAlertOn(false);
-      return;
-    }
-    if (!inView) return;
-    const timers: number[] = [];
-    const setRow = (index: number, state: RowState) =>
-      setRows((prev) => prev.map((v, i) => (i === index ? state : v)));
-
-    for (let i = 0; i <= 3; i++) {
-      const start = 180 + i * 320;
-      timers.push(window.setTimeout(() => setRow(i, "running"), start));
-      timers.push(
-        window.setTimeout(() => {
-          setRow(i, i === 3 ? "fail" : "ok");
-          if (i === 3) {
-            setRow(4, "skipped");
-            setRow(5, "skipped");
-          }
-        }, start + 180),
-      );
-    }
-    timers.push(
-      window.setTimeout(() => {
-        setFooterShown(true);
-        setAlertOn(true);
-      }, 1520),
-    );
-    return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [inView, reduced]);
+  const loop = usePreviewLoop(ref, reduced, CHECKS_PLAY_MS);
+  const at = reduced ? CHECKS_PLAY_MS : loopTimeline(loop, CHECKS_PLAY_MS);
+  const { rows, footerShown } = reduced
+    ? { rows: ["ok", "ok", "ok", "fail", "skipped", "skipped"] as RowState[], footerShown: true }
+    : checksAt(at);
+  const alertOn = footerShown && !loop.resetting && !reduced;
 
   return (
     <section id="checks" className="mt-4 px-4 sm:px-5">
@@ -204,7 +177,7 @@ export function ChecksStory() {
             <div
               className={cn(
                 "mo-stage mt-4 flex items-center justify-between border-t border-border pt-4",
-                !footerShown && "mo-stage-hidden",
+                !footerShown && hiddenStageClass(loop),
               )}
             >
               <span className={cn("mo-apply-off text-sm text-danger", alertOn && "mo-alert")}>
@@ -228,30 +201,14 @@ const VISION = [
   ["Remember", "A miss is listed, and can become a lesson."],
 ] as const;
 
+const VISION_PLAY_MS = 1450;
+
 export function Vision() {
   const ref = useRef<HTMLOListElement>(null);
-  const inView = useInView(ref, { threshold: 0.2 });
   const reduced = usePrefersReducedMotion();
-  const [progress, setProgress] = useState(reduced ? 1 : 0);
-
-  useEffect(() => {
-    if (reduced) {
-      setProgress(1);
-      return;
-    }
-    if (!inView) return;
-    let frame = 0;
-    const duration = 1450;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - (1 - t) ** 3;
-      setProgress(eased);
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [inView, reduced]);
+  const loop = usePreviewLoop(ref, reduced, VISION_PLAY_MS);
+  const t = Math.min(1, loop.playMs / VISION_PLAY_MS);
+  const progress = loop.resetting ? 1 - ease(loop.resetT) : 1 - (1 - t) ** 3;
 
   const draw = reduced ? 1 : progress;
 

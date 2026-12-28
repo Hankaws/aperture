@@ -2074,6 +2074,39 @@ html[data-theme="contrast"][data-accent="pink"] {
   transform: translateX(-6px);
 }
 
+/* Loop reset: a stage eases back and then hides, staying at full opacity until it is
+   gone, so its text never sits at a faded, low-contrast opacity. */
+.mo-loop-out {
+  opacity: 1;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition:
+    opacity 0s,
+    transform 480ms var(--mo-ease),
+    visibility 0s linear 480ms,
+    background-color 420ms ease,
+    box-shadow 420ms ease;
+}
+
+.mo-loop-out.mo-row {
+  transform: translateX(-6px);
+}
+
+/* Between a reset and the next play: hidden, and opacity drops only while unseen. */
+.mo-loop-rest {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 0s,
+    visibility 0s,
+    transform 0s;
+}
+
+.mo-loop-rest.mo-row {
+  transform: translateX(-6px);
+}
+
 .mo-plan-head {
   transition:
     background-color 600ms ease,
@@ -2151,8 +2184,11 @@ html[data-theme="contrast"][data-accent="pink"] {
   .mo-reveal.mo-card-reveal,
   .mo-line > span,
   .mo-stage,
-  .mo-stage-hidden {
+  .mo-stage-hidden,
+  .mo-loop-out,
+  .mo-loop-rest {
     opacity: 1 !important;
+    visibility: visible !important;
     transform: none !important;
     transition: none !important;
   }

@@ -60,6 +60,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The home page card previews play again after a pause.** The Plan, Checks, Editor, and How it works pictures replay their demo, holding the finished picture for about three and a half seconds before easing back and starting again. They wait while off screen or in a hidden tab. The agent pictures now wait the same way and hold a little longer. The cards themselves and the count-up numbers still play once, and reduced motion keeps every finished picture still.
+
 - **The home page shares one card layout, moves as you scroll, and shows the open-source badge in the footer.** The headline reads “Your AI agent writes it. Aperture catches it before you merge.”, Check, Bot, and Editor sit in one three-column row on desktop, the Plan, Checks, Editor, and How it works sections use the same rounded card shell, the pull-request check numbers count up when you scroll to them, and the footer links to `Hankaws/aperture` with its MIT license and star count. Reduced motion skips every animation.
 
 - **Composer on phones.** Suggested tasks appear before the first-run guide, with larger buttons and a shorter explanation of how to review edits.

@@ -94,6 +94,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
+
 - **Tax-inclusive checkout.** Team now accepts a $58 monthly quote when the price includes tax and the net amount plus tax matches the total. The two-seat minimum still applies.
 
 - **Team checkout.** Aperture checks that two seats have a $58 monthly list price and rejects a checkout link with a lower seat minimum or mismatched terms.

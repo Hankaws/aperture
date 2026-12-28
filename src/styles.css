@@ -1966,14 +1966,16 @@ html[data-theme="contrast"][data-accent="pink"] {
   --mo-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Hidden until it scrolls into view, then it slides up at full opacity: fading the
+   opacity in left its text under 4.5:1 while the fade ran (/pricing in the light theme). */
 .mo-reveal {
-  opacity: 0;
+  visibility: hidden;
   transform: translateY(16px);
   transition:
-    opacity 720ms var(--mo-ease),
-    transform 820ms var(--mo-ease);
+    transform 820ms var(--mo-ease),
+    visibility 0s linear 820ms;
   transition-delay: var(--mo-delay, 0ms);
-  will-change: opacity, transform;
+  will-change: transform;
 }
 
 .mo-reveal.mo-card-reveal {
@@ -1992,8 +1994,9 @@ html[data-theme="contrast"][data-accent="pink"] {
 }
 
 .mo-reveal.mo-in {
-  opacity: 1;
+  visibility: visible;
   transform: none;
+  transition-delay: var(--mo-delay, 0ms), var(--mo-delay, 0ms);
 }
 
 .mo-line {
@@ -2059,15 +2062,20 @@ html[data-theme="contrast"][data-accent="pink"] {
 
 .mo-stage {
   transition:
-    opacity 520ms var(--mo-ease),
     transform 560ms var(--mo-ease),
+    visibility 0s,
     background-color 420ms ease,
     box-shadow 420ms ease;
 }
 
+/* Not shown yet: hidden, and it slides in at full opacity, so its text never sits at a
+   faded, low-contrast opacity. */
 .mo-stage-hidden {
-  opacity: 0;
+  visibility: hidden;
   transform: translateY(8px);
+  transition:
+    transform 560ms var(--mo-ease),
+    visibility 0s linear 560ms;
 }
 
 .mo-stage-hidden.mo-row {
@@ -2094,7 +2102,6 @@ html[data-theme="contrast"][data-accent="pink"] {
 
 /* Between a reset and the next play: hidden, and opacity drops only while unseen. */
 .mo-loop-rest {
-  opacity: 0;
   visibility: hidden;
   transform: translateY(8px);
   transition:
@@ -2114,7 +2121,8 @@ html[data-theme="contrast"][data-accent="pink"] {
 }
 
 .mo-plan-live .mo-plan-head {
-  background-color: color-mix(in oklch, var(--color-fg) 4%, var(--color-elevated));
+  /* 4% put the subtle title at 4.38:1 in the light theme; 2% keeps it over 4.5:1 in every theme. */
+  background-color: color-mix(in oklch, var(--color-fg) 2%, var(--color-elevated));
   box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--color-fg) 10%, transparent);
 }
 

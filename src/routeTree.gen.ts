@@ -37,6 +37,7 @@ import { Route as ApiPrivateChatRouteImport } from './routes/api/private-chat'
 import { Route as ApiRestoreRouteImport } from './routes/api/restore'
 import { Route as ApiSandboxCheckRouteImport } from './routes/api/sandbox-check'
 import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
+import { Route as ApiStarsRouteImport } from './routes/api/stars'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -184,6 +185,11 @@ const ApiSchedulesRoute = ApiSchedulesRouteImport.update({
   path: '/api/schedules',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStarsRoute = ApiStarsRouteImport.update({
+  id: '/api/stars',
+  path: '/api/stars',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTabRoute = ApiTabRouteImport.update({
   id: '/api/tab',
   path: '/api/tab',
@@ -244,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
+  '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
+  '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   '/api/restore': typeof ApiRestoreRoute
   '/api/sandbox-check': typeof ApiSandboxCheckRoute
   '/api/schedules': typeof ApiSchedulesRoute
+  '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
+    | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
     | '/api/auth/$'
@@ -391,6 +401,7 @@ export interface FileRouteTypes {
     | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
+    | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
     | '/api/auth/$'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/api/restore'
     | '/api/sandbox-check'
     | '/api/schedules'
+    | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
     | '/api/auth/$'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   ApiRestoreRoute: typeof ApiRestoreRoute
   ApiSandboxCheckRoute: typeof ApiSandboxCheckRoute
   ApiSchedulesRoute: typeof ApiSchedulesRoute
+  ApiStarsRoute: typeof ApiStarsRoute
   ApiTabRoute: typeof ApiTabRoute
   TestTeamChatRoute: typeof TestTeamChatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -670,6 +683,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSchedulesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stars': {
+      id: '/api/stars'
+      path: '/api/stars'
+      fullPath: '/api/stars'
+      preLoaderRoute: typeof ApiStarsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tab': {
       id: '/api/tab'
       path: '/api/tab'
@@ -744,6 +764,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRestoreRoute: ApiRestoreRoute,
   ApiSandboxCheckRoute: ApiSandboxCheckRoute,
   ApiSchedulesRoute: ApiSchedulesRoute,
+  ApiStarsRoute: ApiStarsRoute,
   ApiTabRoute: ApiTabRoute,
   TestTeamChatRoute: TestTeamChatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

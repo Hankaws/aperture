@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ApertureMark } from "@/components/ide/logo";
 import { ReportLink } from "@/components/ui/report-link";
@@ -6,6 +6,28 @@ import { showPricing } from "@/lib/billing/pricing-visible";
 import { version } from "../../../package.json";
 
 const REPO = "https://github.com/Hankaws/aperture";
+
+let starsPromise: Promise<number | null> | null = null;
+let starsResolved: number | null | undefined;
+
+function loadRepoStars(): Promise<number | null> {
+  if (starsResolved !== undefined) return Promise.resolve(starsResolved);
+  if (!starsPromise) {
+    starsPromise = fetch("/api/stars")
+      .then((res) => (res.ok ? (res.json() as Promise<{ stars?: unknown }>) : null))
+      .then((data) => {
+        const n = data?.stars;
+        const valid = typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+        starsResolved = valid;
+        return valid;
+      })
+      .catch(() => {
+        starsResolved = null;
+        return null;
+      });
+  }
+  return starsPromise;
+}
 
 /** A shallow dotted curve, the same idea as a product site's horizon. Static, so it costs nothing to pause. */
 const HORIZON = Array.from({ length: 18 }, (_, row) => {
@@ -34,6 +56,23 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
 const item = "inline-flex min-h-8 w-fit items-center hover:text-fg";
 
 export function SiteFooter() {
+  const [stars, setStars] = useState<number | null>(() => starsResolved ?? null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadRepoStars().then((n) => {
+      if (alive && n !== null) setStars(n);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const badgeLabel =
+    stars !== null
+      ? `Aperture on GitHub, open source, MIT license, ${stars} stars`
+      : "Aperture on GitHub, open source, MIT license";
+
   return (
     <footer className="border-t border-border">
       <div aria-hidden className="pointer-events-none h-32 overflow-hidden sm:h-44">
@@ -59,6 +98,54 @@ export function SiteFooter() {
           <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted">
             Open-source checks for an agent's pull request, before you merge.
           </p>
+          <a
+            href={REPO}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={badgeLabel}
+            className="mt-4.5 inline-flex h-8 w-fit items-center gap-2 rounded-full border border-border bg-surface pr-3 pl-2.5 text-xs leading-none whitespace-nowrap text-fg/85 shadow-[inset_0_1px_0_color-mix(in_oklch,var(--color-fg)_4%,transparent)] transition-colors hover:border-fg/25 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="15"
+              height="15"
+              aria-hidden="true"
+              fill="currentColor"
+              className="shrink-0 text-fg"
+            >
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.94.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+            </svg>
+            <span className="font-mono text-xs">Hankaws/aperture</span>
+            <span className="h-3.5 w-px bg-border" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs tracking-[0.06em] text-muted">
+              <span
+                className="size-1.5 rounded-full bg-ok shadow-[0_0_0_3px_color-mix(in_oklch,var(--color-ok)_15%,transparent)]"
+                aria-hidden="true"
+              />
+              MIT
+            </span>
+            {stars !== null && (
+              <>
+                <span className="h-3.5 w-px bg-border" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums">
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinejoin="round"
+                    className="shrink-0 text-muted"
+                  >
+                    <path d="M8 1.6l1.95 4.02 4.4.6-3.2 3.08.78 4.38L8 11.6l-3.93 2.08.78-4.38-3.2-3.08 4.4-.6z" />
+                  </svg>
+                  <span>{stars.toLocaleString()}</span>
+                </span>
+              </>
+            )}
+          </a>
         </div>
         <Column title="Product">
           <Link to="/app" className={item}>

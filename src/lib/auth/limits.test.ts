@@ -5,18 +5,20 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { genericOAuth } from "better-auth/plugins";
 import { EmailPassword } from "./email-password.ts";
+import { signInAddress } from "../security/visitor-address.ts";
 import { AUTH_LIMITS } from "./limits.ts";
 import { OAuthState } from "./oauth-state.ts";
 
 const BASE = "http://localhost:3000";
 
 /** The app's sign-in with its limits on, asked by many people at one address. */
-function site(address: string) {
+function site(address: string, named: string | null = null) {
   const auth = betterAuth({
     baseURL: BASE,
     secret: randomBytes(32).toString("hex"),
     database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
     rateLimit: { enabled: true, ...AUTH_LIMITS },
+    advanced: signInAddress(named),
     account: OAuthState.ACCOUNT,
     onAPIError: OAuthState.API_ERROR,
     emailAndPassword: EmailPassword.options(),
@@ -34,7 +36,7 @@ function site(address: string) {
       }),
     ],
   });
-  const ask = async (path: string, body?: Record<string, string>) => {
+  const ask = async (path: string, body?: Record<string, string>, own?: string) => {
     const answer = await auth.handler(
       new Request(`${BASE}/api/auth${path}`, {
         method: body ? "POST" : "GET",
@@ -42,6 +44,7 @@ function site(address: string) {
           "content-type": "application/json",
           origin: BASE,
           "x-forwarded-for": address,
+          ...(own && { "cf-connecting-ip": own }),
         },
         body: body && JSON.stringify(body),
       }),
@@ -52,7 +55,9 @@ function site(address: string) {
     start: () => ask("/sign-in/social", { provider: "grok-google", callbackURL: "/app" }),
     // Back from Google without an account picked: it lands on the sign-in page.
     back: () => ask("/callback/grok-google?error=access_denied"),
-    password: () => ask("/sign-in/email", { email: "someone@example.com", password: randomUUID() }),
+    /** `own`: the visitor's address, as a server in front of the site passes it on. */
+    password: (own?: string) =>
+      ask("/sign-in/email", { email: "someone@example.com", password: randomUUID() }, own),
   };
 }
 
@@ -86,4 +91,14 @@ test("a password is guessed three times, then no more for a while", async () => 
     [await password(), await password(), await password(), await password()],
     [401, 401, 401, 429],
   );
+});
+
+test("sign-in counts by the header that the setting names", async () => {
+  const guesses = async (named: string | null, address: string) => {
+    const { password } = site(address, named);
+    for (let guess = 1; guess <= 3; guess++) await password("203.0.113.9");
+    return [await password("203.0.113.9"), await password("203.0.113.10")];
+  };
+  assert.deepEqual(await guesses(null, "198.51.100.1"), [429, 429]);
+  assert.deepEqual(await guesses("cf-connecting-ip", "198.51.100.2"), [429, 401]);
 });

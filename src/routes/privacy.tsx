@@ -132,6 +132,11 @@ function PrivacyPage() {
           email are not encrypted, so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
+          Signing in with Google or X goes through Grok&apos;s sign-in service, or straight to
+          Google where this site is connected to it. Each service it goes through sees that you sign
+          in here, when, and from which address.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
           is stored. A session records the IP address and the browser. It runs out a week after you

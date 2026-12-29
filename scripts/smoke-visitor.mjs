@@ -254,6 +254,17 @@ try {
     health.body?.version === appVersion,
     `/api/health says version ${appVersion}${health.body?.version && health.body.version !== appVersion ? `, not ${health.body.version}` : ""}`,
   );
+  if (!given) {
+    const asked = await fetch(`${base}/api/health`, {
+      headers: { "x-forwarded-for": "198.51.100.1", "cf-connecting-ip": "203.0.113.9" },
+    }).then((r) => r.text());
+    check(
+      /"header":"x-forwarded-for","code":"[0-9a-f]{8}","others":\["cf-connecting-ip"\]/.test(
+        asked,
+      ) && !/198\.51|203\.0/.test(asked),
+      "/api/health names the header a visitor's address was read from, and never the address",
+    );
+  }
 
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [

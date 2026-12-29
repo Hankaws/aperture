@@ -40,13 +40,18 @@ export const Route = createFileRoute("/api/tab")({
         if (raw === null) {
           return Response.json({ error: "Too large" }, { status: 413 });
         }
-        let body: { path?: string; prefix?: string; suffix?: string };
+        let body: { path?: string; prefix?: string; suffix?: string; privacyMode?: unknown };
         try {
           body = JSON.parse(raw) as typeof body;
         } catch {
           return Response.json({ error: "Invalid request" }, { status: 400 });
         }
 
+        const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+        const { PrivacyModePolicy } = await import("@/lib/security/privacy-mode");
+        if (PrivacyModePolicy.isEnterprise(PrivacyScope.modeFor(body.privacyMode))) {
+          return Response.json({ text: "", reason: PrivacyModePolicy.TAB_REFUSED });
+        }
         const { safeRelPath } = await import("@/lib/security/redact");
         const path = typeof body.path === "string" ? safeRelPath(body.path) : null;
         const { tabContext } = await import("@/lib/agent/tab-context");

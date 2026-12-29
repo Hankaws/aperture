@@ -171,7 +171,7 @@ async function policyFor(input: AgentInput, cfg: ServerLoopCfg) {
   );
 }
 
-export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
+async function runAgentLoopInScope(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
   const { signal, resume, ...completionCfg } = cfg;
   const executionPolicy = await policyFor(input, cfg);
   const deadline = await projectWindow(
@@ -186,6 +186,11 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
       ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  {
+    // Saved project memory is company text too: Enterprise withholds it like a file.
+    const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+    if (projectContext) PrivacyScope.current().company.push(projectContext);
+  }
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
@@ -212,7 +217,7 @@ export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promi
   return { ...result, figures: meter.models() };
 }
 
-export async function runAgentLoopStreaming(
+async function runAgentLoopStreamingInScope(
   input: AgentInput,
   cfg: ServerLoopCfg,
   emit: (event: AgentStreamEvent) => void,
@@ -225,6 +230,11 @@ export async function runAgentLoopStreaming(
       ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
+  {
+    // Saved project memory is company text too: Enterprise withholds it like a file.
+    const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+    if (projectContext) PrivacyScope.current().company.push(projectContext);
+  }
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
@@ -241,4 +251,25 @@ export async function runAgentLoopStreaming(
       modelHost(cfg, input.projectId, deadline, cfg.meter ?? newMeter(), guardedEmit),
     );
   });
+}
+
+/**
+ * Every server turn runs inside its privacy scope, so the model calls it makes
+ * know whether Enterprise spec-only mode applies and which company text to withhold.
+ */
+export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
+  const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  return PrivacyScope.runForAgent(input, () => runAgentLoopInScope(input, cfg));
+}
+
+export async function runAgentLoopStreaming(
+  input: AgentInput,
+  cfg: ServerLoopCfg,
+  emit: (event: AgentStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<AgentResult> {
+  const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  return PrivacyScope.runForAgent(input, () =>
+    runAgentLoopStreamingInScope(input, cfg, emit, signal),
+  );
 }

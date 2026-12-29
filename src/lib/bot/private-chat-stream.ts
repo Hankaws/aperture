@@ -8,6 +8,7 @@ import type { Memory } from "./memory.ts";
 import { cutOffLine } from "../agent/send-error.ts";
 import { wordsOf } from "../ask-server.ts";
 import { isProvider, type ProviderId } from "../billing/plans.ts";
+import { PrivacyChoice } from "../security/privacy-choice.ts";
 
 export type PrivateChatEvent =
   | { type: "text"; text: string }
@@ -126,6 +127,7 @@ export async function streamPrivateChat(
         ...(files?.length ? { files } : {}),
         ...(editor ? { editor } : {}),
         ...(provider ? { provider } : {}),
+        ...PrivacyChoice.requestField(),
       }),
       signal,
     });

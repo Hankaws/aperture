@@ -63,6 +63,7 @@ const engine = createWorkspaceSync({
 export const savedBaseline = engine.savedBaseline;
 /** Tries an unsaved project again. `asked` when the person clicked for it. */
 export const retryWorkspaceSave = engine.retry;
+export const saveWorkspaceNow = engine.saveNow;
 
 export function startWorkspaceSync(): () => void {
   const stop = engine.start();

@@ -288,7 +288,9 @@ function SyncBadge() {
       title={
         state === "local"
           ? "Sign in to keep this project on your account."
-          : "This project is saved to your account."
+          : state === "saving"
+            ? "Your last edits are on their way to your account."
+            : "This project is saved to your account."
       }
     >
       {label}

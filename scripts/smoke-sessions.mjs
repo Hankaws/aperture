@@ -3,7 +3,7 @@
  * then. Against a fresh, in-process database, as smoke-projects.mjs: run it after npm run build.
  */
 import assert from "node:assert/strict";
-import { compose, onPreview, profile, signIn, switcher } from "./smoke-projects.mjs";
+import { compose, editor, onPreview, profile, signIn, switcher } from "./smoke-projects.mjs";
 import { editedDemo, savedDemo, TASK } from "./work-journey.mjs";
 
 const KEPT = "rehearsal.txt";
@@ -28,10 +28,26 @@ async function nobodys(page) {
   assert(!(await page.locator("body").innerText()).includes(KEPT));
 }
 
+/** "Saved" is said once it is, and Ctrl+S saves at once instead of when the typing has paused. */
+async function savedWhenSaid(page) {
+  const saved = page.getByTitle("This project is saved to your account.", { exact: true });
+  await file(page, KEPT).click();
+  await editor(page).click();
+  await page.keyboard.type("typed ");
+  await page.getByTitle("Your last edits are on their way to your account.").waitFor();
+  assert.equal(await saved.count(), 0);
+  const sent = page.waitForRequest((request) => request.method() === "POST", { timeout: 1_500 });
+  await page.keyboard.press("Control+s");
+  assert.match((await sent).postData() ?? "", /typed /);
+  await saved.waitFor();
+}
+
 async function journey(browser, base, [account]) {
   const page = await profile(browser, base);
   await signIn(page, base, account);
   const project = await savedDemo(page);
+  await savedWhenSaid(page);
+  console.log("An edit reads as saved once it is, and Ctrl+S saves it at once.");
   await compose(page, TASK);
   await plan(page).waitFor();
   const second = await page.context().newPage();

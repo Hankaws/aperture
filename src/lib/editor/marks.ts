@@ -15,15 +15,12 @@ import { issuesForText } from "../workspace/preview-check.ts";
 import { isScriptPath } from "../workspace/syntax-check.ts";
 import { isTypePath, typeIssues } from "../workspace/type-check.ts";
 
+import { lineOfIssue } from "./issue-line.ts";
+
+export { lineOfIssue };
+
 /** `warning`: the file already had this issue before the staged change, as the check strip's amber row says. */
 export type LineMark = { line: number; message: string; severity: "error" | "warning" };
-
-export function lineOfIssue(text: string): number | null {
-  const match = /\bat line (\d+)\b/.exec(text);
-  if (!match) return null;
-  const line = Number(match[1]);
-  return Number.isInteger(line) && line >= 1 ? line : null;
-}
 
 /**
  * Parse failures, or else import and type failures. Same order the check

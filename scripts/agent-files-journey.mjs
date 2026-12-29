@@ -213,8 +213,10 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await goes(" and the project's files");
 
   // Ask is for questions: the agent is not offered to write, and may not.
-  await page.getByRole("button", { name: /^Mode: / }).click();
-  await page.getByRole("menuitemradio", { name: /^Ask/ }).click();
+  // The rule removal notification can cover the mode button. Use the keyboard for both steps.
+  await page.getByRole("button", { name: /^Mode: / }).press("Enter");
+  await page.getByRole("menuitemradio", { name: /^Ask/ }).press("Enter");
+  await page.getByRole("button", { name: "Mode: Ask", exact: true }).waitFor();
   await send(
     "Enter",
     reads(`/${NEW}`, keep()),

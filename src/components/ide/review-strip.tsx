@@ -12,7 +12,7 @@ import { needsTheRest } from "@/lib/workspace/preview-check";
 import { pressedAgain } from "@/lib/workspace/pressed-again";
 import { notesOn } from "@/lib/workspace/diff-notes";
 import { downloadDiffReport, filesFromEdits } from "@/lib/workspace/diff-report";
-import { lineOfIssue } from "@/lib/editor/marks";
+import { lineOfIssue } from "@/lib/editor/issue-line";
 import { useWorkspace } from "@/lib/workspace/store";
 import {
   applyAnywayQuestion,

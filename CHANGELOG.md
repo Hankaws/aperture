@@ -101,6 +101,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The Contracts check reads any file in a moment.** One very long line, such as data kept in a script, held it up for seconds or longer. A `switch` inside another one keeps its own cases now, and the row names five dropped values at most. ([#753](https://github.com/Hankaws/aperture/pull/753))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 

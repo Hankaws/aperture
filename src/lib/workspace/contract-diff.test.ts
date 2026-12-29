@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CASES, FIXTURES } from "../bench/cases.ts";
+import { quickly } from "../test-helpers.ts";
 import { changeChecks, contractsRow } from "./checks.ts";
 import { ContractDiff } from "./contract-diff.ts";
 import type { ProposedEdit } from "./types.ts";
@@ -95,6 +96,65 @@ describe("ContractDiff", () => {
       ),
     ]);
     assert.equal(inTest.length, 0);
+  });
+
+  it("keeps the cases of a switch inside another one apart", () => {
+    const nested = (outer: string, inner: string) =>
+      `switch (kind) { ${outer} case "z": switch (mode) { ${inner} case "y": break; } }`;
+    const drops = (before: string, after: string) =>
+      ContractDiff.findings([edit("src/api.ts", before, after)]).map((f) => [f.subject, f.dropped]);
+    const all = nested('case "a": break;', 'case "b": break;');
+    assert.deepEqual(drops(all, nested('case "a": break;', "")), [["mode", ['"b"']]]);
+    assert.deepEqual(drops(all, nested("", 'case "b": break;')), [["kind", ['"a"']]]);
+  });
+
+  it("goes on behind a switch whose end it cannot find", () => {
+    const odd = `switch (a) { case "x": return /[{]/.test(s); }\n`;
+    const before = `${odd}switch (b) { case "open": break; case "done": break; }`;
+    const after = `${odd}switch (b) { case "open": break; }`;
+    const findings = ContractDiff.findings([edit("src/api.ts", before, after)]);
+    assert.deepEqual(
+      findings.map((f) => [f.subject, f.dropped, f.line]),
+      [["b", ['"done"'], 2]],
+    );
+  });
+
+  it("names five of the values when many are dropped", () => {
+    const list = (from: number) =>
+      `const CODES = [${Array.from({ length: 900 - from }, (_, i) => from + i).join(", ")}];`;
+    const [finding] = ContractDiff.findings([edit("src/codes.ts", list(0), list(300))]);
+    assert.equal(finding!.dropped.length, 300);
+    assert.match(
+      finding!.what,
+      /^dropped 0, 1, 2, 3, 4 and 295 more from accepted values for CODES/,
+    );
+  });
+
+  it("reads a long file of any shape in a moment", () => {
+    const of = (unit: string) => unit.repeat(Math.ceil(100_000 / unit.length));
+    const shapes = [
+      of("a"),
+      of("1"),
+      of("a."),
+      of("a["),
+      of(" "),
+      `type a =${of(" ")}x`,
+      of("type a "),
+      of("const a:"),
+      of("a: z.enum(["),
+      of('a === "x"\n'),
+      `"${of("\\")}`,
+      of('\\"'),
+      of("\\`"),
+      of("/* "),
+      of("switch (a) {"),
+      of('switch (a) { case "x": }\n'),
+      `const CODES = [${of("1, ")}1];`,
+    ];
+    quickly(() => {
+      for (const text of shapes)
+        assert.deepEqual(ContractDiff.compareFile("src/api.ts", text, `${text}\n`), []);
+    }, 10_000);
   });
 
   it("produces zero warnings across all good benchmark cases and warns via changeChecks on untested-status", () => {

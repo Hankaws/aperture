@@ -12,6 +12,7 @@ import { canonicalLink } from "./seo.ts";
 export const SITE_NAME = "Aperture";
 
 export type PageKey =
+  | "about"
   | "app"
   | "editor"
   | "bot"
@@ -34,6 +35,11 @@ export type PageKey =
   | "notFound";
 
 export const PAGES: Record<PageKey, { title: string; description: string }> = {
+  about: {
+    title: "About Aperture",
+    description:
+      "Why Aperture exists and who builds it. Witchayut Samnakhon builds Aperture in the open under the MIT license.",
+  },
   app: {
     title: "Editor",
     description:
@@ -127,6 +133,7 @@ export function pageTitle(key: PageKey): string {
 
 /** Pages that search engines may list, with the one address each answers to. */
 export const CANONICAL_PATH: Partial<Record<PageKey, string>> = {
+  about: "/about",
   app: "/app",
   editor: "/editor",
   bot: "/bot",

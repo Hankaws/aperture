@@ -67,6 +67,7 @@ release notes are every line from there down to the previous version.
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Pro and Team are coming soon.** They are not on sale for now. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#755](https://github.com/Hankaws/aperture/pull/755))
+- **Aperture Agent Check on npm moves to 1.2.1.** The package version goes from 1.2.0 to 1.2.1, so the `agent-check-v1.2.1` tag publishes it. It includes the `typescript.cjs` packaging fix for TypeScript 6 and 7 and stops false ContractDiff warnings when values move to another list or Set ([#763](https://github.com/Hankaws/aperture/pull/763)).
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 
 - **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.

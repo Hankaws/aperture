@@ -28,9 +28,11 @@ export function ImageTray({
             type="button"
             onClick={() => onRemove(index)}
             aria-label={`Remove ${image.name}`}
-            className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border bg-elevated text-muted hover:text-fg"
+            className="absolute -top-1.5 -right-1.5 grid size-5 place-items-start justify-items-end rounded-md text-muted hover:text-fg pointer-coarse:size-11"
           >
-            <X className="size-3" />
+            <span className="grid size-5 place-items-center rounded-full border border-border bg-elevated pointer-coarse:size-6">
+              <X className="size-3 pointer-coarse:size-4" />
+            </span>
           </button>
         </li>
       ))}

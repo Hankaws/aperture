@@ -582,6 +582,27 @@ try {
     }
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
+    // Tap outside the visible close icon, inside its larger touch target.
+    const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 16, height: 16 } });
+    await page
+      .getByLabel("Files or screenshots to attach")
+      .setInputFiles(
+        ["first.png", "second.png"].map((name) => ({ name, mimeType: "image/png", buffer })),
+      );
+    const tray = page.getByRole("list", { name: "Images to send" });
+    const first = tray.getByRole("button", { name: "Remove first.png" });
+    const second = tray.getByRole("button", { name: "Remove second.png" });
+    await second.waitFor();
+    const target = await second.boundingBox();
+    check(
+      target && target.width >= 44 && target.height >= 44,
+      "on a phone each attached image has a 44px removal target",
+    );
+    await second.tap({ position: { x: 4, y: 38 } });
+    await second.waitFor({ state: "detached" });
+    check(await first.isVisible(), "removing the second image keeps the first attachment");
+    await first.tap();
+    await tray.waitFor({ state: "detached" });
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();

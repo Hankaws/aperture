@@ -10,7 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **An internal administration console at /admin.** Aperture staff sign in to a company console with least-privilege roles: Owner, Admin, Support, Billing and Analyst. Owners are bootstrapped by the `APERTURE_ADMIN_OWNER_EMAILS` server secret and cannot be changed from the console; admins manage Support, Billing and Analyst only. Every `/api/admin/*` call checks the session, a verified email, the staff role and the permission on the server, role changes need the site's own origin, and each change is written with its entry in an append-only audit log. Signed-out visitors are sent to sign in, and signed-in people without a staff role see only Access denied.
-- **Agent Check notices tests that no longer check anything.** A test that is still there but emptied, commented out, left before its first assertion, or down to `expect(true).toBe(true)` is red, and so are a test turned into `test.fails` and `passWithNoTests` in the runner's settings. A test that still runs the code and asserts nothing, and tests left out through `exclude` or a changed `include`, are worth a look. ([#793](https://github.com/Hankaws/aperture/pull/793))
+- **Agent Check notices tests that no longer check anything.** A test that is still there but emptied, commented out, left before its first assertion, or down to `expect(true).toBe(true)` is red, and so are a test turned into `test.fails` and `passWithNoTests` in the runner's settings. A test that still runs the code and asserts nothing, and tests left out through `exclude` or a changed `include`, are worth a look. ([#789](https://github.com/Hankaws/aperture/pull/789))
 
 ### Fixed
 

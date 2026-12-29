@@ -172,6 +172,18 @@ export const COPIED: readonly CopiedTable[] = [
       before_value after_value created_at
     `),
   },
+  // Internal staff roles of the administration console: after "user", which each row points at.
+  {
+    table: "staff_roles",
+    columns: names("user_id role granted_by created_at updated_at"),
+  },
+  // The append-only trail of admin actions. actor_user_id is not a foreign key.
+  {
+    table: "admin_audit_log",
+    columns: names(
+      "id actor_user_id actor_email actor_role action target_type target_id before_json after_json ip_hash created_at",
+    ),
+  },
   { table: "event_counts", columns: names("day event n") },
   { table: "account_deletion_fences", columns: names("owner_hash") },
 ];

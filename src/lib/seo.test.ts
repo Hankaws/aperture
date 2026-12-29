@@ -41,6 +41,7 @@ const NOT_LISTED: Partial<Record<PageKey, string>> = {
   login: "the sign-in page",
   settings: "a person's own settings, behind sign-in",
   team: "a company's own team, behind sign-in",
+  admin: "internal administration, for Aperture staff only",
   notFound: "the page for an address that does not exist",
 };
 

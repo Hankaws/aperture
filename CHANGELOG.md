@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **A console for your company's team.** `/team` shows who is in a Team plan's team and what each person may do: the owner gives roles, admins add and remove members, and the new viewer role sees everything and changes nothing. A log lists every change to the name, members, roles and seats. ([#792](https://github.com/Hankaws/aperture/pull/792))
+- **An internal administration console at /admin.** Aperture staff sign in to a company console with least-privilege roles: Owner, Admin, Support, Billing and Analyst. Owners are bootstrapped by the `APERTURE_ADMIN_OWNER_EMAILS` server secret and cannot be changed from the console; admins manage Support, Billing and Analyst only. Every `/api/admin/*` call checks the session, a verified email, the staff role and the permission on the server, role changes need the site's own origin, and each change is written with its entry in an append-only audit log. Signed-out visitors are sent to sign in, and signed-in people without a staff role see only Access denied.
 
 ### Fixed
 

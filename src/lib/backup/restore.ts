@@ -19,6 +19,7 @@ export const LEAVES_ROWS: readonly string[] = [
   "0056_billing_webhook_deliveries.sql",
   "0057_billing_org_members.sql",
   "0058_billing_seats.sql",
+  "0059_staff_admin_rbac.sql",
   "0060_team_console.sql",
 ];
 
@@ -157,7 +158,7 @@ export async function putRows(query: Query, copy: string, rows: readonly CopyRow
 
 /** After the last row: what has to follow from them, and how many each table has now. */
 export async function endRestore(query: Query): Promise<Record<string, number>> {
-  for (const table of ["project_execution_policy_events", "billing_org_events"])
+  for (const table of ["project_execution_policy_events", "billing_org_events", "admin_audit_log"])
     await query(
       `select setval(pg_get_serial_sequence('public.${table}', 'id'),
          greatest((select max(id) from public.${table}), 1))`,

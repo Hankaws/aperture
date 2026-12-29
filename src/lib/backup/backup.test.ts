@@ -51,6 +51,8 @@ const ALLOWED: Record<string, unknown> = {
   "billing_org_events.action": "added",
   "billing_org_events.actor_id": "ann",
   "billing_org_events.subject_id": null,
+  "staff_roles.role": "support",
+  "staff_roles.granted_by": null,
 };
 const NAMED: Record<string, (owner: string) => string> = {
   user_id: (owner) => owner,

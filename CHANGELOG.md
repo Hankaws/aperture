@@ -106,6 +106,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
+- **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **Installing with another Node than we support gives a warning.** Aperture needs Node 22, from 22.13 on, because its packages do. The README said 22.6. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))

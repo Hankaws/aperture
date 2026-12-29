@@ -61,6 +61,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
+
 - **Aperture Agent Check on npm moves to 1.2.0.** The package version goes from 1.1.0 to 1.2.0, so the `agent-check-v1.2.0` tag publishes it. It includes the contract-diff warning for narrowed accepted values ([#737](https://github.com/Hankaws/aperture/pull/737)) and respects package tsconfig include/exclude scope ([#738](https://github.com/Hankaws/aperture/pull/738)).
 - **A lighter start for empty workspaces.** Composer waits to download CodeMirror until you open the code editor.
 - **The home page card previews play again after a pause.** The Plan, Checks, Editor, and How it works pictures replay their demo, holding the finished picture for about three and a half seconds before easing back and starting again. They wait while off screen or in a hidden tab. The agent pictures now wait the same way and hold a little longer. The cards themselves and the count-up numbers still play once, and reduced motion keeps every finished picture still.

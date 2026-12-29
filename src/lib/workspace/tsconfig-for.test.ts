@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import ts from "typescript";
+import { PackagedCompilerFixture } from "./packaged-compiler-fixture.ts";
 import { quickly } from "../test-helpers.ts";
 import { configFor, configIncludes, configIncludesPath } from "./tsconfig-for.ts";
 
@@ -83,4 +84,33 @@ test("configIncludesPath respects a package tsconfig include/exclude scope", () 
     ),
     false,
   );
+});
+
+test("packaged TypeScript 6 and 7 checks read JSONC configs and preserve their include scope", async () => {
+  await PackagedCompilerFixture.run((compilerFor) => {
+    const files = {
+      "tsconfig.json": `{
+        // Solution config
+        "files": [],
+        "references": [{ "path": "./tsconfig.app.json" }],
+      }`,
+      "tsconfig.app.json": '{ "include": ["src"], "exclude": ["src/**/*.excluded.ts"], }',
+      "src/main.ts": "export const value = 1;",
+      "src/old.excluded.ts": "",
+    };
+    assert.match(compilerFor(5).version, /^5\.9\./);
+    for (const major of [6, 7]) {
+      const compiler = compilerFor(major);
+      assert.match(compiler.version, /^6\.0\./);
+      assert.equal(configFor(compiler.ts, files, "src/main.ts"), "tsconfig.app.json");
+      assert.equal(
+        configIncludesPath(compiler.ts, files, "tsconfig.app.json", "src/main.ts"),
+        true,
+      );
+      assert.equal(
+        configIncludesPath(compiler.ts, files, "tsconfig.app.json", "src/old.excluded.ts"),
+        false,
+      );
+    }
+  });
 });

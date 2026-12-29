@@ -16,11 +16,9 @@ This works on Linux, macOS and Windows. The replay model lets you exercise the w
 plan, Build it, staged diffs, checks and apply. Open
 <http://localhost:8080/app>.
 
-`npm ci` ends with a few known vulnerabilities in Better Auth, one of them
-critical. They need features Aperture does not turn on, and
-`src/lib/auth/plugin-advisories.test.ts` fails if one ever is. Don't run
-`npm audit fix --force`: it moves Better Auth to a version our sign-in does not
-work with yet.
+`npm ci` should find no known vulnerabilities. If it finds one, open an issue or
+update that one package. Don't run `npm audit fix --force`: it can move a package
+to a version Aperture does not work with.
 
 ## Before you open a pull request
 

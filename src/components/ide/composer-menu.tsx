@@ -175,7 +175,7 @@ export function ModeMenu({
         aria-expanded={open}
         aria-label={`Mode: ${current.label}`}
         title={current.hint}
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
+        className="inline-flex h-7 pointer-coarse:h-11 items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
       >
         <current.icon className="size-3" aria-hidden />
         {current.label}
@@ -262,7 +262,7 @@ export function PlusMenu({
         aria-expanded={open}
         aria-label="Add context, files and more"
         title="Add context, files and more"
-        className="grid size-7 place-items-center rounded-full text-subtle hover:bg-elevated hover:text-fg"
+        className="grid size-7 pointer-coarse:size-11 place-items-center rounded-full text-subtle hover:bg-elevated hover:text-fg"
       >
         <Plus className="size-4" />
       </button>

@@ -27,19 +27,20 @@ import {
   Search,
   Sparkles,
   Undo2,
+  type LucideIcon,
 } from "lucide-react";
 import { useIdeUi } from "@/lib/ui-store";
 import { useSummon } from "@/lib/bot/summon-store";
 import { useWorkspace } from "@/lib/workspace/store";
-import { pickFolder, pickZip } from "@/lib/workspace/import-bridge";
+import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
+import { openDemo, pickFolder, pickZip } from "@/lib/workspace/import-bridge";
 import { downloadCurrentWorkspace } from "@/lib/workspace/download";
 import { undoChange } from "@/lib/workspace/undo";
-import { abortAgent } from "@/lib/agent/run";
 import { RULES_DIR, RULE_TEMPLATE } from "@/lib/workspace/scoped-rules";
 import { SKILLS_DIR, skillName, skillTemplate } from "@/lib/workspace/skills";
 import { openHooksFile, runSaveHooks } from "./save-hooks";
 import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
-import { fuzzyMatch } from "@/lib/utils";
+import { bestMatches, LOOSE } from "@/lib/match-rank";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
 import { applyAccent, readAccent } from "@/lib/appearance";
@@ -51,6 +52,34 @@ type SymbolSearch =
   | { state: "searching"; query: string }
   | { state: "done"; query: string; hits: SymbolHit[] }
   | { state: "unavailable"; query: string; reason: string };
+
+type PaletteCommand = {
+  label: string;
+  Icon: LucideIcon;
+  run: () => void;
+  /** Other words it is found by. */
+  also?: string;
+  /** Of a few choices, the one in use. */
+  current?: boolean;
+};
+
+const ROW =
+  "cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg max-md:min-h-11";
+
+function CommandRows({ heading, commands }: { heading: string; commands: PaletteCommand[] }) {
+  if (commands.length === 0) return null;
+  return (
+    <Command.Group heading={heading} className="px-1 pb-2 text-xs text-subtle">
+      {commands.map(({ label, Icon, run, current }) => (
+        <Command.Item key={label} value={label} onSelect={run} className={ROW}>
+          <Icon className="size-3.5 shrink-0 text-subtle" />
+          {label}
+          {current && <span className="ml-auto text-xs text-subtle">Current</span>}
+        </Command.Item>
+      ))}
+    </Command.Group>
+  );
+}
 
 /**
  * `#name` in the palette: TypeScript's declarations across the project, as the
@@ -95,7 +124,7 @@ export function CommandPalette() {
   const files = useWorkspace((s) => s.fileList);
   const openFile = useWorkspace((s) => s.openFile);
   const activePath = useWorkspace((s) => s.activePath);
-  const loadDemo = useWorkspace((s) => s.loadDemo);
+  const demoOpen = useWorkspace((s) => s.name === DEMO_WORKSPACE_NAME);
   const reindex = useWorkspace((s) => s.reindex);
   const checkpoints = useWorkspace((s) => s.checkpoints);
   const [query, setQuery] = useState("");
@@ -106,13 +135,12 @@ export function CommandPalette() {
     if (!open) setQuery("");
   }, [open]);
 
-  const paths = useMemo(() => files.filter((p) => fuzzyMatch(query, p)), [files, query]);
-  const fileList = files;
+  const found = useMemo(() => bestMatches(query, files, (path) => path), [files, query]);
   // "#name" searches the project's declarations instead of files and commands.
   const symbolQuery = query.startsWith("#") ? query.slice(1).trim() : null;
   const symbols = useSymbolSearch(symbolQuery);
   const goto = parseGoto(query);
-  const gotoPath = goto ? resolveGotoPath(fileList, goto.path, activePath) : null;
+  const gotoPath = goto ? resolveGotoPath(files, goto.path, activePath) : null;
   const modal = useModal<HTMLDivElement>(() => setCommandOpen(false));
 
   if (!open) return null;
@@ -120,6 +148,300 @@ export function CommandPalette() {
   function close() {
     setCommandOpen(false);
   }
+
+  /** A new file from a template, under the first name that is free. */
+  function addFile(dir: string, first: string, next: string, text: (path: string) => string) {
+    const ws = useWorkspace.getState();
+    let path = `${dir}${first}.md`;
+    for (let n = 2; ws.files[path] !== undefined; n += 1) path = `${dir}${next}-${n}.md`;
+    ws.createFile(path, text(path));
+  }
+
+  const workspace: PaletteCommand[] = [
+    {
+      label: "Go to symbol… (type # then a name)",
+      Icon: Braces,
+      also: "function class type",
+      run: () => {
+        setQuery("#");
+        // Picked with the mouse, the item took focus: the name is typed into the box.
+        requestAnimationFrame(() => input.current?.focus());
+      },
+    },
+    {
+      label: "Find in file",
+      Icon: Search,
+      also: "search",
+      run: () => {
+        useIdeUi.getState().requestFind();
+        setMobilePane("editor");
+        close();
+      },
+    },
+    {
+      label: "Agent board",
+      Icon: LayoutGrid,
+      run: () => {
+        close();
+        useIdeUi.getState().setBoardOpen(true);
+      },
+    },
+    {
+      label: "Ask your bot about the open file",
+      Icon: MessageCircle,
+      also: "chat",
+      run: () => {
+        close();
+        useSummon.getState().setOpen(true);
+      },
+    },
+    {
+      label: designOpen ? "Close Preview" : "Preview",
+      Icon: Eye,
+      also: "design browser",
+      run: () => {
+        setDesignOpen(!designOpen);
+        setMobilePane("editor");
+        close();
+      },
+    },
+    ...THEME_CHOICES.map((choice) => ({
+      label: `Theme: ${choice.label}`,
+      Icon: Palette,
+      also: `mode appearance ${choice.also ?? ""}`,
+      current: theme === choice.id,
+      run: () => {
+        useIdeUi.getState().setTheme(choice.id);
+        close();
+      },
+    })),
+    ...ACCENT_CHOICES.map((choice) => ({
+      label: `Accent: ${choice.label}`,
+      Icon: Palette,
+      also: "color colour appearance",
+      current: accent === choice.id,
+      run: () => {
+        applyAccent(choice.id);
+        close();
+      },
+    })),
+    {
+      label: `Density: ${density === "compact" ? "Comfortable" : "Compact"}`,
+      Icon: Palette,
+      also: "spacing size appearance",
+      run: () => {
+        useIdeUi.getState().setDensity(density === "compact" ? "comfortable" : "compact");
+        close();
+      },
+    },
+    {
+      label: "Open folder",
+      Icon: FolderOpen,
+      also: "import upload project",
+      run: () => {
+        close();
+        pickFolder();
+      },
+    },
+    {
+      label: "Open zip",
+      Icon: FileArchive,
+      also: "import upload project",
+      run: () => {
+        close();
+        pickZip();
+      },
+    },
+    {
+      label: "Open GitHub repo",
+      Icon: Github,
+      also: "import clone repository project",
+      run: () => {
+        close();
+        setGithubOpen(true);
+      },
+    },
+    {
+      label: "Download zip",
+      Icon: Download,
+      also: "export save",
+      run: () => {
+        close();
+        void downloadCurrentWorkspace()
+          .then((r) => toast.success(`Downloaded ${r.name} · ${r.count} files`))
+          .catch((error: unknown) =>
+            toast.error(error instanceof Error ? error.message : "Could not download"),
+          );
+      },
+    },
+    {
+      label: "File history",
+      Icon: History,
+      also: "versions",
+      run: () => {
+        close();
+        setHistoryOpen(true);
+      },
+    },
+    {
+      label:
+        checkpoints.length > 0
+          ? `Undo last run · ${checkpoints[checkpoints.length - 1]!.label}`
+          : "Undo last Composer run",
+      Icon: Undo2,
+      also: "revert restore",
+      run: () => {
+        close();
+        undoChange(checkpoints.at(-1)?.id);
+      },
+    },
+    {
+      label: "Run save hooks",
+      Icon: ListChecks,
+      also: "format lint",
+      run: () => {
+        close();
+        void runSaveHooks(useWorkspace.getState().activePath, { manual: true });
+      },
+    },
+    {
+      label: "Edit hooks",
+      Icon: ListChecks,
+      run: () => {
+        close();
+        openHooksFile();
+      },
+    },
+    {
+      label: "Add a rule for some files",
+      Icon: FileCheck,
+      run: () => {
+        close();
+        addFile(RULES_DIR, "tests", "rule", () => RULE_TEMPLATE);
+      },
+    },
+    {
+      label: "Add a skill the agent loads when needed",
+      Icon: FileCheck,
+      run: () => {
+        close();
+        addFile(SKILLS_DIR, "release", "skill", (path) =>
+          skillTemplate(skillName(path.slice(SKILLS_DIR.length))),
+        );
+      },
+    },
+    {
+      label: "Session cap",
+      Icon: Clock,
+      also: "limit cost budget",
+      run: () => {
+        close();
+        void navigate({ to: "/settings", search: { tab: "limits" } });
+      },
+    },
+    {
+      label: "Rebuild index",
+      Icon: Sparkles,
+      also: "search",
+      run: () => {
+        reindex();
+        close();
+      },
+    },
+    {
+      label: debug ? "Turn debug off" : "Turn debug on",
+      Icon: Bug,
+      run: () => {
+        const next = !useIdeUi.getState().debug;
+        setDebug(next);
+        toast.message(next ? "Debug is on" : "Debug is off", {
+          description: next
+            ? "The next Agent turn stores the redacted prompt and response on that message."
+            : "Later turns will not attach a debug block.",
+        });
+        close();
+      },
+    },
+    {
+      label: demoOpen ? "Reset harbor-api demo" : "Open harbor-api demo",
+      Icon: RotateCcw,
+      also: "sample example",
+      run: () => {
+        close();
+        openDemo();
+      },
+    },
+  ];
+
+  const layout: PaletteCommand[] = [
+    ...(
+      [
+        ["right", PanelRight, "Preview beside the code"],
+        ["bottom", PanelBottom, "Preview below the code"],
+        ["full", Maximize2, "Preview in the full editor"],
+      ] as const
+    ).map(([dock, Icon, label]) => ({
+      label,
+      Icon,
+      also: "layout",
+      run: () => {
+        useIdeUi.getState().setPreviewDock(dock);
+        setDesignOpen(true);
+        setMobilePane("editor");
+        close();
+      },
+    })),
+    {
+      label: "Swap sidebars",
+      Icon: ArrowLeftRight,
+      also: "layout panels",
+      run: () => {
+        const ui = useIdeUi.getState();
+        ui.setSwapSides(!ui.swapSides);
+        close();
+      },
+    },
+    {
+      label: "Reset layout",
+      Icon: LayoutPanelLeft,
+      also: "panels",
+      run: () => {
+        useIdeUi.getState().resetLayout();
+        close();
+      },
+    },
+  ];
+
+  const typed = query.trim() !== "";
+  const commands = bestMatches(
+    query,
+    typed ? [...workspace, ...layout] : [],
+    (command) => command.label,
+    (command) => command.also,
+  )
+    .filter(({ rank }) => rank < LOOSE)
+    .map(({ item }) => item);
+  // A file that only has the letters typed somewhere does not come before a command that is meant.
+  const filesFirst = commands.length === 0 || (found[0]?.rank ?? LOOSE) < LOOSE;
+  const fileRows = found.length > 0 && (
+    <Command.Group heading="Files" className="px-1 pb-2 text-xs text-subtle">
+      {found.slice(0, 12).map(({ item: path }) => (
+        <Command.Item
+          key={path}
+          value={path}
+          onSelect={() => {
+            openFile(path);
+            setMobilePane("editor");
+            close();
+          }}
+          className={ROW}
+        >
+          <FileCode className="size-3.5 text-subtle" />
+          <span className="font-mono text-[13px]">{path}</span>
+        </Command.Item>
+      ))}
+    </Command.Group>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh] max-md:items-stretch max-md:px-0 max-md:pt-0">
@@ -189,7 +511,7 @@ export function CommandPalette() {
                       setMobilePane("editor");
                       close();
                     }}
-                    className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg max-md:min-h-11"
+                    className={ROW}
                   >
                     <Braces className="size-3.5 shrink-0 text-subtle" />
                     <span className="min-w-0 truncate">
@@ -217,7 +539,7 @@ export function CommandPalette() {
                       setMobilePane("editor");
                       close();
                     }}
-                    className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg max-md:min-h-11"
+                    className={ROW}
                   >
                     <Search className="size-3.5 text-subtle" />
                     <span>
@@ -226,331 +548,16 @@ export function CommandPalette() {
                   </Command.Item>
                 </Command.Group>
               )}
-              {paths.length > 0 && (
-                <Command.Group heading="Files" className="px-1 pb-2 text-xs text-subtle">
-                  {paths.slice(0, 12).map((path) => (
-                    <Command.Item
-                      key={path}
-                      value={path}
-                      onSelect={() => {
-                        openFile(path);
-                        setMobilePane("editor");
-                        close();
-                      }}
-                      className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg max-md:min-h-11"
-                    >
-                      <FileCode className="size-3.5 text-subtle" />
-                      <span className="font-mono text-[13px]">{path}</span>
-                    </Command.Item>
-                  ))}
-                </Command.Group>
+              {filesFirst && fileRows}
+              {typed ? (
+                <CommandRows heading="Commands" commands={commands} />
+              ) : (
+                <>
+                  <CommandRows heading="Workspace" commands={workspace} />
+                  <CommandRows heading="Layout" commands={layout} />
+                </>
               )}
-              <Command.Group heading="Workspace" className="px-1 text-xs text-subtle">
-                <Command.Item
-                  onSelect={() => {
-                    setQuery("#");
-                    // Picked with the mouse, the item took focus: the name is typed into the box.
-                    requestAnimationFrame(() => input.current?.focus());
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Braces className="size-3.5 text-subtle" />
-                  Go to symbol… (type # then a name)
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    useIdeUi.getState().requestFind();
-                    setMobilePane("editor");
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Search className="size-3.5 text-subtle" />
-                  Find in file
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    useIdeUi.getState().setBoardOpen(true);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <LayoutGrid className="size-3.5 text-subtle" />
-                  Agent board
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    useSummon.getState().setOpen(true);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <MessageCircle className="size-3.5 text-subtle" />
-                  Ask your bot about the open file
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    setDesignOpen(!designOpen);
-                    setMobilePane("editor");
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Eye className="size-3.5 text-subtle" />
-                  {designOpen ? "Close Preview" : "Preview"}
-                </Command.Item>
-                {THEME_CHOICES.map((choice) => (
-                  <Command.Item
-                    key={choice.id}
-                    value={`Theme: ${choice.label}`}
-                    onSelect={() => {
-                      useIdeUi.getState().setTheme(choice.id);
-                      close();
-                    }}
-                    className="cmdk-item flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                  >
-                    <Palette className="size-3.5 text-subtle" />
-                    Theme: {choice.label}
-                    {theme === choice.id && (
-                      <span className="ml-auto text-xs text-subtle">Current</span>
-                    )}
-                  </Command.Item>
-                ))}
-                {ACCENT_CHOICES.map((choice) => (
-                  <Command.Item
-                    key={choice.id}
-                    value={`Accent: ${choice.label}`}
-                    onSelect={() => {
-                      applyAccent(choice.id);
-                      close();
-                    }}
-                    className="cmdk-item flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                  >
-                    <Palette className="size-3.5 text-subtle" />
-                    Accent: {choice.label}
-                    {accent === choice.id && (
-                      <span className="ml-auto text-xs text-subtle">Current</span>
-                    )}
-                  </Command.Item>
-                ))}
-                <Command.Item
-                  onSelect={() => {
-                    useIdeUi
-                      .getState()
-                      .setDensity(density === "compact" ? "comfortable" : "compact");
-                    close();
-                  }}
-                  className="cmdk-item flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Palette className="size-3.5 text-subtle" />
-                  Density: {density === "compact" ? "Comfortable" : "Compact"}
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    pickFolder();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <FolderOpen className="size-3.5 text-subtle" />
-                  Open folder
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    pickZip();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <FileArchive className="size-3.5 text-subtle" />
-                  Open zip
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    setGithubOpen(true);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Github className="size-3.5 text-subtle" />
-                  Open GitHub repo
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    void downloadCurrentWorkspace()
-                      .then((r) => toast.success(`Downloaded ${r.name} · ${r.count} files`))
-                      .catch((error: unknown) =>
-                        toast.error(error instanceof Error ? error.message : "Could not download"),
-                      );
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Download className="size-3.5 text-subtle" />
-                  Download zip
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    setHistoryOpen(true);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <History className="size-3.5 text-subtle" />
-                  File history
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    undoChange(checkpoints.at(-1)?.id);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Undo2 className="size-3.5 text-subtle" />
-                  {checkpoints.length > 0
-                    ? `Undo last run · ${checkpoints[checkpoints.length - 1]!.label}`
-                    : "Undo last Composer run"}
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    void runSaveHooks(useWorkspace.getState().activePath, { manual: true });
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <ListChecks className="size-3.5 text-subtle" />
-                  Run save hooks
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    openHooksFile();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <ListChecks className="size-3.5 text-subtle" />
-                  Edit hooks
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    const ws = useWorkspace.getState();
-                    let path = `${RULES_DIR}tests.md`;
-                    for (let n = 2; ws.files[path] !== undefined; n += 1)
-                      path = `${RULES_DIR}rule-${n}.md`;
-                    ws.createFile(path, RULE_TEMPLATE);
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <FileCheck className="size-3.5 text-subtle" />
-                  Add a rule for some files
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    const ws = useWorkspace.getState();
-                    let path = `${SKILLS_DIR}release.md`;
-                    for (let n = 2; ws.files[path] !== undefined; n += 1)
-                      path = `${SKILLS_DIR}skill-${n}.md`;
-                    ws.createFile(path, skillTemplate(skillName(path.slice(SKILLS_DIR.length))));
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <FileCheck className="size-3.5 text-subtle" />
-                  Add a skill the agent loads when needed
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    close();
-                    void navigate({ to: "/settings", search: { tab: "limits" } });
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Clock className="size-3.5 text-subtle" />
-                  Session cap
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    reindex();
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Sparkles className="size-3.5 text-subtle" />
-                  Rebuild index
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    const next = !useIdeUi.getState().debug;
-                    setDebug(next);
-                    toast.message(next ? "Debug is on" : "Debug is off", {
-                      description: next
-                        ? "The next Agent turn stores the redacted prompt and response on that message."
-                        : "Later turns will not attach a debug block.",
-                    });
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <Bug className="size-3.5 text-subtle" />
-                  {debug ? "Turn debug off" : "Turn debug on"}
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    abortAgent();
-                    loadDemo();
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <RotateCcw className="size-3.5 text-subtle" />
-                  Reset harbor-api demo
-                </Command.Item>
-              </Command.Group>
-              <Command.Group heading="Layout" className="px-1 text-xs text-subtle">
-                {(
-                  [
-                    ["right", PanelRight, "Preview beside the code"],
-                    ["bottom", PanelBottom, "Preview below the code"],
-                    ["full", Maximize2, "Preview in the full editor"],
-                  ] as const
-                ).map(([dock, Icon, label]) => (
-                  <Command.Item
-                    key={dock}
-                    onSelect={() => {
-                      useIdeUi.getState().setPreviewDock(dock);
-                      setDesignOpen(true);
-                      setMobilePane("editor");
-                      close();
-                    }}
-                    className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                  >
-                    <Icon className="size-3.5 text-subtle" />
-                    {label}
-                  </Command.Item>
-                ))}
-                <Command.Item
-                  onSelect={() => {
-                    const ui = useIdeUi.getState();
-                    ui.setSwapSides(!ui.swapSides);
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <ArrowLeftRight className="size-3.5 text-subtle" />
-                  Swap sidebars
-                </Command.Item>
-                <Command.Item
-                  onSelect={() => {
-                    useIdeUi.getState().resetLayout();
-                    close();
-                  }}
-                  className="cmdk-item flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-fg"
-                >
-                  <LayoutPanelLeft className="size-3.5 text-subtle" />
-                  Reset layout
-                </Command.Item>
-              </Command.Group>
+              {!filesFirst && fileRows}
             </>
           )}
         </Command.List>

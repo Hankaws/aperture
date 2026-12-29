@@ -9,6 +9,12 @@ test("parseGoto reads :line and path:line", () => {
   assert.equal(parseGoto(""), null);
 });
 
+test("resolveGotoPath takes the file that is named, not one that only ends the same", () => {
+  const files = ["src/lib/ui-store.ts", "src/lib/workspace/store.ts", "src/lib/zstore.ts"];
+  assert.equal(resolveGotoPath(files, "store.ts", null), "src/lib/workspace/store.ts");
+  assert.equal(resolveGotoPath(files, "ui-store", null), "src/lib/ui-store.ts");
+});
+
 test("resolveGotoPath prefers an exact file then a suffix", () => {
   const files = ["src/store.ts", "src/index.ts"];
   assert.equal(resolveGotoPath(files, null, "src/index.ts"), "src/index.ts");

@@ -1,3 +1,5 @@
+import { bestMatches, LOOSE } from "../match-rank.ts";
+
 /** Parse `:12` or `store.ts:12` from the command palette. */
 export function parseGoto(query: string): { path: string | null; line: number } | null {
   const text = query.trim();
@@ -25,9 +27,6 @@ export function resolveGotoPath(
   activePath: string | null,
 ): string | null {
   if (!fragment) return activePath;
-  if (files.includes(fragment)) return fragment;
-  const hits = files.filter(
-    (path) => path === fragment || path.endsWith(`/${fragment}`) || path.endsWith(fragment),
-  );
-  return hits[0] ?? null;
+  const [best] = bestMatches(fragment, files, (path) => path);
+  return best && best.rank < LOOSE ? best.item : null;
 }

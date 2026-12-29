@@ -804,6 +804,13 @@ try {
       (await page.locator("[cmdk-group-heading]", { hasText: /^Files$/ }).count()) === 0,
       "no empty Files heading when no file matches",
     );
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("theme light");
+    const found = await page.locator(".cmdk-item").allTextContents();
+    check(
+      found.length === 1 && /light/i.test(found[0]),
+      `the palette leaves only the commands that have the typed words (${found.length} rows: ${found[0]})`,
+    );
     await page.keyboard.press("Escape");
 
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
@@ -1357,6 +1364,16 @@ try {
     check(
       other && (await starts("# Another project")),
       "in another project, Ctrl+Z does not bring the last project's text",
+    );
+
+    await page.keyboard.press("Control+p");
+    await page.keyboard.type("harbor demo");
+    await page.keyboard.press("Enter");
+    const asks = page.getByRole("dialog", { name: "Replace this project?" });
+    await asks.getByRole("button", { name: "Keep this project" }).click({ timeout: 10_000 });
+    check(
+      (await asks.count()) === 0 && (await starts("# Another project")),
+      "the demo from the palette asks before it replaces another project",
     );
     check(errors.length === 0, `Ctrl+Z console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     rmSync(folder, { recursive: true, force: true });

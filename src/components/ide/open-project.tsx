@@ -19,6 +19,7 @@ import { parseGithubUrl } from "@/lib/github/parse";
 import { abortAgent } from "@/lib/agent/run";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-local";
+import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
 import { registerImportHandlers } from "@/lib/workspace/import-bridge";
 import type { ImportResult } from "@/lib/workspace/project-files";
 import { projectOpen, takeOpenRepo } from "@/lib/workspace/project";
@@ -44,6 +45,7 @@ type Pending =
       next: string;
     }
   | { kind: "repo"; slug: string; current: string; next: string }
+  | { kind: "demo"; current: string; next: string }
   | { kind: "link"; slug: string };
 
 function finishImport(result: ImportResult, source?: GithubSource | null) {
@@ -61,6 +63,12 @@ function finishImport(result: ImportResult, source?: GithubSource | null) {
     .filter(Boolean)
     .join(" · ");
   toast.success(`Opened ${result.name} · ${count} files${extra ? ` · ${extra}` : ""}`);
+}
+
+/** The sample project as it was, also over what was tried in it. */
+function startDemo() {
+  abortAgent();
+  useWorkspace.getState().loadDemo();
 }
 
 export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null }) {
@@ -156,6 +164,14 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
     return registerImportHandlers({
       pickFolder: () => folderRef.current?.click(),
       pickZip: () => zipRef.current?.click(),
+      openDemo: () => {
+        hydrateProjectOnce();
+        const face = projectFaceNow();
+        const decision = projectOpen(face, { label: DEMO_WORKSPACE_NAME, repo: null });
+        if (decision.kind === "ask" && decision.current !== DEMO_WORKSPACE_NAME)
+          setPending({ kind: "demo", current: decision.current, next: decision.next });
+        else startDemo();
+      },
     });
   }, []);
 
@@ -250,7 +266,8 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
           onReplace={() => {
             const chosen = pending;
             setPending(null);
-            if (chosen.kind === "files") finishImport(chosen.result, chosen.source);
+            if (chosen.kind === "demo") startDemo();
+            else if (chosen.kind === "files") finishImport(chosen.result, chosen.source);
             else void fetchRepo(chosen.slug);
           }}
         />

@@ -57,6 +57,7 @@ function pickPendingEdits(
       left.add(path);
       continue;
     }
+    const movedFrom = typeof rec.movedFrom === "string" && safeRelPath(rec.movedFrom);
     edits.push({
       id: typeof rec.id === "string" ? rec.id.slice(0, 400) : `pending_${edits.length}_${path}`,
       path,
@@ -65,6 +66,7 @@ function pickPendingEdits(
       description: typeof rec.description === "string" ? rec.description.slice(0, 200) : path,
       status: "pending",
       ...(rec.deleted === true ? { deleted: true } : {}),
+      ...(movedFrom ? { movedFrom } : {}),
       notes: Array.isArray(rec.notes)
         ? rec.notes.slice(0, 12).flatMap((note) => {
             if (!note || typeof note !== "object") return [];
@@ -157,7 +159,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   // Without its staged edit a file is left out too: an edit to the applied text would undo the staged one.
   const files = picked.files.filter((file) => !unsent.includes(file.path));
 
-  let source: AgentInput["source"] = undefined;
+  let source: AgentInput["source"];
   if (input.source === null || input.source === undefined || input.source === "") {
     source = undefined;
   } else if (typeof input.source === "string" && isModelSource(input.source)) {

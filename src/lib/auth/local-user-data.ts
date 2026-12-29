@@ -231,7 +231,7 @@ export class LocalUserData {
    */
   static settlePending(stores: BrowserStores): boolean {
     if (!stores.local) return false;
-    let pending: string | null = null;
+    let pending: string | null;
     try {
       pending = stores.local.getItem(LocalUserData.WIPE_PENDING_KEY);
     } catch {
@@ -435,7 +435,7 @@ export class LocalUserData {
     goes: () => void = () => {},
   ): ClaimOutcome {
     if (!stores.local) return "kept";
-    let owner: string | null = null;
+    let owner: string | null;
     try {
       owner = stores.local.getItem(LocalUserData.OWNER_KEY);
     } catch {

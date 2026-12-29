@@ -1255,6 +1255,82 @@ test("a file removed while a change to it waited is not brought back unasked, no
   assert.equal(text("other.txt"), undefined);
 });
 
+const move = (from, to) => ["move_file", { from, to, confidence: 1 }];
+const MOVED = "docs/notes.txt";
+
+test("what was typed in a file while its move waited is in the file at its new place, and back after Undo", async () => {
+  await say("Tidy up", [[move("notes.txt", MOVED), edit(MOVED, "one", "ONE")]]);
+  type("notes.txt", "three", "three, typed");
+  assert.equal(shown().filter((change) => change.clash).length, 0);
+  // Neither half goes on its own: the file would be gone, or in both places.
+  applyOne("notes.txt");
+  applyOne(MOVED);
+  assert.deepEqual([text("notes.txt"), text(MOVED)], ["one\ntwo\nthree, typed\n", undefined]);
+
+  reload();
+  type("notes.txt", "two", "two, typed after a reload");
+  applyAll();
+  const typed = "\ntwo, typed after a reload\nthree, typed\n";
+  assert.deepEqual([text("notes.txt"), text(MOVED)], [undefined, `ONE${typed}`]);
+  assert.equal(shown().length, 0);
+
+  undoLast();
+  assert.deepEqual([text("notes.txt"), text(MOVED)], [`one${typed}`, undefined]);
+  applyAll();
+  assert.deepEqual([text("notes.txt"), text(MOVED)], [undefined, `ONE${typed}`]);
+});
+
+test("a move that changed the typed line asks once, and the file ends up in one place either way", async () => {
+  for (const [keep, line] of [
+    ["mine", "one, typed"],
+    ["change", "ONE"],
+  ]) {
+    fresh({ "notes.txt": "one\ntwo\nthree\n" });
+    await say("Tidy up", [[move("notes.txt", MOVED), edit(MOVED, "one", "ONE")]]);
+    type("notes.txt", "one", "one, typed");
+    type("notes.txt", "three", "three, typed");
+    applyAll();
+    assert.equal(text("notes.txt"), "one, typed\ntwo\nthree, typed\n", "nothing is guessed");
+    assert.deepEqual(
+      shown().flatMap((change) => (change.clash ? change.path : [])),
+      [MOVED],
+    );
+    ws().settleClash(row(MOVED).id, keep);
+    assert.equal(asked(), 0);
+    applyAll();
+    assert.deepEqual([text("notes.txt"), text(MOVED)], [undefined, `${line}\ntwo\nthree, typed\n`]);
+  }
+});
+
+test("a follow-up on a move that waits keeps what was typed before it and after it", async () => {
+  await say("Tidy up", [[move("notes.txt", MOVED)]]);
+  type("notes.txt", "one", "one, typed");
+  await say("Raise two", [[edit(MOVED, "two", "TWO")]]);
+  type("notes.txt", "three", "three, typed later");
+  assert.equal(asked(), 0);
+  applyAll();
+  assert.deepEqual(
+    [text("notes.txt"), text(MOVED)],
+    [undefined, "one, typed\nTWO\nthree, typed later\n"],
+  );
+});
+
+test("moving or removing a file with a hidden value asks nothing when nobody changed it", async () => {
+  const file = 'password: "correct-horse-battery"\nname: one\n';
+  fresh({ "app.yml": file, "old.yml": file });
+  const removal = ["delete_file", { path: "old.yml", confidence: 1 }];
+  await say("Tidy up", [[move("app.yml", "config/app.yml"), removal]]);
+  assert.equal(asked(), 0);
+  type("app.yml", "name: one", "name: typed");
+  // A follow-up that changes the moved file is on its copy with the value hidden.
+  await say("Add a size", [[edit("config/app.yml", "name: typed\n", "name: typed\nsize: 1\n")]]);
+  assert.equal(JSON.stringify(shown()).includes("[redacted"), false);
+  applyAll();
+  assert.deepEqual(ws().files, {
+    "config/app.yml": `${file.replace("one", "typed")}size: 1\n`,
+  });
+});
+
 test("a change made on an applied one that was undone holds both, whatever was typed between", async () => {
   const back = { undo: undoLast, revert: revertLast };
   for (const [how, undone] of Object.entries(back)) {

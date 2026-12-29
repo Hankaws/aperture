@@ -27,7 +27,7 @@ export async function getMyBot(q: Query, userId: string): Promise<MyBot | null> 
   const rows = await q(`select name, mascot from user_my_bot where user_id = $1`, [userId]);
   const row = rows[0];
   if (!row) return null;
-  let mascot: unknown = null;
+  let mascot: unknown;
   try {
     mascot = JSON.parse(String(row.mascot));
   } catch {
@@ -193,7 +193,7 @@ export async function searchChats(q: Query, userId: string, text: string): Promi
   for (const row of rows) {
     const id = chatOf(userId, String(row.bot_id));
     if (!id) continue;
-    let entries: ReturnType<typeof savedEntries> = [];
+    let entries: ReturnType<typeof savedEntries>;
     try {
       entries = savedEntries(JSON.parse(openText(String(row.entries || "[]"))));
     } catch {

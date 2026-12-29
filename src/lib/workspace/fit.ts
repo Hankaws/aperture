@@ -75,6 +75,57 @@ function fit(edit: ProposedEdit, file: string | undefined): FittedEdit {
 /** On the last two texts of its file: as it is, and as applying another copy would leave it (copies.ts). */
 const known = new WeakMap<ProposedEdit, { file: string | undefined; fitted: FittedEdit }[]>();
 
+type Move = { removal: ProposedEdit; file: string; fitted: [FittedEdit, FittedEdit] | null };
+/** The same for a move, by its new file. */
+const knownMoves = new WeakMap<ProposedEdit, Move[]>();
+
+/**
+ * A move is two edits: the file goes, and is new in another place. What was typed in it meanwhile goes along to the
+ * new place, and where both changed the same lines that is asked there. Null when nothing was typed.
+ */
+function fitMove(
+  arrival: ProposedEdit,
+  removal: ProposedEdit,
+  file: string,
+): [FittedEdit, FittedEdit] | null {
+  const there = fit({ ...arrival, path: removal.path, oldText: removal.oldText }, file);
+  if (!there.carried) return null;
+  const { newText, clash } = there;
+  return [
+    { ...removal, oldText: file },
+    {
+      ...arrival,
+      newText,
+      carried: true,
+      // With all its lines the person's, the file still moves.
+      ...(clash && { clash: { ...clash, mine: clash.mine ?? file } }),
+    },
+  ];
+}
+
+/** The waiting moves of files that were typed in, as edits by their path. */
+function fitMoves(
+  last: Map<string, ProposedEdit>,
+  files: Record<string, string>,
+): Map<string, FittedEdit> {
+  const out = new Map<string, FittedEdit>();
+  for (const arrival of last.values()) {
+    const from = arrival.movedFrom;
+    const removal = from === undefined ? undefined : last.get(from);
+    if (!removal?.deleted || arrival.deleted || arrival.oldText !== "") continue;
+    if (!Object.hasOwn(files, removal.path) || Object.hasOwn(files, arrival.path)) continue;
+    const file = files[removal.path]!;
+    const seen = knownMoves.get(arrival) ?? [];
+    let move = seen.find((one) => one.removal === removal && one.file === file);
+    if (!move) {
+      move = { removal, file, fitted: fitMove(arrival, removal, file) };
+      knownMoves.set(arrival, [move, ...seen.slice(0, 1)]);
+    }
+    for (const edit of move.fitted ?? []) out.set(edit.path, edit);
+  }
+  return out;
+}
+
 /**
  * Waiting edits, one per file and on the file as it is now: the last one, which
  * holds those that waited before it. The same texts give the same objects, so
@@ -82,7 +133,10 @@ const known = new WeakMap<ProposedEdit, { file: string | undefined; fitted: Fitt
  */
 export function fitEdits(edits: ProposedEdit[], files: Record<string, string>): FittedEdit[] {
   const last = new Map(edits.map((edit) => [edit.path, edit]));
+  const moved = fitMoves(last, files);
   return [...last].map(([path, edit]) => {
+    const along = moved.get(path);
+    if (along) return along;
     const file = Object.hasOwn(files, path) ? files[path] : undefined;
     const seen = known.get(edit) ?? [];
     const was = seen.find((one) => one.file === file);

@@ -246,3 +246,28 @@ test("needsTheRest: a move's halves and a rename across files apply together; a 
   assert.equal(needsTheRest(files, rename[0]!, [rename[0]!]), null);
   assert.equal(needsTheRest(files, move[0]!, [move[0]!, move[1]!]), null);
 });
+
+test("needsTheRest: a moved file that nothing imports goes and arrives together", () => {
+  const files = { "notes.md": "one\n" };
+  const half = { description: "Move", status: "pending" as const };
+  const gone = {
+    ...half,
+    id: "1",
+    path: "notes.md",
+    oldText: "one\n",
+    newText: "",
+    deleted: true,
+  };
+  const arrived = {
+    ...half,
+    id: "2",
+    path: "docs/notes.md",
+    oldText: "",
+    newText: "one\n",
+    movedFrom: "notes.md",
+  };
+  for (const edit of [gone, arrived])
+    assert.match(needsTheRest(files, edit, [gone, arrived])!, /notes\.md is being moved/);
+  assert.equal(needsTheRest({}, arrived, [gone, arrived]), null, "gone already");
+  assert.equal(needsTheRest(files, arrived, [arrived]), null, "its other half was rejected");
+});

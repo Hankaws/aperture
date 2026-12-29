@@ -1,7 +1,6 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { SitePage, SiteShell } from "@/components/site/site-page";
 import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";
@@ -20,14 +19,11 @@ function PricingPage() {
   if (!showPricing) return <Navigate to="/" />;
 
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <p className="text-center text-xs font-medium tracking-[0.16em] text-subtle uppercase">
-          Plans
-        </p>
-        <h1 className="mt-4 text-center text-4xl font-medium tracking-tight sm:text-5xl">Plans</h1>
-        <p className="mx-auto mt-3 max-w-2xl text-center text-muted">{PRICING_INTRO}</p>
+    <SiteShell>
+      <main className={SitePage.main}>
+        <p className={SitePage.eyebrow}>Plans</p>
+        <h1 className={SitePage.title}>Plans</h1>
+        <p className="mt-4 max-w-2xl text-muted">{PRICING_INTRO}</p>
         <div className="mt-10">
           <PricingTable
             currentPlan={account?.plan}
@@ -35,7 +31,7 @@ function PricingPage() {
             billing={account?.billing}
           />
         </div>
-        <div className="mx-auto mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
+        <div className="mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
           {paidPlansForSale ? (
             <>
               <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
@@ -72,7 +68,6 @@ function PricingPage() {
           </Link>
         </div>
       </main>
-      <SiteFooter />
-    </div>
+    </SiteShell>
   );
 }

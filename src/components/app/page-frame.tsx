@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteNav } from "@/components/site/site-nav";
+import { SiteShell } from "@/components/site/site-page";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { FRAME } from "./frame";
 import { DrawerContext } from "./sidebar-context";
@@ -30,26 +29,26 @@ export function PageFrame({ children }: { children: ReactNode }) {
   const site = !signedIn && !isPending;
   return (
     <DrawerContext.Provider value={signedIn ? () => setDrawer(true) : null}>
-      <div className={signedIn ? FRAME.window : "min-h-dvh bg-bg text-fg"}>
-        {signedIn && (
-          <Suspense key="side" fallback={<SidePlace />}>
-            <ShellSide drawer={drawer} onDrawer={setDrawer} />
-          </Suspense>
-        )}
-        <div key="column" className={signedIn ? FRAME.column : undefined}>
-          {signedIn && (
+      <SiteShell
+        className={signedIn ? FRAME.window : "min-h-dvh bg-bg text-fg"}
+        frame={{
+          side: signedIn && (
+            <Suspense key="side" fallback={<SidePlace />}>
+              <ShellSide drawer={drawer} onDrawer={setDrawer} />
+            </Suspense>
+          ),
+          bar: signedIn && (
             <Suspense key="bar" fallback={<BarPlace />}>
               <ShellBar onDrawer={setDrawer} />
             </Suspense>
-          )}
-          {site && <SiteNav key="nav" />}
-          {isPending && <div key="nav-place" aria-hidden className="h-14" />}
-          <div key="page" className={signedIn ? FRAME.page : undefined}>
-            {children}
-          </div>
-          {site && <SiteFooter key="footer" />}
-        </div>
-      </div>
+          ),
+          columnClassName: signedIn ? FRAME.column : undefined,
+          pageClassName: signedIn ? FRAME.page : undefined,
+          navigation: site ? "site" : isPending && !signedIn ? "pending" : "none",
+        }}
+      >
+        {children}
+      </SiteShell>
     </DrawerContext.Provider>
   );
 }

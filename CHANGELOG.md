@@ -67,6 +67,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Composer menus adapt to resizing.** The Add and Mode menus adjust to the available space when you rotate your phone or resize the panel while a menu is open.
 - **Larger Composer buttons on phones.** Add, Mode, the model picker and Send are easier to tap on touchscreens. ([#778](https://github.com/Hankaws/aperture/pull/778))
 - **A seat in a team gives the Team plan.** Whoever is added to a team has Team for as long as the seat is paid for. A plan you pay for yourself comes first. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))

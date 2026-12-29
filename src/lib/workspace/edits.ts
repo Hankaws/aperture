@@ -63,6 +63,37 @@ export function settledBy(messages: ChatMessage[], edit: ProposedEdit): string[]
   return at < 0 ? [edit.id] : waiting.slice(0, at + 1).map((row) => row.id);
 }
 
+/**
+ * Whether an edit leaves its file as `files` has it: a file that is not there removed, or the same text. That is
+ * how a turn says that it took back a change that waits, such as a new file it then named otherwise.
+ */
+export function takesBack(edit: ProposedEdit, files: Record<string, string>): boolean {
+  if (!Object.hasOwn(files, edit.path)) return Boolean(edit.deleted);
+  return !edit.deleted && edit.newText === edit.oldText;
+}
+
+/** The messages in which these waiting edits, and those they were made on, are taken back: they wait no more. */
+export function withoutTaken(
+  messages: ChatMessage[],
+  ids: string[],
+): { id: string; edits: ProposedEdit[] }[] {
+  const gone = new Set(
+    listPendingEdits(messages).flatMap((edit) =>
+      ids.includes(edit.id) ? settledBy(messages, edit) : [],
+    ),
+  );
+  return messages.flatMap(({ id, edits }) =>
+    edits?.some((edit) => gone.has(edit.id))
+      ? {
+          id,
+          edits: edits.map((edit) =>
+            gone.has(edit.id) ? { ...edit, status: "rejected" as const } : edit,
+          ),
+        }
+      : [],
+  );
+}
+
 type Chat = { messages: ChatMessage[]; files: Record<string, string> };
 
 /**

@@ -9,6 +9,7 @@ Work through every item below and record the decision before setting `APERTURE_P
 - [x] Pro costs $12 USD per month. No annual offer.
 - [x] Team costs $29 USD per seat per month. No annual offer.
 - [x] Team seat minimum is **2**. `TEAM_ORG_MIN_SEATS` is 2 and `TEAM_ORG_MAX_SEATS` stays 500. One person stays on Pro. A Team org is $29 per seat at list price ($58 for the minimum), with 200 sandbox runs per seat in one shared pool.
+- [ ] In Polar, the Team product is priced by the seat with a minimum of 2, and buyers may change the seats themselves (Settings → Customer Portal → Allow seat management). The number of seats in a team follows what Polar says, so without seats on the product every Team subscription counts as two.
 - [x] Use list prices only. Leave both Polar discount IDs unset and verify that neither product allows a trial or a coupon.
 - [x] Decide whether `paidPlansForSale` in `src/lib/billing/plans.ts` should be turned on so public pricing shows paid plans. The owner opened sales. The flag is on. Pro shows $12 a month and Team shows $29 per seat a month. Founding discounts stay off. A self-hosted copy still does not sell plans.
 
@@ -21,6 +22,7 @@ Work through every item below and record the decision before setting `APERTURE_P
 - [x] Cancel in the sandbox and confirm the account falls back to Hobby at the end of the paid period, with nothing deleted. Pro `20c3337c-0b13-48e0-855d-ae4f4805fee9` stays active until 26 January 2027 15:29 UTC, then the plan is Hobby. Team was left active.
 - [x] Replay a webhook delivery and confirm it is recognized as a duplicate. Both Pro and Team did.
 - [x] A Team org of the minimum 2 seats shares one sandbox pool of 200 × seats (400). A third member is refused. Checked offline in `team-org.server.test.ts`. A signed-in org on the live site is still to be tried.
+- [ ] Buy Team with 3 seats in the sandbox, then change them to 2 and to 4 on Polar's billing page. After each notice the team in Settings → Plan has as many seats as Polar says. Offline this is checked in `polar-webhook.server.test.ts`.
 
 ## 3. Production configuration
 

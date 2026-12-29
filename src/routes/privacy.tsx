@@ -146,9 +146,11 @@ function PrivacyPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Pro and Team on the hosted site are sold through Polar (polar.sh). Polar receives the
           email on the account, the plan, and the payment details. Aperture does not receive the
-          card number. Aperture keeps the plan, Polar's customer id, and whether the subscription is
-          still active, so the account can stay on that plan until the period ends. Canceling the
-          plan or deleting the account here does not delete Polar's record of the payment.
+          card number. Aperture keeps the plan, for Team the number of seats, Polar's customer id,
+          and whether the subscription is still active, so the account can stay on that plan until
+          the period ends. Canceling the plan or deleting the account here does not delete Polar's
+          record of the payment. In a team, everyone in it sees your name, and its owner and admins
+          see your email too.
         </p>
 
         {makesCopies && (

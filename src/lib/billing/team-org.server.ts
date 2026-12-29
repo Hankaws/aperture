@@ -70,6 +70,7 @@ export type TeamOrgFailure = { ok: false; code: TeamOrgErrorCode; error: string 
 export type TeamOrgMember = {
   userId: string;
   name: string;
+  /** Only for the owner and the admins, who add people by it. Empty for a member. */
   email: string;
   role: TeamOrgRole;
   joinedAt: string | null;
@@ -305,7 +306,7 @@ async function loadOrgView(
     members: members.map((m) => ({
       userId: m.user_id,
       name: m.name ?? "",
-      email: m.email ?? "",
+      email: yourRole === "member" ? "" : (m.email ?? ""),
       role: isRole(m.role) ? m.role : "member",
       joinedAt: isoOf(m.created_at),
       seated: asInt(m.place, 1) <= seats,

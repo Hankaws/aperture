@@ -13,7 +13,9 @@ import {
   setTeamOrgSeats,
 } from "@/lib/billing/team.api";
 import type { BillingUsageView } from "@/lib/billing/usage.server";
-import type { TeamOrgView } from "@/lib/billing/team-org.server";
+import type { TeamOrgMember, TeamOrgView } from "@/lib/billing/team-org.server";
+
+const memberName = (member: TeamOrgMember) => member.name || member.email || "Unnamed";
 
 function Meter({ id, label, used, cap }: { id: string; label: string; used: number; cap: number }) {
   const value = Math.min(used, Math.max(cap, 0));
@@ -170,17 +172,15 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
   const load = useCallback(async () => {
     try {
       const result = await getTeamOrg();
-      if (!result.ok) {
-        setHidden(true);
-        return;
-      }
+      // What is shown stays: one read that failed says nothing about the team.
+      if (!result.ok) return;
       setHidden(false);
       setOrg(result.org);
       setCanCreate(result.canCreate);
       setPaidSeats(result.paidSeats);
       if (result.org) setSeats(String(result.org.seats));
     } catch {
-      setHidden(true);
+      // As above.
     }
   }, []);
 
@@ -287,7 +287,7 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
             {org.members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-fg">
-                  {m.name || m.email}{" "}
+                  {memberName(m)}{" "}
                   <span className="text-muted">
                     ({m.role}
                     {!m.seated && ", no seat"})
@@ -304,7 +304,7 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
                         void run(() => removeTeamOrgMember({ data: { member: m.userId } }))
                       }
                     >
-                      Remove {m.name || m.email}
+                      Remove {memberName(m)}
                     </Button>
                   )}
               </li>

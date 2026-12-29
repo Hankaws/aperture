@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { ChangeMap } from "@/components/site/change-map";
 import { CopyBlock } from "@/components/site/copy-block";
+import { CopyCheckComment } from "@/components/site/copy-check-comment";
+import { checkCommentMarkdown } from "@/lib/github/check-comment";
 import { ResultImage } from "@/components/site/result-image";
 import { RecentChecks } from "@/components/site/recent-checks";
 import { ConnectWithGithub } from "@/components/site/github-connect";
@@ -415,9 +417,13 @@ function Result({
             </ul>
           )}
           {!sample && (
-            <p className="mt-3">
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <CopyCheckComment
+                key={result.checkedAt + pullLinkPath(link)}
+                comment={checkCommentMarkdown(result, origin)}
+              />
               <OpenInEditor owner={pull.owner} repo={pull.repo} />
-            </p>
+            </div>
           )}
         </header>
         {result.map && <ChangeMap map={result.map} />}

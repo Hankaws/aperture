@@ -159,6 +159,38 @@ export function projectOpen(
   return { kind: "ask", current: current.label, next: label || current.label };
 }
 
+/** Who still has the open project once another one is in its place. */
+export type KeptBy = "account" | "browser" | "unsaved" | "unknown";
+
+/**
+ * What the person reads before another project takes the place of the open one. `keptBy` is null
+ * while its last changes are on their way to the account, and "browser" when there is no account.
+ */
+export function replaceWords(
+  open: { current: string; next: string; thread: boolean; secrets: boolean },
+  keptBy: KeptBy | null,
+  saving = false,
+): string {
+  const { current, next, thread, secrets } = open;
+  const opening = `${current} is open. Opening ${current === next ? "this folder" : next} replaces it`;
+  const changes = (whose: string) => (thread ? `${whose} and the thread` : whose);
+  switch (keptBy) {
+    case "account": {
+      const without = [thread && "the thread", secrets && "its secret files, such as .env"];
+      const rest = without.filter(Boolean).join(" and ");
+      return `${opening} here. It stays in your account${rest && `, without ${rest}`}.`;
+    }
+    case "browser":
+      return `${opening}. ${changes("Your changes")} are only in this browser, so they go.`;
+    case "unsaved":
+      return `${opening}. ${changes("Your last changes")} are not in your account, so they go.`;
+    case "unknown":
+      return `${opening}.${thread ? " The thread here goes." : ""}`;
+    case null:
+      return `${opening}.${saving ? " Your last changes are being saved…" : ""}`;
+  }
+}
+
 export function readProjectStarted(): boolean {
   if (typeof window === "undefined") return false;
   try {

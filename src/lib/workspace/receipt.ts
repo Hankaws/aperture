@@ -14,6 +14,7 @@
  * Pure: tests import it directly.
  */
 import { diffStats } from "../agent/apply-edit.ts";
+import { asCell, asWritten } from "../github/as-written.ts";
 import { isTestPath } from "../runner/tampering.ts";
 import { groupRuns } from "./board.ts";
 import type { ChatMessage, PlanEntry, ProposedEdit, ToolTrace } from "./types.ts";
@@ -208,9 +209,9 @@ export function runFor(
   return { request, ...(plan ? { plan } : {}), traces };
 }
 
-function cell(text: string): string {
-  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
-}
+const inCode = (path: string) => `\`${path.replace(/`/g, "'")}\``;
+/** Shortened before it is made Markdown, so nothing is cut through the middle. */
+const cell = (text: string, max: number) => asCell(text.replace(/\s+/g, " ").trim().slice(0, max));
 
 const MARK: Record<Risk, string> = { high: "🔴", look: "🟡", low: "⚪" };
 
@@ -223,18 +224,18 @@ export function receiptMarkdown(receipts: Receipt[]): string {
   const parts: string[] = ["## Review receipt", ""];
   for (const receipt of receipts) {
     if (receipt.files.length === 0) continue;
-    parts.push(`**Asked:** ${cell(receipt.request).slice(0, 300) || "(no request)"}`, "");
-    parts.push(`**Start here:** ${receipt.lookAt}`, "");
+    parts.push(`**Asked:** ${cell(receipt.request, 300) || "(no request)"}`, "");
+    parts.push(`**Start here:** ${asWritten(receipt.lookAt)}`, "");
     parts.push("| | File | Change | Why look |", "|---|---|---|---|");
     for (const file of receipt.files) {
       const size = file.deleted ? "deleted" : `+${file.added} −${file.removed}`;
       const what = [file.step ? `Plan: ${file.step}` : "", file.change].filter(Boolean).join(" — ");
       parts.push(
-        `| ${MARK[file.risk]} | \`${cell(file.path)}\` (${size}) | ${cell(what).slice(0, 200)} | ${cell(file.reasons.join("; ")) || "—"} |`,
+        `| ${MARK[file.risk]} | ${inCode(file.path).replace(/\|/g, "\\|")} (${size}) | ${cell(what, 200)} | ${asCell(file.reasons.join("; ")) || "—"} |`,
       );
     }
     if (receipt.read.length > 0) {
-      const shown = receipt.read.slice(0, 12).map((p) => `\`${cell(p)}\``);
+      const shown = receipt.read.slice(0, 12).map(inCode);
       parts.push(
         "",
         `Read before writing, not changed: ${shown.join(", ")}${receipt.read.length > 12 ? ` and ${receipt.read.length - 12} more` : ""}.`,

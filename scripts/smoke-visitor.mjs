@@ -94,12 +94,13 @@ async function waitForText(page, pattern, ms) {
 }
 
 /** A browser profile; on the demo host every request to the app carries the live site's forwarded host. */
-async function profile(browser, { demoHost, phone = false }) {
-  const context = await browser.newContext(
-    phone
+async function profile(browser, { demoHost, phone = false, userAgent }) {
+  const context = await browser.newContext({
+    ...(phone
       ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
-      : { viewport: { width: 1440, height: 900 } },
-  );
+      : { viewport: { width: 1440, height: 900 } }),
+    ...(userAgent ? { userAgent } : {}),
+  });
   if (demoHost) {
     await context.route(`${base}/**`, (route) =>
       route.continue({
@@ -698,6 +699,45 @@ try {
     await context.close();
   }
 
+  // Google signs nobody in inside another app, so the page says how to get to a real browser.
+  if (!given) {
+    const context = await profile(browser, {
+      demoHost: true,
+      phone: true,
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.94",
+    });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const asked = "/login?next=%2Fcheck&pr=acme%2Fapp%2F7";
+    await page.goto(`${base}${asked}&error=access_denied`, { waitUntil: "networkidle" });
+    const note = page.getByRole("note");
+    await note.waitFor({ timeout: 10_000 }).catch(() => undefined);
+    const words = await note.innerText().catch(() => "");
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    check(
+      /inside X\.[\s\S]*in Safari instead/.test(words) && wide <= 0,
+      `/login opened inside another app says what to do (${wide}px too wide)`,
+    );
+    await page.getByRole("button", { name: "Copy the link" }).click();
+    await page.getByRole("button", { name: "Link copied" }).waitFor({ timeout: 5_000 });
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    const link = new URL(copied);
+    check(
+      link.origin === base &&
+        link.pathname === "/login" &&
+        link.searchParams.get("next") === "/check" &&
+        link.searchParams.get("pr") === "acme/app/7" &&
+        !link.searchParams.has("error"),
+      `the copied link opens the same page in the real browser${copied ? "" : ": nothing copied"}`,
+    );
+    clean(errors, "sign-in inside another app");
+    await context.close();
+  }
+
   // 2. On the live site's host: sign in, Composer plays a recording, a paid plan is refused, the project is saved.
   {
     const context = await profile(browser, { demoHost: true });
@@ -905,6 +945,19 @@ try {
       !/Replay model/.test(await bodyText(page)),
       "off the demo host, Composer does not claim to be the replay model",
     );
+    if (!given) {
+      await page.locator(".cm-content").first().click();
+      await page.keyboard.press("Control+k");
+      const words = page.getByPlaceholder("Describe the change for the selected code");
+      await words.fill("Say it shorter");
+      await words.press("Enter");
+      const box = page.locator("form", { has: words });
+      check(
+        (await words.inputValue({ timeout: 5_000 }).catch(() => "")) === "Say it shorter" &&
+          /Add your Grok key in Settings\./.test(await box.innerText().catch(() => "")),
+        "Ctrl+K without a key says what is missing, and keeps what was typed",
+      );
+    }
     clean(errors, "other host");
     await context.close();
   }

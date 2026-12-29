@@ -1,3 +1,5 @@
+import { isSignedOut } from "../ask-server.ts";
+
 /** What the page knows about the account that is open. */
 export type AccountState<A> = {
   userId: string | null;
@@ -19,8 +21,6 @@ type Ports<A> = {
 const RETRY_MS = [2_000, 5_000, 15_000, 45_000, 120_000];
 
 const CLOSED = { userId: null, account: null, loading: false, failed: null } as const;
-
-const signedOut = (error: unknown) => error instanceof Error && error.message === "Unauthorized";
 
 /**
  * One account for the whole page. Every part that shows something of it shares one read, and one
@@ -67,7 +67,7 @@ export function createAccountReader<A>(ports: Ports<A>) {
     } catch (error) {
       if (token !== epoch) return state.account;
       // Signed out elsewhere: nothing of the account stays on the page, and asking again is no use.
-      if (signedOut(error)) {
+      if (isSignedOut(error)) {
         ports.note?.(null);
         put({ account: null, failed: "signed-out" });
         return null;

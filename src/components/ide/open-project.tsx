@@ -19,11 +19,16 @@ import { parseGithubUrl } from "@/lib/github/parse";
 import { abortAgent } from "@/lib/agent/run";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-local";
+import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
 import { registerImportHandlers } from "@/lib/workspace/import-bridge";
 import type { ImportResult } from "@/lib/workspace/project-files";
-import { projectOpen, takeOpenRepo } from "@/lib/workspace/project";
+import { projectOpen, replaceWords, takeOpenRepo, type KeptBy } from "@/lib/workspace/project";
 import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-face";
 import { useWorkspace } from "@/lib/workspace/store";
+import { whoKeepsIt } from "@/lib/workspace/sync-controller";
+import { downloadOpenProject } from "@/lib/workspace/download";
+import { wordsOf } from "@/lib/ask-server";
+import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { TokenLeft } from "@/lib/github/token-left";
@@ -44,6 +49,7 @@ type Pending =
       next: string;
     }
   | { kind: "repo"; slug: string; current: string; next: string }
+  | { kind: "demo"; current: string; next: string }
   | { kind: "link"; slug: string };
 
 function finishImport(result: ImportResult, source?: GithubSource | null) {
@@ -61,6 +67,12 @@ function finishImport(result: ImportResult, source?: GithubSource | null) {
     .filter(Boolean)
     .join(" · ");
   toast.success(`Opened ${result.name} · ${count} files${extra ? ` · ${extra}` : ""}`);
+}
+
+/** The sample project as it was, also over what was tried in it. */
+function startDemo() {
+  abortAgent();
+  useWorkspace.getState().loadDemo();
 }
 
 export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null }) {
@@ -156,6 +168,14 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
     return registerImportHandlers({
       pickFolder: () => folderRef.current?.click(),
       pickZip: () => zipRef.current?.click(),
+      openDemo: () => {
+        hydrateProjectOnce();
+        const face = projectFaceNow();
+        const decision = projectOpen(face, { label: DEMO_WORKSPACE_NAME, repo: null });
+        if (decision.kind === "ask" && decision.current !== DEMO_WORKSPACE_NAME)
+          setPending({ kind: "demo", current: decision.current, next: decision.next });
+        else startDemo();
+      },
     });
   }, []);
 
@@ -167,7 +187,7 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
       const result = await importLocalFiles(list, name);
       consider(result);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not open files");
+      toast.error(wordsOf(error, "Could not open files"));
     } finally {
       setBusy(false);
     }
@@ -195,7 +215,7 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
           const files = await filesFromDataTransfer(e.dataTransfer!);
           await importFiles.current(files);
         } catch (error) {
-          toast.error(error instanceof Error ? error.message : "Drop failed");
+          toast.error(wordsOf(error, "Drop failed"));
         } finally {
           setBusy(false);
         }
@@ -250,7 +270,8 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
           onReplace={() => {
             const chosen = pending;
             setPending(null);
-            if (chosen.kind === "files") finishImport(chosen.result, chosen.source);
+            if (chosen.kind === "demo") startDemo();
+            else if (chosen.kind === "files") finishImport(chosen.result, chosen.source);
             else void fetchRepo(chosen.slug);
           }}
         />
@@ -292,7 +313,21 @@ function ReplaceDialog({
 }) {
   const modal = useModal<HTMLDivElement>(onKeep);
   const title = useId();
-  const same = current === next;
+  const thread = useWorkspace((s) => s.messages.length > 0);
+  const secrets = useWorkspace((s) => Object.keys(s.files).some(isSecretPath));
+  const saving = useWorkspace((s) => s.syncState === "saving");
+  // What was typed last is saved before the person is told what goes, and before it can go.
+  const [keptBy, setKeptBy] = useState<KeptBy | null>(null);
+  useEffect(() => {
+    if (link) return;
+    let here = true;
+    void whoKeepsIt().then((who) => {
+      if (here) setKeptBy(who);
+    });
+    return () => {
+      here = false;
+    };
+  }, [link]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
       <button
@@ -311,18 +346,31 @@ function ReplaceDialog({
         <h2 id={title} className="text-base font-medium">
           {link ? "Open this repository?" : "Replace this project?"}
         </h2>
-        <p className="mt-2 text-sm text-pretty text-muted">
+        <p className="mt-2 text-sm text-pretty text-muted" aria-live="polite">
           {link
             ? `A link asked to open ${next}. Nothing is fetched until you say so.`
-            : same
-              ? `${current} is open. Opening this folder replaces it. The thread here goes.`
-              : `${current} is open. Opening ${next} replaces it. The thread here goes.`}
+            : replaceWords({ current, next, thread, secrets }, keptBy, saving)}
         </p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button variant="ghost" size="sm" type="button" onClick={onKeep}>
             {link ? "Don't open" : "Keep this project"}
           </Button>
-          <Button size="sm" type="button" disabled={busy} onClick={onReplace}>
+          {(keptBy === "browser" || keptBy === "unsaved") && (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={() => void downloadOpenProject()}
+            >
+              Download it
+            </Button>
+          )}
+          <Button
+            size="sm"
+            type="button"
+            disabled={busy || (!link && keptBy === null)}
+            onClick={onReplace}
+          >
             {link ? "Open it" : "Replace it"}
           </Button>
         </div>

@@ -34,7 +34,7 @@ export type BrowserRuns = {
 
 /** The outcome the tab reports back; the shape `runTestsInBrowser` returns. */
 export type HandoffOutcome =
-  | { kind: "unsupported"; reason: string }
+  | { kind: "unsupported"; reason: string; unloaded?: true }
   | {
       kind: "done";
       passed: boolean;

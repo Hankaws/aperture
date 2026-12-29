@@ -6,9 +6,12 @@ import type { CheckStatus } from "./checks.ts";
  * them. It never changes what Apply allows: that stays `canApply`.
  */
 export type Verdict = {
-  /** "choose": nothing fails, but the person still has to pick lines, and the checks ran with one side only. */
-  state: "checking" | "safe" | "choose" | "held";
-  /** Checks that ran or are running. A skipped check ("a dash") did not run, so it is not counted. */
+  /**
+   * "choose": nothing fails, but the person still has to pick lines, and the checks ran with one side only.
+   * "reload": nothing fails, but a check could not load, and it runs once the page is loaded again.
+   */
+  state: "checking" | "safe" | "choose" | "held" | "reload";
+  /** Checks that ran or are running. A skipped check ("a dash") did not run, nor did one that did not load. */
   total: number;
   passed: number;
   failed: number;
@@ -36,29 +39,39 @@ function nounFor(n: number, one: string, many: string): string {
 type Waiting = { notes: number; clashes: number };
 
 export function checkVerdict(
-  rows: Array<{ status: CheckStatus }>,
+  rows: Array<{ status: CheckStatus; unloaded?: true }>,
   { notes, clashes }: Waiting = { notes: 0, clashes: 0 },
 ): Verdict {
   const count = (status: CheckStatus) => rows.filter((row) => row.status === status).length;
   const skipped = count("skip");
-  const total = rows.length - skipped;
+  const unloaded = rows.filter((row) => row.unloaded && row.status === "running").length;
+  const total = rows.length - skipped - unloaded;
   const passed = count("pass");
   const failed = count("fail");
   const alreadyFailing = count("warn");
-  const running = count("running");
+  const running = count("running") - unloaded;
   const state: Verdict["state"] =
-    failed > 0 ? "held" : running > 0 ? "checking" : clashes > 0 ? "choose" : "safe";
+    failed > 0
+      ? "held"
+      : running > 0
+        ? "checking"
+        : unloaded > 0
+          ? "reload"
+          : clashes > 0
+            ? "choose"
+            : "safe";
   const noun = nounFor(total, "check", "checks");
 
   // An amber check was failing before this change, so the headline never counts it
   // against the change: "5 of 6 passed" read as if the change broke the sixth.
   let headline: string;
-  const settled = running === 0;
+  const settled = running === 0 && state !== "reload";
   if (state === "held" && !settled)
     headline = `Checking: ${total - running} of ${total} done, ${failed} failing so far`;
   else if (state === "held")
     headline = `Held back: this change fails ${failed} of ${total} ${noun}`;
   else if (state === "checking") headline = `Checking: ${total - running} of ${total} done`;
+  else if (state === "reload") headline = "Reload the page to finish the checks";
   else if (state === "choose") headline = "Choose which lines to keep";
   else if (total === 0) headline = "Nothing to check here";
   else if (alreadyFailing > 0)
@@ -79,6 +92,8 @@ export function checkVerdict(
   if (state === "held") lines.push("Apply is held until it is fixed.");
   if (state === "checking") lines.push("Apply unlocks when every check is in.");
   if (state === "held" && !settled) lines.push(`${running} still checking`);
+  if (unloaded > 0 && running === 0) lines.push(`${unloaded} did not load`);
+  if (state === "reload") lines.push("Your change stays staged");
   if (alreadyFailing > 0)
     lines.push(`${alreadyFailing} already failing before this change, not caused by it`);
   if (skipped > 0) lines.push(`${skipped} could not run`);

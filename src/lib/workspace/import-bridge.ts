@@ -1,6 +1,7 @@
 type Handlers = {
   pickFolder: () => void;
   pickZip: () => void;
+  openDemo: () => void;
 };
 
 let handlers: Handlers | null = null;
@@ -18,4 +19,9 @@ export function pickFolder() {
 
 export function pickZip() {
   handlers?.pickZip();
+}
+
+/** The sample project. Asks first when another project is open. */
+export function openDemo() {
+  handlers?.openDemo();
 }

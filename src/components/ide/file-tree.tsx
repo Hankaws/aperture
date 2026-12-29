@@ -15,7 +15,6 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
 import { cn, extOf } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
@@ -23,7 +22,7 @@ import { deleteFileWithUndo } from "@/lib/workspace/delete-file";
 import { useIdeUi } from "@/lib/ui-store";
 import { menuKeyTarget } from "@/lib/ui/menu-keys";
 import { pickFolder, pickZip } from "@/lib/workspace/import-bridge";
-import { downloadCurrentWorkspace } from "@/lib/workspace/download";
+import { downloadOpenProject } from "@/lib/workspace/download";
 import { Button } from "@/components/ui/button";
 import { SearchPanel } from "./search-panel";
 import { ReferencesPanel } from "./references-panel";
@@ -214,15 +213,6 @@ function TreeItem({
   );
 }
 
-async function saveZip() {
-  try {
-    const result = await downloadCurrentWorkspace();
-    toast.success(`Downloaded ${result.name} · ${result.count} files`);
-  } catch (error) {
-    toast.error(error instanceof Error ? error.message : "Could not download");
-  }
-}
-
 function OpenMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -259,7 +249,7 @@ function OpenMenu() {
     { label: "Open folder", icon: FolderOpen, run: () => pickFolder() },
     { label: "Open zip", icon: FileArchive, run: () => pickZip() },
     { label: "Open GitHub", icon: Github, run: () => setGithubOpen(true) },
-    { label: "Download zip", icon: Download, run: () => void saveZip() },
+    { label: "Download zip", icon: Download, run: () => void downloadOpenProject() },
   ];
 
   function close(refocus: boolean) {

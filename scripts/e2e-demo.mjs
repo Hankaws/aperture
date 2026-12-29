@@ -832,6 +832,13 @@ try {
       (await page.locator("[cmdk-group-heading]", { hasText: /^Files$/ }).count()) === 0,
       "no empty Files heading when no file matches",
     );
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("theme light");
+    const found = await page.locator(".cmdk-item").allTextContents();
+    check(
+      found.length === 1 && /light/i.test(found[0]),
+      `the palette leaves only the commands that have the typed words (${found.length} rows: ${found[0]})`,
+    );
     await page.keyboard.press("Escape");
 
     await page.getByText("Make listTasks return a number", { exact: true }).first().click();
@@ -1392,6 +1399,17 @@ try {
       other && (await starts("# Another project")),
       "in another project, Ctrl+Z does not bring the last project's text",
     );
+
+    await page.keyboard.press("Control+p");
+    await page.keyboard.type("harbor demo");
+    await page.keyboard.press("Enter");
+    const asks = page.getByRole("dialog", { name: "Replace this project?" });
+    await asks.getByText("It stays in your account").waitFor({ timeout: 10_000 });
+    await asks.getByRole("button", { name: "Keep this project" }).click({ timeout: 10_000 });
+    check(
+      (await asks.count()) === 0 && (await starts("# Another project")),
+      "the demo from the palette asks before it replaces another project, and says who keeps it",
+    );
     check(errors.length === 0, `Ctrl+Z console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     rmSync(folder, { recursive: true, force: true });
     await context.close();
@@ -1737,6 +1755,48 @@ try {
     await context.close();
     site.closeAllConnections();
     site.close();
+  }
+
+  // 17. The parts of the page that run the checks do not come, as in a tab from before a new version went live. Apply
+  // waits, and the page loaded again brings the checks to the change that is still there.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const parts = /\/assets\/(bundle|tsc\.worker)-[^/]+\.js$/;
+    await context.route(parts, (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.getByRole("button", { name: "Import patch" }).first().click();
+    const [was, now] = ["start + 1, start + pageSize + 1", "start, start + pageSize"];
+    const line = (inside) => `  return tasks.slice(${inside});`;
+    await page
+      .getByPlaceholder(/Paste a unified diff/)
+      .fill(`--- a/src/store.ts\n+++ b/src/store.ts\n@@ -1 +1 @@\n-${line(was)}\n+${line(now)}\n`);
+    await page.getByRole("button", { name: "Stage diffs" }).click();
+    const strip = page.locator("[data-review-strip]");
+    const verdict = strip.locator("[data-verdict-bar]");
+    const again = verdict.getByRole("button", { name: "Reload the page" });
+    await again.waitFor({ timeout: 30_000 }).catch(() => {});
+    check(
+      /^Reload the page to finish the checks/.test(await verdict.innerText()) &&
+        (await page.getByRole("button", { name: /^Apply/ }).count()) === 0,
+      "checks that did not load are not passed over: Apply waits, and the strip says what helps",
+    );
+    await context.unroute(parts);
+    await again.click();
+    await strip
+      .locator('[data-check="types"][data-status="pass"]')
+      .waitFor({ state: "attached", timeout: 30_000 })
+      .catch(() => {});
+    check(
+      await eventually(
+        page,
+        async () => /^Safe to apply/.test(await verdict.innerText().catch(() => "")),
+        30_000,
+      ),
+      "the page loaded again checks the change that was still there",
+    );
+    await context.close();
   }
 } finally {
   await browser.close();

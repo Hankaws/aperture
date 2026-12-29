@@ -211,6 +211,32 @@ test("as Markdown: the request, where to start, a table by risk, and no stray pi
   assert.match(md, /every change is checked before it can be applied\.$/);
 });
 
+test("a receipt reads on GitHub as it does in the editor", () => {
+  const path = "src/__tests__/cart.test.ts";
+  const md = receiptMarkdown([
+    receiptFor({
+      request: `@problems make \`total()\` give a Map<string, number>, ${"x".repeat(400)}`,
+      traces: [read("src/a|b.ts"), read(path)],
+      edits: [edit(path, "a\n", "b\n", "Expect Promise<number> | null")],
+    }),
+  ]);
+  assert.ok(
+    md.includes("**Asked:** `@problems` make `total()` give a Map&lt;string, number&gt;, xxx"),
+  );
+  // The folder keeps its underscores where the file is named in a sentence, and in code.
+  assert.ok(
+    md.includes(
+      "**Start here:** Start with src/\\_\\_tests\\_\\_/cart.test.ts: it changes the tests.",
+    ),
+  );
+  assert.ok(
+    md.includes(
+      "| 🔴 | `src/__tests__/cart.test.ts` (+1 −1) | Expect Promise&lt;number&gt; \\| null | changes the tests |",
+    ),
+  );
+  assert.ok(md.includes("not changed: `src/a|b.ts`."));
+});
+
 test("what is sent to GitHub gets the receipts of the runs that made it, newest first", () => {
   const applied = (path: string, newText: string, id: string): ProposedEdit => ({
     ...edit(path, "old\n", newText, `Change ${path}`),

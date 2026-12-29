@@ -38,6 +38,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
+import { saveWorkspaceNow } from "@/lib/workspace/sync-controller";
 
 function useKeyboardInset() {
   const [inset, setInset] = useState(0);
@@ -338,7 +339,9 @@ export function IdeShell({
         setHelpOpen(true);
       } else if (key === "s") {
         e.preventDefault();
-        toast.success("Saved", { id: "workspace-saved" });
+        void saveWorkspaceNow().then((kept) => {
+          if (kept) toast.success("Saved", { id: "workspace-saved" });
+        });
         const saved = useWorkspace.getState().activePath;
         void runSaveHooks(saved);
         if (saved) useWorkspace.getState().markSaved([saved]);

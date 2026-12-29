@@ -1,4 +1,5 @@
 import type { ProposedEdit } from "../workspace/types";
+import { asWritten } from "./as-written.ts";
 
 export type GithubReviewComment = {
   path: string;
@@ -27,12 +28,14 @@ export function githubReview(edits: ProposedEdit[]): GithubReview | null {
   for (const edit of edits) {
     if (edit.status !== "pending" || !edit.notes?.length) continue;
     for (const note of edit.notes) {
-      const text = note.text.replace(/\s+/g, " ").trim().slice(0, 400);
-      if (text.length < 4) continue;
+      const said = note.text.replace(/\s+/g, " ").trim().slice(0, 400);
+      if (said.length < 4) continue;
+      const text = asWritten(said);
       const sure =
         typeof note.confidence === "number" ? ` (${Math.round(note.confidence * 100)})` : "";
       const line = lineOf(edit.newText, note.excerpt);
-      lines.push(line ? `${edit.path}:${line}${sure} ${text}` : `${edit.path}${sure} ${text}`);
+      const file = asWritten(edit.path);
+      lines.push(line ? `${file}:${line}${sure} ${text}` : `${file}${sure} ${text}`);
       if (!line) continue;
       if (comments.some((row) => row.path === edit.path && row.line === line && row.body === text))
         continue;

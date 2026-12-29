@@ -113,6 +113,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A request that fails says what to do.** Without a connection, with a host's error page in between, or once the sign-in had ended, messages read "Failed to fetch", a page of HTML, or "Unauthorized". ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Opening another project says what goes, and saves first.** The question before a folder, a repository or the demo takes the place of the open project first saves what was typed last. Then it says whether the project stays in your account, or that your changes are only in this browser or not saved, with a button to download them. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **"Saved" is said once the project is saved.** The status bar says "Saving…" until then, Ctrl+S saves at once, and somebody who types without a pause is saved every 20 seconds. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Comments on GitHub show types and file names in full.** `Promise<string>` lost its `<string>` and `src/__tests__/cart.ts` its underscores, in Agent Check's comment, the bot's replies, the comments copied from /check, and what the editor sends with a pull request. `@ts-expect-error` no longer links to whoever has that name. ([#768](https://github.com/Hankaws/aperture/pull/768))

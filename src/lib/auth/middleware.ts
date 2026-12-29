@@ -1,10 +1,28 @@
 import { createMiddleware } from "@tanstack/react-start";
+import { askServer, inWords } from "@/lib/ask-server";
+
+/**
+ * The browser's half of the three below. In the live preview (a partitioned iframe) the session
+ * rides a bearer token and not a cookie, so it goes along; there is none when deployed. A call that
+ * gets no answer, or one that is not ours, fails with words a person can read.
+ */
+const fromBrowser = createMiddleware({ type: "function" }).client(async ({ next }) => {
+  try {
+    const { getBearerToken } = await import("./client");
+    return await next({
+      sendContext: { bearerToken: getBearerToken() ?? undefined },
+      fetch: askServer,
+    });
+  } catch (error) {
+    throw inWords(error);
+  }
+});
 
 /**
  * Auth middleware for server functions — the standard way to get the caller's
  * verified user id. When deployed the session cookie is same-origin and rides
  * along automatically. In the live preview the client also forwards the bearer
- * token (partitioned cookies) via the `.client` hook below — call sites do not
+ * token (partitioned cookies) via `fromBrowser` above — call sites do not
  * thread it themselves.
  *
  *   import { createServerFn } from "@tanstack/react-start";
@@ -26,13 +44,7 @@ import { createMiddleware } from "@tanstack/react-start";
  * per-user data and scope every query by `context.userId`.
  */
 export const authMiddleware = createMiddleware({ type: "function" })
-  .client(async ({ next }) => {
-    // Live preview (partitioned iframe): the session rides a bearer token, not a
-    // cookie, so forward it to the server. Null when deployed (cookie auth), so
-    // this is a no-op there.
-    const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
-  })
+  .middleware([fromBrowser])
   .server(async ({ next, context }) => {
     // ONLY import `*.server` modules here. This file is dual client/server
     // (bearer hook on the client). A plain `./isolation` path was renamed to
@@ -59,10 +71,7 @@ export const authMiddleware = createMiddleware({ type: "function" })
  * throws `UnauthorizedError`.
  */
 export const agentCallerMiddleware = createMiddleware({ type: "function" })
-  .client(async ({ next }) => {
-    const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
-  })
+  .middleware([fromBrowser])
   .server(async ({ next, context }) => {
     // Only `*.server` modules here, as in authMiddleware above.
     const { assertSameSiteRequest } = await import("./isolation.server");
@@ -91,10 +100,7 @@ export const agentCallerMiddleware = createMiddleware({ type: "function" })
  * null caller.
  */
 export const publicCallerMiddleware = createMiddleware({ type: "function" })
-  .client(async ({ next }) => {
-    const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
-  })
+  .middleware([fromBrowser])
   .server(async ({ next, context }) => {
     // Only `*.server` modules here, as in authMiddleware above.
     const { assertSameSiteRequest } = await import("./isolation.server");

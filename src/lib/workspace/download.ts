@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { wordsOf } from "@/lib/ask-server";
 import { isSecretPath, safeRelPath } from "@/lib/security/redact";
 import { useWorkspace } from "./store";
 
@@ -55,6 +56,6 @@ export async function downloadOpenProject(): Promise<void> {
     const count = await downloadWorkspace(name, files);
     toast.success(`Downloaded ${name} · ${count} files`);
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : "Could not download");
+    toast.error(wordsOf(error, "Could not download"));
   }
 }

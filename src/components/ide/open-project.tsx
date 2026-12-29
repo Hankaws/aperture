@@ -27,6 +27,7 @@ import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-
 import { useWorkspace } from "@/lib/workspace/store";
 import { whoKeepsIt } from "@/lib/workspace/sync-controller";
 import { downloadOpenProject } from "@/lib/workspace/download";
+import { wordsOf } from "@/lib/ask-server";
 import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -186,7 +187,7 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
       const result = await importLocalFiles(list, name);
       consider(result);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not open files");
+      toast.error(wordsOf(error, "Could not open files"));
     } finally {
       setBusy(false);
     }
@@ -214,7 +215,7 @@ export function OpenProjectHost({ openRepo = null }: { openRepo?: string | null 
           const files = await filesFromDataTransfer(e.dataTransfer!);
           await importFiles.current(files);
         } catch (error) {
-          toast.error(error instanceof Error ? error.message : "Drop failed");
+          toast.error(wordsOf(error, "Drop failed"));
         } finally {
           setBusy(false);
         }

@@ -1,3 +1,4 @@
+import { isSignedOut } from "../ask-server.ts";
 import { PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
@@ -74,9 +75,6 @@ export function whyNotCreated(error: unknown): string | null {
 }
 
 const SIGNED_OUT = "You are signed out. Sign in to save this project.";
-
-/** The server's answer when nobody is signed in (`UnauthorizedError` in auth/verify.server.ts). */
-const isSignedOut = (error: unknown) => error instanceof Error && error.message === "Unauthorized";
 
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the

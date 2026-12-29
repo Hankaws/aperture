@@ -29,6 +29,32 @@ type ValueSet = {
   line: number;
 };
 
+type DiffFile = Pick<ProposedEdit, "path" | "oldText" | "newText">;
+
+type Relocation = {
+  path: string;
+  key: string;
+  index: number;
+  subject: string;
+};
+
+/** What the changed files say about lists: each file is read once, however many lists ask. */
+type Moves = {
+  /** The lists that a value was newly added to. */
+  gained: Map<string, Relocation[]>;
+  /** `list(subject)` for each `list.includes(subject)` and `list.has(subject)`. */
+  asked: Set<string>;
+  /** The names in each file, by its path. */
+  names: Map<string, Set<string>>;
+  /** How many more times to look for where a value went. */
+  looks: number;
+};
+
+type RelocationContext = {
+  readonly files: readonly DiffFile[];
+  moves?: Moves;
+};
+
 const CODE_PATH = /\.[cm]?[jt]sx?$/i;
 // These patterns run over whole files, whatever is in them. So a repeat in them has an end, and a
 // name or a number is read from its first character only: without that, one long line is read again
@@ -43,21 +69,43 @@ const QUOTED = String.raw`\\.|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\`(?:\\.|[
 const NAMED = 5;
 /** After so many switches without an end, a file is not read for more of them. */
 const MOST_UNCLOSED = 20;
+/** After so many looks for where a value went, the rest of a change counts as dropped. */
+const MOST_LOOKS = 200_000;
 
 export class ContractDiff {
   /** Compare every edited non-test code file before and after for narrowed value sets. */
   static findings(edits: readonly ProposedEdit[]): ContractFinding[] {
     const out: ContractFinding[] = [];
+    const context: RelocationContext = {
+      files: edits.filter(
+        (edit) =>
+          CODE_PATH.test(edit.path) &&
+          !isTestPath(edit.path) &&
+          !edit.deleted &&
+          !edit.trimmed &&
+          Boolean(edit.newText) &&
+          edit.oldText !== edit.newText,
+      ),
+    };
     for (const edit of edits) {
       if (!CODE_PATH.test(edit.path) || isTestPath(edit.path)) continue;
       if (!edit.oldText || !edit.newText || edit.oldText === edit.newText) continue;
-      out.push(...ContractDiff.compareFile(edit.path, edit.oldText, edit.newText));
+      out.push(...ContractDiff.compare(edit.path, edit.oldText, edit.newText, context));
     }
     return out;
   }
 
   /** Compare one file's before and after source text. */
   static compareFile(path: string, oldText: string, newText: string): ContractFinding[] {
+    return ContractDiff.compare(path, oldText, newText, { files: [{ path, oldText, newText }] });
+  }
+
+  private static compare(
+    path: string,
+    oldText: string,
+    newText: string,
+    context: RelocationContext,
+  ): ContractFinding[] {
     const before = ContractDiff.groupByKey(ContractDiff.extract(oldText));
     const after = ContractDiff.groupByKey(ContractDiff.extract(newText));
     const out: ContractFinding[] = [];
@@ -74,7 +122,14 @@ export class ContractDiff {
         // Strict subset: every remaining value existed before, and at least one was dropped.
         const allKept = [...next.values].every((v) => prev.values.has(v));
         if (!allKept) continue;
-        const dropped = [...prev.values].filter((v) => !next.values.has(v));
+        let dropped = [...prev.values].filter((v) => !next.values.has(v));
+        if (next.key.startsWith("collection:") || next.key.startsWith("includes:")) {
+          const moves = (context.moves ??= ContractDiff.moves(context.files));
+          const isMoved = (to: Relocation) =>
+            !(to.path === path && to.key === key && to.index === i) &&
+            ContractDiff.continuesList(path, next, to, moves);
+          dropped = dropped.filter((value) => !moves.gained.get(value)?.some(isMoved));
+        }
         if (dropped.length === 0) continue;
         const dedupeKey = `${path}|${next.line}|${next.subject}|${dropped.join(",")}`;
         if (seen.has(dedupeKey)) continue;
@@ -91,6 +146,113 @@ export class ContractDiff {
       }
     }
     return out;
+  }
+
+  /** Only values newly added in this change count as moved; pre-existing lists do not. */
+  private static moves(files: readonly DiffFile[]): Moves {
+    const moves: Moves = {
+      gained: new Map(),
+      asked: new Set(),
+      names: new Map(),
+      looks: MOST_LOOKS,
+    };
+    const lists = (clean: string) =>
+      ContractDiff.groupByKey([
+        ...ContractDiff.extractIncludes(clean),
+        ...ContractDiff.extractCollections(clean),
+      ]);
+    const asks = new RegExp(
+      String.raw`(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*\.\s*(?:includes|has)\s*\(\s*(${EXPR})\s*\))`,
+      "g",
+    );
+    for (const file of files) {
+      const clean = ContractDiff.stripComments(file.newText);
+      moves.names.set(file.path, new Set(clean.match(/[A-Za-z_$][\w$]*/g)));
+      for (const [, list, subject] of clean.matchAll(asks)) moves.asked.add(`${list}(${subject})`);
+
+      const before = lists(ContractDiff.stripComments(file.oldText ?? ""));
+      for (const [key, afterList] of lists(clean)) {
+        const beforeList = before.get(key) ?? [];
+        const all = new Set(beforeList.flatMap((set) => [...set.values]));
+        for (const [index, { subject, values }] of afterList.entries()) {
+          const previous = beforeList.length === afterList.length ? beforeList[index]!.values : all;
+          const to = { path: file.path, key, index, subject };
+          for (const value of values) {
+            if (previous.has(value)) continue;
+            const gained = moves.gained.get(value);
+            if (gained) gained.push(to);
+            else moves.gained.set(value, [to]);
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  private static continuesList(
+    path: string,
+    from: ValueSet,
+    to: Relocation,
+    moves: Moves,
+  ): boolean {
+    if (moves.looks-- <= 0) return false;
+    // Moving an accepted value to a deny list still narrows the original contract.
+    const toNamed = to.key.startsWith("collection:");
+    const fromNamed = from.key.startsWith("collection:");
+    if (
+      toNamed &&
+      ContractDiff.isNegativeList(to.subject) &&
+      !(fromNamed && ContractDiff.isNegativeList(from.subject))
+    ) {
+      return false;
+    }
+
+    if (!fromNamed && !toNamed) {
+      if (from.subject !== to.subject) return false;
+    } else if (fromNamed !== toNamed) {
+      const inline = fromNamed ? to : from;
+      const named = fromNamed ? from : to;
+      if (!moves.asked.has(`${named.subject}(${inline.subject})`)) return false;
+    }
+
+    if (to.path === path) return true;
+    if (!toNamed) return false;
+
+    // A move to another file must still be connected to the original list.
+    if (moves.names.get(path)?.has(to.subject)) return true;
+    if (!fromNamed) return false;
+    for (const names of moves.names.values()) {
+      moves.looks--;
+      if (names.has(from.subject) && names.has(to.subject)) return true;
+    }
+    return false;
+  }
+
+  private static isNegativeList(name: string): boolean {
+    const negative: readonly string[] = [
+      "blocked",
+      "blocklist",
+      "blacklist",
+      "deny",
+      "denied",
+      "denylist",
+      "forbidden",
+      "banned",
+      "disallowed",
+      "excluded",
+      "exclude",
+      "removed",
+      "deprecated",
+      "unsupported",
+      "invalid",
+      "rejected",
+      "disabled",
+    ];
+    const words = name
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/);
+    return words.some((word) => negative.includes(word));
   }
 
   private static groupByKey(sets: ValueSet[]): Map<string, ValueSet[]> {

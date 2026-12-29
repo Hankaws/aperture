@@ -192,4 +192,151 @@ describe("ContractDiff", () => {
     assert.ok(row, "expected contracts warning row");
     assert.equal(row.status, "warn");
   });
+  it("stays quiet when cached assets move into another list that is still cached (coffee-timer#48)", () => {
+    const before = [
+      'const STATIC_ASSETS = ["/", "/icon.png", "/sounds/alert-beep.mp3", "/sounds/bright-ding.mp3"];',
+      "cache.addAll(STATIC_ASSETS);",
+    ].join("\n");
+    const after = [
+      'const STATIC_ASSETS = ["/", "/icon.png"];',
+      'const SOUND_ASSETS = ["/sounds/alert-beep.mp3", "/sounds/bright-ding.mp3"];',
+      "cache.addAll(STATIC_ASSETS);",
+      "Promise.allSettled(SOUND_ASSETS.map((asset) => cache.add(asset)));",
+    ].join("\n");
+    assert.deepEqual(ContractDiff.findings([edit("public/sw.js", before, after)]), []);
+  });
+
+  it("stays quiet when values move to an existing Set or another membership check", () => {
+    assert.deepEqual(
+      ContractDiff.compareFile(
+        "src/status.ts",
+        'const ACTIVE = ["open", "doing", "queued"];\nconst OTHER = new Set(["done"]);',
+        'const ACTIVE = ["open", "doing"];\nconst OTHER = new Set(["done", "queued"]);',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      ContractDiff.compareFile(
+        "src/region.ts",
+        'if (["us", "eu", "ap"].includes(region)) ok();',
+        'const OTHER = new Set(["ap"]);\nif (["us", "eu"].includes(region) || OTHER.has(region)) ok();',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      ContractDiff.compareFile(
+        "src/region.ts",
+        'if (["us", "eu", "ap"].includes(region)) ok();',
+        'if (["us", "eu"].includes(region) || ["ap"].includes(region) || ["ca"].includes(region)) ok();',
+      ),
+      [],
+    );
+  });
+
+  it("follows list values moved into another changed file, including a new file", () => {
+    const source = edit(
+      "src/assets.ts",
+      'export const ASSETS = ["/", "/a.mp3", "/b.mp3"];',
+      'import { SOUNDS } from "./sounds";\nexport const ASSETS = ["/"];\nexport const ALL = [...ASSETS, ...SOUNDS];',
+    );
+    const target = edit("src/sounds.ts", "", 'export const SOUNDS = ["/a.mp3", "/b.mp3"];');
+    assert.deepEqual(ContractDiff.findings([source, target]), []);
+
+    const findings = ContractDiff.findings([
+      source,
+      edit("src/sounds.test.ts", "", 'export const SOUNDS = ["/a.mp3", "/b.mp3"];'),
+    ]);
+    assert.equal(findings.length, 1);
+    assert.deepEqual(findings[0]!.dropped, ['"/a.mp3"', '"/b.mp3"']);
+
+    const unrelated = ContractDiff.findings([
+      edit("src/assets.ts", source.oldText, 'export const ASSETS = ["/"];'),
+      target,
+    ]);
+    assert.equal(unrelated.length, 1);
+  });
+
+  it("looks for many values in many files in a moment", () => {
+    const lists = (values: string) =>
+      Array.from({ length: 300 }, (_, i) => `const LIST_${i} = [${values}, ${i}];`).join("\n");
+    const rest = "call(one, other);\n".repeat(200);
+    const edits = [
+      edit("src/lists.ts", lists('"open", "done"'), lists('"open"')),
+      ...Array.from({ length: 100 }, (_, i) =>
+        edit(`src/file-${i}.ts`, rest, `${rest}const OTHER_${i} = ["done"];`),
+      ),
+    ];
+    const findings = quickly(() => ContractDiff.findings(edits));
+    assert.equal(findings.length, 300);
+  });
+
+  it("still warns about values that were really removed, including partial moves", () => {
+    const before = 'const ALLOWED = ["read", "write", "delete", "admin"];';
+    const partial = ContractDiff.compareFile(
+      "src/auth.ts",
+      before,
+      'const ALLOWED = ["read", "write"];\nconst EXTRA = ["delete"];',
+    );
+    assert.equal(partial.length, 1);
+    assert.deepEqual(partial[0]!.dropped, ['"admin"']);
+
+    const existing = ContractDiff.compareFile(
+      "src/auth.ts",
+      before + '\nconst OTHER = ["delete", "admin"];',
+      'const ALLOWED = ["read", "write"];\nconst OTHER = ["delete", "admin"];',
+    );
+    assert.equal(existing.length, 1);
+    assert.deepEqual(existing[0]!.dropped, ['"delete"', '"admin"']);
+
+    const denied = ContractDiff.compareFile(
+      "src/auth.ts",
+      before,
+      'const ALLOWED = ["read", "write"];\nconst BLOCKED = ["delete", "admin"];',
+    );
+    assert.equal(denied.length, 1);
+    assert.deepEqual(denied[0]!.dropped, ['"delete"', '"admin"']);
+
+    const commented = ContractDiff.compareFile(
+      "src/auth.ts",
+      before,
+      'const ALLOWED = ["read", "write"];\n// const EXTRA = ["delete", "admin"];',
+    );
+    assert.equal(commented.length, 1);
+
+    const otherSubject = ContractDiff.compareFile(
+      "src/auth.ts",
+      'if (["read", "write", "delete"].includes(role)) ok();',
+      'if (["read", "write"].includes(role) || ["delete"].includes(other)) ok();',
+    );
+    assert.equal(otherSubject.length, 1);
+  });
+
+  it("still warns when an exported switch drops a case handled only by another entry point", () => {
+    const before = [
+      'export const MENU_CHOICES = ["boot", "status", "audit"];',
+      "export function handle(selection: string) {",
+      '  switch (selection) { case "boot": boot(); break; case "status": status(); break; case "audit": audit(); break; }',
+      "}",
+    ].join("\n");
+    const after = [
+      'export const MENU_CHOICES = ["boot", "status", "audit"];',
+      "export function open(selection: string) {",
+      '  if (selection === "audit") audit(); else handle(selection);',
+      "}",
+      "export function handle(selection: string) {",
+      '  switch (selection) { case "boot": boot(); break; case "status": status(); break; }',
+      "}",
+    ].join("\n");
+    const findings = ContractDiff.findings([edit("src/menu.ts", before, after)]);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0]!.subject, "selection");
+    assert.deepEqual(findings[0]!.dropped, ['"audit"']);
+
+    const types = ContractDiff.compareFile(
+      "src/menu.ts",
+      'type Mode = "boot" | "status" | "audit";',
+      'type Mode = "boot" | "status";\nconst OTHER = ["audit"];',
+    );
+    assert.equal(types.length, 1);
+  });
 });

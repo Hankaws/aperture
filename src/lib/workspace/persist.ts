@@ -86,6 +86,7 @@ function validEdit(value: unknown): ProposedEdit | null {
   const notes = Array.isArray(edit.notes)
     ? edit.notes.map(validNote).filter((note) => note !== null)
     : undefined;
+  const movedFrom = typeof edit.movedFrom === "string" && safeRelPath(edit.movedFrom);
   return {
     id: edit.id,
     path,
@@ -97,6 +98,7 @@ function validEdit(value: unknown): ProposedEdit | null {
     ...(edit.reviewed === true ? { reviewed: true } : {}),
     ...(typeof edit.copyId === "string" ? { copyId: edit.copyId } : {}),
     ...(edit.deleted === true ? { deleted: true } : {}),
+    ...(movedFrom ? { movedFrom } : {}),
     ...(edit.trimmed === true ? { trimmed: true as const } : {}),
     ...(validStats(edit.stats)
       ? { stats: { added: edit.stats!.added, removed: edit.stats!.removed } }

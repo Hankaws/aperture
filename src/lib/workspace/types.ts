@@ -36,7 +36,7 @@ export type ProposedEdit = {
   copyId?: string;
   /** Applying removes the file at `path` (`newText` is empty): the agent moved it. */
   deleted?: boolean;
-  /** The file this new one was, until the agent moved it: what was hidden in it is put back from there (`restoreRedacted`). */
+  /** The file this new one was, until the agent moved it: what was hidden in it is put back from there (`restoreRedacted`), and what is typed there meanwhile goes along (`fitEdits`). */
   movedFrom?: string;
   /**
    * A finished edit loaded from this browser's saved copy, which keeps only its

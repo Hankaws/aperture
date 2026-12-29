@@ -57,6 +57,7 @@ function pickPendingEdits(
       left.add(path);
       continue;
     }
+    const movedFrom = typeof rec.movedFrom === "string" && safeRelPath(rec.movedFrom);
     edits.push({
       id: typeof rec.id === "string" ? rec.id.slice(0, 400) : `pending_${edits.length}_${path}`,
       path,
@@ -65,6 +66,7 @@ function pickPendingEdits(
       description: typeof rec.description === "string" ? rec.description.slice(0, 200) : path,
       status: "pending",
       ...(rec.deleted === true ? { deleted: true } : {}),
+      ...(movedFrom ? { movedFrom } : {}),
       notes: Array.isArray(rec.notes)
         ? rec.notes.slice(0, 12).flatMap((note) => {
             if (!note || typeof note !== "object") return [];

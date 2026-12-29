@@ -72,6 +72,7 @@ release notes are every line from there down to the previous version.
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Pro and Team are coming soon.** They are not on sale for now. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#755](https://github.com/Hankaws/aperture/pull/755))
 - **The accessibility audit looks at more.** Every page view on the phone is also measured at 320 pixels, menus have to close when Tab goes on, and each page needs one main part and headings in order. ([#777](https://github.com/Hankaws/aperture/pull/777))
+- **Google sign-in always shows the account chooser.** Direct Google sign-in lets returning users pick or switch their Google account each time they sign in.
 - **Confirm text without sending early.** Composer leaves Enter and arrow keys to your input method while you choose a character or word. ([#775](https://github.com/Hankaws/aperture/pull/775))
 - **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **Ctrl+P finds the file or the command you type.** The best match comes first, a file's name before its folders, and only commands that have the typed words are listed. `store.ts:12` goes to the same file. ([#768](https://github.com/Hankaws/aperture/pull/768))

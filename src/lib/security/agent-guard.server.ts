@@ -18,6 +18,7 @@ import { normalizePlan } from "../workspace/plan.ts";
 import { validImages } from "../agent/images.ts";
 import { skillPaths } from "../workspace/skills.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
+import { PrivacyModePolicy } from "./privacy-mode.ts";
 
 // Under Vercel's 4.5 MB request limit, with room for JSON escaping of 2.5 MB of files.
 export const MAX_AGENT_BODY = 4_000_000;
@@ -276,6 +277,10 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
         : undefined,
     images: attached.images.length ? attached.images : undefined,
     unattended: input.unattended === true ? true : undefined,
+    privacyMode:
+      PrivacyModePolicy.parse(input.privacyMode) === PrivacyModePolicy.ENTERPRISE
+        ? PrivacyModePolicy.ENTERPRISE
+        : undefined,
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
     skillsInRun: skillPaths(input.skillsInRun),
     // Scripts a card already allowed, and the hosts that card named. A new host is not covered.

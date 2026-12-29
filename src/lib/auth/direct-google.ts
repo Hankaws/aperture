@@ -1,6 +1,6 @@
-/** Direct Google registration is opt-in. Existing broker deployments keep their provider IDs. */
-export function directGoogle(get: (name: string) => string | undefined, broker: boolean) {
-  if (broker || get("VITE_AUTH_ENABLED") !== "true") return undefined;
+/** Direct Google is opt-in and takes precedence for Google sign-in only when fully configured. */
+export function directGoogle(get: (name: string) => string | undefined) {
+  if (get("VITE_AUTH_ENABLED") !== "true") return undefined;
   const clientId = get("APERTURE_GOOGLE_CLIENT_ID")?.trim();
   const clientSecret = get("APERTURE_GOOGLE_CLIENT_SECRET")?.trim();
   const origin = get("BETTER_AUTH_URL");

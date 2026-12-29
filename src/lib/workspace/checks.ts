@@ -40,6 +40,7 @@ export type CheckId =
   | "maintainer"
   | "claims"
   | "written"
+  | `verify:${string}`
   | `hook:${string}`
   | `skill:${string}`;
 /** `warn`: failing, but failing the same way before this change. On the Safety row: worth a look, not wrong by itself. */

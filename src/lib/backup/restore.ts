@@ -19,6 +19,7 @@ export const LEAVES_ROWS: readonly string[] = [
   "0056_billing_webhook_deliveries.sql",
   "0057_billing_org_members.sql",
   "0058_billing_seats.sql",
+  "0059_staff_admin_rbac.sql",
 ];
 
 /** Said to the owner as it is. Nothing was changed when one of these is thrown. */
@@ -159,6 +160,11 @@ export async function endRestore(query: Query): Promise<Record<string, number>> 
   await query(
     `select setval(pg_get_serial_sequence('public.project_execution_policy_events', 'id'),
        greatest((select max(id) from public.project_execution_policy_events), 1))`,
+    [],
+  );
+  await query(
+    `select setval(pg_get_serial_sequence('public.admin_audit_log', 'id'),
+       greatest((select max(id) from public.admin_audit_log), 1))`,
     [],
   );
   const counts: Record<string, number> = {};

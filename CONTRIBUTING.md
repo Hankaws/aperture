@@ -4,8 +4,8 @@ Thanks for helping. Small, focused pull requests get merged fastest.
 
 ## Set up
 
-Needs Node 22.6 or newer, and npm. Node 22 is what CI uses, and some tests start
-Node with its permission model (`--permission`), which needs Node 22.
+Needs npm and Node 22, from 22.13 on: that is what our packages support and what CI uses.
+`npm ci` warns about any other version.
 
 ```sh
 npm ci

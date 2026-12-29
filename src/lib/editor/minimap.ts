@@ -1,5 +1,5 @@
 import type { LineMark } from "./marks";
-import { ED, SYN } from "./theme";
+import { ED, SYN } from "./theme.ts";
 
 export function paintMinimap(
   host: HTMLElement,
@@ -33,10 +33,24 @@ export function paintMinimap(
     const top = Math.min(h - 3, ((mark.line - 1) / total) * h);
     return `<b class="aperture-minimap-mark" style="top:${top.toFixed(1)}px;background:${worst === "error" ? ED.squiggleError : ED.squiggleWarn}"></b>`;
   });
+  host.innerHTML = `<span class="aperture-minimap-slider"></span>${bars.join("")}${ticks.join("")}`;
+  moveMinimapSlider(host, scrollTop, clientHeight, scrollHeight, h);
+}
+
+/** Scrolling changes the viewport, not the file's bars or diagnostics. */
+export function moveMinimapSlider(
+  host: HTMLElement,
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+  h = host.clientHeight || 200,
+) {
+  const slider = host.querySelector<HTMLElement>(".aperture-minimap-slider");
+  if (!slider) return;
   const ratio = scrollHeight > 0 ? clientHeight / scrollHeight : 1;
   const top = scrollHeight > 0 ? (scrollTop / scrollHeight) * h : 0;
-  const sliderH = Math.max(12, h * ratio);
-  host.innerHTML = `<span class="aperture-minimap-slider" style="top:${top.toFixed(1)}px;height:${sliderH.toFixed(1)}px"></span>${bars.join("")}${ticks.join("")}`;
+  slider.style.top = `${top.toFixed(1)}px`;
+  slider.style.height = `${Math.max(12, h * ratio).toFixed(1)}px`;
 }
 
 export function minimapScrollTo(host: HTMLElement, clientY: number, scrollHeight: number): number {

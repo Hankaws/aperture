@@ -63,6 +63,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
+
 - **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
 - **Updated the Aperture logo to the Interlocking Ribbon A mark.** Replaced the browser favicon (`public/favicon.svg`) and the inline `ApertureMark` icon (`src/components/ide/logo.tsx`) with the new three-blade monogram.
 - **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.

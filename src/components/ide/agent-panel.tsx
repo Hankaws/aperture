@@ -692,6 +692,9 @@ export function AgentPanel({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Let the input method handle candidate selection and confirmation, including
+    // the final keydown on browsers that end composition before Enter.
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (slashHits.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();

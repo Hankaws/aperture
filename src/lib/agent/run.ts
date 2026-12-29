@@ -1,4 +1,5 @@
 import { runAgent } from "./api";
+import { PrivacyChoice } from "@/lib/security/privacy-choice";
 import { receiptForProject } from "./memory-receipt";
 import type { AgentImage } from "./images";
 import { getBearerToken } from "@/lib/auth/client";
@@ -176,7 +177,11 @@ export function wirePayload<T extends { files: Array<{ path: string; content: st
   input: T,
   compact: boolean,
 ): T {
-  return { ...input, ...compactFiles(input.files, compact ? savedBaseline() : null) };
+  return {
+    ...input,
+    ...compactFiles(input.files, compact ? savedBaseline() : null),
+    ...PrivacyChoice.requestField(),
+  };
 }
 
 /** Inline's request: compact first, whole once if the server cannot use the saved copy. */

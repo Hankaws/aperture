@@ -43,6 +43,7 @@ export async function runPrivateChat(
     files: rawFiles,
     editor: rawEditor,
     provider,
+    privacyMode,
   }: {
     onText?: (delta: string) => void;
     signal?: AbortSignal;
@@ -55,6 +56,8 @@ export async function runPrivateChat(
     editor?: unknown;
     /** Another saved model than the chosen one, for this answer: the person pressed for it. */
     provider?: ProviderId;
+    /** `enterprise_spec_only` asks for Enterprise spec-only mode (`privacy-mode.ts`). */
+    privacyMode?: unknown;
   } = {},
 ): Promise<PrivateChatReply> {
   const busy = await overLimit("botChat", userId);
@@ -67,6 +70,11 @@ export async function runPrivateChat(
   if ("error" in files) return { ok: false, error: files.error };
   const { validEditorContext } = await import("./editor-context");
   const editor = rawEditor == null ? null : validEditorContext(rawEditor);
+  // Enterprise spec-only mode: attached files and the open file are company text to withhold.
+  const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  const company = files.files.map((file) => file.text);
+  if (editor?.text) company.push(editor.text);
+  PrivacyScope.enter({ mode: PrivacyScope.modeFor(privacyMode), company });
   if (rawEditor != null && !editor) return { ok: false, error: "Invalid request" };
   const { recordAgentRun } = await import("@/lib/billing/api");
   const { chatModel, otherModel } = await import("./model-fallback.server");

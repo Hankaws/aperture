@@ -256,6 +256,20 @@ describe("ContractDiff", () => {
     assert.equal(unrelated.length, 1);
   });
 
+  it("looks for many values in many files in a moment", () => {
+    const lists = (values: string) =>
+      Array.from({ length: 300 }, (_, i) => `const LIST_${i} = [${values}, ${i}];`).join("\n");
+    const rest = "call(one, other);\n".repeat(200);
+    const edits = [
+      edit("src/lists.ts", lists('"open", "done"'), lists('"open"')),
+      ...Array.from({ length: 100 }, (_, i) =>
+        edit(`src/file-${i}.ts`, rest, `${rest}const OTHER_${i} = ["done"];`),
+      ),
+    ];
+    const findings = quickly(() => ContractDiff.findings(edits));
+    assert.equal(findings.length, 300);
+  });
+
   it("still warns about values that were really removed, including partial moves", () => {
     const before = 'const ALLOWED = ["read", "write", "delete", "admin"];';
     const partial = ContractDiff.compareFile(

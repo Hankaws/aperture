@@ -108,7 +108,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **The Contracts check reads any file in a moment.** One very long line, such as data kept in a script, held it up for seconds or longer. A `switch` inside another one keeps its own cases now, and the row names five dropped values at most. ([#753](https://github.com/Hankaws/aperture/pull/753))
+- **The Contracts check reads any file in a moment.** One very long line, such as data kept in a script, or many lists changed at once held it up for seconds or longer. A `switch` inside another one keeps its own cases now, and the row names five dropped values at most. ([#753](https://github.com/Hankaws/aperture/pull/753))
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))

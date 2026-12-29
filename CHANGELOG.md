@@ -10,6 +10,7 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
+- **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
 - **The Check card is the chart again.** The red line on that card is gone.

@@ -925,6 +925,12 @@ try {
       reads === 1 || reads === 2,
       `the parts of the editor share the account they read (${reads} reads)`,
     );
+    // Whoever pays comes back with a token in the address that opens their billing page.
+    await page.goto(`${base}/settings?tab=plan&checkout=done&customer_session_token=x`);
+    check(
+      page.url() === `${base}/settings?tab=plan&checkout=done`,
+      `Settings keeps no billing token in its address (${page.url()})`,
+    );
     down = true;
     await page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
     const lost = page.getByText("Could not load your account.");

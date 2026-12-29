@@ -59,7 +59,7 @@ test("new checkout carries a durable operation ID for ambiguous-payment reconcil
 });
 
 test("a checkout's live owner and subscription are checked before reuse or cancellation", () => {
-  assert.match(polar, /external_id !== userId/);
+  assert.match(polar, /!polarSubscriptionNames\(parsed\.data, userId\)/);
   assert.match(polar, /Polar subscription owner mismatch/);
 });
 

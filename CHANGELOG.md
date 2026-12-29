@@ -64,6 +64,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Google sign-in always shows the account chooser.** Direct Google sign-in lets returning users pick or switch their Google account each time they sign in.
 - **Confirm text without sending early.** Composer leaves Enter and arrow keys to your input method while you choose a character or word. ([#775](https://github.com/Hankaws/aperture/pull/775))
 - **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.

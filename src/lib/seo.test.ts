@@ -40,6 +40,7 @@ const NOT_LISTED: Partial<Record<PageKey, string>> = {
   pay: "checkout, not open",
   login: "the sign-in page",
   settings: "a person's own settings, behind sign-in",
+  team: "a company's own team, behind sign-in",
   notFound: "the page for an address that does not exist",
 };
 

@@ -158,8 +158,10 @@ function PrivacyPage() {
             card number. Aperture keeps the plan, for Team the number of seats, Polar's customer id,
             and whether the subscription is still active, so the account can stay on that plan until
             the period ends. Canceling the plan or deleting the account here does not delete Polar's
-            record of the payment. In a team, everyone in it sees your name, and its owner and
-            admins see your email too.
+            record of the payment. In a team, everyone in it sees your name, and its owner, admins
+            and viewers see your email too. The team keeps a log of who changed its name, members,
+            roles and seats, by email, for the same people to read. Your email goes from it when you
+            delete your account, and the whole log goes when nobody is left in the team.
           </p>
 
           {makesCopies && (

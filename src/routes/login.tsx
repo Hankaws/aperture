@@ -15,7 +15,7 @@ import { SiteShell } from "@/components/site/site-shell";
 import { ApertureMark } from "@/components/ide/logo";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const NEXT_ROUTES = ["/app", "/bot", "/chat", "/check", "/pricing", "/settings"] as const;
+const NEXT_ROUTES = ["/app", "/bot", "/chat", "/check", "/pricing", "/settings", "/team"] as const;
 type NextRoute = (typeof NEXT_ROUTES)[number];
 
 function parseNext(value: unknown): NextRoute {

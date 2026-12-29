@@ -4,8 +4,8 @@ Thanks for helping. Small, focused pull requests get merged fastest.
 
 ## Set up
 
-Needs Node 22.6 or newer, and npm. Node 22 is what CI uses, and some tests start
-Node with its permission model (`--permission`), which needs Node 22.
+Needs npm and Node 22, from 22.13 on: that is what our packages support and what CI uses.
+`npm ci` warns about any other version.
 
 ```sh
 npm ci
@@ -16,11 +16,9 @@ This works on Linux, macOS and Windows. The replay model lets you exercise the w
 plan, Build it, staged diffs, checks and apply. Open
 <http://localhost:8080/app>.
 
-`npm ci` ends with a few known vulnerabilities in Better Auth, one of them
-critical. They need features Aperture does not turn on, and
-`src/lib/auth/plugin-advisories.test.ts` fails if one ever is. Don't run
-`npm audit fix --force`: it moves Better Auth to a version our sign-in does not
-work with yet.
+`npm ci` should find no known vulnerabilities. If it finds one, open an issue or
+update that one package. Don't run `npm audit fix --force`: it can move a package
+to a version Aperture does not work with.
 
 ## Before you open a pull request
 

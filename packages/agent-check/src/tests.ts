@@ -8,7 +8,16 @@
  * `pull_request_target`, where the code would run with the base's secrets.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { foldersToRoot, git, repoPrefix } from "./git.ts";
@@ -271,7 +280,8 @@ export function runTestsAtBase(
   } finally {
     try {
       // The links first, so nothing that empties this folder can reach the project's own node_modules.
-      for (const link of links) rmSync(link, { force: true });
+      // Not rmSync: Node 24 takes a link to a folder for the folder, and refuses.
+      for (const link of links) if (lstatSync(link, { throwIfNoEntry: false })) unlinkSync(link);
       git(["worktree", "remove", "--force", dir], cwd);
     } catch {
       discard(dir);

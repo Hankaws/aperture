@@ -9,9 +9,10 @@ import type { BenchSummary } from "@/lib/bench/run";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
 import { useInView } from "./use-in-view";
-import { useOnScreen } from "./use-preview-loop";
-import { useSoftLoop } from "./use-clock";
+import { reachedSteps, usePreviewLoop } from "./use-preview-loop";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
+
+const AGENT_AT = [0, 480, 960, 1440, 1920, 2400] as const;
 
 const TONE: Record<string, string> = { "✓": "text-ok", "✗": "text-danger", "–": "text-subtle" };
 
@@ -24,8 +25,10 @@ const ANSWER = EXAMPLE.answer
 export function AgentsStory() {
   const reduced = usePrefersReducedMotion();
   const gridRef = useRef<HTMLDivElement>(null);
-  const onScreen = useOnScreen(gridRef);
-  const beat = useSoftLoop(6, 480, 3500, reduced, onScreen);
+  const loop = usePreviewLoop(gridRef, reduced, 2400, AGENT_AT, 3500, 600);
+  const beat = {
+    phase: reduced ? 5 : loop.resetting ? -1 : reachedSteps(loop, AGENT_AT) - 1,
+  };
   const held = EXAMPLE.answer.split("\n")[0] ?? "";
   const reason =
     ANSWER.find((row) => row.mark === "✗")
@@ -37,8 +40,7 @@ export function AgentsStory() {
     .map((line) => line.match(/^\s*(>)?\s*(\d+)\s\| ?(.*)$/))
     .filter((hit) => hit?.[3]?.trim())
     .map((hit) => ({ hot: Boolean(hit?.[1]), n: hit?.[2] ?? "", text: hit?.[3] ?? "" }));
-  const shown = (step: number) =>
-    !beat.leaving && beat.phase >= step ? "translate-y-0 visible" : "translate-y-1 invisible";
+  const shown = (step: number) => (beat.phase >= step ? "mo-agent-lit" : "");
   return (
     <section id="agents" className="mt-16 border-t border-border">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
@@ -68,7 +70,7 @@ export function AgentsStory() {
               <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
                 The agent calls check_change. The answer is the same list the editor shows.
               </p>
-              <div className="mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
+              <div className="mo-preview-enter mo-parallax mo-parallax-combined mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
                 <p className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm">
                   <MascotAvatar mascot={mascotFor("lens")} size={22} label="" />
                   <span className="font-medium">Agent</span>
@@ -76,15 +78,22 @@ export function AgentsStory() {
                 </p>
                 <ul className="flex flex-1 flex-col justify-center px-3">
                   {ANSWER.map((row, i) => {
-                    const on = !beat.leaving && beat.phase >= i;
+                    const on = beat.phase >= i;
                     return (
                       <li
                         key={row.text}
-                        className={`flex items-center gap-2.5 px-1 py-2 text-sm transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${row.mark === "✗" && on ? "rounded-lg bg-danger/10" : ""} ${shown(i)}`}
-                        style={reduced ? undefined : { transitionDelay: `${i * 70}ms` }}
+                        className={cn(
+                          "mo-agent-row flex items-center gap-2.5 px-1 py-2 text-sm",
+                          row.mark === "✗" && on ? "rounded-lg bg-danger/10" : "",
+                          beat.phase === i && "mo-scan-active",
+                        )}
                       >
                         <span
-                          className={`inline-block w-4 origin-center text-center transition-transform duration-500 ease-out motion-reduce:scale-100 ${on ? "scale-100" : "scale-50"} ${TONE[row.mark] ?? "text-subtle"}`}
+                          className={cn(
+                            "mo-agent-mark inline-block w-4 text-center",
+                            on && "mo-agent-mark-on",
+                            TONE[row.mark] ?? "text-muted",
+                          )}
                         >
                           {row.mark}
                         </span>
@@ -106,13 +115,13 @@ export function AgentsStory() {
               <p className="mt-3 min-h-12 text-[15px] leading-6 text-muted">
                 The type error comes back on the call, so the agent can fix that line.
               </p>
-              <div className="mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
+              <div className="mo-preview-enter mo-parallax mo-parallax-combined mt-8 flex h-72 flex-col overflow-hidden rounded-2xl border border-border bg-bg">
                 <p className="border-b border-border px-4 py-3 font-mono text-xs text-subtle">
                   src/cart.ts
                 </p>
                 <div className="flex flex-1 flex-col justify-center font-mono text-xs leading-6">
                   {lines.map((line) => {
-                    const hot = line.hot && !beat.leaving && beat.phase >= 2;
+                    const hot = line.hot && beat.phase >= 2;
                     return (
                       <p
                         key={line.n}
@@ -127,7 +136,10 @@ export function AgentsStory() {
                   })}
                 </div>
                 <p
-                  className={`border-t border-border px-4 py-3 text-sm text-danger transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${shown(3)}`}
+                  className={cn(
+                    "mo-agent-detail border-t border-border px-4 py-3 text-sm text-danger",
+                    shown(3),
+                  )}
                 >
                   {reason}
                 </p>
@@ -143,7 +155,7 @@ export function AgentsStory() {
                 While a check is red, the answer says to stop and call again after the line is
                 fixed.
               </p>
-              <div className="mt-8 flex h-72 flex-col rounded-2xl bg-elevated p-4">
+              <div className="mo-preview-enter mo-parallax mo-parallax-combined mt-8 flex h-72 flex-col rounded-2xl bg-elevated p-4">
                 <p className="flex items-center gap-2 text-sm font-medium">
                   <MascotAvatar mascot={mascotFor("iris")} size={22} label="" />
                   check_change
@@ -151,7 +163,10 @@ export function AgentsStory() {
                 <p className="mt-3 text-sm leading-6">{held}</p>
                 <p className="mt-auto flex items-center gap-3 pt-4 text-sm">
                   <span
-                    className={`inline-flex h-8 items-center rounded-full bg-fg px-3.5 text-xs font-medium text-bg transition-transform duration-500 ease-in-out motion-reduce:translate-y-0 motion-reduce:visible ${shown(4)}`}
+                    className={cn(
+                      "mo-agent-action inline-flex h-8 items-center rounded-full bg-fg px-3.5 text-xs font-medium text-bg",
+                      shown(4),
+                    )}
                   >
                     Call again
                   </span>

@@ -68,6 +68,59 @@ export function Reveal({
     };
   }, [immediate, reduced]);
 
+  useEffect(() => {
+    const el = ref.current;
+    if (!card || !el || reduced) return;
+    const desktop = window.matchMedia(
+      "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+    );
+    const targets = () => [el, ...el.querySelectorAll<HTMLElement>(".mo-frame")];
+
+    const leave = () => {
+      for (const target of targets()) delete target.dataset.moHover;
+    };
+
+    const move = (event: PointerEvent) => {
+      if (!desktop.matches || event.pointerType !== "mouse") {
+        leave();
+        return;
+      }
+      // Read every rectangle before writing styles to avoid repeated layout.
+      const positions = targets().map((target) => ({
+        target,
+        rect: target.getBoundingClientRect(),
+      }));
+      for (const { target, rect } of positions) {
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const inside =
+          target === el ||
+          (event.clientX >= rect.left &&
+            event.clientX <= rect.right &&
+            event.clientY >= rect.top &&
+            event.clientY <= rect.bottom);
+        target.style.setProperty("--mx", `${x.toFixed(1)}px`);
+        target.style.setProperty("--my", `${y.toFixed(1)}px`);
+        if (inside) target.dataset.moHover = "true";
+        else delete target.dataset.moHover;
+      }
+    };
+
+    el.addEventListener("pointerenter", move, { passive: true });
+    el.addEventListener("pointermove", move, { passive: true });
+    el.addEventListener("pointerleave", leave);
+    el.addEventListener("pointercancel", leave);
+    desktop.addEventListener("change", leave);
+    return () => {
+      el.removeEventListener("pointerenter", move);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerleave", leave);
+      el.removeEventListener("pointercancel", leave);
+      desktop.removeEventListener("change", leave);
+      leave();
+    };
+  }, [card, reduced]);
+
   const on = reduced || (immediate ? mountedIn : observed);
 
   return (
@@ -78,6 +131,7 @@ export function Reveal({
         immediate && "mo-above-fold",
         card && "mo-card-reveal",
         sheen && "mo-sheen-host",
+        card && "mo-spotlight-host",
         on && "mo-in",
         className,
       )}
@@ -85,6 +139,7 @@ export function Reveal({
     >
       {sheen && <span className="mo-sheen" aria-hidden="true" />}
       {children}
+      {card && <span className="mo-spotlight" aria-hidden="true" />}
     </div>
   );
 }

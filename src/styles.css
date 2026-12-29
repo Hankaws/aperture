@@ -1972,20 +1972,20 @@ html[data-theme="contrast"][data-accent="pink"] {
   visibility: hidden;
   transform: translateY(16px);
   transition:
-    transform 820ms var(--mo-ease),
-    visibility 0s linear 820ms;
+    transform 480ms var(--mo-ease),
+    visibility 0s linear 480ms;
   transition-delay: var(--mo-delay, 0ms);
   will-change: transform;
 }
 
 .mo-reveal.mo-card-reveal {
-  transform: translateY(22px) scale(0.985);
+  transform: translateY(18px) scale(0.985);
 }
 
 .mo-reveal.mo-above-fold {
   opacity: 1;
   transform: translateY(14px);
-  transition: transform 680ms var(--mo-ease);
+  transition: transform 480ms var(--mo-ease);
   transition-delay: var(--mo-delay, 0ms);
 }
 
@@ -1999,6 +1999,29 @@ html[data-theme="contrast"][data-accent="pink"] {
   transition-delay: var(--mo-delay, 0ms), var(--mo-delay, 0ms);
 }
 
+/* Inner previews settle one beat after the card and its copy, once, at full contrast. */
+.mo-preview-enter {
+  visibility: hidden;
+  transform: translateY(12px);
+  transition:
+    transform 480ms var(--mo-ease),
+    visibility 0s linear 480ms;
+  transition-delay: calc(var(--mo-delay, 0ms) + 110ms);
+}
+
+.mo-above-fold .mo-preview-enter {
+  visibility: visible;
+  opacity: 1;
+  transition: transform 480ms var(--mo-ease);
+  transition-delay: calc(var(--mo-delay, 0ms) + 110ms);
+}
+
+.mo-reveal.mo-in .mo-preview-enter {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+}
+
 .mo-line {
   display: block;
   overflow: hidden;
@@ -2009,7 +2032,7 @@ html[data-theme="contrast"][data-accent="pink"] {
 .mo-line > span {
   display: block;
   transform: translateY(105%);
-  transition: transform 820ms var(--mo-ease);
+  transition: transform 500ms var(--mo-ease);
   transition-delay: var(--mo-delay, 0ms);
 }
 
@@ -2060,64 +2083,10 @@ html[data-theme="contrast"][data-accent="pink"] {
   }
 }
 
-.mo-stage {
-  transition:
-    transform 560ms var(--mo-ease),
-    visibility 0s,
-    background-color 420ms ease,
-    box-shadow 420ms ease;
-}
-
-/* Not shown yet: hidden, and it slides in at full opacity, so its text never sits at a
-   faded, low-contrast opacity. */
-.mo-stage-hidden {
-  visibility: hidden;
-  transform: translateY(8px);
-  transition:
-    transform 560ms var(--mo-ease),
-    visibility 0s linear 560ms;
-}
-
-.mo-stage-hidden.mo-row {
-  transform: translateX(-6px);
-}
-
-/* Loop reset: a stage eases back and then hides, staying at full opacity until it is
-   gone, so its text never sits at a faded, low-contrast opacity. */
-.mo-loop-out {
-  opacity: 1;
-  visibility: hidden;
-  transform: translateY(6px);
-  transition:
-    opacity 0s,
-    transform 480ms var(--mo-ease),
-    visibility 0s linear 480ms,
-    background-color 420ms ease,
-    box-shadow 420ms ease;
-}
-
-.mo-loop-out.mo-row {
-  transform: translateX(-6px);
-}
-
-/* Between a reset and the next play: hidden, and opacity drops only while unseen. */
-.mo-loop-rest {
-  visibility: hidden;
-  transform: translateY(8px);
-  transition:
-    opacity 0s,
-    visibility 0s,
-    transform 0s;
-}
-
-.mo-loop-rest.mo-row {
-  transform: translateX(-6px);
-}
-
 .mo-plan-head {
   transition:
-    background-color 600ms ease,
-    box-shadow 600ms ease;
+    background-color 400ms var(--mo-ease),
+    box-shadow 400ms var(--mo-ease);
 }
 
 .mo-plan-live .mo-plan-head {
@@ -2126,44 +2095,449 @@ html[data-theme="contrast"][data-accent="pink"] {
   box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--color-fg) 10%, transparent);
 }
 
+/* Forward-only highlights: the text itself stays visible and still. */
+.mo-scan,
+.mo-code-line,
+.mo-agent-row {
+  position: relative;
+  isolation: isolate;
+  border-radius: 8px;
+}
+
+.mo-scan::before,
+.mo-code-line::before,
+.mo-agent-row::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--color-accent) 12%, transparent),
+    color-mix(in oklch, var(--color-accent) 3%, transparent)
+  );
+  box-shadow: inset 2px 0 0 var(--color-accent);
+  opacity: 0;
+  transition: opacity 260ms var(--mo-ease);
+}
+
+#how .mo-scan::before {
+  inset: -5px 0;
+}
+
+.mo-scan.mo-scan-active::before,
+.mo-code-line.mo-scan-active::before,
+.mo-agent-row.mo-scan-active::before {
+  opacity: 1;
+  transition-duration: 180ms;
+  animation: mo-scan-in 320ms var(--mo-ease);
+}
+
+@keyframes mo-scan-in {
+  from {
+    transform: scaleX(0.92);
+    transform-origin: left center;
+  }
+  to {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+.mo-plan-dot {
+  background-color: var(--color-subtle);
+  transition:
+    background-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.mo-plan-dot-on {
+  background-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-accent) 16%, transparent);
+}
+
+.mo-apply {
+  transition:
+    background-color 400ms ease,
+    border-color 400ms ease,
+    box-shadow 400ms ease;
+}
+
+.mo-apply-ready {
+  border-color: color-mix(in oklch, var(--color-accent) 70%, var(--color-border));
+  background-color: color-mix(in oklch, var(--color-accent) 8%, transparent);
+  animation: mo-ready-pulse 900ms var(--mo-ease) both;
+}
+
+@keyframes mo-ready-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-accent) 45%, transparent);
+  }
+  45% {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--color-accent) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-accent) 0%, transparent);
+  }
+}
+
+.mo-check-badge {
+  display: inline-block;
+  margin-block: -3px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--color-muted);
+  background-color: transparent;
+  transition:
+    background-color 500ms ease,
+    color 500ms ease;
+}
+
+.mo-check-badge[data-state="running"] {
+  color: var(--color-fg);
+  background-color: var(--color-elevated);
+  transition-duration: 160ms;
+}
+
+.mo-check-badge[data-state="ok"] {
+  color: var(--color-ok);
+  background-color: color-mix(in oklch, var(--color-ok) 8%, var(--color-bg));
+  transition-duration: 180ms;
+}
+
+.mo-check-badge[data-state="fail"] {
+  color: var(--color-danger);
+  background-color: color-mix(in oklch, var(--color-danger) 10%, var(--color-bg));
+  transition-duration: 180ms;
+}
+
+.mo-check-badge[data-state="ok"] > .mo-check-value,
+.mo-check-badge[data-state="fail"] > .mo-check-value {
+  animation: mo-badge-pop 320ms var(--mo-ease);
+  transform-origin: right center;
+}
+
+@keyframes mo-badge-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .mo-check-fail {
   background: linear-gradient(
     90deg,
     color-mix(in oklch, var(--color-danger) 12%, transparent),
-    transparent 80%
+    color-mix(in oklch, var(--color-danger) 3%, transparent)
   );
-  border-radius: 8px;
+  box-shadow: inset 2px 0 0 var(--color-danger);
+  animation: mo-fail-emphasis 1000ms var(--mo-ease);
+}
+
+@keyframes mo-fail-emphasis {
+  0%,
+  100% {
+    box-shadow:
+      inset 2px 0 0 var(--color-danger),
+      0 0 0 0 color-mix(in oklch, var(--color-danger) 0%, transparent);
+  }
+  35% {
+    box-shadow:
+      inset 2px 0 0 var(--color-danger),
+      0 0 0 3px color-mix(in oklch, var(--color-danger) 28%, transparent);
+  }
 }
 
 .mo-apply-off {
+  display: inline-block;
+  padding: 3px 7px;
+  margin: -3px 0 -3px -7px;
+  border-radius: 6px;
   transition:
-    opacity 400ms ease,
-    text-shadow 500ms ease;
+    background-color 400ms ease,
+    box-shadow 400ms ease;
 }
 
 .mo-apply-off.mo-alert {
-  text-shadow: 0 0 18px color-mix(in oklch, var(--color-danger) 48%, transparent);
+  background-color: color-mix(in oklch, var(--color-danger) 10%, var(--color-bg));
+  animation: mo-alert-emphasis 1000ms var(--mo-ease);
 }
 
-.mo-code-line {
-  border-radius: 6px;
+@keyframes mo-alert-emphasis {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-danger) 0%, transparent);
+  }
+  35% {
+    transform: scale(1.035);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--color-danger) 20%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-danger) 0%, transparent);
+  }
+}
+
+.mo-editor-callout {
+  position: relative;
   transition:
-    background-color 500ms ease,
-    box-shadow 500ms ease;
+    background-color 320ms var(--mo-ease),
+    border-color 320ms var(--mo-ease),
+    box-shadow 320ms var(--mo-ease);
 }
 
-.mo-code-line.mo-active {
-  background-color: color-mix(in oklch, var(--color-fg) 5%, transparent);
-  box-shadow: inset 2px 0 0 color-mix(in oklch, var(--color-fg) 55%, transparent);
+.mo-editor-callout.mo-scan-active,
+.mo-editor-callout.mo-editor-lit {
+  border-color: color-mix(in oklch, var(--color-accent) 65%, var(--color-border));
+  background-color: color-mix(in oklch, var(--color-accent) 8%, var(--color-bg));
+  box-shadow:
+    var(--shadow-float),
+    0 0 0 3px color-mix(in oklch, var(--color-accent) 12%, transparent);
 }
 
-.mo-ide-row {
+.mo-editor-key {
+  transition:
+    border-color 240ms ease,
+    color 240ms ease,
+    background-color 240ms ease;
+}
+
+.mo-editor-key-on {
+  border-color: var(--color-accent);
+  color: var(--color-fg);
+}
+
+/* Connector and forward light pulse: vertical on phones, horizontal from md up. */
+.mo-vision-track {
+  position: absolute;
+  left: 7px;
+  top: 11px;
+  bottom: 1.5rem;
+  width: 1px;
+  background: color-mix(in oklch, var(--color-fg) 16%, transparent);
+  pointer-events: none;
+}
+
+.mo-vision-pulse {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: mo-vision-y 1800ms linear both;
+}
+
+.mo-vision-pulse::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  bottom: 0;
+  width: 3px;
+  height: 72px;
+  border-radius: 3px;
+  bottom: calc(100% - 1px);
+  background: linear-gradient(180deg, transparent, var(--color-accent));
+}
+
+@keyframes mo-vision-y {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  6%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 48rem) {
+  .mo-vision-track {
+    /* From the centre of the first dot to the centre of the fourth. */
+    left: 7px;
+    top: 7px;
+    bottom: auto;
+    width: calc(75% + 36px);
+    height: 1px;
+  }
+
+  .mo-vision-pulse {
+    animation-name: mo-vision-x;
+  }
+
+  .mo-vision-pulse::before {
+    top: -1px;
+    bottom: auto;
+    left: -120px;
+    width: 124px;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--color-accent));
+    box-shadow: 0 0 10px color-mix(in oklch, var(--color-accent) 45%, transparent);
+  }
+}
+
+@keyframes mo-vision-x {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  6%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+.mo-vision-dot {
+  z-index: 1;
+  border-color: var(--color-subtle);
+  background-color: var(--color-bg);
+  transition:
+    background-color 450ms var(--mo-ease),
+    border-color 450ms var(--mo-ease),
+    box-shadow 450ms var(--mo-ease);
+}
+
+.mo-vision-number {
+  display: inline-flex;
+  padding: 2px 7px;
+  margin: -2px 0 -2px -7px;
   border-radius: 6px;
-  transition: background-color 320ms ease;
+  color: var(--color-muted);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 450ms var(--mo-ease),
+    color 450ms var(--mo-ease),
+    box-shadow 450ms var(--mo-ease);
 }
 
-.mo-ide-row.mo-sweep {
-  background-color: color-mix(in oklch, var(--color-fg) 6%, transparent);
+.mo-vision-title {
+  color: var(--color-fg);
+}
+
+.mo-vision-on .mo-vision-dot {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--color-accent) 18%, transparent);
+  transition-duration: 180ms;
+}
+
+.mo-vision-on .mo-vision-number {
+  color: var(--color-accent);
+  background-color: color-mix(in oklch, var(--color-accent) 10%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-accent) 40%, transparent);
+  transition-duration: 180ms;
+  animation: mo-badge-pop 360ms var(--mo-ease);
+  transform-origin: left center;
+}
+
+.mo-agent-detail {
+  box-shadow: inset 0 0 0 transparent;
+  transition:
+    background-color 400ms ease,
+    box-shadow 400ms ease;
+}
+
+.mo-agent-detail.mo-agent-lit {
+  background-color: color-mix(in oklch, var(--color-danger) 8%, transparent);
+}
+
+.mo-agent-action.mo-agent-lit {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-accent) 35%, transparent);
+}
+
+.mo-agent-action {
+  transition: box-shadow 400ms ease;
+}
+
+.mo-agent-mark-on {
+  animation: mo-badge-pop 320ms var(--mo-ease);
+}
+
+/* Desktop pointer spotlight. Absolute overlays never affect layout. */
+.mo-spotlight-host,
+.mo-frame {
+  position: relative;
+}
+
+.mo-spotlight {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5rem;
+  pointer-events: none;
+  z-index: 30;
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mo-spotlight {
+    display: block;
+    border-radius: inherit;
+    background: radial-gradient(
+      420px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in oklch, var(--color-fg) 5%, transparent),
+      transparent 72%
+    );
+    transition: opacity 240ms var(--mo-ease);
+    will-change: opacity;
+  }
+
+  .mo-spotlight-host:not(.rounded-3xl) > .mo-spotlight {
+    border-radius: 1.5rem;
+  }
+
+  .mo-spotlight::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      300px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in oklch, var(--color-accent) 85%, transparent),
+      color-mix(in oklch, var(--color-fg) 12%, transparent) 45%,
+      transparent 75%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+
+  .mo-spotlight-frame {
+    background: radial-gradient(
+      300px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in oklch, var(--color-accent) 3%, transparent),
+      transparent 72%
+    );
+  }
+
+  [data-mo-hover="true"] > .mo-spotlight {
+    opacity: 1;
+  }
+}
+
+[data-mo-paused="true"],
+[data-mo-paused="true"] *,
+[data-mo-paused="true"] *::before,
+[data-mo-paused="true"] *::after {
+  animation-play-state: paused !important;
 }
 
 .mo-count {
@@ -2190,23 +2564,271 @@ html[data-theme="contrast"][data-accent="pink"] {
 @media (prefers-reduced-motion: reduce) {
   .mo-reveal,
   .mo-reveal.mo-card-reveal,
-  .mo-line > span,
-  .mo-stage,
-  .mo-stage-hidden,
-  .mo-loop-out,
-  .mo-loop-rest {
+  .mo-preview-enter,
+  .mo-above-fold .mo-preview-enter,
+  .mo-line > span {
     opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
     transition: none !important;
+    transition-delay: 0ms !important;
   }
 
-  .mo-sheen {
+  .mo-reveal *,
+  .mo-reveal *::before,
+  .mo-reveal *::after,
+  .mo-vision,
+  .mo-vision * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .mo-sheen,
+  .mo-spotlight,
+  .mo-vision-pulse {
     display: none !important;
   }
 
   .mo-count-pulse {
     animation: none !important;
+  }
+}
+
+/* ---------- Homepage motion polish ---------- */
+.mo-hero-glow {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 780px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 680px 390px at 31% 24%,
+      color-mix(in oklch, var(--color-accent) 12%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 520px 360px at 76% 38%,
+      color-mix(in oklch, var(--color-accent) 5%, transparent),
+      transparent 72%
+    );
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+html[data-theme="contrast"] .mo-hero-glow {
+  display: none;
+}
+
+.mo-hero-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    color-mix(in oklch, var(--color-accent) 70%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-120%, 0, 0);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mo-hero-cta:hover::after {
+    animation: mo-hero-sheen 780ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+}
+
+@keyframes mo-hero-sheen {
+  from {
+    transform: translate3d(-120%, 0, 0);
+  }
+  to {
+    transform: translate3d(120%, 0, 0);
+  }
+}
+
+.mo-check-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mo-check-progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--mo-progress, 0));
+  background-color: var(--color-accent);
+  transition:
+    transform 280ms var(--mo-ease),
+    background-color 160ms ease;
+}
+
+.mo-check-progress[data-state="fail"] > span {
+  background-color: color-mix(in oklch, var(--color-danger) 82%, var(--color-bg));
+}
+
+.mo-check-progress[data-state="reset"] > span {
+  background-color: color-mix(in oklch, var(--color-danger) 82%, var(--color-bg));
+  opacity: 0;
+  transition:
+    transform 580ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 580ms ease;
+}
+
+.mo-check-tick {
+  display: inline-block;
+  transform-origin: center;
+}
+
+.mo-code-line.mo-code-error.mo-scan-active::before {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--color-danger) 10%, transparent),
+    color-mix(in oklch, var(--color-danger) 2%, transparent)
+  );
+  box-shadow: inset 2px 0 0 var(--color-danger);
+}
+
+.mo-code-line.mo-code-error {
+  background-color: color-mix(in oklch, var(--color-danger) 7%, transparent);
+}
+
+.mo-code-line {
+  transition: background-color 320ms ease;
+}
+
+.mo-editor-error-token {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.mo-editor-squiggle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 4px;
+  pointer-events: none;
+  background-color: var(--color-danger);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cpath d='M0 3 1.5 1 3 3 4.5 1 6 3' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E")
+    repeat-x 0 0 / 6px 4px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cpath d='M0 3 1.5 1 3 3 4.5 1 6 3' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E")
+    repeat-x 0 0 / 6px 4px;
+  opacity: 0;
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition: opacity 300ms ease;
+}
+
+.mo-code-error .mo-editor-squiggle {
+  opacity: 1;
+  animation: mo-squiggle-in 260ms var(--mo-ease) both;
+}
+
+@keyframes mo-squiggle-in {
+  from {
+    opacity: 0.3;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.mo-editor-error {
+  color: var(--color-danger);
+  background-color: color-mix(in oklch, var(--color-danger) 12%, var(--color-elevated));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-danger) 32%, transparent);
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.94);
+  transform-origin: left center;
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+}
+
+.mo-editor-error.mo-editor-error-on {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  animation: mo-editor-error-in 320ms var(--mo-ease) 110ms both;
+  transition: none;
+}
+
+@keyframes mo-editor-error-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.025);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mo-check-tick {
+    animation: mo-check-tick 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mo-frame.mo-parallax {
+    transform: translate3d(0, var(--mo-parallax, 0px), 0);
+  }
+
+  .mo-parallax-combined {
+    translate: 0 var(--mo-parallax, 0px);
+  }
+}
+
+@keyframes mo-check-tick {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  72% {
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mo-parallax,
+  .mo-frame.mo-parallax,
+  .mo-parallax-combined {
+    transform: none !important;
+    translate: none !important;
+  }
+
+  .mo-hero-cta::after {
+    display: none;
+    animation: none !important;
+  }
+
+  .mo-editor-error.mo-editor-error-on,
+  .mo-code-error .mo-editor-squiggle {
+    opacity: 1;
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
   }
 }
 

@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { useScrollParallax } from "./use-scroll-parallax";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
@@ -91,11 +93,14 @@ function WorksWith() {
 }
 
 export function Landing() {
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollParallax(mainRef);
   return (
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
-      <main>
-        <section className="px-4 pt-28 sm:px-5 sm:pt-32">
+      <main ref={mainRef}>
+        <section className="mo-hero relative isolate px-4 pt-28 sm:px-5 sm:pt-32">
+          <div className="mo-hero-glow" aria-hidden="true" />
           <div className="mx-auto grid min-h-[54vh] w-full max-w-6xl items-start gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16">
             <div>
               <h1 className="text-[clamp(2.25rem,3.9vw,3.65rem)] leading-[0.98] font-medium tracking-[-0.035em]">
@@ -106,7 +111,7 @@ export function Landing() {
               <Reveal immediate delay={180}>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <OpenLink
-                    className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
+                    className="mo-hero-cta relative isolate inline-flex h-11 items-center overflow-hidden rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
                     label="Open the editor"
                   />
                   {showPricing ? (
@@ -158,7 +163,7 @@ export function Landing() {
                       that failed and says what it could not check. Nothing here is merged.
                     </span>
                   </span>
-                  <span className="relative mt-6 h-80">
+                  <span className="mo-preview-enter relative mt-6 h-80">
                     <span className="absolute inset-x-6 bottom-0 flex h-64 items-end gap-2 sm:inset-x-7">
                       <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
                       <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
@@ -202,7 +207,7 @@ export function Landing() {
                       back. It does not open one until the checks are clear.
                     </span>
                   </span>
-                  <span className="mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
+                  <span className="mo-preview-enter mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
                     <span className="w-full rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
                       <span className="block text-xs text-subtle">Needs your OK</span>
                       <span className="mt-1 block text-lg font-medium">Pull request #490</span>
@@ -234,24 +239,16 @@ export function Landing() {
                         Apply
                       </span>
                     </span>
-                    <span className="mt-3 block max-w-xl text-sm leading-6 text-muted lg:max-w-none lg:min-h-24">
-                      Files on the left, the change in the middle, Composer on the right. The agent
-                      writes the line. Nothing is written until you press Apply.
+                    <span className="mt-3 block text-sm leading-6 text-muted lg:min-h-24">
+                      The agent proposes changes. Nothing is written until you press Apply.
                     </span>
                   </span>
-                  <span className="mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
+                  <span className="mo-preview-enter mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
                     <span className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3 text-xs">
                       <span className="text-subtle">shop</span>
                       <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
                     </span>
-                    <span className="grid flex-1 sm:min-h-56 sm:grid-cols-[9.5rem_minmax(0,1fr)_14rem] lg:flex lg:min-h-0 lg:flex-col">
-                      <span className="hidden border-r border-border bg-surface py-3 text-xs text-subtle sm:block lg:hidden">
-                        <span className="flex h-7 items-center px-3">src</span>
-                        <span className="flex h-7 items-center bg-list-selected px-3 pl-5 text-fg">
-                          cart.ts
-                        </span>
-                        <span className="flex h-7 items-center px-3 pl-5">tax.ts</span>
-                      </span>
+                    <span className="flex flex-1 flex-col">
                       <span className="flex-1 py-3 font-mono text-[13px] leading-7 text-muted lg:text-xs">
                         <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4 lg:grid-cols-[1.75rem_1fr] lg:px-2.5">
                           <span className="pr-3 text-right text-subtle tabular-nums lg:pr-2">
@@ -273,14 +270,14 @@ export function Landing() {
                           <span className="truncate">return total</span>
                         </span>
                       </span>
-                      <span className="flex flex-col border-t border-border bg-surface px-4 py-3 sm:border-t-0 sm:border-l lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-x-3 lg:border-t lg:border-l-0">
-                        <span className="text-xs text-subtle lg:col-start-1 lg:row-start-1">
+                      <span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-t border-border bg-surface px-4 py-3">
+                        <span className="col-start-1 row-start-1 text-xs text-subtle">
                           Composer
                         </span>
-                        <span className="mt-2 text-sm leading-6 lg:col-start-1 lg:row-start-2 lg:mt-0.5">
+                        <span className="col-start-1 row-start-2 mt-0.5 text-sm leading-6">
                           Set the total first.
                         </span>
-                        <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
+                        <span className="editor-apply col-start-2 row-span-2 row-start-1 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
                           Apply
                         </span>
                       </span>

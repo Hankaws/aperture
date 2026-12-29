@@ -20,6 +20,7 @@ export const SITEMAP_PATHS = [
   "/proof",
   "/pricing",
   "/changelog",
+  "/about",
   "/security",
   "/privacy",
   "/terms",

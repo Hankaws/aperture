@@ -268,7 +268,10 @@ try {
 
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [
-    ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
+    [
+      "/",
+      /Open-source, deterministic checks for AI-written pull requests—no LLM guessing[.] See exact failures, and what still needs human review[.]/,
+    ],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
     ["/proof", /137 real agent pull requests/],
     ["/pricing", /Hobby is free and open source\. You bring your own model key/],

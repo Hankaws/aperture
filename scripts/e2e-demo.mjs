@@ -99,7 +99,7 @@ try {
     });
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
     check(
-      /Open-source, deterministic checks\s+for AI agents' pull requests\./.test(
+      /Open-source, deterministic checks for AI-written pull requests—no LLM guessing[.] See exact failures, and what still needs human review[.]/.test(
         await bodyText(page),
       ),
       "landing page renders",

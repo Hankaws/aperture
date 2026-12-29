@@ -14,6 +14,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The privacy page says who can look up an account.** It names what staff see in the administration console, and what the log of roles keeps. Roles there are no longer part of the nightly copy: after a restore the owners named in the server's setting give them again. The log reads a visitor's address the same way as the limits do. ([#786](https://github.com/Hankaws/aperture/pull/786))
+- **The landing page describes Aperture's checks differently.** Its introduction says the checks do not use an LLM to guess, and that they show exact failures and what still needs human review.
 
 ### Fixed
 

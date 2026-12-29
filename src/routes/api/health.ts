@@ -4,12 +4,12 @@ import { makesCopies } from "@/lib/backup/settings";
 import type { Health, HealthFacts } from "@/lib/health";
 
 /**
- * Whether this deployment is whole: its database reachable, every migration it ships run there,
- * what was saved there still opened by its key, and which version and commit it is. 200 when all
- * is well, 503 with the problems in words when not. Open it after a release (AGENTS.project.md,
- * Releasing a version); the launch smoke checks it too. Says nothing secret: the migration names
- * and the version are in the public repository. `visitor` says how the address of whoever asks is
- * read, without the address.
+ * Whether this deployment is whole: its database reachable and with room, every migration it ships
+ * run there, what was saved there still opened by its key, and which version and commit it is. 200
+ * when all is well, 503 with the problems in words when not. Open it after a release
+ * (AGENTS.project.md, Releasing a version); the launch smoke checks it too. Says nothing secret: the
+ * migration names and the version are in the public repository. `visitor` says how the address of
+ * whoever asks is read, without the address.
  *
  * Embedded preview may cache for 30 seconds. Real DB health must recheck
  * the runtime gate on every request; a warm cached success cannot hide quarantine.
@@ -49,16 +49,16 @@ async function readMigrations(): Promise<Migrations> {
   }
 }
 
-type Kept = Pick<HealthFacts, "saved" | "copies">;
-const NOT_LOOKED: Kept = { saved: null, copies: null };
+type Kept = Pick<HealthFacts, "saved" | "copies" | "room">;
+const NOT_LOOKED: Kept = { saved: null, copies: null, room: null };
 
 /** Looked at once a minute at most: anybody can ask for this page, and no index gives this order. */
 const KEPT_MS = 60_000;
 let kept: { at: number; facts: Kept } | null = null;
 
 /**
- * Whether this server's key opens what people saved last, and when the last copy was made. The
- * names are counted, never passed on.
+ * Whether this server's key opens what people saved last, when the last copy was made, and how full
+ * the database is. The names are counted, never passed on.
  */
 async function lookAtKept(now: number): Promise<Kept> {
   if (kept && now - kept.at < KEPT_MS) return kept.facts;
@@ -67,6 +67,7 @@ async function lookAtKept(now: number): Promise<Kept> {
     const { getSql } = await import("@/lib/db");
     const { countOpened } = await import("@/lib/security/at-rest");
     const { lastCopy } = await import("@/lib/backup/last-copy");
+    const { databaseRoom } = await import("@/lib/database-room");
     const sql = await getSql();
     const rows = await sql<{ name: string }>`
       select name from user_projects order by updated_at desc limit 20
@@ -74,6 +75,11 @@ async function lookAtKept(now: number): Promise<Kept> {
     kept.facts = {
       saved: countOpened(rows.map((row) => row.name)),
       copies: makesCopies ? { last: await lastCopy(sql) } : null,
+      room: await databaseRoom(sql).catch((error) => {
+        // Not every host lets an app ask.
+        console.warn("[health] the size of the database is not known", error);
+        return null;
+      }),
     };
   } catch (error) {
     // No reason to call the site ill: a database that is gone or half migrated is said already.

@@ -4,7 +4,7 @@ For the owner of [aperturesais.grok.me](https://aperturesais.grok.me). Work from
 
 ## How you hear about it
 
-- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when, three tries in a row, the site is gone, reports a problem, came up with an empty new database, lacks its own files or has had no [nightly copy](backup.md) for three days. It closes the issue once it finds nothing wrong. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
+- **An issue called "The live site has a problem".** The "Site watch" workflow opens it when, three tries in a row, the site is gone, reports a problem, came up with an empty new database, has [filled 80% of its database](#the-database-is-full), lacks its own files or has had no [nightly copy](backup.md) for three days. It closes the issue once it finds nothing wrong. GitHub mails issues to whoever watches the repository: **Watch → All Activity**, or Custom with Issues ticked.
 - **A red "Release check".** Once a day it also looks at the version, and at the two actions built from Aperture.
 - **Somebody tells you.** Neither check signs in, opens a project or asks a model, so they cannot see that one of those is broken.
 
@@ -27,6 +27,7 @@ Open [/api/health](https://aperturesais.grok.me/api/health). It needs no sign-in
 | `The database cannot be reached.`                   | Nobody can sign in or save                                                                                              | [The database is gone](#the-database-is-gone)                       |
 | `A migration has not run: …`                        | The new version is there, and its database is still the old one                                                         | [After publishing](#it-broke-after-publishing)                      |
 | `Saved projects cannot be opened: …`                | The host gave the site another secret, so what was saved stays locked                                                   | [Saved projects cannot be opened](#saved-projects-cannot-be-opened) |
+| `The database is as good as full: …`                | People can still read what is saved. Soon, or already, nobody can sign in or save                                       | [The database is full](#the-database-is-full)                       |
 | `Aperture is closed for a repair.`                  | Somebody closed the site on purpose                                                                                     | [Close the site](#close-the-site)                                   |
 | `"ok": true`, but `since` is a date of these days   | The site has an empty new database                                                                                      | [The database is gone](#the-database-is-gone)                       |
 | `"ok": true`, but `source` is not `neon`            | Only in 0.56.1 and older: the site runs without its database, and what people save is gone within minutes               | [The database is gone](#the-database-is-gone)                       |
@@ -86,6 +87,17 @@ The host runs the database, so there is nothing to repair in it from here. What 
 - **The database cannot be reached, and nothing was published just before.** Wait ten minutes, since a short interruption ends by itself. After that write to Grok, with the time it began and what `/api/health` says. Do not publish in the meantime: every publish changes the database first, and fails without one.
 
 Grok's staff answer in [their forum](https://forum.cursor.com/t/bug-managed-postgres-database-url-not-injected-into-live-serverless-runtime/180073). Everybody can read it: name the site and the time, never a key or anything of a person's.
+
+## The database is full
+
+`room` on `/api/health` says how much room the database takes, as `usedMb`, and how much the host allows, as `allowedMb`. That one is `null` where the host names no limit: then ask Grok for it, and compare the two yourself now and then. Site watch opens its issue at 80%, which leaves time to act.
+
+In a full database everything that was saved is still there and can be read, but nobody can sign in or save. What people have open stays in their browser and saves itself once there is room.
+
+1. Write to Grok and ask for more room for the database.
+2. Run the [nightly copy](backup.md) by hand, so that there is one of today: **Actions → Backup → Run workflow** in your private repository. It only reads, so it works in a full database too.
+
+Do not delete people's projects to make room. A database keeps the room of deleted rows for itself, so `usedMb` stays where it is.
 
 ## Saved projects cannot be opened
 

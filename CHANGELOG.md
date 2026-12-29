@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **`/api/health` says how full the database is.** A full database still answers, so the page called the site healthy while nobody could sign in or save. It now answers 503 once the limit of the host is as good as reached, and Site watch opens its issue at 80%. ([#769](https://github.com/Hankaws/aperture/pull/769))
 - **Tell visitors apart behind another server.** Limits count by a visitor's address, and hosts pass it on in different headers. `/api/health` says which one the site reads, never the address, and `APERTURE_ADDRESS_HEADER` names another. All addresses of one IPv6 line count as one visitor. ([#769](https://github.com/Hankaws/aperture/pull/769))
 - **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
 - **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.

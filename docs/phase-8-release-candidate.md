@@ -103,6 +103,12 @@ printed no sign of fetching any, so this is **not** a live registry advisory rev
 `npm audit` against the registry, or GitHub's dependency alerts, is still needed before release and
 is left for the owner.
 
+**Done on 29 December 2026** for `main` at 08477eb5: a live `npm audit` found **0 vulnerabilities**
+in 469 packages. The same command found 3 in a control project with old versions of `undici` and
+`better-auth`, so it does look them up. Repeat it for the commit that is released. The registry's
+signatures were not checked (`npm audit signatures`): the computer could not reach the service that
+holds the keys. Every package is still held to the hash in the lockfile.
+
 ## Draft release notes
 
 Generated with `--draft-notes` for `v0.56.1` → `f3cec21b`. **DRAFT: not published, awaiting the

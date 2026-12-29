@@ -34,7 +34,7 @@ import { useSummon } from "@/lib/bot/summon-store";
 import { useWorkspace } from "@/lib/workspace/store";
 import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
 import { openDemo, pickFolder, pickZip } from "@/lib/workspace/import-bridge";
-import { downloadCurrentWorkspace } from "@/lib/workspace/download";
+import { downloadOpenProject } from "@/lib/workspace/download";
 import { undoChange } from "@/lib/workspace/undo";
 import { RULES_DIR, RULE_TEMPLATE } from "@/lib/workspace/scoped-rules";
 import { SKILLS_DIR, skillName, skillTemplate } from "@/lib/workspace/skills";
@@ -267,11 +267,7 @@ export function CommandPalette() {
       also: "export save",
       run: () => {
         close();
-        void downloadCurrentWorkspace()
-          .then((r) => toast.success(`Downloaded ${r.name} · ${r.count} files`))
-          .catch((error: unknown) =>
-            toast.error(error instanceof Error ? error.message : "Could not download"),
-          );
+        void downloadOpenProject();
       },
     },
     {

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { isSecretPath, safeRelPath } from "@/lib/security/redact";
 import { useWorkspace } from "./store";
 
@@ -47,8 +48,13 @@ export async function downloadWorkspace(
   return count;
 }
 
-export async function downloadCurrentWorkspace(): Promise<{ name: string; count: number }> {
+/** Downloads the open project, and says so, or why not. */
+export async function downloadOpenProject(): Promise<void> {
   const { name, files } = useWorkspace.getState();
-  const count = await downloadWorkspace(name, files);
-  return { name, count };
+  try {
+    const count = await downloadWorkspace(name, files);
+    toast.success(`Downloaded ${name} · ${count} files`);
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "Could not download");
+  }
 }

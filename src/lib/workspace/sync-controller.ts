@@ -7,7 +7,7 @@ import {
   loadProjectWorkspace,
   saveProjectWorkspace,
 } from "@/lib/projects/api";
-import { PROJECTS_EVENT } from "./project";
+import { PROJECTS_EVENT, type KeptBy } from "./project";
 import { saveSignedOutWork, type SignedOutWork } from "./signed-out-work";
 import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
 import { createWorkspaceSync } from "./sync-engine";
@@ -64,6 +64,20 @@ export const savedBaseline = engine.savedBaseline;
 /** Tries an unsaved project again. `asked` when the person clicked for it. */
 export const retryWorkspaceSave = engine.retry;
 export const saveWorkspaceNow = engine.saveNow;
+
+/** Longer than a save takes. Without an answer by then, the connection is as good as gone. */
+const LAST_SAVE_MS = 5_000;
+
+/** Saves what was typed last, and says who has the open project once another one is in its place. */
+export async function whoKeepsIt(): Promise<KeptBy> {
+  const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), LAST_SAVE_MS));
+  const saved = await Promise.race([engine.saveNow(), late]);
+  const { projectId, syncState } = useWorkspace.getState();
+  if (!saved && projectId) return "unsaved";
+  if (saved && syncState === "saved") return "account";
+  // With an ID it is in an account: this page has only not looked yet what is there.
+  return projectId ? "unknown" : "browser";
+}
 
 export function startWorkspaceSync(): () => void {
   const stop = engine.start();

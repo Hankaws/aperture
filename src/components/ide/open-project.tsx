@@ -22,9 +22,12 @@ import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-lo
 import { DEMO_WORKSPACE_NAME } from "@/lib/workspace/demo-name";
 import { registerImportHandlers } from "@/lib/workspace/import-bridge";
 import type { ImportResult } from "@/lib/workspace/project-files";
-import { projectOpen, takeOpenRepo } from "@/lib/workspace/project";
+import { projectOpen, replaceWords, takeOpenRepo, type KeptBy } from "@/lib/workspace/project";
 import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-face";
 import { useWorkspace } from "@/lib/workspace/store";
+import { whoKeepsIt } from "@/lib/workspace/sync-controller";
+import { downloadOpenProject } from "@/lib/workspace/download";
+import { isSecretPath } from "@/lib/security/redact";
 import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { TokenLeft } from "@/lib/github/token-left";
@@ -309,7 +312,21 @@ function ReplaceDialog({
 }) {
   const modal = useModal<HTMLDivElement>(onKeep);
   const title = useId();
-  const same = current === next;
+  const thread = useWorkspace((s) => s.messages.length > 0);
+  const secrets = useWorkspace((s) => Object.keys(s.files).some(isSecretPath));
+  const saving = useWorkspace((s) => s.syncState === "saving");
+  // What was typed last is saved before the person is told what goes, and before it can go.
+  const [keptBy, setKeptBy] = useState<KeptBy | null>(null);
+  useEffect(() => {
+    if (link) return;
+    let here = true;
+    void whoKeepsIt().then((who) => {
+      if (here) setKeptBy(who);
+    });
+    return () => {
+      here = false;
+    };
+  }, [link]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
       <button
@@ -328,18 +345,31 @@ function ReplaceDialog({
         <h2 id={title} className="text-base font-medium">
           {link ? "Open this repository?" : "Replace this project?"}
         </h2>
-        <p className="mt-2 text-sm text-pretty text-muted">
+        <p className="mt-2 text-sm text-pretty text-muted" aria-live="polite">
           {link
             ? `A link asked to open ${next}. Nothing is fetched until you say so.`
-            : same
-              ? `${current} is open. Opening this folder replaces it. The thread here goes.`
-              : `${current} is open. Opening ${next} replaces it. The thread here goes.`}
+            : replaceWords({ current, next, thread, secrets }, keptBy, saving)}
         </p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button variant="ghost" size="sm" type="button" onClick={onKeep}>
             {link ? "Don't open" : "Keep this project"}
           </Button>
-          <Button size="sm" type="button" disabled={busy} onClick={onReplace}>
+          {(keptBy === "browser" || keptBy === "unsaved") && (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={() => void downloadOpenProject()}
+            >
+              Download it
+            </Button>
+          )}
+          <Button
+            size="sm"
+            type="button"
+            disabled={busy || (!link && keptBy === null)}
+            onClick={onReplace}
+          >
             {link ? "Open it" : "Replace it"}
           </Button>
         </div>

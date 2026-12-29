@@ -179,6 +179,8 @@ export type SubscriptionChange = {
   periodEnd: string | null;
   cancelAt: string | null;
   occurredAt: string;
+  /** Seats paid for, on a plan sold by the seat. */
+  seats?: number | null;
 };
 
 const str = (value: unknown) => (typeof value === "string" && value ? value : null);

@@ -17,11 +17,14 @@
  *   an org id, so one org cannot reach another.
  * - Owners and admins add and remove members; only the owner changes roles or
  *   the seat count. Members can view the org and leave it.
- * - Seats: at least `TEAM_ORG_MIN_SEATS` (2 at launch), at most `TEAM_ORG_MAX_SEATS`, never fewer than the seats
- *   already assigned, and never more members than seats.
+ * - Seats: with a subscription, as many as it pays for (`billing_seats`, set by Polar's notices):
+ *   nothing here changes them. A Team plan that the deployment's owner set by hand picks its own
+ *   number, at least `TEAM_ORG_MIN_SEATS` (2 at launch), at most `TEAM_ORG_MAX_SEATS`, never fewer
+ *   than the seats already assigned. Never more members than seats when somebody is added.
+ * - A seat gives its holder the Team plan while the owner's plan is live (`accountPlan`).
  * - Anonymous visitors, deleted accounts, and accounts being deleted are
- *   refused. Creating an org and adding members need an effective Team plan;
- *   viewing, removing, leaving, and lowering seats stay possible after a
+ *   refused. Creating an org and adding members need the owner's Team plan to
+ *   be live; viewing, removing, leaving, and lowering seats stay possible after a
  *   downgrade so a lapsed team can still tidy up.
  * - Any lookup or write failure fails closed as `org_unavailable`, and no
  *   refusal includes database or billing internals.
@@ -29,6 +32,7 @@
 import { ANONYMOUS_POOL_ID, isVisitorUserId } from "../auth/visitor.ts";
 import type { Sql, TransactionRunner } from "../db.ts";
 import { deploymentMode } from "./entitlements.ts";
+import type { PlanId } from "./plans.ts";
 import { effectivePlan, type BillingRow } from "./subscription.ts";
 
 /** Smallest seat count an org may have. Two seats at launch; the cap stays 500. */
@@ -53,6 +57,7 @@ export type TeamOrgErrorCode =
   | "member_in_other_org"
   | "seat_limit_reached"
   | "seats_below_assigned"
+  | "seats_by_subscription"
   | "invalid_seats"
   | "invalid_name"
   | "invalid_role"
@@ -68,6 +73,8 @@ export type TeamOrgMember = {
   email: string;
   role: TeamOrgRole;
   joinedAt: string | null;
+  /** Within the seats that are paid for. False for the last to join when there are fewer seats now. */
+  seated: boolean;
 };
 
 export type TeamOrgView = {
@@ -77,6 +84,10 @@ export type TeamOrgView = {
   assignedSeats: number;
   availableSeats: number;
   minSeats: number;
+  /** The owner's Team plan is live, so the seats give something. */
+  active: boolean;
+  /** The seats come with the owner's subscription: only Polar's page changes them. */
+  seatsBySubscription: boolean;
   /** Pooled sandbox runs: 200 per seat for a Team org. */
   sandboxPool: { used: number; cap: number; period: string };
   yourRole: TeamOrgRole;
@@ -84,7 +95,14 @@ export type TeamOrgView = {
 };
 
 export type TeamOrgResult =
-  { ok: true; org: TeamOrgView | null; canCreate: boolean } | TeamOrgFailure;
+  | {
+      ok: true;
+      org: TeamOrgView | null;
+      canCreate: boolean;
+      /** What a new team gets when a subscription says so; null when its owner picks the number. */
+      paidSeats: number | null;
+    }
+  | TeamOrgFailure;
 export type TeamOrgMutationResult = { ok: true; org: TeamOrgView | null } | TeamOrgFailure;
 
 export type TeamOrgDeps = {
@@ -108,6 +126,7 @@ const MESSAGES: Record<TeamOrgErrorCode, string> = {
   member_in_other_org: "That account already belongs to a team organization.",
   seat_limit_reached: "Every seat in this team is taken. Add seats before adding members.",
   seats_below_assigned: "Remove members before lowering the seat count below the seats in use.",
+  seats_by_subscription: "Seats come with your subscription. Change them in Manage billing.",
   invalid_seats: `Seats must be a whole number from ${TEAM_ORG_MIN_SEATS} to ${TEAM_ORG_MAX_SEATS}.`,
   invalid_name: `The team name must be 1 to ${MAX_ORG_NAME} characters.`,
   invalid_role: "A member's role is admin or member.",
@@ -171,25 +190,53 @@ async function transactionFor(deps: TeamOrgDeps): Promise<TransactionRunner> {
   return (await import("../db.ts")).withTransaction;
 }
 
+type AccountState = {
+  ok: true;
+  /** What the account pays for itself. A seat in somebody's team gives no right to one of its own. */
+  plan: PlanId;
+  /** Seats of its live Team subscription; null when none decides them. */
+  paidSeats: number | null;
+};
+
 /** Deletion fence, deleting claim, and effective plan for one account. */
 async function accountState(
   sql: Sql,
   userId: string,
   now: Date,
-): Promise<{ ok: true; plan: ReturnType<typeof effectivePlan> } | TeamOrgFailure> {
+): Promise<AccountState | TeamOrgFailure> {
   const [fence] = await sql<{ deleted: boolean }>`
     select aperture_account_deleted(${userId}) as deleted
   `;
   if (fence?.deleted) return fail("account_unavailable");
-  const rows = await sql<BillingRow & { billing_operation_kind: string | null }>`
+  const rows = await sql<
+    BillingRow & { billing_operation_kind: string | null; billing_seats: unknown }
+  >`
     select plan, billing_subscription_id, billing_status, billing_period_end,
-           billing_cancel_at, billing_past_due_since, billing_operation_kind
+           billing_cancel_at, billing_past_due_since, billing_operation_kind, billing_seats
       from user_settings
      where user_id = ${userId}
   `;
   const row = rows[0];
   if (row?.billing_operation_kind === "delete") return fail("account_unavailable");
-  return { ok: true, plan: effectivePlan(row ?? null, now.getTime()) };
+  const plan = effectivePlan(row ?? null, now.getTime());
+  const paidSeats =
+    plan === "team" && row?.billing_subscription_id
+      ? Math.max(1, asInt(row.billing_seats ?? TEAM_ORG_MIN_SEATS, TEAM_ORG_MIN_SEATS))
+      : null;
+  return { ok: true, plan, paidSeats };
+}
+
+/** The account that pays for this team, or null when it is gone. */
+async function ownerState(
+  sql: Sql,
+  orgId: string,
+  now: Date,
+): Promise<Pick<AccountState, "plan" | "paidSeats"> | null> {
+  const owners = await sql<{ user_id: string }>`
+    select user_id from billing_org_members where org_id = ${orgId} and role = 'owner'
+  `;
+  const state = owners[0] ? await accountState(sql, owners[0].user_id, now) : null;
+  return state?.ok ? state : null;
 }
 
 type MembershipRow = { org_id: string; role: string };
@@ -229,13 +276,17 @@ async function loadOrgView(
     created_at: unknown;
     name: string | null;
     email: string | null;
+    place: unknown;
   }>`
-    select m.user_id, m.role, m.created_at, u."name" as name, u."email" as email
+    select m.user_id, m.role, m.created_at, u."name" as name, u."email" as email,
+           -- Whose seat counts when there are too few, as accountPlan has it.
+           row_number() over (order by m.role <> 'owner', m.created_at, m.user_id) as place
       from billing_org_members m
       join "user" u on u."id" = m.user_id
      where m.org_id = ${orgId}
      order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, m.created_at, m.user_id
   `;
+  const owner = await ownerState(sql, orgId, now);
   const seats = Math.max(1, asInt(org.seats, 1));
   const period = monthStamp(now);
   const used = org.sandbox_run_period === period ? Math.max(0, asInt(org.sandbox_runs_used, 0)) : 0;
@@ -247,6 +298,8 @@ async function loadOrgView(
     assignedSeats: members.length,
     availableSeats: Math.max(0, seats - members.length),
     minSeats: TEAM_ORG_MIN_SEATS,
+    active: owner?.plan === "team",
+    seatsBySubscription: owner?.paidSeats != null,
     sandboxPool: { used, cap: sandboxAllowance(planById("team"), seats), period },
     yourRole,
     members: members.map((m) => ({
@@ -255,6 +308,7 @@ async function loadOrgView(
       email: m.email ?? "",
       role: isRole(m.role) ? m.role : "member",
       joinedAt: isoOf(m.created_at),
+      seated: asInt(m.place, 1) <= seats,
     })),
   };
 }
@@ -278,10 +332,11 @@ export async function getTeamOrg(userId: string, deps: TeamOrgDeps = {}): Promis
     if (!account.ok) return account;
     const membership = await membershipOf(sql, userId);
     if (!membership || !isRole(membership.role)) {
-      return { ok: true, org: null, canCreate: account.plan === "team" };
+      const { paidSeats } = account;
+      return { ok: true, org: null, canCreate: account.plan === "team", paidSeats };
     }
     const org = await loadOrgView(sql, membership.org_id, membership.role, now);
-    return { ok: true, org, canCreate: false };
+    return { ok: true, org, canCreate: false, paidSeats: null };
   } catch {
     return fail("org_unavailable");
   }
@@ -301,7 +356,10 @@ function validSeats(seats: number): boolean {
   return Number.isInteger(seats) && seats >= TEAM_ORG_MIN_SEATS && seats <= TEAM_ORG_MAX_SEATS;
 }
 
-/** Create a team org owned by the signed-in Team account. */
+/**
+ * Create a team org owned by the signed-in Team account. A subscription says how many seats it
+ * has, whatever was asked for. The runs used this month come along.
+ */
 export async function createTeamOrg(
   userId: string,
   input: { name?: string; seats?: number } = {},
@@ -318,11 +376,11 @@ export async function createTeamOrg(
     const now = (deps.now ?? (() => new Date()))();
     const orgId = (deps.newId ?? (() => `org_${crypto.randomUUID()}`))();
     return await run(async (tx) => {
+      // One at a time for this account, and not while a notice changes its seats.
+      await tx`select user_id from user_settings where user_id = ${userId} for update`;
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
       if (account.plan !== "team") return fail("team_plan_required");
-      // Serialize concurrent creates by the same account.
-      await tx`select user_id from user_settings where user_id = ${userId} for update`;
       if (await membershipOf(tx, userId)) return fail("already_in_org");
       const linked = await tx<{ billing_org_id: string | null }>`
         select billing_org_id from user_settings where user_id = ${userId}
@@ -331,7 +389,10 @@ export async function createTeamOrg(
       const exists = await tx<{ id: string }>`select "id" as id from "user" where "id" = ${userId}`;
       if (!exists[0]) return fail("account_unavailable");
       await tx`
-        insert into billing_orgs (id, seats, name) values (${orgId}, ${seats}, ${name.name})
+        insert into billing_orgs (id, seats, name, sandbox_runs_used, sandbox_run_period)
+        select ${orgId}, ${account.paidSeats ?? seats}::integer, ${name.name},
+               sandbox_runs_used, sandbox_run_period
+          from user_settings where user_id = ${userId}
       `;
       await tx`
         insert into billing_org_members (org_id, user_id, role) values (${orgId}, ${userId}, 'owner')
@@ -414,7 +475,9 @@ export async function addTeamOrgMember(
       if (!isActor(actor)) return actor;
       if (actor.role === "member") return fail("forbidden");
       if (role === "admin" && actor.role !== "owner") return fail("forbidden");
-      if (account.plan !== "team") return fail("team_plan_required");
+      if ((await ownerState(tx, actor.orgId, now))?.plan !== "team") {
+        return fail("team_plan_required");
+      }
       const seats = await lockOrg(tx, actor.orgId);
       if (seats === null) return fail("not_in_org");
 
@@ -526,9 +589,10 @@ export async function setTeamOrgMemberRole(
 }
 
 /**
- * Set the org's seat count. Owner only. Never below the seats in use or the
- * minimum. Raising seats needs an effective Team plan; lowering stays possible
- * after a downgrade.
+ * Set the org's seat count. Owner only, and only without a subscription that
+ * says how many are paid for. Never below the seats in use or the minimum.
+ * Raising seats needs an effective Team plan; lowering stays possible after a
+ * downgrade.
  */
 export async function setTeamOrgSeats(
   userId: string,
@@ -547,6 +611,7 @@ export async function setTeamOrgSeats(
       const actor = await actorOf(tx, userId);
       if (!isActor(actor)) return actor;
       if (actor.role !== "owner") return fail("forbidden");
+      if (account.paidSeats !== null) return fail("seats_by_subscription");
       const current = await lockOrg(tx, actor.orgId);
       if (current === null) return fail("not_in_org");
       if (input.seats > current && account.plan !== "team") return fail("team_plan_required");
@@ -566,7 +631,8 @@ export async function setTeamOrgSeats(
 /**
  * Leave the caller's org. A member or admin leaves alone. An owner who is the
  * last person in the org dissolves it: the org row stays (shared billing
- * records are kept) but nobody is linked to it any more.
+ * records are kept) but nobody is linked to it any more. The runs used this
+ * month go back to the owner's own count.
  */
 export async function leaveTeamOrg(
   userId: string,
@@ -585,6 +651,14 @@ export async function leaveTeamOrg(
       if ((await lockOrg(tx, actor.orgId)) === null) return fail("not_in_org");
       if (actor.role === "owner" && (await assignedCount(tx, actor.orgId)) > 1) {
         return fail("owner_must_transfer");
+      }
+      if (actor.role === "owner") {
+        await tx`
+          update user_settings us
+             set sandbox_runs_used = o.sandbox_runs_used, sandbox_run_period = o.sandbox_run_period
+            from billing_orgs o
+           where o.id = ${actor.orgId} and us.user_id = ${userId}
+        `;
       }
       await detach(tx, actor.orgId, userId);
       return { ok: true, org: null };

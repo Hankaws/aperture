@@ -26,7 +26,8 @@ import {
 } from "./plans";
 import { quotaFromRow } from "@/lib/sandbox/quota";
 import { readOrMakeSettings } from "./settings-row";
-import { billingView, effectivePlan, type BillingRow, type BillingView } from "./subscription";
+import { accountPlan } from "./seat-plan";
+import { billingView, effectivePlan, type BillingView } from "./subscription";
 import { commercialSalesEnabled } from "./entitlements";
 import { cleanCustomModel, normalizeCustomBase, sameEndpoint } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
@@ -142,6 +143,8 @@ function asInt(value: unknown, fallback: number): number {
 
 type SettingsRow = {
   plan: string;
+  /** The plan it may use now, worked out on every read: `accountPlan`. */
+  plan_now: PlanId;
   preferred_provider: string;
   model_source: string | null;
   grok_key: string | null;
@@ -171,6 +174,7 @@ type SettingsRow = {
   billing_past_due_since: Date | string | null;
   sandbox_runs_used: unknown;
   sandbox_run_period: string | null;
+  billing_seats: unknown;
   billing_org_id: string | null;
   billing_org_seats: unknown;
   billing_org_sandbox_runs_used: unknown;
@@ -180,11 +184,6 @@ type SettingsRow = {
   billing_checkout_price: string | null;
   billing_checkout_at: Date | string | null;
 };
-
-/** The plan the row may use now: what it paid for, unless the subscription lapsed. */
-function planOfRow(row: BillingRow) {
-  return planById(effectivePlan(row));
-}
 
 // Marked as the server's, or `npm run dev` warns at length that the browser would load them.
 const peek = createServerOnlyFn(() => import("@/lib/security/secrets.server"));
@@ -202,7 +201,7 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
            us.hosted_used, us.usage_month, us.session_cap_on, us.session_cap_turns, us.session_cap_cents,
            us.session_id, us.session_turns, us.session_cents, us.session_started_at, us.tab_used, us.tab_day,
            us.billing_customer_id, us.billing_subscription_id, us.billing_status, us.billing_period_end, us.billing_cancel_at,
-           us.billing_past_due_since, us.sandbox_runs_used, us.sandbox_run_period, us.billing_org_id, us.billing_interval,
+           us.billing_past_due_since, us.sandbox_runs_used, us.sandbox_run_period, us.billing_seats, us.billing_org_id, us.billing_interval,
            us.billing_checkout_txn, us.billing_checkout_price, us.billing_checkout_at,
            o.seats as billing_org_seats,
            o.sandbox_runs_used as billing_org_sandbox_runs_used,
@@ -212,6 +211,7 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
     where us.user_id = ${userId}
   `;
   const row = await readOrMakeSettings(sql, read, { userId, month, day });
+  row.plan_now = await accountPlan(sql.query.bind(sql), userId, row);
   if (row.usage_month !== month) {
     await sql`
       update user_settings
@@ -261,6 +261,7 @@ async function loadAccount(userId: string): Promise<SettingsRow> {
   return {
     ...own,
     plan: pool.plan,
+    plan_now: pool.plan_now,
     hosted_used: pool.hosted_used,
     usage_month: pool.usage_month,
     session_cap_on: pool.session_cap_on,
@@ -280,6 +281,7 @@ async function loadAccount(userId: string): Promise<SettingsRow> {
     billing_past_due_since: pool.billing_past_due_since,
     sandbox_runs_used: pool.sandbox_runs_used,
     sandbox_run_period: pool.sandbox_run_period,
+    billing_seats: pool.billing_seats,
     billing_org_id: pool.billing_org_id,
     billing_org_seats: pool.billing_org_seats,
     billing_org_sandbox_runs_used: pool.billing_org_sandbox_runs_used,
@@ -315,7 +317,7 @@ function snapshot(
   secrets: SecretsProtection,
   checkoutOpen: boolean,
 ): AccountSnapshot {
-  const plan = planOfRow(row);
+  const plan = planById(row.plan_now);
   const keys: Record<ProviderId, KeyStatus> = {
     grok: { set: Boolean(row.grok_key), last4: peekLast4(row.grok_key) },
     openai: { set: Boolean(row.openai_key), last4: peekLast4(row.openai_key) },
@@ -437,6 +439,11 @@ export const setPlan = createServerFn({ method: "POST" })
         "Cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.",
       );
     }
+    if (plan === "hobby" && current.plan_now === "team" && effectivePlan(current) === "hobby") {
+      throw new Error(
+        "Team comes with your seat in a team. To give it up, leave the team in Settings → Plan.",
+      );
+    }
     await sql`
       update user_settings
       set plan = ${plan}, updated_at = now()
@@ -456,7 +463,7 @@ export const saveProviderKey = createServerFn({ method: "POST" })
     if (busy) throw new Error(busy);
     const { encryptSecret, validateProviderKey } = await peek();
     const row = await loadAccount(context.userId);
-    const plan = planOfRow(row);
+    const plan = planById(row.plan_now);
     const col = PROVIDER_COLS[data.provider];
     const currentlySet = Boolean(row[col]);
     const keyCount = KEY_COLS.filter((c) => row[c]).length;
@@ -743,7 +750,7 @@ function formatCap(cents: number) {
 export async function consumeHostedTurn(userId: string) {
   const payer = spendOwnerId(userId);
   const row = await loadSettings(payer);
-  const plan = planOfRow(row);
+  const plan = planById(row.plan_now);
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   await sql`
@@ -759,7 +766,7 @@ export async function recordTabUse(userId: string, hosted: boolean) {
   const sql = await getSql();
   const payer = spendOwnerId(userId);
   const row = await loadSettings(payer);
-  const plan = planOfRow(row);
+  const plan = planById(row.plan_now);
   if (plan.tabDaily <= 0) return;
   await sql`
     update user_settings

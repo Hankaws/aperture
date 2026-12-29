@@ -18,6 +18,7 @@ import { COPIED, quoted, sealedColumns } from "./tables.ts";
 export const LEAVES_ROWS: readonly string[] = [
   "0056_billing_webhook_deliveries.sql",
   "0057_billing_org_members.sql",
+  "0058_billing_seats.sql",
 ];
 
 /** Said to the owner as it is. Nothing was changed when one of these is thrown. */

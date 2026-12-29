@@ -1,6 +1,6 @@
 /**
  * Server-side entitlement loader and guard backed by PostgreSQL/PGlite.
- * Reads the account's effective plan (via `effectivePlan`), monthly/daily usage
+ * Reads the plan the account may use (via `accountPlan`), monthly/daily usage
  * counters, sandbox org quota, and active background jobs under the account's
  * spend owner ID so entitlements are always enforced server-side.
  */
@@ -12,11 +12,12 @@ import {
   type CapabilityId,
   type EntitlementSnapshot,
 } from "./entitlements.ts";
-import { effectivePlan, runPeriod, type BillingRow } from "./subscription.ts";
+import { accountPlan, type SeatRow } from "./seat-plan.ts";
+import { runPeriod } from "./subscription.ts";
 import { loadSandboxQuota } from "../sandbox/quota.ts";
 import type { Sql } from "@/lib/db";
 
-type UsageSettingsRow = BillingRow & {
+type UsageSettingsRow = SeatRow & {
   hosted_used: number | string | null;
   usage_month: string | null;
   tab_used: number | string | null;
@@ -56,7 +57,7 @@ export async function entitlementsFor(
   const [settingsRows, jobRows] = await Promise.all([
     sql<UsageSettingsRow>`
       select plan, billing_subscription_id, billing_status, billing_period_end,
-             billing_cancel_at, billing_past_due_since,
+             billing_cancel_at, billing_past_due_since, billing_org_id,
              hosted_used, usage_month, tab_used, tab_day
         from user_settings
        where user_id = ${payer}
@@ -70,13 +71,9 @@ export async function entitlementsFor(
   ]);
 
   const row = settingsRows[0];
-  const planId = effectivePlan(row, now.getTime());
-  const sandbox = await loadSandboxQuota(
-    (text, params) => sql.query(text, params),
-    payer,
-    planId,
-    runPeriod(now),
-  );
+  const query = sql.query.bind(sql);
+  const planId = await accountPlan(query, payer, row, now.getTime());
+  const sandbox = await loadSandboxQuota(query, payer, planId, runPeriod(now));
 
   return resolveEntitlements({
     plan: planId,

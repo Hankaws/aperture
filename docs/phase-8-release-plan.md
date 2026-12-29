@@ -94,7 +94,7 @@ All of these are recorded before the owner is asked to approve:
   - the proposed RPO of 30 hours and RTO of 4 hours (8.2);
   - the proposed alert thresholds (8.3);
   - the proposed load budgets (8.4);
-  - whether to add `engines.node` (the one warning from 8.5; `^22.13.0` is proposed in #753);
+  - whether to add `engines.node` (the one warning from 8.5; `^22.13.0` is proposed in #754);
   - whether `aperture-agent-check` is published, if it changed.
 
 ## 3. Deploy sequence

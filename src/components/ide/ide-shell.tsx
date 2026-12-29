@@ -38,6 +38,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
+import { saveWorkspaceNow } from "@/lib/workspace/sync-controller";
 
 function useKeyboardInset() {
   const [inset, setInset] = useState(0);
@@ -338,7 +339,9 @@ export function IdeShell({
         setHelpOpen(true);
       } else if (key === "s") {
         e.preventDefault();
-        toast.success("Saved", { id: "workspace-saved" });
+        void saveWorkspaceNow().then((kept) => {
+          if (kept) toast.success("Saved", { id: "workspace-saved" });
+        });
         const saved = useWorkspace.getState().activePath;
         void runSaveHooks(saved);
         if (saved) useWorkspace.getState().markSaved([saved]);
@@ -390,7 +393,12 @@ export function IdeShell({
               before hydration anyway. Swaps from the Layout menu reorder in
               place, which keeps every panel's state (Composer's draft too). */}
             {!layoutReady ? (
-              <div className="h-full min-h-0 bg-bg" />
+              // The server sends this. A slow phone shows it until the editor's code is there.
+              <div className="grid h-full min-h-0 place-items-center bg-bg">
+                <p role="status" className="shown-late text-sm text-muted">
+                  Opening the editor…
+                </p>
+              </div>
             ) : (
               <Group
                 orientation="horizontal"
@@ -448,7 +456,12 @@ export function IdeShell({
                     const side = id === "editor" ? order[i + 1] : id;
                     return [
                       panel,
-                      <Separator key={`sep-${side}`} id={`sep-${side}`} className="ide-sep-x" />,
+                      <Separator
+                        key={`sep-${side}`}
+                        id={`sep-${side}`}
+                        className="ide-sep-x"
+                        aria-label={side === "files" ? "Width of the files" : "Width of Composer"}
+                      />,
                     ];
                   },
                 )}

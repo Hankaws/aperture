@@ -64,6 +64,11 @@ test("inlineParts keeps bold, code and https links, and nothing else", () => {
       { kind: "text", text: ")." },
     ],
   );
+  // Code inside bold words, also code with stars in it, does not end them.
+  assert.deepEqual(inlineParts("**Reads `export * from` and `a ** b`.** More."), [
+    { kind: "bold", text: "Reads `export * from` and `a ** b`." },
+    { kind: "text", text: " More." },
+  ]);
   assert.deepEqual(inlineParts("[bad](javascript:alert(1))"), [
     { kind: "text", text: "bad" },
     { kind: "text", text: ")" },

@@ -10,6 +10,7 @@ import "../styles.css";
 import plexSans400 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
 import plexSans500 from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url";
 import { THEME_BOOT_SCRIPT } from "@/lib/appearance";
+import { EARLY_TAP_SCRIPT } from "@/lib/early-tap";
 import { NotFound } from "@/components/site/not-found";
 import { PAGES, pageTitle } from "@/lib/page-head";
 import { useIsDesktop } from "@/lib/use-is-desktop";
@@ -145,6 +146,7 @@ export const Route = createRootRoute({
             __html: THEME_BOOT_SCRIPT,
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
       </head>
       <body className="bg-bg text-fg">
         <PreviewHostBridge />

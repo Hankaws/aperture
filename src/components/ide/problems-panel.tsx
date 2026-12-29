@@ -6,6 +6,7 @@ import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import { useWorkspace } from "@/lib/workspace/store";
 import { applyQuickFix } from "@/lib/workspace/quick-fix";
 import type { FixAllAction, ProjectProblem, ProjectProblems } from "@/lib/workspace/ts-service";
+import { tsFixAll, tsProjectProblems } from "@/lib/workspace/tsc";
 
 type Found = ProjectProblems | { unavailable: string } | null;
 
@@ -61,7 +62,6 @@ function FixAllButton({ path, action }: { path: string; action: FixAllAction }) 
       onClick={async () => {
         setBusy(true);
         const basis = useWorkspace.getState().files;
-        const { tsFixAll } = await import("@/lib/workspace/tsc");
         const changes = await tsFixAll(basis, path, action.fixId);
         setBusy(false);
         if ("unavailable" in changes) return toast.info(changes.unavailable);
@@ -108,7 +108,6 @@ export function ProblemsPanel() {
     setChecking(true);
     return scheduleKeyedRun(
       async (signal) => {
-        const { tsProjectProblems } = await import("@/lib/workspace/tsc");
         const next = await tsProjectProblems(files, signal);
         if (signal.aborted) return;
         answered.current = true;

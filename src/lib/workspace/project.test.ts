@@ -6,6 +6,7 @@ import {
   isProjectTalk,
   projectFace,
   projectOpen,
+  replaceWords,
   repoSlugOk,
   type ProjectFaceInput,
 } from "./project.ts";
@@ -114,4 +115,39 @@ test("a different repository, or a folder, asks before it replaces the project",
 
 test("same files do not make a differently named workspace fresh", () => {
   assert.equal(projectFace(input({ name: "notes" })).fresh, false);
+});
+
+test("before another project takes its place, the person reads who still has the open one", () => {
+  const open = { current: "acme/api", next: "photos", thread: false, secrets: false };
+  const talked = { ...open, thread: true };
+  assert.equal(
+    replaceWords(open, "account"),
+    "acme/api is open. Opening photos replaces it here. It stays in your account.",
+  );
+  assert.match(replaceWords(talked, "account"), /It stays in your account, without the thread\.$/);
+  assert.match(
+    replaceWords({ ...talked, secrets: true }, "account"),
+    /, without the thread and its secret files, such as \.env\.$/,
+  );
+  assert.match(
+    replaceWords({ ...open, secrets: true }, "account"),
+    /It stays in your account, without its secret files, such as \.env\.$/,
+  );
+  assert.match(
+    replaceWords(open, "browser"),
+    / Your changes are only in this browser, so they go\.$/,
+  );
+  assert.match(
+    replaceWords(talked, "unsaved"),
+    / Your last changes and the thread are not in your account, so they go\.$/,
+  );
+});
+
+test("until the account has answered, the person reads no more than is known", () => {
+  const open = { current: "photos", next: "photos", thread: true, secrets: true };
+  const opening = "photos is open. Opening this folder replaces it.";
+  assert.equal(replaceWords(open, null), opening);
+  assert.equal(replaceWords(open, null, true), `${opening} Your last changes are being saved…`);
+  assert.equal(replaceWords(open, "unknown"), `${opening} The thread here goes.`);
+  assert.equal(replaceWords({ ...open, thread: false }, "unknown"), opening);
 });

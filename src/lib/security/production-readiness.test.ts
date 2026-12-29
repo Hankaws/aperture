@@ -39,9 +39,26 @@ test("the deployed app may be framed only by itself and Grok, and files are neve
   ]);
   assert.match(config, /"X-Content-Type-Options": "nosniff"/);
   assert.match(config, /"Referrer-Policy": "strict-origin-when-cross-origin"/);
-  assert.match(config, /"Permissions-Policy": "camera=\(\), microphone=\(\), geolocation=\(\)"/);
   // Without continue, the header route ends routing and no page reaches the server.
   assert.match(config, /continue: true/);
+});
+
+test("the browser's permissions are off, except what the app uses, and that for this site alone", () => {
+  const policy = /"Permissions-Policy": "([^"]+)"/.exec(read("vite.config.ts"))?.[1];
+  assert.ok(policy, "vite.config.ts sets Permissions-Policy for the deployment");
+  const allowed = new Map(
+    policy!.split(",").map((part) => part.trim().split("=") as [string, string]),
+  );
+  const source = sourceFiles("src").map(read).join("\n");
+  // A feature that is off for the page stops its button too: speech recognition then says "not-allowed".
+  const uses: [string, RegExp][] = [
+    ["camera", /getUserMedia\([^)]*\bvideo\b/],
+    ["microphone", /\bSpeechRecognition\b|getUserMedia\([^)]*\baudio\b/],
+    ["geolocation", /\.geolocation\b/],
+  ];
+  assert.deepEqual([...allowed.keys()].sort(), uses.map(([feature]) => feature).sort());
+  for (const [feature, pattern] of uses)
+    assert.equal(allowed.get(feature), pattern.test(source) ? "(self)" : "()", feature);
 });
 
 test("frames that show or run a project's page stay script-only, with an opaque origin", () => {

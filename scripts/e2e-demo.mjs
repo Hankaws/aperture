@@ -736,6 +736,34 @@ try {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       check(wide <= 0, `/bot ${where} does not scroll sideways (${wide}px over)`);
+      // The example chat further down keeps to its newest line without moving the page.
+      const chat = page.locator("[data-chat-scroll]").first();
+      await chat.waitFor({ timeout: 15_000 }).catch(() => {});
+      const stand = () =>
+        page.evaluate(() => {
+          const box = document.querySelector("[data-chat-scroll]");
+          return {
+            hero: Math.round(document.querySelector("main h2").getBoundingClientRect().top),
+            said: Math.round(box?.scrollTop ?? -1),
+            left: Math.round(box ? box.scrollHeight - box.clientHeight - box.scrollTop : -1),
+          };
+        });
+      const opened = await stand();
+      check(
+        opened.hero >= 0 && opened.hero < viewport.height / 2 && opened.said === 0,
+        `/bot ${where} opens at its top, and so does its example chat (${JSON.stringify(opened)})`,
+      );
+      await chat.getByRole("button", { name: "What's broken right now?" }).click();
+      const pressed = await stand();
+      const stop = page.getByRole("button", { name: "Stop the answer" });
+      await stop.waitFor({ timeout: 5000 }).catch(() => {});
+      await stop.waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const answered = await stand();
+      check(
+        answered.hero === pressed.hero && answered.left <= 1,
+        `/bot ${where}: an answer scrolls in the chat, and the page stays (${JSON.stringify(answered)})`,
+      );
       await page.close();
     }
   }
@@ -803,6 +831,13 @@ try {
     check(
       (await page.locator("[cmdk-group-heading]", { hasText: /^Files$/ }).count()) === 0,
       "no empty Files heading when no file matches",
+    );
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("theme light");
+    const found = await page.locator(".cmdk-item").allTextContents();
+    check(
+      found.length === 1 && /light/i.test(found[0]),
+      `the palette leaves only the commands that have the typed words (${found.length} rows: ${found[0]})`,
     );
     await page.keyboard.press("Escape");
 
@@ -924,6 +959,12 @@ try {
     check(
       reads === 1 || reads === 2,
       `the parts of the editor share the account they read (${reads} reads)`,
+    );
+    // Whoever pays comes back with a token in the address that opens their billing page.
+    await page.goto(`${base}/settings?tab=plan&checkout=done&customer_session_token=x`);
+    check(
+      page.url() === `${base}/settings?tab=plan&checkout=done`,
+      `Settings keeps no billing token in its address (${page.url()})`,
     );
     down = true;
     await page.goto(`${base}/settings?tab=models`, { waitUntil: "networkidle" });
@@ -1358,6 +1399,17 @@ try {
       other && (await starts("# Another project")),
       "in another project, Ctrl+Z does not bring the last project's text",
     );
+
+    await page.keyboard.press("Control+p");
+    await page.keyboard.type("harbor demo");
+    await page.keyboard.press("Enter");
+    const asks = page.getByRole("dialog", { name: "Replace this project?" });
+    await asks.getByText("It stays in your account").waitFor({ timeout: 10_000 });
+    await asks.getByRole("button", { name: "Keep this project" }).click({ timeout: 10_000 });
+    check(
+      (await asks.count()) === 0 && (await starts("# Another project")),
+      "the demo from the palette asks before it replaces another project, and says who keeps it",
+    );
     check(errors.length === 0, `Ctrl+Z console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     rmSync(folder, { recursive: true, force: true });
     await context.close();
@@ -1703,6 +1755,48 @@ try {
     await context.close();
     site.closeAllConnections();
     site.close();
+  }
+
+  // 17. The parts of the page that run the checks do not come, as in a tab from before a new version went live. Apply
+  // waits, and the page loaded again brings the checks to the change that is still there.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const parts = /\/assets\/(bundle|tsc\.worker)-[^/]+\.js$/;
+    await context.route(parts, (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.getByRole("button", { name: "Import patch" }).first().click();
+    const [was, now] = ["start + 1, start + pageSize + 1", "start, start + pageSize"];
+    const line = (inside) => `  return tasks.slice(${inside});`;
+    await page
+      .getByPlaceholder(/Paste a unified diff/)
+      .fill(`--- a/src/store.ts\n+++ b/src/store.ts\n@@ -1 +1 @@\n-${line(was)}\n+${line(now)}\n`);
+    await page.getByRole("button", { name: "Stage diffs" }).click();
+    const strip = page.locator("[data-review-strip]");
+    const verdict = strip.locator("[data-verdict-bar]");
+    const again = verdict.getByRole("button", { name: "Reload the page" });
+    await again.waitFor({ timeout: 30_000 }).catch(() => {});
+    check(
+      /^Reload the page to finish the checks/.test(await verdict.innerText()) &&
+        (await page.getByRole("button", { name: /^Apply/ }).count()) === 0,
+      "checks that did not load are not passed over: Apply waits, and the strip says what helps",
+    );
+    await context.unroute(parts);
+    await again.click();
+    await strip
+      .locator('[data-check="types"][data-status="pass"]')
+      .waitFor({ state: "attached", timeout: 30_000 })
+      .catch(() => {});
+    check(
+      await eventually(
+        page,
+        async () => /^Safe to apply/.test(await verdict.innerText().catch(() => "")),
+        30_000,
+      ),
+      "the page loaded again checks the change that was still there",
+    );
+    await context.close();
   }
 } finally {
   await browser.close();

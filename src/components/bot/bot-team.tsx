@@ -505,7 +505,8 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
           </div>
         </aside>
 
-        <main
+        {/* A part of the page, whose own <main> is around it (`routes/bot.tsx`). */}
+        <section
           className={cn("min-w-0 flex-1 flex-col", showMain ? "flex" : "hidden lg:flex")}
           aria-label={
             current
@@ -666,7 +667,7 @@ export function BotTeam({ repo: askedRepo }: { repo?: string }) {
               </div>
             </>
           )}
-        </main>
+        </section>
       </div>
     </div>
   );
@@ -736,7 +737,8 @@ function BotRoom({
         type="button"
         onClick={() => setPanel(panel === "profile" ? null : "profile")}
         className="flex min-w-0 items-center gap-2.5 rounded-lg py-1 pr-2 text-left hover:bg-elevated/60"
-        aria-label={`${bot.name}'s profile`}
+        aria-pressed={panel === "profile"}
+        title={`${bot.name}'s profile`}
       >
         <MascotAvatar mascot={bot.mascot} mood={mood} size={34} />
         <span className="min-w-0">

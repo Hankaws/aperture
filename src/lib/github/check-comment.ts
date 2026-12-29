@@ -1,4 +1,5 @@
 import type { CheckRow } from "../workspace/checks.ts";
+import { asWritten } from "./as-written.ts";
 import { verdictSentence, type Verdict } from "./check-summary.ts";
 import { pullLinkPath, type PullLink } from "./pull-link.ts";
 
@@ -15,11 +16,7 @@ function plain(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   const chars = Array.from(line);
   const short = chars.length > 240 ? `${chars.slice(0, 239).join("").trimEnd()}…` : line;
-  return short
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/[\\`*_[\]~|]/g, "\\$&");
+  return asWritten(short);
 }
 
 function sentence(text: string): string {

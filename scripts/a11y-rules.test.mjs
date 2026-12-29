@@ -46,7 +46,8 @@ test("a page's findings: axe, small text, faint graphics, sideways scroll, each 
     "icon under 3:1: 2.40:1 (svg Rename store.ts)",
     "scrolls sideways by 4px",
   ]);
-  assert.deepEqual(pageFindings({ overflowX: 1 }), []);
+  assert.deepEqual(pageFindings({ overflowX: 1, narrowX: 1 }), []);
+  assert.deepEqual(pageFindings({ narrowX: 47 }), ["scrolls sideways by 47px at 320px wide"]);
   assert.deepEqual(pageFindings({ demo: "covered by something else" }), [
     '"Try the demo" can\'t be clicked: covered by something else',
   ]);
@@ -126,6 +127,9 @@ test("an opened menu: opens on screen, uncovered, closes on Escape, focus goes b
     overlayFindings({ ...good, onScreen: false, covered: "aside.w-64", closesOnEscape: false }),
     ["opens partly off screen", "is covered by aside.w-64", "Escape does not close it"],
   );
+  assert.deepEqual(overlayFindings({ ...good, stays: true }), [
+    "stays open when Tab goes on past it",
+  ]);
   assert.deepEqual(overlayFindings({ ...good, focusBack: false }), [
     "after Escape, focus does not go back to its button",
   ]);

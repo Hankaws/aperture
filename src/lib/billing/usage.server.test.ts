@@ -171,18 +171,33 @@ describe("billing usage view against PGLite", () => {
     }
   });
 
-  it("offers upgrade and portal only when hosted Polar sales are enabled", async () => {
+  it("offers an upgrade only while sales are on, and the portal to whoever has a customer", async () => {
     await seed("u_sales", "hobby", { billing_customer_id: "cus_secret_123" });
     const off = await loadBillingUsage("u_sales", {
       env: { ...SALES, APERTURE_BILLING_ENABLED: "0" },
       sql,
     });
-    assert.ok(
-      off.ok &&
-        !off.usage.salesEnabled &&
-        !off.usage.upgradeAvailable &&
-        !off.usage.portalAvailable,
-    );
+    assert.ok(off.ok && !off.usage.salesEnabled && !off.usage.upgradeAvailable);
+    assert.ok(off.usage.portalAvailable, "a subscriber can still cancel");
+    for (const without of [
+      { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+      { APERTURE_BILLING_PROVIDER: "" },
+    ]) {
+      const view = await loadBillingUsage("u_sales", { env: { ...SALES, ...without }, sql });
+      assert.ok(view.ok && !view.usage.portalAvailable);
+    }
+
+    await seed("u_never_paid", "hobby");
+    const never = await loadBillingUsage("u_never_paid", { env: SALES, sql });
+    assert.ok(never.ok && never.usage.upgradeAvailable && !never.usage.portalAvailable);
+    // A second checkout is refused: the portal changes a plan that is paid for.
+    await seed("u_paying", "pro", {
+      billing_customer_id: "cus_2",
+      billing_subscription_id: "sub_2",
+      billing_status: "active",
+    });
+    const paying = await loadBillingUsage("u_paying", { env: SALES, sql });
+    assert.ok(paying.ok && !paying.usage.upgradeAvailable && paying.usage.portalAvailable);
 
     const liveUnapproved = await loadBillingUsage("u_sales", {
       env: { ...SALES, POLAR_ENVIRONMENT: "production" },
@@ -263,7 +278,7 @@ describe("owner launch readiness", () => {
   });
 
   it("is technically ready for sandbox sales when every gate is set, and hides secrets", () => {
-    const report = ownerLaunchReadiness(SALES);
+    const report = ownerLaunchReadiness(SALES, true);
     assert.equal(report.salesEnabled, true);
     assert.equal(report.polarEnvironment, "sandbox");
     assert.equal(report.technicallyReady, true, JSON.stringify(report.items));
@@ -273,14 +288,17 @@ describe("owner launch readiness", () => {
   });
 
   it("is not ready for Polar production until live sales are approved", () => {
-    const report = ownerLaunchReadiness({ ...SALES, POLAR_ENVIRONMENT: "production" });
+    const report = ownerLaunchReadiness({ ...SALES, POLAR_ENVIRONMENT: "production" }, true);
     assert.equal(report.salesEnabled, false);
     assert.equal(report.items.find((i) => i.id === "live_approved")?.ok, false);
-    const approved = ownerLaunchReadiness({
+    const approved = {
       ...SALES,
       POLAR_ENVIRONMENT: "production",
       APERTURE_POLAR_LIVE_APPROVED: "1",
-    });
-    assert.equal(approved.salesEnabled, true);
+    };
+    assert.equal(ownerLaunchReadiness(approved, true).salesEnabled, true);
+    const paused = ownerLaunchReadiness(approved, false);
+    assert.equal(paused.salesEnabled, false);
+    assert.equal(paused.items.find((i) => i.id === "public_pricing")?.ok, false);
   });
 });

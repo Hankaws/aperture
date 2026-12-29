@@ -54,7 +54,7 @@ export const COPIED: readonly CopiedTable[] = [
       sandbox_runs_used sandbox_run_day sandbox_run_period
       billing_customer_id billing_subscription_id billing_status billing_interval
       billing_period_end billing_cancel_at billing_past_due_since billing_event_at
-      billing_checkout_txn billing_checkout_price billing_checkout_at
+      billing_checkout_txn billing_checkout_price billing_checkout_at billing_seats
       billing_org_id billing_operation_id billing_operation_kind billing_operation_started_at
     `),
     without: {

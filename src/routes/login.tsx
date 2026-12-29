@@ -9,6 +9,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { MascotSplash } from "@/components/bot/mascot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InAppNote } from "@/components/site/in-app-note";
 import { SiteNav } from "@/components/site/site-nav";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -146,6 +147,7 @@ function Login() {
             </p>
           )}
 
+          {authEnabled && <InAppNote />}
           {authEnabled ? (
             <div className="mt-6 flex flex-col gap-2">
               {direct && (

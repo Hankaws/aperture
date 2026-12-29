@@ -3,7 +3,10 @@
  * then. Against a fresh, in-process database, as smoke-projects.mjs: run it after npm run build.
  */
 import assert from "node:assert/strict";
-import { compose, onPreview, profile, signIn, switcher } from "./smoke-projects.mjs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { compose, editor, onPreview, profile, signIn, switcher } from "./smoke-projects.mjs";
 import { editedDemo, savedDemo, TASK } from "./work-journey.mjs";
 
 const KEPT = "rehearsal.txt";
@@ -28,10 +31,88 @@ async function nobodys(page) {
   assert(!(await page.locator("body").innerText()).includes(KEPT));
 }
 
+/** "Saved" is said once it is, and Ctrl+S saves at once instead of when the typing has paused. */
+async function savedWhenSaid(page) {
+  const saved = page.getByTitle("This project is saved to your account.", { exact: true });
+  await file(page, KEPT).click();
+  await editor(page).click();
+  await page.keyboard.type("typed ");
+  await page.getByTitle("Your last edits are on their way to your account.").waitFor();
+  assert.equal(await saved.count(), 0);
+  const sent = page.waitForRequest((request) => request.method() === "POST", { timeout: 1_500 });
+  await page.keyboard.press("Control+s");
+  assert.match((await sent).postData() ?? "", /typed /);
+  await saved.waitFor();
+}
+
+/**
+ * A folder takes the project's place. What was typed a moment before is saved first, and the person
+ * reads beforehand what goes for good: nothing here, and the last words while no save gets through.
+ */
+async function replacedWithoutLoss(page, project) {
+  const folder = mkdtempSync(join(tmpdir(), "another-project-"));
+  writeFileSync(join(folder, "ANOTHER.md"), "# Another project\n");
+  const asks = page.getByRole("dialog", { name: "Replace this project?" });
+  const choose = (name) => asks.getByRole("button", { name, exact: true }).click();
+  const typed = async (words) => {
+    await file(page, KEPT).click();
+    await editor(page).click();
+    await page.keyboard.type(words);
+    await page.locator("input[webkitdirectory]").setInputFiles(folder);
+  };
+  try {
+    await page.route("**/_serverFn/**", (route) => route.abort("connectionfailed"));
+    await typed("cut off ");
+    await asks.getByText("Your last changes are not in your account, so they go.").waitFor();
+    await asks.getByRole("button", { name: "Download it", exact: true }).waitFor();
+    await choose("Keep this project");
+    await page.unroute("**/_serverFn/**");
+
+    await typed("a moment ago ");
+    await asks.getByText("It stays in your account.").waitFor();
+    await choose("Replace it");
+    await file(page, "ANOTHER.md").waitFor();
+    assert.equal(await file(page, KEPT).count(), 0);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  // The new project has to be the account's before it can be left.
+  await page.getByTitle("This project is saved to your account.", { exact: true }).waitFor();
+  await switcher(page).selectOption(project);
+  await file(page, KEPT).click();
+  await editor(page).getByText("cut off a moment ago").waitFor();
+}
+
+/** What came in place of an answer is said in words a person can use, not in the browser's or a host's. */
+async function failsInWords(page) {
+  const create = async (answer, words) => {
+    await page.route("**/_serverFn/**", answer);
+    page.once("dialog", (dialog) => dialog.accept("Never made"));
+    await page.getByRole("button", { name: "Create project", exact: true }).first().click();
+    await page.getByText(words, { exact: true }).waitFor();
+    await page.unroute("**/_serverFn/**");
+  };
+  await create(
+    (route) => route.abort("connectionfailed"),
+    "Could not reach Aperture. Check your connection.",
+  );
+  await create(
+    (route) =>
+      route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }),
+    "Aperture's server could not answer (502). Try again in a few minutes.",
+  );
+}
+
 async function journey(browser, base, [account]) {
   const page = await profile(browser, base);
   await signIn(page, base, account);
   const project = await savedDemo(page);
+  await savedWhenSaid(page);
+  console.log("An edit reads as saved once it is, and Ctrl+S saves it at once.");
+  await failsInWords(page);
+  console.log("A request without an answer says so in words.");
+  await replacedWithoutLoss(page, project);
+  console.log("Another project took its place, and nothing typed in it was lost.");
   await compose(page, TASK);
   await plan(page).waitFor();
   const second = await page.context().newPage();

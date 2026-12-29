@@ -385,7 +385,7 @@ function Bubble({
           type="button"
           onClick={onClose}
           aria-label={`Close ${name}'s bubble`}
-          className="absolute -top-1 -right-1 grid size-6 place-items-center rounded-full bg-elevated text-subtle opacity-0 shadow ring-1 ring-border transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+          className="absolute -top-1 -right-1 grid size-6 place-items-center rounded-full bg-elevated text-subtle opacity-0 shadow ring-1 ring-border transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
         >
           <X className="size-3.5" />
         </button>

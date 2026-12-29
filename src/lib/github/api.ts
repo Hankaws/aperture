@@ -9,7 +9,7 @@ import {
 } from "@/lib/workspace/project-files";
 import { mergePull } from "./merge-pull";
 import { parseGithubUrl } from "./parse";
-import { blobModes, cleanGithubToken, type GithubChange, type GithubSource } from "./roundtrip";
+import { cleanGithubToken, modeReader, type GithubChange, type GithubSource } from "./roundtrip";
 import type { TokenLeft } from "./token-left";
 import {
   checksFromGithub,
@@ -232,8 +232,9 @@ export const publishGithub = createServerFn({ method: "POST" })
         `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${baseTree}?recursive=1`,
         token,
       );
-      const modes = blobModes(
+      const modeOf = modeReader(
         listing.status === 200 ? (listing.body as { tree?: unknown }).tree : null,
+        changes,
       );
       const tree = [];
       for (const change of changes) {
@@ -254,7 +255,7 @@ export const publishGithub = createServerFn({ method: "POST" })
         if (!sha) return { ok: false, error: `Could not write ${change.path}.` };
         tree.push({
           path: change.path,
-          mode: modes.get(change.path) ?? "100644",
+          mode: modeOf(change.path, sha),
           type: "blob",
           sha,
         });
@@ -520,8 +521,11 @@ export const postGithubReview = createServerFn({ method: "POST" })
         .flatMap((row) => {
           const path = safeRelPath(row?.path ?? "");
           const line = Math.floor(row?.line ?? 0);
+          // A note is 400 characters at most, and longer once its markup is escaped (`githubReview`).
           const text =
-            typeof row?.body === "string" ? row.body.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+            typeof row?.body === "string"
+              ? row.body.replace(/\s+/g, " ").trim().slice(0, 2_000)
+              : "";
           if (!path || line < 1 || text.length < 4) return [];
           return [{ path, line, side: "RIGHT" as const, body: text }];
         });

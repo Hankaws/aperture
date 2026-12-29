@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { type AccountSnapshot } from "@/lib/billing/api";
-import { openPolarPortal } from "@/lib/billing/polar.api";
+import { openPolarPortal, refreshPolarSubscription } from "@/lib/billing/polar.api";
 import { planById } from "@/lib/billing/plans";
 
 const when = (iso: string | null) =>
@@ -14,10 +14,14 @@ const when = (iso: string | null) =>
       })
     : "soon";
 
+/** The notice is usually here within seconds. After these rounds of waiting Polar is asked. */
+const ASK_AFTER = [5, 15];
+
 /**
  * The subscription on Settings → Plan: when it renews or ends, a failed
  * payment, and Polar's billing page. After checkout it waits for Polar's
- * webhook, which is what actually changes the plan.
+ * webhook, which is what actually changes the plan, and asks Polar itself
+ * when that does not come.
  */
 export function BillingCard({
   account,
@@ -41,10 +45,23 @@ export function BillingCard({
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setTimeout(() => {
-      void refresh().finally(() => setWaited((n) => n + 1));
+      const asked = ASK_AFTER.includes(waited) ? refreshPolarSubscription() : Promise.resolve();
+      void asked
+        .catch(() => undefined)
+        .then(refresh)
+        .finally(() => setWaited((n) => n + 1));
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [waiting, waited, refresh]);
+
+  // Its paid period is over and nothing said what came after.
+  const overdue = account.billing?.overdue === true;
+  useEffect(() => {
+    if (!overdue) return;
+    void refreshPolarSubscription()
+      .then(({ changed }) => (changed ? refresh() : undefined))
+      .catch(() => undefined);
+  }, [overdue, refresh]);
 
   async function openBilling() {
     setBusy(true);

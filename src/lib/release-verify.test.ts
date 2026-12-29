@@ -428,3 +428,25 @@ test("live site: where copies are made, a missing or old one is told, and says w
   assert.equal(site(null).level, "fail");
   assert.match(site(null).text, /no copy of its database was ever made/);
 });
+
+test("live site: a database that fills up is told in steps, while there is time to make room", () => {
+  const site = (usedMb: number, allowedMb: number | null, ok = true) =>
+    judgeSite({
+      url: "https://x.example",
+      health: { status: 200, body: { ok, version: "0.57.0", room: { usedMb, allowedMb } } },
+      released: null,
+      now: NOW,
+    });
+  assert.equal(site(819, 1024)[0]!.level, "ok");
+  assert.equal(site(820, 1024)[0]!.level, "fail");
+  assert.match(
+    site(820, 1024)[0]!.text,
+    /is up, but .* more than 80% full: its host allows 1024 MB/,
+  );
+  // The same words until the next step: Site watch writes to its issue only when they change.
+  assert.equal(site(821, 1024)[0]!.text, site(900, 1024)[0]!.text);
+  assert.match(site(930, 1024)[0]!.text, /more than 90% full/);
+  assert.equal(site(900, null)[0]!.level, "ok");
+  // Full: the health page says that itself.
+  assert.equal(site(1020, 1024, false).length, 1);
+});

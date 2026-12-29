@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { pulseLine, type NeedRow } from "@/lib/bot/board";
 import { usePulse } from "@/lib/bot/pulse-store";
 import { useBotsPulse } from "@/components/bot/use-bots-pulse";
+import { FRAME } from "./frame";
 import { DrawerContext } from "./sidebar-context";
 import { useModal } from "@/components/ui/use-modal";
 import { RulePull } from "@/components/bot/bot-rules";
@@ -66,6 +67,8 @@ const NAV: NavItem[] = [
  * `bar`: the phone's top bar with the menu button; a page with its own header
  * opens the sidebar itself (`useOpenSidebar`).
  * `scroll`: the page scrolls in the frame; off for a page that scrolls its own parts.
+ *
+ * `PageFrame` puts the same parts around a page that is already open.
  */
 export function AppShell({
   children,
@@ -83,8 +86,41 @@ export function AppShell({
   /** The page's own `<main>` is inside: the frame's part is a plain box, so there is one. */
   landmark?: boolean;
 }) {
-  const [folded, setFolded] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const box = scroll ? FRAME.page : "flex min-h-0 flex-1 flex-col";
+  return (
+    <DrawerContext.Provider value={() => setDrawer(true)}>
+      <div className={FRAME.window}>
+        <ShellSide drawer={drawer} onDrawer={setDrawer} section={section} onNewChat={onNewChat} />
+        <div className={FRAME.column}>
+          {bar && <ShellBar onDrawer={setDrawer} onNewChat={onNewChat} />}
+          {landmark ? (
+            <main id="main" className={box}>
+              {children}
+            </main>
+          ) : (
+            <div className={box}>{children}</div>
+          )}
+        </div>
+      </div>
+    </DrawerContext.Provider>
+  );
+}
+
+/** The frame's sidebar, on a phone the menu that slides in, and what the frame does on every page. */
+export function ShellSide({
+  drawer,
+  onDrawer,
+  section,
+  onNewChat,
+}: {
+  /** The phone's menu is open. */
+  drawer: boolean;
+  onDrawer: (open: boolean) => void;
+  section?: ReactNode;
+  onNewChat?: () => void;
+}) {
+  const [folded, setFolded] = useState(false);
   // The dot on Bots: what the team is up to, read every few minutes from any page.
   useBotsPulse(true);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -106,9 +142,9 @@ export function AppShell({
     setFolded(stored || (arrivedAt.current === "/app" && cramped));
   }, []);
   // Somewhere else: the phone's sidebar gets out of the way.
-  useEffect(() => setDrawer(false), [path, search]);
+  useEffect(() => onDrawer(false), [path, search, onDrawer]);
   // The phone's menu is a modal: focus goes in, stays in, leaves on Escape, and comes back to the menu button.
-  const menu = useModal<HTMLElement>(() => setDrawer(false));
+  const menu = useModal<HTMLElement>(() => onDrawer(false));
   const applyRunId = useIdeUi((s) => s.applyRunId);
   const checksReady = useIdeUi(
     (s) => s.checkHint?.state === "clear" && s.checkHint.settled !== false,
@@ -128,116 +164,98 @@ export function AppShell({
   };
 
   return (
-    <DrawerContext.Provider value={() => setDrawer(true)}>
-      {/* The window's height and no more, whatever is inside. A taller page scrolls as a whole, and
-          the editor or the chat slides out of the window with its bars. */}
-      <div className="relative flex h-dvh overflow-clip bg-bg text-fg">
-        <aside
-          className={cn(
-            "hidden shrink-0 flex-col border-r border-border bg-surface overflow-y-auto transition-[width] duration-200 md:flex",
-            folded ? "w-14" : "w-64",
-          )}
-          aria-label="Aperture"
-        >
-          <Sidebar
-            path={path}
-            folded={folded}
-            onFold={() => fold(!folded)}
-            section={section}
-            onNewChat={onNewChat}
-            projectLabel={face.label}
-            projectTalk={chatTarget(face) === "project"}
-          />
-        </aside>
-        {drawer && (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <button
-              type="button"
-              tabIndex={-1}
-              className="absolute inset-0 bg-bg/70"
-              onClick={() => setDrawer(false)}
-              aria-label="Close the menu"
-            />
-            <aside
-              ref={menu.ref}
-              {...menu.dialogProps}
-              aria-label="Menu"
-              className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col overflow-y-auto border-r border-border bg-surface shadow-2xl outline-none"
-            >
-              <Sidebar
-                path={path}
-                folded={false}
-                section={section}
-                onNewChat={
-                  onNewChat
-                    ? () => {
-                        setDrawer(false);
-                        onNewChat();
-                      }
-                    : undefined
-                }
-                projectLabel={face.label}
-                projectTalk={chatTarget(face) === "project"}
-              />
-            </aside>
-          </div>
+    <>
+      <aside
+        className={cn(
+          "hidden shrink-0 flex-col border-r border-border bg-surface overflow-y-auto transition-[width] duration-200 md:flex",
+          folded ? "w-14" : "w-64",
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {bar && (
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 md:hidden">
-              <button
-                type="button"
-                onClick={() => setDrawer(true)}
-                className="grid size-10 place-items-center rounded-lg text-muted hover:bg-elevated hover:text-fg"
-                aria-label="Open the menu"
-              >
-                <Menu className="size-5" />
-              </button>
-              {/* With no project open this is the Aperture brand, which goes home; a project's name still opens the editor. */}
-              {face.label ? (
-                <Link
-                  to="/app"
-                  search={{}}
-                  className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
-                >
-                  <ApertureMark className="size-4 shrink-0" />
-                  <span className="truncate">{face.label}</span>
-                </Link>
-              ) : (
-                <Link
-                  to="/"
-                  className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
-                >
-                  <ApertureMark className="size-4 shrink-0" />
-                  <span className="truncate">Aperture</span>
-                </Link>
-              )}
-              <NewChat onNewChat={onNewChat} className="ml-auto size-10" icon />
-            </div>
-          )}
-          {landmark ? (
-            <main
-              id="main"
-              className={cn(
-                "min-h-0 flex-1",
-                scroll ? "relative overflow-y-auto" : "flex flex-col",
-              )}
-            >
-              {children}
-            </main>
-          ) : (
-            <div
-              className={cn(
-                "min-h-0 flex-1",
-                scroll ? "relative overflow-y-auto" : "flex flex-col",
-              )}
-            >
-              {children}
-            </div>
-          )}
+        aria-label="Aperture"
+      >
+        <Sidebar
+          path={path}
+          folded={folded}
+          onFold={() => fold(!folded)}
+          section={section}
+          onNewChat={onNewChat}
+          projectLabel={face.label}
+          projectTalk={chatTarget(face) === "project"}
+        />
+      </aside>
+      {drawer && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <button
+            type="button"
+            tabIndex={-1}
+            className="absolute inset-0 bg-bg/70"
+            onClick={() => onDrawer(false)}
+            aria-label="Close the menu"
+          />
+          <aside
+            ref={menu.ref}
+            {...menu.dialogProps}
+            aria-label="Menu"
+            className="bubble-rise relative flex h-full w-[min(18rem,85vw)] flex-col overflow-y-auto border-r border-border bg-surface shadow-2xl outline-none"
+          >
+            <Sidebar
+              path={path}
+              folded={false}
+              section={section}
+              onNewChat={
+                onNewChat
+                  ? () => {
+                      onDrawer(false);
+                      onNewChat();
+                    }
+                  : undefined
+              }
+              projectLabel={face.label}
+              projectTalk={chatTarget(face) === "project"}
+            />
+          </aside>
         </div>
-      </div>
-    </DrawerContext.Provider>
+      )}
+    </>
+  );
+}
+
+/** The phone's top bar: the menu button, where you are, and a new chat. */
+export function ShellBar({
+  onDrawer,
+  onNewChat,
+}: {
+  onDrawer: (open: boolean) => void;
+  onNewChat?: () => void;
+}) {
+  const face = useProjectFace();
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 md:hidden">
+      <button
+        type="button"
+        onClick={() => onDrawer(true)}
+        className="grid size-10 place-items-center rounded-lg text-muted hover:bg-elevated hover:text-fg"
+        aria-label="Open the menu"
+      >
+        <Menu className="size-5" />
+      </button>
+      {/* With no project open this is the Aperture brand, which goes home; a project's name still opens the editor. */}
+      {face.label ? (
+        <Link
+          to="/app"
+          search={{}}
+          className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium"
+        >
+          <ApertureMark className="size-4 shrink-0" />
+          <span className="truncate">{face.label}</span>
+        </Link>
+      ) : (
+        <Link to="/" className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium">
+          <ApertureMark className="size-4 shrink-0" />
+          <span className="truncate">Aperture</span>
+        </Link>
+      )}
+      <NewChat onNewChat={onNewChat} className="ml-auto size-10" icon />
+    </div>
   );
 }
 

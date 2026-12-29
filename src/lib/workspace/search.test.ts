@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   compileQuery,
+  leadIn,
   replaceInFiles,
   replaceInText,
   searchFiles,
@@ -123,6 +124,16 @@ test("literal searches keep case folding, punctuation and word boundaries across
   );
   assert.equal(searchFiles(docs, "key.", { ...plain, caseSensitive: true }).total, 2);
   assert.equal(searchFiles(docs, "key", { ...plain, wholeWord: true }).total, 3);
+});
+
+test("a long lead before a match is cut at a word, so the match stays in view", () => {
+  assert.equal(leadIn("    return "), "return ");
+  assert.equal(leadIn(""), "");
+  assert.equal(leadIn("- This is harbor-api, a small "), "…a small ");
+  assert.equal(leadIn("import { handleTasks, count"), "…count");
+  // One long word has no better place to be cut.
+  assert.equal(leadIn("averyveryverylongname."), "…yverylongname.");
+  assert.equal(leadIn("averyveryverylongname.", 40), "averyveryverylongname.");
 });
 
 test("regex anchors still match interior lines", () => {

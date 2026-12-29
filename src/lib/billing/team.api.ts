@@ -20,7 +20,7 @@ const RATE_LIMITED = {
 export const getBillingUsage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<BillingUsageResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("usage", context.userId);
     if (busy) return { ok: false, code: "usage_unavailable", error: busy };
     const { loadBillingUsage } = await import("./usage.server");
     return loadBillingUsage(context.userId);
@@ -30,7 +30,7 @@ export const getBillingUsage = createServerFn({ method: "POST" })
 export const getTeamOrg = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<TeamOrgResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("usage", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.getTeamOrg(context.userId);
@@ -40,7 +40,7 @@ export const createTeamOrg = createServerFn({ method: "POST" })
   .validator(teamOrgCreateInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.createTeamOrg(context.userId, { name: data.name, seats: data.seats });
@@ -50,7 +50,7 @@ export const addTeamOrgMember = createServerFn({ method: "POST" })
   .validator(teamOrgMemberInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.addTeamOrgMember(context.userId, { member: data.member, role: data.role });
@@ -60,7 +60,7 @@ export const removeTeamOrgMember = createServerFn({ method: "POST" })
   .validator(teamOrgMemberInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.removeTeamOrgMember(context.userId, { member: data.member });
@@ -70,7 +70,7 @@ export const setTeamOrgMemberRole = createServerFn({ method: "POST" })
   .validator(teamOrgRoleInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.setTeamOrgMemberRole(context.userId, { member: data.member, role: data.role });
@@ -80,7 +80,7 @@ export const setTeamOrgSeats = createServerFn({ method: "POST" })
   .validator(teamOrgSeatsInput)
   .middleware([authMiddleware])
   .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.setTeamOrgSeats(context.userId, { seats: data.seats });
@@ -89,7 +89,7 @@ export const setTeamOrgSeats = createServerFn({ method: "POST" })
 export const leaveTeamOrg = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<TeamOrgMutationResult> => {
-    const busy = await overLimit("billing", context.userId);
+    const busy = await overLimit("team", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.leaveTeamOrg(context.userId);

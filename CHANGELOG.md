@@ -62,6 +62,7 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The linter is on a supported version.** ESLint 9 no longer gets updates, so the project's own code is checked with ESLint 10. Every rule from before still applies, and three new ones find values that nobody reads and errors that lose their cause. The app behaves the same. ([#757](https://github.com/Hankaws/aperture/pull/757))
+- **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.

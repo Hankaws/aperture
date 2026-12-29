@@ -59,6 +59,17 @@ The host has a **Secrets** screen, and the settings for the payments are on it s
 - **Publish after every change, and look whether it arrived.** Grok does not say when a changed setting reaches the site.
 - **Never add or change `BETTER_AUTH_SECRET`, `GROK_AUTH_CLIENT_SECRET` or `DATABASE_URL`.** The host sets those it needs. What people saved is locked with a key made from the secret for signing in, and with another one [it cannot be opened](#saved-projects-cannot-be-opened).
 
+## Google sign-in without Grok in between
+
+"Continue with Google" goes by way of Grok's sign-in, as "Continue with X" always does. With a Google client of your own it goes straight to Google:
+
+1. Make an OAuth client of the type **Web application** in the [Google Cloud console](https://console.cloud.google.com/auth/clients), with `https://aperturesais.grok.me/api/auth/callback/google` as its redirect address. Under **Audience** choose External and press **Publish app**.
+2. Under **Secrets** in Grok App Builder add `APERTURE_GOOGLE_CLIENT_ID` and `APERTURE_GOOGLE_CLIENT_SECRET`, and only these two. The README also names `BETTER_AUTH_URL` and `BETTER_AUTH_SECRET`: the host has set those already, and they stay as they are.
+3. Publish, and sign in before anybody else does, in a private window and with the Google account you have always used. Your projects have to be there. If the address bar shows `auth.grok.me` on the way, the settings have not arrived: publish once more.
+4. **If you are refused, or find an empty account, take the two settings out and publish again.** Google sign-in then goes by way of Grok as before, and nobody has lost anything.
+
+An existing account is joined by its email address, and only if that address was confirmed when the account was made. Only the live site can show whether Grok's sign-in passed that on, hence step 3.
+
 ## Each visitor by their own address
 
 The limits for people without an account, and those for signing in, are counted by address. The site reads it from a header that the host writes. `visitor` on [/api/health](https://aperturesais.grok.me/api/health) says how it read yours:
@@ -134,7 +145,7 @@ If a migration did not run, publish the same version again: each one runs whole 
 
 ## Only one thing is broken
 
-- **Signing in.** It goes through Google or X, by way of Grok's own sign-in. If both fail and `/api/health` is fine, it is most likely on Grok's side.
+- **Signing in.** It goes through Google or X, by way of Grok's own sign-in. If both fail and `/api/health` is fine, it is most likely on Grok's side. If only Google fails and the site has [a Google client of its own](#google-sign-in-without-grok-in-between), look at that client first.
 - **One model.** People bring their own key, so ask which provider it is and look at that provider's status page. Another model in Settings gets them going again.
 - **One project or one person.** Ask for the time, the browser and the words on the screen. Never ask for a key, a password or a copy of a private project.
 

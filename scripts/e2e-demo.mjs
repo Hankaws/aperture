@@ -624,7 +624,11 @@ try {
         const scroller = [...document.querySelectorAll(".cm-scroller")].find(
           (el) => el.getBoundingClientRect().height > 0,
         );
-        return scroller ? Math.round(scroller.getBoundingClientRect().height) : 0;
+        if (!scroller) return 0;
+        // Composer lies over the bottom of the code here: what is under it cannot be read.
+        const { top, bottom } = scroller.getBoundingClientRect();
+        const pill = document.querySelector("[data-composer-pill]")?.getBoundingClientRect();
+        return Math.round((pill?.height ? Math.min(bottom, pill.top) : bottom) - top);
       });
     // The layout settles after the red result renders: read the height once it stops changing.
     let code = -1;
@@ -637,6 +641,33 @@ try {
     check(
       code >= 120,
       `with a red result on a 640px-tall phone the code keeps at least 120px (${code}px)`,
+    );
+    await page.locator(".cm-content").first().focus();
+    await page.keyboard.press("Control+a");
+    await page
+      .getByRole("button", { name: "Fix this" })
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
+    const under = await page.evaluate(async () => {
+      const scroller = [...document.querySelectorAll(".cm-scroller")].find(
+        (el) => el.getBoundingClientRect().height > 0,
+      );
+      scroller.scrollTop = scroller.scrollHeight;
+      await new Promise((ok) => setTimeout(ok, 300));
+      const pill = document.querySelector("[data-composer-pill]").getBoundingClientRect().top;
+      const ends = {
+        "the last line": [...scroller.querySelectorAll(".cm-line")].at(-1),
+        "Fix this": [...document.querySelectorAll("button")].find((b) =>
+          b.textContent.trim().startsWith("Fix this"),
+        ),
+      };
+      return Object.entries(ends)
+        .filter(([, el]) => !el || el.getBoundingClientRect().bottom > pill)
+        .map(([name]) => name);
+    });
+    check(
+      under.length === 0,
+      `on a phone the end of the code and the buttons for selected text are clear of Composer${under.length ? `: not ${under.join(", ")}` : ""}`,
     );
     check(
       errors.length === 0,

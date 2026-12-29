@@ -85,7 +85,8 @@ const theme = EditorView.theme(
       lineHeight: "1.5",
       tabSize: 2,
     },
-    ".cm-content": { caretColor: SYN.caret, padding: "8px 0" },
+    // `--pill`: on a phone Composer lies over the bottom, and the last lines scroll out above it.
+    ".cm-content": { caretColor: SYN.caret, padding: "8px 0 calc(8px + var(--pill, 0px))" },
     ".cm-gutters": {
       backgroundColor: SYN.gutter,
       color: SYN.gutterFg,
@@ -389,6 +390,10 @@ export function CodePane() {
           ),
           highlightSelectionMatches({ highlightWordAroundCursor: true }),
           stickyScroll(),
+          // The cursor stays above what lies over the bottom of the code (the padding in `theme`).
+          EditorView.scrollMargins.of((view) => ({
+            bottom: parseFloat(getComputedStyle(view.contentDOM).paddingBottom) || 0,
+          })),
           gotoImport(
             () => pathRef.current,
             () => useWorkspace.getState().files,

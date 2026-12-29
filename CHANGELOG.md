@@ -61,6 +61,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The linter is on a supported version.** ESLint 9 no longer gets updates, so the project's own code is checked with ESLint 10. Every rule from before still applies, and three new ones find values that nobody reads and errors that lose their cause. The app behaves the same. ([#757](https://github.com/Hankaws/aperture/pull/757))
 - **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
@@ -104,6 +105,8 @@ release notes are every line from there down to the previous version.
 
 - **What you type in a file goes along when the agent moves it.** You could type in a file while the agent's move of it waited for Apply. Apply then stopped, and you could either lose what you typed or have the file in both places. Now the file moves with your text in it, and Undo brings it back. Where you and the agent changed the same line, you choose once. ([#758](https://github.com/Hankaws/aperture/pull/758))
 - **The agent can move or remove a file that holds a password or key.** Apply stopped and said that the file had changed while its removal waited, when nobody had touched it. ([#758](https://github.com/Hankaws/aperture/pull/758))
+- **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))
+- **Installing with another Node than we support gives a warning.** Aperture needs Node 22, from 22.13 on, because its packages do. The README said 22.6. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.

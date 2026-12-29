@@ -159,7 +159,7 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
   // Without its staged edit a file is left out too: an edit to the applied text would undo the staged one.
   const files = picked.files.filter((file) => !unsent.includes(file.path));
 
-  let source: AgentInput["source"] = undefined;
+  let source: AgentInput["source"];
   if (input.source === null || input.source === undefined || input.source === "") {
     source = undefined;
   } else if (typeof input.source === "string" && isModelSource(input.source)) {

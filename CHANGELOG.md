@@ -61,6 +61,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
+
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
 
 - **Aperture Agent Check on npm moves to 1.2.0.** The package version goes from 1.1.0 to 1.2.0, so the `agent-check-v1.2.0` tag publishes it. It includes the contract-diff warning for narrowed accepted values ([#737](https://github.com/Hankaws/aperture/pull/737)) and respects package tsconfig include/exclude scope ([#738](https://github.com/Hankaws/aperture/pull/738)).

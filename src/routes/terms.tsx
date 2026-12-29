@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import type { ReactNode } from "react";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
 
 export const Route = createFileRoute("/terms")({
   head: () => pageHead("terms"),
@@ -161,41 +161,42 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
 
 function TermsPage() {
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
-      <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
-        <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">
-          Using Aperture
-        </p>
-        <nav aria-label="Privacy, terms and security" className="mt-3 flex flex-wrap gap-4 text-sm">
-          <Link
-            to="/privacy"
-            className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg"
+    <SiteShell>
+      <main className={SitePage.main}>
+        <div className={SitePage.prose}>
+          <p className={SitePage.eyebrow}>Using Aperture</p>
+          <nav
+            aria-label="Privacy, terms and security"
+            className="mt-3 flex flex-wrap gap-4 text-sm"
           >
-            Privacy
-          </Link>
-          <Link
-            to="/security"
-            className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg"
-          >
-            Security
-          </Link>
-          <span className="text-fg">Terms</span>
-        </nav>
-        <h1 className="mt-4 text-4xl font-medium tracking-tight text-balance sm:text-5xl">Terms</h1>
-        <p className="mt-4 text-sm leading-relaxed text-pretty text-muted">
-          The rules for the hosted editor. Twelve short sections. The privacy page is the one that
-          says what leaves the browser. The security page covers threat model, sandboxes, and
-          disclosure.
-        </p>
-        {SECTIONS.map((section) => (
-          <section key={section.title}>
-            <h2 className="mt-10 text-lg font-medium tracking-tight">{section.title}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">{section.body}</p>
-          </section>
-        ))}
+            <Link
+              to="/privacy"
+              className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg"
+            >
+              Privacy
+            </Link>
+            <Link
+              to="/security"
+              className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:underline hover:text-fg"
+            >
+              Security
+            </Link>
+            <span className="text-fg">Terms</span>
+          </nav>
+          <h1 className={SitePage.title}>Terms</h1>
+          <p className="mt-4 text-sm leading-relaxed text-pretty text-muted">
+            The rules for the hosted editor. Twelve short sections. The privacy page is the one that
+            says what leaves the browser. The security page covers threat model, sandboxes, and
+            disclosure.
+          </p>
+          {SECTIONS.map((section) => (
+            <section key={section.title}>
+              <h2 className="mt-10 text-lg font-medium tracking-tight">{section.title}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-pretty text-muted">{section.body}</p>
+            </section>
+          ))}
+        </div>
       </main>
-      <SiteFooter />
-    </div>
+    </SiteShell>
   );
 }

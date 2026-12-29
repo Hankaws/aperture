@@ -81,7 +81,7 @@ export function SiteFooter() {
           ))}
         </svg>
       </div>
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 pb-10 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_1fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 sm:px-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_1fr_1fr_1fr]">
         <div>
           <Link
             to="/"
@@ -191,10 +191,10 @@ export function SiteFooter() {
           <ReportLink className={item}>Report a problem</ReportLink>
         </Column>
       </div>
-      <div className="mx-auto max-w-6xl px-5">
+      <div className="mx-auto max-w-6xl px-4 sm:px-5">
         <span className="block h-px w-8 bg-fg/70" />
       </div>
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-5 text-xs text-subtle sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-5 sm:px-5 text-xs text-subtle sm:flex-row sm:items-center sm:justify-between">
         <nav className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span>© {new Date().getFullYear()} Aperture · MIT</span>
           <Link

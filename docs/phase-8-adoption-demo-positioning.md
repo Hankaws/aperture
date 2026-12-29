@@ -42,9 +42,9 @@ available in four places:
 
 **Boundaries: what Aperture does not claim.**
 
-- **Paid plans are sold only on the hosted site.** Hobby is free. Pro is $12 a month and Team is
-  $29 per seat a month, with a minimum of two seats. Polar is the seller. A self-hosted copy does
-  not sell plans, and legacy Paddle stays inactive.
+- **Paid plans are not on sale.** Hobby is free. Pro and Team are coming soon, on the hosted site
+  only, with Polar as the seller. A self-hosted copy does not sell plans, and legacy Paddle stays
+  inactive.
 - **No benchmark beyond the published one.** [/benchmark](https://aperturesais.grok.me/benchmark)
   lists 48 staged edits, misses and false alarms included, and `npm run bench` reproduces it.
   Nothing here claims more than that.

@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql, TransactionRunner } from "../db.ts";
 import { RuntimeDatabaseUnavailableError } from "../runtime-database.ts";
-import { handlePolarWebhookRequest } from "./polar-webhook.server.ts";
+import { polarBillingConfig } from "./polar-config.ts";
+import { cancelPolarSubscription, handlePolarWebhookRequest } from "./polar-webhook.server.ts";
 import { effectivePlan, type BillingRow } from "./subscription.ts";
 
 const RAW_KEY = Buffer.from("0123456789abcdef0123456789abcdef");
@@ -360,6 +361,129 @@ describe("handlePolarWebhookRequest — atomic transitions & idempotency (PGLite
     }
   });
 
+  it("a payment reaches the account that started it, whichever customer Polar keeps it under", async () => {
+    const { db, withTx, seedUser, readBilling, readDeliveries } = await openMigratedDb();
+    try {
+      await seedUser("user_1");
+      // The same email address bought for this account before. It is gone since.
+      await seedUser("user_before");
+      await db.query("select * from aperture_purge_account($1)", ["user_before"]);
+      const cancelled: string[] = [];
+      const send = (deliveryId: string, data: Record<string, unknown>) =>
+        handlePolarWebhookRequest(
+          signedRequest(
+            subscriptionPayload({
+              data: {
+                customer: { id: "cus_1", external_id: "user_before" },
+                metadata: { aperture_user_id: "user_1", aperture_plan: "pro" },
+                ...data,
+              },
+            }),
+            { deliveryId },
+          ),
+          {
+            env: polarEnv(),
+            withTransaction: withTx,
+            now: () => NOW_MS,
+            cancelSubscription: async (_config, id) => void cancelled.push(id),
+          },
+        );
+
+      assert.deepEqual(await (await send("msg_paid", {})).json(), { ok: true, applied: true });
+      assert.equal(effectivePlan(await readBilling("user_1"), NOW_MS), "pro");
+      assert.deepEqual(cancelled, []);
+
+      // A pause ends the plan, and going on brings it back.
+      const later = (hour: number) => ({ modified_at: `2026-02-02T${hour}:00:00Z` });
+      await send("msg_paused", { status: "paused", ...later(11) });
+      assert.equal(effectivePlan(await readBilling("user_1"), NOW_MS), "hobby");
+      await send("msg_resumed", later(12));
+      assert.equal(effectivePlan(await readBilling("user_1"), NOW_MS), "pro");
+      assert.deepEqual(
+        (await readDeliveries()).map((row) => row.outcome),
+        ["applied", "applied", "applied"],
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("the team its payer owns has as many seats as are paid for", async () => {
+    const { db, withTx, seedUser, readBilling } = await openMigratedDb();
+    try {
+      for (const id of ["user_1", "user_2"]) await seedUser(id);
+      // user_1 owns a team, and is what pays for it. user_2 owns another one.
+      await db.exec(`
+        insert into billing_orgs (id, seats) values ('org_1', 2), ('org_2', 2);
+        insert into billing_org_members (org_id, user_id, role)
+          values ('org_1', 'user_1', 'owner'), ('org_2', 'user_2', 'owner');
+      `);
+      const send = async (hour: number, seats: unknown, product_id = "prod_team") => {
+        const response = await handlePolarWebhookRequest(
+          signedRequest(
+            subscriptionPayload({
+              data: { seats, product_id, modified_at: `2026-02-02T${hour}:00:00Z` },
+            }),
+            { deliveryId: `msg_seats_${hour}` },
+          ),
+          { env: polarEnv(), withTransaction: withTx, now: () => NOW_MS },
+        );
+        assert.deepEqual(await response.json(), { ok: true, applied: true });
+        const { rows } = await db.query<{ billing_seats: number | null; seats: number }>(
+          `select s.billing_seats, o.seats from user_settings s, billing_orgs o
+            where s.user_id = 'user_1' and o.id = 'org_1'`,
+        );
+        return rows[0];
+      };
+      assert.deepEqual(await send(11, 5), { billing_seats: 5, seats: 5 });
+      assert.deepEqual(await send(12, 3), { billing_seats: 3, seats: 3 });
+      // Nobody loses what they paid for over a count that makes no sense.
+      assert.deepEqual(await send(13, "many"), { billing_seats: null, seats: 3 });
+      assert.equal(effectivePlan(await readBilling("user_1"), NOW_MS), "team");
+      // Pro has no seats.
+      assert.deepEqual(await send(14, 4, "prod_pro"), { billing_seats: null, seats: 3 });
+      const other = await db.query("select seats from billing_orgs where id = 'org_2'");
+      assert.deepEqual(other.rows, [{ seats: 2 }]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("says in the log when a payment changed nothing", async (t) => {
+    const { db, withTx } = await openMigratedDb();
+    const log = t.mock.method(console, "error", () => {});
+    const send = async (body: string, deliveryId: string) => {
+      const response = await handlePolarWebhookRequest(signedRequest(body, { deliveryId }), {
+        env: polarEnv(),
+        withTransaction: withTx,
+        now: () => NOW_MS,
+      });
+      // Polar turns an address off that keeps refusing.
+      assert.equal(response.status, 200);
+      const said = log.mock.calls.map((call) => call.arguments.slice(1));
+      log.mock.resetCalls();
+      return said;
+    };
+    const type = "subscription.updated";
+    try {
+      assert.deepEqual(
+        await send(subscriptionPayload({ data: { product_id: "prod_other" } }), "msg_a"),
+        [["unknown_product", type, "msg_a"]],
+      );
+      assert.deepEqual(
+        await send(subscriptionPayload({ data: { customer: { id: "cus_1" } } }), "msg_b"),
+        [["missing_owner", type, "msg_b"]],
+      );
+      assert.deepEqual(await send(subscriptionPayload(), "msg_c"), [
+        ["missing_account", type, "msg_c"],
+      ]);
+      // An order is told about too, beside its subscription.
+      assert.deepEqual(await send(subscriptionPayload({ type: "order.paid" }), "msg_d"), []);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("rolls back the delivery receipt when account deletion is in progress (503) so retries succeed", async () => {
     const { db, withTx, seedUser, readBilling, readDeliveries } = await openMigratedDb();
     try {
@@ -486,6 +610,41 @@ describe("handlePolarWebhookRequest — atomic transitions & idempotency (PGLite
       assert.equal(stored.plan, "pro");
     } finally {
       await db.close();
+    }
+  });
+});
+
+describe("cancelPolarSubscription", () => {
+  const config = polarBillingConfig(polarEnv())!;
+
+  it("ends only a subscription that names the account", async (t) => {
+    let remote: Record<string, unknown> = {};
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: URL, init: RequestInit) => {
+      calls.push(`${init.method} ${input.href}`);
+      return init.method === "GET"
+        ? Response.json({ id: "sub_1", status: "active", ...remote })
+        : new Response(null, { status: 200 });
+    });
+    const at = "https://sandbox-api.polar.sh/v1/subscriptions/sub_1";
+    const cancel = () => cancelPolarSubscription(config, "sub_1", "user_1");
+
+    for (const mine of [
+      { customer: { external_id: "another_account" }, metadata: { aperture_user_id: "user_1" } },
+      { customer: { external_id: "user_1" } },
+    ]) {
+      remote = mine;
+      await cancel();
+      assert.deepEqual(calls.splice(0), [`GET ${at}`, `DELETE ${at}`]);
+    }
+    for (const other of [
+      { customer: { external_id: "another_account" }, metadata: { aperture_user_id: "user_2" } },
+      { customer: { external_id: null }, metadata: {} },
+      {},
+    ]) {
+      remote = other;
+      await assert.rejects(cancel, /owner mismatch/);
+      assert.deepEqual(calls.splice(0), [`GET ${at}`]);
     }
   });
 });

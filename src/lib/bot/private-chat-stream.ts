@@ -6,6 +6,7 @@
  */
 import type { Memory } from "./memory.ts";
 import { cutOffLine } from "../agent/send-error.ts";
+import { wordsOf } from "../ask-server.ts";
 import { isProvider, type ProviderId } from "../billing/plans.ts";
 
 export type PrivateChatEvent =
@@ -133,7 +134,7 @@ export async function streamPrivateChat(
     if (signal.aborted) return { ok: false, error: "Stopped.", stopped: true };
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "The bot could not answer.",
+      error: wordsOf(error, "The bot could not answer."),
     };
   }
 }

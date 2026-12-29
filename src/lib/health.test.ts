@@ -14,6 +14,7 @@ function facts(
   over: Partial<HealthFacts["database"]> = {},
   saved: HealthFacts["saved"] = { looked: 20, opened: 20 },
   copies: HealthFacts["copies"] = null,
+  room: HealthFacts["room"] = null,
 ): HealthFacts {
   return {
     version: "0.47.0",
@@ -27,6 +28,7 @@ function facts(
     },
     saved,
     copies,
+    room,
     shipped,
   };
 }
@@ -100,4 +102,20 @@ test("a site that makes copies says when the last was made, and is no less healt
   assert.deepEqual(report({ last: null }).body.copies, { last: null });
   assert.equal(report({ last: null }).status, 200);
   assert.ok(!("copies" in report(null).body));
+});
+
+test("a database that is full is a problem, though it still answers", () => {
+  const MB = 1024 * 1024;
+  const report = (used: number, allowed: number | null) =>
+    healthReport(facts({}, null, null, { used: used * MB, allowed: allowed && allowed * MB }));
+  assert.equal(report(1003, 1024).status, 200);
+  assert.deepEqual(report(1003, 1024).body.room, { usedMb: 1003, allowedMb: 1024 });
+  assert.equal(report(1004, 1024).status, 503);
+  assert.deepEqual(report(1024, 1024).body.problems, [
+    "The database is as good as full: its host allows 1024 MB. Once it is full, nobody can sign in or save.",
+  ]);
+  // A host that names no limit, and one that does not say how large the database is.
+  assert.deepEqual(report(90_000, null).body.room, { usedMb: 90_000, allowedMb: null });
+  assert.equal(report(90_000, null).status, 200);
+  assert.ok(!("room" in healthReport(facts()).body));
 });

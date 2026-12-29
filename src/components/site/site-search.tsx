@@ -14,6 +14,7 @@ import {
   type EditorTheme,
 } from "@/lib/appearance";
 import { siteItems, type SiteItem, type SiteRun } from "@/lib/site-actions";
+import { useCloseOnLeave } from "@/lib/ui/use-close-on-leave";
 
 export function SiteSearch() {
   const { user } = useCurrentUserState();
@@ -68,9 +69,18 @@ export function SiteSearch() {
     };
   }, []);
 
+  useCloseOnLeave(root, open, () => setOpen(false));
+
   const close = () => {
     setOpen(false);
     setQ("");
+  };
+
+  /** The arrows' row. The focus stays in the field, so nothing else brings a row further down into view. */
+  const step = (to: number) => {
+    const next = Math.min(Math.max(to, 0), Math.max(items.length - 1, 0));
+    setActive(next);
+    document.getElementById(`site-search-${next}`)?.scrollIntoView({ block: "nearest" });
   };
 
   const navigate = useNavigate();
@@ -122,10 +132,10 @@ export function SiteSearch() {
               input.current?.blur();
             } else if (event.key === "ArrowDown") {
               event.preventDefault();
-              setActive((n) => Math.min(n + 1, Math.max(items.length - 1, 0)));
+              step(active + 1);
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
-              setActive((n) => Math.max(n - 1, 0));
+              step(active - 1);
             } else if (event.key === "Enter" && items[active]) {
               event.preventDefault();
               choose(items[active]);

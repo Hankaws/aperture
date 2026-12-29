@@ -20,6 +20,7 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react";
+import { useCloseOnLeave } from "@/lib/ui/use-close-on-leave";
 import { cn } from "@/lib/utils";
 
 /** How Composer takes the next message: a question, a plan, an edit, or a bug to find. */
@@ -53,7 +54,8 @@ const MODES: Array<{ id: ComposerMode; label: string; hint: string; icon: Lucide
 ];
 
 /**
- * A small menu that opens above its button, inside the box, and closes on a click away or Escape.
+ * A small menu that opens above its button, inside the box, and closes on a click away, on Escape and
+ * when Tab goes on.
  * It is kept inside Composer's panel: moved left when the panel is narrow, and no taller than the
  * room between the button and the panel's header, scrolling past that.
  */
@@ -93,9 +95,12 @@ function useMenu() {
       const left = Number(stack.getAttribute("data-menu-open") || "1") - 1;
       if (left <= 0) stack.removeAttribute("data-menu-open");
       else stack.setAttribute("data-menu-open", String(left));
-      button?.focus({ preventScroll: true });
+      // Back on its button, unless the focus is on something else already: Tab went on, or the item opened a box.
+      const now = document.activeElement;
+      if (!now || now === document.body) button?.focus({ preventScroll: true });
     };
   }, [open]);
+  useCloseOnLeave(box, open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => {

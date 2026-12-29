@@ -11,13 +11,19 @@
  *
  * Browser only: this module touches `document`.
  */
+import { loadAgain } from "../load-again.ts";
 import { clipOutput } from "../sandbox/runner.ts";
 import { failureDetail } from "../sandbox/auto-verify.ts";
 import { planBrowserRun } from "./plan.ts";
 import { failureEvidence, type FailureDetail } from "./stack.ts";
 
 export type BrowserTestResult =
-  | { kind: "unsupported"; reason: string }
+  | {
+      kind: "unsupported";
+      reason: string;
+      /** It could run here, but Aperture's own file for it did not come. A new page asks for it again. */
+      unloaded?: true;
+    }
   | {
       kind: "done";
       passed: boolean;
@@ -36,6 +42,8 @@ export type BrowserTestResult =
     };
 
 export const BROWSER_RUN_TIMEOUT_MS = 10_000;
+
+const NOT_LOADED = "The test runner did not load. Reload the page and try again.";
 
 const FRAME_DOC = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:"><script>
 addEventListener("message", function (event) {
@@ -174,8 +182,9 @@ export async function runTestsInBrowser(
   const plan = planBrowserRun(files, opts.script ?? "test");
   if (!plan.ok) return { kind: "unsupported", reason: plan.reason };
   // sucrase is only needed once there is something to run.
-  const { buildBundle } = await import("./bundle.ts");
-  const bundle = buildBundle(files, plan.entries, plan);
+  const loaded = await loadAgain(() => import("./bundle.ts"), opts.signal);
+  if (!loaded) return { kind: "unsupported", reason: NOT_LOADED, unloaded: true };
+  const bundle = loaded.buildBundle(files, plan.entries, plan);
   if (!bundle.ok) {
     if (bundle.kind === "unsupported") return { kind: "unsupported", reason: `${bundle.reason}.` };
     return failed(bundle.reason, 1);

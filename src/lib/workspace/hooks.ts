@@ -152,7 +152,7 @@ export function hooksFor(hooks: Hook[], event: HookEvent, paths: string[]): Hook
 /** One hook's run, as the strip and the status bar show it. */
 export type HookRun =
   | { hook: Hook; state: "running"; command?: string }
-  | { hook: Hook; state: "unsupported"; reason: string; command?: string }
+  | { hook: Hook; state: "unsupported"; reason: string; unloaded?: true; command?: string }
   | {
       hook: Hook;
       state: "done";

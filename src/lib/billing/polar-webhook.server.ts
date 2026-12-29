@@ -14,15 +14,18 @@ import {
   parsePolarSubscriptionEvent,
   polarApiBase,
   polarBillingConfig,
+  polarSubscriptionNames,
   polarWebhookDecision,
   verifyPolarWebhookSignature,
   type PolarBillingConfig,
 } from "./polar-webhook.ts";
-import type { StoredBilling } from "./subscription.ts";
+import type { StoredBilling, SubscriptionChange } from "./subscription.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
 const PROVIDER = "polar";
 const POLAR_API_TIMEOUT_MS = 15_000;
+/** Two calls while Polar waits: it takes no answer within ten seconds for a failure, and sends again. */
+const NOTICE_API_TIMEOUT_MS = 4_000;
 
 type StoredRow = StoredBilling & {
   billing_operation_kind: string | null;
@@ -58,6 +61,7 @@ const polarRemoteSubscriptionSchema = z.object({
       external_id: z.string().trim().min(1).nullable().optional(),
     })
     .optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
@@ -69,6 +73,7 @@ export async function cancelPolarSubscription(
   config: PolarBillingConfig,
   subscriptionId: string,
   userId: string,
+  timeoutMs = POLAR_API_TIMEOUT_MS,
 ): Promise<void> {
   const url = new URL(
     `subscriptions/${encodeURIComponent(subscriptionId)}`,
@@ -81,7 +86,7 @@ export async function cancelPolarSubscription(
   const inspectRes = await fetch(url, {
     method: "GET",
     headers,
-    signal: AbortSignal.timeout(POLAR_API_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (inspectRes.status === 404 || inspectRes.status === 410) return;
   if (!inspectRes.ok) {
@@ -91,7 +96,7 @@ export async function cancelPolarSubscription(
   if (!parsed.success || parsed.data.id !== subscriptionId) {
     throw new Error("Unexpected Polar subscription payload.");
   }
-  if (parsed.data.customer?.external_id !== userId) {
+  if (!polarSubscriptionNames(parsed.data, userId)) {
     throw new Error("Polar subscription owner mismatch.");
   }
   if (parsed.data.status === "canceled" || parsed.data.status === "revoked") {
@@ -100,7 +105,7 @@ export async function cancelPolarSubscription(
   const revokeRes = await fetch(url, {
     method: "DELETE",
     headers,
-    signal: AbortSignal.timeout(POLAR_API_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (revokeRes.status === 404 || revokeRes.status === 410) return;
   if (!revokeRes.ok) {
@@ -157,6 +162,66 @@ async function finalizeDeliveryReceipt(
   `;
 }
 
+/** Polar signed it and it changed nothing here, so someone may have paid and got nothing. */
+function reportUnused(reason: string, eventType: string, deliveryId: string): void {
+  // Orders, checkouts and customers are told about too, and mean nothing here.
+  if (reason === "non_subscription_event") return;
+  console.error("[billing:polar] a notice changed nothing", reason, eventType, deliveryId);
+}
+
+/** The account's stored billing, locked until the transaction ends. */
+export async function lockStoredBilling(tx: Sql, userId: string): Promise<StoredRow | undefined> {
+  const stored = await tx<StoredRow>`
+    select plan, billing_subscription_id, billing_status, billing_period_end, billing_cancel_at,
+           billing_past_due_since, billing_event_at, billing_operation_kind
+    from user_settings
+    where user_id = ${userId}
+    for update
+  `;
+  return stored[0];
+}
+
+/**
+ * Stores what Polar says about the account's subscription, and gives the team it owns the seats
+ * that are paid for. False when the account is being deleted.
+ */
+export async function storePolarChange(tx: Sql, change: SubscriptionChange): Promise<boolean> {
+  const updated = await tx<{ user_id: string }>`
+    update user_settings set
+      plan = ${change.plan},
+      billing_interval = ${change.period},
+      billing_customer_id = ${change.customerId},
+      billing_subscription_id = ${change.subscriptionId},
+      billing_status = ${change.status},
+      billing_period_end = ${change.periodEnd},
+      billing_cancel_at = ${change.cancelAt},
+      billing_past_due_since = case
+        when ${change.status} = 'past_due' then
+          case when billing_subscription_id is not distinct from ${change.subscriptionId}::text
+            then coalesce(billing_past_due_since, ${change.occurredAt}::timestamptz)
+            else ${change.occurredAt}::timestamptz
+          end
+        else null
+      end,
+      billing_event_at = ${change.occurredAt},
+      billing_seats = ${change.seats ?? null},
+      updated_at = now()
+    where user_id = ${change.userId}
+      and billing_operation_kind is distinct from 'delete'
+    returning user_id
+  `;
+  if (updated.length === 0) return false;
+  if (change.seats) {
+    await tx`
+      update billing_orgs o set seats = ${change.seats}, updated_at = now()
+        from billing_org_members m
+       where m.org_id = o.id and m.user_id = ${change.userId} and m.role = 'owner'
+         and o.seats <> ${change.seats}
+    `;
+  }
+  return true;
+}
+
 /**
  * Handle an incoming POST /api/billing/polar/webhook request.
  */
@@ -210,7 +275,9 @@ export async function handlePolarWebhookRequest(
 
   const parsedEvent = parsePolarSubscriptionEvent(raw, config);
   const runInTx = deps.withTransaction ?? (await import("../db.ts")).withTransaction;
-  const cancelSub = deps.cancelSubscription ?? cancelPolarSubscription;
+  const cancelSub: CancelPolarSubscriptionFn =
+    deps.cancelSubscription ??
+    ((cfg, id, userId) => cancelPolarSubscription(cfg, id, userId, NOTICE_API_TIMEOUT_MS));
 
   try {
     const body = await runInTx(async (tx) => {
@@ -225,6 +292,7 @@ export async function handlePolarWebhookRequest(
           return { ok: true, applied: false, duplicate: true };
         }
         await finalizeDeliveryReceipt(tx, verified.deliveryId, `ignored:${parsedEvent.reason}`);
+        reportUnused(parsedEvent.reason, eventType, verified.deliveryId);
         return { ok: true, applied: false, reason: parsedEvent.reason };
       }
 
@@ -267,14 +335,7 @@ export async function handlePolarWebhookRequest(
         return { ok: true, applied: false, cancelled: true };
       }
 
-      const stored = await tx<StoredRow>`
-        select plan, billing_subscription_id, billing_status, billing_period_end, billing_cancel_at,
-               billing_past_due_since, billing_event_at, billing_operation_kind
-        from user_settings
-        where user_id = ${change.userId}
-        for update
-      `;
-      const row = stored[0];
+      const row = await lockStoredBilling(tx, change.userId);
 
       if (row?.billing_operation_kind === "delete") {
         throw new RetryableWebhookError(503, "Account deletion in progress, retry");
@@ -288,6 +349,7 @@ export async function handlePolarWebhookRequest(
           throw new RetryableWebhookError(503, "Account deletion in progress, retry");
         }
         await finalizeDeliveryReceipt(tx, verified.deliveryId, "missing_account");
+        reportUnused("missing_account", eventType, verified.deliveryId);
         return { ok: true, applied: false, reason: "missing_account" };
       }
 
@@ -313,30 +375,7 @@ export async function handlePolarWebhookRequest(
       }
 
       try {
-        const updated = await tx<{ user_id: string }>`
-          update user_settings set
-            plan = ${change.plan},
-            billing_interval = ${change.period},
-            billing_customer_id = ${change.customerId},
-            billing_subscription_id = ${change.subscriptionId},
-            billing_status = ${change.status},
-            billing_period_end = ${change.periodEnd},
-            billing_cancel_at = ${change.cancelAt},
-            billing_past_due_since = case
-              when ${change.status} = 'past_due' then
-                case when billing_subscription_id is not distinct from ${change.subscriptionId}::text
-                  then coalesce(billing_past_due_since, ${change.occurredAt}::timestamptz)
-                  else ${change.occurredAt}::timestamptz
-                end
-              else null
-            end,
-            billing_event_at = ${change.occurredAt},
-            updated_at = now()
-          where user_id = ${change.userId}
-            and billing_operation_kind is distinct from 'delete'
-          returning user_id
-        `;
-        if (updated.length === 0) {
+        if (!(await storePolarChange(tx, change))) {
           throw new RetryableWebhookError(503, "Account busy, retry");
         }
       } catch (error) {

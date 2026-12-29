@@ -1,3 +1,4 @@
+import { isSignedOut } from "../ask-server.ts";
 import { PROJECT_GONE, TOO_MANY_PROJECTS } from "../projects/limits.ts";
 import type {
   ProjectSummary,
@@ -23,6 +24,8 @@ export type SyncView = LocalSnapshot & {
   workspaceInstanceId: string;
   projectId: string | null;
   sentSaves?: readonly SentSave[];
+  /** What the status bar says about the saved copy. */
+  syncState?: SyncState;
   agentRunning: boolean;
   messages?: readonly unknown[];
   checkpoints?: readonly unknown[];
@@ -55,6 +58,7 @@ type Ports = {
   notify: (message: string, description?: string) => void;
   demoHash: string;
   debounceMs?: number;
+  longestMs?: number;
   retryMs?: readonly number[];
 };
 
@@ -72,9 +76,6 @@ export function whyNotCreated(error: unknown): string | null {
 
 const SIGNED_OUT = "You are signed out. Sign in to save this project.";
 
-/** The server's answer when nobody is signed in (`UnauthorizedError` in auth/verify.server.ts). */
-const isSignedOut = (error: unknown) => error instanceof Error && error.message === "Unauthorized";
-
 /**
  * Runs one browser sync lifecycle. Every async completion belongs to the
  * exact workspace instance and project it started in, never to a name or
@@ -89,6 +90,8 @@ export function createWorkspaceSync(ports: Ports) {
   let used = false;
   let intent = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Since when an edit waits for a pause in the typing.
+  let waiting: number | null = null;
   let unsubscribe: (() => void) | null = null;
   let blocked: string | null = null;
   // A blocked workspace whose project the account does not have: the person can only leave it.
@@ -128,6 +131,7 @@ export function createWorkspaceSync(ports: Ports) {
       now.copies === view.copies
     );
   };
+  const flightOf = (view: Scope, token: number) => `${token}:${view.workspaceInstanceId}`;
   const clean = (view: SyncView) =>
     view.projectId
       ? view.revision !== null && view.syncedHash === hash(view)
@@ -148,19 +152,34 @@ export function createWorkspaceSync(ports: Ports) {
 
   function clearTimer() {
     if (timer !== null) clearTimeout(timer);
-    timer = null;
+    timer = waiting = null;
   }
 
+  /** Saves after a pause in the typing. Whoever makes none is saved in between, too. */
   function schedule() {
+    const since = waiting;
     clearTimer();
     const view = ports.read();
     const token = epoch;
     if (!active || !ready || account === "nobody") return;
-    if (blocked === view.workspaceInstanceId || clean(view)) return;
-    timer = setTimeout(() => {
-      timer = null;
-      if (sameScope(view, token)) void saveOnce();
-    }, ports.debounceMs ?? 2_500);
+    if (blocked === view.workspaceInstanceId) return;
+    if (clean(view)) {
+      // Taken back before it was sent: the account has this again.
+      if (since !== null && view.syncState === "saving" && !flights.has(flightOf(view, token)))
+        ports.state("saved");
+      return;
+    }
+    if (view.syncState === "saved") ports.state("saving");
+    const now = Date.now();
+    waiting = since ?? now;
+    const longest = waiting + (ports.longestMs ?? 20_000) - now;
+    timer = setTimeout(
+      () => {
+        timer = waiting = null;
+        if (sameScope(view, token)) void saveOnce();
+      },
+      Math.max(0, Math.min(ports.debounceMs ?? 2_500, longest)),
+    );
   }
 
   function fail(view: SyncView, token: number, message?: string, conflict = false) {
@@ -218,6 +237,18 @@ export function createWorkspaceSync(ports: Ports) {
     if (asked) misses = 0;
     clearTimer();
     await saveOnce();
+  }
+
+  /** Ctrl/⌘+S: what waits goes out now. False when the account does not have it after that. */
+  async function saveNow(): Promise<boolean> {
+    // Nobody is signed in, or the project is still being read: it is kept in this browser.
+    if (!active || !ready || account === "nobody") return true;
+    if (blocked === ports.read().workspaceInstanceId) {
+      await retry(true);
+      return false;
+    }
+    misses = 0;
+    return flush();
   }
 
   /**
@@ -309,7 +340,7 @@ export function createWorkspaceSync(ports: Ports) {
     const view = ports.read();
     const token = epoch;
     if (!active || blocked === view.workspaceInstanceId) return Promise.resolve(false);
-    const key = `${token}:${view.workspaceInstanceId}`;
+    const key = flightOf(view, token);
     const existing = flights.get(key);
     if (existing) return existing;
     if (clean(view)) return Promise.resolve(true);
@@ -334,7 +365,7 @@ export function createWorkspaceSync(ports: Ports) {
     if (!active) return false;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!sameInstance(view, token) || blocked === view.workspaceInstanceId) return false;
-      const flight = flights.get(`${token}:${view.workspaceInstanceId}`);
+      const flight = flights.get(flightOf(view, token));
       if (!flight && clean(ports.read())) return true;
       if (!(await (flight ?? saveOnce()))) return false;
     }
@@ -622,6 +653,7 @@ export function createWorkspaceSync(ports: Ports) {
     start,
     halt,
     flush,
+    saveNow,
     retry,
     signedIn,
     flushForSignOut,

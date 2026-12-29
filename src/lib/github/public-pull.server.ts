@@ -14,11 +14,12 @@ import { createHmac, randomBytes } from "node:crypto";
  * (`workOn`), and all of them together a part of every minute.
  */
 import { getRequest } from "@tanstack/react-start/server";
-import { secretKeys } from "../security/secrets.server.ts";
+import { hashKey } from "../security/secrets.server.ts";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { agentOf } from "../bot/scorecard.ts";
 import { isRecord } from "../guards.ts";
 import { stretch, within } from "../security/time-limit.ts";
+import { visitorAddress } from "../security/visitor-address.ts";
 import { addedDependencies, lookupPackages, skipReason } from "../workspace/package-registry.ts";
 import { applyLookupsToSafety, replaceSafetyRow } from "../workspace/package-safety.ts";
 import { safetyFindings } from "../workspace/safety.ts";
@@ -96,12 +97,11 @@ export type PublicCheckResult =
       connect?: true;
     };
 
-/** The caller's address, for a signed-out visitor's rate limit. Vercel sets the first `x-forwarded-for` entry. */
+/** The caller's address, for a signed-out visitor's rate limit. */
 function callerAddress(): string {
   try {
     const request = getRequest();
-    const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    return forwarded || request?.headers.get("x-real-ip") || "unknown";
+    return (request && visitorAddress(request.headers)?.address) || "unknown";
   } catch {
     return "unknown";
   }
@@ -126,8 +126,7 @@ let copyKey: Buffer | undefined;
 
 function limitKey(): Buffer {
   try {
-    const keys = secretKeys();
-    return keys.current?.key ?? keys.legacy;
+    return hashKey();
   } catch {
     copyKey ??= randomBytes(32);
     return copyKey;

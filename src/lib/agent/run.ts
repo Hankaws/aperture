@@ -56,6 +56,7 @@ import { mergeEdits } from "@/lib/workspace/preview-check";
 import { restoreRedacted } from "./unredact";
 import { skillsForEdits, skillsOfPlan } from "./skill-checks";
 import { closedPermissions, withPermission } from "@/lib/acp/permission";
+import { withoutWords } from "../ask-server";
 import { cutOffLine, describeSendError } from "./send-error";
 import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
@@ -228,10 +229,7 @@ export async function openAgentStream(
     return { ok: false, error: "Sign in to run Composer. Plans and API keys live on the account." };
   const contentType = res.headers.get("content-type") ?? "";
   if (!res.ok || !contentType.includes("text/event-stream")) {
-    let message =
-      res.status >= 500
-        ? `Aperture's server could not answer (${res.status}). Try again in a few minutes.`
-        : `Composer failed (${res.status})`;
+    let message = res.status >= 500 ? withoutWords(res.status) : `Composer failed (${res.status})`;
     try {
       const body = (await res.json()) as { error?: string };
       if (body.error) message = body.error;
@@ -844,6 +842,8 @@ async function continueWithBrowserRun(args: {
     const files = mergeEdits(latest.files, fitEdits(waiting, latest.files));
     const { runTestsInBrowser } = await import("@/lib/runner/browser");
     outcome = await runTestsInBrowser(files, { script: args.script, signal: abort.signal });
+    // No answer about the change: another turn for it would be spent on nothing.
+    if (outcome.kind === "unsupported" && outcome.unloaded) throw new Error(outcome.reason);
     // A failure the edits did not cause is not theirs to fix: check the files without them.
     if (outcome.kind === "done" && !outcome.passed && !outcome.timedOut) {
       const before = await runTestsInBrowser(latest.files, {

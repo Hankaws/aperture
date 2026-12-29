@@ -74,6 +74,34 @@ test("the comment leads with the mistake, then the count, and opens this result"
   assert.doesNotMatch(body, /everything$/m);
 });
 
+test("a compiler's message reads as it was written, and names nobody", () => {
+  const rows: CheckRow[] = [
+    {
+      id: "types",
+      label: "Types",
+      status: "fail",
+      detail:
+        "src/__tests__/user.ts: TS2322 at line 3: Type 'Promise<string>' is not assignable to type 'string'. (+1 more)",
+      evidence: "Unused '@ts-expect-error' directive.",
+    },
+    {
+      id: "safety",
+      label: "Safety",
+      status: "warn",
+      detail: "Worth a look: src/user.ts hides a type error (@ts-ignore)",
+    },
+  ];
+  const said =
+    "src/\\_\\_tests\\_\\_/user.ts: TS2322 at line 3: Type 'Promise&lt;string&gt;' is not assignable to type 'string'.";
+  const comment = commentMarkdown(rows, meta, pull, null);
+  for (const page of [comment, summaryMarkdown(rows, meta, pull)]) {
+    assert.ok(page.includes(`| ✗ | Types | ${said} (+1 more) |`));
+    assert.ok(page.includes("src/user.ts hides a type error (`@ts-ignore`) |"));
+    assert.doesNotMatch(page, /<string>/);
+  }
+  assert.ok(comment.includes(`\n**${said} (+1 more).**\n`));
+});
+
 test("a clear comment leads with the count and still opens this result", () => {
   const body = commentMarkdown(clear, meta, pull, null);
   assert.match(body, /\*\*Nothing red on 3 changed files\.\*\*/);

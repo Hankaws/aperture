@@ -71,6 +71,18 @@ function excerpt(line: string, col: number, length: number): { text: string; sta
   };
 }
 
+/**
+ * What a result shows before its match. The sidebar is narrow: a long lead is cut at a word, so
+ * that the match itself is still in view.
+ */
+export function leadIn(before: string, room = 14): string {
+  const text = before.trimStart();
+  if (text.length <= room) return text;
+  const cut = text.slice(-room);
+  const word = cut.search(/(?<=\s)\S/);
+  return `…${word > 0 ? cut.slice(word) : cut}`;
+}
+
 /** Every match of the query in the files, grouped by file in path order. */
 export function searchFiles(
   files: Record<string, string>,

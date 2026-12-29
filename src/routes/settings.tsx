@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
@@ -11,7 +11,7 @@ import { McpServersCard } from "@/components/site/mcp-servers";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { useAccount } from "@/lib/billing/use-account";
-import { planById } from "@/lib/billing/plans";
+import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
 import { DeleteAccount } from "@/components/site/delete-account";
@@ -59,6 +59,12 @@ export const Route = createFileRoute("/settings")({
     ...(s.checkout === "done" ? { checkout: "done" as const } : {}),
     ...(isSwitchedTo(s.switched) ? { switched: s.switched } : {}),
   }),
+  // Whoever comes back from paying has a token of Polar's in the address that opens their billing
+  // page. It goes before the page does: not into the history, not into a link from here.
+  beforeLoad: ({ location, search: { tab, checkout, switched } }) => {
+    if ("customer_session_token" in location.search)
+      throw redirect({ to: "/settings", search: { tab, checkout, switched }, replace: true });
+  },
   head: () => pageHead("settings"),
   component: SettingsPage,
 });
@@ -96,13 +102,18 @@ function SettingsPage() {
           </p>
         </LearnMore>
 
-        <div className="mt-8 flex gap-1 overflow-x-auto rounded-lg border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav
+          aria-label="Settings"
+          className="mt-8 flex gap-1 overflow-x-auto rounded-lg border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {TABS.map((item) => (
             <Link
               key={item.id}
               to="/settings"
               search={{ tab: item.id }}
               replace
+              // Said here too: the page without a tab in its address shows the first one.
+              aria-current={tab === item.id ? "page" : undefined}
               className={cn(
                 "flex h-11 shrink-0 items-center justify-center rounded-md px-3 text-sm whitespace-nowrap",
                 tab === item.id ? "bg-elevated text-fg" : "text-muted hover:text-fg",
@@ -111,7 +122,7 @@ function SettingsPage() {
               {item.label}
             </Link>
           ))}
-        </div>
+        </nav>
 
         {tab === "plan" && account && (
           <section className="mt-8 space-y-8">
@@ -120,7 +131,7 @@ function SettingsPage() {
                 <div>
                   <p className="text-sm text-subtle">Current plan</p>
                   <p className="mt-1 text-2xl font-medium tracking-tight">{plan.name}</p>
-                  <p className="mt-1 text-sm text-muted">{plan.blurb}</p>
+                  <p className="mt-1 text-sm text-muted">{planLine(plan)}</p>
                 </div>
                 {showPricing && (
                   <Link
@@ -163,7 +174,7 @@ function SettingsPage() {
               switching={switchTarget(switched)}
               refresh={refresh}
             />
-            <BillingUsagePanel />
+            <BillingUsagePanel key={account.plan} refreshAccount={refresh} />
             <GithubAccountCard />
           </section>
         )}

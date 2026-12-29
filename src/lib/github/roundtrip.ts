@@ -121,6 +121,35 @@ export function blobModes(entries: unknown): Map<string, string> {
   return modes;
 }
 
+/**
+ * What to write a changed file with, for a commit on the tree `entries` lists: the mode it had,
+ * or for a new path the mode of the file that moved there. `sha` is the blob's, so a file that
+ * only moved is told by its content; a script that changed on the way, by its name.
+ */
+export function modeReader(
+  entries: unknown,
+  changes: readonly GithubChange[],
+): (path: string, sha: string) => string {
+  const modes = blobModes(entries);
+  const gone = new Set(changes.filter((c) => "deleted" in c).map((c) => c.path));
+  const there = new Set<string>();
+  const moved = new Map<string, string>();
+  const name = (path: string) => path.split("/").pop()!.toLowerCase();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const { path, sha } = entry as { path?: unknown; sha?: unknown };
+    if (typeof path !== "string") continue;
+    there.add(path);
+    const mode = modes.get(path);
+    if (!mode || !gone.has(path)) continue;
+    if (typeof sha === "string") moved.set(sha, mode);
+    if (mode === "100755") moved.set(name(path), mode);
+  }
+  return (path, sha) =>
+    modes.get(path) ??
+    (there.has(path) ? undefined : (moved.get(sha) ?? moved.get(name(path)))) ??
+    "100644";
+}
+
 /** Accepts classic and fine-grained tokens. Rejects anything that is not a token. */
 export function cleanGithubToken(raw: string): string | null {
   const token = raw.trim();

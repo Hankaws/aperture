@@ -223,8 +223,9 @@ export default defineConfig(({ command, isPreview }) => ({
                       "X-Content-Type-Options": "nosniff",
                       // Another site learns only this site's origin, never the page, which can name a pull request.
                       "Referrer-Policy": "strict-origin-when-cross-origin",
-                      // Nothing here uses the camera, the microphone or the location.
-                      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+                      // The bots' chats listen while their microphone button is on. A frame of
+                      // another site may not, and nothing here uses the camera or the location.
+                      "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
                     },
                     continue: true,
                   },

@@ -117,6 +117,7 @@ import {
   type MentionItem,
 } from "@/lib/workspace/mentions";
 import { filesFromDataTransfer, importLocalFiles } from "@/lib/workspace/from-local";
+import { wordsOf } from "@/lib/ask-server";
 import { DEFAULT_RULES, findRules, RULE_CANDIDATES } from "@/lib/workspace/rules";
 import { formatStackBody, extractStack, mergeStackSection } from "@/lib/agent/stack";
 import { editsUnderCheck, listPendingEdits } from "@/lib/workspace/edits";
@@ -423,7 +424,7 @@ export function AgentPanel({
       insertContextPaths(paths);
       toast.success(`Attached ${paths.length === 1 ? paths[0] : `${paths.length} files`} with @`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not attach files");
+      toast.error(wordsOf(error, "Could not attach files"));
     }
   }
 

@@ -479,7 +479,10 @@ export function tsIntel(
       async (view, pos): Promise<Tooltip | null> => {
         const path = ready(view, pos);
         if (!path) return null;
+        const { doc } = view.state;
         const { tsHover, tsReady } = await import("../workspace/tsc");
+        // Edited while that loaded: the word is elsewhere or gone, and CodeMirror asks again.
+        if (view.state.doc !== doc) return null;
         const asked = tsHover(files(), path, view.state.doc.toString(), pos);
         if (!tsReady()) {
           // The first question loads the compiler, which takes seconds: say so at once, then answer.

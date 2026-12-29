@@ -72,7 +72,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     change(next);
   }
   const engine = createWorkspaceSync({
-    read: () => view,
+    read: () => ({ ...view, syncState: state }),
     subscribe(cb) {
       listeners.add(cb);
       return () => {
@@ -120,6 +120,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     notify: (message) => notices.push(message),
     demoHash: workspaceHash("same name", { "demo.ts": "demo" }),
     debounceMs: overrides.debounceMs ?? 60_000,
+    longestMs: overrides.longestMs,
     retryMs: overrides.retryMs,
   });
   return {
@@ -961,6 +962,99 @@ test("a page that says somebody is signed in, to a server that disagrees, is not
   await pause(20);
   assert.equal(f.state(), "error");
   assert.deepEqual(f.notices, [SIGN_IN]);
+});
+
+test("typing without a pause is saved in between", async (t) => {
+  const f = fixture(savedView("a"), { debounceMs: 200, longestMs: 60 });
+  t.after(f.engine.start());
+  await tick();
+  // An edit every few milliseconds: the pause of 200 never comes.
+  for (let n = 1; f.writes.length < 2; n += 1) {
+    assert.ok(n < 400, "nothing was saved while the typing went on");
+    f.change({ files: { "app.ts": `typed ${n}` } });
+    await pause(5);
+  }
+  assert.match(f.writes[0]!.files["app.ts"]!, /^typed \d+$/);
+  assert.equal(f.writes[1]!.baseRevision, 2);
+});
+
+test("what is typed is not called saved before it is", async (t) => {
+  const answer = deferred<ProjectWorkspaceSaveResult>();
+  const f = fixture(savedView("a"), { save: () => answer.promise });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(f.state(), "saved");
+  f.change({ files: { "app.ts": "typed" } });
+  assert.equal(f.state(), "saving");
+  // Taken back, nothing is left to save.
+  f.change({ files: remote("a").files });
+  assert.equal(f.state(), "saved");
+  assert.equal(f.writes.length, 0);
+  // Taken back while the edit is on its way: the account is about to have the edit.
+  f.change({ files: { "app.ts": "typed" } });
+  void f.engine.flush();
+  f.change({ files: { "app.ts": "more" } });
+  f.change({ files: remote("a").files });
+  assert.equal(f.state(), "saving");
+  answer.resolve(ok(2));
+  await tick();
+  assert.equal(f.state(), "saved");
+  assert.deepEqual(
+    f.writes.map((write) => write.files["app.ts"]),
+    ["typed", "a"],
+  );
+});
+
+test("a save that failed stays on the screen while the typing goes on", async (t) => {
+  const f = fixture(savedView("a"), {
+    retryMs: [60_000],
+    save: async () => {
+      throw new Error("offline");
+    },
+  });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  await f.engine.flush();
+  assert.equal(f.state(), "error");
+  f.change({ files: { "app.ts": "typed on" } });
+  assert.equal(f.state(), "error");
+});
+
+test("Ctrl+S saves at once, and says when it could not", async (t) => {
+  let refuse = false;
+  const f = fixture(savedView("a"), {
+    retryMs: [60_000],
+    save: async (data) => {
+      if (refuse) throw new Error("offline");
+      return ok(data.baseRevision + 1);
+    },
+  });
+  t.after(f.engine.start());
+  await tick();
+  assert.equal(await f.engine.saveNow(), true);
+  assert.equal(f.writes.length, 0, "nothing had changed");
+  f.change({ files: { "app.ts": "typed" } });
+  assert.equal(await f.engine.saveNow(), true);
+  assert.deepEqual([f.state(), f.writes.length], ["saved", 1]);
+  refuse = true;
+  f.change({ files: { "app.ts": "offline" } });
+  assert.equal(await f.engine.saveNow(), false);
+  assert.equal(await f.engine.saveNow(), false);
+  // Whoever asks is told each time; the tries of its own are said once.
+  assert.deepEqual([f.state(), f.notices.length], ["error", 2]);
+  refuse = false;
+  assert.equal(await f.engine.saveNow(), true);
+  assert.equal(f.state(), "saved");
+});
+
+test("Ctrl+S asks nothing of the server when nobody is signed in", async (t) => {
+  const f = fixture(localView("visitor"), { list: nobody, create: nobody });
+  t.after(f.engine.start());
+  await tick();
+  f.change({ files: { "app.ts": "typed" } });
+  assert.equal(await f.engine.saveNow(), true);
+  assert.deepEqual([f.state(), f.creates.length, f.notices.length], ["local", 0, 0]);
 });
 
 /** The page is gone while its save is on the way, and comes back with what the browser kept. */

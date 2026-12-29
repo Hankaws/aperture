@@ -49,7 +49,7 @@ test("a plan switch is priced first, then made, prorated now and only if the cha
 });
 
 test("a preview without a usable price is refused, not shown as free", () => {
-  assert.match(source("src/lib/billing/plans.ts"), /paidPlansForSale = true/);
+  assert.match(source("src/lib/billing/plans.ts"), /paidPlansForSale = false/);
   assert.match(source("src/lib/billing/plans.ts"), /monthly: 12/);
   assert.match(source("src/lib/billing/plans.ts"), /monthly: 29/);
 });
@@ -59,7 +59,7 @@ test("new checkout carries a durable operation ID for ambiguous-payment reconcil
 });
 
 test("a checkout's live owner and subscription are checked before reuse or cancellation", () => {
-  assert.match(polar, /external_id !== userId/);
+  assert.match(polar, /!polarSubscriptionNames\(parsed\.data, userId\)/);
   assert.match(polar, /Polar subscription owner mismatch/);
 });
 

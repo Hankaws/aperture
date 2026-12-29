@@ -2,8 +2,8 @@
  * Sandbox monthly allowance: Pro is 70 runs on the account. Team is 200 runs
  * per seat, pooled on the billing org (200 × seats, one shared counter).
  *
- * Until checkout creates a billing_orgs row and invitations attach members,
- * a Team account without an org is one seat, counted on user_settings.
+ * A Team account that has not created its team yet counts on user_settings,
+ * with the seats its subscription pays for, or one when nobody said how many.
  */
 import { planById, sandboxAllowance, type PlanId } from "../billing/plans.ts";
 import { runPeriod } from "../billing/subscription.ts";
@@ -50,6 +50,7 @@ export function checkAllowance(
 export type SandboxAccountRow = {
   sandbox_runs_used?: unknown;
   sandbox_run_period?: string | null;
+  billing_seats?: unknown;
   billing_org_id?: string | null;
   billing_org_seats?: unknown;
   billing_org_sandbox_runs_used?: unknown;
@@ -68,8 +69,8 @@ function asInt(value: unknown, fallback: number): number {
 
 /**
  * The cap and used count an account should see: the org pool on Team when
- * the account belongs to one, otherwise the account's own counter and a
- * single seat.
+ * the account belongs to one, otherwise the account's own counter and the
+ * seats it pays for.
  */
 export function quotaFromRow(
   plan: PlanId,
@@ -78,7 +79,7 @@ export function quotaFromRow(
 ): SandboxQuota {
   const orgId = row?.billing_org_id ?? null;
   const pooled = plan === "team" && Boolean(orgId);
-  const seats = pooled ? Math.max(1, asInt(row?.billing_org_seats, 1)) : 1;
+  const seats = Math.max(1, asInt(pooled ? row?.billing_org_seats : row?.billing_seats, 1));
   const cap = sandboxAllowance(planById(plan), seats);
   if (pooled) {
     const period = row?.billing_org_sandbox_run_period ?? "";
@@ -88,7 +89,7 @@ export function quotaFromRow(
   }
   const period = row?.sandbox_run_period ?? "";
   const used = period === thisPeriod ? Math.max(0, asInt(row?.sandbox_runs_used, 0)) : 0;
-  return { cap, used, period: period === thisPeriod ? period : "", orgId: null, seats: 1 };
+  return { cap, used, period: period === thisPeriod ? period : "", orgId: null, seats };
 }
 
 /** Load the payer's sandbox quota, joining the billing org when one is set. */
@@ -99,7 +100,7 @@ export async function loadSandboxQuota(
   thisPeriod = runPeriod(),
 ): Promise<SandboxQuota> {
   const rows = await query(
-    `select us.sandbox_runs_used, us.sandbox_run_period, us.billing_org_id,
+    `select us.sandbox_runs_used, us.sandbox_run_period, us.billing_seats, us.billing_org_id,
             o.seats as billing_org_seats,
             o.sandbox_runs_used as billing_org_sandbox_runs_used,
             o.sandbox_run_period as billing_org_sandbox_run_period

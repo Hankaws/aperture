@@ -36,17 +36,41 @@ type Relocation = {
   key: string;
   index: number;
   subject: string;
-  values: Set<string>;
+};
+
+/** What the changed files say about lists: each file is read once, however many lists ask. */
+type Moves = {
+  /** The lists that a value was newly added to. */
+  gained: Map<string, Relocation[]>;
+  /** `list(subject)` for each `list.includes(subject)` and `list.has(subject)`. */
+  asked: Set<string>;
+  /** The names in each file, by its path. */
+  names: Map<string, Set<string>>;
+  /** How many more times to look for where a value went. */
+  looks: number;
 };
 
 type RelocationContext = {
   readonly files: readonly DiffFile[];
-  moved?: Relocation[];
+  moves?: Moves;
 };
 
 const CODE_PATH = /\.[cm]?[jt]sx?$/i;
-const LITERAL = `(?:(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*')|-?\\d+(?:\\.\\d+)?)`;
-const EXPR = `[A-Za-z_$][\\w$.?]*(?:\\[[^\\]]+\\])?`;
+// These patterns run over whole files, whatever is in them. So a repeat in them has an end, and a
+// name or a number is read from its first character only: without that, one long line is read again
+// from each of its characters.
+const LITERAL = String.raw`(?:"(?:\\.|[^"\\\n]){0,200}"|'(?:\\.|[^'\\\n]){0,200}'|(?<![\w$.])-?\d{1,30}(?:\.\d{1,30})?)`;
+const EXPR = String.raw`(?<![\w$])[A-Za-z_$][\w$.?]{0,120}(?:\[[^\]]{1,80}\])?`;
+/** One item of a list, on its own: read once, so it may be as long as it likes. */
+const ITEM = /^\s*("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|-?\d+(?:\.\d+)?)\s*$/;
+/** What holds no code: an escaped character, a string, a template. */
+const QUOTED = String.raw`\\.|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\`(?:\\.|[^\`\\])*\``;
+/** How many of the dropped values a row names. */
+const NAMED = 5;
+/** After so many switches without an end, a file is not read for more of them. */
+const MOST_UNCLOSED = 20;
+/** After so many looks for where a value went, the rest of a change counts as dropped. */
+const MOST_LOOKS = 200_000;
 
 export class ContractDiff {
   /** Compare every edited non-test code file before and after for narrowed value sets. */
@@ -100,19 +124,18 @@ export class ContractDiff {
         if (!allKept) continue;
         let dropped = [...prev.values].filter((v) => !next.values.has(v));
         if (next.key.startsWith("collection:") || next.key.startsWith("includes:")) {
-          context.moved ??= ContractDiff.relocations(context.files);
-          const moved = context.moved.filter(
-            (to) =>
-              !(to.path === path && to.key === key && to.index === i) &&
-              ContractDiff.continuesList(path, next, to, context.files),
-          );
-          dropped = dropped.filter((value) => !moved.some((to) => to.values.has(value)));
+          const moves = (context.moves ??= ContractDiff.moves(context.files));
+          const isMoved = (to: Relocation) =>
+            !(to.path === path && to.key === key && to.index === i) &&
+            ContractDiff.continuesList(path, next, to, moves);
+          dropped = dropped.filter((value) => !moves.gained.get(value)?.some(isMoved));
         }
         if (dropped.length === 0) continue;
         const dedupeKey = `${path}|${next.line}|${next.subject}|${dropped.join(",")}`;
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);
-        const list = dropped.join(", ");
+        const more = dropped.length > NAMED ? ` and ${dropped.length - NAMED} more` : "";
+        const list = `${dropped.slice(0, NAMED).join(", ")}${more}`;
         out.push({
           path,
           subject: next.subject,
@@ -126,41 +149,53 @@ export class ContractDiff {
   }
 
   /** Only values newly added in this change count as moved; pre-existing lists do not. */
-  private static relocations(files: readonly DiffFile[]): Relocation[] {
-    const out: Relocation[] = [];
-    const lists = (text: string | undefined) => {
-      const clean = ContractDiff.stripComments(text ?? "");
-      return ContractDiff.groupByKey([
+  private static moves(files: readonly DiffFile[]): Moves {
+    const moves: Moves = {
+      gained: new Map(),
+      asked: new Set(),
+      names: new Map(),
+      looks: MOST_LOOKS,
+    };
+    const lists = (clean: string) =>
+      ContractDiff.groupByKey([
         ...ContractDiff.extractIncludes(clean),
         ...ContractDiff.extractCollections(clean),
       ]);
-    };
+    const asks = new RegExp(
+      String.raw`(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*\.\s*(?:includes|has)\s*\(\s*(${EXPR})\s*\))`,
+      "g",
+    );
     for (const file of files) {
-      const before = lists(file.oldText);
-      for (const [key, afterList] of lists(file.newText)) {
+      const clean = ContractDiff.stripComments(file.newText);
+      moves.names.set(file.path, new Set(clean.match(/[A-Za-z_$][\w$]*/g)));
+      for (const [, list, subject] of clean.matchAll(asks)) moves.asked.add(`${list}(${subject})`);
+
+      const before = lists(ContractDiff.stripComments(file.oldText ?? ""));
+      for (const [key, afterList] of lists(clean)) {
         const beforeList = before.get(key) ?? [];
-        for (let index = 0; index < afterList.length; index++) {
-          const item = afterList[index]!;
-          const previous =
-            beforeList.length === afterList.length
-              ? beforeList[index]!.values
-              : new Set(beforeList.flatMap((set) => [...set.values]));
-          const values = new Set([...item.values].filter((value) => !previous.has(value)));
-          if (values.size > 0) {
-            out.push({ path: file.path, key, index, subject: item.subject, values });
+        const all = new Set(beforeList.flatMap((set) => [...set.values]));
+        for (const [index, { subject, values }] of afterList.entries()) {
+          const previous = beforeList.length === afterList.length ? beforeList[index]!.values : all;
+          const to = { path: file.path, key, index, subject };
+          for (const value of values) {
+            if (previous.has(value)) continue;
+            const gained = moves.gained.get(value);
+            if (gained) gained.push(to);
+            else moves.gained.set(value, [to]);
           }
         }
       }
     }
-    return out;
+    return moves;
   }
 
   private static continuesList(
     path: string,
     from: ValueSet,
     to: Relocation,
-    files: readonly DiffFile[],
+    moves: Moves,
   ): boolean {
+    if (moves.looks-- <= 0) return false;
     // Moving an accepted value to a deny list still narrows the original contract.
     const toNamed = to.key.startsWith("collection:");
     const fromNamed = from.key.startsWith("collection:");
@@ -177,30 +212,20 @@ export class ContractDiff {
     } else if (fromNamed !== toNamed) {
       const inline = fromNamed ? to : from;
       const named = fromNamed ? from : to;
-      const checksSubject = files.some((file) => {
-        const text = ContractDiff.stripComments(file.newText ?? "");
-        const check = new RegExp(
-          `(?<![\\w$.])${ContractDiff.escape(named.subject)}\\s*\\.\\s*(?:includes|has)\\s*\\(\\s*${ContractDiff.escape(inline.subject)}\\s*\\)`,
-        );
-        return check.test(text);
-      });
-      if (!checksSubject) return false;
+      if (!moves.asked.has(`${named.subject}(${inline.subject})`)) return false;
     }
 
     if (to.path === path) return true;
     if (!toNamed) return false;
 
     // A move to another file must still be connected to the original list.
-    const source = files.find((file) => file.path === path);
-    if (source && ContractDiff.references(source.newText, to.subject)) return true;
-    return (
-      fromNamed &&
-      files.some(
-        (file) =>
-          ContractDiff.references(file.newText, from.subject) &&
-          ContractDiff.references(file.newText, to.subject),
-      )
-    );
+    if (moves.names.get(path)?.has(to.subject)) return true;
+    if (!fromNamed) return false;
+    for (const names of moves.names.values()) {
+      moves.looks--;
+      if (names.has(from.subject) && names.has(to.subject)) return true;
+    }
+    return false;
   }
 
   private static isNegativeList(name: string): boolean {
@@ -228,16 +253,6 @@ export class ContractDiff {
       .toLowerCase()
       .split(/[^a-z0-9]+/);
     return words.some((word) => negative.includes(word));
-  }
-
-  private static escape(text: string): string {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  private static references(text: string, name: string): boolean {
-    const clean = ContractDiff.stripComments(text ?? "");
-    const names: string[] = clean.match(/[A-Za-z_$][\w$]*/g) ?? [];
-    return names.includes(name);
   }
 
   private static groupByKey(sets: ValueSet[]): Map<string, ValueSet[]> {
@@ -268,23 +283,20 @@ export class ContractDiff {
 
   /** Replace comments with same-length whitespace (preserving newlines and line numbers). */
   private static stripComments(text: string): string {
-    return text.replace(
-      /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-      (match) => {
-        if (match.startsWith("//") || match.startsWith("/*")) {
-          return match.replace(/[^\n]/g, " ");
-        }
-        return match;
-      },
+    const re = new RegExp(String.raw`${QUOTED}|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`, "g");
+    return text.replace(re, (match) =>
+      match.startsWith("//") || match.startsWith("/*") ? match.replace(/[^\n]/g, " ") : match,
     );
   }
 
-  private static lineAt(text: string, index: number): number {
+  /** The line of a place in the text. Asked from top to bottom, so the text is counted once. */
+  private static lineCounter(text: string): (index: number) => number {
     let line = 1;
-    for (let i = 0; i < index; i++) {
-      if (text.charCodeAt(i) === 10) line++;
-    }
-    return line;
+    let at = 0;
+    return (index) => {
+      for (; at < index; at++) if (text.charCodeAt(at) === 10) line++;
+      return line;
+    };
   }
 
   private static normalizeLiteral(raw: string): string {
@@ -298,11 +310,10 @@ export class ContractDiff {
   private static parseLiteralList(inside: string): Set<string> | null {
     const trimmed = inside.trim().replace(/,\s*$/, "");
     if (!trimmed) return null;
-    const itemRe = new RegExp(`^\\s*(${LITERAL})\\s*$`);
     const parts = ContractDiff.splitTopLevel(trimmed, ",");
     const values = new Set<string>();
     for (const part of parts) {
-      const m = itemRe.exec(part);
+      const m = ITEM.exec(part);
       if (!m) return null;
       values.add(ContractDiff.normalizeLiteral(m[1]!));
     }
@@ -347,6 +358,7 @@ export class ContractDiff {
     const clause = `(?:(${EXPR})\\s*${opGuard}\\s*(${LITERAL})|(${LITERAL})\\s*${opGuard}\\s*(${EXPR}))`;
     const chainRe = new RegExp(`${clause}(?:\\s*${escapedJoin}\\s*${clause})*`, "g");
     const clauseRe = new RegExp(clause, "g");
+    const lineOf = ContractDiff.lineCounter(text);
     const out: ValueSet[] = [];
 
     for (const match of text.matchAll(chainRe)) {
@@ -359,7 +371,7 @@ export class ContractDiff {
         set.add(lit);
         bySubject.set(subject, set);
       }
-      const line = ContractDiff.lineAt(text, match.index ?? 0);
+      const line = lineOf(match.index);
       for (const [subject, values] of bySubject) {
         out.push({
           key: `chain:${joiner}:${op}:${subject}`,
@@ -375,6 +387,7 @@ export class ContractDiff {
   /** `[ "open", "doing" ].includes(expr)` */
   private static extractIncludes(text: string): ValueSet[] {
     const re = new RegExp(`\\[([^\\[\\]]+)\\]\\s*\\.\\s*includes\\s*\\(\\s*(${EXPR})\\s*\\)`, "g");
+    const lineOf = ContractDiff.lineCounter(text);
     const out: ValueSet[] = [];
     for (const match of text.matchAll(re)) {
       const values = ContractDiff.parseLiteralList(match[1]!);
@@ -384,7 +397,7 @@ export class ContractDiff {
         key: `includes:${subject}`,
         subject,
         values,
-        line: ContractDiff.lineAt(text, match.index ?? 0),
+        line: lineOf(match.index),
       });
     }
     return out;
@@ -393,7 +406,8 @@ export class ContractDiff {
   /** `const ALLOWED = ["open", "doing"]` or `new Set(["open", "doing"])` */
   private static extractCollections(text: string): ValueSet[] {
     const re =
-      /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:new\s+Set\s*\(\s*\[([^[\]]+)\]\s*\)|\[([^[\]]+)\]\s*(?:as\s+const)?)/g;
+      /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]{1,300})?=\s*(?:new\s+Set\s*\(\s*\[([^[\]]+)\]\s*\)|\[([^[\]]+)\]\s*(?:as\s+const)?)/g;
+    const lineOf = ContractDiff.lineCounter(text);
     const out: ValueSet[] = [];
     for (const match of text.matchAll(re)) {
       const inside = match[2] ?? match[3];
@@ -405,7 +419,7 @@ export class ContractDiff {
         key: `collection:${subject}`,
         subject,
         values,
-        line: ContractDiff.lineAt(text, match.index ?? 0),
+        line: lineOf(match.index),
       });
     }
     return out;
@@ -413,7 +427,8 @@ export class ContractDiff {
 
   /** `status: z.enum(["open", "doing"])` or `const Status = z.enum(["open", "doing"])` */
   private static extractZodEnums(text: string): ValueSet[] {
-    const re = /([A-Za-z_$][\w$]*)\s*(?:=|:)\s*z\.enum\s*\(\s*\[([^[\]]+)\]\s*\)/g;
+    const re = /(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:=|:)\s*z\.enum\s*\(\s*\[([^[\]]+)\]\s*\)/g;
+    const lineOf = ContractDiff.lineCounter(text);
     const out: ValueSet[] = [];
     for (const match of text.matchAll(re)) {
       const values = ContractDiff.parseLiteralList(match[2]!);
@@ -423,7 +438,7 @@ export class ContractDiff {
         key: `z.enum:${subject}`,
         subject,
         values,
-        line: ContractDiff.lineAt(text, match.index ?? 0),
+        line: lineOf(match.index),
       });
     }
     return out;
@@ -432,9 +447,10 @@ export class ContractDiff {
   /** `type Status = "open" | "doing" | "done"` */
   private static extractTypeUnions(text: string): ValueSet[] {
     const re = new RegExp(
-      `\\btype\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*\\|?\\s*(${LITERAL}(?:\\s*\\|\\s*${LITERAL})+)\\s*(?:;|\\n|$)`,
+      `\\btype\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:\\|\\s*)?(${LITERAL}(?:\\s*\\|\\s*${LITERAL})+)\\s*(?:;|\\n|$)`,
       "g",
     );
+    const lineOf = ContractDiff.lineCounter(text);
     const out: ValueSet[] = [];
     for (const match of text.matchAll(re)) {
       const parts = ContractDiff.splitTopLevel(match[2]!, "|");
@@ -444,62 +460,55 @@ export class ContractDiff {
         key: `type:${subject}`,
         subject,
         values,
-        line: ContractDiff.lineAt(text, match.index ?? 0),
+        line: lineOf(match.index),
       });
     }
     return out;
   }
 
-  /** `switch (expr) { case "open": ... case "doing": ... }` */
+  /** `switch (expr) { case "open": ... case "doing": ... }`, each case with the switch it is in. */
   private static extractSwitches(text: string): ValueSet[] {
-    const re = new RegExp(`\\bswitch\\s*\\(\\s*(${EXPR})\\s*\\)\\s*\\{`, "g");
-    const caseRe = new RegExp(`\\bcase\\s+(${LITERAL})\\s*:`, "g");
-    const out: ValueSet[] = [];
-    for (const match of text.matchAll(re)) {
-      const openIdx = (match.index ?? 0) + match[0].length - 1;
-      const body = ContractDiff.balancedBraces(text, openIdx);
-      if (!body) continue;
-      const values = new Set<string>();
-      for (const c of body.matchAll(caseRe)) {
-        values.add(ContractDiff.normalizeLiteral(c[1]!));
+    const head = String.raw`\bswitch\s*\(\s*(${EXPR})\s*\)\s*\{`;
+    const start = new RegExp(head, "g");
+    const inside = new RegExp(String.raw`${head}|\bcase\s+(${LITERAL})\s*:|${QUOTED}|[{}]`, "g");
+    const all: Array<{ at: number; subject: string; values: Set<string> }> = [];
+    let neverClosed = 0;
+    while (neverClosed < MOST_UNCLOSED) {
+      const first = start.exec(text);
+      if (!first) break;
+      const found: typeof all = [];
+      /** The braces open here: each with the switch it belongs to, if any. */
+      const open: Array<(typeof all)[number] | null> = [];
+      inside.lastIndex = first.index;
+      do {
+        const token = inside.exec(text);
+        if (!token) break;
+        const [what, subject, value] = token;
+        if (subject !== undefined) {
+          const one = { at: token.index, subject, values: new Set<string>() };
+          found.push(one);
+          open.push(one);
+        } else if (value !== undefined) {
+          open.at(-1)?.values.add(ContractDiff.normalizeLiteral(value));
+        } else if (what === "{") open.push(null);
+        else if (what === "}") open.pop();
+      } while (open.length > 0);
+      if (open.length > 0) {
+        // Its end was not found, perhaps for a brace in a pattern. Go on right behind its head.
+        neverClosed++;
+        continue;
       }
-      if (values.size === 0) continue;
-      const subject = match[1]!.trim();
-      out.push({
+      all.push(...found);
+      start.lastIndex = inside.lastIndex;
+    }
+    const lineOf = ContractDiff.lineCounter(text);
+    return all
+      .filter(({ values }) => values.size > 0)
+      .map(({ at, subject, values }) => ({
         key: `switch:${subject}`,
         subject,
         values,
-        line: ContractDiff.lineAt(text, match.index ?? 0),
-      });
-    }
-    return out;
-  }
-
-  private static balancedBraces(text: string, openIdx: number): string | null {
-    let depth = 0;
-    let quote: string | null = null;
-    let escape = false;
-    for (let i = openIdx; i < text.length; i++) {
-      const ch = text[i]!;
-      if (escape) {
-        escape = false;
-        continue;
-      }
-      if (quote) {
-        if (ch === "\\") escape = true;
-        else if (ch === quote) quote = null;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === "`") {
-        quote = ch;
-        continue;
-      }
-      if (ch === "{") depth++;
-      else if (ch === "}") {
-        depth--;
-        if (depth === 0) return text.slice(openIdx + 1, i);
-      }
-    }
-    return null;
+        line: lineOf(at),
+      }));
   }
 }

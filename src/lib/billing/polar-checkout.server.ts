@@ -1,9 +1,10 @@
 /**
  * Server-side Polar checkout and customer portal session helpers.
  *
- * Fails closed unless hosted commercial sales are explicitly enabled for Polar
- * (including APERTURE_POLAR_LIVE_APPROVED=1 for Polar production). Legacy
- * Paddle stays inactive and untouched.
+ * A checkout fails closed unless hosted commercial sales are explicitly enabled
+ * for Polar (including APERTURE_POLAR_LIVE_APPROVED=1 for Polar production). The
+ * portal needs only the Polar settings: turning sales off must not keep someone
+ * who already pays from cancelling. Legacy Paddle stays inactive and untouched.
  */
 import { z } from "zod";
 import { ANONYMOUS_POOL_ID, isVisitorUserId } from "../auth/visitor.ts";
@@ -11,7 +12,7 @@ import type { Sql } from "../db.ts";
 import { isRuntimeDatabaseUnavailable } from "../runtime-database.ts";
 import { teamCheckoutSeats, validTeamQuote } from "./team-checkout.server.ts";
 import { publicCheckoutUrl } from "./checkout-urls.ts";
-import { commercialSalesEnabled } from "./entitlements.ts";
+import { activeBillingProvider, commercialSalesEnabled, deploymentMode } from "./entitlements.ts";
 import {
   polarApiBase,
   polarBillingConfig,
@@ -23,6 +24,14 @@ import type { PaidPlan } from "./subscription.ts";
 
 const POLAR_API_TIMEOUT_MS = 15_000;
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+/** Settings waits there for Polar's confirmation, which is what changes the plan. */
+const AFTER_PAYING = "/settings?tab=plan&checkout=done";
+/**
+ * Polar keeps a payment under the customer it knows by email address. When that is not this
+ * account's own customer record, its page could show someone else's invoices, so it is not opened.
+ */
+const OTHER_CUSTOMER =
+  "Polar keeps this subscription under the email address you paid with. To manage or cancel it, open the link in Polar's receipt.";
 
 export type PolarCheckoutErrorCode =
   | "billing_unavailable"
@@ -33,6 +42,7 @@ export type PolarCheckoutErrorCode =
   | "invalid_plan"
   | "invalid_return_url"
   | "no_customer"
+  | "other_customer"
   | "provider_error"
   | "rate_limited";
 
@@ -101,23 +111,39 @@ const polarPortalResponseSchema = z.object({
   customer_portal_url: z.string().url(),
 });
 
+type PolarConfigResult =
+  | { ok: true; config: PolarBillingConfig }
+  | { ok: false; code: "billing_unavailable" | "auth_required"; error: string };
+
 /**
  * Resolve Polar billing configuration only when hosted commercial sales are
  * explicitly enabled and valid. Always fails closed otherwise.
  */
 export function resolvePolarSalesConfig(
   env: Record<string, string | undefined>,
-):
-  | { ok: true; config: PolarBillingConfig }
-  | { ok: false; code: "billing_unavailable" | "auth_required"; error: string } {
-  if (!commercialSalesEnabled(env)) {
+  forSale?: boolean,
+): PolarConfigResult {
+  if (!commercialSalesEnabled(env, forSale)) {
     return {
       ok: false,
       code: "billing_unavailable",
       error: "Paid plans are not available on this deployment yet.",
     };
   }
-  const config = polarBillingConfig(env);
+  return resolvePolarSubscriberConfig(env);
+}
+
+/**
+ * The settings for a subscription that exists: its billing page, and asking Polar about it. They
+ * do not depend on the switches that open sales.
+ */
+export function resolvePolarSubscriberConfig(
+  env: Record<string, string | undefined>,
+): PolarConfigResult {
+  const config =
+    deploymentMode(env) === "hosted" && activeBillingProvider(env) === "polar"
+      ? polarBillingConfig(env)
+      : null;
   if (!config) {
     return {
       ok: false,
@@ -312,7 +338,7 @@ async function postPolarJson(
   path: "checkouts/" | "customer-sessions/",
   payload: Record<string, unknown>,
   send: typeof fetch,
-): Promise<{ ok: true; body: unknown } | { ok: false }> {
+): Promise<{ ok: true; body: unknown } | { ok: false; status?: number }> {
   const base = polarApiBase(config.environment);
   const endpoint = new URL(path, base);
   if (endpoint.origin !== new URL(base).origin) {
@@ -331,7 +357,7 @@ async function postPolarJson(
       },
       body: JSON.stringify(payload),
     });
-    if (!response.ok) return { ok: false };
+    if (!response.ok) return { ok: false, status: response.status };
     const body: unknown = await response.json();
     return { ok: true, body };
   } catch {
@@ -415,8 +441,12 @@ export async function createPolarCheckoutSession(
   };
   const discountId = config.discounts[input.plan];
   if (discountId) payload.discount_id = discountId;
-  if (successCheck.url) payload.success_url = successCheck.url;
-  if (returnCheck.url) payload.return_url = returnCheck.url;
+  // Without them the buyer stays on Polar's page after paying, with no way back.
+  const site = allowedAppOrigin(env);
+  const successUrl = successCheck.url ?? (site && new URL(AFTER_PAYING, site).href);
+  const returnUrl = returnCheck.url ?? (site && new URL("/pricing", site).href);
+  if (successUrl) payload.success_url = successUrl;
+  if (returnUrl) payload.return_url = returnUrl;
 
   const send = deps.fetch ?? fetch;
   const upstream = await postPolarJson(config, "checkouts/", payload, send);
@@ -479,9 +509,9 @@ export async function createPolarPortalSession(
   deps: PolarCheckoutDeps = {},
 ): Promise<PolarPortalResult> {
   const env = deps.env ?? process.env;
-  const sales = resolvePolarSalesConfig(env);
-  if (!sales.ok) return sales;
-  const { config } = sales;
+  const billing = resolvePolarSubscriberConfig(env);
+  if (!billing.ok) return billing;
+  const { config } = billing;
 
   const owner = validateCanonicalUserId(input.userId);
   if (!owner.ok) return owner;
@@ -519,6 +549,10 @@ export async function createPolarPortalSession(
     send,
   );
   if (!upstream.ok) {
+    // 422: Polar has no customer with this account's id.
+    if (upstream.status === 422 || upstream.status === 404) {
+      return { ok: false, code: "other_customer", error: OTHER_CUSTOMER };
+    }
     return {
       ok: false,
       code: "provider_error",
@@ -536,11 +570,10 @@ export async function createPolarPortalSession(
   }
 
   const portalUrl = validatePolarHostedUrl(parsed.data.customer_portal_url, config.environment);
-  if (
-    parsed.data.customer.id !== customerId ||
-    parsed.data.customer.external_id !== owner.userId ||
-    !portalUrl
-  ) {
+  if (parsed.data.customer.external_id === owner.userId && parsed.data.customer.id !== customerId) {
+    return { ok: false, code: "other_customer", error: OTHER_CUSTOMER };
+  }
+  if (parsed.data.customer.external_id !== owner.userId || !portalUrl) {
     return {
       ok: false,
       code: "provider_error",

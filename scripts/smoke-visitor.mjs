@@ -500,7 +500,7 @@ try {
       arrive();
       await tab.waitForLoadState("networkidle");
       const got = {
-        menu: await tab.getByRole("menu", { name: "Pages" }).isVisible(),
+        menu: await tab.getByRole("navigation", { name: "Pages" }).isVisible(),
         light: await tab.evaluate(() => document.documentElement.dataset.theme === "light"),
       };
       check(
@@ -640,14 +640,19 @@ try {
     const errors = watch(page);
     let arrive;
     const deleted = new Promise((ok) => (arrive = ok));
-    await page.route(/\/assets\/tsc-(?!core-)[^/]*\.js/, async (route) => {
+    let held = 0;
+    const hold = async (route) => {
+      held++;
       await deleted;
       await route.fallback();
-    });
+    };
+    await page.route(/\/assets\/tsc\.worker-[^/]*\.js/, hold);
     await page.goto(`${base}/app`);
     await openDemo(page);
     const code = page.locator(".cm-content").first();
     await code.click();
+    // The small file that asks the worker: held only now, because a build may open the editor with it.
+    await page.route(/\/assets\/tsc-(?!core-)[^/]*\.js/, hold);
     await code
       .locator(".cm-line")
       .filter({ hasText: /^\w{4,}/ })
@@ -656,6 +661,7 @@ try {
     await page.waitForTimeout(1_000);
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Delete");
+    check(held > 0, `the type help still loads while the text goes (${held} files held)`);
     arrive();
     await page.waitForTimeout(1_500);
     clean(errors, "a hover on a word that is gone");

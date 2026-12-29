@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectMarks, lineOfIssue, marksOnLine, nextMarkedLine, placeMark } from "./marks.ts";
+import { hunksFromDiff } from "../agent/apply-edit.ts";
+import {
+  addedNotes,
+  collectMarks,
+  lineOfIssue,
+  marksOnLine,
+  nextMarkedLine,
+  placeMark,
+} from "./marks.ts";
 
 test("a check names its line", () => {
   assert.equal(lineOfIssue("src/a.ts: type error at line 4: not assignable"), 4);
@@ -85,4 +93,19 @@ test("while a change is staged, tsc's findings replace the light check's in the 
   assert.deepEqual(marks, [
     { line: 2, message: "TS2554 at line 2: Expected 0-1 arguments, but got 2.", severity: "error" },
   ]);
+});
+
+test("added notes keep staged line numbers across insertions, deletions and replacements", () => {
+  const hunks = hunksFromDiff("a\nb\nc\nd\ne\nf", "start\na\nc\nx\ny\ne\nf\nend");
+  const mark = (line: number) => ({ line, severity: "error" as const, message: String(line) });
+  const first = mark(4);
+  const duplicate = { ...first, message: "second" };
+  assert.deepEqual(addedNotes(hunks, [mark(8), first, mark(3), duplicate, mark(1)]), [
+    [mark(1)],
+    [],
+    [first, null],
+    [mark(8)],
+  ]);
+  assert.deepEqual(addedNotes(hunks, []), [[null], [], [null, null], [null]]);
+  assert.deepEqual(addedNotes([], [first]), []);
 });

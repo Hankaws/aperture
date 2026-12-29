@@ -9,6 +9,9 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Agent Check runs a repository's own verification scripts.** It detects read-only package.json checks such as `golden:check`, `verify` and `check:*`, skips scripts that change files or duplicate existing checks, and reports a failure as red only when it is new compared with the base.
+- **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
+- **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
 - **The Check card is the chart again.** The red line on that card is gone.
@@ -62,6 +65,20 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The linter is on a supported version.** ESLint 9 no longer gets updates, so the project's own code is checked with ESLint 10. Every rule from before still applies, and three new ones find values that nobody reads and errors that lose their cause. The app behaves the same. ([#757](https://github.com/Hankaws/aperture/pull/757))
+- **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
+- **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
+
+- **Aperture Agent Check on npm moves to 1.2.1.** The package version goes from 1.2.0 to 1.2.1, so the `agent-check-v1.2.1` tag publishes it. It includes the `typescript.cjs` packaging fix for TypeScript 6 and 7 and stops false ContractDiff warnings when values move to another list or Set ([#763](https://github.com/Hankaws/aperture/pull/763)).
+- **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
+
+- **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.
+
+- **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
+
+- **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
+
+- **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
+- **Updated the Aperture logo to the Interlocking Ribbon A mark.** Replaced the browser favicon (`public/favicon.svg`) and the inline `ApertureMark` icon (`src/components/ide/logo.tsx`) with the new three-blade monogram.
 - **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
@@ -103,6 +120,10 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Social links show the current preview image.** The Open Graph and X preview tags use a new versioned image URL, so LinkedIn and X fetch the Ribbon A card instead of reusing the old thumbnail.
+- **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
+- **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
+- **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **Installing with another Node than we support gives a warning.** Aperture needs Node 22, from 22.13 on, because its packages do. The README said 22.6. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))

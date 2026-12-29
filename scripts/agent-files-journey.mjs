@@ -209,12 +209,17 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
 
   // Taken out, the rule goes nowhere, and nor does what was selected in the file before this one.
   await rules.getByRole("button", { name: `Remove the rule: ${RULE}` }).click();
+  await page
+    .locator('[data-sonner-toast][data-y-position="top"]')
+    .filter({ hasText: "Rule removed" })
+    .getByRole("button", { name: "Undo", exact: true })
+    .waitFor();
   await rules.waitFor({ state: "detached" });
   await goes(" and the project's files");
 
   // Ask is for questions: the agent is not offered to write, and may not.
-  // The rule removal notification can cover the mode button. Use the keyboard for both steps.
-  await page.getByRole("button", { name: /^Mode: / }).press("Enter");
+  // The Undo notification must leave the mode button clickable.
+  await page.getByRole("button", { name: /^Mode: / }).click();
   await page.getByRole("menuitemradio", { name: /^Ask/ }).press("Enter");
   await page.getByRole("button", { name: "Mode: Ask", exact: true }).waitFor();
   await send(

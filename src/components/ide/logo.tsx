@@ -3,14 +3,20 @@ import { cn } from "@/lib/utils";
 export function ApertureMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("text-fg", className)}>
-      <path
-        d="M7.2 3.4 16.8 3.4 21.6 12 16.8 20.6 7.2 20.6 2.4 12Z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
+      <polygon
+        fill="currentColor"
+        fillOpacity="0.72"
+        points="2.00,21.01 10.22,6.19 12.00,9.39 5.55,21.01"
       />
-      <circle cx="12" cy="12" r="5.1" stroke="currentColor" strokeWidth="1.4" />
-      <circle cx="12" cy="12" r="2.1" fill="currentColor" />
+      <polygon
+        fill="currentColor"
+        points="12.00,2.99 22.00,21.01 18.45,21.01 12.00,9.39 10.22,6.19"
+      />
+      <polygon
+        fill="currentColor"
+        fillOpacity="0.88"
+        points="3.18,21.01 9.50,13.91 14.50,13.91 7.79,21.01"
+      />
     </svg>
   );
 }

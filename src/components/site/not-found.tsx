@@ -1,19 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 /** Any address with no page: the site's own bar and a way back, not a bare "Not Found". */
 export function NotFound() {
   return (
-    <div className="flex min-h-dvh flex-col bg-bg text-fg">
-      <SiteNav />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-16 pb-20 sm:px-5 sm:pt-24">
-        <p className="font-mono text-sm text-subtle">404</p>
-        <h1 className="mt-3 text-[clamp(2.4rem,6vw,4rem)] leading-[0.95] font-medium tracking-[-0.03em] text-balance">
-          There is no page here.
-        </h1>
+    <SiteShell className="flex min-h-dvh flex-col bg-bg text-fg">
+      <main className={SitePage.main + " flex-1"}>
+        <p className={SitePage.eyebrow}>404</p>
+        <h1 className={SitePage.title}>There is no page here.</h1>
         <p className="mt-5 max-w-prose text-lg text-pretty text-muted">
           The address may have a typo, or the page may have moved. These are the places that exist.
         </p>
@@ -53,7 +50,6 @@ export function NotFound() {
           </li>
         </ul>
       </main>
-      <SiteFooter />
-    </div>
+    </SiteShell>
   );
 }

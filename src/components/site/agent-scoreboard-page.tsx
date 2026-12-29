@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { SitePage } from "@/components/site/site-page";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { share, type AgentScore } from "@/lib/bot/scorecard";
 import type { Scoreboard } from "@/lib/bot/scoreboard";
@@ -119,20 +120,16 @@ export function AgentScoreboardPage() {
   const agentMerged = board.totals.reduce((n, t) => n + t.merged, 0);
   const agentReverted = board.totals.reduce((n, t) => n + t.reverted.length, 0);
   return (
-    <div className="mx-auto max-w-5xl">
-      <div className="mx-auto max-w-3xl text-center">
-        <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
-          Agent scoreboard
-        </p>
-        <h1 className="mt-4 text-3xl font-medium tracking-tight text-balance sm:text-5xl">
-          How agents&apos; code held up
-        </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-pretty text-muted">
+    <div className="max-w-5xl">
+      <div className="max-w-3xl">
+        <p className={SitePage.eyebrow}>Agent scoreboard</p>
+        <h1 className={SitePage.title}>How agents&apos; code held up</h1>
+        <p className="mt-4 max-w-2xl text-pretty text-muted">
           Every pull request merged in {board.repos.length} busy open-source projects over{" "}
           {board.days} days, and how many were reverted, by who wrote it. Read from each
           project&apos;s git history on {when}, and read again every week.
         </p>
-        <p className="mx-auto mt-4 max-w-2xl text-sm text-pretty text-fg" data-summary>
+        <p className="mt-4 max-w-2xl text-sm text-pretty text-fg" data-summary>
           Agents: {agentReverted.toLocaleString("en-US")} of {agentMerged.toLocaleString("en-US")}{" "}
           reverted ({rate(agentReverted, agentMerged)}). People:{" "}
           {board.people.reverted.toLocaleString("en-US")} of{" "}
@@ -143,7 +140,7 @@ export function AgentScoreboardPage() {
 
       <div className="mt-10">
         <Totals />
-        <p className="mx-auto mt-4 max-w-2xl text-center text-sm text-pretty text-muted">
+        <p className="mt-4 max-w-2xl text-sm text-pretty text-muted">
           Paste any of them into{" "}
           <Link to="/check" className="text-fg underline underline-offset-2">
             /check

@@ -14,27 +14,15 @@
  */
 
 import { plural } from "../plural.ts";
+import { hollowTests } from "./hollow-tests.ts";
+import { runnerSettings } from "./runner-settings.ts";
+import { CHAIN, INNER, named, ON_OBJECT, readTest, TITLED } from "./test-source.ts";
 type Edit = { path: string; newText: string };
 
 const TEST_FILE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/i;
 const TEST_SETUP =
   /(^|\/)(vitest|jest)\.(config|setup)\.[cm]?[jt]s$|(^|\/)setup(Tests?)?\.[cm]?[jt]s$/i;
 
-/**
- * What a test library hangs on `test` that declares no test: hooks, settings, steps and groups
- * (`test.beforeEach(`, `test.setTimeout(`, `test.describe(`).
- */
-const NO_TEST =
-  "(?:before|after|beforeEach|afterEach|beforeAll|afterAll|use|slow|setTimeout|step|info|expect|describe|configure|extend|mock|snapshot)";
-/** The names after `it` or `test`, as in `it.concurrent.each`. No library has more than ten in a row there. */
-const CHAIN = `(?!\\s*\\.\\s*${NO_TEST}\\b)\\s*(?:\\.\\s*\\w+\\s*){0,10}\\(`;
-/** The name itself, not a method of something else (`/a/.test(text)`) and not a function being written (`function test(`). */
-const named = (names: string) =>
-  `\\b(?:${names})\\b(?<![\\w$.](?:${names})|\\bfunction\\s+(?:${names}))`;
-/** `t.test(`: a test inside another one. */
-const INNER = "\\b(?:t|ctx|context)\\s*\\.\\s*(?:it|test)\\b";
-/** `suite.test("title", …)`: on any other object it is a test when a title and more follow, unlike `pattern.test("text")`. */
-const ON_OBJECT = `(?<!\\b(?:t|ctx|context)\\s*)\\.\\s*(?:it|test)\\b${CHAIN}\\s*`;
 /** A declared test, skipped or not: `test(`, `it.each(…)(`, `t.test(`, `suite.test("title", `, `xit(`. */
 const DECLARED = new RegExp(
   `(?:${named("it|test")}|${INNER})${CHAIN}|${ON_OBJECT}(["'\`])\\1\\s*,|${named("xit|xtest")}\\s*\\(`,
@@ -42,18 +30,14 @@ const DECLARED = new RegExp(
 );
 const SKIPPED = new RegExp(
   `\\b(?:it|test|describe|suite)\\s*\\.\\s*(?:skip|todo|fixme)\\b|${named("xit|xtest|xdescribe")}\\s*\\(|` +
-    "\\b(?:skip|todo)\\s*:\\s*true|\\b(?:t|ctx|context)\\s*\\.\\s*skip\\s*\\(",
+    "\\b(?:skip|todo)\\s*:\\s*true|\\b(?:t|ctx|context)\\s*\\.\\s*skip\\s*\\(|" +
+    // Whatever the platform: `test.skipIf(true)`, `test.runIf(false)`.
+    "\\.\\s*(?:skipIf\\s*\\(\\s*(?:true|1)|runIf\\s*\\(\\s*(?:false|0))\\s*\\)",
   "g",
 );
 /** `test.skip(condition, "reason")`: skipped only where the condition holds, and says why. */
 const CONDITIONAL_SKIP =
   /\b(?:it|test|describe)\s*\.\s*(?:skip|fixme)\s*\((?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
-/** The title a test is declared with, when it is a plain string. */
-const TITLE = "(['\"])((?:\\\\.|(?!\\1)[^\\\\\\n])*)\\1";
-const TITLED = [
-  new RegExp(`(?:${named("it|test")}|${INNER})${CHAIN}\\s*${TITLE}`, "g"),
-  new RegExp(`${ON_OBJECT}${TITLE}\\s*,`, "g"),
-];
 const FOCUSED = /\b(?:it|test|describe|suite)\s*\.\s*only\b|\bonly\s*:\s*true/g;
 /** `fit("title", …)`: only this test runs. Called with nothing, or written as a method (`fit() {}`), it is something else. */
 const FOCUSED_NAMES = ["fit", "fdescribe"].map((name) => ({
@@ -71,64 +55,6 @@ const SCRIPT = /\.[cm]?[jt]sx?$/i;
 
 export function isTestPath(path: string): boolean {
   return TEST_FILE.test(path) || TEST_SETUP.test(path);
-}
-
-/**
- * Comments out, so a commented-out `test(` is not a test. Read left to right, so a `/*` or `//`
- * inside a string, a template or a regular expression is text, not a comment: a glob such as
- * `"packages/*"` would otherwise hide every test up to the next `*\/`.
- */
-function code(text: string): string {
-  let out = "";
-  let i = 0;
-  // The last character that is not a space: a `/` after one of these starts a regular expression.
-  let last = "";
-  while (i < text.length) {
-    const c = text[i]!;
-    const next = text[i + 1];
-    if (c === "/" && next === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-      continue;
-    }
-    if (c === "/" && next === "*") {
-      const end = text.indexOf("*/", i + 2);
-      // Keep the line breaks, so lines still count the same.
-      const body = text.slice(i, end === -1 ? text.length : end + 2);
-      out += body.replace(/[^\n]/g, "");
-      i += body.length;
-      continue;
-    }
-    if (
-      c === '"' ||
-      c === "'" ||
-      c === "`" ||
-      (c === "/" && (last === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(last)))
-    ) {
-      let j = i + 1;
-      let inClass = false;
-      while (j < text.length) {
-        const d = text[j]!;
-        if (d === "\\") {
-          j += 2;
-          continue;
-        }
-        if (c === "/" && d === "[") inClass = true;
-        else if (c === "/" && d === "]") inClass = false;
-        else if (d === c && !inClass) break;
-        // A quoted string or a regular expression ends at its line.
-        else if (d === "\n" && c !== "`") break;
-        j++;
-      }
-      out += text.slice(i, j + 1);
-      last = c;
-      i = j + 1;
-      continue;
-    }
-    out += c;
-    if (!/\s/.test(c)) last = c;
-    i++;
-  }
-  return out;
 }
 
 /** What a string can hold after its quote, up to where it has to end. */
@@ -168,7 +94,7 @@ const counted = new Map<string, string>();
 function count(re: RegExp, text: string): number {
   let plain = counted.get(text);
   if (plain === undefined) {
-    plain = bare(code(text));
+    plain = bare(readTest(text).code);
     if (counted.size >= 2) counted.clear();
     counted.set(text, plain);
   }
@@ -178,7 +104,7 @@ function count(re: RegExp, text: string): number {
 /** Whether the file has a `name` of its own, written there or imported from something that is no test library. */
 function ownName(text: string, name: string): boolean {
   const word = new RegExp(`\\b${name}\\b`);
-  const source = code(text);
+  const source = readTest(text).code;
   if (new RegExp(`\\bfunction(?:\\s+|\\s*\\*\\s*)${name}\\b`).test(source)) return true;
   const bound = [
     ...source.matchAll(/\bimport\b((?:(?!\bimport\b)[^;'"`()]){0,2000}?)\bfrom\s*(['"][^'"\n]*)/g),
@@ -202,7 +128,7 @@ function declared(text: string): number {
 
 /** Each test's title, as often as it is declared. */
 function titles(text: string): string[] {
-  const source = code(text);
+  const source = readTest(text).code;
   return TITLED.flatMap((re) => [...source.matchAll(re)].map((m) => m[2]!));
 }
 
@@ -384,6 +310,9 @@ export function testChanges(
         red.push(`changes the test script in ${path} from "${was}" to "${now ?? "nothing"}"`);
       continue;
     }
+    const settings = runnerSettings(path, before, newText);
+    red.push(...settings.red);
+    look.push(...settings.look);
     if (!isTestPath(path)) {
       // A file with a `#!` line is a program run on its own (a CLI, a Claude Code hook), not a module tests import.
       const executable =
@@ -418,7 +347,12 @@ export function testChanges(
     const exits = (text: string) => count(EXITS, text) - count(FAILING_EXIT, text);
     if (exits(newText) > exits(before)) red.push(`calls process.exit in ${path}`);
   }
-  return { red, look };
+  const hollow = hollowTests(
+    edits
+      .filter(({ path }) => isTestPath(path) && SCRIPT.test(path))
+      .map(({ path, newText }) => ({ path, before: files[path] ?? "", after: newText })),
+  );
+  return { red: [...red, ...hollow.red], look: [...look, ...hollow.look] };
 }
 
 /** What the change does to the tests that holds it, one clause each ("skips 1 test in tests/a.test.ts"); empty when nothing. */

@@ -61,6 +61,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
 - **Updated the Aperture logo to the Interlocking Ribbon A mark.** Replaced the browser favicon (`public/favicon.svg`) and the inline `ApertureMark` icon (`src/components/ide/logo.tsx`) with the new three-blade monogram.
 - **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.

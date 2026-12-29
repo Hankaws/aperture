@@ -63,6 +63,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 
 - **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.

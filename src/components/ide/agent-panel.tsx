@@ -1234,7 +1234,7 @@ export function AgentPanel({
                   rows={2}
                   className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
                 />
-                <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+                <div className="flex items-center gap-1.5 px-1.5 pb-1.5 pointer-coarse:gap-1 pointer-coarse:px-1">
                   <PlusMenu
                     onContext={openContextPicker}
                     onAttach={() => attachRef.current?.click()}
@@ -1288,7 +1288,10 @@ export function AgentPanel({
                       <Link
                         to="/login"
                         search={{ next: "/app" }}
-                        className={cn(buttonVariants({ size: "sm" }), "h-8 rounded-full")}
+                        className={cn(
+                          buttonVariants({ size: "sm" }),
+                          "h-8 rounded-full pointer-coarse:h-11",
+                        )}
                       >
                         Sign in to send
                       </Link>
@@ -1296,7 +1299,7 @@ export function AgentPanel({
                       <Button
                         type="button"
                         size="sm"
-                        className="h-8 rounded-full"
+                        className="h-8 rounded-full pointer-coarse:h-11"
                         aria-label="Stop"
                         onClick={() => abortAgent()}
                       >
@@ -1307,7 +1310,7 @@ export function AgentPanel({
                       <Button
                         type="button"
                         size="sm"
-                        className="h-8 rounded-full"
+                        className="h-8 rounded-full pointer-coarse:h-11"
                         disabled={verbDisabled}
                         aria-label={verbLabel}
                         onClick={runVerb}
@@ -1325,7 +1328,7 @@ export function AgentPanel({
                       <Button
                         type="submit"
                         size="sm"
-                        className="h-8 rounded-full"
+                        className="h-8 rounded-full pointer-coarse:h-11"
                         disabled={sendBlocked}
                         aria-label={sendLabel}
                         aria-busy={held !== null}

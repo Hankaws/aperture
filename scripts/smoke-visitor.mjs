@@ -268,7 +268,10 @@ try {
 
   // 1. Every public page, signed out, on a laptop and a phone.
   const pages = [
-    ["/", /Open-source, deterministic checks\s+for AI agents' pull requests\./],
+    [
+      "/",
+      /Open-source, deterministic checks for AI-written pull requests—no LLM guessing[.] See exact failures, and what still needs human review[.]/,
+    ],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
     ["/proof", /137 real agent pull requests/],
     ["/pricing", /Hobby is free and open source\. You bring your own model key/],
@@ -278,7 +281,10 @@ try {
       /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./,
     ],
     ["/bot", /The coding bot that checks before it pushes\./],
-    ["/docs", /Nothing is written until you press Apply\./],
+    [
+      "/docs",
+      /Keep your editor\. Add the check: on a pull request, in the editor, or from your own\s+agent\./,
+    ],
     ["/changelog", new RegExp(pkg.version.replace(/\./g, "\\."))],
     ["/security", /security/i],
     ["/privacy", /privacy/i],

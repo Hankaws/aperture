@@ -33,6 +33,7 @@ export type PageKey =
   | "terms"
   | "login"
   | "settings"
+  | "admin"
   | "notFound";
 
 export const PAGES: Record<PageKey, { title: string; description: string }> = {
@@ -79,7 +80,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   docs: {
     title: "Docs",
     description:
-      "A short overview of Aperture: the editor that checks a change before you apply it, Agent Check on every pull request, and the bot.",
+      "A short overview of Aperture: deterministic checks for an agent's pull request, in the editor, with Agent Check on every pull request, and the bot.",
   },
   botAgents: {
     title: "Connect an agent",
@@ -120,6 +121,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
       "Sign in to Aperture to send to a model and save your project. The demo editor needs no account.",
   },
   settings: { title: "Settings", description: "Your plan, model keys, limits and agent tokens." },
+  admin: { title: "Administration", description: "Internal administration for Aperture staff." },
   notFound: {
     title: "Page not found",
     description:

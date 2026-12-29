@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AtSign,
   Check,
@@ -64,26 +57,33 @@ function useMenu() {
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [fit, setFit] = useState<CSSProperties>({});
   useLayoutEffect(() => {
     const el = menu.current;
     const stack = box.current?.closest(".ide-stack");
-    if (!open || !el || !stack) return setFit({});
-    const panel = stack.getBoundingClientRect();
-    const below = stack.querySelector(".aperture-scroll")?.getBoundingClientRect().top ?? panel.top;
-    const at = el.getBoundingClientRect();
-    const room = panel.width - 16;
-    const width = Math.min(at.width, room);
-    const right = Math.min(panel.right, window.innerWidth) - 8;
-    setFit({
-      maxWidth: room,
-      maxHeight: Math.max(120, at.bottom - Math.max(below, 0) - 4),
-      overflowY: "auto",
-      transform: at.left + width > right ? `translateX(${right - (at.left + width)}px)` : undefined,
-    });
+    if (!open || !el || !stack) return;
+    const fit = () => {
+      const panel = stack.getBoundingClientRect();
+      const below =
+        stack.querySelector(".aperture-scroll")?.getBoundingClientRect().top ?? panel.top;
+      // Measure from the trigger each time so a previous shift cannot accumulate.
+      el.style.transform = "";
+      el.style.maxWidth = `${Math.max(0, panel.width - 16)}px`;
+      const at = el.getBoundingClientRect();
+      const right = Math.min(panel.right, window.innerWidth) - 8;
+      el.style.maxHeight = `${Math.max(120, at.bottom - Math.max(below, 0) - 4)}px`;
+      if (at.right > right) el.style.transform = `translateX(${right - at.right}px)`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(stack);
+    window.addEventListener("resize", fit);
     el.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')?.focus({
       preventScroll: true,
     });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, [open]);
   useEffect(() => {
     const stack = box.current?.closest(".ide-stack");
@@ -147,11 +147,11 @@ function useMenu() {
       window.removeEventListener("keydown", key, true);
     };
   }, [open]);
-  return { open, setOpen, box, menu, trigger, fit };
+  return { open, setOpen, box, menu, trigger };
 }
 
 const PANEL =
-  "absolute bottom-full z-30 mb-1.5 rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-float)]";
+  "absolute bottom-full z-30 mb-1.5 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-float)]";
 const ROW =
   "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -167,7 +167,7 @@ export function ModeMenu({
   onPick: (mode: ComposerMode) => void;
   disabled?: boolean;
 }) {
-  const { open, setOpen, box, menu, trigger, fit } = useMenu();
+  const { open, setOpen, box, menu, trigger } = useMenu();
   const current = MODES.find((m) => m.id === mode)!;
   return (
     <div ref={box} className="relative">
@@ -180,7 +180,7 @@ export function ModeMenu({
         aria-expanded={open}
         aria-label={`Mode: ${current.label}`}
         title={current.hint}
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
+        className="inline-flex h-7 pointer-coarse:h-11 items-center gap-1 rounded-full border border-border px-2.5 text-xs font-medium text-muted hover:text-fg disabled:opacity-50"
       >
         <current.icon className="size-3" aria-hidden />
         {current.label}
@@ -192,7 +192,6 @@ export function ModeMenu({
           role="menu"
           aria-label="Mode"
           data-menu="mode"
-          style={fit}
           className={cn(PANEL, "left-0 w-64")}
         >
           {MODES.map((m) => (
@@ -249,7 +248,7 @@ export function PlusMenu({
   /** More, under the actions: the crew, the quick actions. */
   children?: ReactNode;
 }) {
-  const { open, setOpen, box, menu, trigger, fit } = useMenu();
+  const { open, setOpen, box, menu, trigger } = useMenu();
   useEffect(() => {
     if (asked) setOpen(true);
   }, [asked, setOpen]);
@@ -267,7 +266,7 @@ export function PlusMenu({
         aria-expanded={open}
         aria-label="Add context, files and more"
         title="Add context, files and more"
-        className="grid size-7 place-items-center rounded-full text-subtle hover:bg-elevated hover:text-fg"
+        className="grid size-7 pointer-coarse:size-11 place-items-center rounded-full text-subtle hover:bg-elevated hover:text-fg"
       >
         <Plus className="size-4" />
       </button>
@@ -275,7 +274,6 @@ export function PlusMenu({
         <div
           ref={menu}
           data-menu="add"
-          style={fit}
           className={cn(PANEL, "left-0 w-[min(20rem,calc(100vw-2rem))]")}
         >
           {/* The menu proper; the crew and quick actions under it are buttons of their own. */}

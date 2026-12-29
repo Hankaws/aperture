@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentCheckRouteImport } from './routes/agent-check'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AppRouteImport } from './routes/app'
@@ -41,6 +42,12 @@ import { Route as ApiSchedulesRouteImport } from './routes/api/schedules'
 import { Route as ApiStarsRouteImport } from './routes/api/stars'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
+import { Route as ApiAdminAuditRouteImport } from './routes/api/admin/audit'
+import { Route as ApiAdminBillingRouteImport } from './routes/api/admin/billing'
+import { Route as ApiAdminOverviewRouteImport } from './routes/api/admin/overview'
+import { Route as ApiAdminRolesRouteImport } from './routes/api/admin/roles'
+import { Route as ApiAdminStaffRouteImport } from './routes/api/admin/staff'
+import { Route as ApiAdminUsersRouteImport } from './routes/api/admin/users'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 import { Route as ApiGithubConnectRouteImport } from './routes/api/github/connect'
@@ -54,6 +61,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentCheckRoute = AgentCheckRouteImport.update({
@@ -206,6 +218,36 @@ const TestTeamChatRoute = TestTeamChatRouteImport.update({
   path: '/test/team-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminAuditRoute = ApiAdminAuditRouteImport.update({
+  id: '/api/admin/audit',
+  path: '/api/admin/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminBillingRoute = ApiAdminBillingRouteImport.update({
+  id: '/api/admin/billing',
+  path: '/api/admin/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminOverviewRoute = ApiAdminOverviewRouteImport.update({
+  id: '/api/admin/overview',
+  path: '/api/admin/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminRolesRoute = ApiAdminRolesRouteImport.update({
+  id: '/api/admin/roles',
+  path: '/api/admin/roles',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminStaffRoute = ApiAdminStaffRouteImport.update({
+  id: '/api/admin/staff',
+  path: '/api/admin/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminUsersRoute = ApiAdminUsersRouteImport.update({
+  id: '/api/admin/users',
+  path: '/api/admin/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -230,6 +272,7 @@ const ApiBillingPolarWebhookRoute = ApiBillingPolarWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/agent-check': typeof AgentCheckRoute
   '/agents': typeof AgentsRoute
   '/app': typeof AppRoute
@@ -260,6 +303,12 @@ export interface FileRoutesByFullPath {
   '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
+  '/api/admin/audit': typeof ApiAdminAuditRoute
+  '/api/admin/billing': typeof ApiAdminBillingRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/admin/roles': typeof ApiAdminRolesRoute
+  '/api/admin/staff': typeof ApiAdminStaffRoute
+  '/api/admin/users': typeof ApiAdminUsersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
@@ -268,6 +317,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/agent-check': typeof AgentCheckRoute
   '/agents': typeof AgentsRoute
   '/app': typeof AppRoute
@@ -298,6 +348,12 @@ export interface FileRoutesByTo {
   '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
+  '/api/admin/audit': typeof ApiAdminAuditRoute
+  '/api/admin/billing': typeof ApiAdminBillingRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/admin/roles': typeof ApiAdminRolesRoute
+  '/api/admin/staff': typeof ApiAdminStaffRoute
+  '/api/admin/users': typeof ApiAdminUsersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
@@ -307,6 +363,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/agent-check': typeof AgentCheckRoute
   '/agents': typeof AgentsRoute
   '/app': typeof AppRoute
@@ -337,6 +394,12 @@ export interface FileRoutesById {
   '/api/stars': typeof ApiStarsRoute
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
+  '/api/admin/audit': typeof ApiAdminAuditRoute
+  '/api/admin/billing': typeof ApiAdminBillingRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/admin/roles': typeof ApiAdminRolesRoute
+  '/api/admin/staff': typeof ApiAdminStaffRoute
+  '/api/admin/users': typeof ApiAdminUsersRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
@@ -347,6 +410,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/admin'
     | '/agent-check'
     | '/agents'
     | '/app'
@@ -377,6 +441,12 @@ export interface FileRouteTypes {
     | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
+    | '/api/admin/audit'
+    | '/api/admin/billing'
+    | '/api/admin/overview'
+    | '/api/admin/roles'
+    | '/api/admin/staff'
+    | '/api/admin/users'
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
@@ -385,6 +455,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/admin'
     | '/agent-check'
     | '/agents'
     | '/app'
@@ -415,6 +486,12 @@ export interface FileRouteTypes {
     | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
+    | '/api/admin/audit'
+    | '/api/admin/billing'
+    | '/api/admin/overview'
+    | '/api/admin/roles'
+    | '/api/admin/staff'
+    | '/api/admin/users'
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
@@ -423,6 +500,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/admin'
     | '/agent-check'
     | '/agents'
     | '/app'
@@ -453,6 +531,12 @@ export interface FileRouteTypes {
     | '/api/stars'
     | '/api/tab'
     | '/test/team-chat'
+    | '/api/admin/audit'
+    | '/api/admin/billing'
+    | '/api/admin/overview'
+    | '/api/admin/roles'
+    | '/api/admin/staff'
+    | '/api/admin/users'
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
@@ -462,6 +546,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AdminRoute: typeof AdminRoute
   AgentCheckRoute: typeof AgentCheckRoute
   AgentsRoute: typeof AgentsRoute
   AppRoute: typeof AppRoute
@@ -492,6 +577,12 @@ export interface RootRouteChildren {
   ApiStarsRoute: typeof ApiStarsRoute
   ApiTabRoute: typeof ApiTabRoute
   TestTeamChatRoute: typeof TestTeamChatRoute
+  ApiAdminAuditRoute: typeof ApiAdminAuditRoute
+  ApiAdminBillingRoute: typeof ApiAdminBillingRoute
+  ApiAdminOverviewRoute: typeof ApiAdminOverviewRoute
+  ApiAdminRolesRoute: typeof ApiAdminRolesRoute
+  ApiAdminStaffRoute: typeof ApiAdminStaffRoute
+  ApiAdminUsersRoute: typeof ApiAdminUsersRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubConnectRoute: typeof ApiGithubConnectRoute
@@ -512,6 +603,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agent-check': {
@@ -724,6 +822,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestTeamChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/audit': {
+      id: '/api/admin/audit'
+      path: '/api/admin/audit'
+      fullPath: '/api/admin/audit'
+      preLoaderRoute: typeof ApiAdminAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/billing': {
+      id: '/api/admin/billing'
+      path: '/api/admin/billing'
+      fullPath: '/api/admin/billing'
+      preLoaderRoute: typeof ApiAdminBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/overview': {
+      id: '/api/admin/overview'
+      path: '/api/admin/overview'
+      fullPath: '/api/admin/overview'
+      preLoaderRoute: typeof ApiAdminOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/roles': {
+      id: '/api/admin/roles'
+      path: '/api/admin/roles'
+      fullPath: '/api/admin/roles'
+      preLoaderRoute: typeof ApiAdminRolesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/staff': {
+      id: '/api/admin/staff'
+      path: '/api/admin/staff'
+      fullPath: '/api/admin/staff'
+      preLoaderRoute: typeof ApiAdminStaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/users': {
+      id: '/api/admin/users'
+      path: '/api/admin/users'
+      fullPath: '/api/admin/users'
+      preLoaderRoute: typeof ApiAdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -758,6 +898,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AdminRoute: AdminRoute,
   AgentCheckRoute: AgentCheckRoute,
   AgentsRoute: AgentsRoute,
   AppRoute: AppRoute,
@@ -788,6 +929,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStarsRoute: ApiStarsRoute,
   ApiTabRoute: ApiTabRoute,
   TestTeamChatRoute: TestTeamChatRoute,
+  ApiAdminAuditRoute: ApiAdminAuditRoute,
+  ApiAdminBillingRoute: ApiAdminBillingRoute,
+  ApiAdminOverviewRoute: ApiAdminOverviewRoute,
+  ApiAdminRolesRoute: ApiAdminRolesRoute,
+  ApiAdminStaffRoute: ApiAdminStaffRoute,
+  ApiAdminUsersRoute: ApiAdminUsersRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubConnectRoute: ApiGithubConnectRoute,

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
+import { SitePage } from "@/components/site/site-page";
 import { PageFrame } from "@/components/app/page-frame";
 import { AgentScoreboardPage } from "@/components/site/agent-scoreboard-page";
 
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/scoreboard")({
 function ScoreboardPage() {
   return (
     <PageFrame>
-      <main className="px-4 py-12 sm:px-6">
+      <main className={SitePage.main}>
         <AgentScoreboardPage />
       </main>
     </PageFrame>

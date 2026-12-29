@@ -10,6 +10,7 @@ import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { cn } from "@/lib/utils";
 import { fixedFrame } from "@/lib/fixed-frame";
+import { useCloseOnLeave } from "@/lib/ui/use-close-on-leave";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
@@ -111,7 +112,7 @@ export function UserButton({
   const button = useRef<HTMLButtonElement>(null);
   const holder = useRef<HTMLDivElement>(null);
 
-  // Open, it closes on Escape (focus back on the avatar) and on a click anywhere else.
+  // Open, it closes on Escape (focus back on the avatar), on a click anywhere else, and when Tab goes on.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -129,6 +130,7 @@ export function UserButton({
       window.removeEventListener("pointerdown", onPointer);
     };
   }, [open]);
+  useCloseOnLeave(holder, open, () => setOpen(false));
   const gateSession = useSyncExternalStore(
     subscribeToNothing,
     hasGateSessionMarker,

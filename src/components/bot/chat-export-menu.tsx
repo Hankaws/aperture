@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, Download, FileDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMenuButton } from "@/components/ui/use-menu-button";
 import { chatFileName, chatMarkdown } from "@/lib/bot/chat-export";
 import type { Entry } from "@/lib/bot/chat-saved";
 
@@ -14,25 +15,8 @@ export function ChatExportMenu({
   botName: string;
   entries: readonly Entry[];
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, box, button, onKeyDown } = useMenuButton();
   const [said, setSaid] = useState<string | null>(null);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointer);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-    };
-  }, [open]);
 
   const markdown = () => chatMarkdown({ title, botName, entries, at: new Date() });
 
@@ -66,8 +50,9 @@ export function ChatExportMenu({
   const item =
     "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-fg hover:bg-elevated";
   return (
-    <div ref={root} className="relative">
+    <div ref={box} onKeyDown={onKeyDown} className="relative">
       <Button
+        ref={button}
         variant="ghost"
         size="sm"
         onClick={() => setOpen((v) => !v)}

@@ -15,6 +15,7 @@ import { useWorkspace } from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { undoChange } from "@/lib/workspace/undo";
 import {
+  leadIn,
   replaceInFiles,
   searchFiles,
   type FileHits,
@@ -59,11 +60,12 @@ function HitRow({ hit, onOpen }: { hit: Hit; onOpen: () => void }) {
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full min-w-0 items-baseline gap-2 rounded py-0.5 pr-1 pl-6 text-left hover:bg-elevated"
+        title={hit.text.trim()}
+        className="flex min-h-6 w-full min-w-0 items-baseline gap-2 rounded py-1 pr-1 pl-6 text-left hover:bg-elevated"
       >
         <span className="w-7 shrink-0 text-right font-mono text-xs text-subtle">{hit.line}</span>
         <span className="min-w-0 truncate font-mono text-xs text-muted">
-          {before.trimStart()}
+          {leadIn(before)}
           <mark className="rounded-sm bg-accent/25 px-px text-fg">{match}</mark>
           {after}
         </span>
@@ -254,7 +256,7 @@ export function SearchPanel() {
                       return next;
                     })
                   }
-                  className="flex min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
+                  className="flex min-h-6 min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
                 >
                   <ChevronRight
                     className={cn(

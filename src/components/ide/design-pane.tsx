@@ -575,6 +575,7 @@ export function DesignPane() {
           id="sep-preview-notes"
           className="ide-sep-y"
           title="Drag to resize the preview and the design panel"
+          aria-label="Size of the preview and the design panel"
         >
           <span className="ide-sep-grip" />
         </Separator>

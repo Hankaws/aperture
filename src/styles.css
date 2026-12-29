@@ -406,6 +406,12 @@ html[data-theme="contrast"][data-accent="pink"] {
     outline-offset: 2px;
   }
 
+  /* A link inside a sentence is told apart by more than its colour (WCAG 1.4.1). */
+  p a.text-accent {
+    text-decoration-line: underline;
+    text-underline-offset: 2px;
+  }
+
   /* "Skip to content" focuses the page's <main> from script: no ring round the whole page. */
   main[tabindex="-1"]:focus {
     outline: none;

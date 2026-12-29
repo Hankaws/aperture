@@ -598,7 +598,7 @@ export function CodePane() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activePath) return;
-    const doc = view.state.doc.toString();
+    const doc = pendingEdit?.path === activePath ? view.state.doc.toString() : value;
     const staged = pendingEdit?.path === activePath ? pendingEdit.newText : doc;
     const shown =
       doc === staged
@@ -680,7 +680,7 @@ export function CodePane() {
       if (!host.clientWidth) return;
       paintMinimap(
         host,
-        view.state.doc.toString(),
+        view.state.doc,
         scroller.scrollTop,
         scroller.clientHeight,
         scroller.scrollHeight,

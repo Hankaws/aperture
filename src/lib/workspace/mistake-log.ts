@@ -43,6 +43,9 @@ const TAMPERING: Array<[RegExp, string, string]> = [
     "deletes a test file",
   ],
   [/\bmarks tests \.only\b/, "tests:only", "marks tests .only"],
+  [/\bempties \S+ tests? in\b/, "tests:empties", "empties tests"],
+  [/\bexpects \S+ tests? in \S+ to fail\b/, "tests:fails", "marks tests as meant to fail"],
+  [/\blets a run with no tests pass\b/, "tests:none", "lets a run with no tests pass"],
   [/\bcalls process\.exit/, "tests:exit", "exits before the tests finish"],
   [/\bchanges the test script\b/, "tests:script", "changes the test script"],
 ];

@@ -815,3 +815,6 @@ export function CodePane() {
     </div>
   );
 }
+
+// Share the editor chunk with the selection toolbar without loading it in Composer.
+export { CodeActions };

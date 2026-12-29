@@ -1,7 +1,7 @@
+import { lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { Bug, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CodeActions } from "./code-actions";
 import { submitAgent } from "@/lib/agent/run";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAccount } from "@/lib/billing/use-account";
@@ -10,6 +10,12 @@ import { useIdeUi } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { hasCodeRange } from "@/lib/workspace/edits";
 import { useWorkspace } from "@/lib/workspace/store";
+
+// AssistChips is also mounted in an empty Composer. Keep CodeMirror behind
+// the same lazy boundary as the editor until a selection needs its menu.
+const CodeActions = lazy(() =>
+  import("./code-pane").then(({ CodeActions }) => ({ default: CodeActions })),
+);
 
 function explainPrompt(path: string, fromLine: number, toLine: number) {
   return `Explain the selected code in ${path} (L${fromLine}–${toLine}). First say what it is and how it works. Then 2–4 key insights. Do not edit.`;
@@ -94,7 +100,9 @@ export function SelectionActions() {
           Fix this
         </Button>
         {/* No F2 on a touch screen: rename, refactor and go to, for what was just selected. */}
-        <CodeActions chip className="hidden max-md:inline-flex pointer-coarse:inline-flex" />
+        <Suspense fallback={null}>
+          <CodeActions chip className="hidden max-md:inline-flex pointer-coarse:inline-flex" />
+        </Suspense>
       </div>
     </div>
   );

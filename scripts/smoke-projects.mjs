@@ -143,7 +143,7 @@ export async function compose(page, text, keys) {
   await sendDraft(page, keys);
 }
 
-const saved = (page) =>
+export const saved = (page) =>
   page.locator('[title="This project is saved to your account."]', { hasText: /^Saved$/ });
 
 async function showProjectTree(page, { existing = false } = {}) {

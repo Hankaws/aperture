@@ -101,6 +101,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A tab that is open keeps saving when the site goes back to 0.56.1.** The framework has since changed what a server's answer looks like, so a page of the newer version could read nothing that 0.56.1 answered, not even that work was saved. It now reads both. ([#749](https://github.com/Hankaws/aperture/pull/749))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 

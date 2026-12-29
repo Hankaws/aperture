@@ -1,4 +1,5 @@
 import { createMiddleware } from "@tanstack/react-start";
+import { fetchAnswer } from "@/lib/server-answer";
 
 /**
  * Auth middleware for server functions — the standard way to get the caller's
@@ -31,7 +32,10 @@ export const authMiddleware = createMiddleware({ type: "function" })
     // cookie, so forward it to the server. Null when deployed (cookie auth), so
     // this is a no-op there.
     const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+    return next({
+      sendContext: { bearerToken: getBearerToken() ?? undefined },
+      fetch: fetchAnswer,
+    });
   })
   .server(async ({ next, context }) => {
     // ONLY import `*.server` modules here. This file is dual client/server
@@ -61,7 +65,10 @@ export const authMiddleware = createMiddleware({ type: "function" })
 export const agentCallerMiddleware = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
     const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+    return next({
+      sendContext: { bearerToken: getBearerToken() ?? undefined },
+      fetch: fetchAnswer,
+    });
   })
   .server(async ({ next, context }) => {
     // Only `*.server` modules here, as in authMiddleware above.
@@ -93,7 +100,10 @@ export const agentCallerMiddleware = createMiddleware({ type: "function" })
 export const publicCallerMiddleware = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
     const { getBearerToken } = await import("./client");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+    return next({
+      sendContext: { bearerToken: getBearerToken() ?? undefined },
+      fetch: fetchAnswer,
+    });
   })
   .server(async ({ next, context }) => {
     // Only `*.server` modules here, as in authMiddleware above.

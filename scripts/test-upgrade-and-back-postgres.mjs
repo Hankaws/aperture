@@ -24,6 +24,7 @@ import {
   openSettings,
   profile,
   restoreNotes,
+  saved,
   signIn,
   switcher,
   waitFor,
@@ -242,6 +243,8 @@ try {
   await migrate(url, OLD);
   front.to(old);
   await works(phone, "a new tab on the old version");
+  // It reads what the old version answers, too.
+  await saved(phone).waitFor();
   assert.match(model.calls.at(-1).body, /Screen \d+ keeps its header/, "No note went along");
   await memory(await openSettings(tab, BASE, project))
     .getByText("60/100 notes")

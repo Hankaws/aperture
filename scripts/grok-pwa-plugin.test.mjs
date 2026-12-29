@@ -136,7 +136,7 @@ test("a baked site.image is treated as a custom card", () => {
     cwd: mkdtempSync(join(tmpdir(), "grok-og-image-only-")),
     site: { title: "Wild Race", image: "/og.jpg" },
   });
-  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg"/);
+  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg\?v=2"/);
   assert.doesNotMatch(out, /og\.grok\.me/);
 });
 
@@ -149,7 +149,7 @@ test("baked identity does not need a workspace filesystem", () => {
   });
   assert.match(out, /property="og:title" content="Pixel Nova"/);
   assert.match(out, /property="og:type" content="x:game"/);
-  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg"/);
+  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg\?v=2"/);
   assert.doesNotMatch(out, /og\.grok\.me/);
 });
 
@@ -164,7 +164,7 @@ test("a public card file wins over a baked site without card=custom", () => {
     cwd: root,
     site: {},
   });
-  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg"/);
+  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg\?v=2"/);
   assert.doesNotMatch(out, /og\.grok\.me/);
 });
 
@@ -177,7 +177,7 @@ test("public/og.png wins when jpg is absent", () => {
     cwd: root,
     site: { title: "Wild Race" },
   });
-  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.png"/);
+  assert.match(out, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.png\?v=2"/);
   assert.doesNotMatch(out, /og\.grok\.me/);
 });
 
@@ -274,7 +274,7 @@ test("published VITE_PUBLIC_HOSTNAME wins over request Host for og:image", () =>
     });
     assert.match(
       vercelHost,
-      /property="og:image" content="https:\/\/plum-plaza-reef-dream\.grok\.me\/og\.jpg"/,
+      /property="og:image" content="https:\/\/plum-plaza-reef-dream\.grok\.me\/og\.jpg\?v=2"/,
     );
     assert.doesNotMatch(vercelHost, /vercel\.app/);
 
@@ -284,7 +284,7 @@ test("published VITE_PUBLIC_HOSTNAME wins over request Host for og:image", () =>
     });
     assert.match(
       otherPublicHost,
-      /property="og:image" content="https:\/\/plum-plaza-reef-dream\.grok\.me\/og\.jpg"/,
+      /property="og:image" content="https:\/\/plum-plaza-reef-dream\.grok\.me\/og\.jpg\?v=2"/,
     );
     assert.doesNotMatch(otherPublicHost, /custom\.example\.com/);
   } finally {
@@ -326,8 +326,45 @@ test("emits og:image for a public host and prefers a custom card", () => {
     host: "wild-race.grok.me",
     site: { title: "Wild Race", card: "custom", type: "x:game" },
   }));
-  assert.match(custom, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg"/);
+  assert.match(custom, /property="og:image" content="https:\/\/wild-race\.grok\.me\/og\.jpg\?v=2"/);
   assert.match(custom, /property="og:type" content="x:game"/);
+});
+
+test("Aperture social previews use the same versioned image for Open Graph and X", () => {
+  const previous = process.env.VITE_PUBLIC_HOSTNAME;
+  delete process.env.VITE_PUBLIC_HOSTNAME;
+  try {
+    const expected = "https://aperturesais.grok.me/og.jpg?v=2";
+    const html =
+      '<html><head><meta property="og:image" content="https://aperturesais.grok.me/og.jpg"><meta name="twitter:image" content="/og.jpg"></head><body></body></html>';
+    const contexts = [
+      { cwd: TEMPLATE_ROOT },
+      { cwd: BARE_ROOT, site: snapshotOgIdentity(TEMPLATE_ROOT).site },
+    ];
+    for (const context of contexts) {
+      const injector = createHeadInjector({ host: "aperturesais.grok.me", ...context });
+      const out = [...injector.push(Buffer.from(html)), ...injector.flush()]
+        .map((chunk) => Buffer.from(chunk).toString())
+        .join("");
+      assert.equal(
+        out.split('<meta property="og:image" content="' + expected + '">').length - 1,
+        1,
+      );
+      assert.equal(
+        out.split('<meta name="twitter:image" content="' + expected + '">').length - 1,
+        1,
+      );
+      assert.equal(out.split('property="og:image"').length - 1, 1);
+      assert.equal(out.split('name="twitter:image"').length - 1, 1);
+      assert.equal(
+        out.split('<meta name="twitter:card" content="summary_large_image">').length - 1,
+        1,
+      );
+    }
+  } finally {
+    if (previous === undefined) delete process.env.VITE_PUBLIC_HOSTNAME;
+    else process.env.VITE_PUBLIC_HOSTNAME = previous;
+  }
 });
 
 test("placeholder og:image appends site.color when it is 6-digit hex", () => {

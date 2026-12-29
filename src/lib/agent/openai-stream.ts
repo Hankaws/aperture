@@ -41,26 +41,68 @@ export async function openStream(
   }
 }
 
+/** Holds fragmented lines as bytes and decodes them only when a chunk ends a line. */
+class SseBytes {
+  private buffer = new Uint8Array(0);
+  private length = 0;
+  remainder = "";
+
+  append(value: Uint8Array): void {
+    if (value.byteLength === 0) return;
+    const needed = this.length + value.byteLength;
+    if (needed > this.buffer.byteLength) {
+      const next = new Uint8Array(Math.max(1_024, this.buffer.byteLength * 2, needed));
+      next.set(this.buffer.subarray(0, this.length));
+      this.buffer = next;
+    }
+    this.buffer.set(value, this.length);
+    this.length = needed;
+  }
+
+  decode(decoder: TextDecoder, value: Uint8Array): string {
+    if (this.length === 0) {
+      const piece = decoder.decode(value, { stream: true });
+      return this.remainder ? this.remainder + piece : piece;
+    }
+    const joined = decoder.decode(this.buffer.subarray(0, this.length), { stream: true });
+    this.length = 0;
+    if (this.buffer.byteLength > 65_536) this.buffer = new Uint8Array(0);
+    return this.remainder + joined + decoder.decode(value, { stream: true });
+  }
+
+  finish(decoder: TextDecoder): string {
+    return this.length === 0
+      ? this.remainder
+      : this.remainder + decoder.decode(this.buffer.subarray(0, this.length), { stream: true });
+  }
+}
+
+class SseLine {
+  static data(line: string): string {
+    const trimmed = line.trim();
+    return trimmed.startsWith("data:") ? trimmed.slice(5).trim() : "";
+  }
+}
+
 /** Every `data:` line, OpenAI's closing `[DONE]` too. */
 export async function* iterateSseData(res: Response): AsyncGenerator<string> {
   const reader = res.body?.getReader();
   if (!reader) return;
   const decoder = new TextDecoder();
-  let buffer = "";
+  const pending = new SseBytes();
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const piece = decoder.decode(value, { stream: true });
-      buffer += piece;
-      // A line can come in many pieces: they are looked at once it has ended.
-      if (!piece.includes("\n")) continue;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
+      // A newline byte cannot occur inside a multi-byte UTF-8 character.
+      if (!value.includes(10)) {
+        pending.append(value);
+        continue;
+      }
+      const lines = pending.decode(decoder, value).split("\n");
+      pending.remainder = lines.pop() ?? "";
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const data = trimmed.slice(5).trim();
+        const data = SseLine.data(line);
         if (data) yield data;
       }
     }
@@ -68,11 +110,8 @@ export async function* iterateSseData(res: Response): AsyncGenerator<string> {
     // Hang up when the caller stops reading early. After the end this does nothing.
     reader.cancel().catch(() => undefined);
   }
-  const tail = buffer.trim();
-  if (tail.startsWith("data:")) {
-    const data = tail.slice(5).trim();
-    if (data) yield data;
-  }
+  const tail = SseLine.data(pending.finish(decoder));
+  if (tail) yield tail;
 }
 
 type ToolCall = NonNullable<ChatMessage["tool_calls"]>[number];

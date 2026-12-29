@@ -66,7 +66,7 @@ function MarkdownPane({ text }: { text: string }) {
           <PreviewDockControls />
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto pb-[var(--pill,0px)]">
         <MarkdownPreview text={text} />
       </div>
     </div>

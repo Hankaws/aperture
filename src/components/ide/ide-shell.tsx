@@ -36,6 +36,7 @@ import {
 } from "@/lib/workspace/use-project-face";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
+import { usePillRoom } from "./use-pill-room";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
 import { saveWorkspaceNow } from "@/lib/workspace/sync-controller";
@@ -351,6 +352,15 @@ export function IdeShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [setCommandOpen, setHelpOpen, setInlineOpen, toggleChat, toggleSidebar]);
 
+  const workspaceRef = useRef<HTMLElement>(null);
+  const pill =
+    !talk &&
+    layoutReady &&
+    !desktopMq &&
+    mobilePane === "editor" &&
+    (stagedForPill > 0 || previewOpen);
+  usePillRoom(workspaceRef, pill);
+
   const aiReplay = useIdeUi((s) => s.aiReplay);
   const aiLabel = aiReplay
     ? "Replay model"
@@ -374,15 +384,8 @@ export function IdeShell({
             data-files={talk ? "off" : sidebarOpen ? "on" : "off"}
             data-agent={talk || chatOpen ? "on" : "off"}
             data-talk={talk ? "on" : "off"}
-            data-pill={
-              !talk &&
-              layoutReady &&
-              !desktopMq &&
-              mobilePane === "editor" &&
-              (stagedForPill > 0 || previewOpen)
-                ? "on"
-                : "off"
-            }
+            ref={workspaceRef}
+            data-pill={pill ? "on" : "off"}
             style={!desktop && keyboardInset ? { paddingBottom: keyboardInset } : undefined}
           >
             {/* The page's one heading, for screen readers: the title bar already shows the project. */}

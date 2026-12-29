@@ -85,7 +85,7 @@ export function SelectionActions() {
   if (!ranged || agentRunning || !selection) return null;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(0.75rem+var(--pill,0px))] z-20 flex justify-center px-3">
       <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-border bg-surface/95 px-2 py-1.5 shadow-[var(--shadow-float)]">
         <p className="hidden max-w-40 truncate px-1.5 font-mono text-xs text-subtle sm:block">
           {selection.path}:{selection.fromLine}

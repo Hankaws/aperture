@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Signing in from a link inside another app.** Google signs nobody in inside the window that X, Instagram and other apps open links in. The sign-in page says so there, says how to get to your real browser, and copies the link. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
 - **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
@@ -66,6 +67,8 @@ release notes are every line from there down to the previous version.
 - **Ctrl+P finds the file or the command you type.** The best match comes first, a file's name before its folders, and only commands that have the typed words are listed. `store.ts:12` goes to the same file. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 
+- **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.
+
 - **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
 
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
@@ -113,6 +116,10 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Ctrl+K keeps what you typed when nothing can answer.** It says what is missing, such as a key, before you send anything. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **A script that moves can still be run.** The bot, and a pull request from the editor, kept its text but not that it may be run. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **A change the bot did not push is shown whole.** It ended early when a file in it had a code block of its own, as a README has. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **The status bar says how many files you edited.** It said "1 unsaved" beside "Saved". The first steps no longer ask for a key you have already added. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **A check that did not load no longer runs for ever.** On a weak connection, or in a tab from before a new version went live, the type check and the tests stayed on "running" and Apply never unlocked. They are asked for again now. If they still do not come, the strip says so and loads the page again, with the change still staged. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **A request that fails says what to do.** Without a connection, with a host's error page in between, or once the sign-in had ended, messages read "Failed to fetch", a page of HTML, or "Unauthorized". ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Opening another project says what goes, and saves first.** The question before a folder, a repository or the demo takes the place of the open project first saves what was typed last. Then it says whether the project stays in your account, or that your changes are only in this browser or not saved, with a button to download them. ([#768](https://github.com/Hankaws/aperture/pull/768))
@@ -120,6 +127,7 @@ release notes are every line from there down to the previous version.
 - **Comments on GitHub show types and file names in full.** `Promise<string>` lost its `<string>` and `src/__tests__/cart.ts` its underscores, in Agent Check's comment, the bot's replies, the comments copied from /check, and what the editor sends with a pull request. `@ts-expect-error` no longer links to whoever has that name. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **A file named with @ is read, whatever its name.** At the end of a sentence, with brackets, a `$` or a space in it, or with Thai or Chinese text right behind it, it attached nothing. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **The demo asks before it replaces your project.** Opening it from Ctrl+P replaced the open project at once. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))

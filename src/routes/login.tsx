@@ -40,8 +40,8 @@ function providerErrorMessage(code: string): string {
 }
 
 const getDirectGoogleMode = createServerFn({ method: "GET" }).handler(async () => {
-  const { directGoogleEnabled } = await import("@/lib/auth/server");
-  return directGoogleEnabled;
+  const { directGoogleEnabled, brokerAuthEnabled } = await import("@/lib/auth/server");
+  return { direct: directGoogleEnabled, broker: brokerAuthEnabled };
 });
 
 export const Route = createFileRoute("/login")({
@@ -61,8 +61,13 @@ export const Route = createFileRoute("/login")({
 });
 
 function Login() {
-  const direct = Route.useLoaderData();
-  const methods = direct ? "Google" : "Google or X";
+  const { direct, broker } = Route.useLoaderData();
+  const methods = direct && !broker ? "Google" : "Google or X";
+  const brokerProviders = direct
+    ? broker
+      ? GROK_PROVIDERS.filter((provider) => provider.idp !== "google")
+      : []
+    : GROK_PROVIDERS;
   const { next, pr, error: providerError } = Route.useSearch();
   const { user, isPending } = useCurrentUserState();
   // New accounts come from Google or X; the email form is for accounts that already have a password.
@@ -145,7 +150,7 @@ function Login() {
           {authEnabled && <InAppNote />}
           {authEnabled ? (
             <div className="mt-6 flex flex-col gap-2">
-              {direct ? (
+              {direct && (
                 <Button
                   variant="outline"
                   className="h-11 w-full"
@@ -162,26 +167,25 @@ function Login() {
                 >
                   Continue with Google
                 </Button>
-              ) : (
-                GROK_PROVIDERS.map((provider) => (
-                  <Button
-                    key={provider.providerId}
-                    variant="outline"
-                    className="h-11 w-full"
-                    disabled={busy}
-                    onClick={() =>
-                      void attempt(() =>
-                        signIn(provider.providerId, {
-                          callbackURL: landing(next, pr),
-                          errorCallbackURL: "/login",
-                        }),
-                      )
-                    }
-                  >
-                    Continue with {provider.label}
-                  </Button>
-                ))
               )}
+              {brokerProviders.map((provider) => (
+                <Button
+                  key={provider.providerId}
+                  variant="outline"
+                  className="h-11 w-full"
+                  disabled={busy}
+                  onClick={() =>
+                    void attempt(() =>
+                      signIn(provider.providerId, {
+                        callbackURL: landing(next, pr),
+                        errorCallbackURL: "/login",
+                      }),
+                    )
+                  }
+                >
+                  Continue with {provider.label}
+                </Button>
+              ))}
             </div>
           ) : (
             <p className="mt-6 text-sm text-muted">Sign-in is disabled.</p>

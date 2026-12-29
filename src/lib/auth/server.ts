@@ -84,9 +84,15 @@ const grokClientSecret = env("GROK_AUTH_CLIENT_SECRET") ?? previewClientSecret()
 
 /** True when federated sign-in is active (real auth is enforced). */
 const brokerConfigured = !authDisabled && Boolean(grokClientId && grokClientSecret);
-const google = directGoogle(env, brokerConfigured);
+const google = directGoogle(env);
 export const authConfigured = brokerConfigured || Boolean(google);
 export const directGoogleEnabled = Boolean(google);
+/** Whether the broker's other sign-in methods (X) are available alongside Google. */
+export const brokerAuthEnabled = brokerConfigured;
+// Only Google switches to direct OAuth; the broker's other providers stay available.
+const brokerProviders = google
+  ? GROK_PROVIDERS.filter((provider) => provider.idp !== "google")
+  : GROK_PROVIDERS;
 
 // This app's own Better Auth origin. When deployed the deployer injects the
 // public URL. In the sandbox live preview there's no fixed URL (each preview gets
@@ -142,7 +148,7 @@ export const SESSION_COOKIES = {
 // breaking brackets (models often trip on the conditional plugin spread).
 const grokOAuthPlugin = brokerConfigured
   ? genericOAuth({
-      config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
+      config: brokerProviders.map(({ providerId, idp }) => ({
         providerId,
         redirectURI: grokRedirectURI(explicitBaseURL, providerId),
         clientId: grokClientId as string,

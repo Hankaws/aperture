@@ -1,15 +1,4 @@
-function fuzzyMatch(query: string, text: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const t = text.toLowerCase();
-  if (t.includes(q)) return true;
-  let i = 0;
-  for (const ch of t) {
-    if (ch === q[i]) i += 1;
-    if (i === q.length) return true;
-  }
-  return false;
-}
+import { LOOSE, matchRank } from "../match-rank.ts";
 
 export type MentionKind = "file" | "folder" | "source";
 
@@ -51,19 +40,29 @@ export function mentionItems(files: Record<string, string> | readonly string[]):
   return items;
 }
 
+/** A path behind an @ is not looked for past the line, the next @, or this many characters. */
+const LONGEST = 400;
+const NEXT = /\n|(?<=[\s@])@/;
+/** The name goes on: `@a.tsx` does not mean `a.ts`. `@a.ts.` at the end of a sentence does. */
+const GOES_ON = /^(?:[\w$]|[-.](?=[\w$])|\/(?=[^\s.,;:!?)\]}"'`]|\.\w))/;
+
+/**
+ * The files, folders and sources a text names with @, in its order. A path is taken as it is, with
+ * any brackets, dollar signs, spaces and letters it holds: the longest one that stands behind the @.
+ */
 export function parseMentions(text: string, files: Record<string, string>): string[] {
-  const catalog = mentionItems(files);
-  const found: string[] = [];
-  const re = /@([A-Za-z0-9_./-]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(text))) {
-    const raw = match[1]!;
-    const exact = catalog.find((item) => item.path === raw);
-    const hit =
-      exact ?? catalog.find((item) => item.path.startsWith(`${raw}/`) || item.path === raw);
-    if (hit) found.push(hit.path);
+  const known = new Set(mentionItems(files).map((item) => item.path));
+  const found = new Set<string>();
+  for (let at = text.indexOf("@") + 1; at > 0; at = text.indexOf("@", at) + 1) {
+    const behind = text.slice(at, at + LONGEST).split(NEXT, 1)[0]!;
+    for (let end = behind.length; end > 0; end -= 1) {
+      const path = behind.slice(0, end);
+      if (!known.has(path) || GOES_ON.test(text.slice(at + end, at + end + 3))) continue;
+      found.add(path);
+      break;
+    }
   }
-  return [...new Set(found)];
+  return [...found];
 }
 
 export function expandMentions(
@@ -107,19 +106,23 @@ export function activeMention(
   return { start: at, query: between };
 }
 
+/** What the @ menu offers for the letters typed so far, best first. */
 export function filterMentions(items: MentionItem[], query: string, limit = 10): MentionItem[] {
-  const q = query.trim().toLowerCase();
-  const match = (item: MentionItem) =>
-    !q || fuzzyMatch(q, item.path) || Boolean(item.description && fuzzyMatch(q, item.description));
-  const sources = items.filter((item) => item.kind === "source" && match(item));
-  const rest = items.filter((item) => item.kind !== "source" && match(item));
-  rest.sort((a, b) => {
-    const as = a.path.toLowerCase().startsWith(q) ? 0 : 1;
-    const bs = b.path.toLowerCase().startsWith(q) ? 0 : 1;
-    if (as !== bs) return as - bs;
-    return a.path.length - b.path.length;
-  });
-  return [...sources, ...rest].slice(0, limit);
+  const found: Array<{ item: MentionItem; source: number; rank: number }> = [];
+  for (const item of items) {
+    const source = item.kind === "source" ? 0 : 1;
+    let rank = matchRank(query, item.path);
+    // A source is also found by what it does: `@search` finds @codebase.
+    if (rank === null && source === 0) {
+      const does = matchRank(query, item.description ?? "");
+      if (does !== null && does < LOOSE) rank = LOOSE;
+    }
+    if (rank !== null) found.push({ item, source, rank });
+  }
+  found.sort(
+    (a, b) => a.rank - b.rank || a.source - b.source || a.item.path.length - b.item.path.length,
+  );
+  return found.slice(0, limit).map(({ item }) => item);
 }
 
 export function mentionQuery(instruction: string): string {

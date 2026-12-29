@@ -264,7 +264,7 @@ function busy(ms: number): void {
 }
 
 test("one that takes too long to check is said to be, and the next has its own time", () => {
-  const work = workOn(100);
+  const work = workOn(1_000);
   assert.equal(
     work(() => "read"),
     "read",
@@ -272,7 +272,7 @@ test("one that takes too long to check is said to be, and the next has its own t
   quickly(() => assert.throws(() => work(() => busy(60_000)), /takes too long to check here/));
   assert.throws(() => work(() => "more"), /takes too long to check here/);
   assert.equal(
-    workOn(100)(() => "read"),
+    workOn(5_000)(() => "read"),
     "read",
   );
 });

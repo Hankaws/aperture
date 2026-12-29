@@ -242,6 +242,8 @@ try {
   await migrate(url, OLD);
   front.to(old);
   await works(phone, "a new tab on the old version");
+  // It said so for every reply it could not read, and then saved after all, or not.
+  assert.deepEqual(await phone.locator("[data-sonner-toast]").allTextContents(), []);
   assert.match(model.calls.at(-1).body, /Screen \d+ keeps its header/, "No note went along");
   await memory(await openSettings(tab, BASE, project))
     .getByText("60/100 notes")

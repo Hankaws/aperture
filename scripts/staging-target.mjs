@@ -179,7 +179,7 @@ export async function sessionCookie({ base, headers }, { email, password }) {
 
 /** Waits for the site to be healthy, on a real database and on the expected commit. */
 export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) {
-  let last = "no answer";
+  let last;
   for (const end = Date.now() + ms; ;) {
     try {
       const reply = await fetch(`${base}/api/health`, {

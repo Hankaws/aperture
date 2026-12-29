@@ -125,10 +125,7 @@ export function wrapText(
     }
     if (line) lines.push(line);
     line = word;
-    if (lines.length === max) {
-      line = "";
-      return withEllipsis(lines, width, measure);
-    }
+    if (lines.length === max) return withEllipsis(lines, width, measure);
   }
   if (line) lines.push(line);
   if (lines.length > max) return withEllipsis(lines.slice(0, max), width, measure);

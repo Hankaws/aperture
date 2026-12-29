@@ -56,7 +56,7 @@ function runTurn(
     const roundResults: string[] = [];
     for (const call of calls) {
       const args = JSON.parse(call.function.arguments) as Record<string, unknown>;
-      let result = "";
+      let result: string;
       if (call.function.name === "read_file") {
         result = files[String(args.path)] ?? `File not found: ${String(args.path)}`;
       } else if (call.function.name === "set_plan") {

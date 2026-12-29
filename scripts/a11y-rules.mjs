@@ -10,6 +10,16 @@ export const MIN_TEXT_PX = 12;
 export const MIN_GRAPHIC_CONTRAST = 3;
 /** axe's tags for WCAG 2.2 A and AA. */
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+/** What a screen reader finds its way by on a whole page, held to as well: one main part, headings in order. */
+export const AXE_PAGE_RULES = [
+  "landmark-one-main",
+  "landmark-no-duplicate-main",
+  "landmark-main-is-top-level",
+  "page-has-heading-one",
+  "heading-order",
+];
+/** WCAG 1.4.10: a page fits this width without scrolling sideways. A small phone, or a laptop at 400%. */
+export const NARROW = 320;
 
 /** Text that is small on purpose: the home page's pictures of the editor, and marks in the code. */
 export const SMALL_TEXT_ALLOWED = [
@@ -76,6 +86,7 @@ const COMPOSER_TAB = 'nav.ide-dock button:has-text("Composer")';
  * pressed before, when the page shows it: a new account meets its bot before the chat box. `at`
  * puts the editor's cursor in a line first (`line` is text in it, `column` where, or `end`), for menus that
  * open on the code under the cursor. `retryFor` presses again until it opens, for that long.
+ * `leaves` marks a menu that closes when Tab goes on to what comes after it, instead of lying over it.
  */
 export const OVERLAYS = [
   {
@@ -83,6 +94,7 @@ export const OVERLAYS = [
     name: "search",
     keys: "Control+k",
     shows: "[data-site-search] [role=listbox]",
+    leaves: true,
     sizes: ["desktop"],
   },
   {
@@ -90,6 +102,7 @@ export const OVERLAYS = [
     name: "pages menu",
     open: "[data-site-pages] > button",
     shows: "[data-site-pages] > div",
+    leaves: true,
     sizes: ["phone", "landscape"],
   },
   {
@@ -98,18 +111,21 @@ export const OVERLAYS = [
     first: "Start chatting",
     open: 'button[aria-label="Add files and more"]',
     shows: "[role=menu][aria-label='Add files and more']",
+    leaves: true,
   },
   {
     page: "team-chat",
     name: "+ menu",
     open: 'button[aria-label="Add files and more"]',
     shows: "[role=menu][aria-label='Add files and more']",
+    leaves: true,
   },
   {
     page: "chat",
     name: "account menu",
     open: "[data-user-button]",
     shows: "[data-user-menu]",
+    leaves: true,
     sizes: ["desktop", "landscape"],
   },
   {
@@ -117,6 +133,7 @@ export const OVERLAYS = [
     name: "Open project menu",
     open: 'button[aria-label="Open project"]',
     shows: "#open-project-menu",
+    leaves: true,
     sizes: ["desktop", "landscape"],
   },
   {
@@ -221,6 +238,7 @@ export const OVERLAYS = [
     pane: COMPOSER_TAB,
     open: 'button[aria-label^="Mode:"]',
     shows: "[data-menu=mode]",
+    leaves: true,
   },
   {
     page: "editor",
@@ -228,6 +246,7 @@ export const OVERLAYS = [
     pane: COMPOSER_TAB,
     open: 'button[aria-label="Add context, files and more"]',
     shows: "[data-menu=add]",
+    leaves: true,
   },
 ];
 export const THEMES = ["cursor", "light"];
@@ -262,6 +281,7 @@ export function pageFindings({
   smallText = [],
   graphics = [],
   overflowX = 0,
+  narrowX = 0,
   demo = null,
 }) {
   const out = [];
@@ -278,20 +298,30 @@ export function pageFindings({
         `${graphic.kind} under ${MIN_GRAPHIC_CONTRAST}:1: ${graphic.ratio.toFixed(2)}:1 (${graphic.where})`,
       );
   if (overflowX > 1) out.push(`scrolls sideways by ${Math.round(overflowX)}px`);
+  if (narrowX > 1) out.push(`scrolls sideways by ${Math.round(narrowX)}px at ${NARROW}px wide`);
   return [...new Set(out)];
 }
 
 /**
  * What an opened menu or dialog fails beyond its contents: not opening, sitting off screen or
- * under something else, staying open on Escape, or (opened from a button) leaving focus nowhere.
+ * under something else, staying open on Escape or once Tab has left it, or (opened from a button)
+ * leaving focus nowhere.
  */
-export function overlayFindings({ opened, onScreen, covered, closesOnEscape, focusBack }) {
+export function overlayFindings({
+  opened,
+  onScreen,
+  covered,
+  closesOnEscape,
+  focusBack,
+  stays = false,
+}) {
   if (!opened) return ["does not open"];
   const out = [];
   if (!onScreen) out.push("opens partly off screen");
   if (covered) out.push(`is covered by ${covered}`);
   if (!closesOnEscape) out.push("Escape does not close it");
   else if (focusBack === false) out.push("after Escape, focus does not go back to its button");
+  if (stays) out.push("stays open when Tab goes on past it");
   return out;
 }
 

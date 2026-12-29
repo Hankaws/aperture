@@ -64,6 +64,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The accessibility audit looks at more.** Every page view on the phone is also measured at 320 pixels, menus have to close when Tab goes on, and each page needs one main part and headings in order. ([#776](https://github.com/Hankaws/aperture/pull/776))
 - **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 
@@ -119,6 +120,12 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **An open menu no longer covers what comes after it.** The site's search, the phone's Menu, the account menu, both menus of Composer and the bots' menus close when Tab goes on, and Escape gives the focus back to their button. ([#776](https://github.com/Hankaws/aperture/pull/776))
+- **Every page fits a phone 320 pixels wide.** The home page, /proof, /scoreboard and the bar of someone signed in scrolled sideways. ([#776](https://github.com/Hankaws/aperture/pull/776))
+- **A screen reader finds its way better.** The editor's dividers, the settings' tabs and the links between the legal pages have names, the Bots page has one main part, and links in running text are underlined. ([#776](https://github.com/Hankaws/aperture/pull/776))
+- **Search in files shows the match.** A long start of a line is cut, so the match stays in view in a narrow panel, and the rows are easier to tap. ([#776](https://github.com/Hankaws/aperture/pull/776))
+- **A usage bar at 0 looks empty.** The browser's own bar looked full. ([#776](https://github.com/Hankaws/aperture/pull/776))
+- **The changelog page shows bold words that hold code as they are meant.** It showed the stars and backticks. ([#776](https://github.com/Hankaws/aperture/pull/776))
 - **Social links show the current preview image.** The Open Graph and X preview tags use a new versioned image URL, so LinkedIn and X fetch the Ribbon A card instead of reusing the old thumbnail.
 - **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.

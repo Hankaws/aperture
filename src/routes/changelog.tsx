@@ -26,7 +26,7 @@ function Rich({ text }: { text: string }) {
         if (part.kind === "bold")
           return (
             <strong key={i} className="font-medium text-fg">
-              {part.text}
+              <Rich text={part.text} />
             </strong>
           );
         if (part.kind === "code")

@@ -42,6 +42,8 @@ for (const path of [
   "package/package.json",
   "package/dist/index.cjs",
   "package/dist/lib/lib.d.ts",
+  "package/dist/ts6/typescript.cjs",
+  "package/dist/lib6/lib.d.ts",
   "package/README.md",
   "package/LICENSE",
   "package/hooks/claude/settings.json",
@@ -137,6 +139,41 @@ const again = run(
 );
 check(again.status === 0, "packed Claude hook lets the agent stop the second time");
 check(again.stderr === "" && again.stdout === "", "packed Claude hook is silent the second time");
+
+// The package is an ES module, while its separately shipped TypeScript 6 compiler is CommonJS.
+for (const version of ["6.0.3", "7.0.2"]) {
+  const manifest = JSON.stringify({
+    name: "smoke",
+    private: true,
+    scripts: { test: "node test.js" },
+    devDependencies: { typescript: version },
+  });
+  for (const [label, text, expected] of [
+    [
+      "clear",
+      "export function formatPrice(cents: number): string {\n  return String(cents + 1);\n}\n",
+      "clear",
+    ],
+    ["red", "export function formatPrice(cents: number): string {\n  return cents;\n}\n", "red"],
+  ]) {
+    const dir = repo({ "package.json": manifest, "src/price.ts": text });
+    const result = run(["check", "--cwd", dir, "--base", "main", "--no-tests", "--json"]);
+    let checked;
+    try {
+      checked = JSON.parse(result.stdout);
+    } catch {
+      checked = null;
+    }
+    check(
+      result.status === (expected === "red" ? 1 : 0) &&
+        checked?.verdict === expected &&
+        (expected !== "red" || String(result.stdout).includes("TS2322")),
+      `packed bin checks a ${label} change on TypeScript ${version} (exit ${result.status})`,
+    );
+    if (checked?.verdict !== expected) console.error(result.stdout, result.stderr);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const fine = repo({
   "src/cart.ts":

@@ -13,7 +13,7 @@ and what it could not check.
 
 ## Try it in a minute, no API key needed
 
-Needs Node 22.6 or newer.
+Needs Node 22.13 or a newer 22.
 
 ```sh
 git clone https://github.com/Hankaws/aperture.git

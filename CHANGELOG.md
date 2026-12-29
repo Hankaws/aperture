@@ -83,9 +83,9 @@ release notes are every line from there down to the previous version.
 
 - **Scheduled runs make fewer database calls.** Aperture checks for existing jobs across a batch of schedules and skips two extra requests for each idle schedule.
 
-- **Pro and Team are for sale on the hosted site.** Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
+- **Checkout for Pro and Team on the hosted site goes through Polar.** When the plans are on sale, Pro is $12 a month. Team is $29 per seat a month, and an org starts at two seats. Get Pro and Get Team open a Polar checkout for the signed-in account, and Manage billing opens Polar. A self-hosted copy still does not sell plans, and the founding discounts stay off.
 - **Paddle is gone.** Checkout, the billing page, and account deletion use Polar only. An account with a subscription cannot be deleted until Polar confirms the subscription is cancelled.
-- **The pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
+- **While the plans are on sale, the pricing page says what the first bill is.** Team shows that it starts at 2 seats, so the first bill is $58 before VAT. The buttons say they are opening checkout, not that the plan has already changed.
 - **The first screen is centered.** The claim and the paste box sit in the middle. The check plays in a wide window under them. The rest of the page is unchanged.
 - **The first screen and Settings are shorter.** The home page no longer repeats the same explanation four times before the demo. Settings → Plan no longer shows the pricing cards again, and its tabs scroll instead of squeezing on a phone.
 - **The two check cards are no longer the same.** “Your agent can ask too” keeps the check list. “Every pull request, checked” shows the line the action marks, and that mark arrives in steps.

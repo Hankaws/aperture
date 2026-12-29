@@ -16,6 +16,7 @@ import { stretch } from "../security/time-limit.ts";
 import type { ParseCheck } from "./ts-parse.ts";
 
 type SyntaxNode = Tree["topNode"];
+type TreeCursor = ReturnType<Tree["cursor"]>;
 
 /** Beyond this a parse stops being worth the latency on every staged edit. */
 const MAX_PARSE_CHARS = 400_000;
@@ -162,6 +163,16 @@ function parseFillingEmptyJsx(
 }
 
 /**
+ * Whether the error is a quote left open on the line before: Lezer ends such a string after the
+ * line break, and marks the error there.
+ */
+function afterOpenQuote(text: string, error: TreeCursor): boolean {
+  if (error.from !== error.to || text[error.from - 1] !== "\n") return false;
+  const before = error.node.prevSibling;
+  return before?.name === "String" && before.to === error.from;
+}
+
+/**
  * Parse errors, one per line at most.
  *
  * Lezer recovers and carries on, so a single mistake often yields a run of
@@ -201,7 +212,10 @@ function lezerIssues(path: string, text: string): { found: string[]; sure: boole
     sure = filled || !isEmptyJsxExpression(parsed.text, cursor.node);
     if (!sure) break;
     // Where the parser ran out of time, what stood open there is no mistake of the file.
-    if (whole || cursor.from < tree.length) lines.add(lineAt(starts, cursor.from));
+    if (whole || cursor.from < tree.length)
+      lines.add(
+        lineAt(starts, afterOpenQuote(parsed.text, cursor) ? cursor.from - 1 : cursor.from),
+      );
   } while (cursor.next());
   const sorted = [...lines].sort((a, b) => a - b);
   const found = sorted.slice(0, MAX_ISSUES).map((line) => `parse error at line ${line}`);

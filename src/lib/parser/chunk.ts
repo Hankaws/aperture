@@ -229,7 +229,7 @@ export function passagesIn(path: string, source: string): Passage[] {
       continue;
     }
     // A few lines more, rather than a last piece of a few lines.
-    for (let at = from, end = 0; at < to; at = end) {
+    for (let at = from, end: number; at < to; at = end) {
       end = to - at < LONGEST + SHORT ? to : at + LONGEST;
       out.push({ name: it?.name ?? "", startLine: at + 1, endLine: end });
     }

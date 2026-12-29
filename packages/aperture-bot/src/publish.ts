@@ -158,7 +158,7 @@ export function pullFiles(
  * `path:line: text`, for the daily brief to weigh. None, or no git: empty.
  */
 export function todoLines(cwd: string, max = 20): string[] {
-  let out = "";
+  let out: string;
   try {
     out = git(
       [

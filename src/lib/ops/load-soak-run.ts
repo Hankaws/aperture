@@ -124,7 +124,7 @@ const newTally = (): Tally => ({ ok: 0, failed: 0, latencies: [], elapsedMs: 0 }
 
 async function timed(tally: Tally, work: () => Promise<boolean>): Promise<void> {
   const from = performance.now();
-  let ok = false;
+  let ok: boolean;
   try {
     ok = await work();
   } catch {

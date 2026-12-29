@@ -92,7 +92,7 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.20.0",
+    "@eslint/js": "^10.0.1",
     "@lezer/common": "^1.5.2",
     "@types/node": "^22.16.5",
     "@types/pg": "^8.11.10",
@@ -101,10 +101,10 @@
     "@vitejs/plugin-react": "^5.2.0",
     "aperture-typescript6": "file:packages/agent-check/ts6",
     "axe-core": "^4.14.1",
-    "eslint": "^9.20.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.1.1",
-    "eslint-plugin-react-hooks": "^5.2.0",
-    "eslint-plugin-react-refresh": "^0.4.20",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^15.15.0",
     "h3-v2": "npm:h3@2.0.1-rc.20",
     "lightningcss": "^1.28.0",

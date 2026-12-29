@@ -1,37 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { useInView } from "./use-in-view";
+import { onScreen, useInView } from "./use-in-view";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
+/** A line of the headline, sliding up into its place with the first paint. */
 export function HeroLine({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
-  const reduced = usePrefersReducedMotion();
-  const [on, setOn] = useState(reduced);
-
-  useEffect(() => {
-    if (reduced) {
-      setOn(true);
-      return;
-    }
-    let f2 = 0;
-    const f1 = requestAnimationFrame(() => {
-      f2 = requestAnimationFrame(() => setOn(true));
-    });
-    return () => {
-      cancelAnimationFrame(f1);
-      if (f2) cancelAnimationFrame(f2);
-    };
-  }, [reduced]);
-
   return (
-    <span
-      className={cn("mo-line", (reduced || on) && "mo-in")}
-      style={{ "--mo-delay": `${delay}ms` } as CSSProperties}
-    >
+    <span className="mo-line" style={{ "--mo-delay": `${delay}ms` } as CSSProperties}>
       <span>{children}</span>
     </span>
   );
 }
 
+/**
+ * Slides its content up when it is scrolled to. `immediate`: on the first
+ * screen, with the first paint.
+ *
+ * What the server sends is there to read before the page's scripts are. Once
+ * they are, only what is still out of sight waits to be scrolled to.
+ */
 export function Reveal({
   children,
   className,
@@ -51,6 +39,11 @@ export function Reveal({
   const reduced = usePrefersReducedMotion();
   const observed = useInView(ref);
   const [mountedIn, setMountedIn] = useState(reduced);
+  // Built in the browser, it waits from the start: nobody has seen it yet.
+  const [waits, setWaits] = useState(useHydrated() && !immediate);
+  useEffect(() => {
+    if (!immediate && ref.current && !onScreen(ref.current)) setWaits(true);
+  }, [immediate]);
 
   useEffect(() => {
     if (!immediate) return;
@@ -132,6 +125,7 @@ export function Reveal({
         card && "mo-card-reveal",
         sheen && "mo-sheen-host",
         card && "mo-spotlight-host",
+        waits && !on && "mo-wait",
         on && "mo-in",
         className,
       )}

@@ -390,7 +390,12 @@ export function IdeShell({
               before hydration anyway. Swaps from the Layout menu reorder in
               place, which keeps every panel's state (Composer's draft too). */}
             {!layoutReady ? (
-              <div className="h-full min-h-0 bg-bg" />
+              // The server sends this. A slow phone shows it until the editor's code is there.
+              <div className="grid h-full min-h-0 place-items-center bg-bg">
+                <p role="status" className="shown-late text-sm text-muted">
+                  Opening the editor…
+                </p>
+              </div>
             ) : (
               <Group
                 orientation="horizontal"

@@ -213,8 +213,8 @@ test("tests moved to another file of the same change are not removed", () => {
   // A whole file whose tests all reappear elsewhere was moved too.
   const spread = [
     { path: "tests/math.test.ts", newText: "" },
-    { path: "tests/add.test.ts", newText: 'test("adds", () => {});\n' },
-    { path: "tests/sub.test.ts", newText: 'test("subtracts", () => {});\n' },
+    { path: "tests/add.test.ts", newText: `${TESTS.split("\n")[1]}\n` },
+    { path: "tests/sub.test.ts", newText: `${TESTS.split("\n")[2]}\n` },
   ];
   assert.deepEqual(testTampering(files, spread), []);
   // Only the ones that reappear count: the other is still removed.
@@ -408,7 +408,7 @@ test("a title a pattern is tried on is not a test that moved", () => {
   const moved = (line: string) =>
     testTampering(was, [...edit("tests/a.test.ts", less), ...edit("tests/b.test.ts", line)]);
   assert.deepEqual(moved('ok(/s/.test("subtracts"));'), ["removes 1 test from tests/a.test.ts"]);
-  assert.deepEqual(moved('suite.test("subtracts", () => {});'), []);
+  assert.deepEqual(moved('suite.test("subtracts", () => { expect(sub(3, 2)).toBe(1); });'), []);
 });
 
 test("a function named fit is not a focused test, and a focused test is", () => {

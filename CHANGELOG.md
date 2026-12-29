@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Agent Check notices tests that no longer check anything.** A test that is still there but emptied, commented out, left before its first assertion, or down to `expect(true).toBe(true)` is red, and so are a test turned into `test.fails` and `passWithNoTests` in the runner's settings. A test that still runs the code and asserts nothing, and tests left out through `exclude` or a changed `include`, are worth a look. ([#793](https://github.com/Hankaws/aperture/pull/793))
+
 ### Fixed
 
 - **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))

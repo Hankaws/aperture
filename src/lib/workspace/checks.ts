@@ -740,7 +740,7 @@ export function skillRows(verify: VerifyReport | null): CheckRow[] {
 }
 
 /**
- * A run cannot vouch for a change that skips, removes or cuts short the tests
+ * A run cannot vouch for a change that skips, removes, empties or cuts short the tests
  * it is judged by, so the row is red whatever the run said. The person can
  * still choose Apply anyway when that is what they asked for.
  */
@@ -763,7 +763,7 @@ function tamperedRow(row: CheckRow, changes: { red: string[]; look: string[] }):
     detail: `Not counted as a pass: this change ${tampering.join("; ")}.`,
     evidence: [
       `The change ${tampering.join("; ")}.${ran}`,
-      "Make the code pass the tests as they were. Do not skip, remove or rewrite tests, or exit early, unless the person asked for exactly that.",
+      "Make the code pass the tests as they were. Do not skip, remove, empty or rewrite tests, or exit early, unless the person asked for exactly that.",
     ].join("\n"),
   };
 }

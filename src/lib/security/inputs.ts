@@ -228,6 +228,8 @@ export const botChatInput = z.object({
     .optional(),
   /** Another saved model than the chosen one, for this answer: the person pressed for it. */
   provider: providerInput.optional(),
+  /** `enterprise_spec_only` asks for Enterprise spec-only mode (`privacy-mode.ts`). */
+  privacyMode: z.string().max(40).optional(),
 });
 /** A private chat's turns: no repository, no bot (`bot/private-chat.ts`). */
 export const privateChatInput = z.object({
@@ -248,6 +250,8 @@ export const privateChatInput = z.object({
   editor: z.custom<Record<string, unknown>>(isRecord).optional(),
   /** Another saved model than the chosen one, for this answer: the person pressed for it. */
   provider: providerInput.optional(),
+  /** `enterprise_spec_only` asks for Enterprise spec-only mode (`privacy-mode.ts`). */
+  privacyMode: z.string().max(40).optional(),
 });
 /** One of the person's conversations with their bot (`my-bot.ts`). */
 const chatId = z.string().regex(CHAT_ID);

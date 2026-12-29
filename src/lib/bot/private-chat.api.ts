@@ -29,6 +29,7 @@ export const privateChat = createServerFn({ method: "POST" })
       images: data.images,
       files: data.files,
       provider: data.provider,
+      privacyMode: data.privacyMode,
     });
   });
 

@@ -10,7 +10,9 @@ release notes are every line from there down to the previous version.
 ### Added
 
 - **A console for your company's team.** `/team` shows who is in a Team plan's team and what each person may do: the owner gives roles, admins add and remove members, and the new viewer role sees everything and changes nothing. A log lists every change to the name, members, roles and seats. ([#792](https://github.com/Hankaws/aperture/pull/792))
+- **Two privacy modes.** Standard sends the model only the smallest relevant snippets. Enterprise is spec-only: before a request leaves for an external model provider, the server withholds project files, snippets, diffs, tool results, attached files and pictures, so 0% of raw company data reaches it. A deployment can lock Enterprise with the `APERTURE_PRIVACY_MODE` setting. The landing page explains both modes, `/pricing` adds an Enterprise tier, and `/privacy` describes them.
 - **An internal administration console at /admin.** Aperture staff sign in to a company console with least-privilege roles: Owner, Admin, Support, Billing and Analyst. Owners are bootstrapped by the `APERTURE_ADMIN_OWNER_EMAILS` server secret and cannot be changed from the console; admins manage Support, Billing and Analyst only. Every `/api/admin/*` call checks the session, a verified email, the staff role and the permission on the server, role changes need the site's own origin, and each change is written with its entry in an append-only audit log. Signed-out visitors are sent to sign in, and signed-in people without a staff role see only Access denied.
+- **Agent Check notices tests that no longer check anything.** A test that is still there but emptied, commented out, left before its first assertion, or down to `expect(true).toBe(true)` is red, and so are a test turned into `test.fails` and `passWithNoTests` in the runner's settings. A test that still runs the code and asserts nothing, and tests left out through `exclude` or a changed `include`, are worth a look. ([#789](https://github.com/Hankaws/aperture/pull/789))
 
 ### Changed
 
@@ -18,6 +20,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))
 - **On a phone, Composer no longer hides the end of a change.** While a change waits, Composer lies over the bottom of the code. The last lines of the file could not be scrolled out from under it, and it covered “Explain” and “Fix this” for selected text. Both are clear of it now, a small phone shows more of the change, and a previewed page ends above it ([#785](https://github.com/Hankaws/aperture/pull/785)).
 
 ## 0.57.0 - 2026-12-29

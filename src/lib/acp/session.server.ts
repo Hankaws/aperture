@@ -18,6 +18,15 @@ export async function runAcpSession(
   const agentId = input.agentId ?? "";
   if (!agentId) return { ok: false, error: "No ACP agent selected." };
 
+  // An external agent is handed the project's files, which Enterprise spec-only mode never sends out.
+  if (!isBuiltinAgentId(agentId)) {
+    const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+    const { PrivacyModePolicy } = await import("@/lib/security/privacy-mode");
+    if (PrivacyModePolicy.isEnterprise(PrivacyScope.modeFor(input.privacyMode))) {
+      return { ok: false, error: PrivacyModePolicy.EXTERNAL_AGENT_REFUSED };
+    }
+  }
+
   if (isBuiltinAgentId(agentId)) {
     const builtin = builtinById(agentId);
     opts.emit({ type: "status", text: `ACP session/new · ${builtin?.name ?? "agent"}` });

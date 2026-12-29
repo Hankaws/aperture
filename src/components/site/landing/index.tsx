@@ -74,6 +74,112 @@ function WorksStrip() {
   );
 }
 
+function PrivacyModes() {
+  return (
+    <section
+      className="border-t border-border px-4 py-20 sm:px-6 sm:py-24"
+      aria-labelledby="privacy-modes-heading"
+    >
+      <div className="mx-auto w-full max-w-6xl">
+        <Reveal>
+          <p className="text-xs font-medium tracking-[0.22em] text-subtle uppercase">
+            Two privacy modes
+          </p>
+          <h2
+            id="privacy-modes-heading"
+            className="mt-4 text-4xl font-medium tracking-[-0.03em] text-balance sm:text-6xl"
+          >
+            You pick what leaves the room.
+          </h2>
+          <p className="mt-4 max-w-3xl text-base text-muted sm:text-lg">
+            Standard trims what the model sees. Enterprise sends none of your company data at all.
+          </p>
+        </Reveal>
+        <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Reveal card delay={80} className="flex">
+            <article className="flex w-full flex-col rounded-3xl border border-border bg-surface p-6 sm:p-8">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-2xl font-medium tracking-tight">Standard</h3>
+                <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
+                  Minimal snippets
+                </p>
+              </div>
+              <ul className="mt-6 divide-y divide-border border-y border-border text-base leading-7 text-muted">
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>Aperture handles retrieval itself before calling the model.</span>
+                </li>
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>
+                    Only the smallest relevant snippets are sent—never a full dump of your data.
+                  </span>
+                </li>
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>Lower exposure and tighter context out of the box.</span>
+                </li>
+              </ul>
+            </article>
+          </Reveal>
+          <Reveal card delay={160} className="flex">
+            <article className="flex w-full flex-col rounded-3xl border border-fg/30 bg-surface p-6 sm:p-8">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-2xl font-medium tracking-tight">Enterprise</h3>
+                <p className="text-xs font-medium tracking-[0.16em] text-muted uppercase">
+                  Spec-only · 0% raw data leakage
+                </p>
+              </div>
+              <ul className="mt-6 divide-y divide-border border-y border-border text-base leading-7 text-muted">
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>The model only ever sees specs written by you.</span>
+                </li>
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>Raw company data never reaches an external model provider.</span>
+                </li>
+                <li className="flex gap-3 py-4">
+                  <span aria-hidden="true" className="text-subtle">
+                    •
+                  </span>
+                  <span>Built for teams that need a hard boundary, not a policy promise.</span>
+                </li>
+              </ul>
+            </article>
+          </Reveal>
+        </div>
+        <Reveal delay={200}>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              to="/privacy"
+              className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
+            >
+              Read what leaves the browser
+            </Link>
+            <Link
+              to="/pricing"
+              className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
+            >
+              See plans
+            </Link>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 function WorksWith() {
   return (
     <section className="overflow-hidden border-y border-border py-8" aria-label="Works with">
@@ -292,6 +398,8 @@ export function Landing() {
             </div>
           </div>
         </section>
+
+        <PrivacyModes />
 
         <WorksWith />
 

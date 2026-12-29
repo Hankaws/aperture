@@ -122,6 +122,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **What you type in a file goes along when the agent moves it.** You could type in a file while the agent's move of it waited for Apply. Apply then stopped, and you could either lose what you typed or have the file in both places. Now the file moves with your text in it, and Undo brings it back. Where you and the agent changed the same line, you choose once. ([#758](https://github.com/Hankaws/aperture/pull/758))
+- **The agent can move or remove a file that holds a password or key.** Apply stopped and said that the file had changed while its removal waited, when nobody had touched it. ([#758](https://github.com/Hankaws/aperture/pull/758))
 - **Social links show the current preview image.** The Open Graph and X preview tags use a new versioned image URL, so LinkedIn and X fetch the Ribbon A card instead of reusing the old thumbnail.
 - **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.

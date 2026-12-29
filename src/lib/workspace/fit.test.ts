@@ -156,3 +156,80 @@ test("the agent is sent the person's lines where both changed the same", () => {
   );
   for (const edit of sent) assert.equal("clash" in edit || "carried" in edit, false);
 });
+
+/** A move of notes.txt to docs/notes.txt that waits, as the agent staged it. */
+function move(oldText: string, newText: string): [ProposedEdit, ProposedEdit] {
+  return [
+    change(oldText, "", { id: "gone", deleted: true }),
+    change("", newText, { id: "new", path: "docs/notes.txt", movedFrom: PATH }),
+  ];
+}
+
+test("what is typed in a file while its move waits goes along to the new place", () => {
+  const edits = move("import a\ntwo\nthree\n", "import ../a\ntwo\nthree\n");
+  const files = { [PATH]: "import a\ntwo\nthree, typed\n" };
+  const [gone, arrived] = fitEdits(edits, files);
+  assert.equal(gone!.clash, undefined);
+  assert.equal(gone!.oldText, files[PATH]);
+  assert.equal(arrived!.newText, "import ../a\ntwo\nthree, typed\n");
+  assert.equal(arrived!.oldText, "", "still a new file");
+  assert.equal(arrived!.carried, true);
+  assert.equal(arrived!.clash, undefined);
+  // The same texts give the same objects, and without the typing the edits are as they were made.
+  assert.deepEqual(
+    fitEdits(edits, files).map((edit, i) => edit === [gone, arrived][i]),
+    [true, true],
+  );
+  assert.deepEqual(fitEdits(edits, { [PATH]: "import a\ntwo\nthree\n" }), edits);
+});
+
+test("a move and what was typed on the same line are one question, and either answer moves the file", () => {
+  const [gone, arrived] = move("import a\ntwo\n", "import ../a\ntwo\n");
+  const files = { [PATH]: "import mine\ntwo\ntyped\n" };
+  const [removal, asked] = fitEdits([gone, arrived], files);
+  assert.equal(removal!.clash, undefined);
+  assert.match(asked!.clash!.text, /also changed at line 1 /);
+  assert.equal(asked!.newText, "import ../a\ntwo\ntyped\n");
+  assert.equal(asked!.clash!.mine, "import mine\ntwo\ntyped\n");
+  // As the store keeps the answer (settleClash): nothing is asked again.
+  for (const newText of [asked!.newText, asked!.clash!.mine!]) {
+    const settled = [
+      { ...gone, oldText: removal!.oldText },
+      { ...arrived, newText },
+    ];
+    const after = fitEdits(settled, files);
+    assert.deepEqual(
+      after.map((edit) => [edit.path, edit.newText, edit.clash]),
+      [
+        [PATH, "", undefined],
+        ["docs/notes.txt", newText, undefined],
+      ],
+    );
+  }
+  // A follow-up is sent the person's lines, at the new place.
+  assert.deepEqual(
+    asPersonLeft(fitEdits([gone, arrived], files)).map((edit) => edit.newText),
+    ["", asked!.clash!.mine],
+  );
+});
+
+test("a file rewritten by hand while its move waits can be moved as it is", () => {
+  const long = (word: string) => Array.from({ length: 2_100 }, (_, i) => `${word} ${i}`).join("\n");
+  const [removal, asked] = fitEdits(move(long("old"), long("new")), { [PATH]: long("mine") });
+  assert.equal(removal!.clash, undefined);
+  assert.match(asked!.clash!.text, /changed too much/);
+  assert.equal(asked!.clash!.mine, long("mine"));
+});
+
+test("half a move is asked about as before", () => {
+  const [gone, arrived] = move("one\n", "one\n");
+  const files = { [PATH]: "one, typed\n" };
+  assert.match(fitEdits([gone], files)[0]!.clash!.text, /changed while its removal waited/);
+  assert.deepEqual(fitEdits([arrived], files), [arrived]);
+  // A file was made at the new place meanwhile: nothing is guessed about either.
+  const taken = fitEdits([gone, arrived], { ...files, "docs/notes.txt": "other\n" });
+  assert.deepEqual(
+    taken.map((edit) => Boolean(edit.clash)),
+    [true, true],
+  );
+});

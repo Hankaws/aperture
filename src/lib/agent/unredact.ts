@@ -171,8 +171,14 @@ export function restoreRedacted<T extends ProposedEdit>(
     return copiesHidden(edit.path, edit.newText, was, seen) ? lost(edit, REDACTED_COPY_NOTE) : edit;
   };
   return edits.map((edit) => {
-    if (edit.deleted) return edit;
     const now = working[edit.path];
+    if (edit.deleted) {
+      // Left on what the agent saw, the file would look changed while its removal waited.
+      const seenSo = now !== undefined && now !== edit.oldText;
+      return seenSo && redactSecrets(now, edit.path) === edit.oldText
+        ? { ...edit, oldText: now }
+        : edit;
+    }
     if (now === undefined) {
       // A file the agent moved was another one: what was hidden in it is put back from there.
       const from = edit.movedFrom ?? "";

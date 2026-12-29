@@ -10,6 +10,7 @@ import {
   restoreRedacted,
   takesValue,
 } from "./unredact.ts";
+import { fitEdits } from "../workspace/fit.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 
 const KEY = 'const apiKey = "sk-live-abcdefghijklmnop1234";';
@@ -235,10 +236,21 @@ test("edits on files with nothing redacted, or changed for another reason, pass 
 
 test("a new file and a removed file pass through", () => {
   const created = edit("", "export {};\n", { path: "src/new.ts" });
-  const removed = edit(redactSecrets(real, "src/login.tsx"), "", { deleted: true });
+  const removed = edit(real, "", { deleted: true });
   const out = restoreRedacted([created, removed], { "src/login.tsx": real });
   assert.equal(out[0], created);
   assert.equal(out[1], removed);
+});
+
+test("the removal of a file with a hidden value is of the file as it is, so Apply does not call it changed", () => {
+  const removed = edit(redactSecrets(real, "src/login.tsx"), "", { deleted: true });
+  const files = { "src/login.tsx": real };
+  const [out] = restoreRedacted([removed], files);
+  assert.deepEqual(out, { ...removed, oldText: real });
+  assert.equal(fitEdits([out!], files)[0]!.clash, undefined);
+  // Changed since the agent saw it: that is still asked.
+  const [other] = restoreRedacted([removed], { "src/login.tsx": `${real}// mine\n` });
+  assert.equal(other, removed);
 });
 
 test("a private key block above an edit comes back whole", () => {
@@ -259,7 +271,7 @@ test("a moved file keeps its hidden value, with its new imports and what was edi
   const moved = shown.replace("./a", "../a").replace("Sign in", "Log in");
   const arrived = edit("", moved, { path: "src/ui/login.tsx", movedFrom: "src/login.tsx" });
   const [gone, out] = restoreRedacted([removed, arrived], { "src/login.tsx": file });
-  assert.equal(gone, removed);
+  assert.equal(gone!.oldText, file);
   assert.equal(out!.newText, file.replace("./a", "../a").replace("Sign in", "Log in"));
   assert.equal(out!.oldText, "");
   assert.equal(out!.notes, undefined);

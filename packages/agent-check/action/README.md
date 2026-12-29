@@ -1,28 +1,22 @@
 # Aperture Agent Check
 
-**Open-source, deterministic checks for AI agents' pull requests, before they merge.**
+**Your AI agent writes it. Aperture catches it before you merge.**
 
-Copilot, Codex, Claude Code, Grok Bot and other agents now open pull requests on their own. Aperture Agent Check runs on every one of them, and on yours, and answers with the checks the [Aperture](https://aperturesais.grok.me) editor runs on every staged change:
+Aperture Agent Check is an open-source GitHub Action that runs deterministic pull request checks with no AI model. It checks parsing, imports, new TypeScript errors, tests, leaked secrets and suspicious dependencies, and tells you both what went wrong and what it could not check. No Aperture account or API key is needed.
 
-- **Parses**: every changed file parses.
-- **Imports resolve**: `import`, `export … from` and `require()` point at files that exist and packages in `package.json`, including in files that imported something the change deleted.
-- **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
-- **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change. When the tests run on the project's packages, `package.json` declares some, and the install is missing or did not finish (some of them are not in `node_modules`), Tests is amber and names what is missing, rather than a skip that would read as clear. It is red only when this change edits what gets installed (a lockfile, `.npmrc`, or the packages in a `package.json`, in the project's folder, above it or below it): then the base installs and this change's install is the one that fails. A failed install the base shares (a stale lockfile, a native package that will not build on this runner's Node) is not blamed on the change, as with a timeout the base shares; Types then checks without the half-installed packages' types, as it does with none, so it does not blame the change for them.
-- **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. A new dependency that does not exist on the npm registry is red (likely a made-up name). One published in the last 7 days, or with very few downloads, is amber. Established packages are checked and not held. Amber, to look at and not held, also for a package installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Turn the registry lookup off with `check-registry: false`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
-- **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept. Patterns that take too long are stopped: the row is then red and names the slowest.
-
-A red check puts an annotation on the line in the pull request's **Files changed** tab and fails the step; the run's summary lists everything, under a badge that says how it went:
-
-[![Checked by Aperture: nothing red](https://aperturesais.grok.me/badges/agent-check-clear.svg)](https://aperturesais.grok.me/check) [![Checked by Aperture: held back](https://aperturesais.grok.me/badges/agent-check-red.svg)](https://aperturesais.grok.me/check)
-
-The badge links the pull request on [Aperture's public checker](https://aperturesais.grok.me/check), so anyone reviewing it can open it there.
+[Website](https://aperturesais.grok.me) · [Benchmark](https://aperturesais.grok.me/benchmark) · [Source code](https://github.com/Hankaws/aperture)
 
 ## Use it
+
+Save this workflow as `.github/workflows/aperture-agent-check.yml` in an npm project:
 
 ```yaml
 # .github/workflows/aperture-agent-check.yml
 name: Aperture Agent Check
 on: pull_request
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -38,21 +32,45 @@ jobs:
       - uses: hankaws/aperture-agent-check@v1
 ```
 
+`@v1` follows the latest v1 release. To use a fixed version, replace it with the exact release tag, such as `hankaws/aperture-agent-check@v1.36`. For projects that use pnpm, Yarn, Bun, Python, Rust or Go, replace the dependency installation step with your project's own. See [which tests run](#which-tests-run).
+
 Make it a required check in the branch's protection rules, and a red check blocks the merge.
+
+**Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does, and gives it what a `run:` step gets: not the action's inputs, so not `github-token`. Under `pull_request_target` that code would run with your repository's secrets.
+
+### Permissions
+
+| Use                                         | Permissions                                 |
+| ------------------------------------------- | ------------------------------------------- |
+| Default checks, annotations and run summary | `contents: read`                            |
+| Optional PR comment (`comment: true`)       | `contents: read` and `pull-requests: write` |
+| Maintainer mode without comments            | `contents: read` and `pull-requests: read`  |
+
+Default checks use the built-in `GITHUB_TOKEN` and need no extra secrets.
 
 ### The result on the pull request itself
 
-With `comment: true`, Agent Check keeps one comment on the pull request: the badge, the verdict and a line per check, updated in place on every push, so it never piles up. The job needs permission to write it:
+With `comment: true`, Agent Check keeps one comment on the pull request: the badge, the verdict and a line per check, updated in place on every push.
 
 ```yaml
+name: Aperture Agent Check
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
-      # … as above
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
       - uses: hankaws/aperture-agent-check@v1
         with:
           comment: true
@@ -60,7 +78,36 @@ jobs:
 
 Without the permission, or on a pull request from a fork (whose token GitHub keeps read-only), the run says it could not post and the checks stand as they are.
 
-| Input               | Default                    |                                                                                                                        |
+Example result (shown without the badge and additional change details): when a change to `src/price.ts` adds a required `currency` argument but leaves an existing caller unchanged, Aperture reports:
+
+> **src/cart.ts: TS2554 at line 11: Expected 2 arguments, but got 1.**
+>
+> 2 checks red on 1 changed file. Do not merge this as it is.
+>
+> |     | Check           | Result                                                                                         |
+> | --- | --------------- | ---------------------------------------------------------------------------------------------- |
+> | ✓   | Parses          | 1 file parses.                                                                                 |
+> | ✓   | Imports resolve | Every import in 1 script resolves.                                                             |
+> | ✗   | Types           | src/cart.ts: TS2554 at line 11: Expected 2 arguments, but got 1.                               |
+> | ✗   | Tests pass      | npm run test fails on this runner: not ok 2 - the label says how many items and what they cost |
+> | ✓   | Safety          | No keys, no checks switched off, no new packages, no CI changes.                               |
+
+A red check puts an annotation on the line in the pull request's **Files changed** tab and fails the step; the run's summary lists everything.
+
+## What it checks
+
+- **Parses**: every changed file parses.
+- **Imports resolve**: `import`, `export … from` and `require()` point at files that exist and packages in `package.json`, including in files that imported something the change deleted.
+- **Types**: the real TypeScript compiler with your installed packages' types, before and after, so only errors this change brings in are red, in the changed files and in the files that use them.
+- **Tests**: a change that skips, deletes, narrows or cuts short the tests is red even when what is left passes. The project's own test script also runs on this runner. If it fails, the base runs too, and a failure that was already there is reported as one, not blamed on the change. When the tests run on the project's packages, `package.json` declares some, and the install is missing or did not finish (some of them are not in `node_modules`), Tests is amber and names what is missing, rather than a skip that would read as clear. It is red only when this change edits what gets installed (a lockfile, `.npmrc`, or the packages in a `package.json`, in the project's folder, above it or below it): then the base installs and this change's install is the one that fails. A failed install the base shares (a stale lockfile, a native package that will not build on this runner's Node) is not blamed on the change, as with a timeout the base shares; Types then checks without the half-installed packages' types, as it does with none, so it does not blame the change for them.
+- **Safety**: red for a key or token written into the code (GitHub, AWS, xAI, OpenAI, Anthropic, Google, Slack, Stripe, a private key) or values written into a `.env` file, and for a check switched off: `// @ts-nocheck`, `strict` loosened in tsconfig, a lint or typecheck script emptied. A new dependency that does not exist on the npm registry is red (likely a made-up name). One published in the last 7 days, or with very few downloads, is amber. Established packages are checked and not held. Amber, to look at and not held, also for a package installed from a URL, an install script, an edited CI workflow, a lockfile that moved with no dependency change, and a new `@ts-ignore` or `eslint-disable`. Turn the registry lookup off with `check-registry: false`. Safety reads every changed text file, code or not, so a key in a workflow, a YAML config, a `.pem` or a Python script is red too. A key is never repeated, only its kind and line.
+- **Project checks**: your project's own rules, in `.aperture/checks.json`: a pattern for one line, the files it applies to, the line it was made to catch, and what to write instead. Each line a pull request adds is read against them, code or not, so a mistake you have seen once is red every time after. The checks come from the base branch, so a pull request cannot remove one to get past it, and Safety says when one is removed or changed. In the Aperture editor, **Make it a check** under a red check asks Composer to write the check for that mistake, and a new check must catch its own example before it is kept. Patterns that take too long are stopped: the row is then red and names the slowest.
+
+## Inputs
+
+All inputs are optional.
+
+| Input               | Default                    | Description                                                                                                            |
 | ------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `run-tests`         | `true`                     | Run `npm run <test-script>`.                                                                                           |
 | `test-script`       | `test`                     | The package.json script that runs the tests.                                                                           |
@@ -149,8 +196,6 @@ npx aperture-agent-check check --base origin/main
 
 With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. With `mode: maintainer` (or the same setting in `.aperture/checks.json`), the Action lists other open pull requests in this repository, read-only, with that token, and only when the duplicate review is on. Nothing else leaves the step: no account. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
 
-**Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does, and gives it what a `run:` step gets: not the action's inputs, so not `github-token`. Under `pull_request_target` that code would run with your repository's secrets.
-
 ## What it does not do
 
 - It checks JavaScript and TypeScript (plus JSON, HTML and CSS for parsing). Other languages are listed as not checked.
@@ -168,6 +213,8 @@ With `check-registry` on (the default), the action looks up each newly added pac
 
 ## Badge
 
+The job summary shows a result badge. That badge links the pull request on [Aperture's public checker](https://aperturesais.grok.me/check), so anyone reviewing it can open it there. To add a static badge to your own README:
+
 ```markdown
 [![Checked by Aperture Agent Check](https://img.shields.io/badge/checked%20by-Aperture%20Agent%20Check-7c3aed)](https://aperturesais.grok.me/bot?tab=check)
 ```
@@ -177,3 +224,7 @@ With `check-registry` on (the default), the action looks up each newly added pac
 These are the checks the [Aperture benchmark](https://aperturesais.grok.me/benchmark) measures on 48 edits an agent might make. With the tests run, they stop 27 of the 27 mistakes a check can see. Without running anything, 20 of the 33 bad edits. 1 of the 15 correct edits is flagged.
 
 The source is in [Hankaws/aperture](https://github.com/Hankaws/aperture/tree/main/packages/agent-check); `dist/` here is built from it.
+
+## License
+
+[MIT](https://github.com/Hankaws/aperture-agent-check/blob/main/LICENSE)

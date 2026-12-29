@@ -114,6 +114,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A tap on Menu or Dark is not lost while the page loads.** On a slow connection it did nothing. It is done now as soon as the button works. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The first page can be read before its scripts are there.** On a slow phone the headline and the cards came seconds after the page. They are there with the first paint now, with the same motion, and the tails of g, p and y are no longer cut off. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **A link pasted into Check a pull request stays.** Pasted while the page was still loading, it vanished again. The form and its examples work from the start, Back leaves a form that can be sent again, and a check's link is read once instead of two or three times. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The Bots page opens at its top.** It scrolled itself down to the example chat. ([#759](https://github.com/Hankaws/aperture/pull/759))

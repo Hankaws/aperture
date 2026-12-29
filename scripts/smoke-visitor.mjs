@@ -470,6 +470,35 @@ try {
     await bare.close();
 
     const context = await profile(browser, { demoHost: true, phone: true });
+    // A tap on a button before the scripts are there is done once they are, and only the last one.
+    for (const [taps, wanted] of [
+      [["Dark mode", "Menu"], { menu: true, light: false }],
+      [["Menu", "Dark mode"], { menu: false, light: true }],
+    ]) {
+      const tab = await context.newPage();
+      const errors = watch(tab);
+      let arrive;
+      const tapped = new Promise((ok) => (arrive = ok));
+      await tab.route(/\/assets\/.*\.js/, async (route) => {
+        await tapped;
+        await route.fallback();
+      });
+      await tab.goto(`${base}/`, { waitUntil: "commit" });
+      for (const name of taps) await tab.getByLabel(name).or(tab.getByText(name)).first().tap();
+      arrive();
+      await tab.waitForLoadState("networkidle");
+      const got = {
+        menu: await tab.getByRole("menu", { name: "Pages" }).isVisible(),
+        light: await tab.evaluate(() => document.documentElement.dataset.theme === "light"),
+      };
+      check(
+        got.menu === wanted.menu && got.light === wanted.light,
+        `${taps.join(", then ")} tapped before the scripts are there: the last one is done once they are (${JSON.stringify(got)})`,
+      );
+      clean(errors, "an early tap");
+      await tab.evaluate(() => localStorage.clear());
+      await tab.close();
+    }
     for (const who of ["a visitor", "a person who is signed in"]) {
       const tab = await context.newPage();
       if (who !== "a visitor") await emailSignIn(tab, other);

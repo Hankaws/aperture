@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Search } from "lucide-react";
 import { showPricing } from "@/lib/billing/pricing-visible";
+import { useEarlyTap } from "@/lib/early-tap";
 import { AppearancePicker } from "./appearance-picker";
 
 /**
@@ -42,6 +43,7 @@ export function SiteTabs() {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  useEarlyTap(trigger);
   const items = ITEMS.filter((item) => item.label.toLowerCase().includes(q.trim().toLowerCase()));
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export function SiteTabs() {
       <button
         ref={trigger}
         type="button"
+        data-early="menu"
         aria-expanded={open}
         aria-haspopup="menu"
         className="flex min-h-9 items-center gap-1 text-sm text-muted hover:text-fg"

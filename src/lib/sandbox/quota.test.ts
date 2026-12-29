@@ -122,6 +122,17 @@ test("concurrent org increments never pass the cap", async () => {
   assert.equal(end.used, 200);
 });
 
+test("a Team account that has not made its team yet has the runs of the seats it pays for", async () => {
+  const { query } = await open();
+  await query(
+    `insert into user_settings (user_id, plan, billing_seats) values ('fay', 'team', 2), ('gus', 'pro', 2)`,
+    [],
+  );
+  assert.equal((await loadSandboxQuota(query, "fay", "team", "2026-11")).cap, 400);
+  // Pro is one number for the account, whatever else is stored.
+  assert.equal((await loadSandboxQuota(query, "gus", "pro", "2026-11")).cap, 70);
+});
+
 test("a Team account with no org is one seat on its own counter", async () => {
   const { query } = await open();
   await query(`insert into user_settings (user_id, plan) values ('erin', 'team')`, []);

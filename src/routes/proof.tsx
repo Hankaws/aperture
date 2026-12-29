@@ -31,12 +31,18 @@ function PrLink({ slug, url, className }: { slug: string; url: string; className
   const href = prHref(slug, url);
   if (!href)
     return (
-      <span className={cn("font-mono text-muted", className)}>
+      <span className={cn("font-mono [overflow-wrap:anywhere] text-muted", className)}>
         {slug} <span className="font-sans text-subtle">(no longer on GitHub)</span>
       </span>
     );
   return (
-    <a href={href} className={cn("font-mono text-fg underline underline-offset-2", className)}>
+    <a
+      href={href}
+      className={cn(
+        "font-mono [overflow-wrap:anywhere] text-fg underline underline-offset-2",
+        className,
+      )}
+    >
       {slug}
     </a>
   );

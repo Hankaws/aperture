@@ -406,6 +406,12 @@ html[data-theme="contrast"][data-accent="pink"] {
     outline-offset: 2px;
   }
 
+  /* A link inside a sentence is told apart by more than its colour (WCAG 1.4.1). */
+  p a.text-accent {
+    text-decoration-line: underline;
+    text-underline-offset: 2px;
+  }
+
   /* "Skip to content" focuses the page's <main> from script: no ring round the whole page. */
   main[tabindex="-1"]:focus {
     outline: none;
@@ -1578,6 +1584,17 @@ html[data-theme="contrast"][data-accent="pink"] {
   animation: rise-once 0.35s ease both;
 }
 
+/* A line for somebody who has to wait: when the rest is there at once, it never shows. */
+@keyframes shown-late {
+  from {
+    visibility: hidden;
+  }
+}
+
+.shown-late {
+  animation: shown-late 1ms 600ms backwards;
+}
+
 /* Aperture Bot's mascot (src/lib/bot/mascot.ts): it blinks, turns its blades while it works, bobs and looks while it thinks, and a ring breathes around a busy face. */
 .mascot-blink {
   animation: mascot-blink 5.5s infinite;
@@ -1966,79 +1983,92 @@ html[data-theme="contrast"][data-accent="pink"] {
   --mo-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Hidden until it scrolls into view, then it slides up at full opacity: fading the
-   opacity in left its text under 4.5:1 while the fade ran (/pricing in the light theme). */
+/* Nothing here waits for the page's scripts, which a slow phone gets seconds after the words. On the
+   first screen the words move in with the first paint, in CSS alone. Further down they are simply
+   there, until the scripts take what is still out of sight (`mo-wait`) and slide it up when it is
+   scrolled to. At full opacity all the way: fading the opacity in left its text under 4.5:1 while
+   the fade ran (/pricing in the light theme). */
 .mo-reveal {
-  visibility: hidden;
-  transform: translateY(16px);
-  transition:
-    transform 480ms var(--mo-ease),
-    visibility 0s linear 480ms;
-  transition-delay: var(--mo-delay, 0ms);
   will-change: transform;
 }
 
-.mo-reveal.mo-card-reveal {
+.mo-reveal.mo-wait {
+  visibility: hidden;
+  transform: translateY(16px);
+}
+
+.mo-reveal.mo-card-reveal.mo-wait {
   transform: translateY(18px) scale(0.985);
 }
 
-.mo-reveal.mo-above-fold {
-  opacity: 1;
-  transform: translateY(14px);
-  transition: transform 480ms var(--mo-ease);
+.mo-reveal.mo-in {
+  transition:
+    transform 480ms var(--mo-ease),
+    visibility 0s;
   transition-delay: var(--mo-delay, 0ms);
 }
 
-.mo-reveal.mo-above-fold.mo-card-reveal {
-  transform: translateY(18px) scale(0.988);
+.mo-reveal.mo-above-fold {
+  animation: mo-rise 480ms var(--mo-ease) var(--mo-delay, 0ms) backwards;
 }
 
-.mo-reveal.mo-in {
-  visibility: visible;
-  transform: none;
-  transition-delay: var(--mo-delay, 0ms), var(--mo-delay, 0ms);
+.mo-reveal.mo-above-fold.mo-card-reveal {
+  animation-name: mo-card-rise;
 }
 
 /* Inner previews settle one beat after the card and its copy, once, at full contrast. */
-.mo-preview-enter {
+.mo-wait .mo-preview-enter {
   visibility: hidden;
   transform: translateY(12px);
+}
+
+.mo-in .mo-preview-enter {
   transition:
     transform 480ms var(--mo-ease),
-    visibility 0s linear 480ms;
+    visibility 0s;
   transition-delay: calc(var(--mo-delay, 0ms) + 110ms);
 }
 
 .mo-above-fold .mo-preview-enter {
-  visibility: visible;
-  opacity: 1;
-  transition: transform 480ms var(--mo-ease);
-  transition-delay: calc(var(--mo-delay, 0ms) + 110ms);
+  animation: mo-preview-rise 480ms var(--mo-ease) calc(var(--mo-delay, 0ms) + 110ms) backwards;
 }
 
-.mo-reveal.mo-in .mo-preview-enter {
-  visibility: visible;
-  opacity: 1;
-  transform: none;
-}
-
+/* Room under the line for the tails of g, p and y, which it would cut off. */
 .mo-line {
   display: block;
   overflow: hidden;
-  padding-bottom: 0.06em;
-  margin-bottom: -0.06em;
+  padding-bottom: 0.2em;
+  margin-bottom: -0.2em;
 }
 
 .mo-line > span {
   display: block;
-  transform: translateY(105%);
-  transition: transform 500ms var(--mo-ease);
-  transition-delay: var(--mo-delay, 0ms);
+  animation: mo-line-rise 500ms var(--mo-ease) var(--mo-delay, 0ms) backwards;
 }
 
-.mo-line.mo-in > span {
-  opacity: 1;
-  transform: none;
+/* Each ends where the element is anyway. */
+@keyframes mo-rise {
+  from {
+    transform: translateY(14px);
+  }
+}
+
+@keyframes mo-card-rise {
+  from {
+    transform: translateY(18px) scale(0.988);
+  }
+}
+
+@keyframes mo-preview-rise {
+  from {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes mo-line-rise {
+  from {
+    transform: translateY(125%);
+  }
 }
 
 .mo-sheen-host {
@@ -2563,15 +2593,12 @@ html[data-theme="contrast"][data-accent="pink"] {
 
 @media (prefers-reduced-motion: reduce) {
   .mo-reveal,
-  .mo-reveal.mo-card-reveal,
   .mo-preview-enter,
-  .mo-above-fold .mo-preview-enter,
   .mo-line > span {
-    opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
+    animation: none !important;
     transition: none !important;
-    transition-delay: 0ms !important;
   }
 
   .mo-reveal *,

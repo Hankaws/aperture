@@ -210,6 +210,9 @@ export const NEW_DATABASE_DAYS = 3;
 /** How old the last copy of the database may get: one night can fail, and GitHub starts it late. */
 export const COPY_DAYS = 3;
 
+/** From this share of its limit on, a database that fills up is said while there is time to act. */
+export const ROOM_SHARE = 0.8;
+
 /** The live site, as its /api/health (src/lib/health.ts) answers, against the newest release. */
 export type SiteFacts = {
   url: string;
@@ -224,6 +227,8 @@ export type SiteFacts = {
       database?: { ms?: number; since?: string | null };
       /** The day of the last copy of the database, only where copies are made. */
       copies?: { last: string | null };
+      /** How full the database is; `allowedMb` is null where its host names no limit. */
+      room?: { usedMb: number; allowedMb: number | null };
     } | null;
   } | null;
   /** The newest published release and how long ago it came out. */
@@ -263,6 +268,13 @@ export function judgeSite(facts: SiteFacts): Finding[] {
       text: `${where} runs ${body.version}, older than ${released.version}, the newest release.${fresh ? ` That came out under ${DEPLOY_GRACE_HOURS === 1 ? "an hour" : `${DEPLOY_GRACE_HOURS} hours`} ago, so its deploy may still be running.` : " Its deploy did not land: check the deployment."}`,
     });
   }
+  const { usedMb = 0, allowedMb } = body.room ?? {};
+  // In steps of ten, so that Site watch does not write to its issue at every megabyte.
+  if (body.ok === true && allowedMb && usedMb >= allowedMb * ROOM_SHARE)
+    out.push({
+      level: "fail",
+      text: `${where} is up, but its database is more than ${Math.floor((usedMb / allowedMb) * 10)}0% full: its host allows ${allowedMb} MB. Once it is full, nobody can sign in or save.`,
+    });
   const copies = body.copies;
   if (copies && !(facts.now - Date.parse(copies.last ?? "") <= COPY_DAYS * 24 * 3_600_000))
     out.push({

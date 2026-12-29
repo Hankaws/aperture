@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { History, Maximize2, Minimize2, Pin, SquarePen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { useMenuButton } from "@/components/ui/use-menu-button";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { DEFAULT_BOT_NAME, type ChatMeta } from "@/lib/bot/my-bot";
 import { useSummon } from "@/lib/bot/summon-store";
@@ -239,19 +240,11 @@ const RECENT = 6;
  * to carry one on without leaving the page. Loaded when opened.
  */
 function ChatSwitcher({ current }: { current: string }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("pointerdown", away);
-    return () => window.removeEventListener("pointerdown", away);
-  }, [open]);
+  const { open, setOpen, box, button, onKeyDown } = useMenuButton();
   return (
-    <div ref={box} className="relative">
+    <div ref={box} onKeyDown={onKeyDown} className="relative">
       <Button
+        ref={button}
         variant="ghost"
         size="sm"
         onClick={() => setOpen((v) => !v)}
@@ -274,51 +267,40 @@ function ChatMenu({ current, onPick }: { current: string; onPick: () => void }) 
   const here = my.chats.find((c) => c.id === current);
   const [error, setError] = useState<string | null>(null);
   const item = (c: ChatMeta) => (
-    <li key={c.id}>
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          useSummon.getState().setChat(c.id);
-          onPick();
-        }}
-        aria-current={c.id === current ? "true" : undefined}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
-          c.id === current
-            ? "bg-elevated text-fg"
-            : "text-muted hover:bg-elevated/60 hover:text-fg",
-        )}
-      >
-        {c.pinned && <Pin className="size-3.5 shrink-0 fill-current text-accent" aria-hidden />}
-        <span className="truncate">{c.title}</span>
-      </button>
-    </li>
-  );
-  const label = "px-2.5 pt-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase";
-  return (
-    <div
-      role="menu"
-      aria-label="Your chats"
-      className="absolute top-full right-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-1.5 shadow-xl"
-    >
-      {/* This chat, pinned or unpinned from here: once something was said in it, it is in the list. */}
-      {here && (
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => void my.pinChat(here.id, !here.pinned).then(setError)}
-          className="mb-1 flex w-full items-center gap-2 rounded-lg border-b border-border px-2.5 py-2 text-left text-sm text-fg hover:bg-elevated/60"
-        >
-          <Pin
-            className={cn("size-3.5 shrink-0", here.pinned && "fill-current text-accent")}
-            aria-hidden
-          />
-          {here.pinned ? "Unpin this chat" : "Pin this chat"}
-        </button>
+    <button
+      key={c.id}
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        useSummon.getState().setChat(c.id);
+        onPick();
+      }}
+      aria-current={c.id === current ? "true" : undefined}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
+        c.id === current ? "bg-elevated text-fg" : "text-muted hover:bg-elevated/60 hover:text-fg",
       )}
+    >
+      {c.pinned && <Pin className="size-3.5 shrink-0 fill-current text-accent" aria-hidden />}
+      <span className="truncate">{c.title}</span>
+    </button>
+  );
+  const group = (name: string, chats: ChatMeta[]) =>
+    chats.length > 0 && (
+      <div role="group" aria-label={name}>
+        <p
+          aria-hidden
+          className="px-2.5 pt-2 pb-1 text-xs font-medium tracking-[0.12em] text-subtle uppercase"
+        >
+          {name}
+        </p>
+        {chats.map(item)}
+      </div>
+    );
+  return (
+    <div className="absolute top-full right-0 z-10 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-1.5 shadow-xl">
       {error && (
-        <p className="px-2.5 pb-1 text-xs text-danger" role="alert">
+        <p className="px-2.5 py-1 text-xs text-danger" role="alert">
           {error}
         </p>
       )}
@@ -329,24 +311,30 @@ function ChatMenu({ current, onPick }: { current: string; onPick: () => void }) 
           Your chats show here once you have said something.
         </p>
       ) : (
-        <>
-          {pinned.length > 0 && (
-            <>
-              <p className={label}>Pinned</p>
-              <ul>{pinned.map(item)}</ul>
-            </>
+        // The menu proper; the line under it is text with a link.
+        <div role="menu" aria-label="Your chats">
+          {/* This chat, pinned or unpinned from here: once something was said in it, it is in the list. */}
+          {here && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void my.pinChat(here.id, !here.pinned).then(setError)}
+              className="mb-1 flex w-full items-center gap-2 rounded-lg border-b border-border px-2.5 py-2 text-left text-sm text-fg hover:bg-elevated/60"
+            >
+              <Pin
+                className={cn("size-3.5 shrink-0", here.pinned && "fill-current text-accent")}
+                aria-hidden
+              />
+              {here.pinned ? "Unpin this chat" : "Pin this chat"}
+            </button>
           )}
-          {recent.length > 0 && (
-            <>
-              <p className={label}>Recent</p>
-              <ul>{recent.map(item)}</ul>
-            </>
-          )}
-        </>
+          {group("Pinned", pinned)}
+          {group("Recent", recent)}
+        </div>
       )}
       <p className="mt-1 border-t border-border px-2.5 pt-2 pb-1 text-xs text-subtle">
         Every chat is on the{" "}
-        <Link to="/chat" onClick={onPick} className="text-accent hover:underline">
+        <Link to="/chat" onClick={onPick} className="text-accent underline underline-offset-2">
           Chat page
         </Link>
         .

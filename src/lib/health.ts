@@ -8,6 +8,7 @@
  * Pure: the route gathers the facts; tests import this directly.
  */
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import type { DatabaseRoom } from "./database-room.ts";
 import type { DbSource } from "./database-source.ts";
 
 export type HealthFacts = {
@@ -27,6 +28,8 @@ export type HealthFacts = {
   saved: { looked: number; opened: number } | null;
   /** The UTC day of the last copy, null before the first. Null: this site makes none, or not looked at. */
   copies: { last: string | null } | null;
+  /** Null or absent: not known. */
+  room?: DatabaseRoom | null;
   /** The migration files this build ships, as paths or names. */
   shipped: string[];
 };
@@ -40,9 +43,16 @@ export type Health = {
   migrations: { shipped: number; pending: string[] };
   /** Only where the site gives out copies of its database (docs/backup.md). An old one is no outage. */
   copies?: { last: string | null };
+  /** How much room the database takes. `allowedMb` is null where the host names no limit. */
+  room?: { usedMb: number; allowedMb: number | null };
   /** What is wrong, in words, when ok is false. */
   problems: string[];
 };
+
+/** From this share of its limit on, the next save can be the one that no longer fits. */
+const FULL = 0.98;
+
+const mb = (bytes: number) => Math.round(bytes / 1024 / 1024);
 
 export function healthReport(facts: HealthFacts): { status: 200 | 503; body: Health } {
   const reachable = facts.database.applied !== null;
@@ -64,6 +74,11 @@ export function healthReport(facts: HealthFacts): { status: 200 | 503; body: Hea
     problems.push(
       "Saved projects cannot be opened: this server has another key than the one they were saved with.",
     );
+  const { room } = facts;
+  if (room?.allowed && room.used >= room.allowed * FULL)
+    problems.push(
+      `The database is as good as full: its host allows ${mb(room.allowed)} MB. Once it is full, nobody can sign in or save.`,
+    );
   const ok = problems.length === 0;
   return {
     status: ok ? 200 : 503,
@@ -79,6 +94,9 @@ export function healthReport(facts: HealthFacts): { status: 200 | 503; body: Hea
       },
       migrations: { shipped: facts.shipped.length, pending },
       ...(facts.copies && { copies: facts.copies }),
+      ...(room && {
+        room: { usedMb: mb(room.used), allowedMb: room.allowed && mb(room.allowed) },
+      }),
       problems,
     },
   };

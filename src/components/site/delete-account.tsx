@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { signOut } from "@/lib/auth/client";
 import { deleteAccount } from "@/lib/account/delete";
 import { clearGithubToken } from "@/lib/github/roundtrip";
@@ -25,40 +26,43 @@ export function DeleteAccount() {
       <label className="mt-4 block text-sm text-muted" htmlFor="delete-account">
         Type <span className="text-fg">delete</span> to confirm
       </label>
-      <input
-        id="delete-account"
-        value={phrase}
-        autoComplete="off"
-        disabled={busy}
-        onChange={(event) => setPhrase(event.target.value)}
-        className="mt-2 w-full max-w-xs rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg outline-none focus:border-accent"
-      />
-      <Button
-        variant="outline"
-        className="mt-4"
-        disabled={busy || !confirmed}
-        onClick={() => {
-          setBusy(true);
-          haltWorkspaceSync();
-          void deleteAccount()
-            .then(async (result) => {
-              if (!result.ok) throw new Error(result.error);
-              discardLocalProject();
-              clearGithubToken();
-              try {
-                await signOut("/", { flush: false });
-              } catch {
-                window.location.href = "/";
-              }
-            })
-            .catch((error: unknown) => {
-              setBusy(false);
-              toast.error(error instanceof Error ? error.message : "Could not delete the account");
-            });
-        }}
-      >
-        {busy ? "Deleting…" : "Delete account"}
-      </Button>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Input
+          id="delete-account"
+          value={phrase}
+          autoComplete="off"
+          disabled={busy}
+          onChange={(event) => setPhrase(event.target.value)}
+          className="max-w-xs"
+        />
+        <Button
+          variant="outline"
+          disabled={busy || !confirmed}
+          onClick={() => {
+            setBusy(true);
+            haltWorkspaceSync();
+            void deleteAccount()
+              .then(async (result) => {
+                if (!result.ok) throw new Error(result.error);
+                discardLocalProject();
+                clearGithubToken();
+                try {
+                  await signOut("/", { flush: false });
+                } catch {
+                  window.location.href = "/";
+                }
+              })
+              .catch((error: unknown) => {
+                setBusy(false);
+                toast.error(
+                  error instanceof Error ? error.message : "Could not delete the account",
+                );
+              });
+          }}
+        >
+          {busy ? "Deleting…" : "Delete account"}
+        </Button>
+      </div>
     </section>
   );
 }

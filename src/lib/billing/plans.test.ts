@@ -7,8 +7,10 @@ import {
   planAvailable,
   planById,
   planChangeRefusal,
+  planLine,
   planPriceUnit,
   PRICING_INTRO,
+  pricingIntro,
   pricingVisible,
   publicPlanCard,
   sandboxAllowance,
@@ -23,6 +25,11 @@ test("only the free plan can be had while checkout is closed; every plan once it
     PLANS.filter((p) => planAvailable(p, true)).map((p) => p.id),
     ["hobby", "pro", "team"],
   );
+});
+
+test("a plan in one line does not lead into a list", () => {
+  for (const plan of PLANS) assert.doesNotMatch(planLine(plan), /:$/, plan.id);
+  assert.equal(planLine(planById("team")), "Everything in Pro, and more.");
 });
 
 test("pricing is hidden when sign-in is off", () => {
@@ -136,18 +143,38 @@ test("Hobby, the plan anyone can choose, has Tab, five keys, a background job an
   assert.equal(hobby.sandboxRuns, 0);
 });
 
-test("paid plans are for sale at list price, and public cards show the price and checkout wording", () => {
-  assert.equal(paidPlansForSale, true);
-  assert.match(PRICING_INTRO, /Pro is \$12 a month/);
-  assert.match(PRICING_INTRO, /Team is \$29 per seat a month/);
-  assert.doesNotMatch(PRICING_INTRO, /coming soon|Founding price/);
-  const hobby = publicPlanCard(planById("hobby"));
-  assert.equal(hobby.comingSoon, false);
-  assert.equal(hobby.showPrice, true);
-  assert.ok(hobby.features.length > 0);
-  assert.equal(hobby.cta, "Start free");
+test("Hobby can be had whether or not the paid plans are for sale", () => {
+  for (const forSale of [true, false]) {
+    const hobby = publicPlanCard(planById("hobby"), forSale);
+    assert.equal(hobby.comingSoon, false);
+    assert.equal(hobby.showPrice, true);
+    assert.ok(hobby.features.length > 0);
+    assert.equal(hobby.cta, "Start free");
+  }
+});
+
+test("paid plans are not for sale now: no page names a price or offers a list to join", () => {
+  assert.equal(paidPlansForSale, false);
+  assert.equal(PRICING_INTRO, pricingIntro(false));
+  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
+  assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
   for (const id of ["pro", "team"] as const) {
     const card = publicPlanCard(planById(id));
+    assert.equal(card.comingSoon, true, id);
+    assert.equal(card.showPrice, false, id);
+    // Nothing keeps a list of who asked, so nothing says there is one.
+    assert.equal(card.cta, "Coming soon", id);
+    assert.ok(card.features.length > 0, id);
+    assert.doesNotMatch(card.blurb, /\$\d/);
+  }
+});
+
+test("on sale, public cards show the list price and the way to buy", () => {
+  assert.match(pricingIntro(true), /Pro is \$12 a month/);
+  assert.match(pricingIntro(true), /Team is \$29 per seat a month/);
+  assert.doesNotMatch(pricingIntro(true), /coming soon|Founding price/);
+  for (const id of ["pro", "team"] as const) {
+    const card = publicPlanCard(planById(id), true);
     assert.equal(card.comingSoon, false, id);
     assert.equal(card.showPrice, true, id);
     assert.equal(card.cta, id === "pro" ? "Get Pro" : "Get Team", id);

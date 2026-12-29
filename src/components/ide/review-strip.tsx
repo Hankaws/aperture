@@ -1,7 +1,16 @@
 import { useContext, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
-import { Check, FileDiff, LoaderCircle, MessageSquare, Sparkles, Undo2, X } from "lucide-react";
+import {
+  Check,
+  FileDiff,
+  LoaderCircle,
+  MessageSquare,
+  RotateCw,
+  Sparkles,
+  Undo2,
+  X,
+} from "lucide-react";
 import { diffStats } from "@/lib/agent/apply-edit";
 import { Button } from "@/components/ui/button";
 import { basename, cn, modSymbol } from "@/lib/utils";
@@ -44,6 +53,7 @@ const VERDICT_ICON = {
   choose: FileDiff,
   held: X,
   checking: LoaderCircle,
+  reload: RotateCw,
 };
 const VERDICT_INK = {
   safe: "text-ok",
@@ -51,6 +61,7 @@ const VERDICT_INK = {
   choose: "text-fg",
   held: "text-danger",
   checking: "text-fg",
+  reload: "text-fg",
 };
 
 /**
@@ -164,7 +175,9 @@ function VerdictBar({
   const open = applyBlockReason({ ...waits, checks: "clear" });
   const look = verdictLook(verdict);
   const Icon = VERDICT_ICON[look];
-  const dock = useContext(ApplyDockContext);
+  const bar = useContext(ApplyDockContext);
+  // With checks to load again there is no Apply yet, and what to do instead is said up here, on a phone too.
+  const dock = next.reload ? null : bar;
   const label = applyLabel(fileCount, drops !== null);
   // Held, with a way forward: Send back leads, Make it a check is a real button beside it, and
   // Apply anyway is a quiet override that asks once. One primary action instead of three.
@@ -280,6 +293,11 @@ function VerdictBar({
             Send back
           </Button>
         </>
+      ) : next.reload ? (
+        <Button size="sm" className="ml-auto h-8 px-3 pointer-coarse:h-11" onClick={next.reload}>
+          <RotateCw className="size-3.5" />
+          Reload the page
+        </Button>
       ) : (
         <Button
           size="sm"

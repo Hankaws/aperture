@@ -17,7 +17,8 @@ export async function runHook(
   opts: { before?: Record<string, string>; signal?: AbortSignal } = {},
 ): Promise<HookRun> {
   const run = await runTestsInBrowser(files, { script: hook.script, signal: opts.signal });
-  if (run.kind === "unsupported") return { hook, state: "unsupported", reason: run.reason };
+  if (run.kind === "unsupported")
+    return { hook, state: "unsupported", reason: run.reason, unloaded: run.unloaded };
   let preexisting = false;
   if (!run.passed && !run.timedOut && opts.before) {
     const earlier = await runTestsInBrowser(opts.before, {

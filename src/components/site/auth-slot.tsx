@@ -22,7 +22,7 @@ export function AuthSlot({
   }
   if (user) {
     return (
-      <div className="flex min-w-0 items-center gap-5">
+      <div className="flex min-w-0 items-center gap-3 min-[380px]:gap-5">
         {!compact && (
           <Link
             to="/app"

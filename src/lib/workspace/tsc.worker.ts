@@ -122,7 +122,7 @@ export type TscReply =
       ms: number;
       timing: { libs: number; after: number; before: number };
     }
-  | { id: number; error: string };
+  | { id: number; error: string; unloaded?: true };
 
 const LIB_PREFIX = "/node_modules/typescript/lib/";
 const libLoaders = import.meta.glob("/node_modules/typescript/lib/lib.*.d.ts", {

@@ -91,6 +91,7 @@ import {
 } from "@/lib/bot/private-chat";
 import { cn } from "@/lib/utils";
 import { BotAvatar } from "./bot-avatar";
+import { followEnd } from "./follow-end";
 import { FollowUps } from "./follow-ups";
 import { MascotAvatar } from "./mascot";
 import { Typing } from "./typing";
@@ -257,7 +258,7 @@ export function PrivateChat({
   }, []);
 
   useEffect(() => {
-    if (shown) end.current?.scrollIntoView({ block: "nearest" });
+    if (shown) followEnd(end.current, entries.length > 0 || busy);
   }, [entries.length, busy, live, shown]);
 
   // Leaving (a bubble closed for good, another page): an answer still being written stops.

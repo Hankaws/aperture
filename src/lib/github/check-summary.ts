@@ -4,6 +4,7 @@
  * themselves so the check page can say it without loading them.
  */
 import type { CheckRow } from "../workspace/checks.ts";
+import { asWritten } from "./as-written.ts";
 
 export type Verdict = "red" | "look" | "clear";
 
@@ -66,12 +67,13 @@ export function shareMarkdown(
   ci?: string,
 ): string {
   const lines = rows.map(
-    (row) => `- ${MARK[row.status]} **${row.label}**: ${row.detail.replace(/\s+/g, " ")}`,
+    (row) =>
+      `- ${MARK[row.status]} **${asWritten(row.label)}**: ${asWritten(row.detail.replace(/\s+/g, " "))}`,
   );
   return [
     `**Aperture checked this pull request: ${headline(rows)}.**`,
     "",
-    ...(ci ? [ci, ""] : []),
+    ...(ci ? [asWritten(ci), ""] : []),
     ...lines,
     "",
     `[The full check](${link}) · [Check every pull request with Agent Check](${setupLink})`,

@@ -5,6 +5,7 @@ import {
   changesSince,
   cleanGithubToken,
   fileStamp,
+  modeReader,
   sendable,
   stampFiles,
   stampsAfterSend,
@@ -58,6 +59,33 @@ test("blobModes keeps executables and symlinks, and nothing else", () => {
   );
   assert.equal(blobModes(null).size, 0);
   assert.equal(blobModes({ message: "Not Found" }).size, 0);
+});
+
+test("a file that moved keeps the mode of the one it was", () => {
+  const listed = [
+    { path: "build.sh", mode: "100755", type: "blob", sha: "a1" },
+    { path: "lint.sh", mode: "100755", type: "blob", sha: "b2" },
+    { path: "latest", mode: "120000", type: "blob", sha: "c3" },
+    { path: "stay.sh", mode: "100755", type: "blob", sha: "d4" },
+    { path: "tools/lint.sh", mode: "100644", type: "blob", sha: "e5" },
+  ];
+  const deleted = (path: string) => ({ path, deleted: true as const });
+  const written = (path: string) => ({ path, content: "" });
+  const mode = modeReader(listed, [
+    ...["build.sh", "lint.sh", "latest"].map(deleted),
+    ...["scripts/make.sh", "scripts/lint.sh", "docs/latest", "stay.sh"].map(written),
+  ]);
+  // Told by its content, whatever it is called now.
+  assert.equal(mode("scripts/make.sh", "a1"), "100755");
+  assert.equal(mode("docs/latest", "c3"), "120000");
+  // Changed on the way: a script is told by its name, and a link is not, since it could be a file now.
+  assert.equal(mode("scripts/lint.sh", "f6"), "100755");
+  assert.equal(mode("docs/latest", "f6"), "100644");
+  // What was there before keeps its own mode, and a copy of a file that stays is a new file.
+  assert.equal(mode("stay.sh", "f6"), "100755");
+  assert.equal(mode("tools/lint.sh", "f6"), "100644");
+  assert.equal(mode("copy.sh", "d4"), "100644");
+  assert.equal(modeReader(null, [])("a.ts", "a1"), "100644");
 });
 
 test("Composer's lessons stay out of a send unless they are ticked in", () => {

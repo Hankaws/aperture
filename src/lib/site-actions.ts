@@ -4,6 +4,7 @@
  * the list and its order are tested without a page.
  */
 import type { Accent, Density, EditorTheme } from "./appearance.ts";
+import { paidPlansForSale } from "./billing/plans.ts";
 import { parsePullLink, pullLinkPath } from "./github/pull-link.ts";
 
 /** Something the search runs in the page instead of going somewhere. */
@@ -136,7 +137,9 @@ export function siteItems(query: string, context: SiteContext): SiteItem[] {
       ? [
           {
             label: "Pricing",
-            hint: "Hobby is free. Pro is $12 a month. Team is $29 per seat.",
+            hint: paidPlansForSale
+              ? "Hobby is free. Pro is $12 a month. Team is $29 per seat."
+              : "Hobby is free. Pro and Team are coming soon.",
             to: "/pricing",
           },
         ]

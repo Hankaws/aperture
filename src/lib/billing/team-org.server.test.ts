@@ -13,6 +13,9 @@ import {
   setTeamOrgSeats,
   type TeamOrgDeps,
 } from "./team-org.server.ts";
+import { accountPlan, type SeatRow } from "./seat-plan.ts";
+import { entitlementsFor } from "./entitlements.server.ts";
+import { consumeSandboxRun, loadSandboxQuota } from "../sandbox/quota.ts";
 
 const HOSTED = { APERTURE_DEPLOYMENT_MODE: "hosted" };
 
@@ -59,6 +62,24 @@ async function seed(userId: string, plan: string, email = `${userId}@example.tes
     [userId, email],
   );
   await db.query("insert into user_settings(user_id, plan) values ($1, $2)", [userId, plan]);
+}
+
+/** A Team subscription for so many seats, paid up for a month. */
+async function subscribe(userId: string, seats: number | null, status = "active") {
+  await db.query(
+    `update user_settings
+        set plan = 'team', billing_subscription_id = $1 || '_sub', billing_status = $3,
+            billing_period_end = now() + interval '30 days', billing_seats = $2
+      where user_id = $1`,
+    [userId, seats, status],
+  );
+}
+
+async function planNow(userId: string) {
+  const { rows } = await db.query<SeatRow>("select * from user_settings where user_id = $1", [
+    userId,
+  ]);
+  return accountPlan(sql.query, userId, rows[0]);
 }
 
 async function orgOf(userId: string) {
@@ -175,6 +196,20 @@ describe("team org seats against PGLite", () => {
       );
     }
     assert.equal(await orgOf("s_m1"), created.ok && created.org ? created.org.id : null);
+
+    // Names for everyone in the team, addresses only for those who manage it.
+    const seen = async (viewer: string) => {
+      const view = await getTeamOrg(viewer, deps);
+      return view.ok && view.org ? view.org.members.map((m) => [m.name, m.email]) : null;
+    };
+    assert.deepEqual(await seen("s_owner"), [
+      ["s_owner", "s_owner@example.test"],
+      ["s_m1", "Seat.One@example.test"],
+    ]);
+    assert.deepEqual(await seen("s_m1"), [
+      ["s_owner", ""],
+      ["s_m1", ""],
+    ]);
 
     const second = await addTeamOrgMember("s_owner", { member: "s_m2" }, deps);
     assert.equal(second.ok, true);
@@ -386,6 +421,137 @@ describe("team org seats against PGLite", () => {
     const result = await getTeamOrg("whoever", { env: HOSTED, sql: sqlBroken });
     assert.equal(codeOf(result), "org_unavailable");
     assert.doesNotMatch(JSON.stringify(result), /db-internal-host|secret/);
+  });
+
+  it("a subscription decides how many seats there are", async () => {
+    await seed("sub_owner", "hobby");
+    await subscribe("sub_owner", 3);
+    const before = await getTeamOrg("sub_owner", deps);
+    assert.ok(before.ok);
+    assert.deepEqual([before.canCreate, before.paidSeats], [true, 3]);
+
+    const created = await createTeamOrg("sub_owner", { seats: 50 }, deps);
+    assert.ok(created.ok && created.org);
+    assert.deepEqual(
+      [created.org.seats, created.org.seatsBySubscription, created.org.active],
+      [3, true, true],
+    );
+    for (const seats of [2, 4, 500]) {
+      assert.equal(
+        codeOf(await setTeamOrgSeats("sub_owner", { seats }, deps)),
+        "seats_by_subscription",
+      );
+    }
+    // One from before the number was kept has what Team is sold with.
+    await seed("sub_older", "hobby");
+    await subscribe("sub_older", null);
+    const older = await createTeamOrg("sub_older", { seats: 50 }, deps);
+    assert.ok(older.ok && older.org?.seats === 2);
+  });
+
+  it("a seat gives its holder Team, as long as it is paid for", async () => {
+    await seed("g_owner", "hobby");
+    await seed("g_first", "hobby");
+    await seed("g_last", "hobby");
+    await seed("g_pro", "pro");
+    await subscribe("g_owner", 4);
+    assert.ok((await createTeamOrg("g_owner", {}, deps)).ok);
+    for (const member of ["g_first", "g_pro", "g_last"]) {
+      assert.equal(await planNow(member), member === "g_pro" ? "pro" : "hobby");
+      assert.ok((await addTeamOrgMember("g_owner", { member }, deps)).ok);
+    }
+    // The owner comes first, the others in the order they joined.
+    for (const [minute, member] of ["g_first", "g_pro", "g_last", "g_owner"].entries()) {
+      await db.query(
+        "update billing_org_members set created_at = now() + $2 * interval '1 minute' where user_id = $1",
+        [member, minute],
+      );
+    }
+    const plans = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          ["g_owner", "g_first", "g_pro", "g_last"].map(async (id) => [id, await planNow(id)]),
+        ),
+      );
+    const all = { g_owner: "team", g_first: "team", g_pro: "pro", g_last: "team" };
+    assert.deepEqual(await plans(), all);
+
+    // The limits of a run and of a job go by it, and the runs come from the team's pool.
+    const limits = await entitlementsFor("g_last", HOSTED, new Date(), sql);
+    assert.equal(limits.plan, "team");
+    assert.equal(limits.capabilities.sandbox_runs?.quota?.cap, 800);
+
+    // Fewer seats are paid for now: the owner keeps theirs, and whoever joined last goes without.
+    await db.query("update billing_orgs set seats = 3 where id = $1", [await orgOf("g_owner")]);
+    assert.deepEqual(await plans(), { ...all, g_last: "hobby" });
+    const view = await getTeamOrg("g_owner", deps);
+    assert.ok(view.ok && view.org);
+    assert.deepEqual(
+      view.org.members.filter((m) => !m.seated).map((m) => m.userId),
+      ["g_last"],
+    );
+    await db.query("update billing_orgs set seats = 4 where id = $1", [await orgOf("g_owner")]);
+
+    await subscribe("g_owner", 4, "canceled");
+    assert.deepEqual(await plans(), {
+      g_owner: "hobby",
+      g_first: "hobby",
+      g_pro: "pro",
+      g_last: "hobby",
+    });
+    const ended = await getTeamOrg("g_first", deps);
+    assert.ok(ended.ok && ended.org?.active === false);
+
+    await subscribe("g_owner", 4);
+    assert.ok((await leaveTeamOrg("g_first", deps)).ok);
+    assert.deepEqual(await plans(), { ...all, g_first: "hobby" });
+    // The one who paid is gone, and with them the plan.
+    await db.query("select * from aperture_purge_account($1)", ["g_owner"]);
+    assert.equal(await planNow("g_last"), "hobby");
+  });
+
+  it("an admin adds people on the team's plan, not on their own", async () => {
+    await seed("h_owner", "hobby");
+    await seed("h_admin", "pro");
+    await seed("h_new", "hobby");
+    await seed("h_late", "hobby");
+    await subscribe("h_owner", 4);
+    assert.ok((await createTeamOrg("h_owner", {}, deps)).ok);
+    assert.ok((await addTeamOrgMember("h_owner", { member: "h_admin", role: "admin" }, deps)).ok);
+    assert.ok((await addTeamOrgMember("h_admin", { member: "h_new" }, deps)).ok);
+    await subscribe("h_owner", 4, "canceled");
+    assert.equal(
+      codeOf(await addTeamOrgMember("h_admin", { member: "h_late" }, deps)),
+      "team_plan_required",
+    );
+    // A seat gives no right to a team of one's own.
+    await subscribe("h_owner", 4);
+    assert.ok((await leaveTeamOrg("h_new", deps)).ok);
+    assert.equal(codeOf(await createTeamOrg("h_new", {}, deps)), "team_plan_required");
+  });
+
+  it("the runs used this month go with the payer into a team and out of it", async () => {
+    const now = new Date();
+    const period = now.toISOString().slice(0, 7);
+    await seed("r_owner", "hobby");
+    await subscribe("r_owner", 2);
+    const use = async (times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        const quota = await loadSandboxQuota(sql.query, "r_owner", "team", period);
+        assert.equal(await consumeSandboxRun(sql.query, "r_owner", quota, period), true);
+      }
+      return loadSandboxQuota(sql.query, "r_owner", "team", period);
+    };
+    assert.deepEqual([(await use(3)).used, (await use(0)).cap], [3, 400]);
+    for (const expected of [5, 7]) {
+      const created = await createTeamOrg("r_owner", {}, deps);
+      assert.ok(created.ok && created.org);
+      assert.equal(created.org.sandboxPool.used, expected - 2);
+      const inTeam = await use(2);
+      assert.deepEqual([inTeam.used, inTeam.cap, inTeam.orgId], [expected, 400, created.org.id]);
+      assert.ok((await leaveTeamOrg("r_owner", deps)).ok);
+      assert.deepEqual([(await use(0)).used, (await use(0)).orgId], [expected, null]);
+    }
   });
 
   it("lets a lone owner dissolve the org and create another later", async () => {

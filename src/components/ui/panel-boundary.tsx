@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { ReportLink } from "@/components/ui/report-link";
+import { isMissingPart, isNetworkError, wordsOf } from "@/lib/ask-server";
 import { errorPlace } from "@/lib/error-place";
 import { cn } from "@/lib/utils";
 
@@ -28,8 +29,11 @@ export class PanelBoundary extends Component<Props, State> {
   render() {
     if (!this.state.failed) return this.props.children;
     const { error } = this.state;
-    const message = error instanceof Error && error.message ? error.message : "This panel stopped.";
-    const place = errorPlace(error);
+    const message = wordsOf(error, "This panel stopped.");
+    // Neither is a fault of the panel: a file of the page that did not come, and no connection.
+    const missing = isMissingPart(error);
+    const ours = !missing && !isNetworkError(error);
+    const place = ours ? errorPlace(error) : [];
     const retry = () => this.setState({ failed: false, error: null });
     const button = "rounded-md border border-border px-2.5 py-1 text-xs text-fg hover:bg-elevated";
     return (
@@ -53,8 +57,13 @@ export class PanelBoundary extends Component<Props, State> {
           </ul>
         )}
         <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <button type="button" className={button} onClick={retry}>
-            Try again
+          <button
+            type="button"
+            className={button}
+            // React keeps to its answer that the file is missing: only a new page asks again.
+            onClick={missing ? () => window.location.reload() : retry}
+          >
+            {missing ? "Reload the page" : "Try again"}
           </button>
           {this.props.reset && (
             <button
@@ -69,12 +78,14 @@ export class PanelBoundary extends Component<Props, State> {
             </button>
           )}
         </div>
-        <ReportLink
-          error={{ message: `${this.props.name}: ${message}`, place }}
-          className="inline-flex min-h-6 items-center text-xs text-muted underline underline-offset-2 hover:text-fg"
-        >
-          Report this in a public issue
-        </ReportLink>
+        {ours && (
+          <ReportLink
+            error={{ message: `${this.props.name}: ${message}`, place }}
+            className="inline-flex min-h-6 items-center text-xs text-muted underline underline-offset-2 hover:text-fg"
+          >
+            Report this in a public issue
+          </ReportLink>
+        )}
       </div>
     );
   }

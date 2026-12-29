@@ -35,6 +35,10 @@ export const LIMITS = {
   botChat: 12,
   /** Checkouts and billing pages: each one calls Polar. */
   billing: 10,
+  /** What Settings shows of the plan and the team: two reads a visit, and two after each change. */
+  usage: 60,
+  /** Changes to a team: who is in it, as what, and its seats. */
+  team: 20,
   /** Model lists from a custom endpoint. */
   models: 12,
   /** Replay runs from signed-out visitors, all together: they cost no model, only server time. */
@@ -72,6 +76,8 @@ const WHAT: Record<LimitName, string> = {
   botAsk: "asks to Aperture Bot",
   botChat: "messages to Aperture Bot",
   billing: "checkouts",
+  usage: "looks at your plan",
+  team: "changes to your team",
   models: "model lists",
   demo: "demo runs from signed-out visitors",
   pullCards: "pull request cards",

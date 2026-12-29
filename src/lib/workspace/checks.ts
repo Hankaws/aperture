@@ -56,6 +56,8 @@ export type CheckRow = {
   path?: string;
   /** For a red row: what the editor saw, in full (every issue, a stack, the code where it broke). Sent with a fix. */
   evidence?: string;
+  /** The part of Aperture that runs it did not load. It can run here: see `waitForParts`. */
+  unloaded?: true;
 };
 
 /** How the staged version of the page rendered, off screen. `null`: nothing to render. */
@@ -78,7 +80,7 @@ export type RenderResult =
 export type BrowserTests =
   | null
   | { state: "running"; script: string }
-  | { state: "unsupported"; reason: string }
+  | { state: "unsupported"; reason: string; unloaded?: true }
   | {
       state: "done";
       script: string;
@@ -556,7 +558,11 @@ export function changeChecks(input: {
         : tsc?.state === "done"
           ? tscRow(tsc, typed, snapshot)
           : tsc?.state === "unavailable"
-            ? { ...light, detail: `${light.detail} (tsc did not run: ${tsc.reason})` }
+            ? {
+                ...light,
+                detail: `${light.detail} (tsc did not run: ${tsc.reason})`,
+                unloaded: tsc.unloaded,
+              }
             : light;
 
   const preview: CheckRow =
@@ -772,7 +778,13 @@ export function hookRow(run: HookRun): CheckRow {
   if (run.state === "running")
     return { id, label, status: "running", detail: `Running ${command} in the browser…` };
   if (run.state === "unsupported")
-    return { id, label, status: "skip", detail: `Not run: ${run.reason}` };
+    return {
+      id,
+      label,
+      status: "skip",
+      detail: `Not run: ${run.reason}`,
+      unloaded: run.unloaded,
+    };
   if (run.passed) return { id, label, status: "pass", detail: `${command} passed in the browser.` };
   if (run.preexisting)
     return {
@@ -797,7 +809,13 @@ function testLabel(script: string | null): string {
 function browserRow(browser: Exclude<BrowserTests, null>): CheckRow {
   const where = (browser.state === "done" && browser.where) || "in the browser";
   if (browser.state === "unsupported") {
-    return { id: "tests", label: "Tests", status: "skip", detail: `Not run: ${browser.reason}` };
+    return {
+      id: "tests",
+      label: "Tests",
+      status: "skip",
+      detail: `Not run: ${browser.reason}`,
+      unloaded: browser.unloaded,
+    };
   }
   if (browser.state === "running") {
     return {
@@ -893,6 +911,19 @@ export function verifyForPending(
 
 /** An automatic fix goes out only right after the run, never for an old change reopened later. */
 export const AUTO_FIX_WINDOW_MS = 10 * 60_000;
+
+/**
+ * A check whose part did not load says nothing about the change, and a new page brings the part. So
+ * the strip lets Apply wait for it, like for one that still runs, and offers to load the page again.
+ * Red stays red: the light type check can have found something without the compiler.
+ */
+export function waitForParts(rows: CheckRow[]): CheckRow[] {
+  return rows.map((row) =>
+    row.unloaded && row.status !== "fail"
+      ? { ...row, status: "running", detail: "Not run yet: its part of Aperture did not load." }
+      : row,
+  );
+}
 
 /** The preview and the browser tests have both finished, so the look is real. */
 export function checksReady(

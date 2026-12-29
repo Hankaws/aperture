@@ -5,7 +5,8 @@
  * may happen: plan allowance, monthly count, and a configured backend. It answers
  * in the agent's own terms, because its reply is what the model reads next.
  */
-import { effectivePlan, runPeriod, type BillingRow } from "../billing/subscription.ts";
+import { accountPlan, type SeatRow } from "../billing/seat-plan.ts";
+import { runPeriod } from "../billing/subscription.ts";
 import { spendOwnerId } from "../auth/visitor.ts";
 import {
   approvalForRun,
@@ -95,16 +96,16 @@ export async function runScript(
   }
   // Runs bill the operator: anonymous visitors share one monthly allowance.
   const payer = spendOwnerId(ctx.userId);
-  const rows = await sql.query<BillingRow>(
+  const rows = await sql.query<SeatRow>(
     `select plan, billing_subscription_id, billing_status, billing_period_end, billing_cancel_at,
-           billing_past_due_since
+           billing_past_due_since, billing_org_id
     from user_settings where user_id = $1`,
     [payer],
   );
-  const accountPlan = effectivePlan(rows[0]);
+  const planId = await accountPlan(query, payer, rows[0]);
   const period = runPeriod();
-  const quota = await loadSandboxQuota(query, payer, accountPlan, period);
-  const gate = checkAllowance(accountPlan, quota.used, quota.period, period, quota.seats);
+  const quota = await loadSandboxQuota(query, payer, planId, period);
+  const gate = checkAllowance(planId, quota.used, quota.period, period, quota.seats);
   if (!gate.ok) return { text: gate.reason, passed: false, counted: false, ran: false };
 
   // Hosted deployments also check the account's server-side entitlements here,

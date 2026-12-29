@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   Check,
@@ -70,8 +70,14 @@ const SAMPLE: Ok = sampleCheckResult(new Date("2026-12-17T09:00:00Z"));
 /** The check page: paste a public pull request's link, read Aperture's checks on it, share the result. */
 export function PullCheck({ pr, example = false }: { pr?: string; example?: boolean }) {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const fromPath = pr ? pullLinkFromPath(pr) : null;
   const [text, setText] = useState(fromPath ? pullUrl(fromPath) : "");
+  const field = useRef<HTMLInputElement>(null);
+  // Pasted before the page's scripts were there: the field still holds it, until it is drawn again.
+  useLayoutEffect(() => {
+    if (field.current?.value) setText(field.current.value);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
@@ -84,15 +90,16 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
   useEffect(() => setRecent(readRecent()), []);
 
   useEffect(() => {
-    if (!pr) return;
-    let cancel = false;
-    const link = pullLinkFromPath(pr);
-    if (link) setText(pullUrl(link));
-    setBusy(true);
+    // Back at the form, from a result or while one is read: neither belongs there.
+    setBusy(Boolean(pr));
     setError(null);
     setConnect(false);
     setResult(null);
     setSince(null);
+    if (!pr) return;
+    let cancel = false;
+    const link = pullLinkFromPath(pr);
+    if (link) setText(pullUrl(link));
     checkPublicPull({ data: { pr } })
       .then((out) => {
         if (cancel) return;
@@ -140,7 +147,9 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
 
   return (
     <div className="mx-auto max-w-3xl">
+      {/* Sent before the page's scripts are there, the browser opens the same address itself. */}
       <form
+        action="/check"
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
@@ -152,6 +161,8 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
         </label>
         <input
           id="pull-link"
+          ref={field}
+          name="pr"
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Paste the link someone sent you"
@@ -159,7 +170,12 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           spellCheck={false}
           className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60"
         />
-        <Button type="submit" size="lg" disabled={busy || !text.trim()} className="h-11">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={hydrated && (busy || !text.trim())}
+          className="h-11"
+        >
           {busy && <Loader2 className="size-4 animate-spin" />}
           Check it
         </Button>
@@ -171,15 +187,12 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
         >
           <span>Or see one:</span>
           {EXAMPLES.map((example) => (
-            <button
+            <Link
               key={example.pr}
-              type="button"
+              to="/check"
+              search={{ pr: pullLinkPath(parsePullLink(example.pr)!) }}
               data-example={example.verdict}
               title={example.pr}
-              onClick={() => {
-                setText(example.pr);
-                submit(example.pr);
-              }}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 py-1 text-sm text-fg hover:bg-elevated"
             >
               <span
@@ -199,7 +212,7 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
                     ? "left one thing to look at"
                     : "got nothing wrong"}
               </span>
-            </button>
+            </Link>
           ))}
         </div>
       )}

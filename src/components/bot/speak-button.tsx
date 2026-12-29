@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { Square, Volume2 } from "lucide-react";
 import { speakable } from "@/lib/bot/speak";
 
 /** Reads a reply aloud, and stops while it is being read. Hidden where the browser cannot speak. */
 export function SpeakButton({ text }: { text: string }) {
-  const [can, setCan] = useState(false);
+  // Known at the first draw, so the chat has scrolled to the end of an answer with its button.
+  const can = useHydrated() && "speechSynthesis" in window;
   const [on, setOn] = useState(false);
   useEffect(() => {
-    setCan(typeof window !== "undefined" && "speechSynthesis" in window);
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window)
         window.speechSynthesis.cancel();

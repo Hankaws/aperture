@@ -9,8 +9,8 @@ monitoring, or sends anything anywhere.
 
 | What | Sees | How fast | Where it goes |
 | --- | --- | --- | --- |
-| [\`/api/health\`](../src/routes/api/health.ts) | Database reachable, migrations run, saved projects open with the key, version, and the day of the last nightly copy where copies are made. 200 when well, 503 when not. | When asked | Whoever asks |
-| "Site watch" ([\`site-watch.yml\`](../.github/workflows/site-watch.yml), [\`scripts/site-watch.ts\`](../scripts/site-watch.ts)) | Site gone, not healthy, empty new database, missing files, last copy more than three days old. Three tries in a row. | Asks every half hour; GitHub can start it hours late | Issue "The live site has a problem" |
+| [\`/api/health\`](../src/routes/api/health.ts) | Database reachable, migrations run, saved projects open with the key, version, how full the database is, and the day of the last nightly copy where copies are made. 200 when well, 503 when not. | When asked | Whoever asks |
+| "Site watch" ([\`site-watch.yml\`](../.github/workflows/site-watch.yml), [\`scripts/site-watch.ts\`](../scripts/site-watch.ts)) | Site gone, not healthy, empty new database, database 80% full, missing files, last copy more than three days old. Three tries in a row. | Asks every half hour; GitHub can start it hours late | Issue "The live site has a problem" |
 | "Release check" ([\`release-verify.yml\`](../.github/workflows/release-verify.yml)) | Version against the newest release, and the two actions built from Aperture | Once a day, often late | A red run |
 | Backup workflow in the private repository ([backup.md](backup.md)) | A nightly copy that failed | When the run ends | GitHub mails the owner of a failed run |
 | Deletion journal check ([\`scripts/check-deletion-journal.mjs\`](../scripts/check-deletion-journal.mjs)) | Only on a host with an independent journal, which Grok's hosting is not ([deletion-journal.md](deletion-journal.md)) | When run | Exit 1 or 2 ([deletion-recovery-operations.md](deletion-recovery-operations.md)) |

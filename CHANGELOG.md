@@ -65,6 +65,8 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **Ctrl+P finds the file or the command you type.** The best match comes first, a file's name before its folders, and only commands that have the typed words are listed. `store.ts:12` goes to the same file. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
+
 - **Aperture Agent Check on npm moves to 1.2.1.** The package version goes from 1.2.0 to 1.2.1, so the `agent-check-v1.2.1` tag publishes it. It includes the `typescript.cjs` packaging fix for TypeScript 6 and 7 and stops false ContractDiff warnings when values move to another list or Set ([#763](https://github.com/Hankaws/aperture/pull/763)).
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 

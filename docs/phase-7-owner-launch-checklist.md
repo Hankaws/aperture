@@ -11,7 +11,7 @@ Work through every item below and record the decision before setting `APERTURE_P
 - [x] Team seat minimum is **2**. `TEAM_ORG_MIN_SEATS` is 2 and `TEAM_ORG_MAX_SEATS` stays 500. One person stays on Pro. A Team org is $29 per seat at list price ($58 for the minimum), with 200 sandbox runs per seat in one shared pool.
 - [ ] In Polar, the Team product is priced by the seat with a minimum of 2, and buyers may change the seats themselves (Settings → Customer Portal → Allow seat management). The number of seats in a team follows what Polar says, so without seats on the product every Team subscription counts as two.
 - [x] Use list prices only. Leave both Polar discount IDs unset and verify that neither product allows a trial or a coupon.
-- [x] Decide whether `paidPlansForSale` in `src/lib/billing/plans.ts` should be turned on so public pricing shows paid plans. The owner opened sales. The flag is on. Pro shows $12 a month and Team shows $29 per seat a month. Founding discounts stay off. A self-hosted copy still does not sell plans.
+- [x] Decide whether `paidPlansForSale` in `src/lib/billing/plans.ts` should be turned on so public pricing shows paid plans. The owner opened sales on 26 December 2026. They are paused since: the flag is off, both plans show as coming soon, and the server opens no checkout for money, whatever the host's settings say. On again, Pro shows $12 a month and Team shows $29 per seat a month. Founding discounts stay off. A self-hosted copy still does not sell plans.
 
 ## 2. Polar sandbox end-to-end test
 
@@ -51,4 +51,5 @@ Work through every item below and record the decision before setting `APERTURE_P
 
 ## 7. Go / no-go
 
-- [x] The owner approved live sales. `paidPlansForSale` is on. Checkout still requires the hosted deployment to have `APERTURE_DEPLOYMENT_MODE=hosted`, `APERTURE_BILLING_PROVIDER=polar`, `APERTURE_BILLING_ENABLED=1`, and `APERTURE_POLAR_LIVE_APPROVED=1`.
+- [ ] Open the sale again: turn `paidPlansForSale` on in a pull request and publish it, once everything the two plans name has been tried on the hosted site: the hosted check on a pull request, and a test run in the sandbox.
+- [x] The owner approved live sales on 26 December 2026. Besides `paidPlansForSale`, checkout requires the hosted deployment to have `APERTURE_DEPLOYMENT_MODE=hosted`, `APERTURE_BILLING_PROVIDER=polar`, `APERTURE_BILLING_ENABLED=1`, and `APERTURE_POLAR_LIVE_APPROVED=1`.

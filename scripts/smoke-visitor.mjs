@@ -573,19 +573,24 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // Paid plans are on sale. CI has no Polar account, so Get Pro must refuse
-    // and leave the account on Hobby. It must not open a checkout.
+    // Whether or not the paid plans are on sale (paidPlansForSale), nothing here may open a
+    // checkout: CI has no Polar account, so Get Pro must refuse and leave the account on Hobby.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: clicking any sooner tests the race, not the button.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const pro = page.getByRole("button", { name: "Get Pro" }).first();
-    check(await pro.isEnabled(), "Pro offers Get Pro on the pricing page");
-    await pro.click();
-    check(
-      await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
-      "Get Pro refuses when this deployment has no Polar account",
-    );
+    const buy = page.getByRole("button", { name: /^Get (Pro|Team)$/ });
+    if ((await buy.count()) === 0) {
+      const soon = page.getByRole("button", { name: "Coming soon", disabled: true });
+      check((await soon.count()) === 2, "Pro and Team are coming soon on the pricing page");
+      check(!/\$[1-9]/.test(await bodyText(page)), "The pricing page names no price to pay");
+    } else {
+      await buy.first().click();
+      check(
+        await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
+        "Get Pro refuses when this deployment has no Polar account",
+      );
+    }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");
     clean(errors, "plans");

@@ -145,7 +145,7 @@ export async function chatFor(
   `;
   const row = rows[0];
   if (!row) return { entries: [], updatedAt: null };
-  let parsed: unknown = [];
+  let parsed: unknown;
   try {
     parsed = JSON.parse(openText(row.entries));
   } catch {

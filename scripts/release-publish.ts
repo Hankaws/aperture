@@ -102,7 +102,7 @@ function checkSignIn() {
     throw new Stop("The GitHub CLI cannot read the repository. Sign in: gh auth login -s workflow");
   }
   // A classic token lists its scopes; without `workflow` it cannot start the builds.
-  let status = "";
+  let status: string;
   try {
     status = gh(["auth", "status"]);
   } catch (error) {

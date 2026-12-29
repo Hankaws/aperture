@@ -697,7 +697,7 @@ export function createTsService(ts: Ts): TsService {
       const name = `/${path}`;
       if (!texts.has(name)) return [];
       const range = start === end ? start : { pos: start, end };
-      let found: readonly ts.ApplicableRefactorInfo[] = [];
+      let found: readonly ts.ApplicableRefactorInfo[];
       try {
         found = service.getApplicableRefactors(
           name,
@@ -806,7 +806,7 @@ export function createTsService(ts: Ts): TsService {
             continue;
           lookups += 1;
           const first = same[0]!;
-          let found: readonly ts.CodeFixAction[] = [];
+          let found: readonly ts.CodeFixAction[];
           try {
             found = service.getCodeFixesAtPosition(
               name,

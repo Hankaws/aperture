@@ -241,7 +241,7 @@ export function endpointNeedsKey(base: string): boolean {
 export function endpointKeyHint(status: number, keySent: boolean, base?: string): string {
   if (status !== 401 && status !== 403) return "";
   if (keySent) return " Check the endpoint's key in Settings, on the Models tab.";
-  let host = "";
+  let host: string;
   try {
     host = new URL(base ?? "").hostname.toLowerCase();
   } catch {

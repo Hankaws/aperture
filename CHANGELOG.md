@@ -68,6 +68,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Enterprise mode sends only what you typed.** Each part of a request says whether it may go, and a part that says nothing stays on the server. Tab, inline edit and reviews are off there, because they send code. `docs/privacy-modes.md` says what that means for your work. ([#790](https://github.com/Hankaws/aperture/pull/790))
 - **A seat in a team gives the Team plan.** Whoever is added to a team has Team for as long as the seat is paid for. A plan you pay for yourself comes first. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))

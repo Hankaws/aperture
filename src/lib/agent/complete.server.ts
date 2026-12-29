@@ -41,6 +41,12 @@ export type ChatMessage = {
   cache?: boolean;
   /** On the user's message: images they attached to this turn (`images.ts`). */
   images?: AgentImage[];
+  /**
+   * What of this message Enterprise spec-only mode may send (`security/privacy-mode.server.ts`).
+   * `true`: all of its text, because the person typed it, Aperture's own code holds it, or the model
+   * wrote it in this very turn. A string: that text in place of the whole. Absent: nothing of it.
+   */
+  spec?: true | string;
 };
 
 export type Completion = {

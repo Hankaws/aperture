@@ -1,3 +1,4 @@
+import { PrivacyModePolicy } from "../security/privacy-mode.ts";
 import { withProjectContext } from "./project-memory";
 import { receiptForCompletedContext, type MemoryContextReceipt } from "./memory-receipt";
 import { subjectOf } from "./subject";
@@ -702,19 +703,30 @@ export async function runLoop(
   // Keep the reference block out of the debug copy of the user's prompt.
   const context = withProjectContext(userCtx, cfg.projectContext);
   let messages: ChatMessage[] = [
-    { role: "system", content: sys, cache: true },
+    {
+      role: "system",
+      content: sys,
+      cache: true,
+      // Enterprise: Aperture's own rules, without the project's rules, skills and lessons.
+      spec: `${systemPrompt(input.mode, null, flavor?.kind ?? null, phase, input.role)}\n\n${PrivacyModePolicy.AGENT_RULE}`,
+    },
     { role: "user", content: context, cache: true },
   ];
 
   if (!reviewing) {
     for (const turn of input.history) {
-      messages.push({ role: turn.role, content: turn.content });
+      messages.push({
+        role: turn.role,
+        content: turn.content,
+        ...(turn.role === "user" && turn.typed ? { spec: true as const } : {}),
+      });
     }
   }
   messages.push({
     role: "user",
     content: input.instruction,
     cache: true,
+    ...(input.typed ? { spec: input.typed } : {}),
     ...(input.images?.length ? { images: input.images } : {}),
   });
 
@@ -967,6 +979,7 @@ export async function runLoop(
       const callNames = calls.map((c) => c.function.name);
       const said: ChatMessage = {
         role: "assistant",
+        spec: true,
         content: completion.content ?? "",
         ...(completion.blocks && { blocks: completion.blocks }),
       };
@@ -990,6 +1003,7 @@ export async function runLoop(
             role: "user",
             content:
               "Before you finish, call set_plan with the steps you will take. Then stop and wait for Build it.",
+            spec: true,
           });
           continue;
         }

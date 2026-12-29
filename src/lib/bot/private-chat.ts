@@ -134,18 +134,24 @@ export function privateMessages(
   const withAttachments =
     newest && (attached.images.length > 0 || attached.files.length > 0 || editor !== null);
   return [
-    { role: "system", content: privateSystem(today, name), cache: true },
+    { role: "system", content: privateSystem(today, name), cache: true, spec: true },
     // What it remembers changes as the person keeps lines: apart, so the rules above stay cached.
     ...(memories ? [{ role: "system" as const, content: memoryPrompt(memories) }] : []),
-    ...(editor ? [{ role: "system" as const, content: editorRules() }] : []),
+    ...(editor ? [{ role: "system" as const, content: editorRules(), spec: true as const }] : []),
     ...recent.map((t, i) => {
       const words = clip(saidBy(t), CHAT_LIMITS.turnChars);
-      if (!withAttachments || i !== last) return { role: t.role, content: words };
+      if (!withAttachments || i !== last)
+        return {
+          role: t.role,
+          content: words,
+          ...(t.role === "user" ? { spec: true as const } : {}),
+        };
       // The files go whole with their message: the person's words are clipped as ever.
       const said = withFiles(words, attached.files);
       return {
         role: t.role,
         content: editor ? withEditor(said, editor) : said,
+        spec: words,
         ...(attached.images.length > 0 ? { images: attached.images } : {}),
       };
     }),

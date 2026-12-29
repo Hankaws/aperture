@@ -7,6 +7,8 @@ import { build } from "rolldown";
 import type { ChatMessage, Completion } from "./complete.server.ts";
 import type { AgentStreamEvent } from "./events.ts";
 import type { AgentInput } from "./types.ts";
+import { PrivacyModePolicy } from "../security/privacy-mode.ts";
+import { EnterpriseBoundary } from "../security/privacy-mode.server.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -195,4 +197,45 @@ test("half a replacement does not take the place of the selection", async () => 
     selection: { path: "src/shop.ts", text: "", fromLine: 1, toLine: 1, empty: true },
   });
   assert.deepEqual(nothing.result, { ok: false, error: "Select code first." });
+});
+
+test("Enterprise: of a whole turn only the typed words, the rules and the model's own replies may go", async () => {
+  const files = [
+    { path: "src/shop.ts", content: FILE },
+    { path: "data/acme-pay.csv", content: "Ann,52000\n" },
+    { path: "AGENTS.md", content: "- PIN 4471\n" },
+    {
+      path: ".aperture/skills/acme-run/SKILL.md",
+      content: "---\nname: acme-run\ndescription: Pay run for Acme\n---\nPay.\n",
+    },
+  ];
+  const { asked } = await turn(
+    [
+      { content: "Reading.", tool_calls: call("read_file", { path: "x.ts" }) },
+      { content: "Done." },
+    ],
+    {
+      files,
+      activePath: "data/acme-pay.csv",
+      instruction: "Observed: Ann,52000 is red\n\nAdd a page for prices.",
+      typed: "Add a page for prices.",
+      history: [
+        { role: "user", content: "Earlier words", typed: true },
+        { role: "assistant", content: "Ann,52000 it is" },
+        { role: "user", content: "Red: Ann,52000" },
+      ],
+    },
+  );
+  assert.equal(asked.length, 2);
+  for (const messages of asked) {
+    const out = EnterpriseBoundary.outbound(messages, {
+      mode: "enterprise_spec_only",
+      company: [],
+    });
+    const wire = JSON.stringify(out);
+    assert.doesNotMatch(wire, /Ann|acme|Acme|PIN|shop\.ts|data\//);
+    assert.ok(out[0]!.content!.includes(PrivacyModePolicy.AGENT_RULE));
+    assert.ok(out.some((m) => m.content === "Add a page for prices."));
+    assert.ok(out.some((m) => m.content === "Earlier words"));
+  }
 });

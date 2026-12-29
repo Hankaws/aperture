@@ -158,6 +158,8 @@ async function turn(
     files: snapshot,
     fresh: true,
     unattended: true,
+    // The first turn is the person's own request; a fix after it is written by the editor.
+    ...(staged.length === 0 ? { typed: instruction } : {}),
     // The fix is held to the skills the first turn followed; the board's own chat is not this run's.
     skillsInRun,
   });

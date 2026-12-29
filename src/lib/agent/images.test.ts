@@ -88,3 +88,8 @@ test("Anthropic gets the images first, then the text", () => {
     { type: "text", text: "Why?" },
   ]);
 });
+
+test("what Enterprise may send of a message is Aperture's own note, and no provider sees it", () => {
+  const sent = { role: "user", content: "a", spec: true as const };
+  assert.deepEqual(toOpenAiMessages([sent]), [{ role: "user", content: "a" }]);
+});

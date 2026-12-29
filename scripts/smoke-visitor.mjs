@@ -278,7 +278,10 @@ try {
       /Open-source, deterministic checks for AI agents.{1,2}pull requests, before they merge\./,
     ],
     ["/bot", /The coding bot that checks before it pushes\./],
-    ["/docs", /Nothing is written until you press Apply\./],
+    [
+      "/docs",
+      /Keep your editor\. Add the check: on a pull request, in the editor, or from your own\s+agent\./,
+    ],
     ["/changelog", new RegExp(pkg.version.replace(/\./g, "\\."))],
     ["/security", /security/i],
     ["/privacy", /privacy/i],

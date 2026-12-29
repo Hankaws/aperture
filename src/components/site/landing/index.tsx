@@ -99,9 +99,9 @@ export function Landing() {
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
       <main ref={mainRef}>
-        <section className="mo-hero relative isolate px-4 pt-28 sm:px-5 sm:pt-32">
+        <section className="mo-hero relative isolate pt-28 sm:pt-32">
           <div className="mo-hero-glow" aria-hidden="true" />
-          <div className="mx-auto grid min-h-[54vh] w-full max-w-6xl items-start gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16">
+          <div className="mx-auto grid min-h-[54vh] w-full max-w-6xl items-start gap-10 px-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16">
             <div>
               <h1 className="text-[clamp(2.25rem,3.9vw,3.65rem)] leading-[0.98] font-medium tracking-[-0.035em]">
                 <HeroLine delay={60}>Your AI agent writes it.</HeroLine>
@@ -141,7 +141,7 @@ export function Landing() {
             </Reveal>
           </div>
 
-          <div className="mx-auto w-full max-w-6xl border-t border-border pt-10 pb-16">
+          <div className="mx-auto w-full max-w-6xl border-t border-border px-4 pt-10 pb-16 sm:px-5">
             <Reveal immediate delay={180}>
               <p className="text-sm text-subtle">Products</p>
             </Reveal>

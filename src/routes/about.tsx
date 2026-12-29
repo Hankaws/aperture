@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { Reveal } from "@/components/site/landing/reveal";
 
 export const Route = createFileRoute("/about")({
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/about")({
 
 const REPO = "https://github.com/Hankaws/aperture";
 
-const label = "text-xs font-medium tracking-[0.16em] text-muted uppercase";
+const label = SitePage.eyebrow;
 const card = "rounded-3xl bg-surface p-6 sm:p-10";
 const focusRing = "focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none";
 const focus = `rounded-sm ${focusRing}`;
@@ -142,16 +142,12 @@ function SvgBrand({ d }: { d: string }) {
 
 function AboutPage() {
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
-      <main className="relative isolate mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-5 sm:pt-12 sm:pb-24">
+    <SiteShell>
+      <main className={SitePage.main + " relative isolate sm:pb-24"}>
         <div className="mo-hero-glow" aria-hidden="true" />
         <section aria-labelledby="about-heading" className="pb-8">
           <p className={label}>About</p>
-          <h1
-            id="about-heading"
-            className="mt-3 text-[clamp(2.75rem,5vw,4rem)] leading-[0.98] font-medium tracking-[-0.035em] text-balance"
-          >
+          <h1 id="about-heading" className={SitePage.title}>
             About Aperture
           </h1>
           <p className="mt-4 text-lg leading-relaxed text-pretty text-muted sm:text-xl">
@@ -341,7 +337,6 @@ function AboutPage() {
           </section>
         </Reveal>
       </main>
-      <SiteFooter />
-    </div>
+    </SiteShell>
   );
 }

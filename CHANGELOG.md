@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Fixed
+
+- **On a phone, Composer no longer hides the end of a change.** While a change waits, Composer lies over the bottom of the code. The last lines of the file could not be scrolled out from under it, and it covered “Explain” and “Fix this” for selected text. Both are clear of it now, a small phone shows more of the change, and a previewed page ends above it ([#785](https://github.com/Hankaws/aperture/pull/785)).
+
 ## 0.57.0 - 2026-12-29
 
 ### Added

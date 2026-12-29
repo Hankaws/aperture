@@ -67,7 +67,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row.
+- **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))
 - **Composer menus adapt to resizing.** The Add and Mode menus adjust to the available space when you rotate your phone or resize the panel while a menu is open. ([#788](https://github.com/Hankaws/aperture/pull/788))
 - **Larger Composer buttons on phones.** Add, Mode, the model picker and Send are easier to tap on touchscreens. ([#778](https://github.com/Hankaws/aperture/pull/778))
 - **A seat in a team gives the Team plan.** Whoever is added to a team has Team for as long as the seat is paid for. A plan you pay for yourself comes first. ([#752](https://github.com/Hankaws/aperture/pull/752))

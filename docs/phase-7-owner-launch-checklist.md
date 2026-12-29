@@ -37,7 +37,7 @@ Work through every item below and record the decision before setting `APERTURE_P
 
 ## 5. Rollback and kill switch
 
-- [x] Verify that setting `APERTURE_BILLING_ENABLED` off (or removing it) stops new checkouts and hides upgrade and portal entry points, while existing subscriptions keep working until they end. `polar-checkout.server.test.ts` refuses checkout and portal without calling Polar when billing is off. A canceled subscription stays paid until `billing_cancel_at`, then becomes Hobby, in `effectivePlan`.
+- [x] Verify that setting `APERTURE_BILLING_ENABLED` off (or removing it) stops new checkouts and hides the upgrade entry points, while existing subscriptions keep working until they end and Manage billing stays open, so that subscribers can cancel. `polar-checkout.server.test.ts` refuses a checkout without calling Polar when billing is off, and still opens the portal. A canceled subscription stays paid until `billing_cancel_at`, then becomes Hobby, in `effectivePlan`.
 - [x] Verify that removing `APERTURE_POLAR_LIVE_APPROVED` closes production checkout. `entitlements.test.ts` blocks Polar production unless that flag is `1`.
 - [x] Confirm the database migration `0057_billing_org_members.sql` is additive, so the previous version keeps running on the new schema. It adds `billing_orgs.name` and `billing_org_members` and states that the released version neither reads nor writes them.
 - [x] Know how to roll the deployment back to the previous release (see [live-site.md](live-site.md)). Publish the previous version again from this chat. Code goes back; the database does not. `v0.55.1` remains the published way back from `0.56.1`.

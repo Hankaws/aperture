@@ -8,9 +8,10 @@
  *
  * - Self-hosted / open-source mode reports the deployment as self-hosted and
  *   never offers commercial entry points.
- * - Upgrade and customer-portal entry points are offered only when hosted
- *   Polar commercial sales are explicitly enabled (`commercialSalesEnabled`),
- *   so they stay hidden while sales flags are off.
+ * - The upgrade entry point is offered only when hosted Polar commercial sales
+ *   are explicitly enabled (`commercialSalesEnabled`), so it stays hidden while
+ *   sales flags are off. The customer portal stays open to whoever has a
+ *   billing customer: turning sales off must not keep them from cancelling.
  * - The view never includes Polar tokens, webhook secrets, customer or
  *   subscription ids, or raw provider payloads.
  * - Lookup failures fail closed as `usage_unavailable`.
@@ -18,6 +19,7 @@
 import { ANONYMOUS_POOL_ID, isVisitorUserId } from "../auth/visitor.ts";
 import type { Sql } from "../db.ts";
 import {
+  activeBillingProvider,
   commercialSalesEnabled,
   deploymentMode,
   type CapabilityDecision,
@@ -50,9 +52,9 @@ export type BillingUsageView = {
   orgBilling: boolean;
   /** Hosted Polar commercial sales are explicitly enabled on this deployment. */
   salesEnabled: boolean;
-  /** Show an upgrade entry point (sales on, and the account is not on Team). */
+  /** Show an upgrade entry point (sales on, and nothing is paid for yet: Polar's page changes a plan). */
   upgradeAvailable: boolean;
-  /** Show the customer portal entry point (sales on, and the account has a billing customer). */
+  /** Show the customer portal entry point (the account has a billing customer at Polar). */
   portalAvailable: boolean;
   /** Team org summary for a member, only on hosted deployments. */
   team: { seats: number; assignedSeats: number; role: "owner" | "admin" | "member" } | null;
@@ -160,8 +162,12 @@ export async function loadBillingUsage(
         hostedPrChecks: Boolean(snapshot.capabilities.hosted_pr_checks?.allowed),
         orgBilling: Boolean(snapshot.capabilities.org_billing?.allowed),
         salesEnabled,
-        upgradeAvailable: salesEnabled && snapshot.plan !== "team",
-        portalAvailable: salesEnabled && hasCustomer,
+        upgradeAvailable: salesEnabled && snapshot.plan === "hobby",
+        portalAvailable:
+          signedIn &&
+          hasCustomer &&
+          deployment === "hosted" &&
+          activeBillingProvider(env) === "polar",
         team,
       },
     };

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
@@ -59,6 +59,12 @@ export const Route = createFileRoute("/settings")({
     ...(s.checkout === "done" ? { checkout: "done" as const } : {}),
     ...(isSwitchedTo(s.switched) ? { switched: s.switched } : {}),
   }),
+  // Whoever comes back from paying has a token of Polar's in the address that opens their billing
+  // page. It goes before the page does: not into the history, not into a link from here.
+  beforeLoad: ({ location, search: { tab, checkout, switched } }) => {
+    if ("customer_session_token" in location.search)
+      throw redirect({ to: "/settings", search: { tab, checkout, switched }, replace: true });
+  },
   head: () => pageHead("settings"),
   component: SettingsPage,
 });
@@ -163,7 +169,7 @@ function SettingsPage() {
               switching={switchTarget(switched)}
               refresh={refresh}
             />
-            <BillingUsagePanel />
+            <BillingUsagePanel key={account.plan} />
             <GithubAccountCard />
           </section>
         )}

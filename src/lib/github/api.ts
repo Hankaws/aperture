@@ -9,7 +9,7 @@ import {
 } from "@/lib/workspace/project-files";
 import { mergePull } from "./merge-pull";
 import { parseGithubUrl } from "./parse";
-import { blobModes, cleanGithubToken, type GithubChange, type GithubSource } from "./roundtrip";
+import { cleanGithubToken, modeReader, type GithubChange, type GithubSource } from "./roundtrip";
 import type { TokenLeft } from "./token-left";
 import {
   checksFromGithub,
@@ -232,8 +232,9 @@ export const publishGithub = createServerFn({ method: "POST" })
         `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/git/trees/${baseTree}?recursive=1`,
         token,
       );
-      const modes = blobModes(
+      const modeOf = modeReader(
         listing.status === 200 ? (listing.body as { tree?: unknown }).tree : null,
+        changes,
       );
       const tree = [];
       for (const change of changes) {
@@ -254,7 +255,7 @@ export const publishGithub = createServerFn({ method: "POST" })
         if (!sha) return { ok: false, error: `Could not write ${change.path}.` };
         tree.push({
           path: change.path,
-          mode: modes.get(change.path) ?? "100644",
+          mode: modeOf(change.path, sha),
           type: "blob",
           sha,
         });

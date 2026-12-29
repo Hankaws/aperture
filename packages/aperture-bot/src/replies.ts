@@ -11,6 +11,7 @@ import {
   type BotPhase,
   type BotSummary,
 } from "../../../src/lib/bot/summary.ts";
+import { fenceFor } from "../../../src/lib/bot/attachments.ts";
 import { asCell } from "../../../src/lib/github/as-written.ts";
 import type { Command } from "./event.ts";
 import { quiet } from "./quiet.ts";
@@ -289,9 +290,9 @@ export function notDoneReply(result: BotResult, diff: string, ctx: ReplyContext)
       ? [
           "<details><summary>The change I did not push</summary>",
           "",
-          "```diff",
+          `${fenceFor(diff)}diff`,
           diff,
-          "```",
+          fenceFor(diff),
           "",
           "</details>",
         ]

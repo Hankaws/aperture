@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Command } from "./event.ts";
-import { readSummary } from "../../../src/lib/bot/summary.ts";
+import { readSummary, unpushedDiff } from "../../../src/lib/bot/summary.ts";
 import {
   answerReply,
   decisionLine,
@@ -119,6 +119,26 @@ test("a stopped run says it pushed nothing, and why", () => {
 });
 
 const ctx = { asked: 9, run: "https://github.com/acme/shop/actions/runs/1", tests: null };
+
+test("a change it did not push is shown whole, code blocks of its own included", () => {
+  const diff = [
+    "--- a/README.md",
+    "+++ b/README.md",
+    "@@ -1,4 +1,5 @@",
+    " ```",
+    " npm run build",
+    " ```",
+    "+See the guide.",
+  ].join("\n");
+  const reply = notDoneReply(result({ outcome: "red" }), diff, ctx);
+  assert.ok(reply.includes(`\n\`\`\`\`diff\n${diff}\n\`\`\`\`\n`), reply);
+  // The Bots page reads it back out of the reply.
+  assert.equal(unpushedDiff(reply), diff);
+  const plain = "-old\n+new";
+  const usual = notDoneReply(result({ outcome: "red" }), plain, ctx);
+  assert.ok(usual.includes(`\n\`\`\`diff\n${plain}\n\`\`\`\n`), usual);
+  assert.equal(unpushedDiff(usual), plain);
+});
 
 test("a published change names what the bot refused to write, where it is merged and where it was asked", () => {
   const refused = [{ path: ".github/workflows/ci.yml", reason: "workflow files are not touched" }];

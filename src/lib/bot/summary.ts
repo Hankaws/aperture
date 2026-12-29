@@ -316,8 +316,10 @@ export function phaseLine(summary: Pick<BotSummary, "phase" | "round" | "rounds"
 
 /** The diff a reply shows in its "The change I did not push" block, if it has one. */
 export function unpushedDiff(body: string): string | null {
-  const match = /<summary>The change I did not push<\/summary>\s*```diff\n([\s\S]*?)\n```/.exec(
-    body,
-  );
-  return match ? match[1]! : null;
+  // The fence is longer than any in the diff: what closes it is one like it, on a line of its own.
+  const match =
+    /<summary>The change I did not push<\/summary>\s*(`{3,})diff\n([\s\S]*?)\n\1(?:\s|$)/.exec(
+      body,
+    );
+  return match ? match[2]! : null;
 }

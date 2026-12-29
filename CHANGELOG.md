@@ -61,7 +61,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Pro and Team are coming soon.** They are not on sale until the hosted check on pull requests is ready. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#754](https://github.com/Hankaws/aperture/pull/754))
+- **Pro and Team are coming soon.** They are not on sale for now. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#755](https://github.com/Hankaws/aperture/pull/755))
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.

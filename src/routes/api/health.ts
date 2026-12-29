@@ -8,7 +8,8 @@ import type { Health, HealthFacts } from "@/lib/health";
  * what was saved there still opened by its key, and which version and commit it is. 200 when all
  * is well, 503 with the problems in words when not. Open it after a release (AGENTS.project.md,
  * Releasing a version); the launch smoke checks it too. Says nothing secret: the migration names
- * and the version are in the public repository.
+ * and the version are in the public repository. `visitor` says how the address of whoever asks is
+ * read, without the address.
  *
  * Embedded preview may cache for 30 seconds. Real DB health must recheck
  * the runtime gate on every request; a warm cached success cannot hide quarantine.
@@ -85,7 +86,7 @@ async function lookAtKept(now: number): Promise<Kept> {
 export const Route = createFileRoute("/api/health")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
         const headers = { "cache-control": "no-store" };
         const now = Date.now();
         const { dbSource } = await import("@/lib/db");
@@ -103,7 +104,11 @@ export const Route = createFileRoute("/api/health")({
           });
           cached = { at: now, status: report.status, body: report.body };
         }
-        return Response.json(cached.body, { status: cached.status, headers });
+        // About whoever asks, so never kept.
+        const { hashKey } = await import("@/lib/security/secrets.server");
+        const { visitorReport } = await import("@/lib/security/visitor-address");
+        const visitor = visitorReport(request.headers, hashKey());
+        return Response.json({ ...cached.body, visitor }, { status: cached.status, headers });
       },
     },
   },

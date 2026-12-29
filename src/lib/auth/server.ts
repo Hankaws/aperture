@@ -46,6 +46,7 @@ import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { grokCallback, grokRedirectURI } from "./grok-callback";
 import { GROK_PROVIDERS } from "./providers";
 import { hmrSingleton } from "@/lib/hmr-singleton";
+import { signInAddress } from "@/lib/security/visitor-address";
 import { pgliteDialect } from "./pglite-dialect";
 import {
   GROK_ISSUER_DEFAULT,
@@ -208,8 +209,9 @@ export const auth = betterAuth({
   // only. See `./email-password`.
   emailAndPassword: EmailPassword.options(),
 
-  // `__Host-` names, so no other site can set one for this app. See `./cookies`.
-  advanced: AUTH_COOKIES,
+  // `__Host-` names, so no other site can set one for this app. See `./cookies`. The limits count
+  // by the visitor's address, which one setting finds for the whole site: `../security/visitor-address`.
+  advanced: { ...AUTH_COOKIES, ...signInAddress() },
 
   plugins: [
     gateIdentitySessions(),

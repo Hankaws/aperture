@@ -33,7 +33,7 @@ Open [/api/health](https://aperturesais.grok.me/api/health). It needs no sign-in
 | `"ok": true`, and an old `version`                  | The last publish did not arrive. Publish it again                                                                       |                                                                     |
 | `"ok": true`, and the right `version`               | The site and its database are fine. Look at what broke: signing in, one project, one model or everything for one person | [Only one thing is broken](#only-one-thing-is-broken)               |
 
-`since` is the day the database was first used, and it never changes. Write it down once: any other date is another database.
+`since` is the day the database was first used, and it never changes. Write it down once: any other date is another database. `visitor` is about whoever opened the page: see [Each visitor by their own address](#each-visitor-by-their-own-address).
 
 Then answer two questions before you change anything:
 
@@ -42,10 +42,7 @@ Then answer two questions before you change anything:
 
 ## What this hosting cannot do
 
-Grok told the owner this on 2026-12-23. It decides what a repair can be:
-
-- **No backup.** The database has no export and no restore. What is deleted there is gone, unless [nightly copies](backup.md) are set up and one of them still has it. Never answer a problem by emptying or recreating the database.
-- **No secret settings of our own.** So no key can be changed from here, and nothing can be switched off with a setting. Closing the site takes a publish: see [Close the site](#close-the-site).
+**There is no backup.** Grok told the owner on 2026-12-23 that the database has no export and no restore. What is deleted there is gone, unless [nightly copies](backup.md) are set up and one of them still has it. Never answer a problem by emptying or recreating the database.
 
 Two rules follow from what happened to somebody else there:
 
@@ -53,6 +50,24 @@ Two rules follow from what happened to somebody else there:
 - **Never press Unpublish.** For its other app hosting Grok writes that the database of an unpublished app [cannot be recovered](https://docs.grok.com/build/agents-window/cloud-agent/apps). Nothing is written about `grok.me`, so expect the same.
 
 The [recovery runbook](disaster-recovery.md) and the pages it links to are for a site on a host that has backups. They do not help here.
+
+## Settings
+
+The host has a **Secrets** screen, and the settings for the payments are on it since 26 December 2026. A setting is a name and a value; the [README](../README.md#configuration) says what they do.
+
+- **Publish after every change, and look whether it arrived.** Grok does not say when a changed setting reaches the site.
+- **Never add or change `BETTER_AUTH_SECRET`, `GROK_AUTH_CLIENT_SECRET` or `DATABASE_URL`.** The host sets those it needs. What people saved is locked with a key made from the secret for signing in, and with another one [it cannot be opened](#saved-projects-cannot-be-opened).
+
+## Each visitor by their own address
+
+The limits for people without an account, and those for signing in, are counted by address. The site reads it from a header that the host writes. `visitor` on [/api/health](https://aperturesais.grok.me/api/health) says how it read yours:
+
+- `code` stands for your address. It is not the address, and nobody can work the address out from it. Open the page on a computer, and on a phone without Wi-Fi: the two codes have to differ.
+- `header` is the header it was read from, and `others` are headers with another address in them. If the two codes are the same, the right header is most likely one of the others. Cloudflare's is `cf-connecting-ip`. If there are no others, the host does not pass visitors' addresses on: ask Grok for it.
+
+To have another header read, set `APERTURE_ADDRESS_HEADER` to its name, publish, and compare the two codes again. A request that comes without that header is counted as before, so naming one that never arrives changes nothing.
+
+Name only a header that the host writes itself, over whatever a visitor sends. To see that it does, send it something else: with `curl -H "cf-connecting-ip: 192.0.2.1" https://aperturesais.grok.me/api/health` the code has to be the same as without the `-H` part.
 
 ## The site is down
 
@@ -132,6 +147,8 @@ One switch in the code closes the whole site. Nobody can sign in, read or save a
 3. Open the site in a private window. It has to say "Aperture is closed for a repair", and `/api/health` says the same.
 
 To open it again, publish the repaired version from its tag, as for any release. The switch is off there.
+
+The setting `APERTURE_CLOSED` with the value `1` does the same without a change in the code ([Settings](#settings)): publish with it to close the site, take it out and publish to open it. That was never tried on this host. If the site is still open after the publish, use the switch.
 
 What people had open stays in their browser and saves itself once the site is back. That was tried with this code on a computer, not on the live site.
 

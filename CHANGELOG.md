@@ -63,6 +63,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
+
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
 
 - **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.

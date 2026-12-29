@@ -61,6 +61,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
@@ -147,6 +148,7 @@ release notes are every line from there down to the previous version.
 - **A link you click before the page has loaded takes you there.** On a slow connection, Firefox and Safari could lose a click at the wrong moment: the page loaded itself again, and you stayed where you were. Now it stays on the screen until the next one comes. ([#702](https://github.com/Hankaws/aperture/pull/702))
 - **An iPhone no longer zooms in when you tap a field.** It does that where the text is under 16px, and the page stays that large. Every field has text of that size there now, except the code editor. Composer's box over the Preview shows its hint in full on a phone. ([#702](https://github.com/Hankaws/aperture/pull/702))
 - **Tab stays in a dialog in Safari as well.** Safari's own Tab passes over buttons and links unless a setting is on, and so went on behind the dialog. ([#702](https://github.com/Hankaws/aperture/pull/702))
+- **Valid code with nested default values is not called broken.** The editor and the checks reported a parse error on a parameter such as `[a = 1, { b = 2 }] = []`. A quote left open is now reported on its own line, not on the one after it. The parser behind both is updated, and so are the packages that talk to PostgreSQL and to other sites. A live check of all packages found no known vulnerability. ([#747](https://github.com/Hankaws/aperture/pull/747))
 
 ## 0.56.1 - 2026-12-25
 

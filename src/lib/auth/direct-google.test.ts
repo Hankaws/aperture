@@ -11,24 +11,60 @@ const settings: Record<string, string> = {
 };
 const get = (key: string) => settings[key];
 
-test("direct Google requires complete configuration and never replaces the broker", () => {
-  assert.deepEqual(directGoogle(get, false), { clientId: "example", clientSecret: "test-only" });
-  assert.equal(directGoogle(get, true), undefined);
+test("direct Google requires complete configuration", () => {
+  assert.deepEqual(directGoogle(get), { clientId: "example", clientSecret: "test-only" });
+  assert.equal(
+    directGoogle(() => undefined),
+    undefined,
+  );
   for (const missing of Object.keys(settings))
     assert.equal(
-      directGoogle((k) => (k === missing ? undefined : get(k)), false),
+      directGoogle((k) => (k === missing ? undefined : get(k))),
       undefined,
+      missing,
     );
   for (const [key, value] of Object.entries({
     VITE_AUTH_ENABLED: "false",
     BETTER_AUTH_SECRET: "short",
+    APERTURE_GOOGLE_CLIENT_ID: "   ",
     APERTURE_GOOGLE_CLIENT_SECRET: "   ",
   }))
     assert.equal(
-      directGoogle((k) => (k === key ? value : get(k)), false),
+      directGoogle((k) => (k === key ? value : get(k))),
       undefined,
+      key,
     );
 });
+
+test("complete direct Google configuration takes precedence over injected broker credentials", () => {
+  const hosted: Record<string, string> = {
+    ...settings,
+    BETTER_AUTH_URL: "https://aperturesais.grok.me",
+    GROK_AUTH_CLIENT_ID: "broker-id",
+    GROK_AUTH_CLIENT_SECRET: "broker-test-only",
+  };
+  assert.deepEqual(
+    directGoogle((k) => hosted[k]),
+    {
+      clientId: "example",
+      clientSecret: "test-only",
+    },
+  );
+  for (const missing of Object.keys(settings))
+    assert.equal(
+      directGoogle((k) => (k === missing ? undefined : hosted[k])),
+      undefined,
+      missing,
+    );
+  const brokerOnly = { ...hosted };
+  delete brokerOnly.APERTURE_GOOGLE_CLIENT_ID;
+  delete brokerOnly.APERTURE_GOOGLE_CLIENT_SECRET;
+  assert.equal(
+    directGoogle((k) => (brokerOnly as Record<string, string>)[k]),
+    undefined,
+  );
+});
+
 test("registration requires an explicit HTTPS origin", () => {
   for (const url of [
     "bad",
@@ -38,7 +74,7 @@ test("registration requires an explicit HTTPS origin", () => {
     "https://example.com?x=1",
   ])
     assert.equal(
-      directGoogle((k) => (k === "BETTER_AUTH_URL" ? url : get(k)), false),
+      directGoogle((k) => (k === "BETTER_AUTH_URL" ? url : get(k))),
       undefined,
     );
 });

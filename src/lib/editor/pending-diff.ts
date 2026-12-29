@@ -1,7 +1,7 @@
 import { Prec, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap } from "@codemirror/view";
 import { hunksFromDiff } from "@/lib/agent/apply-edit";
-import { placeMark, type LineMark } from "./marks.ts";
+import { addedNotes, type LineMark } from "./marks.ts";
 import type { FittedEdit } from "@/lib/workspace/fit";
 import type { ProposedEdit } from "@/lib/workspace/types";
 
@@ -81,30 +81,12 @@ class SignMarker extends GutterMarker {
 
 const delMarker = new SignMarker("−", "cm-aperture-diff-sign cm-aperture-diff-sign-del");
 
-function addedNotes(
-  edit: ProposedEdit,
-  hunk: { insertAfter: number; added: string[] },
-  marks: LineMark[],
-): Array<LineMark | null> {
-  return hunk.added.map((_, index) => {
-    const hit = marks.find((mark) => {
-      const place = placeMark(edit.oldText, edit.newText, mark.line);
-      return (
-        place !== null &&
-        "addedIndex" in place &&
-        place.insertAfter === hunk.insertAfter &&
-        place.addedIndex === index
-      );
-    });
-    return hit ?? null;
-  });
-}
-
 function buildDecorations(state: EditorState, edit: ProposedEdit, marks: LineMark[]) {
   if (state.doc.toString() !== edit.oldText) return Decoration.none;
   const hunks = hunksFromDiff(edit.oldText, edit.newText);
+  const notes = addedNotes(hunks, marks);
   const ranges = [];
-  for (const hunk of hunks) {
+  for (const [index, hunk] of hunks.entries()) {
     for (const n of hunk.deleted) {
       if (n < 1 || n > state.doc.lines) continue;
       ranges.push(Decoration.line({ class: DEL_LINE }).range(state.doc.line(n).from));
@@ -118,7 +100,7 @@ function buildDecorations(state: EditorState, edit: ProposedEdit, marks: LineMar
           : state.doc.line(hunk.insertAfter).to;
     ranges.push(
       Decoration.widget({
-        widget: new AddBlockWidget(hunk.added, addedNotes(edit, hunk, marks)),
+        widget: new AddBlockWidget(hunk.added, notes[index]),
         block: true,
         side: hunk.insertAfter <= 0 ? -1 : 1,
       }).range(pos),

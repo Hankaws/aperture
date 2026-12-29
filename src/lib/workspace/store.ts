@@ -57,7 +57,7 @@ import {
   needsTheRest,
   previewNotesForEdit,
 } from "./preview-check";
-import { fileListOf, keepFileList, withFiles } from "./file-list";
+import { fileListOf, keepFileList, withFiles, writeWorkspaceFile } from "./file-list";
 import { canApply, mayApply } from "./checks";
 import { appliedLine } from "./verdict";
 import { checksMatch } from "./verify-id";
@@ -953,11 +953,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     writeFile: (path, content) => {
       if (isSecretPath(path)) return;
       if (get().files[path] === content) return;
-      const files = { ...get().files, [path]: content };
-      const previewPath = get().previewPath === path ? null : get().previewPath;
+      const state = get();
+      const previewPath = state.previewPath === path ? null : state.previewPath;
       set({
-        ...withFiles(files, get().fileList),
-        dirtyPaths: withPath(get().dirtyPaths, path),
+        ...writeWorkspaceFile(state.files, state.fileList, path, content),
+        dirtyPaths: withPath(state.dirtyPaths, path),
         previewPath,
       });
       schedulePersist();

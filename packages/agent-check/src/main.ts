@@ -40,6 +40,7 @@ import {
 } from "./report.ts";
 import { runTests, runTestsAtBase, TestPlans, type TestPlan, type TestRunner } from "./tests.ts";
 import { TestCommands } from "./detect.ts";
+import { verificationRows } from "./verify.ts";
 import { fetchOpenPulls, listOpenPulls } from "../../../src/lib/github/open-pulls.ts";
 import {
   maintainerRow,
@@ -507,6 +508,18 @@ export function check(given: Options): Result {
           }
         : row,
   );
+  if (
+    code &&
+    options.runTests &&
+    !(options.testRunner && (options.testCommand || options.testDir))
+  ) {
+    const plan = planned && "plan" in planned ? planned.plan : null;
+    const dir = options.testRunner
+      ? undefined
+      : (options.testDir ?? TestPlans.fromChecks(project.before[CHECKS_PATH]).dir);
+    const ranTests = rows.some((row) => row.id === "tests" && row.status !== "skip");
+    rows.push(...verificationRows(options, rev, ranTests ? plan : null, dir));
+  }
   // The base file is the one in force, so a pull request cannot turn the mode off to get past it.
   const maintainer = maintainerRow({
     config: parseMaintainerConfig(project.before[CHECKS_PATH], options.mode ?? "default"),

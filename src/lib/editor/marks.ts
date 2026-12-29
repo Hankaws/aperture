@@ -8,7 +8,7 @@ import {
   keymap,
   type DecorationSet,
 } from "@codemirror/view";
-import { lineDiff } from "../agent/apply-edit.ts";
+import { lineDiff, type DiffHunk } from "../agent/apply-edit.ts";
 import { newIssues } from "../workspace/checks.ts";
 import { importIssues } from "../workspace/module-graph.ts";
 import { issuesForText } from "../workspace/preview-check.ts";
@@ -71,6 +71,23 @@ export function collectMarks(
     marks.push({ line, message, severity: left > 0 ? "error" : "warning" });
   }
   return marks;
+}
+
+/** First diagnostic on each added row, in the same order as the diff widgets. */
+export function addedNotes(hunks: DiffHunk[], marks: LineMark[]) {
+  const byLine = new Map<number, LineMark>();
+  for (const mark of marks) {
+    if (!byLine.has(mark.line)) byLine.set(mark.line, mark);
+  }
+  let offset = 0;
+  return hunks.map((hunk) => {
+    // insertAfter includes the deleted rows. Remove them before locating the
+    // first added row in the staged file, then carry this hunk's net change.
+    offset -= hunk.deleted.length;
+    const first = hunk.insertAfter + offset + 1;
+    offset += hunk.added.length;
+    return hunk.added.map((_, index) => byLine.get(first + index) ?? null);
+  });
 }
 
 export type MarkPlace = { oldLine: number } | { insertAfter: number; addedIndex: number };

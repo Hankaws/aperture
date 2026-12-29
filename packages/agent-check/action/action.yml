@@ -1,5 +1,5 @@
 name: Aperture Agent Check
-description: Open-source, deterministic checks for AI agents' pull requests, before they merge.
+description: Your AI agent writes it. Aperture catches it before you merge. Deterministic checks, no model.
 author: Hankaws
 branding:
   icon: aperture

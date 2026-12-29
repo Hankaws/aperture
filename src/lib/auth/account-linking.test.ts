@@ -130,3 +130,29 @@ test("a returning sign-in and a first sign-in are unaffected", async () => {
   const first = await signInWith(null, google);
   assert.deepEqual(first.sessions, ["new"]);
 });
+
+test("direct Google joins an existing verified broker account only when Google verified the email", async () => {
+  const owner = {
+    user: { id: "owner", email: "owner@example.com", emailVerified: true },
+    accounts: [{ providerId: "grok-google", accountId: "broker-g-1" }],
+  };
+  const direct = { ...google, providerId: "google" };
+  const result = await signInWith(owner, direct);
+  assert.deepEqual(result.linked, [{ providerId: "google", accountId: "g-1" }]);
+  assert.deepEqual(result.sessions, ["owner"]);
+
+  const unverified = await signInWith(owner, { ...direct, emailVerified: false });
+  assert.equal(unverified.error, "account not linked");
+  assert.deepEqual(unverified.sessions, []);
+
+  const squatter = await signInWith(
+    {
+      user: { id: "attacker", email: "owner@example.com", emailVerified: false },
+      accounts: [{ providerId: "credential", accountId: "attacker" }],
+    },
+    direct,
+  );
+  assert.equal(squatter.error, "account not linked");
+  assert.deepEqual(squatter.linked, []);
+  assert.deepEqual(squatter.sessions, []);
+});

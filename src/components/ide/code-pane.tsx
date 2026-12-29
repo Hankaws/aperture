@@ -64,7 +64,7 @@ import { ED, SYN } from "@/lib/editor/theme";
 import { historyOf, keepHistory, showFile } from "@/lib/editor/file-history";
 import { clampSession, fileKey, loadSession, saveSession } from "@/lib/editor/session";
 import { stickyScroll } from "@/lib/editor/sticky-scroll";
-import { minimapScrollTo, paintMinimap } from "@/lib/editor/minimap";
+import { minimapScrollTo, moveMinimapSlider, paintMinimap } from "@/lib/editor/minimap";
 import { useIdeUi } from "@/lib/ui-store";
 import { FileCode } from "lucide-react";
 
@@ -598,7 +598,7 @@ export function CodePane() {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activePath) return;
-    const doc = view.state.doc.toString();
+    const doc = pendingEdit?.path === activePath ? view.state.doc.toString() : value;
     const staged = pendingEdit?.path === activePath ? pendingEdit.newText : doc;
     const shown =
       doc === staged
@@ -677,26 +677,30 @@ export function CodePane() {
     if (!view || !host || !activePath) return;
     const scroller = view.scrollDOM;
     const paint = () => {
+      if (!host.clientWidth) return;
       paintMinimap(
         host,
-        view.state.doc.toString(),
+        view.state.doc,
         scroller.scrollTop,
         scroller.clientHeight,
         scroller.scrollHeight,
         shownMarks(view.state),
       );
     };
+    const scroll = () =>
+      moveMinimapSlider(host, scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight);
     paintRef.current = paint;
     paint();
-    scroller.addEventListener("scroll", paint, { passive: true });
+    scroller.addEventListener("scroll", scroll, { passive: true });
     const ro = new ResizeObserver(paint);
     ro.observe(scroller);
+    ro.observe(host);
     return () => {
-      scroller.removeEventListener("scroll", paint);
+      scroller.removeEventListener("scroll", scroll);
       ro.disconnect();
       if (paintRef.current === paint) paintRef.current = null;
     };
-  }, [activePath, value]);
+  }, [activePath]);
 
   useEffect(() => {
     const wasOpen = openedRef.current === activePath;

@@ -11,6 +11,7 @@ import {
   type BotPhase,
   type BotSummary,
 } from "../../../src/lib/bot/summary.ts";
+import { asCell } from "../../../src/lib/github/as-written.ts";
 import type { Command } from "./event.ts";
 import { quiet } from "./quiet.ts";
 import { skillName } from "../../../src/lib/workspace/skills.ts";
@@ -19,7 +20,6 @@ import { suggestionBoxes } from "./suggestions.ts";
 import type { BotResult } from "./run.ts";
 
 const MARK: Record<string, string> = { pass: "✓", fail: "✗", warn: "!", skip: "–" };
-const cell = (text: string) => quiet(text).replace(/\|/g, "\\|").replace(/\n/g, " ");
 const firstLine = (text: string) => text.split("\n")[0]!.trim();
 
 export const SITE = "https://aperturesais.grok.me";
@@ -76,7 +76,7 @@ function checksTable(result: BotResult): string[] {
     "| | Check | Result |",
     "|---|---|---|",
     ...rows.map(
-      (row) => `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail)} |`,
+      (row) => `| ${MARK[row.status] ?? "?"} | ${asCell(row.label)} | ${asCell(row.detail)} |`,
     ),
   ];
 }

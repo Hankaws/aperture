@@ -520,8 +520,11 @@ export const postGithubReview = createServerFn({ method: "POST" })
         .flatMap((row) => {
           const path = safeRelPath(row?.path ?? "");
           const line = Math.floor(row?.line ?? 0);
+          // A note is 400 characters at most, and longer once its markup is escaped (`githubReview`).
           const text =
-            typeof row?.body === "string" ? row.body.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+            typeof row?.body === "string"
+              ? row.body.replace(/\s+/g, " ").trim().slice(0, 2_000)
+              : "";
           if (!path || line < 1 || text.length < 4) return [];
           return [{ path, line, side: "RIGHT" as const, body: text }];
         });

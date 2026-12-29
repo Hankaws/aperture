@@ -4,6 +4,7 @@
  * Pure, so the formats are tested without git or a runner.
  */
 import type { CheckRow } from "../../../src/lib/workspace/checks.ts";
+import { asCell, asWritten } from "../../../src/lib/github/as-written.ts";
 import { pullFileLink } from "../../../src/lib/github/diff-link.ts";
 import {
   changeMap,
@@ -146,8 +147,6 @@ export function consoleText(rows: CheckRow[], meta: Meta): string {
   return lines.join("\n");
 }
 
-const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
-
 const SITE = "https://aperturesais.grok.me";
 
 /** The pull request a run is for: its repository and number. */
@@ -193,7 +192,7 @@ export function commentMarkdown(
     COMMENT_MARKER,
     badgeMarkdown(verdict(rows), pull),
     "",
-    ...(mistake ? [`**${mistake}**`, ""] : []),
+    ...(mistake ? [`**${asWritten(mistake)}**`, ""] : []),
     mistake ? headline(rows, meta) : `**${headline(rows, meta)}**`,
     "",
     "| | Check | Result |",
@@ -201,7 +200,7 @@ export function commentMarkdown(
   ];
   for (const row of shownRows(rows))
     lines.push(
-      `| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail.slice(0, 300))} |`,
+      `| ${MARK[row.status] ?? "?"} | ${asCell(row.label)} | ${asCell(row.detail.slice(0, 300))} |`,
     );
   // What changed, by folder, as on the run's summary page and on /check; each file opens its change.
   const picture = changeMapMarkdown(
@@ -232,12 +231,12 @@ export function summaryMarkdown(rows: CheckRow[], meta: Meta, pull: PullRef | nu
     "|---|---|---|",
   ];
   for (const row of shownRows(rows))
-    lines.push(`| ${MARK[row.status] ?? "?"} | ${cell(row.label)} | ${cell(row.detail)} |`);
+    lines.push(`| ${MARK[row.status] ?? "?"} | ${asCell(row.label)} | ${asCell(row.detail)} |`);
   const red = shownRows(rows).filter((row) => row.status === "fail" && row.evidence);
   for (const row of red) {
     lines.push(
       "",
-      `<details><summary>${cell(row.label)}: everything it found</summary>`,
+      `<details><summary>${row.label.replace(/&/g, "&amp;").replace(/</g, "&lt;")}: everything it found</summary>`,
       "",
       "```",
       row.evidence!.slice(0, 20_000),

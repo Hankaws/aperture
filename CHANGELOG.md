@@ -67,6 +67,10 @@ release notes are every line from there down to the previous version.
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Pro and Team are coming soon.** They are not on sale for now. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#755](https://github.com/Hankaws/aperture/pull/755))
+- **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
+
+- **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
+
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
 
 - **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.

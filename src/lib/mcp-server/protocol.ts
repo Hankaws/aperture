@@ -46,7 +46,7 @@ export type RpcResponse =
 const INSTRUCTIONS =
   "Aperture checks a code change before it is applied: it parses the changed files, resolves their imports, " +
   "and type-checks the project with the TypeScript compiler, telling errors this change brings in from ones " +
-  "that were already there. It also flags a change that skips, removes or cuts short the tests. It does not " +
+  "that were already there. It also flags a change that skips, removes, empties or cuts short the tests. It does not " +
   "run code: run the project's tests yourself. Call check_change with the project's files and the new text of " +
   "every file you changed, fix what a red check says, and call it again until nothing is red.";
 

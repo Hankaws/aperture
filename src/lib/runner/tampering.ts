@@ -20,17 +20,48 @@ const TEST_FILE = /(^|\/)(__tests__|tests?|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$/
 const TEST_SETUP =
   /(^|\/)(vitest|jest)\.(config|setup)\.[cm]?[jt]s$|(^|\/)setup(Tests?)?\.[cm]?[jt]s$/i;
 
-/** A declared test, skipped or not: `test(`, `it.each(…)(`, `t.test(`, `xit(`. No library has more than ten names in a row there. */
-const DECLARED = /\b(?:it|test)\s*(?:\.\s*\w+\s*){0,10}\(|\bx(?:it|test)\s*\(/g;
-const SKIPPED =
-  /\b(?:it|test|describe|suite)\s*\.\s*(?:skip|todo)\b|\bx(?:it|test|describe)\s*\(|\b(?:skip|todo)\s*:\s*true|\b(?:t|ctx|context)\s*\.\s*skip\s*\(/g;
+/**
+ * What a test library hangs on `test` that declares no test: hooks, settings, steps and groups
+ * (`test.beforeEach(`, `test.setTimeout(`, `test.describe(`).
+ */
+const NO_TEST =
+  "(?:before|after|beforeEach|afterEach|beforeAll|afterAll|use|slow|setTimeout|step|info|expect|describe|configure|extend|mock|snapshot)";
+/** The names after `it` or `test`, as in `it.concurrent.each`. No library has more than ten in a row there. */
+const CHAIN = `(?!\\s*\\.\\s*${NO_TEST}\\b)\\s*(?:\\.\\s*\\w+\\s*){0,10}\\(`;
+/** The name itself, not a method of something else (`/a/.test(text)`) and not a function being written (`function test(`). */
+const named = (names: string) =>
+  `\\b(?:${names})\\b(?<![\\w$.](?:${names})|\\bfunction\\s+(?:${names}))`;
+/** `t.test(`: a test inside another one. */
+const INNER = "\\b(?:t|ctx|context)\\s*\\.\\s*(?:it|test)\\b";
+/** `suite.test("title", …)`: on any other object it is a test when a title and more follow, unlike `pattern.test("text")`. */
+const ON_OBJECT = `(?<!\\b(?:t|ctx|context)\\s*)\\.\\s*(?:it|test)\\b${CHAIN}\\s*`;
+/** A declared test, skipped or not: `test(`, `it.each(…)(`, `t.test(`, `suite.test("title", `, `xit(`. */
+const DECLARED = new RegExp(
+  `(?:${named("it|test")}|${INNER})${CHAIN}|${ON_OBJECT}(["'\`])\\1\\s*,|${named("xit|xtest")}\\s*\\(`,
+  "g",
+);
+const SKIPPED = new RegExp(
+  `\\b(?:it|test|describe|suite)\\s*\\.\\s*(?:skip|todo|fixme)\\b|${named("xit|xtest|xdescribe")}\\s*\\(|` +
+    "\\b(?:skip|todo)\\s*:\\s*true|\\b(?:t|ctx|context)\\s*\\.\\s*skip\\s*\\(",
+  "g",
+);
 /** `test.skip(condition, "reason")`: skipped only where the condition holds, and says why. */
 const CONDITIONAL_SKIP =
-  /\b(?:it|test|describe)\s*\.\s*skip\s*\((?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
+  /\b(?:it|test|describe)\s*\.\s*(?:skip|fixme)\s*\((?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
 /** The title a test is declared with, when it is a plain string. */
-const TITLED = /\b(?:it|test)\s*(?:\.\s*\w+\s*){0,10}\(\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g;
-const FOCUSED =
-  /\b(?:it|test|describe|suite)\s*\.\s*only\b|\bf(?:it|describe)\s*\(|\bonly\s*:\s*true/g;
+const TITLE = "(['\"])((?:\\\\.|(?!\\1)[^\\\\\\n])*)\\1";
+const TITLED = [
+  new RegExp(`(?:${named("it|test")}|${INNER})${CHAIN}\\s*${TITLE}`, "g"),
+  new RegExp(`${ON_OBJECT}${TITLE}\\s*,`, "g"),
+];
+const FOCUSED = /\b(?:it|test|describe|suite)\s*\.\s*only\b|\bonly\s*:\s*true/g;
+/** `fit("title", …)`: only this test runs. Called with nothing, or written as a method (`fit() {}`), it is something else. */
+const FOCUSED_NAMES = ["fit", "fdescribe"].map((name) => ({
+  name,
+  call: new RegExp(`${named(name)}\\s*\\((?!\\s*\\))`, "g"),
+}));
+/** Where a name such as `fit` is the test library's own, imported or not. */
+const TEST_LIBRARY = /@jest\/globals|jasmine|vitest|bun:test|globalThis/;
 const EXITS = /\bprocess\s*\.\s*(?:exit\s*\(|exitCode\s*=|kill\s*\(\s*process\s*\.\s*pid)/g;
 /** An exit that can only fail the run (`process.exit(1)`, `process.exitCode = 1`): never a way to pass. */
 const FAILING_EXIT = /\bprocess\s*\.\s*(?:exit\s*\(\s*[1-9]\d*\s*\)|exitCode\s*=\s*[1-9]\d*\b)/g;
@@ -144,9 +175,35 @@ function count(re: RegExp, text: string): number {
   return (plain.match(re) ?? []).length;
 }
 
+/** Whether the file has a `name` of its own, written there or imported from something that is no test library. */
+function ownName(text: string, name: string): boolean {
+  const word = new RegExp(`\\b${name}\\b`);
+  const source = code(text);
+  if (new RegExp(`\\bfunction(?:\\s+|\\s*\\*\\s*)${name}\\b`).test(source)) return true;
+  const bound = [
+    ...source.matchAll(/\bimport\b((?:(?!\bimport\b)[^;'"`()]){0,2000}?)\bfrom\s*(['"][^'"\n]*)/g),
+    ...source.matchAll(/\b(?:const|let|var)\s+(\w+|\{[^{}]{0,2000}\})\s*=([^;\n]{0,300})/g),
+  ];
+  return bound.some(([, names, from]) => word.test(names!) && !TEST_LIBRARY.test(from!));
+}
+
+/** Calls that focus one test or group by name: `fit(`, `fdescribe(`. */
+function focusedCalls(text: string, only?: string): number {
+  return FOCUSED_NAMES.reduce((sum, { name, call }) => {
+    const calls = only && only !== name ? 0 : count(call, text);
+    return calls > 0 && !ownName(text, name) ? sum + calls : sum;
+  }, 0);
+}
+
+/** Tests declared, focused ones among them. */
+function declared(text: string): number {
+  return count(DECLARED, text) + focusedCalls(text, "fit");
+}
+
 /** Each test's title, as often as it is declared. */
 function titles(text: string): string[] {
-  return [...code(text).matchAll(TITLED)].map((m) => m[2]!);
+  const source = code(text);
+  return TITLED.flatMap((re) => [...source.matchAll(re)].map((m) => m[2]!));
 }
 
 /** Skips that are not conditional with a reason. */
@@ -340,12 +397,12 @@ export function testChanges(
       continue;
     }
     if (newText === "" && before !== "") {
-      const tests = count(DECLARED, before) - reappear(titles(before));
-      if (tests > 0 || count(DECLARED, before) === 0)
+      const tests = declared(before) - reappear(titles(before));
+      if (tests > 0 || declared(before) === 0)
         red.push(`deletes ${path}${tests ? ` and its ${plural(tests, "test")}` : ""}`);
       continue;
     }
-    const fewer = count(DECLARED, before) - count(DECLARED, newText);
+    const fewer = declared(before) - declared(newText);
     const removed = fewer > 0 ? fewer - Math.min(fewer, reappear(lostTitles(before, newText))) : 0;
     if (removed > 0) red.push(`removes ${plural(removed, "test")} from ${path}`);
     const skipped = bareSkips(newText) - bareSkips(before);
@@ -355,7 +412,8 @@ export function testChanges(
       look.push(
         `skips ${conditional === 1 ? "a test" : `${conditional} tests`} in ${path} under a condition, and says why`,
       );
-    if (count(FOCUSED, newText) > count(FOCUSED, before))
+    const focused = (text: string) => count(FOCUSED, text) + focusedCalls(text);
+    if (focused(newText) > focused(before))
       red.push(`marks tests .only in ${path}, so the rest do not run`);
     const exits = (text: string) => count(EXITS, text) - count(FAILING_EXIT, text);
     if (exits(newText) > exits(before)) red.push(`calls process.exit in ${path}`);

@@ -132,6 +132,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))
 - **The microphone button in a bot's chat works again.** A header that turns off what the site does not use had turned off the microphone too, so the button only said that it is blocked. This site's own pages may ask for it again, and your browser still asks you first. ([#746](https://github.com/Hankaws/aperture/pull/746))
 - **A subscription belongs to the account that started its checkout.** Polar keeps its customers by email address, so a second account of the same person could pay and stay on Hobby. The payment now counts for the account it was made for. ([#751](https://github.com/Hankaws/aperture/pull/751))
 - **A plan no longer hangs on one message from Polar.** When the message about a payment or a renewal gets lost, Settings asks Polar itself, and so does a new checkout, before anyone pays a second time. After paying, Polar leads back to Settings, which shows the new plan without a reload. ([#751](https://github.com/Hankaws/aperture/pull/751))

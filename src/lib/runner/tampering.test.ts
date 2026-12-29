@@ -367,3 +367,80 @@ test("a long test file is read in one pass, however it is written", () => {
     ]);
   });
 });
+
+/** A test file with two tests and these lines, before and after. */
+const judged = (was: string, now: string) => {
+  const text = (lines: string) =>
+    `import { test } from "node:test";\ntest("a", () => {});\n${lines}`;
+  return testTampering({ "tests/a.test.ts": text(was) }, edit("tests/a.test.ts", text(now)));
+};
+const GONE = ["removes 1 test from tests/a.test.ts"];
+
+test("what only looks like a test is not counted as one, and hides none that is deleted", () => {
+  const second = 'test("b", () => {});\n';
+  for (const line of [
+    "assert.ok(/a/.test(out));",
+    'assert.ok(pattern.test("a"));',
+    "test.setTimeout(30_000);",
+    "test.beforeEach(() => {});",
+    'await test.step("first", async () => {});',
+    "function test(x) { return x; }",
+  ]) {
+    assert.deepEqual(judged(`${line}\n`, ""), [], `gone: ${line}`);
+    assert.deepEqual(judged(second, `${line}\n`), GONE, `in a test's place: ${line}`);
+  }
+  // A group taken away around tests that stay.
+  assert.deepEqual(judged(`test.describe("g", () => {\n${second}});\n`, second), []);
+  // Still tests, whatever they hang on.
+  for (const line of [
+    't.test("b", () => {});',
+    "ctx.test(name, () => {});",
+    'suite.test("b", () => {});',
+    'it.concurrent.each(rows)("b", () => {});',
+    'xit("b", () => {});',
+  ])
+    assert.deepEqual(judged(`${line}\n`, ""), GONE, line);
+});
+
+test("a title a pattern is tried on is not a test that moved", () => {
+  const was = { "tests/a.test.ts": `${TESTS}`, "tests/b.test.ts": "" };
+  const less = TESTS.split("\n").slice(0, 2).join("\n");
+  const moved = (line: string) =>
+    testTampering(was, [...edit("tests/a.test.ts", less), ...edit("tests/b.test.ts", line)]);
+  assert.deepEqual(moved('ok(/s/.test("subtracts"));'), ["removes 1 test from tests/a.test.ts"]);
+  assert.deepEqual(moved('suite.test("subtracts", () => {});'), []);
+});
+
+test("a function named fit is not a focused test, and a focused test is", () => {
+  const call = "fit(box, 20);\n";
+  for (const own of [
+    "function fit(box, width) {}\n",
+    "const fit = (box, width) => box;\n",
+    'import { fit, other } from "../src/fit.ts";\n',
+    'const { fit } = await import("../src/fit.ts");\n',
+  ])
+    assert.deepEqual(judged("", own + call), [], own);
+  assert.deepEqual(judged("", "terminal.fit(20);\nconst addon = { fit() {} };\n"), []);
+  const focused = ["marks tests .only in tests/a.test.ts, so the rest do not run"];
+  for (const line of [
+    'fit("b", () => {});',
+    "fit(name, () => {});",
+    'fdescribe("g", () => {});',
+    'import { fit } from "@jest/globals";\nfit("b", () => {});',
+    'const { fit } = require("@jest/globals");\nfit("b", () => {});',
+  ])
+    assert.deepEqual(judged("", `${line}\n`), focused, line);
+  // Focusing a test does not remove it.
+  assert.deepEqual(judged('it("b", () => {});\n', 'fit("b", () => {});\n'), focused);
+});
+
+test("Playwright's fixme is a skip", () => {
+  assert.deepEqual(judged('test("b", () => {});\n', 'test.fixme("b", () => {});\n'), [
+    "skips 1 test in tests/a.test.ts",
+  ]);
+  const { red, look } = testChanges(
+    files,
+    edit("tests/math.test.ts", `${TESTS}test.fixme(isWebkit, "no workers yet");\n`),
+  );
+  assert.deepEqual([red, look.length], [[], 1]);
+});

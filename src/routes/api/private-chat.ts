@@ -63,6 +63,7 @@ export const Route = createFileRoute("/api/private-chat")({
               files: input.data.files,
               editor: input.data.editor,
               provider: input.data.provider,
+              privacyMode: input.data.privacyMode,
             });
             if (!request.signal.aborted)
               emit(

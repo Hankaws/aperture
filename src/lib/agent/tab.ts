@@ -1,4 +1,5 @@
 import { getBearerToken } from "@/lib/auth/client";
+import { PrivacyChoice } from "@/lib/security/privacy-choice";
 
 export async function requestTabCompletion(
   input: { path: string; prefix: string; suffix: string },
@@ -12,7 +13,7 @@ export async function requestTabCompletion(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     credentials: "include",
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, ...PrivacyChoice.requestField() }),
     signal,
   });
   if (res.status === 401) return { text: null, reason: "Sign in to use Tab." };

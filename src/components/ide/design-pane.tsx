@@ -506,7 +506,7 @@ export function DesignPane() {
   }
 
   return (
-    <div className="@container flex h-full min-h-0 flex-col">
+    <div className="@container flex h-full min-h-0 flex-col pb-[var(--pill,0px)]">
       {header}
       <OutsideNote
         addresses={outside}

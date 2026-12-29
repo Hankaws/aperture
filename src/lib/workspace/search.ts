@@ -86,11 +86,17 @@ export function searchFiles(
       truncated: false,
       ...(compiled.error ? { error: compiled.error } : {}),
     };
+  // Skip splitting files without a literal match. Regex anchors and lookarounds
+  // need line boundaries, so keep those searches on the line-by-line path.
+  const literal = options.regex
+    ? null
+    : new RegExp(escape(query), options.caseSensitive ? "u" : "iu");
   const out: FileHits[] = [];
   let total = 0;
   for (const path of Object.keys(files).sort()) {
     const text = files[path]!;
     if (text.length > MAX_FILE_CHARS || text.includes("\u0000")) continue;
+    if (literal && !literal.test(text)) continue;
     const hits: Hit[] = [];
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i++) {

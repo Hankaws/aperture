@@ -114,7 +114,7 @@ export function BotDashboard({
             aria-label={col.label}
             className="rounded-2xl border border-border bg-surface/60 p-3"
           >
-            <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <h2 className="flex items-center gap-1.5 text-xs font-medium text-muted">
               <col.icon
                 className={cn(
                   "size-3.5",
@@ -125,7 +125,7 @@ export function BotDashboard({
               />
               {col.label}
               <span className="ml-auto tabular-nums text-subtle">{board[col.id].length}</span>
-            </h3>
+            </h2>
             {board[col.id].length === 0 ? (
               <p className="mt-2 text-xs text-subtle">{loaded ? col.empty : "Reading…"}</p>
             ) : (

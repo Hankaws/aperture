@@ -9,10 +9,12 @@
  *   marks inside code are small on purpose: see SMALL_TEXT_ALLOWED);
  * - icons and status dots 3:1 or more against what is behind them (WCAG 1.4.11, which axe does
  *   not check);
- * - no sideways scroll.
+ * - one main part and headings in order, which a screen reader finds its way by;
+ * - no sideways scroll, on the phone also at 320px wide (WCAG 1.4.10).
  *
  * Each menu in OVERLAYS is then opened and held to the same, inside it, and must be on screen,
- * uncovered, close on Escape and give focus back to its button.
+ * uncovered, close on Escape and give focus back to its button. A menu marked `leaves` also closes
+ * when Tab goes on past it.
  *
  *   npm run dev                                              # in one terminal
  *   npm run audit:a11y                                       # http://127.0.0.1:8080
@@ -31,8 +33,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import {
+  AXE_PAGE_RULES,
   AXE_TAGS,
   MIN_TEXT_PX,
+  NARROW,
   OVERLAYS,
   PAGES,
   SIZES,
@@ -135,12 +139,15 @@ async function signIn(page) {
 }
 
 /** One page view, or with `scope` only the menu that selector names. */
-async function audit(page, { demo = null, scope = null } = {}) {
+async function audit(page, { demo = null, scope = null, narrow = false } = {}) {
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ content: AXE });
   const axe = await page.evaluate(
-    async ({ tags, scope }) => {
+    async ({ tags, rules, scope }) => {
       const context = scope ? { include: [scope] } : document;
-      const result = await window.axe.run(context, { runOnly: { type: "tag", values: tags } });
+      const result = await window.axe.run(context, {
+        runOnly: { type: "tag", values: tags },
+        rules: Object.fromEntries((scope ? [] : rules).map((id) => [id, { enabled: true }])),
+      });
       return result.violations.map((v) => ({
         id: v.id,
         help: v.help,
@@ -150,7 +157,7 @@ async function audit(page, { demo = null, scope = null } = {}) {
         })),
       }));
     },
-    { tags: AXE_TAGS, scope },
+    { tags: AXE_TAGS, rules: AXE_PAGE_RULES, scope },
   );
   const seen = await page.evaluate(probe, {
     minText: MIN_TEXT_PX,
@@ -167,8 +174,47 @@ async function audit(page, { demo = null, scope = null } = {}) {
     smallText: seen.smallText,
     graphics,
     overflowX: seen.overflowX,
+    narrowX: narrow ? await narrowOverflow(page) : 0,
     demo,
   });
+}
+
+/** How far the page scrolls sideways on the narrowest screen, which it then leaves again. */
+async function narrowOverflow(page) {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: NARROW, height: before.height });
+  await page.waitForTimeout(250);
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await page.setViewportSize(before);
+  await page.waitForTimeout(150);
+  return over;
+}
+
+/** Whether an open menu is still there once Tab has moved the focus past it. */
+async function staysOnTab(page, overlay, menu) {
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    // Tab may also close a menu while the focus is still beside it.
+    await page.waitForTimeout(60);
+    if (!(await menu.isVisible())) return false;
+    const past = await page.evaluate(
+      ({ shows, open }) => {
+        const at = document.activeElement;
+        const own = document.querySelector(shows);
+        // The menu and the box around it, which holds its button or its field.
+        return (
+          Boolean(at && at !== document.body && !own?.parentElement?.contains(at)) &&
+          !(open && at.closest(open))
+        );
+      },
+      { shows: overlay.shows, open: typeof overlay.open === "string" ? overlay.open : null },
+    );
+    if (past) {
+      await page.waitForTimeout(250);
+      return menu.isVisible();
+    }
+  }
+  return false;
 }
 
 /** Where a menu is: on screen, and what (if anything) lies over its middle and corners. */
@@ -267,12 +313,22 @@ async function auditOverlay(page, overlay) {
     overlay.keys || Array.isArray(overlay.open)
       ? null
       : await page.evaluate((s) => Boolean(document.activeElement?.closest(s)), overlay.open);
+  let stays = false;
+  if (closesOnEscape && overlay.leaves) {
+    await press();
+    // Not opening a second time would pass for closing: said as what it is.
+    if (!(await menu.isVisible())) return ["does not open a second time", ...inside];
+    stays = await staysOnTab(page, overlay, menu);
+  }
   // Still open: start the next menu from a fresh page rather than click somewhere that navigates.
-  if (!closesOnEscape) {
+  if (!closesOnEscape || stays) {
     await page.reload({ waitUntil: "load" });
     await page.waitForTimeout(1500);
   }
-  return [...overlayFindings({ opened: true, ...place, closesOnEscape, focusBack }), ...inside];
+  return [
+    ...overlayFindings({ opened: true, ...place, closesOnEscape, focusBack, stays }),
+    ...inside,
+  ];
 }
 
 const browser = await chromium.launch(testBrowserOptions());
@@ -377,7 +433,10 @@ try {
               .catch(() => (demo = "covered by something else"));
           await page.waitForTimeout(3000);
         }
-        row.findings = [...(notReady ? [notReady] : []), ...(await audit(page, { demo }))];
+        row.findings = [
+          ...(notReady ? [notReady] : []),
+          ...(await audit(page, { demo, narrow: size.name === "phone" })),
+        ];
         results.push(row);
         process.stdout.write(row.findings.length ? "✗" : "·");
         for (const overlay of OVERLAYS)

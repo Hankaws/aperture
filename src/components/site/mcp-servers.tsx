@@ -68,11 +68,11 @@ export function McpServersCard() {
     <div className="rounded-2xl border border-border bg-surface p-5">
       <p className="text-sm font-medium">MCP</p>
       <p className="mt-1 max-w-xl text-sm text-pretty text-muted">
-        Connect a remote MCP server over HTTPS. Servers listed in the open project&apos;s
-        `.mcp.json` are not connected on their own: add one here to use it. The agent can call the
-        tools. Reads run immediately unless they carry a URL. Anything that changes state waits for
-        you to confirm, the same as a file edit. A background job has nobody to ask, so it sends no
-        change and says so in its reply.
+        Connect a remote MCP server over HTTPS. Servers listed in the open project&apos;s{" "}
+        <code className="font-mono text-[0.92em]">.mcp.json</code> are not connected on their own:
+        add one here to use it. The agent can call the tools. Reads run immediately unless they
+        carry a URL. Anything that changes state waits for you to confirm, the same as a file edit.
+        A background job has nobody to ask, so it sends no change and says so in its reply.
       </p>
       {servers.length > 0 && (
         <ul className="mt-4 divide-y divide-border rounded-md border border-border">

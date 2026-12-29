@@ -6,7 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { git } from "../../agent-check/src/git.ts";
 import { losesValue, restoreRedacted, takesValue } from "../../../src/lib/agent/unredact.ts";
 import { isSecretPath, redactSecrets, safeRelPath } from "../../../src/lib/security/redact.ts";
@@ -211,12 +211,35 @@ export function draftOf(cwd: string, edits: ProposedEdit[], seen: Record<string,
   };
 }
 
-/** Puts a draft's texts under `dir`, what goes first: it can be the same file, under another case. */
+/** The text of a script that can be run as it is, or null for any other file. */
+function scriptText(path: string): string | null {
+  try {
+    const file = lstatSync(path);
+    return file.isFile() && file.mode & 0o100 ? readFileSync(path, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Puts a draft's texts under `dir`, what goes first: it can be the same file, under another case.
+ * A script that moves can still be run in its new place. It is told by its text, or by its name
+ * when the text changed on the way.
+ */
 export function writeTexts(dir: string, texts: Map<string, string | null>): void {
-  for (const [path, text] of texts) if (text === null) rmSync(join(dir, path), { force: true });
+  const name = (path: string) => basename(path).toLowerCase();
+  const scripts = new Set<string>();
+  for (const [path, text] of texts) {
+    if (text !== null) continue;
+    const script = scriptText(join(dir, path));
+    if (script !== null) scripts.add(name(path)).add(script);
+    rmSync(join(dir, path), { force: true });
+  }
   for (const [path, text] of texts) {
     if (text === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
+    // The mode is for a file that is new: one that is there keeps its own.
+    const mode = scripts.has(name(path)) || scripts.has(text) ? 0o777 : 0o666;
+    writeFileSync(join(dir, path), text, { mode });
   }
 }

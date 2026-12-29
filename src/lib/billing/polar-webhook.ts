@@ -102,22 +102,17 @@ const polarSubscriptionDataSchema = z.object({
   id: polarIdSchema,
   customer_id: polarIdSchema,
   product_id: polarIdSchema,
-  status: z.enum([
-    "incomplete",
-    "incomplete_expired",
-    "trialing",
-    "active",
-    "past_due",
-    "canceled",
-    "unpaid",
-    "revoked",
-  ]),
+  // Polar adds statuses ("paused", "trial_ended"). One that is not known here is stored as it is,
+  // and `effectivePlan` gives no paid plan for it.
+  status: z.string().regex(/^[a-z_]{1,40}$/),
   recurring_interval: z.enum(["month", "year"]),
   current_period_end: isoDate.nullable().optional(),
   cancel_at_period_end: z.boolean().optional().default(false),
   canceled_at: isoDate.nullable().optional(),
   created_at: isoDate,
   modified_at: isoDate.nullable().optional(),
+  // A count that makes no sense must not cost anyone the plan they paid for.
+  seats: z.number().int().positive().nullish().catch(null),
   customer: z
     .object({
       id: polarIdSchema.optional(),
@@ -133,29 +128,54 @@ const polarEnvelopeSchema = z.object({
   data: z.unknown(),
 });
 
-function normalizePolarStatus(
-  eventType: string,
-  rawStatus: z.infer<typeof polarSubscriptionDataSchema>["status"],
-): string {
+function normalizePolarStatus(eventType: string, rawStatus: string): string {
   if (eventType === "subscription.revoked" || rawStatus === "revoked") return "canceled";
   return rawStatus;
+}
+
+type PolarOwnerFields = {
+  metadata?: Record<string, unknown>;
+  customer?: { external_id?: string | null };
+};
+
+/** The account that started the checkout: Polar copies the checkout's metadata to the subscription. */
+function startedBy(sub: PolarOwnerFields): string | null {
+  const id = sub.metadata?.aperture_user_id;
+  return (typeof id === "string" && id.trim()) || null;
+}
+
+/**
+ * The account a subscription belongs to: the one that started its checkout. The customer's external
+ * id decides only without that (a subscription made in Polar's dashboard). Polar links a checkout
+ * to the customer it already knows by the buyer's email address, and that customer can carry the id
+ * of another account: a second one of the same person, or one deleted since.
+ */
+export function polarSubscriptionOwner(sub: PolarOwnerFields): string | null {
+  return startedBy(sub) ?? (sub.customer?.external_id?.trim() || null);
+}
+
+/** Whether `userId` may end this subscription: it started it, or is the customer it is kept under. */
+export function polarSubscriptionNames(sub: PolarOwnerFields, userId: string): boolean {
+  return startedBy(sub) === userId || sub.customer?.external_id?.trim() === userId;
 }
 
 function periodFromInterval(interval: "month" | "year"): BillingPeriod {
   return interval === "year" ? "yearly" : "monthly";
 }
 
+export type PolarIgnoredReason =
+  | "non_subscription_event"
+  | "invalid_payload"
+  | "unknown_product"
+  | "missing_owner"
+  | "disallowed_owner";
+
+export type PolarSubscriptionParseResult =
+  { kind: "change"; change: SubscriptionChange } | { kind: "ignored"; reason: PolarIgnoredReason };
+
 export type PolarEventParseResult =
   | { kind: "change"; eventType: string; change: SubscriptionChange }
-  | {
-      kind: "ignored";
-      reason:
-        | "non_subscription_event"
-        | "invalid_payload"
-        | "unknown_product"
-        | "missing_owner"
-        | "disallowed_owner";
-    };
+  | { kind: "ignored"; reason: PolarIgnoredReason };
 
 /**
  * Parse a verified Polar webhook payload into a normalized SubscriptionChange.
@@ -178,6 +198,19 @@ export function parsePolarSubscriptionEvent(
   if (!type.startsWith("subscription.")) {
     return { kind: "ignored", reason: "non_subscription_event" };
   }
+  const result = parsePolarSubscription(data, config, { eventType: type, timestamp });
+  return result.kind === "change" ? { ...result, eventType: type } : result;
+}
+
+/**
+ * One subscription as Polar's API and its notices describe it, as a normalized change. `event` is
+ * what the notice around it says; without one it was read from the API.
+ */
+export function parsePolarSubscription(
+  data: unknown,
+  config: PolarBillingConfig,
+  event: { eventType?: string; timestamp?: string } = {},
+): PolarSubscriptionParseResult {
   const parsed = polarSubscriptionDataSchema.safeParse(data);
   if (!parsed.success) return { kind: "ignored", reason: "invalid_payload" };
   const sub = parsed.data;
@@ -187,19 +220,19 @@ export function parsePolarSubscriptionEvent(
   const plan = planForPolarProduct(config, sub.product_id);
   if (!plan) return { kind: "ignored", reason: "unknown_product" };
 
-  const userId = sub.customer?.external_id?.trim() || null;
+  const userId = polarSubscriptionOwner(sub);
   if (!userId) return { kind: "ignored", reason: "missing_owner" };
   if (userId === ANONYMOUS_POOL_ID || isVisitorUserId(userId)) {
     return { kind: "ignored", reason: "disallowed_owner" };
   }
 
-  const status = normalizePolarStatus(type, sub.status);
+  const status = normalizePolarStatus(event.eventType ?? "", sub.status);
   const ended = status === "canceled" || status === "unpaid" || status === "incomplete_expired";
   const periodEnd = sub.current_period_end ?? null;
   if (!ended && (status === "active" || status === "trialing") && !periodEnd) {
     return { kind: "ignored", reason: "invalid_payload" };
   }
-  const occurredAt = sub.modified_at ?? timestamp ?? sub.created_at;
+  const occurredAt = sub.modified_at ?? event.timestamp ?? sub.created_at;
   const cancelAt = ended
     ? (sub.canceled_at ?? occurredAt)
     : sub.cancel_at_period_end
@@ -208,7 +241,6 @@ export function parsePolarSubscriptionEvent(
 
   return {
     kind: "change",
-    eventType: type,
     change: {
       userId,
       customerId: sub.customer_id,
@@ -219,6 +251,7 @@ export function parsePolarSubscriptionEvent(
       periodEnd,
       cancelAt,
       occurredAt,
+      seats: plan === "team" ? (sub.seats ?? null) : null,
     },
   };
 }

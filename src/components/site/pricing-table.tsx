@@ -150,6 +150,7 @@ export function PricingTable({
                 switchLabel={switchLabel}
                 subscribed={subscribed}
                 comingSoon={card.comingSoon}
+                cta={card.cta}
                 onActivate={() => void activate(plan.id)}
               />
             </article>
@@ -180,6 +181,7 @@ function PlanButton({
   switchLabel,
   subscribed,
   comingSoon,
+  cta,
   onActivate,
 }: {
   plan: Plan;
@@ -189,9 +191,11 @@ function PlanButton({
   switchLabel: string | null;
   subscribed: boolean;
   comingSoon: boolean;
+  /** What the button says, from the public card. */
+  cta: string;
   onActivate: () => void;
 }) {
-  // A static Polar link is used when one is configured. Otherwise the button
+  // On sale, a static Polar link is used when one is configured. Otherwise the button
   // asks the hosted server to open a Polar checkout for this account.
   const checkout =
     !comingSoon && isPaidPlan(plan.id)
@@ -199,28 +203,18 @@ function PlanButton({
       : null;
   const buttonClass = "mt-6 h-11 w-full";
 
-  if (comingSoon) {
-    return (
-      <Button
-        className={buttonClass}
-        variant="outline"
-        // Joining the waitlist is all this button does. It used to call
-        // onActivate too, which asks the server for a checkout, and the
-        // server's refusal ("Paid plans are not available…") showed as an
-        // error beside the waitlist confirmation.
-        onClick={() => {
-          toast("You're on the list. We'll reach out when Pro and Team open.");
-        }}
-      >
-        Join waitlist
-      </Button>
-    );
-  }
-
   if (active) {
     return (
       <Button className={buttonClass} variant={plan.featured ? "default" : "outline"} disabled>
         Current plan
+      </Button>
+    );
+  }
+
+  if (comingSoon) {
+    return (
+      <Button className={buttonClass} variant="outline" disabled>
+        {cta}
       </Button>
     );
   }
@@ -254,22 +248,6 @@ function PlanButton({
   }
 
   // No static Polar link: the hosted server creates a checkout for this account.
-  // While sales are off, a missing link stays disabled.
-  if (checkout?.kind === "soon" && !paidPlansForSale) {
-    return (
-      <Button
-        className={buttonClass}
-        variant={plan.featured ? "default" : "outline"}
-        disabled
-        // A forced handler still reaches the server so smoke tests can prove
-        // paid plans are refused while checkout is closed.
-        onClick={onActivate}
-      >
-        {checkout.label}
-      </Button>
-    );
-  }
-
   return (
     <Button
       className={buttonClass}

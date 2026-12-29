@@ -202,6 +202,11 @@ export function needsTheRest(
   const others = pending.filter((e) => e.id !== edit.id && e.status === "pending");
   if (!others.length) return null;
   const name = edit.path.slice(edit.path.lastIndexOf("/") + 1);
+  // One without the other loses the file, or leaves it in both places.
+  const halves = (gone: ProposedEdit, arrived: ProposedEdit) =>
+    gone.deleted && arrived.movedFrom === gone.path && files[gone.path] !== undefined;
+  if (others.some((other) => halves(edit, other) || halves(other, edit)))
+    return `${name} is being moved: apply it all together.`;
   // Its own imports need a file the rest of the change writes.
   if (
     previewNotesForEdit(edit, files).length &&

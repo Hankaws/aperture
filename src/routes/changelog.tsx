@@ -26,7 +26,7 @@ function Rich({ text }: { text: string }) {
         if (part.kind === "bold")
           return (
             <strong key={i} className="font-medium text-fg">
-              {part.text}
+              <Rich text={part.text} />
             </strong>
           );
         if (part.kind === "code")
@@ -79,11 +79,7 @@ function ChangelogPage() {
               </h2>
               {/* A release can list a group twice (0.50.8 has two Fixed), so the place keys it too. */}
               {section.groups.map((group, g) => (
-                <section
-                  key={`${g}-${group.title}`}
-                  className="mt-4"
-                  aria-label={`${sectionLabel(section.title)}: ${group.title}`}
-                >
+                <div key={`${g}-${group.title}`} className="mt-4">
                   <h3
                     className={`text-xs font-medium tracking-[0.14em] uppercase ${GROUP_TONE[group.title] ?? "text-subtle"}`}
                   >
@@ -96,7 +92,7 @@ function ChangelogPage() {
                       </li>
                     ))}
                   </ul>
-                </section>
+                </div>
               ))}
             </li>
           ))}

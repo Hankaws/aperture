@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKeyedAsync } from "@/lib/use-keyed-async";
-import { Check, LoaderCircle, Minus, TriangleAlert, X } from "lucide-react";
+import { Check, LoaderCircle, Minus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { submitAgent } from "@/lib/agent/run";
@@ -17,6 +17,7 @@ import {
   pendingSource,
   renderEntry,
   shouldLookAgain,
+  waitForParts,
   type BrowserTests,
   type CheckRow,
   type RenderResult,
@@ -29,6 +30,7 @@ import { sendBack } from "./send-back";
 import { pageErrorEvidence, type PageError } from "@/lib/runner/stack";
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { pressedAgain } from "@/lib/workspace/pressed-again";
+import { pathsToCheck, typecheckChange } from "@/lib/workspace/tsc";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { TscCheck } from "@/lib/workspace/checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
@@ -61,6 +63,7 @@ import { runHooks } from "@/lib/workspace/hook-runner";
 import { attemptDiff, noteStrip, secondTryFailed, takeAttempt } from "@/lib/workspace/attempt";
 import { verificationId } from "@/lib/workspace/verify-id";
 import { checkVerdict, pictureOf, type Verdict } from "@/lib/workspace/verdict";
+import { reloadedForChecks, reloadForChecks } from "@/lib/workspace/checks-reload";
 
 /** Long enough for a page's own scripts to settle; a page slower than this is a finding. */
 const RENDER_TIMEOUT_MS = 5000;
@@ -187,7 +190,8 @@ function useBrowserTests(
   useKeyedAsync(runnable ? key : null, async (signal) => {
     const staged = await runTestsInBrowser(merged, { signal });
     if (staged.kind === "unsupported") {
-      setSettled({ key, tests: { state: "unsupported", reason: staged.reason }, output: "" });
+      const { reason, unloaded } = staged;
+      setSettled({ key, tests: { state: "unsupported", reason, unloaded }, output: "" });
       return;
     }
     let preexisting = false;
@@ -239,7 +243,6 @@ function useTypeCheck(files: Record<string, string>, edits: ProposedEdit[]): Tsc
   const [settled, setSettled] = useState<{ key: string; outcome: TscCheck } | null>(null);
 
   useKeyedAsync(wanted ? key : null, async (signal) => {
-    const { pathsToCheck, typecheckChange } = await import("@/lib/workspace/tsc");
     const outcome = await typecheckChange(merged, files, pathsToCheck(merged, tsPaths), signal);
     // A newer change owns the margin now.
     if (signal.aborted) return;
@@ -337,7 +340,9 @@ function CheckRowItem({
   expanded?: boolean;
   onClick?: () => void;
 }) {
-  const Icon = ICON[row.status];
+  // Not on its way any more: it comes with a new page.
+  const stuck = row.unloaded && row.status === "running";
+  const Icon = stuck ? RotateCw : ICON[row.status];
   const problem = row.status === "fail" || row.status === "warn";
   return (
     // Passing and skipped rows wait behind "Show all", on a phone and beside the editor alike: the verdict
@@ -363,7 +368,7 @@ function CheckRowItem({
             row.status === "fail" && "text-danger",
             row.status === "warn" && "text-warn",
             (row.status === "skip" || row.status === "running") && "text-subtle",
-            row.status === "running" && "animate-spin",
+            row.status === "running" && !stuck && "animate-spin",
           )}
           aria-hidden
         />
@@ -377,7 +382,12 @@ function CheckRowItem({
           {/* The name is the row's own words, with the status said after the label: an aria-label that rewords
               them leaves a voice-control user saying text the button does not answer to (WCAG 2.5.3). */}
           <span className="sr-only">
-            : {row.id === "safety" && row.status === "warn" ? "worth a look" : SPOKEN[row.status]}
+            :{" "}
+            {stuck
+              ? "did not load"
+              : row.id === "safety" && row.status === "warn"
+                ? "worth a look"
+                : SPOKEN[row.status]}
             .{" "}
           </span>
           {expanded !== undefined && (
@@ -506,6 +516,8 @@ export type HeldActions = {
   sendBack?: () => void;
   /** Turn the mistake into one of the project's own checks ("never twice"). */
   makeCheck?: () => void;
+  /** Load the page again, for checks whose part of it did not come. */
+  reload?: () => void;
 };
 
 export function CheckResults({
@@ -531,20 +543,20 @@ export function CheckResults({
   const hooks = useStageHooks(files, edits);
   /** The row whose output is open: the tests, or a hook. */
   const [openOutput, setOpenOutput] = useState<string | null>(null);
-  const rows = useMemo(
-    () =>
-      changeChecks({
-        files,
-        edits,
-        render: result,
-        verify,
-        browser,
-        tsc,
-        hooks,
-        projectMs: OWN_CHECKS_MS,
-      }),
-    [files, edits, result, verify, browser, tsc, hooks],
-  );
+  const liveId = verificationId({ runtime: "browser", files, edits });
+  const rows = useMemo(() => {
+    const found = changeChecks({
+      files,
+      edits,
+      render: result,
+      verify,
+      browser,
+      tsc,
+      hooks,
+      projectMs: OWN_CHECKS_MS,
+    });
+    return reloadedForChecks(liveId) ? found : waitForParts(found);
+  }, [files, edits, result, verify, browser, tsc, hooks, liveId]);
   const failed = rows.find((r) => r.status === "fail");
   const checkState = checkStripState(rows);
   const notes = notesOn(edits);
@@ -555,7 +567,6 @@ export function CheckResults({
   const picture = useMemo(() => pictureOf(verdict), [verdict]);
   const failedPath = failed?.path;
   const failedDetail = failed?.detail;
-  const liveId = verificationId({ runtime: "browser", files, edits });
   const failedAttempt = useIdeUi((s) => s.failedAttempt);
   // Typed in while it waited: what is red now may be the person's, so it is no mistake of the agent's and
   // nothing goes back to it unasked.
@@ -713,6 +724,7 @@ export function CheckResults({
                 sendBack(pendingSource(useWorkspace.getState().messages)?.modelSource)
             : undefined,
         makeCheck: mistake && !repeat && !agentRunning ? () => makeCheck() : undefined,
+        reload: verdict.state === "reload" ? () => void reloadForChecks(liveId) : undefined,
       })}
       <div className="group" data-all={showAll ? "on" : "off"}>
         <ul aria-label="Check results" className="space-y-px">

@@ -145,7 +145,7 @@ export function Landing() {
             <Reveal immediate delay={180}>
               <p className="text-sm text-subtle">Products</p>
             </Reveal>
-            <div className="mt-6 grid items-stretch gap-4 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
               <Reveal immediate card sheen delay={160} className="flex">
                 <Link
                   to="/check"

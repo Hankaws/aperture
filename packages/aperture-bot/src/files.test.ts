@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -172,6 +174,38 @@ test("a file the agent moves takes its hidden values along", () => {
   writeTexts(dir, draft.texts);
   assert.equal(existsSync(join(dir, "src/config.ts")), false);
   assert.equal(readFileSync(join(dir, to), "utf8"), config.replace("3", "4"));
+});
+
+test("a script the agent moves can still be run", { skip: process.platform === "win32" }, () => {
+  const build = "#!/bin/sh\necho build\n";
+  const { dir, seen } = project({
+    "build.sh": build,
+    "lint.sh": "#!/bin/sh\necho lint\n",
+    "notes.txt": "notes\n",
+  });
+  for (const path of ["build.sh", "lint.sh"]) chmodSync(join(dir, path), 0o755);
+  const move = (from: string, to: string, change = (text: string) => text) => [
+    gone(seen, from),
+    edited(seen, to, () => change(seen[from]!), { movedFrom: from }),
+  ];
+  const draft = draftOf(
+    dir,
+    [
+      ...move("build.sh", "scripts/make.sh"),
+      // Changed on the way: the name tells it.
+      ...move("lint.sh", "scripts/lint.sh", (text) => text.replace("lint", "lint .")),
+      ...move("notes.txt", "docs/notes.txt"),
+    ],
+    seen,
+  );
+  writeTexts(dir, draft.texts);
+  const runs = (path: string) => (statSync(join(dir, path)).mode & 0o100) !== 0;
+  assert.deepEqual(["scripts/make.sh", "scripts/lint.sh", "docs/notes.txt"].map(runs), [
+    true,
+    true,
+    false,
+  ]);
+  assert.equal(readFileSync(join(dir, "scripts/make.sh"), "utf8"), build);
 });
 
 test("a file stays where it is when its new place is not written", () => {

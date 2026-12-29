@@ -10,6 +10,7 @@ import {
   deploymentMode,
   resolveEntitlements,
 } from "./entitlements.ts";
+import { paidPlansForSale } from "./plans.ts";
 import { effectivePlan } from "./subscription.ts";
 
 const VALID_POLAR_SECRET =
@@ -65,15 +66,22 @@ describe("deployment boundary and billing provider selection", () => {
 
   it("blocks Polar production sales unless APERTURE_POLAR_LIVE_APPROVED=1 is explicitly set", () => {
     assert.equal(commercialSalesEnabled(polarEnv({ POLAR_ENVIRONMENT: "production" })), false);
-    assert.equal(
-      commercialSalesEnabled(
-        polarEnv({
-          POLAR_ENVIRONMENT: "production",
-          APERTURE_POLAR_LIVE_APPROVED: "1",
-        }),
-      ),
-      true,
-    );
+    const approved = polarEnv({
+      POLAR_ENVIRONMENT: "production",
+      APERTURE_POLAR_LIVE_APPROVED: "1",
+    });
+    assert.equal(commercialSalesEnabled(approved, true), true);
+  });
+
+  it("opens no checkout for money while the plans are not for sale, whatever the host's settings say", () => {
+    const approved = polarEnv({
+      POLAR_ENVIRONMENT: "production",
+      APERTURE_POLAR_LIVE_APPROVED: "1",
+    });
+    assert.equal(commercialSalesEnabled(approved, false), false);
+    assert.equal(commercialSalesEnabled(approved), paidPlansForSale);
+    // The sandbox takes none, so it can be tried at any time.
+    assert.equal(commercialSalesEnabled(polarEnv(), false), true);
   });
 });
 

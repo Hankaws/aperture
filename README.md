@@ -255,7 +255,7 @@ open it.
 
 Start the app with `npm run dev` instead of `npm run demo`. Sign in and add your own key under **Settings → Models**.
 
-Registration can use Google directly. Set `VITE_AUTH_ENABLED=true` at build and runtime, `BETTER_AUTH_URL` to your public HTTPS origin and `BETTER_AUTH_SECRET` to a stable random secret of at least 32 characters. Set `APERTURE_GOOGLE_CLIENT_ID` and `APERTURE_GOOGLE_CLIENT_SECRET` on the server only. Register `https://YOUR_HOST/api/auth/callback/google` as the Google web client redirect URI. Restart and verify sign-in and sign-out with a test account before inviting users. A complete direct Google configuration takes precedence for Google sign-in; X continues through the Grok broker when that broker is configured. Without a complete direct Google configuration, broker sign-in stays unchanged. Email/password registration remains closed.
+Registration can use Google directly. Set `VITE_AUTH_ENABLED=true` at build and runtime, `BETTER_AUTH_URL` to your public HTTPS origin and `BETTER_AUTH_SECRET` to a stable random secret of at least 32 characters. Where the host sets these already, as Grok App Builder does, leave them as they are: saved projects and keys are locked with that secret. Set `APERTURE_GOOGLE_CLIENT_ID` and `APERTURE_GOOGLE_CLIENT_SECRET` on the server only. Register `https://YOUR_HOST/api/auth/callback/google` as the Google web client redirect URI. Restart and verify sign-in and sign-out with a test account before inviting users. A complete direct Google configuration takes precedence for Google sign-in; X continues through the Grok broker when that broker is configured. Without a complete direct Google configuration, broker sign-in stays unchanged. Email/password registration remains closed.
 
 ## Configuration
 
@@ -273,6 +273,7 @@ environment settings, never in a committed file.
 | `APERTURE_SECRETS_KEY`                                                                                                                                                                                 | Encrypts saved API keys and tokens: any string of 32 or more characters, kept somewhere safe. Without it they are encrypted under `BETTER_AUTH_SECRET`, and changing that secret makes them unreadable. Set it in every environment that shares the database                                  |
 | `APERTURE_SECRETS_KEY_PREVIOUS`                                                                                                                                                                        | The old value while you rotate `APERTURE_SECRETS_KEY`: still read, and saved secrets move to the new key                                                                                                                                                                                      |
 | `APERTURE_CREDENTIALS_NOT_BEFORE`                                                                                                                                                                      | Only after restoring the database without the isolated replay: a past UTC time (`2026-01-31T09:00:00Z`). Sessions, agent tokens and sandbox approvals issued earlier are refused. A malformed value refuses all of them. See `docs/credential-recovery.md`                                    |
+| `APERTURE_ADDRESS_HEADER`                                                                                                                                                                              | The header that limits read a visitor's address from, when the server in front of the site writes one of its own: Cloudflare's is `cf-connecting-ip`. Without it, `x-forwarded-for`. How to tell which is right is in [docs/live-site.md](docs/live-site.md#each-visitor-by-their-own-address)|
 | `GROK_AUTH_ISSUER`, `GROK_AUTH_CLIENT_ID`, `GROK_AUTH_CLIENT_SECRET`                                                                                                                                   | "Continue with Google" and "Continue with X", the only way to make a new account. Only apps hosted by Grok App Builder have these. Email and password sign-up is closed; accounts that already have a password still sign in without them                                                     |
 | `APERTURE_TEST_PASSWORD_ACCOUNTS`                                                                                                                                                                      | Test only. A JSON list of `{ "email", "password", "name" }` password accounts the launch smoke signs in with, since it cannot sign up. Ignored unless there is no `DATABASE_URL` and `BETTER_AUTH_URL` is a loopback address, so it cannot turn on in a deployment                            |
 | `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET`                                                                                                                                                 | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged                                     |
@@ -288,9 +289,12 @@ without sign-in.
 
 ### Selling Pro and Team
 
-On the hosted site, Pro is $12 a month and Team is $29 per seat a month, with a
-minimum of two seats. Polar (polar.sh) is the merchant of record and handles
-payment and VAT. A self-hosted deployment does not sell these plans.
+Pro and Team are not on sale at the moment. `paidPlansForSale` in
+`src/lib/billing/plans.ts` opens and closes the sale on the hosted site, where
+Pro is $12 a month and Team is $29 per seat a month, with a minimum of two
+seats. A subscription that exists goes on either way. Polar (polar.sh) is the
+merchant of record and handles payment and VAT. A self-hosted deployment does
+not sell these plans.
 
 ## Development
 

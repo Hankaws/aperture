@@ -18,6 +18,7 @@ import {
   shouldAutoFix,
   shouldLookAgain,
   verifyForPending,
+  waitForParts,
   type BrowserTests,
   type CheckRow,
 } from "./checks.ts";
@@ -714,6 +715,54 @@ test("Types from real tsc: running, new errors red, old ones amber, clean is a p
     "the light check still catches a literal of the wrong type",
   );
   assert.match(fallback.detail, /tsc did not run: Project too large\./);
+});
+
+test("a check whose part did not load is a dash, and in the strip Apply waits for it", () => {
+  const files = {
+    "src/a.ts": "export const a: number = 1;\n",
+    "tests/a.test.ts": 'import { test } from "node:test";\n',
+  };
+  const reason = "It did not load. Reload the page and try again.";
+  const hook = {
+    id: "h",
+    name: "API rules",
+    script: "check:api",
+    on: ["stage" as const],
+    files: [],
+  };
+  const rowsFor = (newText: string) =>
+    changeChecks({
+      files,
+      edits: [edit("src/a.ts", newText, files["src/a.ts"])],
+      render: null,
+      browser: { state: "unsupported", reason, unloaded: true },
+      tsc: { state: "unavailable", reason, unloaded: true },
+      hooks: [{ hook, state: "unsupported", reason, unloaded: true }],
+    });
+  const shown = (rows: CheckRow[]) =>
+    ["types", "tests", "hook:h"].map((id) => row(rows, id as CheckRow["id"]).status);
+
+  const fine = rowsFor("export const a: number = 2;\n");
+  assert.deepEqual(shown(fine), ["pass", "skip", "skip"]);
+  assert.equal(checkStripState(fine), "clear");
+  const waiting = waitForParts(fine);
+  assert.deepEqual(shown(waiting), ["running", "running", "running"]);
+  assert.equal(checkStripState(waiting), "running");
+  assert.equal(canApply(checkStripState(waiting)), false);
+  assert.match(row(waiting, "tests").detail, /^Not run yet: its part of Aperture did not load\.$/);
+  // One that simply cannot run here is not waited for.
+  const plain = changeChecks({
+    files,
+    edits: [edit("src/a.ts", "export const a: number = 2;\n", files["src/a.ts"])],
+    render: null,
+    browser: { state: "unsupported", reason: "vitest needs a real Node." },
+  });
+  assert.deepEqual(waitForParts(plain), plain);
+
+  // What the light check finds by itself is red either way.
+  const wrong = waitForParts(rowsFor('export const a: number = "two";\n'));
+  assert.deepEqual(shown(wrong), ["fail", "running", "running"]);
+  assert.equal(checkStripState(wrong), "failed");
 });
 
 test("Types: code a change declares and never uses is amber, not red, unless a real type error comes with it", () => {

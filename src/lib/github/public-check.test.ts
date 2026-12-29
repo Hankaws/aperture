@@ -408,6 +408,13 @@ test("the shared comment has the verdict, a line per row and both links", () => 
   );
   assert.match(md, /- – \*\*Types\*\*: Not run here/);
   assert.match(md, /\[The full check\]\(https:\/\/x\.test\/check\?pr=acme\/shop\/42\)/);
+  // What a check says is no Markdown: GitHub would drop the `<string>` and tell whoever @types is.
+  const said = shareMarkdown(
+    [{ ...rows[0]!, detail: "a.ts: 'Promise<string>'\nis not @types" }],
+    "https://x.test/a",
+    "https://x.test/b",
+  );
+  assert.match(said, /: a\.ts: 'Promise&lt;string&gt;' is not `@types`\n/);
   assert.equal(publicRows({ diff: [] as DiffFile[], assembled: assemble([], {}) }).length, 0);
 });
 

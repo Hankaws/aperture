@@ -379,7 +379,7 @@ function planFramework(
 }
 
 export function planBrowserRun(files: Record<string, string>, script = "test"): BrowserRunPlan {
-  let scripts: Record<string, unknown> = {};
+  let scripts: Record<string, unknown>;
   try {
     const pkg = JSON.parse(files["package.json"] ?? "{}") as { scripts?: Record<string, unknown> };
     scripts = pkg.scripts ?? {};

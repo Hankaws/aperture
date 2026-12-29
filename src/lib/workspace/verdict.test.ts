@@ -124,6 +124,27 @@ test("the picture names what is red, what was already failing, what was already 
   assert.equal(pictureTiles(pictureOf(checkVerdict(rows("skip")))).length, 0);
 });
 
+test("a check that did not load is never said as safe, and does not read as still running", () => {
+  const missing = { status: "running" as const, unloaded: true as const };
+  const v = checkVerdict([...rows("pass", "pass", "skip"), missing, missing]);
+  assert.equal(v.state, "reload");
+  assert.equal(v.headline, "Reload the page to finish the checks");
+  assert.equal(v.detail, "2 did not load · Your change stays staged · 1 could not run");
+  assert.deepEqual([v.settled, v.running, v.total], [false, 0, 2]);
+  assert.equal(checkStripState([...rows("pass"), missing]), "running", "Apply waits for it");
+  // The others come in first, and a red one is said as red.
+  assert.match(
+    checkVerdict([...rows("pass", "running"), missing]).headline,
+    /^Checking: 1 of 2 done/,
+  );
+  const held = checkVerdict([...rows("pass", "fail"), missing]);
+  assert.equal(held.headline, "Held back: this change fails 1 of 2 checks");
+  assert.equal(held.detail, "Apply is held until it is fixed. · 1 did not load");
+  assert.equal(held.settled, true, "nothing more comes in on this page");
+  // Lines still to be chosen come after it: the choice is made on a page that can check it.
+  assert.equal(checkVerdict([...rows("pass"), missing], { notes: 0, clashes: 1 }).state, "reload");
+});
+
 test("the verdict agrees with the strip state that gates Apply", () => {
   const cases: CheckStatus[][] = [
     ["pass", "pass"],
@@ -133,7 +154,13 @@ test("the verdict agrees with the strip state that gates Apply", () => {
     ["running", "fail"],
     ["skip"],
   ];
-  const map = { safe: "clear", choose: "clear", held: "failed", checking: "running" } as const;
+  const map = {
+    safe: "clear",
+    choose: "clear",
+    held: "failed",
+    checking: "running",
+    reload: "running",
+  } as const;
   for (const statuses of cases) {
     assert.equal(
       map[checkVerdict(rows(...statuses)).state],

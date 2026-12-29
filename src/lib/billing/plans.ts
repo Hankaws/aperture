@@ -167,6 +167,11 @@ export function planById(id: string): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[0]!;
 }
 
+/** A plan in one line, where no list follows: the pricing card's words lead into one. */
+export function planLine(plan: Plan): string {
+  return plan.blurb.replace(/, and:$/, ", and more.");
+}
+
 /**
  * Monthly sandbox cap for a plan. Pro is a flat 70. Team is 200 per seat,
  * pooled: an org of N seats shares 200 × N runs, not 200 each.
@@ -243,34 +248,45 @@ export function pricingVisible(authEnabled: boolean): boolean {
 }
 
 /**
- * Paid Pro and Team are sold on the hosted site. The public pricing UI shows
- * the list price. Founding discounts stay off until their Polar discount IDs
- * are set. Self-hosted deployments still do not sell plans.
+ * Whether Pro and Team are sold on the hosted site. This one word closes and opens the sale: the
+ * prices and buttons on every page, and the checkout on the server (`commercialSalesEnabled`).
+ * A subscription that exists goes on either way, and Manage billing with it. Self-hosted
+ * deployments never sell plans, and founding discounts stay off until their Polar discount IDs
+ * are set.
  */
-export const paidPlansForSale = true;
+export const paidPlansForSale = false;
+
+export function pricingIntro(forSale: boolean): string {
+  const paid = forSale
+    ? "Pro is $12 a month. Team is $29 per seat a month, two seats minimum."
+    : "Pro and Team are coming soon.";
+  return `Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. ${paid}`;
+}
 
 /** The public sentence on /pricing, the landing plans section, and search. */
-export const PRICING_INTRO =
-  "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro is $12 a month. Team is $29 per seat a month, two seats minimum.";
+export const PRICING_INTRO = pricingIntro(paidPlansForSale);
 
 /**
- * What a public pricing card shows. Paid plans hide price, caps, seats and
- * hosted-service features while they are not for sale.
+ * What a public pricing card shows. A paid plan that is not for sale keeps what it will hold,
+ * without a price or a way to buy it.
  */
-export function publicPlanCard(plan: Plan): {
+export function publicPlanCard(
+  plan: Plan,
+  forSale: boolean = paidPlansForSale,
+): {
   comingSoon: boolean;
   showPrice: boolean;
   blurb: string;
   features: string[];
   cta: string;
 } {
-  if (plan.monthly > 0 && !paidPlansForSale) {
+  if (plan.monthly > 0 && !forSale) {
     return {
       comingSoon: true,
       showPrice: false,
       blurb: plan.blurb,
       features: plan.features,
-      cta: "Join waitlist",
+      cta: "Coming soon",
     };
   }
   return {

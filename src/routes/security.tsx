@@ -16,7 +16,7 @@ function SecurityPage() {
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">
           Trust boundaries
         </p>
-        <nav className="mt-3 flex flex-wrap gap-4 text-sm">
+        <nav aria-label="Privacy, terms and security" className="mt-3 flex flex-wrap gap-4 text-sm">
           <Link
             to="/privacy"
             className="inline-flex min-h-6 items-center text-muted underline-offset-2 hover:text-fg hover:underline"

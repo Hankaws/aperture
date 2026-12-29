@@ -243,6 +243,69 @@ describe("parsePolarSubscriptionEvent and webhookAction composition", () => {
     );
   });
 
+  const notice = (data: Record<string, unknown>, type = "subscription.updated") =>
+    parsePolarSubscriptionEvent(
+      JSON.stringify({
+        type,
+        timestamp: "2026-02-02T10:00:00Z",
+        data: {
+          id: "sub_1",
+          customer_id: "cus_1",
+          product_id: "prod_pro",
+          status: "active",
+          recurring_interval: "month",
+          current_period_end: "2026-03-01T10:00:00Z",
+          created_at: "2026-02-01T10:00:00Z",
+          ...data,
+        },
+      }),
+      config,
+    );
+
+  it("a subscription belongs to the account that started its checkout", () => {
+    const owner = (data: Record<string, unknown>) => {
+      const parsed = notice(data);
+      return parsed.kind === "change" ? parsed.change.userId : parsed.reason;
+    };
+    // Polar knew the buyer's email address already, under another account's id.
+    const customer = { id: "cus_1", external_id: "another_account" };
+    assert.equal(owner({ customer, metadata: { aperture_user_id: "user_1" } }), "user_1");
+    assert.equal(
+      owner({ customer: { id: "cus_1", external_id: null }, metadata: { aperture_user_id: "u" } }),
+      "u",
+    );
+    // Made in Polar's dashboard: only the customer says whose it is.
+    for (const metadata of [undefined, {}, { aperture_user_id: " " }, { aperture_user_id: 7 }]) {
+      assert.equal(owner({ customer, metadata }), "another_account");
+    }
+    assert.equal(
+      owner({ customer, metadata: { aperture_user_id: "visitor:1" } }),
+      "disallowed_owner",
+    );
+  });
+
+  it("takes a status it does not know as it is, and gives no paid plan for it", () => {
+    for (const status of ["paused", "trial_ended", "something_new"]) {
+      const parsed = notice({ status, metadata: { aperture_user_id: "user_1" } });
+      assert.ok(parsed.kind === "change", status);
+      const { change } = parsed;
+      assert.equal(change.status, status);
+      assert.equal(
+        effectivePlan(
+          {
+            plan: change.plan,
+            billing_subscription_id: change.subscriptionId,
+            billing_status: change.status,
+            billing_period_end: change.periodEnd,
+          },
+          Date.parse("2026-02-03T10:00:00Z"),
+        ),
+        "hobby",
+      );
+    }
+    assert.deepEqual(notice({ status: "<b>" }), { kind: "ignored", reason: "invalid_payload" });
+  });
+
   it("detects stale deliveries and duplicate live subscriptions via polarWebhookDecision", () => {
     const existing = {
       plan: "pro",

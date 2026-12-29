@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cutOffLine, describeSendError, isNetworkError } from "./send-error.ts";
+import { isNetworkError } from "../ask-server.ts";
+import { cutOffLine, describeSendError } from "./send-error.ts";
 
 test("a dropped connection, in each browser's words, reads as one plain line", () => {
   for (const message of [

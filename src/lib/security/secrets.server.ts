@@ -62,6 +62,12 @@ export function secretKeys(): SecretKeys {
   };
 }
 
+/** This server's key for a keyed hash of something it does not keep, such as an address. */
+export function hashKey(): Buffer {
+  const keys = secretKeys();
+  return keys.current?.key ?? keys.legacy;
+}
+
 export function isEncryptedSecret(stored: string): boolean {
   return isSealed(stored);
 }

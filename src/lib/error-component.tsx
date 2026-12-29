@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { ReportLink } from "@/components/ui/report-link";
+import { isMissingPart, isNetworkError, wordsOf } from "./ask-server";
 import { errorPlace } from "./error-place";
 import { LEFT } from "./leaving";
 
@@ -9,23 +10,12 @@ const FALLBACK_MESSAGE = "An unexpected error occurred. Try reloading the page."
 const RELOAD_KEY = "aperture-chunk-reload";
 
 function errorMessage(error: unknown): string {
-  const raw =
-    error instanceof Error && error.message
-      ? error.message
-      : typeof error === "string" && error
-        ? error
-        : FALLBACK_MESSAGE;
+  const raw = typeof error === "string" && error ? error : wordsOf(error, FALLBACK_MESSAGE);
   const minified = /Minified React error #(\d+)/i.exec(raw);
   if (minified?.[1] === "185") {
     return "The editor hit an update loop and stopped. Reload to continue.";
   }
   return raw;
-}
-
-function isStaleChunk(message: string): boolean {
-  return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i.test(
-    message,
-  );
 }
 
 function hardReload() {
@@ -41,9 +31,9 @@ function hardReload() {
 
 export function AppErrorComponent({ error }: ErrorComponentProps) {
   const message = errorMessage(error);
-  const stale = isStaleChunk(message);
-  // Neither is a fault of the page: a file that is gone, and one that stopped loading as the person left.
-  const missing = stale || message === LEFT;
+  const stale = isMissingPart(error);
+  // None is a fault of the page: a file that is gone, one that stopped loading as the person left, no connection.
+  const missing = stale || message === LEFT || isNetworkError(error);
   const place = missing ? [] : errorPlace(error);
 
   useEffect(() => {

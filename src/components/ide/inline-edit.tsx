@@ -24,6 +24,7 @@ export function InlineEdit() {
   const replay = useIdeUi((s) => s.aiReplay);
   const canSend = Boolean(user) || replay;
   const quote = replay ? replayQuote(quoteRun(account)) : quoteRun(account);
+  const ready = canSend && !agentRunning && !quote.blocked;
 
   if (!open) return null;
 
@@ -39,7 +40,8 @@ export function InlineEdit() {
         className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow-float)]"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!draft.trim() || !canSend) return;
+          // Enter comes here too, also while Generate cannot be pressed: what is typed stays.
+          if (!draft.trim() || !ready) return;
           setInlineOpen(false);
           const instruction = draft;
           setDraft("");
@@ -87,15 +89,19 @@ export function InlineEdit() {
               </p>
             )}
             <div className="mt-2 flex items-center justify-end gap-2">
-              <p className="mr-auto truncate text-xs text-subtle">{quote.label}</p>
+              <p
+                role="status"
+                className={cn(
+                  "mr-auto text-xs",
+                  quote.blockReason ? "text-pretty text-warn" : "truncate text-subtle",
+                )}
+              >
+                {quote.blockReason ?? (agentRunning ? "Composer is still answering." : quote.label)}
+              </p>
               <Button variant="ghost" size="sm" onClick={() => setInlineOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!draft.trim() || agentRunning || !canSend || quote.blocked}
-              >
+              <Button type="submit" size="sm" disabled={!draft.trim() || !ready}>
                 Generate
               </Button>
             </div>

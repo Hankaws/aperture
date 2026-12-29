@@ -69,10 +69,13 @@ export type Inline =
   | { kind: "code"; text: string }
   | { kind: "link"; text: string; href: string };
 
-/** The inline pieces of one line. A link that is not https stays plain text. */
+/**
+ * The inline pieces of one line. A link that is not https stays plain text. Bold words can hold
+ * code: their own pieces come from asking again with the bold piece's text.
+ */
 export function inlineParts(text: string): Inline[] {
   const parts: Inline[] = [];
-  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const re = /\*\*((?:`[^`]+`|[^*`])+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let at = 0;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {

@@ -115,6 +115,7 @@ function CodePreviewSplit({
           id="sep-code-preview"
           className={vertical ? "ide-sep-y" : "ide-sep-x"}
           title="Drag to resize code and preview"
+          aria-label="Size of the code and the preview"
         >
           <span className="ide-sep-grip" />
         </Separator>

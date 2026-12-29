@@ -134,33 +134,47 @@ describe("Polar checkout & portal — fail-closed config gates", () => {
       resolvePolarSalesConfig(polarSalesEnv({ POLAR_ENVIRONMENT: "production" })).ok,
       false,
     );
-    assert.equal(
-      resolvePolarSalesConfig(
-        polarSalesEnv({
-          POLAR_ENVIRONMENT: "production",
-          APERTURE_POLAR_LIVE_APPROVED: "1",
-        }),
-      ).ok,
-      true,
-    );
+    for (const forSale of [true, false]) {
+      assert.equal(
+        resolvePolarSalesConfig(
+          polarSalesEnv({
+            POLAR_ENVIRONMENT: "production",
+            APERTURE_POLAR_LIVE_APPROVED: "1",
+          }),
+          forSale,
+        ).ok,
+        forSale,
+      );
+    }
     const authOff = resolvePolarSalesConfig(polarSalesEnv({ VITE_AUTH_ENABLED: "false" }));
     assert.deepEqual(authOff.ok ? null : authOff.code, "auth_required");
   });
 
   it("never calls fetch or database when sales are disabled", async () => {
-    const checkout = await createPolarCheckoutSession(
-      { userId: "user_1", plan: "pro" },
-      { env: polarSalesEnv({ APERTURE_BILLING_ENABLED: "0" }), fetch: neverFetch() },
-    );
-    assert.equal(checkout.ok, false);
-    if (!checkout.ok) assert.equal(checkout.code, "billing_unavailable");
-
-    const portal = await createPolarPortalSession(
-      { userId: "user_1" },
-      { env: polarSalesEnv({ POLAR_ENVIRONMENT: "production" }), fetch: neverFetch() },
-    );
-    assert.equal(portal.ok, false);
-    if (!portal.ok) assert.equal(portal.code, "billing_unavailable");
+    for (const closed of [
+      { APERTURE_BILLING_ENABLED: "0" },
+      { POLAR_ENVIRONMENT: "production" },
+      { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+    ]) {
+      const checkout = await createPolarCheckoutSession(
+        { userId: "user_1", plan: "pro" },
+        { env: polarSalesEnv(closed), fetch: neverFetch() },
+      );
+      assert.equal(checkout.ok, false);
+      if (!checkout.ok) assert.equal(checkout.code, "billing_unavailable");
+    }
+    for (const without of [
+      { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+      { APERTURE_BILLING_PROVIDER: "paddle" },
+      { POLAR_ACCESS_TOKEN: "" },
+    ]) {
+      const portal = await createPolarPortalSession(
+        { userId: "user_1" },
+        { env: polarSalesEnv(without), fetch: neverFetch() },
+      );
+      assert.equal(portal.ok, false);
+      if (!portal.ok) assert.equal(portal.code, "billing_unavailable");
+    }
   });
 });
 
@@ -444,6 +458,37 @@ describe("createPolarCheckoutSession — PGLite integration with stubbed fetch",
     }
   });
 
+  it("brings the buyer back to this site, wherever the checkout was started", async () => {
+    const { db, sql, seedUser } = await openMigratedDb();
+    try {
+      await seedUser("user_1");
+      const sent = async (site: string | undefined) => {
+        let body: Record<string, unknown> = {};
+        await createPolarCheckoutSession(
+          { userId: "user_1", plan: "pro" },
+          {
+            env: polarSalesEnv({ BETTER_AUTH_URL: site }),
+            sql,
+            fetch: async (_url, init) => {
+              body = JSON.parse(String(init?.body));
+              return new Response(null, { status: 500 });
+            },
+          },
+        );
+        return [body.success_url, body.return_url];
+      };
+      assert.deepEqual(await sent("https://aperture.test/"), [
+        "https://aperture.test/settings?tab=plan&checkout=done",
+        "https://aperture.test/pricing",
+      ]);
+      // Without a public address of its own the checkout still opens.
+      assert.deepEqual(await sent("http://localhost:8080"), [undefined, undefined]);
+      assert.deepEqual(await sent(undefined), [undefined, undefined]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("rejects spoofed Polar checkout hosts, mismatched owners, expired sessions, and redacts upstream errors", async () => {
     const { db, sql, seedUser } = await openMigratedDb();
     try {
@@ -567,22 +612,33 @@ describe("createPolarPortalSession — PGLite integration with stubbed fetch", (
 
       await seedUser("user_1", { customerId: "cus_1", subscriptionId: "sub_1", status: "active" });
 
-      // Cross-owner mismatch in Polar response must be rejected
-      const crossOwner = await createPolarPortalSession(
-        { userId: "user_1" },
-        {
-          env: polarSalesEnv(),
-          sql,
-          fetch: (async () =>
-            Response.json({
-              customer: { id: "cus_other", external_id: "user_1" },
-              customer_portal_url:
-                "https://sandbox.polar.sh/aperture/portal?customer_session_token=tok",
-            })) as typeof fetch,
-        },
-      );
-      assert.equal(crossOwner.ok, false);
-      if (!crossOwner.ok) assert.equal(crossOwner.code, "provider_error");
+      // Cross-owner mismatch in Polar response must be rejected. When Polar keeps the payment
+      // under another customer, the person hears where to cancel instead.
+      const portal = "https://sandbox.polar.sh/aperture/portal?customer_session_token=tok";
+      for (const [answer, code] of [
+        [{ customer: { id: "cus_other", external_id: "user_1" } }, "other_customer"],
+        [{ customer: { id: "cus_1", external_id: "user_2" } }, "provider_error"],
+        [422, "other_customer"],
+        [404, "other_customer"],
+        [500, "provider_error"],
+      ] as const) {
+        const refused = await createPolarPortalSession(
+          { userId: "user_1" },
+          {
+            env: polarSalesEnv(),
+            sql,
+            fetch: async () =>
+              typeof answer === "number"
+                ? new Response(`${TOKEN} ${portal}`, { status: answer })
+                : Response.json({ ...answer, customer_portal_url: portal }),
+          },
+        );
+        assert.equal(refused.ok, false);
+        if (refused.ok) continue;
+        assert.equal(refused.code, code);
+        assert.equal(/receipt/.test(refused.error), code === "other_customer");
+        assert.doesNotMatch(JSON.stringify(refused), /https:|polar_oat/);
+      }
 
       // Wrong portal origin must be rejected
       const spoofedHost = await createPolarPortalSession(
@@ -627,15 +683,27 @@ describe("createPolarPortalSession — PGLite integration with stubbed fetch", (
         external_customer_id: "user_1",
       });
 
-      // Production host enforcement when explicitly approved
+      // Sales are off, and someone who pays already can still cancel.
+      const stillOpen = await createPolarPortalSession(
+        { userId: "user_1" },
+        {
+          env: polarSalesEnv({ APERTURE_BILLING_ENABLED: "" }),
+          sql,
+          fetch: async () =>
+            Response.json({
+              customer: { id: "cus_1", external_id: "user_1" },
+              customer_portal_url: portal,
+            }),
+        },
+      );
+      assert.equal(stillOpen.ok, true);
+
+      // Production host enforcement
       const prodCalls: string[] = [];
       const prodHappy = await createPolarPortalSession(
         { userId: "user_1" },
         {
-          env: polarSalesEnv({
-            POLAR_ENVIRONMENT: "production",
-            APERTURE_POLAR_LIVE_APPROVED: "1",
-          }),
+          env: polarSalesEnv({ POLAR_ENVIRONMENT: "production" }),
           sql,
           fetch: (async (input: string | URL | Request) => {
             prodCalls.push(String(input));

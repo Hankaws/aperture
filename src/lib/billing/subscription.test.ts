@@ -15,6 +15,7 @@ import {
   switchRefusal,
   webhookAction,
   type BillingConfig,
+  type BillingRow,
   type SubscriptionChange,
 } from "./subscription.ts";
 
@@ -126,6 +127,19 @@ test("what Settings says about the subscription", () => {
     )?.period,
     "yearly",
   );
+});
+
+test("a renewal that nobody told about is worth asking for", () => {
+  const overdue = (row: Partial<BillingRow>) =>
+    billingView({ ...sub, billing_status: "active", ...row }, now)?.overdue === true;
+  assert.equal(overdue({ billing_period_end: at(DAY) }), false);
+  // While the plan is still trusted, and after that.
+  assert.equal(overdue({ billing_period_end: at(-DAY) }), true);
+  assert.equal(overdue({ billing_period_end: at(-DAY - RENEWAL_GRACE_MS) }), true);
+  // Nothing more is expected of these.
+  assert.equal(overdue({ billing_period_end: at(-DAY), billing_cancel_at: at(-DAY) }), false);
+  assert.equal(overdue({ billing_period_end: at(-DAY), billing_status: "canceled" }), false);
+  assert.equal(overdue({ billing_period_end: null }), false);
 });
 
 test("checkout stays off until every setting is present", () => {

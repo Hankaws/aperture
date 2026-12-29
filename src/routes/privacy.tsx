@@ -53,7 +53,7 @@ function PrivacyPage() {
       <SiteNav />
       <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Data handling</p>
-        <nav className="mt-3 flex flex-wrap gap-4 text-sm">
+        <nav aria-label="Privacy, terms and security" className="mt-3 flex flex-wrap gap-4 text-sm">
           <span className="text-fg">Privacy</span>
           <Link
             to="/security"
@@ -132,6 +132,11 @@ function PrivacyPage() {
           email are not encrypted, so sign-in can find them, and neither is what a job used.
         </p>
         <p className="mt-3 text-sm leading-relaxed text-muted">
+          Signing in with Google or X goes through Grok&apos;s sign-in service, or straight to
+          Google where this site is connected to it. Each service it goes through sees that you sign
+          in here, when, and from which address.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
           The account keeps your name, your email, and the sign-in tokens, which are encrypted. If
           the provider sends a profile image, that is kept too. If you set a password, a hash of it
           is stored. A session records the IP address and the browser. It runs out a week after you
@@ -146,9 +151,11 @@ function PrivacyPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Pro and Team on the hosted site are sold through Polar (polar.sh). Polar receives the
           email on the account, the plan, and the payment details. Aperture does not receive the
-          card number. Aperture keeps the plan, Polar's customer id, and whether the subscription is
-          still active, so the account can stay on that plan until the period ends. Canceling the
-          plan or deleting the account here does not delete Polar's record of the payment.
+          card number. Aperture keeps the plan, for Team the number of seats, Polar's customer id,
+          and whether the subscription is still active, so the account can stay on that plan until
+          the period ends. Canceling the plan or deleting the account here does not delete Polar's
+          record of the payment. In a team, everyone in it sees your name, and its owner and admins
+          see your email too.
         </p>
 
         {makesCopies && (

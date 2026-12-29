@@ -1253,8 +1253,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     settleClash: (editId, keep) => {
-      const edit = editsUnderCheck(get()).find((e) => e.id === editId);
+      const judged = editsUnderCheck(get());
+      const edit = judged.find((e) => e.id === editId);
       if (!edit?.clash) return;
+      // The file it was moved from: the answer is on that text as it is now.
+      const from = judged.find((e) => e.deleted && !e.clash && e.path === edit.movedFrom);
       const { oldText } = edit;
       const newText = keep === "mine" ? edit.clash.mine : edit.newText;
       if (keep === "mine")
@@ -1270,6 +1273,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           ...m,
           edits: m.edits?.map((e) => {
             if (gone.has(e.id)) return { ...e, status: "rejected" as const };
+            if (newText !== null && e.id === from?.id) return { ...e, oldText: from.oldText };
             return e.id === editId && newText !== null ? { ...e, oldText, newText, notes } : e;
           }),
         })),

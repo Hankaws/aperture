@@ -7,6 +7,7 @@
  * Titles read "<page> · Aperture", the page first so a row of tabs stays
  * readable. Kept in one table so a test can check that none repeat.
  */
+import { PRICING_INTRO } from "./billing/plans.ts";
 import { canonicalLink } from "./seo.ts";
 
 export const SITE_NAME = "Aperture";
@@ -98,8 +99,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   changelog: { title: "Changelog", description: "What changed in Aperture, version by version." },
   pricing: {
     title: "Pricing",
-    description:
-      "Hobby is free and open source. You bring your own model key, and Agent Check runs in your own GitHub Actions. Pro is $12 a month. Team is $29 per seat a month, two seats minimum.",
+    description: PRICING_INTRO,
   },
   pay: { title: "Checkout", description: "Polar checkout for Pro and Team on the hosted site." },
   privacy: {

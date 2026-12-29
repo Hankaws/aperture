@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";
-import { PRICING_INTRO } from "@/lib/billing/plans";
+import { paidPlansForSale, PRICING_INTRO } from "@/lib/billing/plans";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
@@ -36,18 +36,33 @@ function PricingPage() {
           />
         </div>
         <div className="mx-auto mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
-          <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
-          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
-            <li>
-              Hobby stays free. Your model key is still yours, and tokens on it are not marked up.
-            </li>
-            <li>Pro is the hosted check on your pull requests, plus 70 sandbox runs a month.</li>
-            <li>Team starts at 2 seats, so the first bill is $58 a month before VAT.</li>
-            <li>
-              Polar takes the card. Cancel in Settings → Plan → Manage billing. The plan lasts until
-              the period you already paid for.
-            </li>
-          </ul>
+          {paidPlansForSale ? (
+            <>
+              <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
+              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
+                <li>
+                  Hobby stays free. Your model key is still yours, and tokens on it are not marked
+                  up.
+                </li>
+                <li>
+                  Pro is the hosted check on your pull requests, plus 70 sandbox runs a month.
+                </li>
+                <li>Team starts at 2 seats, so the first bill is $58 a month before VAT.</li>
+                <li>
+                  Polar takes the card. Cancel in Settings → Plan → Manage billing. The plan lasts
+                  until the period you already paid for.
+                </li>
+              </ul>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-medium tracking-tight">Already on Pro or Team?</h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Your plan goes on as it is. See it, or cancel it, in Settings → Plan → Manage
+                billing.
+              </p>
+            </>
+          )}
           <Link
             to="/settings"
             search={{ tab: "plan" }}

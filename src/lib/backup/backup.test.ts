@@ -48,6 +48,8 @@ const ALLOWED: Record<string, unknown> = {
   "user_settings.billing_operation_kind": "checkout",
   "user_settings.billing_org_id": "billing_orgs-ann",
   "billing_org_members.role": "member",
+  "staff_roles.role": "support",
+  "staff_roles.granted_by": null,
 };
 const NAMED: Record<string, (owner: string) => string> = {
   user_id: (owner) => owner,

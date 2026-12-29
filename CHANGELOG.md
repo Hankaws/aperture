@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **An internal administration console at /admin.** Aperture staff sign in to a company console with least-privilege roles: Owner, Admin, Support, Billing and Analyst. Owners are bootstrapped by the `APERTURE_ADMIN_OWNER_EMAILS` server secret and cannot be changed from the console; admins manage Support, Billing and Analyst only. Every `/api/admin/*` call checks the session, a verified email, the staff role and the permission on the server, role changes need the site's own origin, and each change is written with its entry in an append-only audit log. Signed-out visitors are sent to sign in, and signed-in people without a staff role see only Access denied.
+
 ### Fixed
 
 - **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))

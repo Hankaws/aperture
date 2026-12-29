@@ -542,6 +542,23 @@ try {
     const errors = watch(page);
     await page.goto(`${base}/app`, { waitUntil: "networkidle" });
     await openDemo(page);
+    const targets = await page.evaluate(() => {
+      const add = document.querySelector('button[aria-label="Add context, files and more"]');
+      const form = add?.closest("form");
+      return [
+        add,
+        form?.querySelector('button[aria-label^="Mode:"]'),
+        form?.querySelector("select"),
+        form?.querySelector("button[type=submit]"),
+      ].map((el) => {
+        const rect = el?.getBoundingClientRect();
+        return rect ? Math.min(rect.width, rect.height) : 0;
+      });
+    });
+    check(
+      targets.every((size) => size >= 44),
+      `on a phone Add, Mode, Model and Send have 44px touch targets (${targets.join(", ")})`,
+    );
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();

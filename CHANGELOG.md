@@ -67,6 +67,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Larger Composer buttons on phones.** Add, Mode, the model picker and Send are easier to tap on touchscreens. ([#778](https://github.com/Hankaws/aperture/pull/778))
 - **A seat in a team gives the Team plan.** Whoever is added to a team has Team for as long as the seat is paid for. A plan you pay for yourself comes first. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))

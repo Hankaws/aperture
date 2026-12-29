@@ -9,7 +9,7 @@
  * Commercial entitlements only govern hosted infrastructure, metered server
  * sandboxes, hosted PR checks, multi-job concurrency, and team org billing.
  */
-import { planById, type Plan, type PlanId } from "./plans.ts";
+import { paidPlansForSale, planById, type Plan, type PlanId } from "./plans.ts";
 import { polarBillingConfig } from "./polar-config.ts";
 
 export type DeploymentMode = "self-hosted" | "hosted";
@@ -38,18 +38,21 @@ export function activeBillingProvider(env: Record<string, string | undefined>): 
  * 1. Deployment mode is explicitly "hosted"
  * 2. Polar billing config is complete and selected
  * 3. APERTURE_BILLING_ENABLED=1 is explicitly set
- * 4. For Polar production, APERTURE_POLAR_LIVE_APPROVED=1 is also set
+ * 4. For Polar production, APERTURE_POLAR_LIVE_APPROVED=1 is also set, and the plans are for sale
+ *    (`paidPlansForSale`)
  */
-export function commercialSalesEnabled(env: Record<string, string | undefined>): boolean {
+export function commercialSalesEnabled(
+  env: Record<string, string | undefined>,
+  forSale: boolean = paidPlansForSale,
+): boolean {
   if (deploymentMode(env) !== "hosted") return false;
   if (env.APERTURE_BILLING_ENABLED?.trim() !== "1") return false;
   if (activeBillingProvider(env) !== "polar") return false;
   const cfg = polarBillingConfig(env);
   if (!cfg) return false;
-  if (cfg.environment === "production" && env.APERTURE_POLAR_LIVE_APPROVED?.trim() !== "1") {
-    return false;
-  }
-  return true;
+  // Polar's sandbox takes no money, so trying a checkout there needs neither of these.
+  if (cfg.environment !== "production") return true;
+  return forSale && env.APERTURE_POLAR_LIVE_APPROVED?.trim() === "1";
 }
 
 /**

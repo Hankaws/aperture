@@ -31,6 +31,7 @@ const present = (value: string | undefined) => Boolean(value?.trim());
 
 export function ownerLaunchReadiness(
   env: Record<string, string | undefined> = process.env,
+  forSale: boolean = paidPlansForSale,
 ): LaunchReadiness {
   const deployment = deploymentMode(env);
   const config = polarBillingConfig(env);
@@ -104,8 +105,8 @@ export function ownerLaunchReadiness(
     {
       id: "public_pricing",
       label: "Public pricing shows the paid plans",
-      ok: paidPlansForSale,
-      detail: paidPlansForSale
+      ok: forSale,
+      detail: forSale
         ? "paidPlansForSale is on: Pro and Team show their list prices."
         : "paidPlansForSale is off: Pro and Team show as coming soon.",
     },
@@ -113,7 +114,7 @@ export function ownerLaunchReadiness(
 
   return {
     technicallyReady: items.every((item) => item.ok),
-    salesEnabled: commercialSalesEnabled(env),
+    salesEnabled: commercialSalesEnabled(env, forSale),
     polarEnvironment: config?.environment ?? null,
     items,
     ownerDecisions: [

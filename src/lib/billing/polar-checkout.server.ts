@@ -121,8 +121,9 @@ type PolarConfigResult =
  */
 export function resolvePolarSalesConfig(
   env: Record<string, string | undefined>,
+  forSale?: boolean,
 ): PolarConfigResult {
-  if (!commercialSalesEnabled(env)) {
+  if (!commercialSalesEnabled(env, forSale)) {
     return {
       ok: false,
       code: "billing_unavailable",

@@ -278,7 +278,7 @@ describe("owner launch readiness", () => {
   });
 
   it("is technically ready for sandbox sales when every gate is set, and hides secrets", () => {
-    const report = ownerLaunchReadiness(SALES);
+    const report = ownerLaunchReadiness(SALES, true);
     assert.equal(report.salesEnabled, true);
     assert.equal(report.polarEnvironment, "sandbox");
     assert.equal(report.technicallyReady, true, JSON.stringify(report.items));
@@ -288,14 +288,17 @@ describe("owner launch readiness", () => {
   });
 
   it("is not ready for Polar production until live sales are approved", () => {
-    const report = ownerLaunchReadiness({ ...SALES, POLAR_ENVIRONMENT: "production" });
+    const report = ownerLaunchReadiness({ ...SALES, POLAR_ENVIRONMENT: "production" }, true);
     assert.equal(report.salesEnabled, false);
     assert.equal(report.items.find((i) => i.id === "live_approved")?.ok, false);
-    const approved = ownerLaunchReadiness({
+    const approved = {
       ...SALES,
       POLAR_ENVIRONMENT: "production",
       APERTURE_POLAR_LIVE_APPROVED: "1",
-    });
-    assert.equal(approved.salesEnabled, true);
+    };
+    assert.equal(ownerLaunchReadiness(approved, true).salesEnabled, true);
+    const paused = ownerLaunchReadiness(approved, false);
+    assert.equal(paused.salesEnabled, false);
+    assert.equal(paused.items.find((i) => i.id === "public_pricing")?.ok, false);
   });
 });

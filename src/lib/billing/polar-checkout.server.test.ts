@@ -134,15 +134,18 @@ describe("Polar checkout & portal — fail-closed config gates", () => {
       resolvePolarSalesConfig(polarSalesEnv({ POLAR_ENVIRONMENT: "production" })).ok,
       false,
     );
-    assert.equal(
-      resolvePolarSalesConfig(
-        polarSalesEnv({
-          POLAR_ENVIRONMENT: "production",
-          APERTURE_POLAR_LIVE_APPROVED: "1",
-        }),
-      ).ok,
-      true,
-    );
+    for (const forSale of [true, false]) {
+      assert.equal(
+        resolvePolarSalesConfig(
+          polarSalesEnv({
+            POLAR_ENVIRONMENT: "production",
+            APERTURE_POLAR_LIVE_APPROVED: "1",
+          }),
+          forSale,
+        ).ok,
+        forSale,
+      );
+    }
     const authOff = resolvePolarSalesConfig(polarSalesEnv({ VITE_AUTH_ENABLED: "false" }));
     assert.deepEqual(authOff.ok ? null : authOff.code, "auth_required");
   });

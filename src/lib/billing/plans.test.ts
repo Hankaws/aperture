@@ -7,6 +7,7 @@ import {
   planAvailable,
   planById,
   planChangeRefusal,
+  planLine,
   planPriceUnit,
   PRICING_INTRO,
   pricingIntro,
@@ -24,6 +25,11 @@ test("only the free plan can be had while checkout is closed; every plan once it
     PLANS.filter((p) => planAvailable(p, true)).map((p) => p.id),
     ["hobby", "pro", "team"],
   );
+});
+
+test("a plan in one line does not lead into a list", () => {
+  for (const plan of PLANS) assert.doesNotMatch(planLine(plan), /:$/, plan.id);
+  assert.equal(planLine(planById("team")), "Everything in Pro, and more.");
 });
 
 test("pricing is hidden when sign-in is off", () => {

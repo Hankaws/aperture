@@ -167,6 +167,11 @@ export function planById(id: string): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[0]!;
 }
 
+/** A plan in one line, where no list follows: the pricing card's words lead into one. */
+export function planLine(plan: Plan): string {
+  return plan.blurb.replace(/, and:$/, ", and more.");
+}
+
 /**
  * Monthly sandbox cap for a plan. Pro is a flat 70. Team is 200 per seat,
  * pooled: an org of N seats shares 200 × N runs, not 200 each.

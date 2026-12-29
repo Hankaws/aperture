@@ -456,7 +456,12 @@ export function IdeShell({
                     const side = id === "editor" ? order[i + 1] : id;
                     return [
                       panel,
-                      <Separator key={`sep-${side}`} id={`sep-${side}`} className="ide-sep-x" />,
+                      <Separator
+                        key={`sep-${side}`}
+                        id={`sep-${side}`}
+                        className="ide-sep-x"
+                        aria-label={side === "files" ? "Width of the files" : "Width of Composer"}
+                      />,
                     ];
                   },
                 )}

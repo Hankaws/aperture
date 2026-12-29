@@ -4,6 +4,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { useEarlyTap } from "@/lib/early-tap";
 import { AppearancePicker } from "./appearance-picker";
+import { useCloseOnLeave } from "@/lib/ui/use-close-on-leave";
 
 /**
  * The first page's links: Aperture is the word on the left. The rest are
@@ -67,6 +68,8 @@ export function SiteTabs() {
     };
   }, [open]);
 
+  useCloseOnLeave(root, open, () => setOpen(false));
+
   const close = () => {
     setOpen(false);
     setQ("");
@@ -80,7 +83,6 @@ export function SiteTabs() {
         type="button"
         data-early="menu"
         aria-expanded={open}
-        aria-haspopup="menu"
         className="flex min-h-9 items-center gap-1 text-sm text-muted hover:text-fg"
         onClick={() => {
           setOpen((v) => !v);
@@ -109,13 +111,13 @@ export function SiteTabs() {
           {items.length === 0 ? (
             <p className="px-3 py-2 text-sm text-subtle">Nothing matches.</p>
           ) : (
-            <div role="menu" aria-label="Pages">
+            <nav aria-label="Pages">
               {items.map((item) => (
-                <Link key={item.label} to={item.to} role="menuitem" className={row} onClick={close}>
+                <Link key={item.label} to={item.to} className={row} onClick={close}>
                   {item.label}
                 </Link>
               ))}
-            </div>
+            </nav>
           )}
           {!q.trim() && <AppearancePicker />}
         </div>

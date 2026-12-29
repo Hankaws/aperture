@@ -269,7 +269,10 @@ export function AgentScoreboardPage() {
         <Link
           to="/bot"
           search={{ tab: "check" }}
-          className={buttonVariants({ variant: "outline", size: "lg" })}
+          className={cn(
+            buttonVariants({ variant: "outline", size: "lg" }),
+            "h-auto min-h-12 max-w-full py-2 text-center whitespace-normal",
+          )}
         >
           Check every pull request with Agent Check
         </Link>

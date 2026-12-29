@@ -30,7 +30,13 @@ function Meter({ id, label, used, cap }: { id: string; label: string; used: numb
         </span>
       </div>
       {cap > 0 && (
-        <progress aria-labelledby={id} className="mt-2 h-2 w-full" max={cap} value={value} />
+        // The browser's own bar has a track as light as a full one.
+        <progress
+          aria-labelledby={id}
+          className="mt-2 block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-border [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-accent"
+          max={cap}
+          value={value}
+        />
       )}
     </div>
   );

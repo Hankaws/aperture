@@ -53,7 +53,7 @@ function PrivacyPage() {
       <SiteNav />
       <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
         <p className="text-xs font-medium tracking-[0.18em] text-subtle uppercase">Data handling</p>
-        <nav className="mt-3 flex flex-wrap gap-4 text-sm">
+        <nav aria-label="Privacy, terms and security" className="mt-3 flex flex-wrap gap-4 text-sm">
           <span className="text-fg">Privacy</span>
           <Link
             to="/security"

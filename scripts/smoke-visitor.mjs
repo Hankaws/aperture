@@ -483,6 +483,35 @@ try {
     await context.close();
   }
 
+  // The pointer rests on a word while the type help still loads, and the text under it is deleted.
+  if (!given) {
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    let arrive;
+    const deleted = new Promise((ok) => (arrive = ok));
+    await page.route(/\/assets\/tsc-(?!core-)[^/]*\.js/, async (route) => {
+      await deleted;
+      await route.fallback();
+    });
+    await page.goto(`${base}/app`);
+    await openDemo(page);
+    const code = page.locator(".cm-content").first();
+    await code.click();
+    await code
+      .locator(".cm-line")
+      .filter({ hasText: /^\w{4,}/ })
+      .first()
+      .hover({ position: { x: 20, y: 8 } });
+    await page.waitForTimeout(1_000);
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    arrive();
+    await page.waitForTimeout(1_500);
+    clean(errors, "a hover on a word that is gone");
+    await context.close();
+  }
+
   // Email sign-up is closed: no form offers it, and the server refuses it when called directly.
   {
     const context = await profile(browser, { demoHost: true });

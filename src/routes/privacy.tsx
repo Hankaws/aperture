@@ -147,6 +147,22 @@ function PrivacyPage() {
           deletion record stores no raw account ID, email, project data, or credentials. A new
           account needs a new internal ID.
         </p>
+        <h2 className="mt-10 text-lg font-medium tracking-tight">Who can look up an account</h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          The people who run this site have an administration console. In it, those whose role
+          allows it can find an account by name or email and see its name, email, internal ID, plan,
+          team seat, whether the email is confirmed, and the day it was made. Those who look after
+          billing see each team&apos;s name and seats, and whether Polar&apos;s messages arrived.
+          The console does not show projects, chats, saved keys or passwords.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          When somebody is given a role there, or loses it, a log keeps who did it, with their
+          email, the internal ID of the account it was for, the role before and after, the time, and
+          a code made from the address it was done from. The address itself is not kept. The log
+          cannot be changed, so these lines stay when one of those accounts is deleted. It holds
+          nothing about accounts that never had a role.
+        </p>
+
         <h2 className="mt-10 text-lg font-medium tracking-tight">Payment</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Pro and Team on the hosted site are sold through Polar (polar.sh). Polar receives the
@@ -166,11 +182,11 @@ function PrivacyPage() {
               lost database can be put back. This server locks the copy before it leaves, and only
               the person who runs this site has the key, on their own computer. In it are accounts
               with name, email and the hash of a password if there is one, projects, chats, bots
-              with their memory lines, and background jobs that have ended. Your saved keys, your
-              GitHub connection and your sign-ins are not. A copy is deleted after 30 days at the
-              latest, so what you delete here is gone from the copies by then. If one is put back,
-              an account or a project that was deleted after it was made is there again, and has to
-              be deleted once more.
+              with their memory lines, background jobs that have ended, and the log of roles given
+              in the administration console. Your saved keys, your GitHub connection and your
+              sign-ins are not. A copy is deleted after 30 days at the latest, so what you delete
+              here is gone from the copies by then. If one is put back, an account or a project that
+              was deleted after it was made is there again, and has to be deleted once more.
             </p>
           </>
         )}

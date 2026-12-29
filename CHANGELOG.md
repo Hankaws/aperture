@@ -68,6 +68,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The privacy page says who can look up an account.** It names what staff see in the administration console, and what the log of roles keeps. Roles there are no longer part of the nightly copy: after a restore the owners named in the server's setting give them again. The log reads a visitor's address the same way as the limits do. ([#786](https://github.com/Hankaws/aperture/pull/786))
 - **A seat in a team gives the Team plan.** Whoever is added to a team has Team for as long as the seat is paid for. A plan you pay for yourself comes first. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))

@@ -194,6 +194,11 @@ test("a copy can be read, and holds nothing that signs somebody in", async () =>
   assert.equal(rows.length, COPIED.length * 2);
   const text = lines.join("");
   assert.doesNotMatch(text, /LEFT OUT|aperture\.v[12]:/);
+  assert.equal(
+    rows.some((r) => r.table === "staff_roles"),
+    false,
+    "a role taken away since would be back with the copy",
+  );
   const project = rows.find((r) => r.table === "project_workspaces")!;
   assert.deepEqual(project.row.files, {
     "src/a.ts": "project_workspaces.files of ann\u0000 — “ünï”",

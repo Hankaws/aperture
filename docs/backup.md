@@ -84,6 +84,7 @@ Only when the database is lost for good. First publish once more from the origin
    - They sign in again, and add their model keys, GitHub and agents again.
    - Settings asks them to confirm each project's permissions. Until then it runs as Manual.
    - Schedules are off until they switch them on.
+   - Roles in the administration console are not in a copy. The owners named in `APERTURE_ADMIN_OWNER_EMAILS` give them again.
    - An account or a project that somebody deleted after the copy was made is there again, and has to be deleted once more.
 
 GitHub rehearses this for every change to the code: a made-up site with two people on it is copied, lost and put back (`scripts/test-backup-postgres.mjs`). It was never done on the live site.

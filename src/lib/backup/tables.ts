@@ -165,11 +165,6 @@ export const COPIED: readonly CopiedTable[] = [
     table: "billing_org_members",
     columns: names("org_id user_id role created_at"),
   },
-  // Internal staff roles of the administration console: after "user", which each row points at.
-  {
-    table: "staff_roles",
-    columns: names("user_id role granted_by created_at updated_at"),
-  },
   // The append-only trail of admin actions. actor_user_id is not a foreign key.
   {
     table: "admin_audit_log",
@@ -187,6 +182,8 @@ export const NOT_COPIED: Readonly<Record<string, string>> = {
   session: "signs somebody in",
   verification: "signs somebody in",
   agent_tokens: "signs somebody's agent in",
+  staff_roles:
+    "opens the administration console: the owners the server's setting names give the roles again",
   sandbox_execution_approvals: "a yes for one run, minutes ago",
   rate_limit_counts: "over after a few minutes",
   user_workspaces: "work from before there were projects, which has long been one",

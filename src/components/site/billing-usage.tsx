@@ -37,8 +37,9 @@ function Meter({ id, label, used, cap }: { id: string; label: string; used: numb
 /**
  * Settings → Plan: the signed-in account's deployment mode, plan, sandbox
  * runs against the monthly quota, and live background jobs against the cap.
- * Upgrade and billing-portal buttons appear only when the server says hosted
- * Polar sales are enabled, so nothing commercial shows while sales are off.
+ * The upgrade button appears only when the server says hosted Polar sales are
+ * enabled. The billing page stays for whoever has a customer there, so that a
+ * subscriber can cancel while sales are off.
  */
 export function BillingUsagePanel() {
   const [usage, setUsage] = useState<BillingUsageView | null>(null);

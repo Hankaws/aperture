@@ -67,6 +67,8 @@ export type BillingView = {
   until: string | null;
   /** Billed monthly or yearly, when known. */
   period: BillingPeriod | null;
+  /** Its paid period is over and no notice said what came after: worth asking the provider. */
+  overdue?: true;
 };
 
 const periodOf = (value: unknown): BillingPeriod | null =>
@@ -82,7 +84,12 @@ export function billingView(
     return t === null ? null : new Date(t).toISOString();
   };
   const period = periodOf(row.billing_interval);
-  if (effectivePlan(row, now) === "hobby") return { status: "ended", until: null, period };
+  const end = time(row.billing_period_end);
+  const renews = row.billing_status === "active" && !row.billing_cancel_at;
+  const overdue = renews && end !== null && now > end ? { overdue: true as const } : {};
+  if (effectivePlan(row, now) === "hobby") {
+    return { status: "ended", until: null, period, ...overdue };
+  }
   if (row.billing_status === "past_due") {
     const since = time(row.billing_past_due_since);
     return {
@@ -94,7 +101,7 @@ export function billingView(
   if (row.billing_cancel_at) {
     return { status: "canceling", until: iso(row.billing_cancel_at), period };
   }
-  return { status: "active", until: iso(row.billing_period_end), period };
+  return { status: "active", until: iso(row.billing_period_end), period, ...overdue };
 }
 
 /** The checkout and webhook settings, read from the deployment's secrets. */
@@ -238,6 +245,8 @@ export function runPeriod(now = new Date()): string {
 /** Statuses that charge the customer. */
 const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
 
+export const isLiveStatus = (status: string): boolean => LIVE_STATUSES.has(status);
+
 /** What the webhook stored for the account, as it reads it back to decide. */
 export type StoredBilling = BillingRow & { billing_event_at?: Date | string | null };
 
@@ -263,7 +272,7 @@ export function webhookAction(
     return stored !== null && stored > Date.parse(change.occurredAt) ? "stale" : "apply";
   }
   if (!current || effectivePlan(row, now) === "hobby") return "apply";
-  return LIVE_STATUSES.has(change.status) ? "duplicate" : "ignore";
+  return isLiveStatus(change.status) ? "duplicate" : "ignore";
 }
 
 /**

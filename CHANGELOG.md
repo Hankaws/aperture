@@ -99,6 +99,9 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A subscription belongs to the account that started its checkout.** Polar keeps its customers by email address, so a second account of the same person could pay and stay on Hobby. The payment now counts for the account it was made for. ([#749](https://github.com/Hankaws/aperture/pull/749))
+- **A plan no longer hangs on one message from Polar.** When the message about a payment or a renewal gets lost, Settings asks Polar itself, and so does a new checkout, before anyone pays a second time. After paying, Polar leads back to Settings. ([#749](https://github.com/Hankaws/aperture/pull/749))
+- **Manage billing stays open while sales are off.** A subscriber can always cancel. ([#749](https://github.com/Hankaws/aperture/pull/749))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 

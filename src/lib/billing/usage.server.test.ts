@@ -171,18 +171,33 @@ describe("billing usage view against PGLite", () => {
     }
   });
 
-  it("offers upgrade and portal only when hosted Polar sales are enabled", async () => {
+  it("offers an upgrade only while sales are on, and the portal to whoever has a customer", async () => {
     await seed("u_sales", "hobby", { billing_customer_id: "cus_secret_123" });
     const off = await loadBillingUsage("u_sales", {
       env: { ...SALES, APERTURE_BILLING_ENABLED: "0" },
       sql,
     });
-    assert.ok(
-      off.ok &&
-        !off.usage.salesEnabled &&
-        !off.usage.upgradeAvailable &&
-        !off.usage.portalAvailable,
-    );
+    assert.ok(off.ok && !off.usage.salesEnabled && !off.usage.upgradeAvailable);
+    assert.ok(off.usage.portalAvailable, "a subscriber can still cancel");
+    for (const without of [
+      { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+      { APERTURE_BILLING_PROVIDER: "" },
+    ]) {
+      const view = await loadBillingUsage("u_sales", { env: { ...SALES, ...without }, sql });
+      assert.ok(view.ok && !view.usage.portalAvailable);
+    }
+
+    await seed("u_never_paid", "hobby");
+    const never = await loadBillingUsage("u_never_paid", { env: SALES, sql });
+    assert.ok(never.ok && never.usage.upgradeAvailable && !never.usage.portalAvailable);
+    // A second checkout is refused: the portal changes a plan that is paid for.
+    await seed("u_paying", "pro", {
+      billing_customer_id: "cus_2",
+      billing_subscription_id: "sub_2",
+      billing_status: "active",
+    });
+    const paying = await loadBillingUsage("u_paying", { env: SALES, sql });
+    assert.ok(paying.ok && !paying.usage.upgradeAvailable && paying.usage.portalAvailable);
 
     const liveUnapproved = await loadBillingUsage("u_sales", {
       env: { ...SALES, POLAR_ENVIRONMENT: "production" },

@@ -99,6 +99,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The microphone button in a bot's chat works again.** A header that turns off what the site does not use had turned off the microphone too, so the button only said that it is blocked. This site's own pages may ask for it again, and your browser still asks you first. ([#746](https://github.com/Hankaws/aperture/pull/746))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 

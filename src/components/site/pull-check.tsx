@@ -146,7 +146,7 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       {/* Sent before the page's scripts are there, the browser opens the same address itself. */}
       <form
         action="/check"

@@ -62,6 +62,7 @@ const sent: Required<AgentInput> = {
   leftOut: [],
   images: [{ name: "screenshot.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
   unattended: true,
+  privacyMode: "enterprise_spec_only",
   skillsInRun: [".aperture/skills/prices.md"],
   approvedScripts: [
     {

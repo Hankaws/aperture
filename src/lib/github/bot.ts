@@ -1627,6 +1627,8 @@ async function chatTurn(
     files?: unknown;
     /** Another saved model than the bot's, for this answer: the person pressed for it. */
     provider?: ProviderId;
+    /** `enterprise_spec_only` asks for Enterprise spec-only mode (`privacy-mode.ts`). */
+    privacyMode?: unknown;
   },
   live?: Live,
 ): Promise<BotChatReply> {
@@ -1638,6 +1640,12 @@ async function chatTurn(
   if ("error" in images) return { ok: false, error: images.error };
   const files = validFiles(data.files);
   if ("error" in files) return { ok: false, error: files.error };
+  // Enterprise spec-only mode: attached files are company text to withhold; GitHub reads are tool results.
+  const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  PrivacyScope.enter({
+    mode: PrivacyScope.modeFor(data.privacyMode),
+    company: files.files.map((file) => file.text),
+  });
   const { accountToken, githubJson } = await github();
   const token = await accountToken(userId);
   if (!token) return { ok: false, error: "Connect GitHub first, in Settings." };

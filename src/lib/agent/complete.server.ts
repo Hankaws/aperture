@@ -354,11 +354,22 @@ export async function complete(
       tools.map((t) => t.function.name),
     );
   }
+  const outbound = await privacyOutbound(messages);
   return send(cfg, signal, () =>
     cfg.provider === "anthropic"
-      ? completeAnthropic(cfg, messages, useTools, signal, tools)
-      : completeOpenAi(cfg, messages, useTools, signal, tools),
+      ? completeAnthropic(cfg, outbound, useTools, signal, tools)
+      : completeOpenAi(cfg, outbound, useTools, signal, tools),
   );
+}
+
+/**
+ * Enterprise spec-only mode: the last point before a request leaves for an
+ * external provider. Company files, snippets, diffs, tool results and pictures
+ * are withheld here, whichever part of Aperture built the conversation.
+ */
+async function privacyOutbound(messages: ChatMessage[]): Promise<ChatMessage[]> {
+  const { PrivacyScope, EnterpriseBoundary } = await import("@/lib/security/privacy-mode.server");
+  return EnterpriseBoundary.outbound(messages, PrivacyScope.current());
 }
 
 async function completeOpenAi(
@@ -420,10 +431,11 @@ export async function completeStreaming(
     }
     return completion;
   }
+  const outbound = await privacyOutbound(messages);
   return send(cfg, signal, () =>
     cfg.provider === "anthropic"
-      ? streamAnthropic(cfg, messages, useTools, onText, signal, tools)
-      : streamOpenAi(cfg, messages, useTools, onText, signal, tools),
+      ? streamAnthropic(cfg, outbound, useTools, onText, signal, tools)
+      : streamOpenAi(cfg, outbound, useTools, onText, signal, tools),
   );
 }
 

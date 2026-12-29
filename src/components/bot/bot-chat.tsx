@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLatest } from "@/lib/use-keyed-async";
+import { PrivacyChoice } from "@/lib/security/privacy-choice";
 import {
   ArrowUp,
   Check,
@@ -398,6 +399,7 @@ export function BotChat({
                 ...(attached.images.length > 0 ? { images: attached.images } : {}),
                 ...(attached.files.length > 0 ? { files: attached.files } : {}),
                 ...(other ? { provider: other.provider } : {}),
+                ...PrivacyChoice.requestField(),
               },
             }),
         stoppedNow,

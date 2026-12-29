@@ -15,6 +15,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Choose Composer suggestions with a tap or the keyboard.** Press Enter on a focused @ mention or slash command to insert it. Pressing down alone leaves your draft unchanged.
 - **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))
 - **The landing page describes Aperture's checks differently.** Its introduction says the checks do not use an LLM to guess, and that they show exact failures and what still needs human review.
 

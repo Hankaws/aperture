@@ -65,6 +65,8 @@ release notes are every line from there down to the previous version.
 
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 
+- **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.
+
 - **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
 
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.

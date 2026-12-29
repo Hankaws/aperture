@@ -1,3 +1,4 @@
+import { Text } from "@codemirror/state";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { moveMinimapSlider, paintMinimap } from "./minimap.ts";
@@ -21,11 +22,11 @@ test("scrolling moves the slider without rebuilding line bars or diagnostics", (
 
   moveMinimapSlider(host, 0, 600, 0);
   assert.equal(paints, 0);
-  paintMinimap(host, "let x = 1;\n".repeat(5000), 0, 600, 40000, [
-    { line: 384, severity: "error", message: "example" },
+  paintMinimap(host, Text.of(Array(5000).fill("let x = 1;")), 0, 600, 40000, [
+    { line: 2501, severity: "error", message: "example" },
   ]);
   assert.equal(html.match(/<i /g)?.length, 900);
-  assert.match(html, /aperture-minimap-mark/);
+  assert.match(html, /aperture-minimap-mark" style="top:300\.0px/);
   assert.equal(style.height, "12.0px");
   for (let i = 1; i <= 50; i++) {
     moveMinimapSlider(host, i * 100, 600, 40000);
@@ -34,7 +35,7 @@ test("scrolling moves the slider without rebuilding line bars or diagnostics", (
   assert.equal(paints, 1);
   moveMinimapSlider(host, 600, 600, 1200);
   assert.deepEqual(style, { top: "300.0px", height: "300.0px" });
-  paintMinimap(host, "edited", 0, 600, 0);
+  paintMinimap(host, Text.of(["edited"]), 0, 600, 0);
   assert.equal(paints, 2);
   assert.equal(html.match(/<i /g)?.length, 1);
   assert.doesNotMatch(html, /aperture-minimap-mark/);

@@ -63,6 +63,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
+
 - **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
 
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.

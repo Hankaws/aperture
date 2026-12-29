@@ -111,6 +111,8 @@ const polarSubscriptionDataSchema = z.object({
   canceled_at: isoDate.nullable().optional(),
   created_at: isoDate,
   modified_at: isoDate.nullable().optional(),
+  // A count that makes no sense must not cost anyone the plan they paid for.
+  seats: z.number().int().positive().nullish().catch(null),
   customer: z
     .object({
       id: polarIdSchema.optional(),
@@ -249,6 +251,7 @@ export function parsePolarSubscription(
       periodEnd,
       cancelAt,
       occurredAt,
+      seats: plan === "team" ? (sub.seats ?? null) : null,
     },
   };
 }

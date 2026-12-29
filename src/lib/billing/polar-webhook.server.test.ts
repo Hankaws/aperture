@@ -408,6 +408,47 @@ describe("handlePolarWebhookRequest — atomic transitions & idempotency (PGLite
     }
   });
 
+  it("the team its payer owns has as many seats as are paid for", async () => {
+    const { db, withTx, seedUser, readBilling } = await openMigratedDb();
+    try {
+      for (const id of ["user_1", "user_2"]) await seedUser(id);
+      // user_1 owns a team, and is what pays for it. user_2 owns another one.
+      await db.exec(`
+        insert into billing_orgs (id, seats) values ('org_1', 2), ('org_2', 2);
+        insert into billing_org_members (org_id, user_id, role)
+          values ('org_1', 'user_1', 'owner'), ('org_2', 'user_2', 'owner');
+      `);
+      const send = async (hour: number, seats: unknown, product_id = "prod_team") => {
+        const response = await handlePolarWebhookRequest(
+          signedRequest(
+            subscriptionPayload({
+              data: { seats, product_id, modified_at: `2026-02-02T${hour}:00:00Z` },
+            }),
+            { deliveryId: `msg_seats_${hour}` },
+          ),
+          { env: polarEnv(), withTransaction: withTx, now: () => NOW_MS },
+        );
+        assert.deepEqual(await response.json(), { ok: true, applied: true });
+        const { rows } = await db.query<{ billing_seats: number | null; seats: number }>(
+          `select s.billing_seats, o.seats from user_settings s, billing_orgs o
+            where s.user_id = 'user_1' and o.id = 'org_1'`,
+        );
+        return rows[0];
+      };
+      assert.deepEqual(await send(11, 5), { billing_seats: 5, seats: 5 });
+      assert.deepEqual(await send(12, 3), { billing_seats: 3, seats: 3 });
+      // Nobody loses what they paid for over a count that makes no sense.
+      assert.deepEqual(await send(13, "many"), { billing_seats: null, seats: 3 });
+      assert.equal(effectivePlan(await readBilling("user_1"), NOW_MS), "team");
+      // Pro has no seats.
+      assert.deepEqual(await send(14, 4, "prod_pro"), { billing_seats: null, seats: 3 });
+      const other = await db.query("select seats from billing_orgs where id = 'org_2'");
+      assert.deepEqual(other.rows, [{ seats: 2 }]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("says in the log when a payment changed nothing", async (t) => {
     const { db, withTx } = await openMigratedDb();
     const log = t.mock.method(console, "error", () => {});

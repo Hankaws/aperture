@@ -181,7 +181,10 @@ export async function lockStoredBilling(tx: Sql, userId: string): Promise<Stored
   return stored[0];
 }
 
-/** Stores what Polar says about the account's subscription. False when the account is being deleted. */
+/**
+ * Stores what Polar says about the account's subscription, and gives the team it owns the seats
+ * that are paid for. False when the account is being deleted.
+ */
 export async function storePolarChange(tx: Sql, change: SubscriptionChange): Promise<boolean> {
   const updated = await tx<{ user_id: string }>`
     update user_settings set
@@ -201,12 +204,22 @@ export async function storePolarChange(tx: Sql, change: SubscriptionChange): Pro
         else null
       end,
       billing_event_at = ${change.occurredAt},
+      billing_seats = ${change.seats ?? null},
       updated_at = now()
     where user_id = ${change.userId}
       and billing_operation_kind is distinct from 'delete'
     returning user_id
   `;
-  return updated.length > 0;
+  if (updated.length === 0) return false;
+  if (change.seats) {
+    await tx`
+      update billing_orgs o set seats = ${change.seats}, updated_at = now()
+        from billing_org_members m
+       where m.org_id = o.id and m.user_id = ${change.userId} and m.role = 'owner'
+         and o.seats <> ${change.seats}
+    `;
+  }
+  return true;
 }
 
 /**

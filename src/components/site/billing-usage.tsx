@@ -13,7 +13,9 @@ import {
   setTeamOrgSeats,
 } from "@/lib/billing/team.api";
 import type { BillingUsageView } from "@/lib/billing/usage.server";
-import type { TeamOrgView } from "@/lib/billing/team-org.server";
+import type { TeamOrgMember, TeamOrgView } from "@/lib/billing/team-org.server";
+
+const memberName = (member: TeamOrgMember) => member.name || member.email || "Unnamed";
 
 function Meter({ id, label, used, cap }: { id: string; label: string; used: number; cap: number }) {
   const value = Math.min(used, Math.max(cap, 0));
@@ -41,7 +43,7 @@ function Meter({ id, label, used, cap }: { id: string; label: string; used: numb
  * enabled. The billing page stays for whoever has a customer there, so that a
  * subscriber can cancel while sales are off.
  */
-export function BillingUsagePanel() {
+export function BillingUsagePanel({ refreshAccount }: { refreshAccount: () => Promise<unknown> }) {
   const [usage, setUsage] = useState<BillingUsageView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,33 +152,35 @@ export function BillingUsagePanel() {
           )}
         </>
       )}
-      {usage?.deployment === "hosted" && usage.signedIn && <TeamOrgPanel onChange={load} />}
+      {usage?.deployment === "hosted" && usage.signedIn && (
+        <TeamOrgPanel onChange={() => Promise.all([load(), refreshAccount()])} />
+      )}
     </section>
   );
 }
 
-function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
+function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
   const [org, setOrg] = useState<TeamOrgView | null>(null);
   const [canCreate, setCanCreate] = useState(false);
+  const [paidSeats, setPaidSeats] = useState<number | null>(null);
   const [hidden, setHidden] = useState(true);
   const [name, setName] = useState("");
-  const [seats, setSeats] = useState("1");
+  const [seats, setSeats] = useState("2");
   const [member, setMember] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const result = await getTeamOrg();
-      if (!result.ok) {
-        setHidden(true);
-        return;
-      }
+      // What is shown stays: one read that failed says nothing about the team.
+      if (!result.ok) return;
       setHidden(false);
       setOrg(result.org);
       setCanCreate(result.canCreate);
+      setPaidSeats(result.paidSeats);
       if (result.org) setSeats(String(result.org.seats));
     } catch {
-      setHidden(true);
+      // As above.
     }
   }, []);
 
@@ -216,12 +220,18 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
           onSubmit={(event) => {
             event.preventDefault();
             void run(() =>
-              createTeamOrg({ data: { name: name || undefined, seats: Number(seats) || 1 } }),
+              createTeamOrg({
+                data: {
+                  name: name || undefined,
+                  seats: paidSeats === null ? Number(seats) : undefined,
+                },
+              }),
             );
           }}
         >
           <p className="text-sm text-muted">
             Create a team to share sandbox runs across seats. You become the owner.
+            {paidSeats !== null && ` Your subscription has ${paidSeats} seats.`}
           </p>
           <div>
             <label htmlFor="team-org-name" className="text-sm text-fg">
@@ -235,20 +245,22 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor="team-org-seats" className="text-sm text-fg">
-              Seats
-            </label>
-            <Input
-              id="team-org-seats"
-              className="mt-1"
-              type="number"
-              min={1}
-              max={500}
-              value={seats}
-              onChange={(event) => setSeats(event.target.value)}
-            />
-          </div>
+          {paidSeats === null && (
+            <div>
+              <label htmlFor="team-org-seats" className="text-sm text-fg">
+                Seats
+              </label>
+              <Input
+                id="team-org-seats"
+                className="mt-1"
+                type="number"
+                min={2}
+                max={500}
+                value={seats}
+                onChange={(event) => setSeats(event.target.value)}
+              />
+            </div>
+          )}
           <Button size="sm" type="submit" disabled={busy}>
             Create team
           </Button>
@@ -260,11 +272,26 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
             {org.name ?? "Your team"} · {org.assignedSeats} of {org.seats} seats assigned · pooled
             sandbox runs {org.sandboxPool.used} of {org.sandboxPool.cap} this month
           </p>
+          {!org.active ? (
+            <p className="text-sm text-muted">
+              The team&apos;s plan has ended, so its seats give nothing until it is renewed.
+            </p>
+          ) : (
+            org.assignedSeats > org.seats && (
+              <p className="text-sm text-muted">
+                There are more people than seats. Whoever joined last goes without one.
+              </p>
+            )
+          )}
           <ul className="space-y-2" aria-label="Team members">
             {org.members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-fg">
-                  {m.name || m.email} <span className="text-muted">({m.role})</span>
+                  {memberName(m)}{" "}
+                  <span className="text-muted">
+                    ({m.role}
+                    {!m.seated && ", no seat"})
+                  </span>
                 </span>
                 {canManage &&
                   m.role !== "owner" &&
@@ -277,7 +304,7 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
                         void run(() => removeTeamOrgMember({ data: { member: m.userId } }))
                       }
                     >
-                      Remove {m.name || m.email}
+                      Remove {memberName(m)}
                     </Button>
                   )}
               </li>
@@ -313,7 +340,12 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<void> }) {
               )}
             </form>
           )}
-          {org.yourRole === "owner" && (
+          {org.yourRole === "owner" && org.seatsBySubscription && (
+            <p className="text-sm text-muted">
+              Seats come with your subscription. Add or remove them in Manage billing.
+            </p>
+          )}
+          {org.yourRole === "owner" && !org.seatsBySubscription && (
             <form
               className="space-y-2"
               onSubmit={(event) => {

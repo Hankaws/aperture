@@ -169,7 +169,7 @@ function SettingsPage() {
               switching={switchTarget(switched)}
               refresh={refresh}
             />
-            <BillingUsagePanel key={account.plan} />
+            <BillingUsagePanel key={account.plan} refreshAccount={refresh} />
             <GithubAccountCard />
           </section>
         )}

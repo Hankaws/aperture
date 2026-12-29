@@ -1350,6 +1350,15 @@ test("what a follow-up takes back waits no more, and is not in the files after A
   }
 });
 
+test("a file moved away and back with a change is that change, and goes in on its own", async () => {
+  await say("Move it", [[move("notes.txt", "a.txt")]]);
+  await say("Leave it there", [[move("a.txt", "notes.txt"), edit("notes.txt", "one", "ONE")]]);
+  assert.equal(row("notes.txt").movedFrom, undefined);
+  applyOne("notes.txt");
+  assert.deepEqual(ws().files, { ...START, "notes.txt": "ONE\ntwo\nthree\n" });
+  assert.equal(shown().length, 0);
+});
+
 test("a change that several follow-ups made is taken back whole, and typed lines stay", async () => {
   await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
   await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);

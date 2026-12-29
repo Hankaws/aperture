@@ -109,3 +109,23 @@ test("a replace across files returns only the files it changes", () => {
   assert.equal(changed["src/index.ts"], 'import { listItems } from "./store";\nlistItems();');
   assert.deepEqual(replaceInFiles(files, ["src/index.ts"], "nothing", "x", plain), {});
 });
+
+test("literal searches keep case folding, punctuation and word boundaries across files", () => {
+  const docs = { a: "absent", b: "xkey.\nKey.\nkeyX", c: "KEY.", d: "key." };
+  const matches = searchFiles(docs, "key.", plain);
+  assert.deepEqual(
+    matches.files.map(({ path, hits }) => [path, hits.map((hit) => hit.line)]),
+    [
+      ["b", [1, 2]],
+      ["c", [1]],
+      ["d", [1]],
+    ],
+  );
+  assert.equal(searchFiles(docs, "key.", { ...plain, caseSensitive: true }).total, 2);
+  assert.equal(searchFiles(docs, "key", { ...plain, wholeWord: true }).total, 3);
+});
+
+test("regex anchors still match interior lines", () => {
+  const result = searchFiles({ a: "before\nmatch\nafter" }, "^match$", { ...plain, regex: true });
+  assert.equal(result.files[0]?.hits[0]?.line, 2);
+});

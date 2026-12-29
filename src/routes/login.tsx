@@ -13,7 +13,7 @@ import { InAppNote } from "@/components/site/in-app-note";
 import { SiteNav } from "@/components/site/site-nav";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const NEXT_ROUTES = ["/app", "/bot", "/chat", "/check", "/pricing", "/settings"] as const;
+const NEXT_ROUTES = ["/app", "/bot", "/chat", "/check", "/pricing", "/settings", "/admin"] as const;
 type NextRoute = (typeof NEXT_ROUTES)[number];
 
 function parseNext(value: unknown): NextRoute {

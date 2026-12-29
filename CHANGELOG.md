@@ -63,6 +63,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Ctrl+P finds the file or the command you type.** The best match comes first, a file's name before its folders, and only commands that have the typed words are listed. `store.ts:12` goes to the same file. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
 
 - **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
@@ -112,6 +113,10 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **"Saved" is said once the project is saved.** The status bar says "Saving…" until then, Ctrl+S saves at once, and somebody who types without a pause is saved every 20 seconds. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **Comments on GitHub show types and file names in full.** `Promise<string>` lost its `<string>` and `src/__tests__/cart.ts` its underscores, in Agent Check's comment, the bot's replies, the comments copied from /check, and what the editor sends with a pull request. `@ts-expect-error` no longer links to whoever has that name. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **A file named with @ is read, whatever its name.** At the end of a sentence, with brackets, a `$` or a space in it, or with Thai or Chinese text right behind it, it attached nothing. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **The demo asks before it replaces your project.** Opening it from Ctrl+P replaced the open project at once. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))

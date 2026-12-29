@@ -188,9 +188,14 @@ try {
          'files',json_build_array(json_build_object('path','src/a.ts','content','export {};')))`,
   );
   assert.equal((await quick.tick()).queued, 0);
+  const begun = async () => (await jobs()).filter((r) => r.status !== "queued").length;
+  // The call answers once it has handed them over, and a slow machine takes a while to begin them all.
+  await until(
+    "one call of the timer to begin fifty of sixty jobs",
+    async () => (await begun()) >= 50,
+  );
   await wait(1000);
-  const begun = (await jobs()).filter((r) => r.status !== "queued").length;
-  assert.equal(begun, 50, `One call of the timer began ${begun} of 60 waiting jobs`);
+  assert.equal(await begun(), 50, "One call of the timer began more than fifty waiting jobs");
   await quick.tick();
   assert((await settled()).every((r) => r.status === "done"));
   await db.rows("delete from user_jobs");

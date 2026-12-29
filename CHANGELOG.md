@@ -61,6 +61,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
+
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
 
 - **Aperture Agent Check on npm moves to 1.2.0.** The package version goes from 1.1.0 to 1.2.0, so the `agent-check-v1.2.0` tag publishes it. It includes the contract-diff warning for narrowed accepted values ([#737](https://github.com/Hankaws/aperture/pull/737)) and respects package tsconfig include/exclude scope ([#738](https://github.com/Hankaws/aperture/pull/738)).
@@ -100,6 +102,7 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The microphone button in a bot's chat works again.** A header that turns off what the site does not use had turned off the microphone too, so the button only said that it is blocked. This site's own pages may ask for it again, and your browser still asks you first. ([#746](https://github.com/Hankaws/aperture/pull/746))
+- **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
 

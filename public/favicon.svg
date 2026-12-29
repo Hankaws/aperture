@@ -1,5 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#09090b"/>
-  <polygon fill="#c8ccd4" points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10"/>
-  <polygon fill="#09090b" points="16,11 21.2,14 21.2,20 16,23 10.8,20 10.8,14"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="leftBlade" x1="0.1" y1="0.95" x2="0.9" y2="0.1">
+      <stop offset="0%" stop-color="#f2f2f5"/>
+      <stop offset="68%" stop-color="#ffffff"/>
+      <stop offset="90%" stop-color="#d4d4d8"/>
+      <stop offset="100%" stop-color="#9ca3af"/>
+    </linearGradient>
+
+    <linearGradient id="rightBlade" x1="0.15" y1="0.0" x2="0.85" y2="1.0">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#f7f7fa"/>
+      <stop offset="100%" stop-color="#ebebef"/>
+    </linearGradient>
+
+    <linearGradient id="crossBlade" x1="0.0" y1="1.0" x2="1.0" y2="0.0">
+      <stop offset="0%" stop-color="#e8e8ec"/>
+      <stop offset="35%" stop-color="#fafafa"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <!-- Soft shadow cast by crossbar onto left leg -->
+    <linearGradient id="crossShadow" x1="1.0" y1="0.55" x2="0.0" y2="0.35">
+      <stop offset="0%" stop-color="#09090b" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft shadow cast under top-right apex fold onto left blade -->
+    <linearGradient id="apexShadow" x1="0.85" y1="0.2" x2="0.2" y2="0.65">
+      <stop offset="0%" stop-color="#09090b" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Subtle shadow cast by crossbar tip onto right leg -->
+    <linearGradient id="rightTipShadow" x1="0.0" y1="0.0" x2="0.7" y2="0.85">
+      <stop offset="0%" stop-color="#09090b" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="leftBladeClip">
+      <polygon points="104,388 229,162.7 256,211.3 158,388"/>
+    </clipPath>
+    <clipPath id="rightBladeClip">
+      <polygon points="256,114 408,388 354,388 256,211.3 229,162.7"/>
+    </clipPath>
+  </defs>
+
+  <!-- Obsidian background -->
+  <rect width="512" height="512" rx="112" fill="#09090b"/>
+
+  <!-- 1. Left leg blade -->
+  <polygon fill="url(#leftBlade)" points="104,388 229,162.7 256,211.3 158,388"/>
+
+  <!-- Soft shadow cast on left leg by top-right fold & crossbar -->
+  <polygon clip-path="url(#leftBladeClip)" fill="url(#apexShadow)" points="229,162.7 256,211.3 230,248 205,204"/>
+  <polygon clip-path="url(#leftBladeClip)" fill="url(#crossShadow)" points="122,388 218,280 202,280 106,388"/>
+
+  <!-- 2. Top-right main blade (single razor-clean inner & outer edge) -->
+  <polygon fill="url(#rightBlade)" points="256,114 408,388 354,388 256,211.3 229,162.7"/>
+
+  <!-- Subtle architectural fold facet on upper-right blade -->
+  <polygon clip-path="url(#rightBladeClip)" fill="#09090b" fill-opacity="0.08" points="229,162.7 256,211.3 346,276 242,139"/>
+
+  <!-- Soft shadow on right leg just below crossbar meet -->
+  <polygon clip-path="url(#rightBladeClip)" fill="url(#rightTipShadow)" points="294,280 340,280 368,388 320,388"/>
+
+  <!-- 3. Diagonal crossbar blade -->
+  <polygon fill="url(#crossBlade)" points="122,388 218,280 294,280 192,388"/>
 </svg>

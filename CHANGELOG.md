@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Changed
+
+- **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))
+
 ## 0.57.0 - 2026-12-29
 
 ### Added
@@ -43,7 +47,6 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))
 - **A new home page.** A short headline, then Check, Bot and Editor side by side, each with a picture of what it does. Below them are the pull-request checks with their numbers, and how an agent asks for a check. With reduced motion the finished pictures stay still. The footer has columns for Product, Developers and Company. ([#715](https://github.com/Hankaws/aperture/pull/715))
 - **Composer menus adapt to resizing.** The Add and Mode menus adjust to the available space when you rotate your phone or resize the panel while a menu is open. ([#788](https://github.com/Hankaws/aperture/pull/788))
 - **Larger Composer buttons on phones.** Add, Mode, the model picker and Send are easier to tap on touchscreens. ([#778](https://github.com/Hankaws/aperture/pull/778))

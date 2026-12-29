@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
+import { SitePage } from "@/components/site/site-page";
 import { ArrowRight, Bot, PlugZap, ShieldCheck, type LucideIcon } from "lucide-react";
 import { PageFrame } from "@/components/app/page-frame";
 import { GithubAccountCard } from "@/components/site/github-account";
@@ -91,7 +92,7 @@ function BotPage() {
   if (tab !== "team")
     return (
       <PageFrame>
-        <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+        <main className={SitePage.main}>
           <BotHeader tab={tab} />
           <div className="mt-8">
             {tab === "check" ? (
@@ -136,7 +137,7 @@ function BotPage() {
 
   return (
     <PageFrame>
-      <main className={cn("mx-auto px-4 sm:px-6", working ? "max-w-7xl py-6" : "max-w-3xl py-14")}>
+      <main className={working ? "mx-auto w-full max-w-7xl px-4 py-6 sm:px-5" : SitePage.main}>
         {working ? (
           <div>
             <BotHeader tab={tab} />
@@ -267,7 +268,7 @@ function SetUpSteps({ children }: { children: React.ReactNode }) {
 function BotHeader({ tab }: { tab: BotTab }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="flex items-center gap-2.5 text-xs font-medium tracking-[0.18em] text-subtle uppercase">
+      <h1 className="flex items-center gap-2.5 text-xs font-medium tracking-[0.16em] text-subtle uppercase">
         <BotAvatar size="sm" />
         {/* On a phone the tabs need the row: the mascot stands for the name. */}
         <span className="sr-only sm:not-sr-only">Aperture Bot</span>

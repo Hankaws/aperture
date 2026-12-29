@@ -23,6 +23,8 @@ import {
   forAgent,
   listPendingEdits,
   markReviewed,
+  takesBack,
+  withoutTaken,
   ownEditIds,
   selectionNow,
   withoutUnchanged,
@@ -545,6 +547,31 @@ export async function submitAgent(
       copyId && !edit.copyId ? { ...edit, copyId } : edit,
     );
 
+  /** The files of which this turn took back the change that waits. */
+  let taken: string[] = [];
+  /** What the reply changes: not what came back as it was sent, nor what it took back. */
+  const own = (edits: ProposedEdit[]) => {
+    const applied = useWorkspace
+      .getState()
+      .messages.flatMap((m) => m.edits?.filter((edit) => edit.status === "applied") ?? []);
+    taken = [];
+    return withoutUnchanged(edits, input.pendingEdits).flatMap((edit) => {
+      if (!takesBack(edit, sentFiles)) return edit;
+      const under = input.pendingEdits.find(({ path }) => path === edit.path);
+      // Applied while the turn worked: taking it back is a change to the file now.
+      if (under && applied.some(({ id }) => id === under.id))
+        return { ...edit, oldText: under.newText };
+      taken.push(edit.path);
+      return [];
+    });
+  };
+  /** Once the turn is over: until then what waits is what the person sees. */
+  const takeBack = () => {
+    const ids = input.pendingEdits.flatMap(({ id, path }) => (taken.includes(path) ? id : []));
+    for (const patch of withoutTaken(useWorkspace.getState().messages, ids))
+      useWorkspace.getState().patchMessage(patch.id, { edits: patch.edits });
+  };
+
   if (mode === "inline") {
     try {
       const result =
@@ -562,11 +589,12 @@ export async function submitAgent(
       useWorkspace.getState().patchMessage(asstId, {
         content: result.text,
         traces: result.traces,
-        edits: kept(result.edits),
+        edits: own(kept(result.edits)),
         plan: result.plan,
         status: undefined,
         debug: result.debug,
       });
+      takeBack();
     } catch (error) {
       useWorkspace.getState().patchMessage(asstId, {
         content: describeSendError(error, Boolean(retry)),
@@ -645,7 +673,7 @@ export async function submitAgent(
         return;
       }
       if (event.type === "edits") {
-        edits = withoutUnchanged(kept(event.edits), input.pendingEdits);
+        edits = own(kept(event.edits));
         ws.patchMessage(asstId, { content: text, traces, edits, plan });
         const last = edits[edits.length - 1];
         if (last?.path) ws.openFile(last.path);
@@ -676,7 +704,7 @@ export async function submitAgent(
         }
         // A follow-up turn (a browser run's result, a test fix) is sent the staged edits and
         // returns them; one it left as it was is on an earlier reply.
-        edits = withoutUnchanged(edits, input.pendingEdits);
+        edits = own(edits);
         // A browser run's report turn is sent the plan it reports on; showing it again says nothing new.
         if (
           opts?.browserRuns?.used &&
@@ -781,6 +809,7 @@ export async function submitAgent(
     keepReply(asstId, describeSendError(error, Boolean(retry)), retry);
   } finally {
     if (currentAbort === abort) currentAbort = null;
+    takeBack();
     const ws = useWorkspace.getState();
     const reply = ws.messages.find((m) => m.id === asstId);
     // The agent hears nothing more from this run, so nothing is left to answer.

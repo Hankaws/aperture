@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { outcomeMessage, type ConnectOutcome } from "@/lib/github/oauth";
 import { cn } from "@/lib/utils";
 import { pageHead } from "@/lib/page-head";
+import { SitePage } from "@/components/site/site-page";
 import { PageFrame } from "@/components/app/page-frame";
 import { PullCheck } from "@/components/site/pull-check";
 import { takeCheckReturn } from "@/lib/workspace/project";
@@ -55,15 +56,11 @@ function CheckPage() {
   }, [pr, navigate]);
   return (
     <PageFrame>
-      <main className="px-4 py-12 sm:px-6">
-        <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">
-            Check a pull request
-          </p>
-          <h1 className="mt-4 text-3xl font-medium tracking-tight text-balance sm:text-5xl">
-            What did the agent get wrong?
-          </h1>
-          <p className="mx-auto mt-3 max-w-xl text-pretty text-muted">
+      <main className={SitePage.main}>
+        <div className="max-w-3xl">
+          <p className={SitePage.eyebrow}>Check a pull request</p>
+          <h1 className={SitePage.title}>What did the agent get wrong?</h1>
+          <p className="mt-4 max-w-xl text-pretty text-muted">
             Paste any public pull request. Deterministic checks say what the agent got wrong,
             including tests weakened to get a pass, and what could not be checked. No sign-in,
             nothing to install.
@@ -73,7 +70,7 @@ function CheckPage() {
           <p
             role="status"
             className={cn(
-              "mx-auto mt-6 max-w-3xl rounded-lg border px-3 py-2 text-sm",
+              "mt-6 max-w-3xl rounded-lg border px-3 py-2 text-sm",
               outcome.ok ? "border-ok/30 bg-ok/10 text-ok" : "border-border bg-surface text-muted",
             )}
             data-github-outcome

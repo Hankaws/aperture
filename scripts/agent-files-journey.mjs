@@ -222,6 +222,20 @@ export async function agentFilesJourney(browser, base, owner, { client, agent })
   await page.getByRole("button", { name: /^Mode: / }).click();
   await page.getByRole("menuitemradio", { name: /^Ask/ }).press("Enter");
   await page.getByRole("button", { name: "Mode: Ask", exact: true }).waitFor();
+  // Confirming an input method candidate must leave the draft for the next real Enter.
+  const composer = page.getByPlaceholder(/^Ask about the repo/);
+  await composer.fill(TASK);
+  for (const flags of [{ isComposing: true }, { keyCode: 229 }]) {
+    const accepted = await composer.evaluate(
+      (box, init) =>
+        box.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+        ),
+      flags,
+    );
+    assert.equal(accepted, true, "Composer intercepted an input method confirmation");
+    assert.equal(await composer.inputValue(), TASK);
+  }
   await send(
     "Enter",
     reads(`/${NEW}`, keep()),

@@ -13,5 +13,5 @@ export function directGoogle(get: (name: string) => string | undefined) {
   } catch {
     return undefined;
   }
-  return { clientId, clientSecret };
+  return { clientId, clientSecret, prompt: "select_account" as const };
 }

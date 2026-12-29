@@ -219,12 +219,12 @@ function PrivacyPage() {
           </p>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
             <li>
-              <span className="text-fg">Mode 1, Standard (the default).</span> Aperture runs retrieval
-              itself. The model gets your instruction and recent chat, the names of the project&apos;s
-              files, a symbol map, and short pieces of the files that matter for the task: files you
-              attach with @ (each cut at 4,000 characters), and up to six open or recently viewed
-              files (each cut at 2,400 characters). Files the agent asks to read come back a piece at
-              a time. The whole project is not dumped into the prompt.
+              <span className="text-fg">Mode 1, Standard (the default).</span> Aperture runs
+              retrieval itself. The model gets your instruction and recent chat, the names of the
+              project&apos;s files, a symbol map, and short pieces of the files that matter for the
+              task: files you attach with @ (each cut at 4,000 characters), and up to six open or
+              recently viewed files (each cut at 2,400 characters). Files the agent asks to read
+              come back a piece at a time. The whole project is not dumped into the prompt.
             </li>
             <li>
               <span className="text-fg">Mode 2, Enterprise (spec-only).</span> The model only ever
@@ -238,14 +238,13 @@ function PrivacyPage() {
             </li>
           </ul>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Enterprise limits what the model provider sees. Aperture&apos;s server still receives the
-            snapshot of the project for that turn, as described above, to run the tools and the
+            Enterprise limits what the model provider sees. Aperture&apos;s server still receives
+            the snapshot of the project for that turn, as described above, to run the tools and the
             checks. A model on this computer is called by your browser tab directly, so nothing goes
-            to an outside provider either way. Replay calls no provider. Text you paste into your own
-            instruction is something you wrote, and it is sent.
+            to an outside provider either way. Replay calls no provider. Text you paste into your
+            own instruction is something you wrote, and it is sent.
           </p>
           <PrivacyModePicker />
-
 
           <h2 className="mt-10 text-lg font-medium tracking-tight">Where keys are stored</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">

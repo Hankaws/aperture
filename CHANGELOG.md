@@ -61,6 +61,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.

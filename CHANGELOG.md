@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Agent Check runs a repository's own verification scripts.** It detects read-only package.json checks such as `golden:check`, `verify` and `check:*`, skips scripts that change files or duplicate existing checks, and reports a failure as red only when it is new compared with the base.
 - **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
 - **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
@@ -63,6 +64,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 
 - **Aperture Agent Check on npm moves to 1.2.1.** The package version goes from 1.2.0 to 1.2.1, so the `agent-check-v1.2.1` tag publishes it. It includes the `typescript.cjs` packaging fix for TypeScript 6 and 7 and stops false ContractDiff warnings when values move to another list or Set ([#763](https://github.com/Hankaws/aperture/pull/763)).
@@ -117,6 +119,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Social links show the current preview image.** The Open Graph and X preview tags use a new versioned image URL, so LinkedIn and X fetch the Ribbon A card instead of reusing the old thumbnail.
 - **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
